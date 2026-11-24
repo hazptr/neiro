@@ -405,4 +405,9 @@
         <item quantity="one">%d banner</item>
         <item quantity="other">%d banners</item>
     </plurals>
+
+    <plurals name="cloudflare_challenge_waiting">
+        <item quantity="one">%1$d more waiting: %2$s</item>
+        <item quantity="other">%1$d more waiting: %2$s</item>
+    </plurals>
 </resources>
