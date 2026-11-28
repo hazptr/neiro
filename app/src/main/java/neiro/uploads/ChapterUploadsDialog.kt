@@ -138,17 +138,6 @@ fun ChapterUploadsDialog(
                     Switch(checked = onePerChapter, onCheckedChange = null)
                 }
                 val reorderable = onePerChapter && rows.size > 1
-                if (reorderable) {
-                    Text(
-                        text = stringResource(MR.strings.neiro_uploads_order_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            horizontal = MaterialTheme.padding.small,
-                            vertical = MaterialTheme.padding.extraSmall,
-                        ),
-                    )
-                }
                 HorizontalDivider(modifier = Modifier.padding(top = MaterialTheme.padding.small))
                 if (loaded && rows.isEmpty()) {
                     Text(
