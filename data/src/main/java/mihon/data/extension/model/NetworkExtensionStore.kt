@@ -20,7 +20,7 @@ data class NetworkExtensionStore(
     @ProtoNumber(4) val contact: Contact,
     @ProtoNumber(101) val extensionList: ExtensionList?,
     @ProtoNumber(102) val extensionListUrl: String?,
-    @ProtoNumber(501) val iconUrl: String? = null,
+    @ProtoNumber(5) val iconUrl: String? = null,
 ) : BaseNetworkExtensionStore {
     @Serializable
     data class Contact(

@@ -5,6 +5,9 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.10
+- Store icons are read from the index field proposed to Mihon's index format, so stores using that field show their icon.
+
 ## 0.21.3.9
 - The chapter uploads dialog is one list: hide a group with its eye icon, and with One per chapter on, drag groups into the order you prefer.
 

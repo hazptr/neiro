@@ -91,7 +91,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
 - **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`
-  (field 501, keiyoushi's addition to Mihon's index) in `NetworkExtensionStore`. `ExtensionStoreRepositoryImpl` takes `neiro.data.extension.StoreIcons`
+  (field 5, proposed for tachiyomix's index and used by keiyoushi ahead of it) in `NetworkExtensionStore`. `ExtensionStoreRepositoryImpl` takes `neiro.data.extension.StoreIcons`
   (a `data` module file), which keeps the icon per store in app-state preferences so Mihon's `extension_store` table and its
   migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
   in `ExtensionStoresContent` (around the label icon) and `ExtensionsScreen` (`StoreLabel` around the store name).
