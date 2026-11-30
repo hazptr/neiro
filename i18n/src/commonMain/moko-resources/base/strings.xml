@@ -498,8 +498,12 @@
     <string name="neiro_filters_sheet_collapsed">Collapsed</string>
     <string name="preview_other_titles">Other titles</string>
     <string name="preview_rating_description">Rated %1$s out of %2$s</string>
-    <string name="preview_content_suggestive">Suggestive</string>
-    <string name="preview_content_adult">Adult</string>
+    <string name="preview_sexual_safe">Safe</string>
+    <string name="preview_sexual_suggestive">Suggestive</string>
+    <string name="preview_sexual_sensual">Sensual</string>
+    <string name="preview_sexual_erotic">Erotic</string>
+    <string name="preview_sexual_pornographic">Pornographic</string>
+    <string name="preview_unlocks">Unlocks %1$s</string>
     <string name="preview_locked">Locked</string>
     <string name="preview_status_upcoming">Upcoming</string>
     <string name="preview_chapter_volume">Vol.%1$s</string>

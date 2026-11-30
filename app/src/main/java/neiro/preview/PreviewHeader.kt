@@ -135,7 +135,7 @@ private fun AltTitlesDialog(titles: List<String>, onDismissRequest: () -> Unit) 
 }
 
 /**
- * Rating stars and value, the content rating chip and, at the end, the series' language: the row between the action
+ * Rating stars and value, the sexual content chip and, at the end, the series' language: the row between the action
  * buttons and the description. Only for series whose source sets the preview members.
  */
 @Composable
@@ -149,7 +149,7 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
             ?.let { languageName(it, locale) }
     }
     val rating = meta.shownRating
-    val content = meta.shownContentRating
+    val content = meta.shownSexualContent
     if (rating == null && content == null && language == null) return
     Row(
         modifier = Modifier
@@ -164,7 +164,7 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         rating?.let { RatingStars(it) }
-        content?.let { ContentRatingChip(it) }
+        content?.let { SexualContentChip(it) }
         if (!centered) Spacer(Modifier.weight(1f))
         language?.let { LanguageLabel(it) }
     }
@@ -194,20 +194,28 @@ private fun RatingStars(rating: MangaMeta.Rating) {
     }
 }
 
+/** The sexual content level in a small chip, coloured by how explicit it is. */
 @Composable
-private fun ContentRatingChip(rating: String) {
-    val adult = rating == "ADULT"
+private fun SexualContentChip(level: String) {
     val colors = MaterialTheme.colorScheme
+    val (label, container, content) = when (level) {
+        "Suggestive" -> Triple(
+            MR.strings.preview_sexual_suggestive,
+            colors.secondaryContainer,
+            colors.onSecondaryContainer,
+        )
+        "Sensual" -> Triple(MR.strings.preview_sexual_sensual, colors.tertiaryContainer, colors.onTertiaryContainer)
+        "Erotic" -> Triple(MR.strings.preview_sexual_erotic, colors.errorContainer, colors.onErrorContainer)
+        "Pornographic" -> Triple(MR.strings.preview_sexual_pornographic, colors.error, colors.onError)
+        else -> Triple(MR.strings.preview_sexual_safe, colors.surfaceContainerHigh, colors.onSurfaceVariant)
+    }
     Text(
-        text = stringResource(if (adult) MR.strings.preview_content_adult else MR.strings.preview_content_suggestive),
+        text = stringResource(label),
         style = MaterialTheme.typography.labelLarge,
-        color = if (adult) colors.onErrorContainer else colors.onSecondaryContainer,
+        color = content,
         maxLines = 1,
         modifier = Modifier
-            .background(
-                if (adult) colors.errorContainer else colors.secondaryContainer,
-                MaterialTheme.shapes.extraSmall,
-            )
+            .background(container, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }

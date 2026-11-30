@@ -23,7 +23,7 @@ class PreviewMetaTest {
             altTitles = listOf(" Toudaimori ", "toudaimori", "The Lighthouse Keeper", "")
             language = "en"
             originalLanguage = "ja"
-            contentRating = SManga.ContentRating.SUGGESTIVE
+            sexualContent = SManga.SexualContent.Suggestive
             rating = SManga.Rating(8.7, 10, 120)
             links = listOf(SManga.Link("Official", "https://example.test/x"), SManga.Link("Bad", "ftp://x"))
             trackers = mapOf("anilist" to "30002", "" to "1")
@@ -32,7 +32,7 @@ class PreviewMetaTest {
         meta.altTitles shouldBe listOf("Toudaimori")
         meta.originalLanguage shouldBe "ja"
         meta.isEmpty shouldBe false
-        meta.shownContentRating shouldBe "SUGGESTIVE"
+        meta.shownSexualContent shouldBe "Suggestive"
         meta.shownRating shouldBe MangaMeta.Rating(8.7, 10, 120)
         meta.links shouldBe listOf(MangaMeta.Link("Official", "https://example.test/x"))
         meta.trackers shouldBe mapOf("anilist" to "30002")
@@ -63,12 +63,12 @@ class PreviewMetaTest {
             url = "/c/31"
             scanlators = listOf("Relay Scans", " ", "Relay Scans")
             language = "es-419"
-            locked = true
+            contentAccess = SChapter.ContentAccess.Locked
             note = " Premium "
         }
         val meta = ChapterMeta.of(chapter)
         meta shouldBe
-            ChapterMeta(scanlators = listOf("Relay Scans"), language = "es-419", locked = true, note = "Premium")
+            ChapterMeta(scanlators = listOf("Relay Scans"), language = "es-419", access = "Locked", note = "Premium")
         ChapterMetas(mapOf(1L to meta, 2L to meta.copy(language = "en"))).mixedLanguages shouldBe true
         ChapterMetas(mapOf(1L to meta, 2L to meta)).mixedLanguages shouldBe false
         ChapterMeta.of(SChapter.create().apply { name = "x" }).isEmpty shouldBe true
@@ -89,5 +89,38 @@ class PreviewMetaTest {
         name("Extras", "2", null) shouldBe "Vol.2 – Extras"
         name("Plain", null, null) shouldBe "Plain"
         name("", "1", "1") shouldBe "Vol.1 Ch.1"
+    }
+
+    @Test
+    fun `rows stored before contentAccess and sexualContent still read`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val chapter = json.decodeFromString(ChapterMeta.serializer(), """{"locked":true,"note":"Premium"}""")
+        chapter.isLocked(0) shouldBe true
+        val manga = json.decodeFromString(
+            MangaMeta.serializer(),
+            """{"contentRating":"ADULT","readingMode":"LONG_STRIP"}""",
+        )
+        manga.shownSexualContent shouldBe "Erotic"
+        manga.readingModeName shouldBe "LongStrip"
+    }
+
+    @Test
+    fun `scheduled chapters are locked until they unlock`() {
+        val chapter = SChapter.create().apply {
+            name = "x"
+            contentAccess = SChapter.ContentAccess.Scheduled(kotlin.time.Instant.fromEpochMilliseconds(2_000))
+        }
+        val meta = ChapterMeta.of(chapter)
+        meta.isLocked(1_000) shouldBe true
+        meta.unlocksAt(1_000) shouldBe 2_000L
+        meta.isLocked(3_000) shouldBe false
+        meta.unlocksAt(3_000) shouldBe null
+        ChapterMeta.of(
+            SChapter.create().apply {
+                name = "y"
+                contentAccess = SChapter.ContentAccess.Unlocked
+            },
+        ).isLocked(0) shouldBe
+            false
     }
 }

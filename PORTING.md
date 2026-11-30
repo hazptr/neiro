@@ -120,7 +120,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Extensions lib preview API:** the members in `source-api` (`SManga`, `SMangaImpl`, `SChapter`, `SChapterImpl`,
   `Source.language`/`getMigrations`, `CatalogueSource.language`, `SMangaUpdate`'s 3-argument constructor and `related`,
   `HttpSource.getFullChapter`, and the new `ResolvableSource`, `tachiyomix.source.Migration`; not yet `SManga.banner`,
-  `SChapter.thumbnail` and `ThumbnailInfo`, which Neiro doesn't show: an app declares only members it presents), their
+  `SChapter.thumbnail` and `ThumbnailInfo`, which Neiro doesn't show: an app declares only members it presents); `SManga.sexualContent` and `SChapter.contentAccess` follow tachiyomix 1.7.0-pr1, their
   keep rules in `source-api/consumer-proguard.pro`, and `eu.kanade.tachiyomi.util.ImageDecoder` in `core/common`. `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt`
   (domain) and `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. Storage is Neiro's own tables
   (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight migration, no foreign keys); the app module

@@ -85,9 +85,9 @@ class PreviewSourceHooks(
         try {
             if (fetchDetails) {
                 val meta = MangaMeta.of(update.manga).takeUnless { it.isEmpty }
-                val known = store.mangaMeta(mangaId)?.readingMode
+                val known = store.mangaMeta(mangaId)?.readingModeName
                 store.saveManga(mangaId, meta)
-                if (known == null) applyReadingMode(manga, meta?.readingMode)
+                if (known == null) applyReadingMode(manga, meta?.readingModeName)
             }
             if (fetchChapters) {
                 store.replaceChapters(mangaId, update.chapters.associate { it.url to ChapterMeta.of(it) })
@@ -102,9 +102,9 @@ class PreviewSourceHooks(
 }
 
 private val READING_MODES = mapOf(
-    "RIGHT_TO_LEFT" to ReadingMode.RIGHT_TO_LEFT,
-    "LEFT_TO_RIGHT" to ReadingMode.LEFT_TO_RIGHT,
-    "LONG_STRIP" to ReadingMode.WEBTOON,
+    "RightToLeft" to ReadingMode.RIGHT_TO_LEFT,
+    "LeftToRight" to ReadingMode.LEFT_TO_RIGHT,
+    "LongStrip" to ReadingMode.WEBTOON,
 )
 
 /** The related titles the source's last update handed over, per series, for the related titles screen. */

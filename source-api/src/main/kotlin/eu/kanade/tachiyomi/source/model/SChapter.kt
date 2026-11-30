@@ -4,6 +4,7 @@ package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
+import kotlin.time.Instant
 
 interface SChapter : Serializable {
 
@@ -40,7 +41,7 @@ interface SChapter : Serializable {
 
     var language: String?
 
-    var locked: Boolean
+    var contentAccess: ContentAccess
 
     var note: String?
 
@@ -55,8 +56,18 @@ interface SChapter : Serializable {
         volume = other.volume
         scanlators = other.scanlators
         language = other.language
-        locked = other.locked
+        contentAccess = other.contentAccess
         note = other.note
+    }
+
+    sealed interface ContentAccess {
+        data object Open : ContentAccess
+
+        data object Unlocked : ContentAccess
+
+        data object Locked : ContentAccess
+
+        data class Scheduled(val unlockAt: Instant) : ContentAccess
     }
 
     companion object {
