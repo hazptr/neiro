@@ -398,6 +398,8 @@ private fun MangaScreenSmallImpl(
                         )
                     }
 
+                    item { neiro.preview.PreviewFactsRow(state.manga.id, state.source) }
+
                     item(
                         key = MangaScreenItem.DESCRIPTION_WITH_TAG,
                         contentType = MangaScreenItem.DESCRIPTION_WITH_TAG,
@@ -410,6 +412,7 @@ private fun MangaScreenSmallImpl(
                             onTagSearch = onTagSearch,
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
+                            expandedContent = { neiro.preview.PreviewDetails(state.manga.id) },
                         )
                     }
 
@@ -614,6 +617,7 @@ fun MangaScreenLargeImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
+                        neiro.preview.PreviewFactsRow(state.manga.id, state.source, centered = true)
                         ExpandableMangaDescription(
                             defaultExpandState = true,
                             description = state.manga.description,
@@ -622,6 +626,7 @@ fun MangaScreenLargeImpl(
                             onTagSearch = onTagSearch,
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
+                            expandedContent = { neiro.preview.PreviewDetails(state.manga.id) },
                         )
                     }
                 },
@@ -741,6 +746,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
+                val preview = neiro.preview.rememberChapterRow(manga.id, item.chapter.id)
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -748,7 +754,7 @@ private fun LazyListScope.sharedChapterItems(
                             formatChapterNumber(item.chapter.chapterNumber),
                         )
                     } else {
-                        item.chapter.name
+                        preview?.displayName(item.chapter.name) ?: item.chapter.name
                     },
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
@@ -759,7 +765,8 @@ private fun LazyListScope.sharedChapterItems(
                                 it + 1,
                             )
                         },
-                    scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+                    scanlator = preview?.scanlators ?: item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+                    preview = preview,
                     read = item.chapter.read,
                     bookmark = item.chapter.bookmark,
                     selected = item.selected,

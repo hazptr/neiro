@@ -28,4 +28,35 @@ class SMangaImpl : SManga {
     override var initialized: Boolean = false
 
     override var memo: JsonObject = JsonObject.EMPTY
+
+    override var altTitles: List<String> = emptyList()
+
+    override var language: String? = null
+
+    override var originalLanguage: String? = null
+
+    override var contentRating: SManga.ContentRating = SManga.ContentRating.SAFE
+
+    override var score: Int? = null
+
+    @Transient
+    internal var explicitGenres: List<String>? = null
+
+    override var genres: List<String>
+        get() = explicitGenres
+            ?: genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct()
+            ?: emptyList()
+        set(value) {
+            explicitGenres = value
+        }
+
+    override var readingMode: SManga.ReadingMode? = null
+
+    @Transient
+    override var rating: SManga.Rating? = null
+
+    override var trackers: Map<String, String> = emptyMap()
+
+    @Transient
+    override var links: List<SManga.Link> = emptyList()
 }

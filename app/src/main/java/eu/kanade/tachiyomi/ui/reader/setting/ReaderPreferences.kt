@@ -43,7 +43,7 @@ class ReaderPreferences(
 
     /** Play background music on sources that provide it. Off by default: unexpected audio in a
      *  reader is worse than missing audio. */
-    val bgmEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_bgm_enabled", false)
+    val bgmEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_bgm_enabled", true)
 
     /**
      * Repeat a track for as long as its pages are on screen.

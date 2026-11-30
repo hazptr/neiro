@@ -28,7 +28,7 @@ Get the latest APK from [Releases](https://github.com/hazptr/neiro/releases). It
 
 ## Background music
 
-Turn it on in the reader's settings sheet, under **General → Play background music**. It is off by default. While a chapter with music is open, the reader menu shows translucent buttons in the top right corner to mute it for the session and toggle repeat.
+It is on by default; turn it off in the reader's settings sheet, under **General → Play background music**. While a chapter with music is open, the reader menu shows translucent buttons in the top right corner to mute it for the session and toggle repeat.
 
 A source has to provide the music. Add the Neiro extension store in **Settings → Browse → Extension stores**:
 
@@ -38,8 +38,8 @@ https://raw.githubusercontent.com/hazptr/neiro-extensions/repo/index.min.json
 
 and install an extension from it. Extensions that play music show a small music note on their icon.
 Sources built against
-[neiro-extensions-lib](https://github.com/hazptr/neiro-extensions-lib) can attach a `ChapterAudio` timeline
-to their pages; Neiro plays each track over the pages it is cued to, crossfades between tracks, ducks
+[neiro-extensions-lib](https://github.com/hazptr/neiro-extensions-lib) set a `backgroundMusicUrl` on their
+pages; Neiro plays each track over the pages that carry it, crossfades between tracks, ducks
 other audio instead of stopping it, and stores the tracks with downloaded chapters so they play offline
 (**Settings → Downloads → Download background music**).
 

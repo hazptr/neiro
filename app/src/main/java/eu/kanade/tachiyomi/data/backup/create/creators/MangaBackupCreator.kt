@@ -25,6 +25,7 @@ class MangaBackupCreator(
     private val categoryRepository: CategoryRepository,
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
+    private val previewBackup: neiro.preview.PreviewBackup,
 ) {
 
     /**
@@ -59,6 +60,7 @@ class MangaBackupCreator(
             val chapters = chaptersByMangaId[manga.id].orEmpty()
 
             mangaObject.excludedScanlators = excludedScanlatorsByMangaId[manga.id].orEmpty()
+            mangaObject.neiroPreview = previewBackup.export(manga.id, options.chapters)
 
             if (options.chapters) {
                 mangaObject.chapters = chapters.map { it.toBackupChapter() }

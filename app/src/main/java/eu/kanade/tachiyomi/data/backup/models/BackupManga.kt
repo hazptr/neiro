@@ -49,6 +49,8 @@ class BackupManga(
     @ProtoNumber(111) var initialized: Boolean = false,
     @ProtoNumber(112) var memo: ByteArray = JsonObjectEmptyBytes,
     @ProtoNumber(113) var nextUpdate: Long = 0,
+    // Neiro: the extensions lib's preview members, as JSON (neiro.preview.PreviewBackup)
+    @ProtoNumber(9100) var neiroPreview: String? = null,
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

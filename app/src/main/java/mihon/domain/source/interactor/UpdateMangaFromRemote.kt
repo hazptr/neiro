@@ -34,6 +34,7 @@ class UpdateMangaFromRemote(
     private val coverCache: CoverCache,
     private val libraryPreferences: LibraryPreferences,
     private val downloadManager: DownloadManager,
+    private val previewHooks: neiro.preview.PreviewSourceHooks,
 ) {
     suspend operator fun invoke(
         manga: Manga,
@@ -60,6 +61,8 @@ class UpdateMangaFromRemote(
         manualFetch: Boolean = false,
         fetchWindow: ClosedRange<Instant>? = null,
     ): Result<RemoteMangaUpdate> = withContext(Dispatchers.IO) {
+        @Suppress("NAME_SHADOWING")
+        val manga = previewHooks.migrate(source, manga)
         try {
             val chapters = chapterRepository.getChapterByMangaId(manga.id)
                 .sortedBy { it.sourceOrder }
@@ -77,6 +80,7 @@ class UpdateMangaFromRemote(
                 manualFetch = manualFetch,
                 fetchWindow = fetchWindow,
             )
+            previewHooks.onUpdate(manga, update, fetchDetails, fetchChapters)
             val updatedManga = mangaRepository.getMangaById(manga.id)
 
             Result.success(RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters))
@@ -130,7 +134,7 @@ class UpdateMangaFromRemote(
                 author = remoteManga.author,
                 artist = remoteManga.artist,
                 description = remoteManga.description,
-                genre = remoteManga.getGenres(),
+                genre = remoteManga.genres.ifEmpty { null },
                 thumbnailUrl = thumbnailUrl,
                 status = remoteManga.status.toLong(),
                 updateStrategy = remoteManga.update_strategy,

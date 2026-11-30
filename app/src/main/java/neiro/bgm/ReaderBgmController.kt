@@ -82,11 +82,11 @@ class ReaderBgmController(
         lastPage = page
         logChapterAudio(page)
         val enabled = readerPreferences.bgmEnabled.get()
-        val audio = page.chapter.pages?.firstNotNullOfOrNull { it.chapterAudio }
-        mutableState.update { it.copy(available = enabled && audio != null) }
+        val hasMusic = page.chapter.pages?.any { it.backgroundMusicUrl != null } == true
+        mutableState.update { it.copy(available = enabled && hasMusic) }
         // Muting pauses the track and gives up audio focus; the cue is still followed, so unmuting
         // plays on from where it stopped, or starts the track the reader has since scrolled to.
-        val track = if (enabled) audio?.trackAt(page.index) else null
+        val track = if (enabled) page.backgroundMusicUrl?.let(::BgmTrack) else null
         player.onPageChanged(track, source(), enabled, readerPreferences.bgmLoop.get(), state.value.muted)
     }
 
@@ -123,12 +123,14 @@ class ReaderBgmController(
         val chapterId = page.chapter.chapter.id
         if (chapterId == loggedAudioForChapter) return
         loggedAudioForChapter = chapterId
-        val audio = page.chapter.pages?.firstNotNullOfOrNull { it.chapterAudio }
+        val urls = page.chapter.pages?.map { it.backgroundMusicUrl }.orEmpty()
         logcat {
-            if (audio == null) {
+            if (urls.all { it == null }) {
                 "[BGM] no audio for ${page.chapter.chapter.name}"
             } else {
-                "[BGM] ${page.chapter.chapter.name}: ${audio.tracks.size} tracks, ${audio.cues.size} cues"
+                val tracks = urls.filterNotNull().distinct().size
+                val pages = urls.count { it != null }
+                "[BGM] ${page.chapter.chapter.name}: $tracks tracks over $pages of ${urls.size} pages"
             }
         }
     }

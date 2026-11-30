@@ -40,10 +40,53 @@ interface SManga : Serializable {
      */
     var memo: JsonObject
 
-    fun getGenres(): List<String>? {
-        if (genre.isNullOrBlank()) return null
-        return genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct()
+    // Members of the extensions lib's preview API (tachiyomix 1.7 and keiyoushi metadata).
+
+    var altTitles: List<String>
+
+    var language: String?
+
+    /** Language of the original publication, as an IETF BCP 47 tag. */
+    var originalLanguage: String?
+
+    var contentRating: ContentRating
+
+    var score: Int?
+
+    /** Genres, one per item; split from [genre] when the source didn't set them. */
+    var genres: List<String>
+
+    var readingMode: ReadingMode?
+
+    var rating: Rating?
+
+    var trackers: Map<String, String>
+
+    var links: List<Link>
+
+    enum class ContentRating {
+        SAFE,
+        SUGGESTIVE,
+        ADULT,
     }
+
+    enum class ReadingMode {
+        RIGHT_TO_LEFT,
+        LEFT_TO_RIGHT,
+        LONG_STRIP,
+    }
+
+    data class Rating(
+        val value: Double,
+        val max: Int,
+        val votes: Int? = null,
+    )
+
+    data class Link(
+        val label: String,
+        val url: String,
+        val language: String? = null,
+    )
 
     fun copy() = create().also {
         it.url = url
@@ -57,6 +100,16 @@ interface SManga : Serializable {
         it.update_strategy = update_strategy
         it.initialized = initialized
         it.memo = memo
+        it.altTitles = altTitles
+        it.language = language
+        it.originalLanguage = originalLanguage
+        it.contentRating = contentRating
+        it.score = score
+        if (this is SMangaImpl && it is SMangaImpl) it.explicitGenres = explicitGenres
+        it.readingMode = readingMode
+        it.rating = rating
+        it.trackers = trackers
+        it.links = links
     }
 
     companion object {
@@ -67,6 +120,8 @@ interface SManga : Serializable {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
+        const val DROPPED = 7
+        const val UPCOMING = 8
 
         fun create(): SManga {
             return SMangaImpl()

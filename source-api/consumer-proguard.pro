@@ -6,9 +6,6 @@
 -keep class eu.kanade.tachiyomi.source.ConfigurableSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.SourceFactory { public protected *; }
 -keep class eu.kanade.tachiyomi.source.UnmeteredSource { public protected *; }
--keep class eu.kanade.tachiyomi.source.model.AudioCue { public protected *; }
--keep class eu.kanade.tachiyomi.source.model.AudioTrack { public protected *; }
--keep class eu.kanade.tachiyomi.source.model.ChapterAudio { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.Filter { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.Filter$* { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.FilterList { public protected *; }
@@ -18,6 +15,10 @@
 -keep class eu.kanade.tachiyomi.source.model.SChapter$Companion { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga$Companion { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$* { public protected *; }
+-keep class eu.kanade.tachiyomi.source.ResolvableSource { public protected *; }
+-keep class eu.kanade.tachiyomi.source.ResolvableSource$* { public protected *; }
+-keep class tachiyomix.source.Migration { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SMangaUpdate { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.UpdateStrategy { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.HttpSource { public protected *; }
@@ -33,3 +34,4 @@
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.RateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.SpecificHostRateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.util.JsoupExtensionsKt { public protected *; }
+-keep,allowoptimization class eu.kanade.tachiyomi.util.ImageDecoder { public protected *; }

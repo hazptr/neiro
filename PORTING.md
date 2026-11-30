@@ -47,9 +47,8 @@ After the merge:
 The changes inside Mihon's files, so a conflict is quick to place:
 
 - **Background music:** hooks in `ReaderViewModel`, `ReaderActivity`, `WebtoonViewer`, `ChapterLoader`,
-  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; the API on `Page` (`source-api`) and the
-  `ReaderPage.name` field; the preferences and their settings rows; the keep rules in
-  `source-api/consumer-proguard.pro`; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
+  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.backgroundMusicUrl` and `Page.copySourceDataInto`
+  (`source-api`) and the `ReaderPage.name` field; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
 - **Music pane anchor:** one `.readerBgmBarAnchor()` on the top bar's modifier in `ReaderAppBars`, so the pane
   under it follows the bar's real position (`neiro.bgm.ReaderBgmBarAnchor`).
@@ -95,3 +94,20 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (a `data` module file), which keeps the icon per store in app-state preferences so Mihon's `extension_store` table and its
   migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
   in `ExtensionStoresContent` (around the label icon) and `ExtensionsScreen` (`StoreLabel` around the store name).
+- **Extensions lib preview API:** the members in `source-api` (`SManga`, `SMangaImpl`, `SChapter`, `SChapterImpl`,
+  `Source.language`/`getMigrations`, `CatalogueSource.language`, `SMangaUpdate`'s 3-argument constructor and `related`,
+  `HttpSource.getFullChapter`, and the new `ResolvableSource`, `tachiyomix.source.Migration`; not yet `SManga.banner`,
+  `SChapter.thumbnail` and `ThumbnailInfo`, which Neiro doesn't show: an app declares only members it presents), their
+  keep rules in `source-api/consumer-proguard.pro`, and `eu.kanade.tachiyomi.util.ImageDecoder` in `core/common`. `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt`
+  (domain) and `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. Storage is Neiro's own tables
+  (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight migration, no foreign keys); the app module
+  gets `sqldelight.coroutines` in Neiro's dependency block. `UpdateMangaFromRemote` takes `neiro.preview.PreviewSourceHooks`
+  (migrations before the update, `onUpdate` after it). `DeepLinkViewModel` reads its sources through
+  `neiro.preview.PreviewResolvable.with`. Backups: `BackupManga.neiroPreview` (proto 9100), one line each in
+  `MangaBackupCreator` and `MangaRestorer` (plus a constructor parameter each). UI: `MangaContentInfo` takes the manga id
+  for `PreviewAltTitles`; the status `when`s in `MangaInfoHeader` and `DuplicateMangaDialog` fall back to
+  `previewStatusIcon`/`previewStatusText`; `ExpandableMangaDescription` has an `expandedContent` slot filled with
+  `PreviewDetails`; `MangaScreen` adds `PreviewFactsRow` (an item in the phone layout, a line in the tablet column)
+  and reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number); `MangaChapterListItem` takes `preview`, dims locked rows like read
+  ones (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `LockOr` around the download button. The
+  `preview_*` strings and the `star`, `star_half`, `lock`, `translate`, `event_upcoming`, `do_not_disturb_on` icons.

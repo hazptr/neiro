@@ -18,6 +18,9 @@ interface CatalogueSource : Source {
      */
     override val lang: String
 
+    override val language: String
+        get() = lang
+
     @Suppress("DEPRECATION")
     override suspend fun getPopularManga(page: Int): MangasPage = fetchPopularManga(page).awaitSingle()
 
