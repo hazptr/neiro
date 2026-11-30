@@ -256,6 +256,7 @@ fun ExpandableMangaDescription(
     onCopyTagToClipboard: (tag: String) -> Unit,
     onEditNotes: () -> Unit,
     modifier: Modifier = Modifier,
+    expandedContent: @Composable () -> Unit = {},
 ) {
     Column(modifier = modifier) {
         val (expanded, onExpanded) = rememberSaveable {
@@ -339,6 +340,7 @@ fun ExpandableMangaDescription(
                 }
             }
         }
+        if (expanded) expandedContent()
     }
 }
 
@@ -369,6 +371,7 @@ private fun MangaAndSourceTitlesLarge(
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
             title = manga.title,
+            mangaId = manga.id,
             author = manga.author,
             artist = manga.artist,
             status = manga.status,
@@ -412,6 +415,7 @@ private fun MangaAndSourceTitlesSmall(
         ) {
             MangaContentInfo(
                 title = manga.title,
+                mangaId = manga.id,
                 author = manga.author,
                 artist = manga.artist,
                 status = manga.status,
@@ -426,6 +430,7 @@ private fun MangaAndSourceTitlesSmall(
 @Composable
 private fun ColumnScope.MangaContentInfo(
     title: String,
+    mangaId: Long,
     author: String?,
     artist: String?,
     status: Long,
@@ -451,6 +456,7 @@ private fun ColumnScope.MangaContentInfo(
         ),
         textAlign = textAlign,
     )
+    neiro.preview.PreviewAltTitles(mangaId, textAlign)
 
     Spacer(modifier = Modifier.height(2.dp))
 
@@ -522,7 +528,7 @@ private fun ColumnScope.MangaContentInfo(
                 SManga.PUBLISHING_FINISHED.toLong() -> MaterialSymbols.Rounded.Check
                 SManga.CANCELLED.toLong() -> MaterialSymbols.Rounded.Close
                 SManga.ON_HIATUS.toLong() -> MaterialSymbols.RoundedFilled.Pause
-                else -> MaterialSymbols.Rounded.Block
+                else -> neiro.preview.previewStatusIcon(status) ?: MaterialSymbols.Rounded.Block
             },
             contentDescription = null,
             modifier = Modifier
@@ -538,7 +544,7 @@ private fun ColumnScope.MangaContentInfo(
                     SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
                     SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
                     SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-                    else -> stringResource(MR.strings.unknown)
+                    else -> neiro.preview.previewStatusText(status) ?: stringResource(MR.strings.unknown)
                 },
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,

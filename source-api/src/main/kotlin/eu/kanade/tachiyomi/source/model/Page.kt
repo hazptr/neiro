@@ -19,13 +19,15 @@ open class Page(
         get() = index + 1
 
     /**
-     * Audio the source provides for this chapter, carried on any one page of the list.
+     * URL of the audio that should be playing while this page is shown, or `null` for silence.
+     * Consecutive pages with the same URL are one track; a different URL switches tracks. Fetched
+     * through the source's client and headers.
      *
      * A body property rather than a constructor parameter: adding a parameter would change the
      * synthetic default-argument constructor signature and break every extension already
      * compiled against the old one.
      */
-    var chapterAudio: ChapterAudio? = null
+    var backgroundMusicUrl: String? = null
 
     /**
      * Copies source-provided data that the constructor does not carry.
@@ -35,7 +37,7 @@ open class Page(
      * the next property only has to be handled once.
      */
     fun copySourceDataInto(target: Page) {
-        target.chapterAudio = chapterAudio
+        target.backgroundMusicUrl = backgroundMusicUrl
     }
 
     @Transient

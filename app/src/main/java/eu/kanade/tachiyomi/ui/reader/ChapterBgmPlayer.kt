@@ -17,7 +17,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import eu.kanade.tachiyomi.data.cache.BgmCache
-import eu.kanade.tachiyomi.source.model.AudioTrack
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.bgm.BgmTrack
 import tachiyomi.core.common.util.system.logcat
 
 private const val FADE_IN_MS = 900L
@@ -98,7 +98,7 @@ class ChapterBgmPlayer(
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
-    fun onPageChanged(track: AudioTrack?, source: HttpSource?, enabled: Boolean, loop: Boolean, muted: Boolean) =
+    fun onPageChanged(track: BgmTrack?, source: HttpSource?, enabled: Boolean, loop: Boolean, muted: Boolean) =
         cueMachine.onPageChanged(track, source, enabled, loop, muted)
 
     /**
@@ -108,7 +108,7 @@ class ChapterBgmPlayer(
      * the cache instead made the player a second writer, and the page preloader, finding the entry
      * locked, then re-downloaded the whole track for every page it loaded.
      */
-    override suspend fun load(track: AudioTrack, source: HttpSource?): MediaSource? {
+    override suspend fun load(track: BgmTrack, source: HttpSource?): MediaSource? {
         val scheme = Uri.parse(track.url).scheme
         val isLocal = scheme in setOf("file", "content")
         if (!isLocal && scheme != BgmCache.CACHED_SCHEME && !bgmCache.prefetch(track, source)) {
@@ -122,7 +122,16 @@ class ChapterBgmPlayer(
         }
         val mediaItem = MediaItem.Builder()
             .setUri(track.url)
-            .setCustomCacheKey(bgmCache.keyOf(track.id))
+            // A track stored from an archive carries its cache key as the uri's authority
+            .setCustomCacheKey(
+                if (scheme ==
+                    BgmCache.CACHED_SCHEME
+                ) {
+                    Uri.parse(track.url).authority
+                } else {
+                    bgmCache.keyOf(track.id)
+                },
+            )
             .build()
         return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
     }

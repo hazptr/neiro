@@ -30,6 +30,20 @@ interface SChapter : Serializable {
      */
     var memo: JsonObject
 
+    // Members of the extensions lib's preview API (tachiyomix 1.7 and keiyoushi metadata).
+
+    var number: String?
+
+    var volume: String?
+
+    var scanlators: List<String>
+
+    var language: String?
+
+    var locked: Boolean
+
+    var note: String?
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -37,6 +51,12 @@ interface SChapter : Serializable {
         chapter_number = other.chapter_number
         scanlator = other.scanlator
         memo = other.memo
+        number = other.number
+        volume = other.volume
+        scanlators = other.scanlators
+        language = other.language
+        locked = other.locked
+        note = other.note
     }
 
     companion object {

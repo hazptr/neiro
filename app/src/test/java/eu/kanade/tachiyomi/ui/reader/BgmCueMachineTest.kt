@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.reader
 
-import eu.kanade.tachiyomi.source.model.AudioTrack
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
@@ -8,6 +7,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import neiro.bgm.BgmTrack
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -15,8 +15,8 @@ private const val SETTLE_MS = 250L
 
 class BgmCueMachineTest {
 
-    private val trackA = AudioTrack("a", "https://example.test/a")
-    private val trackB = AudioTrack("b", "https://example.test/b")
+    private val trackA = BgmTrack("a", "https://example.test/a")
+    private val trackB = BgmTrack("b", "https://example.test/b")
 
     @Test
     fun `a cue that stays current for the settle window commits exactly once`() = runTest {
@@ -47,7 +47,7 @@ class BgmCueMachineTest {
     fun `scrolling across five cues quickly commits only the last`() = runTest {
         val output = FakeOutput()
         val machine = BgmCueMachine(this, output)
-        val tracks = listOf("a", "b", "c", "d", "e").map { AudioTrack(it, "https://example.test/$it") }
+        val tracks = listOf("a", "b", "c", "d", "e").map { BgmTrack(it, "https://example.test/$it") }
 
         tracks.forEach { track ->
             machine.onPageChanged(track, source = null, enabled = true, loop = true)
@@ -271,7 +271,7 @@ class BgmCueMachineTest {
     }
 
     /** Records every command the machine emits; fetches resolve immediately unless queued. */
-    private fun BgmCueMachine<File>.page(track: AudioTrack?, muted: Boolean = false) =
+    private fun BgmCueMachine<File>.page(track: BgmTrack?, muted: Boolean = false) =
         onPageChanged(track, source = null, enabled = true, loop = true, muted = muted)
 
     @Test
@@ -489,7 +489,7 @@ class BgmCueMachineTest {
         var fadeOutCalls = 0
         var startResult = true
 
-        override suspend fun load(track: AudioTrack, source: HttpSource?): File? {
+        override suspend fun load(track: BgmTrack, source: HttpSource?): File? {
             loadCalls += track.id
             return pendingLoads[track.id]?.await() ?: File("/${track.id}")
         }

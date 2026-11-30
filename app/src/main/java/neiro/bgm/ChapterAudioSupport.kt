@@ -11,9 +11,6 @@ import eu.kanade.tachiyomi.data.download.BGM_FILE_PREFIX
 import eu.kanade.tachiyomi.data.download.BGM_INFO_FILE
 import eu.kanade.tachiyomi.data.download.BgmInfo
 import eu.kanade.tachiyomi.data.download.model.Download
-import eu.kanade.tachiyomi.source.model.AudioCue
-import eu.kanade.tachiyomi.source.model.AudioTrack
-import eu.kanade.tachiyomi.source.model.ChapterAudio
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -55,9 +52,8 @@ class ChapterAudioSupport(
      */
     suspend fun preload(page: ReaderPage, source: HttpSource) {
         if (!readerPreferences.bgmEnabled.get()) return
-        val audio = page.chapter.pages?.firstNotNullOfOrNull { it.chapterAudio } ?: return
-        val track = audio.trackAt(page.index) ?: return
-        bgmCache.prefetch(track, source)
+        val url = page.backgroundMusicUrl ?: return
+        bgmCache.prefetch(BgmTrack(url), source)
     }
 
     /** Pages of a downloaded chapter, with the music its sidecar recorded attached again. */
@@ -88,39 +84,20 @@ class ChapterAudioSupport(
         val info = readBgmInfo(chapterPath, isArchive) ?: return pages
         if (info.cues.isEmpty()) return pages
 
-        // Resolve each cued track once rather than once per page.
-        val cuedTrackIds = info.cues.values.toSet()
-        val tracks = cuedTrackIds.mapNotNull { trackId ->
+        // Resolve each cued track once rather than once per page. Track ids are the page URLs the music came from,
+        // or a source's own ids in chapters downloaded before pages carried URLs; either way only the file matters.
+        val resolved = info.cues.values.toSet().mapNotNull { trackId ->
             val filename = info.files[trackId] ?: return@mapNotNull null
             val url = if (isArchive) {
                 extractTrackFromArchive(chapterPath, filename, trackId)
             } else {
                 findTrackInDirectory(chapterPath, filename)
             } ?: return@mapNotNull null
-            AudioTrack(trackId, url)
-        }
-        if (tracks.isEmpty()) return pages
-        val resolvedIds = tracks.map { it.id }.toSet()
+            trackId to url
+        }.toMap()
+        if (resolved.isEmpty()) return pages
 
-        // Run-length encode the per-file cues into ranges over the reader's own page index,
-        // which is what ChapterAudio.trackAt is keyed on.
-        val cues = mutableListOf<AudioCue>()
-        var i = 0
-        while (i < pages.size) {
-            val trackId = info.cues[pages[i].name]?.takeIf { it in resolvedIds }
-            if (trackId == null) {
-                i++
-                continue
-            }
-            var j = i + 1
-            while (j < pages.size && info.cues[pages[j].name] == trackId) j++
-            cues += AudioCue(trackId, i, j)
-            i = j
-        }
-        if (cues.isEmpty()) return pages
-
-        // Attached to a single page; the reader reads it back with firstNotNullOfOrNull.
-        pages.firstOrNull()?.chapterAudio = ChapterAudio(tracks, cues)
+        pages.forEach { page -> page.backgroundMusicUrl = info.cues[page.name]?.let(resolved::get) }
         return pages
     }
 
@@ -205,12 +182,12 @@ class ChapterAudioSupport(
         // worth the extra bytes in a download. Tracks add roughly a fifth to a chapter.
         if (!readerPreferences.bgmEnabled.get() || !downloadPreferences.downloadBgm.get()) return
 
-        val chapterAudio = pageList.firstNotNullOfOrNull { it.chapterAudio } ?: return
-        if (chapterAudio.tracks.isEmpty()) return
+        val tracks = pageList.mapNotNullTo(LinkedHashSet()) { it.backgroundMusicUrl }.map(::BgmTrack)
+        if (tracks.isEmpty()) return
 
         val source = download.source
         val files = mutableMapOf<String, String>()
-        for (track in chapterAudio.tracks) {
+        for (track in tracks) {
             // Content-addressed rather than positional: download.pages is null after a restart
             // and gets re-fetched, so track order is not stable across retries. Naming by ordinal
             // would relabel a file that is already on disk out from under a sidecar that still
@@ -273,7 +250,7 @@ class ChapterAudioSupport(
                 val name = file.name.orEmpty()
                 val pageIndex = name.takeWhile(Char::isDigit).toIntOrNull()?.minus(1)
                     ?: return@mapNotNull null
-                val trackId = chapterAudio.trackAt(pageIndex)?.id?.takeIf { it in files }
+                val trackId = pageList.getOrNull(pageIndex)?.backgroundMusicUrl?.takeIf { it in files }
                     ?: return@mapNotNull null
                 name to trackId
             }.toMap()

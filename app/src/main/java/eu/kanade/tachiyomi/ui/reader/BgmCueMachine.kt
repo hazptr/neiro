@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.reader
 
-import eu.kanade.tachiyomi.source.model.AudioTrack
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -9,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import neiro.bgm.BgmTrack
 
 /**
  * How long a cue must stay current before it is acted on.
@@ -29,7 +29,7 @@ class BgmCueMachine<T : Any>(private val scope: CoroutineScope, private val outp
     /** What this machine decides should happen, carried out by whoever owns the real player. */
     interface Output<T : Any> {
         /** Resolves [track] to something playable. Null means it could not be obtained. */
-        suspend fun load(track: AudioTrack, source: HttpSource?): T?
+        suspend fun load(track: BgmTrack, source: HttpSource?): T?
 
         /** Hands [item] to the real player. Returns whether it actually started. */
         suspend fun start(item: T, id: String, loop: Boolean): Boolean
@@ -82,7 +82,7 @@ class BgmCueMachine<T : Any>(private val scope: CoroutineScope, private val outp
      * while muted.
      */
     fun onPageChanged(
-        track: AudioTrack?,
+        track: BgmTrack?,
         source: HttpSource?,
         enabled: Boolean,
         loop: Boolean,
@@ -148,7 +148,7 @@ class BgmCueMachine<T : Any>(private val scope: CoroutineScope, private val outp
         }
     }
 
-    private suspend fun commit(track: AudioTrack, source: HttpSource?) {
+    private suspend fun commit(track: BgmTrack, source: HttpSource?) {
         if (activeId == track.id) {
             // Back on a track that was left mid-load: it is still preparing, so loading resumes
             if (settledId != track.id) setLoading(track.id)

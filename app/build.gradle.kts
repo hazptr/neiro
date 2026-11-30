@@ -468,4 +468,6 @@ android {
 
 dependencies {
     implementation(neiro.bundles.media3)
+    // neiro.preview.PreviewMetaStore's own tables
+    implementation(libs.sqldelight.coroutines)
 }

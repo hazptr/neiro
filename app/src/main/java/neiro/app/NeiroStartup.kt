@@ -12,7 +12,7 @@ import tachiyomi.core.common.util.system.logcat
 private const val NEIRO_VERSION_SCALE = 100
 
 /** Raised when cached page lists from older builds are known to be wrong; see [clearStalePageLists]. */
-private const val PAGE_LIST_EPOCH = 1
+private const val PAGE_LIST_EPOCH = 2
 
 /** Neiro's additions to app startup, called from Mihon's App. */
 object NeiroStartup {

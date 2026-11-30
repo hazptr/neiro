@@ -496,6 +496,14 @@
     <string name="neiro_filters_sheet_collapse">Collapse</string>
     <string name="neiro_filters_sheet_expanded">Expanded</string>
     <string name="neiro_filters_sheet_collapsed">Collapsed</string>
+    <string name="preview_other_titles">Other titles</string>
+    <string name="preview_rating_description">Rated %1$s out of %2$s</string>
+    <string name="preview_content_suggestive">Suggestive</string>
+    <string name="preview_content_adult">Adult</string>
+    <string name="preview_locked">Locked</string>
+    <string name="preview_status_upcoming">Upcoming</string>
+    <string name="preview_chapter_volume">Vol.%1$s</string>
+    <string name="preview_chapter_number">Ch.%1$s</string>
     <string name="pref_vertical_navigator">Use vertical chapter navigator in</string>
     <string name="pref_vertical_navigator_height">Vertical navigator height</string>
     <string name="pref_webtoon_vertical_navigator_on_left">Place vertical navigator on the left side</string>

@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import rx.Observable
+import tachiyomix.source.Migration
 
 /**
  * A basic interface for creating a source. It could be an online source, a local source, etc...
@@ -25,6 +26,10 @@ interface Source {
 
     val lang: String
         get() = ""
+
+    /** The source's IETF BCP 47 language tag. Abstract in the extensions lib; defaulted here for stub sources. */
+    val language: String
+        get() = lang
 
     /**
      * Whether the source has support for latest updates.
@@ -103,4 +108,7 @@ interface Source {
 
     @Deprecated("Use the suspend API instead", ReplaceWith("getPageList"))
     fun fetchPageList(chapter: SChapter): Observable<List<Page>> = throw UnsupportedOperationException()
+
+    /** The source's self-migrations, in any order. */
+    fun getMigrations(): List<Migration> = emptyList()
 }

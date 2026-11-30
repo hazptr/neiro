@@ -20,7 +20,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.source.model.AudioTrack
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
@@ -31,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.bgm.BgmTrack
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.io.IOException
@@ -110,7 +110,7 @@ class BgmCache(
      *
      * Returns false rather than throwing: audio is never worth failing a page load over.
      */
-    suspend fun prefetch(track: AudioTrack, source: HttpSource?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun prefetch(track: BgmTrack, source: HttpSource?): Boolean = withContext(Dispatchers.IO) {
         if (isCached(track.id)) return@withContext true
         if (failedAt[track.id]?.let { it.elapsedNow() < FAILURE_BACKOFF } == true) return@withContext false
         lock.withLock {
@@ -125,7 +125,7 @@ class BgmCache(
     }
 
     /** Copies [track] to [output] through the cache, fetching it first if needed. */
-    suspend fun copyTo(track: AudioTrack, source: HttpSource?, output: OutputStream): Boolean =
+    suspend fun copyTo(track: BgmTrack, source: HttpSource?, output: OutputStream): Boolean =
         withContext(Dispatchers.IO) {
             if (!prefetch(track, source)) return@withContext false
             val dataSpec = dataSpec(track.id, track.url)
