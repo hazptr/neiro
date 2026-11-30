@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.11
+- Preview build: supports keiyoushi's preview extension API, for richer series details, chapter languages and locks, and page background music.
+- Background music is on by default; turn it off in the reader settings.
+
 ## 0.21.3.10
 - Store icons are read from the index field proposed to Mihon's index format, so stores using that field show their icon.
 
