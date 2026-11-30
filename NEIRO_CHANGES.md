@@ -5,6 +5,9 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.12
+- Preview build: follows tachiyomix 1.7.0-pr1 for a series' sexual content level and a chapter's access (locked, unlocked or unlocking at a set time).
+
 ## 0.21.3.11
 - Preview build: supports keiyoushi's preview extension API, for richer series details, chapter languages and locks, and page background music.
 - Background music is on by default; turn it off in the reader settings.
