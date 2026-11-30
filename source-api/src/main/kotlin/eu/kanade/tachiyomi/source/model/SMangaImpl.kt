@@ -35,7 +35,7 @@ class SMangaImpl : SManga {
 
     override var originalLanguage: String? = null
 
-    override var contentRating: SManga.ContentRating = SManga.ContentRating.SAFE
+    override var sexualContent: SManga.SexualContent = SManga.SexualContent.Safe
 
     override var score: Int? = null
 

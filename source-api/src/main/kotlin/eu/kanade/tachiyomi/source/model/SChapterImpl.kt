@@ -27,7 +27,8 @@ class SChapterImpl : SChapter {
 
     override var language: String? = null
 
-    override var locked: Boolean = false
+    @Transient
+    override var contentAccess: SChapter.ContentAccess = SChapter.ContentAccess.Open
 
     override var note: String? = null
 }

@@ -1,5 +1,6 @@
 package neiro.preview
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 /** What a chapter row shows from the preview members. */
 @Immutable
 data class ChapterRow(
+    /** Locked, or scheduled to unlock later: the source won't serve it yet. */
     val locked: Boolean,
+    /** When a scheduled chapter unlocks, epoch milliseconds. */
+    val unlocksAt: Long?,
     /** The scanlators joined with commas, or null to keep Mihon's scanlator text. */
     val scanlators: String?,
     val note: String?,
@@ -89,8 +93,10 @@ fun rememberChapterRow(mangaId: Long, chapterId: Long): ChapterRow? {
     val meta = metas.byId[chapterId] ?: return null
     val locale = appLocale()
     return remember(meta, metas.mixedLanguages, locale) {
+        val now = System.currentTimeMillis()
         ChapterRow(
-            locked = meta.locked,
+            locked = meta.isLocked(now),
+            unlocksAt = meta.unlocksAt(now),
             scanlators = meta.scanlators.takeIf { it.isNotEmpty() }?.joinToString(", "),
             note = meta.note,
             languageName = meta.language?.takeIf { metas.mixedLanguages }?.let { languageName(it, locale) },
@@ -133,12 +139,22 @@ fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
     }
 }
 
-/** The source's note after the rest of the row's second line, e.g. "Premium". */
+/**
+ * The end of the row's second line: "Unlocks in 2 days" for a scheduled chapter, then the source's note, e.g.
+ * "Premium".
+ */
 @Composable
 fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
-    val note = row?.note ?: return
-    if (leadingDot) DotSeparatorText()
-    Text(text = note, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    row ?: return
+    val unlocks = row.unlocksAt?.let {
+        val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+        stringResource(MR.strings.preview_unlocks, time.toString())
+    }
+    val text = listOfNotNull(unlocks, row.note)
+    text.forEachIndexed { index, part ->
+        if (leadingDot || index > 0) DotSeparatorText()
+        Text(text = part, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** A lock in place of the download button ([content]) on a locked chapter, which the source won't serve. */

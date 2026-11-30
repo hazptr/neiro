@@ -49,7 +49,7 @@ interface SManga : Serializable {
     /** Language of the original publication, as an IETF BCP 47 tag. */
     var originalLanguage: String?
 
-    var contentRating: ContentRating
+    var sexualContent: SexualContent
 
     var score: Int?
 
@@ -64,16 +64,18 @@ interface SManga : Serializable {
 
     var links: List<Link>
 
-    enum class ContentRating {
-        SAFE,
-        SUGGESTIVE,
-        ADULT,
+    enum class SexualContent {
+        Safe,
+        Suggestive,
+        Sensual,
+        Erotic,
+        Pornographic,
     }
 
     enum class ReadingMode {
-        RIGHT_TO_LEFT,
-        LEFT_TO_RIGHT,
-        LONG_STRIP,
+        RightToLeft,
+        LeftToRight,
+        LongStrip,
     }
 
     data class Rating(
@@ -103,7 +105,7 @@ interface SManga : Serializable {
         it.altTitles = altTitles
         it.language = language
         it.originalLanguage = originalLanguage
-        it.contentRating = contentRating
+        it.sexualContent = sexualContent
         it.score = score
         if (this is SMangaImpl && it is SMangaImpl) it.explicitGenres = explicitGenres
         it.readingMode = readingMode
