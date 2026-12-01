@@ -140,6 +140,7 @@ abstract class SearchViewModel(
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
+            val defaults = neiro.filters.DefaultFilters.load()
 
             // Reuse previous results if possible
             if (sameQuery) {
@@ -163,7 +164,7 @@ abstract class SearchViewModel(
 
                     try {
                         val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                            source.getSearchManga(1, query, defaults.filterList(source))
                         }
 
                         val titles = page.mangas
@@ -172,7 +173,7 @@ abstract class SearchViewModel(
                             .let { networkToLocalManga(it) }
 
                         if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
+                            updateItem(source, SearchItemResult.Success(titles, defaults.appliedName(source.id)))
                         }
                     } catch (e: Exception) {
                         if (isActive) {
@@ -247,6 +248,7 @@ sealed interface SearchItemResult {
 
     data class Success(
         val result: List<Manga>,
+        val filteredBy: String? = null,
     ) : SearchItemResult {
         val isEmpty: Boolean
             get() = result.isEmpty()

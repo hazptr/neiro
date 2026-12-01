@@ -171,7 +171,9 @@ class MigrationListViewModel(
                 }
             }
 
-            manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
+            manga.searchResult.value = result?.first?.toSuccessSearchResult()
+                ?.copy(filteredBy = smartSearchEngine.neiroDefaults.appliedName(result.first.source))
+                ?: SearchResult.NotFound
 
             if (result == null && hideUnmatched) {
                 removeManga(manga)

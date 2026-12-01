@@ -80,6 +80,7 @@ internal fun GlobalSearchContent(
                         "▶ ${source.name}".takeIf { source.id == fromSourceId }
                     } ?: source.name,
                     subtitle = LocaleHelper.getLocalizedDisplayName(source.lang),
+                    filteredBy = (result as? SearchItemResult.Success)?.filteredBy,
                     onClick = { onClickSource(source) },
                     modifier = Modifier.animateItem(),
                 ) {

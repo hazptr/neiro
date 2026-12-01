@@ -101,6 +101,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro_saved_filters_last_id`), so backups carry them with the app settings and no sqldelight migration is needed.
   Strings `neiro_filters_*`; icons `more_horiz.svg` and `star.svg` (rounded and roundedFilled). If Mihon merges its own
   saved searches, move the stored values into its table once and drop these hooks.
+- **Default saved filters in global and migration search:** `SearchViewModel` reads `neiro.filters.DefaultFilters`
+  once per search and passes `defaults.filterList(source)` instead of `source.getFilterList()`;
+  `SearchItemResult.Success` has a `filteredBy` field, set from `defaults.appliedName`, which `GlobalSearchScreen` passes
+  to `GlobalSearchResultItem` (a `filteredBy` parameter; its title is `neiro.filters.FilteredTitle`).
+  `SmartSourceSearchEngine` has a `neiroDefaults` property used in `makeSearchAction`; `MigrationListViewModel` copies
+  its `appliedName` into `MigratingManga.SearchResult.Success.filteredBy` (one field), which `MigrationListItem` shows
+  through `FilteredTitle`.
 - **Sheets above the keyboard:** `AdaptiveSheet` (app, `decorFitsSystemWindows = false`) and the presentation-core
   `AdaptiveSheet` (IME insets in its two `windowInsetsPadding` lines). Mihon's open PR 4385 makes the same change; once
   it is merged, take Mihon's lines.

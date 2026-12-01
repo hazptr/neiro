@@ -184,6 +184,7 @@ fun MigrationListItem(
     chapterCount: Int,
     latestChapter: Double?,
     onClick: () -> Unit,
+    filteredBy: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -234,12 +235,7 @@ fun MigrationListItem(
                 .padding(MaterialTheme.padding.extraSmall),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = source,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-                style = MaterialTheme.typography.titleSmall,
-            )
+            neiro.filters.FilteredTitle(source, filteredBy, MaterialTheme.typography.titleSmall, maxLines = 1)
             val formattedLatestChapters = remember(latestChapter) {
                 latestChapter?.let(::formatChapterNumber)
             }
@@ -306,6 +302,7 @@ fun MigrationListItemResult(
                     chapterCount = result.chapterCount,
                     latestChapter = result.latestChapter,
                     onClick = { onItemClick(result.manga) },
+                    filteredBy = result.filteredBy,
                 )
             }
         }

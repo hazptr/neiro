@@ -26,6 +26,7 @@ class MigratingManga(
             val chapterCount: Int,
             val latestChapter: Double?,
             val source: String,
+            val filteredBy: String? = null,
         ) : SearchResult
     }
 }

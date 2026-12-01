@@ -479,6 +479,7 @@
     <string name="neiro_filters_default_not_applied">Couldn\'t apply the default filters \"%1$s\"</string>
     <string name="neiro_filters_save_failed">Couldn\'t save filters</string>
     <string name="neiro_filters_update_failed">Couldn\'t update saved filters</string>
+    <string name="neiro_filters_filtered_by">Filtered by \"%1$s\"</string>
     <string name="neiro_filters_partly_applied">Some filters couldn\'t be applied</string>
     <string name="neiro_filters_move_up">Move up</string>
     <string name="neiro_filters_move_down">Move down</string>

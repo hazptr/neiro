@@ -11,6 +11,8 @@ class SmartSourceSearchEngine(extraSearchParams: String?) : BaseSmartSearchEngin
 
     override fun getTitle(result: SManga) = result.title
 
+    val neiroDefaults by lazy { neiro.filters.DefaultFilters.load() }
+
     suspend fun regularSearch(source: Source, title: String): Manga? {
         return regularSearch(makeSearchAction(source), title).let {
             it?.toDomainManga(source.id)
@@ -25,6 +27,6 @@ class SmartSourceSearchEngine(extraSearchParams: String?) : BaseSmartSearchEngin
 
     // Sources aren't main-safe: their default implementations block on the network
     private fun makeSearchAction(source: Source): SearchAction<SManga> = { query ->
-        withContext(Dispatchers.IO) { source.getSearchManga(1, query, source.getFilterList()).mangas }
+        withContext(Dispatchers.IO) { source.getSearchManga(1, query, neiroDefaults.filterList(source)).mangas }
     }
 }

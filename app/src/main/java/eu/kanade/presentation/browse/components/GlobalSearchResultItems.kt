@@ -33,6 +33,7 @@ fun GlobalSearchResultItem(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    filteredBy: String? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier) {
@@ -48,10 +49,7 @@ fun GlobalSearchResultItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                neiro.filters.FilteredTitle(title, filteredBy, MaterialTheme.typography.titleMedium)
                 Text(text = subtitle)
             }
             IconButton(onClick = onClick) {
