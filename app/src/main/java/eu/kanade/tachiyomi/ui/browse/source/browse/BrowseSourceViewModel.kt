@@ -94,28 +94,15 @@ class BrowseSourceViewModel(
 
     var displayMode by sourcePreferences.sourceDisplayMode.asState(viewModelScope)
 
+    val neiroFilters = neiro.filters.BrowseFilters(sourceId, viewModelScope, state)
+
     private val source: Source? get() = state.value.source
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceManager.getOrStub(sourceId)
 
-            state.update {
-                var query: String? = null
-                var listing = it.listing
-
-                if (listing is Listing.Search) {
-                    query = listing.query
-                    listing = Listing.Search(query, source.getFilterList())
-                }
-
-                it.copy(
-                    source = source,
-                    listing = listing,
-                    filters = source.getFilterList(),
-                    toolbarQuery = query,
-                )
-            }
+            neiroFilters.start(source)
 
             if (!getIncognitoState.await(source.id)) {
                 sourcePreferences.lastUsedSource.set(source.id)

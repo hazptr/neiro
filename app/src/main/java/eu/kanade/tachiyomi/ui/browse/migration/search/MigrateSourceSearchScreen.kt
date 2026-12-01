@@ -23,7 +23,6 @@ import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
-import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
@@ -66,6 +65,7 @@ data class MigrateSourceSearchScreen(
         }
 
         val snackbarHostState = remember { SnackbarHostState() }
+        neiro.filters.FilterLoadErrors(viewModel.neiroFilters, snackbarHostState)
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -73,7 +73,7 @@ data class MigrateSourceSearchScreen(
                     searchQuery = state.toolbarQuery ?: "",
                     onChangeSearchQuery = viewModel::setToolbarQuery,
                     onClickCloseSearch = navigator::pop,
-                    onSearch = viewModel::search,
+                    onSearch = viewModel.neiroFilters::search,
                     scrollBehavior = scrollBehavior,
                 )
             },
@@ -81,7 +81,7 @@ data class MigrateSourceSearchScreen(
                 SmallExtendedFloatingActionButton(
                     text = { Text(text = stringResource(MR.strings.action_filter)) },
                     icon = { Icon(MaterialSymbols.Rounded.FilterList, contentDescription = null) },
-                    onClick = viewModel::openFilterSheet,
+                    onClick = viewModel.neiroFilters::openFilterSheet,
                     modifier = Modifier.animateFloatingActionButton(
                         visible = state.filters.isNotEmpty(),
                         alignment = Alignment.BottomEnd,
@@ -129,13 +129,7 @@ data class MigrateSourceSearchScreen(
         val onDismissRequest = { viewModel.setDialog(null) }
         when (val dialog = state.dialog) {
             is BrowseSourceViewModel.Dialog.Filter -> {
-                SourceFilterDialog(
-                    onDismissRequest = onDismissRequest,
-                    filters = state.filters,
-                    onReset = viewModel::resetFilters,
-                    onFilter = { viewModel.search(filters = state.filters) },
-                    onUpdate = viewModel::setFilters,
-                )
+                neiro.filters.PlainFilterSheet(viewModel.neiroFilters)
             }
             is BrowseSourceViewModel.Dialog.Migrate -> {
                 MigrateMangaDialog(

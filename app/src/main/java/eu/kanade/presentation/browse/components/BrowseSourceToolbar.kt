@@ -36,6 +36,7 @@ fun BrowseSourceToolbar(
     onHelpClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSearch: (String) -> Unit,
+    onSavedFiltersClick: (() -> Unit)? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     // Avoid capturing unstable source in actions lambda
@@ -82,6 +83,9 @@ fun BrowseSourceToolbar(
                                 onClick = onWebViewClick,
                             ),
                         )
+                    }
+                    if (onSavedFiltersClick != null) {
+                        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_filters_label), onSavedFiltersClick))
                     }
                     if (isConfigurableSource) {
                         add(

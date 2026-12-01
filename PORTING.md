@@ -88,6 +88,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro.extension.StoreFilter::filterHiddenStores` (one `.let` line), and `ExtensionFilterContent` in
   `presentation/browse/ExtensionFilterScreen.kt` has one `rememberStoreFilterState()` line and one `storeFilterItems`
   line at the top of its list (the store switches and their headers). The `neiro_extension_filter_*` strings.
+- **Saved filters:** the source filter sheet, its search and saved filters live in `neiro.filters` (the sheet is
+  Neiro's copy of `SourceFilterDialog`, Mihon's stays unused; the check box, tri-state and sort rows are Neiro copies
+  that tell TalkBack their state). `BrowseSourceViewModel` creates `neiro.filters.BrowseFilters` (one property line) and
+  its `init` calls `neiroFilters.start(source)` in place of the block that set the source, listing and filters.
+  `BrowseSourceScreen`: the toolbar's `onSearch` and the genre/text search events call `neiroFilters`, one
+  `BrowseSourceChips` line replaces the Popular/Latest/Filter chip row, one `BrowseFilterSheet` line replaces the
+  `SourceFilterDialog` call, and one `SavedFiltersHost` line after the dialogs (snackbars and the saved filters sheet).
+  `BrowseSourceToolbar` has an `onSavedFiltersClick` parameter and overflow entry. `MigrateSourceSearchScreen`: its
+  search and Filter button call `neiroFilters`, `PlainFilterSheet` replaces the `SourceFilterDialog` call, plus one
+  `FilterLoadErrors` line. Saved filters are JSON values in the app preferences (`neiro_saved_filters_<source id>`,
+  `neiro_saved_filters_last_id`), so backups carry them with the app settings and no sqldelight migration is needed.
+  Strings `neiro_filters_*`; icons `more_horiz.svg` and `star.svg` (rounded and roundedFilled). If Mihon merges its own
+  saved searches, move the stored values into its table once and drop these hooks.
+- **Sheets above the keyboard:** `AdaptiveSheet` (app, `decorFitsSystemWindows = false`) and the presentation-core
+  `AdaptiveSheet` (IME insets in its two `windowInsetsPadding` lines). Mihon's open PR 4385 makes the same change; once
+  it is merged, take Mihon's lines.
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
 - **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`

@@ -114,4 +114,13 @@
         <item quantity="one">%1$d update failed</item>
         <item quantity="other">%1$d updates failed</item>
     </plurals>
+
+    <plurals name="neiro_filters_changed_only">
+        <item quantity="one">Show changed only, %1$d changed</item>
+        <item quantity="other">Show changed only, %1$d changed</item>
+    </plurals>
+    <plurals name="neiro_filters_not_found">
+        <item quantity="one">%1$d filter from \"%2$s\" wasn\'t found in this source\'s filters</item>
+        <item quantity="other">%1$d filters from \"%2$s\" weren\'t found in this source\'s filters</item>
+    </plurals>
 </resources>
