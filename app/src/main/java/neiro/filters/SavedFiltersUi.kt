@@ -359,7 +359,11 @@ fun SavedFiltersSheet(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f, fill = false),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
                     itemsIndexed(items, key = { _, it -> it.key }) { index, listing ->
                         ReorderableItem(reorderableState, key = listing.key) { isDragging ->
                             val move = { to: Int ->
@@ -402,8 +406,9 @@ fun SavedFiltersSheet(
                         }
                     }
                 }
+                // Below the list rather than over it, so an undo snackbar doesn't hide the last row
+                SnackbarHost(hostState = snackbarHostState)
             }
-            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 }
