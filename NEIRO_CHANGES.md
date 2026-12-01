@@ -5,6 +5,16 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## Unreleased
+- Search the source filter sheet: it updates as you type, ignores case and accents, and a Changed toggle shows only the filters you set.
+- Saved filters: save the sheet's filters under a name, then tap its chip next to Popular and Latest to apply it, or long-press it to edit it.
+- Saved filters in the top bar menu: reorder them along with Popular and Latest, rename in place, hide, delete with undo, and star a default.
+- A source's default saved filters apply when it opens, to searches that start fresh, and in global and migration search, which mark the sources they filtered.
+- Saved filters are matched by name, so they keep working when a source reorders or grows its filter list, and a chip warns when some filters no longer fit.
+- The filter sheet loads off the main thread, lays out long lists lazily, picks up filters a source fetched in the background, and stays above the keyboard.
+- TalkBack reads the state of check box, tri-state and sort filters.
+- Saved filters are stored with the app settings, so backups include them.
+
 ## 0.21.3.10
 - Store icons are read from the index field proposed to Mihon's index format, so stores using that field show their icon.
 
