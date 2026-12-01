@@ -5,7 +5,7 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
-## Unreleased
+## 0.21.3.13
 - Search the source filter sheet: it updates as you type, ignores case and accents, and a Changed toggle shows only the filters you set.
 - Saved filters: save the sheet's filters under a name, then tap its chip next to Popular and Latest to apply it, or long-press it to edit it.
 - Saved filters in the top bar menu: reorder them along with Popular and Latest, rename in place, hide, delete with undo, and star a default.
