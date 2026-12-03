@@ -110,6 +110,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Sheets above the keyboard:** `AdaptiveSheet` (app, `decorFitsSystemWindows = false`) and the presentation-core
   `AdaptiveSheet` (IME insets in its two `windowInsetsPadding` lines). Mihon's open PR 4385 makes the same change; once
   it is merged, take Mihon's lines.
+- **Migration, old downloads:** Keep / Delete / Move to Local source (`neiro.migration`). `MigrateMangaDialog`'s flag
+  loop draws `OldDownloadsDialogRow` for `REMOVE_DOWNLOAD` instead of its checkbox; `MigrationConfigScreenSheet`'s
+  remove-downloads switch is replaced by one `OldDownloadsSheetItem(preferences)` line; `MigrateMangaUseCase` takes a
+  `MoveDownloadsToLocal` parameter and calls it right after its last `updateManga.awaitAll`. Delete stays Mihon's flag;
+  Move to Local is its own preference that only counts while that flag is off. A chapter whose file name is taken in
+  the Local folder becomes a download conflict (`neiro.migration.DownloadConflictsScreen`): one
+  `DownloadConflictsHost(navigator)` line in `MainActivity`'s `Navigator` block opens it after a migration, and
+  `neiroMangaOverflowActions` adds "Download conflicts" to a Local entry's menu (the same `MangaViewModel` lookup
+  as Related titles, so a broken lookup after a Mihon merge hides both). The `neiro_migration_old_downloads*` and
+  `neiro_download_conflict*` strings.
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
 - **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`

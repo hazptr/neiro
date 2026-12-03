@@ -29,13 +29,14 @@ fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
     } ?: return emptyList()
     val state by mangaViewModel.state.collectAsStateWithLifecycle()
     val success = state as? MangaViewModel.State.Success ?: return emptyList()
-    if (!RelatedTitlesSupport.capabilities(success.source).any) return emptyList()
+    val conflicts = neiro.migration.downloadConflictsAction(navigator, success.manga.source, success.manga.url)
 
-    return listOf(
+    return listOfNotNull(
         AppBar.OverflowAction(
             title = stringResource(MR.strings.action_related_titles),
             onClick = { navigator.push(RelatedTitlesScreen(success.manga.id)) },
-        ),
+        ).takeIf { RelatedTitlesSupport.capabilities(success.source).any },
+        conflicts,
     )
 }
 

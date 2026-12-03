@@ -106,21 +106,7 @@ fun MigrationConfigScreenSheet(
                             )
                         }
                 }
-                val removeDownloads = MigrationFlag.REMOVE_DOWNLOAD in migrationFlags
-                MigrationSheetSwitchItem(
-                    title = stringResource(MR.strings.migrationConfigScreen_removeDownloadsTitle),
-                    subtitle = null,
-                    checked = removeDownloads,
-                    onClick = {
-                        preferences.migrationFlags.getAndSet {
-                            if (removeDownloads) {
-                                it - MigrationFlag.REMOVE_DOWNLOAD
-                            } else {
-                                it + MigrationFlag.REMOVE_DOWNLOAD
-                            }
-                        }
-                    },
-                )
+                neiro.migration.OldDownloadsSheetItem(preferences)
                 MigrationSheetDividerItem()
                 OutlinedTextField(
                     value = extraSearchQuery,

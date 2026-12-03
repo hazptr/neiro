@@ -42,6 +42,7 @@ class MigrateMangaUseCase(
     private val upsertTrack: UpsertTrack,
     private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
+    private val moveDownloadsToLocal: neiro.migration.MoveDownloadsToLocal,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -129,6 +130,7 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+            moveDownloadsToLocal(current, currentSource, flags)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

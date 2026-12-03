@@ -307,6 +307,7 @@ class MainActivity : BaseActivity() {
                 }
 
                 HandleOnNewIntent(context = context, navigator = navigator)
+                neiro.migration.DownloadConflictsHost(navigator)
 
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()
