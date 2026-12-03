@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.14
+- Supports the upcoming extension API (tachiyomix 1.7 and keiyoushi's preview): sources can now give Neiro much more about a series and its chapters.
+- Series: rating with stars and votes, other titles, sexual content level, original language, genres, links, tracker pages and a banner behind the header.
+- Chapters: volume and number, scanlator groups, language, a note, a thumbnail, and a lock on chapters that are locked or unlock later.
+- A series opens in the reading mode its source suggests, unless you picked one yourself.
+- Background music now comes with each page, and it is on by default; turn it off in the reader settings.
+- Music extensions need their update from the Neiro store to keep playing; chapters you already downloaded keep their music.
+
 ## 0.21.3.13
 - Search the source filter sheet: it updates as you type, ignores case and accents, and a Changed toggle shows only the filters you set.
 - Saved filters: save the sheet's filters under a name, then tap its chip next to Popular and Latest to apply it, or long-press it to edit it.
