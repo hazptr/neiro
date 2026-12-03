@@ -113,13 +113,44 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Migration, old downloads:** Keep / Delete / Move to Local source (`neiro.migration`). `MigrateMangaDialog`'s flag
   loop draws `OldDownloadsDialogRow` for `REMOVE_DOWNLOAD` instead of its checkbox; `MigrationConfigScreenSheet`'s
   remove-downloads switch is replaced by one `OldDownloadsSheetItem(preferences)` line; `MigrateMangaUseCase` takes a
-  `MoveDownloadsToLocal` parameter and calls it right after its last `updateManga.awaitAll`. Delete stays Mihon's flag;
+  `MoveDownloadsToLocal` parameter and calls it (with the target, for a shared download folder) right after its last
+  `updateManga.awaitAll`. Delete stays Mihon's flag;
   Move to Local is its own preference that only counts while that flag is off. A chapter whose file name is taken in
   the Local folder becomes a download conflict (`neiro.migration.DownloadConflictsScreen`): one
   `DownloadConflictsHost(navigator)` line in `MainActivity`'s `Navigator` block opens it after a migration, and
   `neiroMangaOverflowActions` adds "Download conflicts" to a Local entry's menu (the same `MangaViewModel` lookup
   as Related titles, so a broken lookup after a Mihon merge hides both). The `neiro_migration_old_downloads*` and
   `neiro_download_conflict*` strings.
+- **Migration, downloads onto the new entry:** `neiro.migration.MoveDownloadsToTarget` moves (Migrate) or copies (Copy,
+  off by default) the old entry's downloads onto the new entry's matching chapters. `MigrateMangaUseCase` takes it as a
+  constructor parameter, calls `review(...)` right after the target's chapters are fetched (plans and, when something
+  doesn't match, asks; may throw `MigrationStopped`, a `CancellationException`) and `moveDownloadsToTarget(downloadMoves)`
+  right before `// Delete downloaded` (a blank line between), so the moves finish before Mihon's un-awaited delete and
+  the To Local step. After the files, that step also writes the `favoriteAt` half of Mihon's `currentMangaUpdate` /
+  `targetMangaUpdate` itself, so a cancel landing at Mihon's `updateManga.awaitAll` can't leave the moved files with an
+  entry outside the library; if Mihon changes how a migration sets `favoriteAt`, change `MoveDownloadsToTarget.invoke`
+  with it. The same early write means a migration that fails after the moves (in Mihon's cover, flags or notes steps)
+  leaves the files and the library flags with the new entry while those steps stay undone. Bulk runs are marked by `+ neiro.migration.MigrationRun()` on the `launch` in
+  `MigrationListViewModel.migrateMangas` (Stop and per-run group settings); `migrateNow` (a single row's Migrate now)
+  isn't marked and behaves as a single migration (no Stop, group settings start fresh). Stop relies on Mihon's catch
+  blocks rethrowing `CancellationException` (`MigrateMangaUseCase.invoke` and the per-entry catch in
+  `migrateMangas`); if one starts swallowing it, Stop only skips that entry. When the old and new entry share a
+  download folder (same source, same title) and Delete is chosen, nothing moves and nothing is deleted, and a toast
+  says so: the review returns `ReviewedDownloads`, and Mihon's `// Delete downloaded` condition ends in
+  `&& downloadMoves.deleteOld` (one changed line), since its delete removes the whole folder, the new entry's
+  downloads with it. A migration of an entry to itself (Mihon's manual search allows picking it) is refused by the
+  review before anything changes, with a toast: a single migration goes back to its screen (`MigrationStopped`), a
+  bulk run skips the entry through Mihon's catch-all in `MigrateMangaUseCase.invoke` (a plain exception). `MigrateMangaDialog` gets two lines so a single migration waiting on the review survives a rotation:
+  `val (scope, onComplete) = neiro.migration.rememberMigrationScope(current, target, onComplete, onDismissRequest)` in place of
+  `val scope = rememberCoroutineScope()` (its import goes): a scope kept on the screen's `MigrateDialogViewModel`
+  (`addCloseable`, so it survives recreation and is cancelled with the screen, or when the dialog goes away outside a
+  configuration change, as Mihon's composition scope), and an `onComplete` shadowing the parameter that calls the
+  `onComplete` of the dialog shown when the migration ends (the recreated one after a rotation); the review's Back
+  calls `onDismissRequest`; and `if (!scope.isMigrating)` before `viewModel.init(current, target)` in the `LaunchedEffect`, so the
+  recreated dialog keeps showing Mihon's progress instead of its options. The review dialog and the recovery sweep on every app start (`DownloadFiles.sweepOnce`, once per process: manga folders of the downloads and Local folders holding `.neiro-` leftovers, folders it empties removed) come from `DownloadConflictsHost` (no hook of their own); the checkboxes sit in
+  `OldDownloadsDialogRow` and `OldDownloadsSheetItem`. Strings: `neiro_migration_move_downloads`,
+  `neiro_migration_copy_downloads`, `neiro_migration_downloads_any_group` (sheet and review dialog),
+  `neiro_migration_downloads_shared_folder` and the `neiro_download_review_*` strings.
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
 - **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`

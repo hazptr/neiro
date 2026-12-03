@@ -43,6 +43,7 @@ class MigrateMangaUseCase(
     private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val moveDownloadsToLocal: neiro.migration.MoveDownloadsToLocal,
+    private val moveDownloadsToTarget: neiro.migration.MoveDownloadsToTarget,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -53,6 +54,7 @@ class MigrateMangaUseCase(
 
         try {
             updateMangaFromRemote(target, fetchChapters = true).getOrThrow()
+            val downloadMoves = moveDownloadsToTarget.review(current, target, flags, replace)
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
@@ -105,8 +107,10 @@ class MigrateMangaUseCase(
                 .takeIf { it.isNotEmpty() }
                 ?.let { upsertTrack.awaitAll(it) }
 
+            moveDownloadsToTarget(downloadMoves)
+
             // Delete downloaded
-            if (MigrationFlag.REMOVE_DOWNLOAD in flags && currentSource != null) {
+            if (MigrationFlag.REMOVE_DOWNLOAD in flags && currentSource != null && downloadMoves.deleteOld) {
                 // Not awaited, so a slow storage delete doesn't hold up the migration
                 scope.launch { downloadManager.deleteManga(current, currentSource) }
             }
@@ -130,7 +134,7 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
-            moveDownloadsToLocal(current, currentSource, flags)
+            moveDownloadsToLocal(current, target, currentSource, flags)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

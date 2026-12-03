@@ -95,4 +95,6 @@ interface NeiroMigrationGraph {
     val oldDownloadsPreferences: OldDownloadsPreferences
     val downloadConflictStore: DownloadConflictStore
     val moveDownloadsToLocal: MoveDownloadsToLocal
+    val downloadReviewRequests: DownloadReviewRequests
+    val downloadFiles: DownloadFiles
 }

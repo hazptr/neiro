@@ -23,6 +23,7 @@ import mihon.domain.migration.models.MigrationFlag
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
@@ -40,6 +41,15 @@ enum class OldDownloadsAction { KEEP, DELETE, MOVE_TO_LOCAL }
 class OldDownloadsPreferences(preferenceStore: PreferenceStore) {
 
     val moveToLocal = preferenceStore.getBoolean("pref_neiro_migration_downloads_to_local", false)
+
+    /** Migrate moves the old entry's downloads onto the new entry's matching chapters. */
+    val moveToTarget = preferenceStore.getBoolean("pref_neiro_migration_downloads_to_target", true)
+
+    /** Copy copies them there; the old entry keeps its own. */
+    val copyToTarget = preferenceStore.getBoolean("pref_neiro_migration_downloads_copy_to_target", false)
+
+    /** Where a bulk run's "Allow any group" starts. */
+    val anyGroup = preferenceStore.getBoolean("pref_neiro_migration_downloads_any_group", false)
 
     fun action(flags: Set<MigrationFlag>): OldDownloadsAction =
         oldDownloadsAction(MigrationFlag.REMOVE_DOWNLOAD in flags, moveToLocal.get())
@@ -71,6 +81,7 @@ fun OldDownloadsDialogRow(removeDownloads: Boolean, toggleRemoveDownloads: () ->
     val preferences = rememberOldDownloadsPreferences()
     val moveToLocal by preferences.moveToLocal.collectAsState()
     val selected = oldDownloadsAction(removeDownloads, moveToLocal)
+    ToTargetChoices(preferences, showAnyGroup = false)
     OldDownloadsChoice(
         selected = selected,
         onSelect = { action ->
@@ -88,6 +99,7 @@ fun OldDownloadsSheetItem(sourcePreferences: SourcePreferences) {
     val flags by sourcePreferences.migrationFlags.collectAsState()
     val moveToLocal by preferences.moveToLocal.collectAsState()
     val selected = oldDownloadsAction(MigrationFlag.REMOVE_DOWNLOAD in flags, moveToLocal)
+    ToTargetChoices(preferences, showAnyGroup = true, modifier = Modifier.padding(horizontal = 16.dp))
     OldDownloadsChoice(
         selected = selected,
         onSelect = { action ->
@@ -102,6 +114,38 @@ fun OldDownloadsSheetItem(sourcePreferences: SourcePreferences) {
         },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
+}
+
+/** Move (Migrate) and copy (Copy) onto the new entry's chapters; [showAnyGroup] adds a bulk run's group switch. */
+@Composable
+private fun ToTargetChoices(
+    preferences: OldDownloadsPreferences,
+    showAnyGroup: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val moveToTarget by preferences.moveToTarget.collectAsState()
+    val copyToTarget by preferences.copyToTarget.collectAsState()
+    val anyGroup by preferences.anyGroup.collectAsState()
+    Column(modifier = modifier) {
+        LabeledCheckbox(
+            label = stringResource(MR.strings.neiro_migration_move_downloads),
+            checked = moveToTarget,
+            onCheckedChange = { preferences.moveToTarget.set(it) },
+        )
+        LabeledCheckbox(
+            label = stringResource(MR.strings.neiro_migration_copy_downloads),
+            checked = copyToTarget,
+            onCheckedChange = { preferences.copyToTarget.set(it) },
+        )
+        if (showAnyGroup) {
+            LabeledCheckbox(
+                label = stringResource(MR.strings.neiro_migration_downloads_any_group),
+                checked = anyGroup,
+                enabled = moveToTarget || copyToTarget,
+                onCheckedChange = { preferences.anyGroup.set(it) },
+            )
+        }
+    }
 }
 
 @Composable

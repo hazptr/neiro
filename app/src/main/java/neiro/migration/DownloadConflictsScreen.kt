@@ -383,10 +383,14 @@ private const val SETTLE_MILLIS = 700L
 
 /**
  * Opens the conflict screen once after a migration leaves conflicts, when the user is back out of the migration
- * screens and has stayed on one screen for a moment (so the migration's own navigation doesn't close it).
+ * screens and has stayed on one screen for a moment (so the migration's own navigation doesn't close it). Also shows
+ * a migration's pending download review ([DownloadReviewRequests]), and starts the one recovery sweep after app start
+ * ([DownloadFiles.sweepOnce]).
  */
 @Composable
 fun DownloadConflictsHost(navigator: Navigator) {
+    DownloadReviewHost()
+    LaunchedEffect(Unit) { graph().downloadFiles.sweepOnce() }
     val store = remember { graph().downloadConflictStore }
     val announce by store.announce.collectAsStateWithLifecycle()
     val top = navigator.lastItem
