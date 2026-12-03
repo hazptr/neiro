@@ -19,6 +19,7 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
+import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -27,7 +28,8 @@ import uy.kohesive.injekt.api.get
  *
  * Created here with `IF NOT EXISTS` instead of as a SQLDelight migration: Mihon numbers its migrations, and a Neiro one
  * would collide with the next Mihon adds. No foreign keys either, since a Mihon migration that rebuilds `manga` or
- * `chapter` would cascade-delete these rows; orphans are dropped when the store opens instead.
+ * `chapter` would cascade-delete these rows; orphans are dropped when the store opens instead. The 0.21.3.11 and .12
+ * pre-releases kept an older layout in other tables, dropped here.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -53,34 +55,35 @@ class PreviewMetaStore(
         if (created) return
         ready.withLock {
             if (created) return
+            exec("DROP TABLE IF EXISTS neiro_manga_preview")
+            exec("DROP TABLE IF EXISTS neiro_chapter_preview")
             exec(
                 """
-                CREATE TABLE IF NOT EXISTS neiro_manga_preview(
+                CREATE TABLE IF NOT EXISTS neiro_manga_meta(
                     manga_id INTEGER NOT NULL PRIMARY KEY,
-                    meta TEXT,
-                    migration_version INTEGER NOT NULL DEFAULT 0
+                    meta TEXT
                 )
                 """.trimIndent(),
             )
             exec(
                 """
-                CREATE TABLE IF NOT EXISTS neiro_chapter_preview(
+                CREATE TABLE IF NOT EXISTS neiro_chapter_meta(
                     chapter_id INTEGER NOT NULL PRIMARY KEY,
                     manga_id INTEGER NOT NULL,
                     meta TEXT NOT NULL
                 )
                 """.trimIndent(),
             )
-            exec("CREATE INDEX IF NOT EXISTS neiro_chapter_preview_manga ON neiro_chapter_preview(manga_id)")
-            exec("DELETE FROM neiro_manga_preview WHERE manga_id NOT IN (SELECT id FROM manga)")
-            exec("DELETE FROM neiro_chapter_preview WHERE chapter_id NOT IN (SELECT id FROM chapter)")
+            exec("CREATE INDEX IF NOT EXISTS neiro_chapter_meta_manga ON neiro_chapter_meta(manga_id)")
+            exec("DELETE FROM neiro_manga_meta WHERE manga_id NOT IN (SELECT id FROM manga)")
+            exec("DELETE FROM neiro_chapter_meta WHERE chapter_id NOT IN (SELECT id FROM chapter)")
             created = true
         }
     }
 
     suspend fun mangaMeta(mangaId: Long): MangaMeta? {
         ensureTables()
-        val raw = queryOne("SELECT meta FROM neiro_manga_preview WHERE manga_id = ?", mangaId) { getString(0) }
+        val raw = queryOne("SELECT meta FROM neiro_manga_meta WHERE manga_id = ?", mangaId) { getString(0) }
         return raw?.let(::decodeManga)
     }
 
@@ -95,7 +98,7 @@ class PreviewMetaStore(
         val rows = mutableMapOf<Long, ChapterMeta>()
         driver.executeQuery(
             null,
-            "SELECT chapter_id, meta FROM neiro_chapter_preview WHERE manga_id = ?",
+            "SELECT chapter_id, meta FROM neiro_chapter_meta WHERE manga_id = ?",
             { cursor ->
                 while (cursor.next().value) {
                     val meta = cursor.getString(1)?.let(::decodeChapter) ?: continue
@@ -118,7 +121,7 @@ class PreviewMetaStore(
         ensureTables()
         exec(
             """
-            INSERT INTO neiro_manga_preview(manga_id, meta) VALUES (?, ?)
+            INSERT INTO neiro_manga_meta(manga_id, meta) VALUES (?, ?)
             ON CONFLICT(manga_id) DO UPDATE SET meta = excluded.meta
             """.trimIndent(),
             2,
@@ -136,12 +139,12 @@ class PreviewMetaStore(
     suspend fun replaceChapters(mangaId: Long, metas: Map<String, ChapterMeta>) {
         ensureTables()
         database.transaction {
-            exec("DELETE FROM neiro_chapter_preview WHERE manga_id = ?", 1) { bindLong(0, mangaId) }
+            exec("DELETE FROM neiro_chapter_meta WHERE manga_id = ?", 1) { bindLong(0, mangaId) }
             metas.forEach { (url, meta) ->
                 if (meta.isEmpty) return@forEach
                 exec(
                     """
-                    INSERT OR REPLACE INTO neiro_chapter_preview(chapter_id, manga_id, meta)
+                    INSERT OR REPLACE INTO neiro_chapter_meta(chapter_id, manga_id, meta)
                     SELECT id, manga_id, ? FROM chapter WHERE manga_id = ? AND remote_url = ?
                     """.trimIndent(),
                     3,
@@ -153,48 +156,6 @@ class PreviewMetaStore(
             }
         }
         changes.tryEmit(mangaId)
-    }
-
-    suspend fun migrationVersion(mangaId: Long): Int {
-        ensureTables()
-        return queryOne("SELECT migration_version FROM neiro_manga_preview WHERE manga_id = ?", mangaId) {
-            getLong(0)
-        }?.toInt() ?: 0
-    }
-
-    suspend fun setMigrationVersion(mangaId: Long, version: Int) {
-        ensureTables()
-        exec(
-            """
-            INSERT INTO neiro_manga_preview(manga_id, migration_version) VALUES (?, ?)
-            ON CONFLICT(manga_id) DO UPDATE SET migration_version = excluded.migration_version
-            """.trimIndent(),
-            2,
-        ) {
-            bindLong(0, mangaId)
-            bindLong(1, version.toLong())
-        }
-    }
-
-    /**
-     * Moves a series to the URL its source migrated it to. False when another entry of the source already has that
-     * URL, which Mihon's unique key forbids.
-     */
-    suspend fun moveMangaUrl(mangaId: Long, sourceId: Long, url: String): Boolean {
-        val changed = exec(
-            """
-            UPDATE manga SET remote_url = ?
-            WHERE id = ? AND NOT EXISTS (SELECT 1 FROM manga WHERE source_id = ? AND remote_url = ?)
-            """.trimIndent(),
-            4,
-        ) {
-            bindString(0, url)
-            bindLong(1, mangaId)
-            bindLong(2, sourceId)
-            bindString(3, url)
-        }
-        if (changed > 0) driver.notifyListeners("manga")
-        return changed > 0
     }
 
     /** The manga id of [url] on [sourceId], for restoring a backup. */
@@ -266,4 +227,5 @@ class PreviewMetaStore(
 interface PreviewGraph {
     val previewMetaStore: PreviewMetaStore
     val previewSourceHooks: PreviewSourceHooks
+    val sourceManager: SourceManager
 }

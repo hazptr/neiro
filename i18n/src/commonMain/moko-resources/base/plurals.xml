@@ -123,4 +123,9 @@
         <item quantity="one">%1$d filter from \"%2$s\" wasn\'t found in this source\'s filters</item>
         <item quantity="other">%1$d filters from \"%2$s\" weren\'t found in this source\'s filters</item>
     </plurals>
+
+    <plurals name="preview_rating_votes">
+        <item quantity="one">%1$s vote</item>
+        <item quantity="other">%1$s votes</item>
+    </plurals>
 </resources>

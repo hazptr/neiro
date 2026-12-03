@@ -16,7 +16,6 @@ class PreviewBackup(private val store: PreviewMetaStore) {
     @Serializable
     private data class Entry(
         val manga: MangaMeta? = null,
-        val migrationVersion: Int = 0,
         val chapters: Map<String, ChapterMeta> = emptyMap(),
     )
 
@@ -33,7 +32,7 @@ class PreviewBackup(private val store: PreviewMetaStore) {
         } else {
             emptyMap()
         }
-        val entry = Entry(store.mangaMeta(mangaId), store.migrationVersion(mangaId), chapterMetas)
+        val entry = Entry(store.mangaMeta(mangaId), chapterMetas)
         if (entry == Entry()) return null
         return json.encodeToString(Entry.serializer(), entry)
     }
@@ -45,9 +44,6 @@ class PreviewBackup(private val store: PreviewMetaStore) {
             val entry = json.decodeFromString(Entry.serializer(), raw)
             val mangaId = store.mangaId(sourceId, url) ?: return
             entry.manga?.let { store.saveManga(mangaId, it) }
-            if (entry.migrationVersion > store.migrationVersion(mangaId)) {
-                store.setMigrationVersion(mangaId, entry.migrationVersion)
-            }
             if (entry.chapters.isNotEmpty()) store.replaceChapters(mangaId, entry.chapters)
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Couldn't restore preview metadata of $url" }

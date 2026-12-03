@@ -59,11 +59,9 @@ class RelatedTitlesViewModel(
         val source = sourceManager.get(manga.source) as? CatalogueSource
             ?: return mutableState.update { it.copy(manga = manga, done = true) }
         val capabilities = RelatedTitlesSupport.capabilities(source)
-        // The related titles the source's last update handed over win over the older API
-        val fromUpdate = neiro.preview.PreviewRelated.get(mangaId)
 
         val sections = buildList {
-            if (fromUpdate != null || capabilities.fromSource) add(Section(keyword = null))
+            if (capabilities.fromSource) add(Section(keyword = null))
             if (capabilities.bySearch) RelatedTitlesSupport.keywords(manga.title).forEach { add(Section(it)) }
         }
         mutableState.update {
@@ -78,7 +76,7 @@ class RelatedTitlesViewModel(
         sections.forEachIndexed { index, section ->
             val result = try {
                 val found = if (section.keyword == null) {
-                    fromUpdate?.invoke() ?: RelatedTitlesSupport.fetchFromSource(source, sManga)
+                    RelatedTitlesSupport.fetchFromSource(source, sManga)
                 } else {
                     source.getSearchManga(1, section.keyword, filters).mangas
                 }

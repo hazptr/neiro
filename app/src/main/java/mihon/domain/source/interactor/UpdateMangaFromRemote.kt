@@ -61,8 +61,6 @@ class UpdateMangaFromRemote(
         manualFetch: Boolean = false,
         fetchWindow: ClosedRange<Instant>? = null,
     ): Result<RemoteMangaUpdate> = withContext(Dispatchers.IO) {
-        @Suppress("NAME_SHADOWING")
-        val manga = previewHooks.migrate(source, manga)
         try {
             val chapters = chapterRepository.getChapterByMangaId(manga.id)
                 .sortedBy { it.sourceOrder }
@@ -72,9 +70,9 @@ class UpdateMangaFromRemote(
                 fetchDetails = fetchDetails,
                 fetchChapters = fetchChapters,
             )
-            awaitUpdateFromSource(manga, update.manga, manualFetch)
+            awaitUpdateFromSource(manga, update.manga(), manualFetch)
             val newChapters = syncChaptersWithSource.await(
-                rawSourceChapters = update.chapters,
+                rawSourceChapters = update.chapters(),
                 manga = manga,
                 source = source,
                 manualFetch = manualFetch,

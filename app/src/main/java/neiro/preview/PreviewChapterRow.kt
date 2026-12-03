@@ -44,6 +44,9 @@ data class ChapterRow(
     val languageName: String?,
     val volume: String?,
     val number: String?,
+    val thumbnail: ChapterMeta.Thumbnail?,
+    /** The series' source, whose headers load [thumbnail]. */
+    val sourceId: Long,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -85,14 +88,14 @@ private fun String.containsNumber(words: String, value: String): Boolean {
     return Regex("(?i)(?<!\\p{L})(?:$words)\\.?\\s*0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of chapter [chapterId] of series [mangaId], or null when its source sets none. */
+/** The row facts of chapter [chapterId] of series [mangaId] from [sourceId], or null when its source sets none. */
 @Composable
-fun rememberChapterRow(mangaId: Long, chapterId: Long): ChapterRow? {
+fun rememberChapterRow(mangaId: Long, chapterId: Long, sourceId: Long): ChapterRow? {
     val store = rememberPreviewStore()
     val metas by remember(mangaId) { ChapterMetaStates.state(store, mangaId) }.collectAsState()
     val meta = metas.byId[chapterId] ?: return null
     val locale = appLocale()
-    return remember(meta, metas.mixedLanguages, locale) {
+    return remember(meta, metas.mixedLanguages, locale, sourceId) {
         val now = System.currentTimeMillis()
         ChapterRow(
             locked = meta.isLocked(now),
@@ -102,6 +105,8 @@ fun rememberChapterRow(mangaId: Long, chapterId: Long): ChapterRow? {
             languageName = meta.language?.takeIf { metas.mixedLanguages }?.let { languageName(it, locale) },
             volume = meta.volume,
             number = meta.number,
+            thumbnail = meta.thumbnail,
+            sourceId = sourceId,
         )
     }
 }

@@ -45,6 +45,20 @@ interface SChapter : Serializable {
 
     var note: String?
 
+    var thumbnail: Thumbnail?
+
+    /**
+     * The keiyoushi preview stub's `var thumbnail: ThumbnailInfo?`: same JVM names as [thumbnail], other types, so
+     * extensions built against either link. Both read and write the same thumbnail.
+     */
+    @Suppress("INAPPLICABLE_JVM_NAME")
+    @JvmName("getThumbnail")
+    fun getThumbnailInfo(): ThumbnailInfo?
+
+    @Suppress("INAPPLICABLE_JVM_NAME")
+    @JvmName("setThumbnail")
+    fun setThumbnailInfo(value: ThumbnailInfo?)
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -58,7 +72,14 @@ interface SChapter : Serializable {
         language = other.language
         contentAccess = other.contentAccess
         note = other.note
+        thumbnail = other.thumbnail
     }
+
+    /** [url]: absolute URL of the image; [aspectRatio]: width divided by height. */
+    class Thumbnail(
+        val url: String,
+        val aspectRatio: Double = 1.0,
+    )
 
     sealed interface ContentAccess {
         data object Open : ContentAccess

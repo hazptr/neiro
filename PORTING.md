@@ -117,20 +117,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (a `data` module file), which keeps the icon per store in app-state preferences so Mihon's `extension_store` table and its
   migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
   in `ExtensionStoresContent` (around the label icon) and `ExtensionsScreen` (`StoreLabel` around the store name).
-- **Extensions lib preview API:** the members in `source-api` (`SManga`, `SMangaImpl`, `SChapter`, `SChapterImpl`,
-  `Source.language`/`getMigrations`, `CatalogueSource.language`, `SMangaUpdate`'s 3-argument constructor and `related`,
-  `HttpSource.getFullChapter`, and the new `ResolvableSource`, `tachiyomix.source.Migration`; not yet `SManga.banner`,
-  `SChapter.thumbnail` and `ThumbnailInfo`, which Neiro doesn't show: an app declares only members it presents); `SManga.sexualContent` and `SChapter.contentAccess` follow tachiyomix 1.7.0-pr1, their
-  keep rules in `source-api/consumer-proguard.pro`, and `eu.kanade.tachiyomi.util.ImageDecoder` in `core/common`. `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt`
-  (domain) and `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. Storage is Neiro's own tables
-  (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight migration, no foreign keys); the app module
-  gets `sqldelight.coroutines` in Neiro's dependency block. `UpdateMangaFromRemote` takes `neiro.preview.PreviewSourceHooks`
-  (migrations before the update, `onUpdate` after it). `DeepLinkViewModel` reads its sources through
-  `neiro.preview.PreviewResolvable.with`. Backups: `BackupManga.neiroPreview` (proto 9100), one line each in
-  `MangaBackupCreator` and `MangaRestorer` (plus a constructor parameter each). UI: `MangaContentInfo` takes the manga id
-  for `PreviewAltTitles`; the status `when`s in `MangaInfoHeader` and `DuplicateMangaDialog` fall back to
-  `previewStatusIcon`/`previewStatusText`; `ExpandableMangaDescription` has an `expandedContent` slot filled with
-  `PreviewDetails`; `MangaScreen` adds `PreviewFactsRow` (an item in the phone layout, a line in the tablet column)
-  and reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number); `MangaChapterListItem` takes `preview`, dims locked rows like read
-  ones (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `LockOr` around the download button. The
-  `preview_*` strings and the `star`, `star_half`, `lock`, `translate`, `event_upcoming`, `do_not_disturb_on` icons.
+- **Extensions lib preview API:** the union of tachiyomix 1.7 (main) and the keiyoushi preview stub, in `source-api`:
+  `SManga`/`SMangaImpl` (incl. `Rating` with both constructors, `Link` and `ExternalLink`, `Tracker`, `banner`, the
+  deprecated `score`, `DROPPED`/`UPCOMING`), `SChapter`/`SChapterImpl` (incl. `Thumbnail` and the stub's `ThumbnailInfo`
+  through `@JvmName` twins of the `thumbnail` accessors), `SMangaUpdate` (suspend callbacks plus the value constructor
+  and getters), `Source.language`/`CatalogueSource.language`; keep rules in `source-api/consumer-proguard.pro`.
+  `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
+  `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and
+  `update.chapters()` (the callbacks run once each) and takes `neiro.preview.PreviewSourceHooks` (`onUpdate` after the
+  update). Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
+  migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
+  `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
+  parameter each). UI: `MangaContentInfo` takes the manga id for `PreviewAltTitles`; the status `when`s in
+  `MangaInfoHeader` and `DuplicateMangaDialog` fall back to `previewStatusIcon`/`previewStatusText`; `MangaInfoBox` draws
+  `PreviewBackdrop` (the banner) after Mihon's backdrop; `ExpandableMangaDescription` has an `expandedContent` slot
+  filled with `PreviewDetails`; `MangaScreen` adds `PreviewFactsRow` (an item in the phone layout, a line in the tablet
+  column) and reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
+  `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones
+  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `LockOr` around the download button. The `preview_*`
+  strings and plurals and the `star`, `star_half`, `lock`, `translate`, `event_upcoming`, `do_not_disturb_on` icons.

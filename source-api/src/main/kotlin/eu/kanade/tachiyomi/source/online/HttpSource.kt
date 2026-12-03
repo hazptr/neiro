@@ -495,10 +495,4 @@ abstract class HttpSource : CatalogueSource {
      */
     @Deprecated("All modifications should be done when constructing the chapter")
     open fun prepareNewChapter(chapter: SChapter, manga: SManga) {}
-
-    /**
-     * The whole chapter as one response, e.g. a CBZ archive.
-     * Not overridden: throws [UnsupportedOperationException].
-     */
-    open suspend fun getFullChapter(chapter: SChapter): Response = throw UnsupportedOperationException()
 }

@@ -1,5 +1,7 @@
 package neiro.preview
 
+import android.icu.text.CompactDecimalFormat
+import android.icu.text.CompactDecimalFormat.CompactStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,9 +56,9 @@ import mihon.icons.materialsymbols.roundedfilled.Star
 import mihon.icons.materialsymbols.roundedfilled.StarHalf
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
-import kotlin.math.roundToInt
 
 /** The statuses Mihon's header doesn't know: their icon, or null for the others. */
 fun previewStatusIcon(status: Long): ImageVector? = when (status) {
@@ -148,7 +150,7 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
             ?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE }
             ?.let { languageName(it, locale) }
     }
-    val rating = meta.shownRating
+    val rating = meta.rating
     val content = meta.shownSexualContent
     if (rating == null && content == null && language == null) return
     Row(
@@ -172,10 +174,15 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
 
 @Composable
 private fun RatingStars(rating: MangaMeta.Rating) {
-    val value = ratingValue(rating.value, appLocale())
-    val description = stringResource(MR.strings.preview_rating_description, value, rating.max.toString())
-    // Out of five, to the nearest half star
-    val halves = (rating.value / rating.max * 10).roundToInt().coerceIn(0, 10)
+    val locale = appLocale()
+    val value = ratingValue(rating.score, locale)
+    val votes = rating.votes?.let {
+        val count = remember(it, locale) { CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(it) }
+        pluralStringResource(MR.plurals.preview_rating_votes, it, count)
+    }
+    val description = listOfNotNull(stringResource(MR.strings.preview_rating_description, value, "10"), votes)
+        .joinToString(", ")
+    val halves = ratingHalfStars(rating.score)
     Row(
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -191,6 +198,15 @@ private fun RatingStars(rating: MangaMeta.Rating) {
         }
         Spacer(Modifier.width(6.dp))
         Text(text = value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        votes?.let {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                modifier = Modifier.secondaryItemAlpha(),
+            )
+        }
     }
 }
 
@@ -240,9 +256,7 @@ private fun LanguageLabel(name: String) {
 @Composable
 fun PreviewDetails(mangaId: Long) {
     val meta = rememberMangaMeta(mangaId) ?: return
-    val trackers = remember(meta.trackers) {
-        meta.trackers.map { (key, id) -> trackerLink(key, id) ?: MangaMeta.Link("$key: $id", "") }
-    }
+    val trackers = remember(meta.trackers) { meta.shownTrackers }
     if (meta.links.isEmpty() && trackers.isEmpty()) return
     Column(
         modifier = Modifier

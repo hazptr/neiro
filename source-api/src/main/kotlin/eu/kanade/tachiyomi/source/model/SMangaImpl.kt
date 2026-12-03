@@ -31,12 +31,15 @@ class SMangaImpl : SManga {
 
     override var altTitles: List<String> = emptyList()
 
+    override var banner: String? = null
+
     override var language: String? = null
 
     override var originalLanguage: String? = null
 
     override var sexualContent: SManga.SexualContent = SManga.SexualContent.Safe
 
+    @Deprecated("Provide SManga.rating instead")
     override var score: Int? = null
 
     @Transient
@@ -55,8 +58,31 @@ class SMangaImpl : SManga {
     @Transient
     override var rating: SManga.Rating? = null
 
-    override var trackers: Map<String, String> = emptyMap()
+    // Nullable behind the scenes: Java deserialization skips initializers and leaves transient fields null
+    @Transient
+    private var trackerIds: Map<SManga.Tracker, String>? = null
+
+    override var trackers: Map<SManga.Tracker, String>
+        get() = trackerIds ?: emptyMap()
+        set(value) {
+            trackerIds = value
+        }
 
     @Transient
-    override var links: List<SManga.Link> = emptyList()
+    private var externalLinkList: List<SManga.ExternalLink>? = null
+
+    override var externalLinks: List<SManga.ExternalLink>
+        get() = externalLinkList ?: emptyList()
+        set(value) {
+            externalLinkList = value
+        }
+
+    @Transient
+    private var linkList: List<SManga.Link>? = null
+
+    override var links: List<SManga.Link>
+        get() = linkList ?: emptyList()
+        set(value) {
+            linkList = value
+        }
 }

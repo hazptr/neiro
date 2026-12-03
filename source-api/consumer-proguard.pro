@@ -17,10 +17,8 @@
 -keep class eu.kanade.tachiyomi.source.model.SManga { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga$Companion { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga$* { public protected *; }
--keep class eu.kanade.tachiyomi.source.ResolvableSource { public protected *; }
--keep class eu.kanade.tachiyomi.source.ResolvableSource$* { public protected *; }
--keep class tachiyomix.source.Migration { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SMangaUpdate { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.ThumbnailInfo { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.UpdateStrategy { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.HttpSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.ParsedHttpSource { public protected *; }
@@ -35,4 +33,3 @@
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.RateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.SpecificHostRateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.util.JsoupExtensionsKt { public protected *; }
--keep,allowoptimization class eu.kanade.tachiyomi.util.ImageDecoder { public protected *; }

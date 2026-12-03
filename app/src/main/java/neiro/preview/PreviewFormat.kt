@@ -18,16 +18,20 @@ import kotlinx.coroutines.flow.stateIn
 import mihon.core.metro.metroGraph
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 @ReadOnlyComposable
 internal fun appLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-/** `8.7`: at most one fraction digit, in [locale]'s digits and decimal mark. */
-internal fun ratingValue(value: Double, locale: Locale): String = NumberFormat.getNumberInstance(locale).apply {
+/** A percentile [score] out of 10 with one fraction digit (`92` is `9.2`), in [locale]'s digits and decimal mark. */
+internal fun ratingValue(score: Int, locale: Locale): String = NumberFormat.getNumberInstance(locale).apply {
     maximumFractionDigits = 1
-    minimumFractionDigits = 0
-}.format(value)
+    minimumFractionDigits = 1
+}.format(score / 10.0)
+
+/** A percentile [score] in half stars out of five, to the nearest half. */
+internal fun ratingHalfStars(score: Int): Int = (score / 10.0).roundToInt().coerceIn(0, 10)
 
 /** `Spanish (Latin America)` for `es-419`, in [locale]'s language; the tag itself when Java doesn't know it. */
 internal fun languageName(tag: String, locale: Locale): String =

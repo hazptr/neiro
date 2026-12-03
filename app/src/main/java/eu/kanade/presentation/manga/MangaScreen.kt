@@ -746,7 +746,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                val preview = neiro.preview.rememberChapterRow(manga.id, item.chapter.id)
+                val preview = neiro.preview.rememberChapterRow(manga.id, item.chapter.id, manga.source)
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(

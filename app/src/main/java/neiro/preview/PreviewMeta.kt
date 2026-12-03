@@ -2,7 +2,6 @@ package neiro.preview
 
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URI
 
@@ -13,20 +12,21 @@ import java.net.URI
 @Serializable
 data class MangaMeta(
     val altTitles: List<String> = emptyList(),
+    val banner: String? = null,
     val language: String? = null,
     val originalLanguage: String? = null,
     /** `SManga.SexualContent` by name. */
     val sexualContent: String? = null,
-    /** Rows stored before the lib's `sexualContent`: SAFE, SUGGESTIVE or ADULT. Read, never written. */
-    @SerialName("contentRating") val legacyContentRating: String? = null,
-    val score: Int? = null,
     val rating: Rating? = null,
     val readingMode: String? = null,
+    /** Tracker ids by `SManga.Tracker` name, or by the key a source built against the keiyoushi preview stub gave. */
     val trackers: Map<String, String> = emptyMap(),
+    /** The source's `externalLinks` and `links`, one per URL. */
     val links: List<Link> = emptyList(),
 ) {
+    /** A percentile [score], 0 to 100, from [votes] ratings if known. */
     @Serializable
-    data class Rating(val value: Double, val max: Int, val votes: Int? = null)
+    data class Rating(val score: Int, val votes: Int? = null)
 
     /** [language]: BCP 47 tag of the linked edition, when the source gives one. */
     @Serializable
@@ -35,32 +35,33 @@ data class MangaMeta(
     /** Nothing a source set: what an app-side [SManga] holds when the extension doesn't use the preview members. */
     val isEmpty: Boolean get() = copy(sexualContent = null) == MangaMeta() && sexualContent in setOf(null, "Safe")
 
-    /** The rating to show: the site's own, else the percentile [score] on a scale of 10. */
-    val shownRating: Rating?
-        get() = rating ?: score?.let { Rating(it / 10.0, 10) }
+    /**
+     * The tracker chips: known trackers (matched by name, case-insensitively) in the lib's order with their page, then
+     * other keys as given, linked when the id is a web URL itself.
+     */
+    val shownTrackers: List<Link>
+        get() {
+            val known = mutableMapOf<SManga.Tracker, String>()
+            val other = mutableListOf<Link>()
+            trackers.forEach { (key, id) ->
+                if (id.isBlank()) return@forEach
+                val tracker = SManga.Tracker.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }
+                when {
+                    tracker != null -> known.putIfAbsent(tracker, id)
+                    isWebUrl(id) -> other += Link(key, id)
+                    else -> other += Link("$key: $id", "")
+                }
+            }
+            return known.entries.sortedBy { it.key.ordinal }
+                .map { (tracker, id) -> Link(tracker.title, trackerUrl(tracker, id).orEmpty()) } + other
+        }
 
     /**
      * The sexual content level to show, as a `SManga.SexualContent` name; null for Safe, which is also what a source
      * that doesn't set it gives, so it doesn't get a chip.
      */
     val shownSexualContent: String?
-        get() {
-            val level = sexualContent ?: when (legacyContentRating) {
-                "SUGGESTIVE" -> "Suggestive"
-                "ADULT" -> "Erotic"
-                else -> null
-            }
-            return level?.takeIf { it in SEXUAL_CONTENT && it != "Safe" }
-        }
-
-    /** The reading mode by its current name, also for rows stored with the old constant names. */
-    val readingModeName: String?
-        get() = when (readingMode) {
-            "RIGHT_TO_LEFT" -> "RightToLeft"
-            "LEFT_TO_RIGHT" -> "LeftToRight"
-            "LONG_STRIP" -> "LongStrip"
-            else -> readingMode
-        }
+        get() = sexualContent?.takeIf { it in SEXUAL_CONTENT && it != "Safe" }
 
     companion object {
         /** What [manga] carries; values that break the lib's contract are dropped. */
@@ -71,15 +72,44 @@ data class MangaMeta(
             language = manga.language?.trim()?.takeIf(LANGUAGE_TAG::matches),
             originalLanguage = manga.originalLanguage?.trim()?.takeIf(LANGUAGE_TAG::matches),
             sexualContent = manga.sexualContent.name,
-            score = manga.score?.takeIf { it in 0..100 },
-            rating = manga.rating?.let { Rating(it.value, it.max, it.votes) }
-                ?.takeIf { it.max > 0 && it.value.isFinite() && it.value in 0.0..it.max.toDouble() }
-                ?.let { if ((it.votes ?: 0) < 0) it.copy(votes = null) else it },
+            rating = ratingOf(manga),
             readingMode = manga.readingMode?.name,
-            trackers = manga.trackers.filter { (key, id) -> key.isNotBlank() && id.isNotBlank() },
-            links = manga.links.filter { it.label.isNotBlank() && isWebUrl(it.url) }
-                .map { Link(it.label.trim(), it.url, it.language?.takeIf(LANGUAGE_TAG::matches)) },
+            banner = manga.banner?.trim()?.takeIf(::isWebUrl),
+            trackers = trackersOf(manga),
+            links = (
+                manga.externalLinks.map { Link(it.label, it.url, it.language) } +
+                    manga.links.map { Link(it.label, it.url, it.language) }
+                )
+                .filter { it.label.isNotBlank() && isWebUrl(it.url) }
+                .map { Link(it.label.trim(), it.url, it.language?.takeIf(LANGUAGE_TAG::matches)) }
+                .distinctBy { it.url },
         )
+
+        /**
+         * Tracker ids by key: the `SManga.Tracker` name for tachiyomix's keys; extensions built against the keiyoushi
+         * preview stub put strings, kept as given and matched to a tracker by name when shown.
+         */
+        private fun trackersOf(manga: SManga): Map<String, String> {
+            val ids = linkedMapOf<String, String>()
+            (manga.trackers as Map<*, *>).forEach { (key, id) ->
+                val name = when (key) {
+                    is SManga.Tracker -> key.name
+                    is String -> key.trim()
+                    else -> null
+                }
+                val value = (id as? String)?.trim()
+                if (!name.isNullOrEmpty() && !value.isNullOrEmpty()) ids.putIfAbsent(name, value)
+            }
+            return ids
+        }
+
+        /** The source's rating, else the percentile `score` of tachiyomix 1.7.0-pr1 and the keiyoushi preview stub. */
+        @Suppress("DEPRECATION")
+        private fun ratingOf(manga: SManga): Rating? {
+            val rating = manga.rating?.takeIf { it.score in 0..100 }
+            val score = rating?.score ?: manga.score?.takeIf { it in 0..100 } ?: return null
+            return Rating(score = score, votes = rating?.votes?.takeIf { it >= 0 })
+        }
 
         private fun SManga.titleOrNull(): String? = try {
             title
@@ -100,14 +130,17 @@ data class ChapterMeta(
     val access: String? = null,
     /** For Scheduled: when it unlocks, epoch milliseconds. */
     val unlockAt: Long? = null,
-    /** Rows stored before the lib's `contentAccess`. Read, never written. */
-    @SerialName("locked") val legacyLocked: Boolean = false,
     val note: String? = null,
+    val thumbnail: Thumbnail? = null,
 ) {
+    /** [aspectRatio]: width divided by height, as the source gave it. */
+    @Serializable
+    data class Thumbnail(val url: String, val aspectRatio: Double = 1.0)
+
     val isEmpty: Boolean get() = this == EMPTY
 
     /** Locked, or Scheduled and not yet unlocked at [now] (epoch milliseconds). */
-    fun isLocked(now: Long): Boolean = when (access ?: if (legacyLocked) "Locked" else null) {
+    fun isLocked(now: Long): Boolean = when (access) {
         "Locked" -> true
         "Scheduled" -> unlockAt == null || unlockAt > now
         else -> false
@@ -132,6 +165,9 @@ data class ChapterMeta(
             },
             unlockAt = (chapter.contentAccess as? SChapter.ContentAccess.Scheduled)?.unlockAt?.toEpochMilliseconds(),
             note = chapter.note?.trim()?.takeIf(String::isNotEmpty),
+            thumbnail = chapter.thumbnail?.let {
+                Thumbnail(it.url.trim(), it.aspectRatio)
+            }?.takeIf { isWebUrl(it.url) },
         )
     }
 }
@@ -149,23 +185,47 @@ internal fun webHost(url: String): String? {
     return uri.host?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
 }
 
-/** Name and page URL of a series on a tracker Neiro knows; null for other keys. */
-internal fun trackerLink(key: String, id: String): MangaMeta.Link? {
-    val (name, url) = when (key) {
-        "anilist" -> "AniList" to "https://anilist.co/manga/$id"
-        "myanimelist" -> "MyAnimeList" to "https://myanimelist.net/manga/$id"
-        "kitsu" -> "Kitsu" to "https://kitsu.app/manga/$id"
-        // Older ids are numbers, newer ones base 36
-        "mangaupdates" -> "MangaUpdates" to if (id.all(Char::isDigit)) {
-            "https://www.mangaupdates.com/series.html?id=$id"
-        } else {
-            "https://www.mangaupdates.com/series/$id"
-        }
-        "animeplanet" -> "Anime-Planet" to "https://www.anime-planet.com/manga/$id"
-        "mangabaka" -> "MangaBaka" to "https://mangabaka.org/$id"
-        "shikimori" -> "Shikimori" to "https://shikimori.io/mangas/$id"
-        "novelupdates" -> "NovelUpdates" to "https://www.novelupdates.com/series/$id"
-        else -> return null
+/** Width divided by height of a chapter thumbnail as shown: the lib's contract clamps it to 0.5..2.0. */
+internal fun thumbnailAspect(aspectRatio: Double): Float =
+    if (aspectRatio.isFinite() && aspectRatio > 0) aspectRatio.coerceIn(0.5, 2.0).toFloat() else 1f
+
+/** The tracker's name as it writes it. */
+internal val SManga.Tracker.title: String
+    get() = when (this) {
+        SManga.Tracker.AniList -> "AniList"
+        SManga.Tracker.Bangumi -> "Bangumi"
+        SManga.Tracker.Comick -> "Comick"
+        SManga.Tracker.Hikka -> "Hikka"
+        SManga.Tracker.Kitsu -> "Kitsu"
+        SManga.Tracker.MangaBaka -> "MangaBaka"
+        SManga.Tracker.MangaUpdates -> "MangaUpdates"
+        SManga.Tracker.MyAnimeList -> "MyAnimeList"
+        SManga.Tracker.Shikimori -> "Shikimori"
+        SManga.Tracker.AnimePlanet -> "Anime-Planet"
+        SManga.Tracker.NovelUpdates -> "NovelUpdates"
     }
-    return MangaMeta.Link(name, url).takeIf { isWebUrl(url) && id.none { it == '/' || it == '?' || it == '#' } }
+
+/** The tracker's page for the series with [id], or null for an id that can't be one path segment. */
+internal fun trackerUrl(tracker: SManga.Tracker, id: String): String? {
+    val key = id.trim()
+    if (key.isEmpty() || key.any { it == '/' || it == '?' || it == '#' || it.isWhitespace() }) return null
+    val url = when (tracker) {
+        SManga.Tracker.AniList -> "https://anilist.co/manga/$key"
+        SManga.Tracker.Bangumi -> "https://bgm.tv/subject/$key"
+        SManga.Tracker.Comick -> "https://comick.io/comic/$key"
+        SManga.Tracker.Hikka -> "https://hikka.io/manga/$key"
+        SManga.Tracker.Kitsu -> "https://kitsu.app/manga/$key"
+        SManga.Tracker.MangaBaka -> "https://mangabaka.org/$key"
+        // Old numeric ids only open on the old page; newer ones are base 36
+        SManga.Tracker.MangaUpdates -> if (key.all(Char::isDigit)) {
+            "https://www.mangaupdates.com/series.html?id=$key"
+        } else {
+            "https://www.mangaupdates.com/series/$key"
+        }
+        SManga.Tracker.MyAnimeList -> "https://myanimelist.net/manga/$key"
+        SManga.Tracker.Shikimori -> "https://shikimori.io/mangas/$key"
+        SManga.Tracker.AnimePlanet -> "https://www.anime-planet.com/manga/$key"
+        SManga.Tracker.NovelUpdates -> "https://www.novelupdates.com/series/$key"
+    }
+    return url.takeIf(::isWebUrl)
 }

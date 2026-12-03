@@ -29,8 +29,7 @@ fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
     } ?: return emptyList()
     val state by mangaViewModel.state.collectAsStateWithLifecycle()
     val success = state as? MangaViewModel.State.Success ?: return emptyList()
-    val fromUpdate = neiro.preview.PreviewRelated.get(success.manga.id) != null
-    if (!fromUpdate && !RelatedTitlesSupport.capabilities(success.source).any) return emptyList()
+    if (!RelatedTitlesSupport.capabilities(success.source).any) return emptyList()
 
     return listOf(
         AppBar.OverflowAction(

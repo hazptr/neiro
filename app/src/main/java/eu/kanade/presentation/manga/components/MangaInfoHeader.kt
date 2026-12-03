@@ -146,6 +146,7 @@ fun MangaInfoBox(
                 .blur(4.dp)
                 .alpha(0.2f),
         )
+        neiro.preview.PreviewBackdrop(manga.id, source, Modifier.matchParentSize())
 
         // Manga & source info
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {

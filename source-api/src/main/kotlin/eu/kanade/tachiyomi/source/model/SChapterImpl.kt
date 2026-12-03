@@ -27,8 +27,28 @@ class SChapterImpl : SChapter {
 
     override var language: String? = null
 
+    // Nullable behind the scenes: Java deserialization skips initializers and leaves transient fields null
     @Transient
-    override var contentAccess: SChapter.ContentAccess = SChapter.ContentAccess.Open
+    private var access: SChapter.ContentAccess? = null
+
+    override var contentAccess: SChapter.ContentAccess
+        get() = access ?: SChapter.ContentAccess.Open
+        set(value) {
+            access = value
+        }
 
     override var note: String? = null
+
+    @Transient
+    override var thumbnail: SChapter.Thumbnail? = null
+
+    @Suppress("INAPPLICABLE_JVM_NAME")
+    @JvmName("getThumbnail")
+    override fun getThumbnailInfo(): ThumbnailInfo? = thumbnail?.let { ThumbnailInfo(it.url, it.aspectRatio) }
+
+    @Suppress("INAPPLICABLE_JVM_NAME")
+    @JvmName("setThumbnail")
+    override fun setThumbnailInfo(value: ThumbnailInfo?) {
+        thumbnail = value?.url?.let { SChapter.Thumbnail(it, value.aspectRatio) }
+    }
 }
