@@ -86,7 +86,7 @@ class MigrationListScreen(private val mangaIds: Collection<Long>, private val ex
                     },
                 )
             }
-            is MigrationListViewModel.Dialog.Progress -> {
+            is MigrationListViewModel.Dialog.Progress -> if (!neiro.migration.reviewPending()) {
                 MigrationProgressDialog(
                     progress = dialog.progress,
                     exitMigration = viewModel::cancelMigrate,

@@ -115,6 +115,50 @@
         <item quantity="other">%1$d updates failed</item>
     </plurals>
 
+    <plurals name="neiro_migration_downloads_moved">
+        <item quantity="one">%1$d download moved</item>
+        <item quantity="other">%1$d downloads moved</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_copied">
+        <item quantity="one">%1$d download copied</item>
+        <item quantity="other">%1$d downloads copied</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_replaced">
+        <item quantity="one">%1$d replaced</item>
+        <item quantity="other">%1$d replaced</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_to_local">
+        <item quantity="one">%1$d to Local</item>
+        <item quantity="other">%1$d to Local</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_in_local">
+        <item quantity="one">%1$d already in Local</item>
+        <item quantity="other">%1$d already in Local</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_deleted">
+        <item quantity="one">%1$d deleted</item>
+        <item quantity="other">%1$d deleted</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_failed">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="neiro_migration_downloads_kept">
+        <item quantity="one">%1$d kept</item>
+        <item quantity="other">%1$d kept</item>
+    </plurals>
+    <plurals name="neiro_download_review_skipped_count">
+        <item quantity="one">%1$d download skipped</item>
+        <item quantity="other">%1$d downloads skipped</item>
+    </plurals>
+    <plurals name="neiro_download_review_changed">
+        <item quantity="one">%1$d download changed</item>
+        <item quantity="other">%1$d downloads changed</item>
+    </plurals>
+    <plurals name="neiro_migration_local_taken">
+        <item quantity="one">%1$d kept: name taken in Local</item>
+        <item quantity="other">%1$d kept: name taken in Local</item>
+    </plurals>
     <plurals name="neiro_filters_changed_only">
         <item quantity="one">Show changed only, %1$d changed</item>
         <item quantity="other">Show changed only, %1$d changed</item>

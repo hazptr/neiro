@@ -81,9 +81,7 @@ internal fun Screen.MigrateMangaDialog(
             ) {
                 state.applicableFlags.fastForEach { flag ->
                     if (flag == MigrationFlag.REMOVE_DOWNLOAD) {
-                        neiro.migration.OldDownloadsDialogRow(flag in state.selectedFlags) {
-                            viewModel.toggleSelection(flag)
-                        }
+                        neiro.migration.DownloadsDialogRow(current)
                         return@fastForEach
                     }
                     LabeledCheckbox(

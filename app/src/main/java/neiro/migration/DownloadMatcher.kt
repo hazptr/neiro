@@ -161,9 +161,6 @@ object DownloadMatcher {
         return rows.map { it!! }
     }
 
-    /** True when a row isn't moving as planned, so the user is asked first. */
-    fun needsReview(plan: List<DownloadMove>): Boolean = plan.any { !it.checked }
-
     private fun normalizedName(name: String): String = name.trim().lowercase().replace(whitespace, " ")
 
     /** Same recognised chapter number, or the same normalised name when the old one's number isn't recognised. */

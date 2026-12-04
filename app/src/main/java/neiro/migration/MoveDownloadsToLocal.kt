@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.storage.extension
@@ -29,8 +28,6 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
-import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
@@ -40,16 +37,17 @@ import tachiyomi.source.local.LocalSource
 import kotlin.time.Clock
 
 /**
- * Moves a migrated entry's downloads into Local source, as `<local>/<the download folder's name>/<chapter>`, and
- * adds that Local entry to the library with the old entry's categories and reading progress.
+ * Moves a migrated entry's downloads that didn't go onto the new entry into Local source, as
+ * `<local>/<the download folder's name>/<chapter>`, and adds that Local entry to the library with the old entry's
+ * categories and reading progress.
  *
- * Runs when the user chose Move to Local source ([OldDownloadsPreferences]). Never replaces a file: a chapter whose
- * name is already taken in the Local folder (ignoring case) stays where it is, as a download of the old entry, and
- * becomes a [DownloadConflict] for the user to settle with [resolve].
+ * Runs when the review chose To Local for them ([NotMovedAction.TO_LOCAL]), for the listed downloads that don't move
+ * ([ReviewedDownloads.toLocal]); a chosen move that failed stays with the old entry. Never replaces a file unasked: a
+ * name already taken in the Local folder (ignoring case) is settled as the review chose ([LocalChoice]); one taken only
+ * since the review stays where it is, as a download of the old entry.
  */
 @Inject
 class MoveDownloadsToLocal(
-    private val preferences: OldDownloadsPreferences,
     private val provider: DownloadProvider,
     private val downloadCache: DownloadCache,
     private val downloadManager: DownloadManager,
@@ -63,68 +61,93 @@ class MoveDownloadsToLocal(
     private val updateManga: UpdateManga,
     private val getCategories: GetCategories,
     private val setMangaCategories: SetMangaCategories,
-    private val getManga: GetManga,
-    private val getMangaByUrlAndSourceId: GetMangaByUrlAndSourceId,
     private val sourceManager: SourceManager,
-    private val conflictStore: DownloadConflictStore,
     private val files: DownloadFiles,
 ) {
 
     /**
-     * Moves [current]'s downloads if the user chose to, after a migration to [target]. Awaited; waiting for other file
-     * work can be cancelled, but once the files move, they and the Local entry finish, so the migration only ends
-     * with the files, the cache and the Local entry in a settled state. Never throws otherwise.
+     * Moves what [reviewed] sends to Local source, if the review chose that. Awaited; waiting for other file work can
+     * be cancelled, but once the files move, they and the Local entry finish, so the migration only ends with the
+     * files, the cache and the Local entry in a settled state. Never throws otherwise.
      */
-    suspend operator fun invoke(current: Manga, target: Manga, currentSource: Source?, flags: Set<MigrationFlag>) {
-        if (preferences.action(flags) != OldDownloadsAction.MOVE_TO_LOCAL) return
+    suspend operator fun invoke(reviewed: ReviewedDownloads) {
+        if (reviewed.notMoved != NotMovedAction.TO_LOCAL || reviewed.toLocal.isEmpty()) return
+        // As stored before the migration: its favourite flag says whether the Local entry joins the library
+        val current = reviewed.current ?: return
+        val target = reviewed.target ?: return
         withContext(Dispatchers.IO) {
             // An uninstalled extension's stub names the same download folder
-            val source = currentSource ?: sourceManager.getOrStub(current.source)
-            // As stored: the migration's sync may have renamed it, and its title names its download folder
-            val storedTarget = getManga.await(target.id) ?: target
+            val source = reviewed.currentSource ?: sourceManager.getOrStub(current.source)
+            val settledBefore = reviewed.counts.settled
+
+            // The ones it didn't get to stay with the old entry: failed
+            fun failRest() {
+                val settled = reviewed.counts.settled - settledBefore
+                reviewed.counts.failed += (reviewed.toLocal.size - settled).coerceAtLeast(0)
+            }
             val moved = try {
                 // Only the file work holds the lock; the library update after it needs none
-                files.withFileLock { move(current, storedTarget, source) }
+                files.withFileLock {
+                    reviewed.localRan = true
+                    try {
+                        move(reviewed, current, target, source)
+                    } finally {
+                        failRest()
+                    }
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "Failed to move downloads of ${current.title} to Local source" }
                 null
             } ?: return@withContext
-            if (!current.favorite) return@withContext
+            if (moved.files.isEmpty() || !current.favorite) return@withContext
             withContext(NonCancellable) {
                 try {
-                    addToLibrary(current, moved.first, moved.second)
+                    addToLibrary(current, moved.dirName, moved.files)
                 } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Failed to add the Local entry ${moved.first} to the library" }
+                    logcat(LogPriority.ERROR, e) { "Failed to add the Local entry ${moved.dirName} to the library" }
                 }
             }
         }
     }
 
     /**
-     * Returns the Local folder's name and the moved files' old chapters, or null if nothing moved. When [target]
-     * downloads into the same folder, only files of the old entry's chapters that none of [target]'s use move.
+     * [dirName]: the Local folder's name; [files]: the names the moved files have there, with the old chapters they
+     * came from.
      */
-    private suspend fun move(
-        current: Manga,
-        target: Manga,
-        source: Source,
-    ): Pair<String, List<Pair<String, Chapter>>>? {
-        val mangaDir = provider.findMangaDir(current.title, source) ?: return null
+    private class Moved(val dirName: String, val files: List<Pair<String, Chapter>>)
+
+    /**
+     * What became of one of a chapter's files. [IN_LOCAL]: dropped for Local's identical copy; [DROPPED]: deleted,
+     * Local keeping its own by choice.
+     */
+    private enum class Outcome { MOVED, IN_LOCAL, DROPPED, TAKEN, FAILED }
+
+    /**
+     * Moves the files of [reviewed]'s downloads going to Local, counting them by chapter in [ReviewedDownloads.counts]
+     * (kept: no files left, or a move holds them; any not counted when it returns are failed); null if none moved.
+     * Never a file a planned move's old chapter also names; when [target] downloads into the same folder, never one of
+     * [target]'s names.
+     */
+    private suspend fun move(reviewed: ReviewedDownloads, current: Manga, target: Manga, source: Source): Moved? {
+        val counts = reviewed.counts
+        val mangaDir = provider.findMangaDir(current.title, source) ?: run {
+            // No folder: no files left to move
+            counts.kept += reviewed.toLocal.size
+            return null
+        }
         files.recover(mangaDir to current)
         val folderName = mangaDir.name ?: return null
         val localRoot = storageManager.getLocalSourceDirectory() ?: return null
 
         // Nothing may write into the folder while it's being emptied
-        downloadManager.getQueuedDownloadsByChapterId().values
-            .filter { it.manga.id == current.id }
+        val ids = reviewed.toLocal.mapTo(HashSet()) { it.id }
+        downloadManager.getQueuedDownloadsByChapterId()
+            .filterKeys { it in ids }
+            .values.toList()
             .takeIf { it.isNotEmpty() }
             ?.let { downloadManager.cancelQueuedDownloads(it) }
 
-        val oldChapters = HashMap<String, Chapter>()
-        getChaptersByMangaId.await(current.id).forEach { chapter ->
-            provider.chapterFileNames(chapter).forEach { oldChapters.putIfAbsent(it, chapter) }
-        }
         val targetSource = sourceManager.get(target.source)
         val shared = targetSource != null && provider.findMangaDir(target.title, targetSource)?.uri == mangaDir.uri
         val targetNames = if (shared) {
@@ -132,14 +155,24 @@ class MoveDownloadsToLocal(
         } else {
             emptySet()
         }
-
-        val chapterFiles = mangaDir.listFiles().orEmpty().filter { file ->
+        val listed = mangaDir.listFiles().orEmpty().filter { file ->
             val name = file.name.orEmpty()
             !name.endsWith(Downloader.TMP_DIR_SUFFIX) &&
                 !name.startsWith('.') &&
                 (file.isDirectory || file.extension.equals("cbz", ignoreCase = true)) &&
-                (!shared || (name in oldChapters && name !in targetNames))
+                name !in targetNames
         }
+        val owners = provider.fileOwners(getChaptersByMangaId.await(current.id))
+        val planned = reviewed.moves?.moves.orEmpty().map { it.old }
+        val entries = notMovedFiles(
+            reviewed.toLocal,
+            planned,
+            { provider.chapterFiles(it, listed, owners) },
+            { it.uri },
+        )
+        // A move holds all its files, or none are left: it stays where it is
+        counts.kept += entries.count { it.files.isEmpty() && it.with == null }
+        val chapterFiles = entries.filter { it.files.isNotEmpty() }
         if (chapterFiles.isEmpty()) return null
 
         val localDir = localRoot.findFile(folderName)?.takeIf { it.isDirectory }
@@ -147,35 +180,125 @@ class MoveDownloadsToLocal(
             ?: return null
         // The provider may have named a new folder differently ("Name (1)"); the Local entry follows the real name
         val localDirName = localDir.name ?: return null
-        // A Local copy set aside by an interrupted Keep new gets its name back before names are compared
+        // A Local copy set aside by an interrupted replace gets its name back before names are compared
         files.recover(localDir to null)
         val taken = files.names(localDir)?.mapTo(HashSet()) { it.lowercase() } ?: return null
 
-        val conflicts = mutableListOf<DownloadConflict>()
-        val moved = chapterFiles.mapNotNull { file ->
-            val name = file.name ?: return@mapNotNull null
-            val conflict = DownloadConflict(current.id, current.source, current.title, localDirName, name)
-            if (name.lowercase() in taken) {
-                conflicts += conflict
-                return@mapNotNull null
+        val moved = mutableListOf<Pair<String, Chapter>>()
+        // Chapter id to what became of it
+        val outcomes = HashMap<Long, Outcome>()
+        entries.forEach { entry ->
+            val chapter = entry.chapter
+            // Files an earlier listed download took: this one went as that one did
+            val outcome = if (entry.files.isEmpty()) {
+                entry.with?.let { outcomes[it.id] ?: Outcome.FAILED } ?: return@forEach
+            } else {
+                val each = entry.files.map { file ->
+                    val name = file.name ?: return@map Outcome.FAILED
+                    val clash = name.lowercase() in taken
+                    val result = moveOne(
+                        file,
+                        name,
+                        clash,
+                        reviewed.local[name],
+                        verify = name in reviewed.localVerify,
+                        mangaDir,
+                        localDir,
+                    )
+                    if (result.first == Outcome.MOVED) result.second?.let { moved += it to chapter }
+                    result.first
+                }
+                when {
+                    Outcome.MOVED in each -> Outcome.MOVED
+                    each.all { it == Outcome.IN_LOCAL } -> Outcome.IN_LOCAL
+                    each.all { it == Outcome.IN_LOCAL || it == Outcome.DROPPED } -> Outcome.DROPPED
+                    Outcome.TAKEN in each -> Outcome.TAKEN
+                    else -> Outcome.FAILED
+                }
             }
-            when {
-                files.moveFile(file, mangaDir, localDir) != null -> name
-                // Taken since the listing above; the copy stays for the user to compare
-                !files.isFree(localDir, name) -> null.also { conflicts += conflict }
-                else -> null
+            outcomes[chapter.id] = outcome
+            when (outcome) {
+                Outcome.MOVED -> counts.toLocal++
+                Outcome.IN_LOCAL -> counts.inLocal++
+                Outcome.DROPPED -> counts.deleted++
+                Outcome.TAKEN -> counts.localTaken++
+                Outcome.FAILED -> counts.failed++
             }
         }
-        conflictStore.add(conflicts)
-        if (moved.isEmpty()) return null
-        logcat { "Moved ${moved.size} of ${chapterFiles.size} downloads of ${current.title} to Local source" }
-
-        downloadCache.removeChapters(moved.mapNotNull { oldChapters[it] }, current)
+        logcat { "Moved ${counts.toLocal} of ${chapterFiles.size} downloads of ${current.title} to Local source" }
+        // The cache follows what is left on disk (a chapter can keep a file that couldn't go)
+        files.refresh(mangaDir to current)
         files.removeIfEmpty(current, source, mangaDir)
 
-        writeDetails(current, localDir)
-        return localDirName to moved.mapNotNull { name -> oldChapters[name]?.let { name to it } }
+        if (moved.isNotEmpty()) writeDetails(current, localDir)
+        return Moved(localDirName, moved)
     }
+
+    /**
+     * Moves [file] ([name], in [mangaDir]) into [localDir], or settles it as the review chose ([choice]) when the
+     * name is [taken] there. [verify]: Keep Local only because the copies were identical at the review; unless they
+     * still are, the file stays with the old entry. The outcome, with the name it has in Local when it moved.
+     */
+    private suspend fun moveOne(
+        file: UniFile,
+        name: String,
+        taken: Boolean,
+        choice: LocalChoice?,
+        verify: Boolean,
+        mangaDir: UniFile,
+        localDir: UniFile,
+    ): Pair<Outcome, String?> {
+        fun plainMove(): Pair<Outcome, String?> = when {
+            files.moveFile(file, mangaDir, localDir) != null -> Outcome.MOVED to name
+            // Taken since the listing
+            !files.isFree(localDir, name) -> Outcome.TAKEN to null
+            else -> Outcome.FAILED to null
+        }
+        if (!taken) return plainMove()
+        return when (choice) {
+            // Taken since the review: nothing was decided for it
+            null -> Outcome.TAKEN to null
+            LocalChoice.KEEP_LOCAL -> {
+                if (verify) {
+                    val existing = localCopy(localDir, name)
+                        // Gone from Local since the listing: nothing to keep there
+                        ?: return plainMove()
+                    if (!files.identical(file, existing)) {
+                        logcat(LogPriority.WARN) { "$name changed in Local since the review, kept with the old entry" }
+                        return Outcome.TAKEN to null
+                    }
+                }
+                if (files.delete(file, mangaDir)) {
+                    (if (verify) Outcome.IN_LOCAL else Outcome.DROPPED) to null
+                } else {
+                    logcat(LogPriority.WARN) { "Couldn't delete $name, kept with the old entry" }
+                    Outcome.FAILED to null
+                }
+            }
+            LocalChoice.KEEP_NEW -> {
+                val existing = localCopy(localDir, name)
+                    // Gone from Local since the listing: nothing to replace
+                    ?: return plainMove()
+                if (files.replace(file, mangaDir, localDir, name, listOf(existing), copy = false) != null) {
+                    Outcome.MOVED to name
+                } else {
+                    // Whatever a failed step left is put right now
+                    files.recover(mangaDir to null, localDir to null)
+                    Outcome.FAILED to null
+                }
+            }
+            LocalChoice.KEEP_BOTH -> {
+                val placed = files.freeName(localDir, mangaDir, fileName = name)
+                    ?.let { files.moveAs(file, mangaDir, localDir, it) }
+                    ?.name
+                if (placed != null) Outcome.MOVED to placed else Outcome.FAILED to null
+            }
+        }
+    }
+
+    /** [localDir]'s file named [name], ignoring case. */
+    private fun localCopy(localDir: UniFile, name: String): UniFile? =
+        localDir.listFiles().orEmpty().firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     /** The old entry's details and cover, unless the Local folder has its own. */
     private fun writeDetails(current: Manga, localDir: UniFile) {
@@ -229,150 +352,4 @@ class MoveDownloadsToLocal(
         }
         updateChapter.awaitAll(updates)
     }
-
-    private fun findChapter(chapters: List<Chapter>, fileName: String): Chapter? = chapters.firstOrNull {
-        fileName in provider.chapterFileNames(it)
-    }
-
-    /** Both sides of [conflict] as they are now; a side is null when its file is gone. */
-    suspend fun inspect(conflict: DownloadConflict): ConflictSides = withContext(Dispatchers.IO) {
-        val old = getManga.await(conflict.oldMangaId)
-        val source = sourceManager.getOrStub(conflict.oldSourceId)
-        val incomingFile = provider.findMangaDir(conflict.oldTitle, source)?.findFile(conflict.fileName)
-        val oldChapter = old?.let { findChapter(getChaptersByMangaId.await(it.id), conflict.fileName) }
-
-        val localFile = storageManager.getLocalSourceDirectory()
-            ?.findFile(conflict.localDir)
-            ?.findFile(conflict.fileName)
-        val local = getMangaByUrlAndSourceId.await(conflict.localDir, LocalSource.ID)
-        val localChapter = local?.let { manga ->
-            getChaptersByMangaId.await(manga.id).firstOrNull { it.url == "${conflict.localDir}/${conflict.fileName}" }
-        }
-
-        ConflictSides(
-            title = local?.title ?: conflict.oldTitle,
-            chapterName = oldChapter?.name ?: localChapter?.name ?: conflict.fileName,
-            oldSourceName = source.name,
-            local = localFile?.let { ConflictFile(it, local?.id, localChapter?.id) },
-            incoming = incomingFile?.let { ConflictFile(it, old?.id, oldChapter?.id) },
-        )
-    }
-
-    /**
-     * Settles [conflict] as chosen. Returns false if it couldn't, with both files as they were; the conflict then
-     * stays. A conflict already settled is left alone. Waiting for other file work can be cancelled; once the files
-     * move, the Local entry's update finishes too. Never throws otherwise.
-     */
-    suspend fun resolve(conflict: DownloadConflict, choice: ConflictChoice): Boolean =
-        withContext(Dispatchers.IO) {
-            val outcome = try {
-                files.withFileLock {
-                    if (!conflictStore.isPending(conflict)) Resolved(null) else resolveNow(conflict, choice)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                logcat(LogPriority.ERROR, e) { "Failed to resolve the download conflict for ${conflict.fileName}" }
-                return@withContext false
-            } ?: return@withContext false
-            withContext(NonCancellable) {
-                try {
-                    outcome.kept?.let { (finalName, oldChapter) ->
-                        refreshLocal(conflict.localDir, finalName, oldChapter)
-                    }
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Failed to refresh the Local entry ${conflict.localDir}" }
-                }
-            }
-            true
-        }
-
-    /** [kept]: the file name the new copy now has in the Local folder, and the old chapter it came from. */
-    private class Resolved(val kept: Pair<String, Chapter?>?)
-
-    /** Null when it couldn't; the conflict then stays. */
-    private suspend fun resolveNow(conflict: DownloadConflict, choice: ConflictChoice): Resolved? {
-        // The old entry may have left the database since; its download folder is found by title and source
-        val old = getManga.await(conflict.oldMangaId)
-        val source = sourceManager.getOrStub(conflict.oldSourceId)
-        val oldDir = provider.findMangaDir(conflict.oldTitle, source)
-        val localRoot = storageManager.getLocalSourceDirectory() ?: return null
-        files.recover(oldDir to old, localRoot.findFile(conflict.localDir) to null)
-
-        // A folder that couldn't be listed says nothing about the file: the conflict stays
-        val incoming = oldDir?.let { dir ->
-            when (files.hasExact(dir, conflict.fileName)) {
-                null -> return null
-                true -> files.fileAt(dir, conflict.fileName) ?: return null
-                false -> null
-            }
-        }
-        if (incoming == null) {
-            // Only a folder that's really there and lacks the file means the download is gone; anything else may be
-            // storage that's unavailable right now
-            val gone = if (oldDir != null) {
-                oldDir.exists()
-            } else {
-                storageManager.getDownloadsDirectory()?.exists() == true
-            }
-            if (!gone) return null
-            conflictStore.remove(conflict)
-            return Resolved(null)
-        }
-        val localDir = localRoot.findFile(conflict.localDir)
-            ?: localRoot.createDirectory(conflict.localDir)
-            ?: return null
-        val existing = localDir.listFiles().orEmpty()
-            .firstOrNull { it.name.equals(conflict.fileName, ignoreCase = true) }
-        val oldChapter = old?.let { findChapter(getChaptersByMangaId.await(it.id), conflict.fileName) }
-
-        val finalName = when (if (existing == null) ConflictChoice.KEEP_NEW else choice) {
-            ConflictChoice.KEEP_LOCAL -> {
-                if (!incoming.delete()) return null
-                null
-            }
-            ConflictChoice.KEEP_NEW -> {
-                if (existing == null) {
-                    files.moveFile(incoming, oldDir, localDir) ?: return null
-                } else {
-                    files.replace(incoming, oldDir, localDir, conflict.fileName, listOf(existing), copy = false)
-                        ?: return null.also {
-                            files.recover(oldDir to old, localDir to null)
-                            files.refresh(oldDir to old)
-                        }
-                }
-                conflict.fileName
-            }
-            ConflictChoice.KEEP_BOTH -> {
-                val freeName = files.freeName(localDir, oldDir, fileName = conflict.fileName) ?: return null
-                val moved = files.moveAs(incoming, oldDir, localDir, freeName) ?: return null
-                moved.name ?: return null
-            }
-        }
-
-        if (old != null) {
-            if (oldChapter != null) downloadCache.removeChapter(oldChapter, old)
-            files.removeIfEmpty(old, source, oldDir)
-        }
-        conflictStore.remove(conflict)
-        return Resolved(finalName?.let { it to oldChapter })
-    }
-
-    /** Re-reads the Local entry after a copy came in, and gives the chapter the old one's progress. */
-    private suspend fun refreshLocal(localDirName: String, fileName: String, oldChapter: Chapter?) {
-        val local = getMangaByUrlAndSourceId.await(localDirName, LocalSource.ID) ?: return
-        updateMangaFromRemote(local, fetchChapters = true)
-            .onFailure { logcat(LogPriority.ERROR, it) { "Failed to read Local entry $localDirName" } }
-        if (oldChapter != null) carryProgress(local, mapOf(fileName to oldChapter))
-    }
 }
-
-/** A conflict's two files. [mangaId] and [chapterId] open the file in the reader, when it has a chapter. */
-class ConflictFile(val file: UniFile, val mangaId: Long?, val chapterId: Long?)
-
-class ConflictSides(
-    val title: String,
-    val chapterName: String,
-    val oldSourceName: String,
-    val local: ConflictFile?,
-    val incoming: ConflictFile?,
-)

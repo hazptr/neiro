@@ -54,7 +54,7 @@ class MigrateMangaUseCase(
 
         try {
             updateMangaFromRemote(target, fetchChapters = true).getOrThrow()
-            val downloadMoves = moveDownloadsToTarget.review(current, target, flags, replace)
+            val downloadMoves = moveDownloadsToTarget.review(current, target, replace)
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
@@ -110,7 +110,7 @@ class MigrateMangaUseCase(
             moveDownloadsToTarget(downloadMoves)
 
             // Delete downloaded
-            if (MigrationFlag.REMOVE_DOWNLOAD in flags && currentSource != null && downloadMoves.deleteOld) {
+            if (downloadMoves.deleteOld && currentSource != null) {
                 // Not awaited, so a slow storage delete doesn't hold up the migration
                 scope.launch { downloadManager.deleteManga(current, currentSource) }
             }
@@ -134,7 +134,7 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
-            moveDownloadsToLocal(current, target, currentSource, flags)
+            moveDownloadsToLocal(downloadMoves)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

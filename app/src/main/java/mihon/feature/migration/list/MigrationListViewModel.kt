@@ -267,7 +267,7 @@ class MigrationListViewModel(
     }
 
     private fun migrateMangas(replace: Boolean) {
-        migrateJob = viewModelScope.launch(Dispatchers.IO + neiro.migration.MigrationRun()) {
+        migrateJob = viewModelScope.launch(Dispatchers.IO + neiro.migration.MigrationRun(items.map { it.manga.id })) {
             state.update { it.copy(dialog = Dialog.Progress(0f)) }
             val items = items
             try {

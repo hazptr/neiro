@@ -1,5 +1,6 @@
 package neiro.migration
 
+import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -28,94 +29,48 @@ class DownloadReview(
     val targetDownloaded: Set<Long>,
     val options: MatchOptions,
     val plan: List<DownloadMove>,
-    /** What happens to the downloads that don't move (Keep, Delete or To Local). */
-    val leftovers: OldDownloadsAction,
+    /** The not-moved choice the review starts from. */
+    val notMoved: NotMovedAction,
     /** The files are copied, the old entry keeps its downloads. */
     val copy: Boolean,
-    /** Part of a bulk run: Stop is offered and group settings carry over to the rest of the run. */
-    val inRun: Boolean,
-    /** Copying: the size of each old chapter's download, by chapter id, for the space the copies need. */
-    val sizes: (suspend () -> Map<Long, Long>)? = null,
-)
-
-/**
- * The review as the user is editing it: the rows, the group settings, and the rows whose target the user picked by
- * hand ([picks], old chapter id to target chapter id).
- */
-data class ReviewState(
-    val rows: List<DownloadMove>,
-    val options: MatchOptions,
-    val picks: Map<Long, Long> = emptyMap(),
-) {
-    /** A target takes one download, so selecting a row unselects another one going to the same chapter. */
-    fun setChecked(index: Int, checked: Boolean): ReviewState {
-        val targetId = rows[index].target?.id ?: return this
-        return copy(
-            rows = rows.mapIndexed { i, row ->
-                when {
-                    i == index -> row.copy(checked = checked)
-                    checked && row.checked && row.target?.id == targetId -> row.copy(checked = false)
-                    else -> row
-                }
-            },
-        )
-    }
-
-    fun selectWhere(predicate: (DownloadMove) -> Boolean): ReviewState {
-        val used = HashSet<Long>()
-        return copy(
-            rows = rows.map { row ->
-                val target = row.target
-                row.copy(checked = target != null && predicate(row) && used.add(target.id))
-            },
-        )
-    }
-
-    /** Row [index] now goes to [target], selected unless that would replace a download. */
-    fun pick(review: DownloadReview, index: Int, target: Chapter): ReviewState {
-        val old = rows[index].old
-        val picked = DownloadMatcher.row(old, target, review.targetDownloaded, options.groupMapping)
-        val placed = copy(
-            rows = rows.toMutableList().also { it[index] = picked.copy(checked = false) },
-            // A target goes to one row, so another row's pick of it is dropped
-            picks = picks.filterValues { it != target.id } + (old.id to target.id),
-        )
-        return if (picked.checked) placed.setChecked(index, true) else placed
-    }
-
+    /** In a bulk run: this entry's place and the run's size. Stop is offered and settings carry over. */
+    val position: Pair<Int, Int>?,
+    /** Old chapter id to its file name, for the downloads whose name the Local folder already has. */
+    val localClashes: Map<Long, String>,
     /**
-     * Plans again with [newOptions]. Picked rows keep their target and selection while no other picked row took it;
-     * the rest are matched among the targets left.
+     * The downloads of [localClashes] whose Local copy holds the same bytes. Reads files, so only asked for once the
+     * screen shows To Local; it gives up past a total size.
      */
-    fun replan(review: DownloadReview, newOptions: MatchOptions): ReviewState {
-        val byId = review.targets.associateBy { it.id }
-        val kept = LinkedHashMap<Long, Chapter>()
-        picks.forEach { (oldId, targetId) ->
-            val target = byId[targetId] ?: return@forEach
-            if (kept.values.none { it.id == targetId }) kept[oldId] = target
-        }
-        val planned = DownloadMatcher.plan(
-            review.oldChapters.filter { it.id !in kept },
-            review.targets.filter { target -> kept.values.none { it.id == target.id } },
-            review.targetDownloaded,
-            newOptions,
-        ).associateBy { it.old.id }
-        val checkedBefore = rows.associate { it.old.id to it.checked }
-        val newRows = review.oldChapters.map { old ->
-            val target = kept[old.id] ?: return@map planned.getValue(old.id)
-            val row = DownloadMatcher.row(old, target, review.targetDownloaded, newOptions.groupMapping)
-            row.copy(checked = checkedBefore[old.id] ?: row.checked)
-        }
-        return ReviewState(newRows, newOptions, kept.mapValues { it.value.id })
-    }
+    val localIdentical: suspend () -> Set<Long> = { emptySet() },
+    /** Old chapter id to the names of its files in the old folder, before anything moves. */
+    val fileNames: Map<Long, List<String>> = emptyMap(),
+    /** Both entries' chapter counts, when the two sources read the same, to tell same-titled entries apart. */
+    val chapterCounts: Pair<Int, Int>? = null,
+    /** Copying: the size of each old chapter's download, by chapter id. */
+    val sizes: (suspend () -> Map<Long, Long>)? = null,
+    /** The two copies of a row that has two (null when it hasn't, or they can't be found). */
+    val sides: suspend (row: ReviewRow, local: Boolean) -> CompareSides? = { _, _ -> null },
+    /** The old entry's download folder is the new entry's too: its files can carry the new entry's names. */
+    val shared: Boolean = false,
+) {
+    val inRun: Boolean get() = position != null
 }
 
-sealed interface ReviewResult {
-    /** Move the checked rows of [moves]; [options] are the group settings the user ended with. */
-    data class Confirm(val moves: List<DownloadMove>, val options: MatchOptions) : ReviewResult
+/** A copy of a chapter. [open] finds the entry and chapter to open it in the reader (null: it can't be). */
+class ChapterCopy(val file: UniFile, val open: suspend () -> Pair<Long, Long>?)
 
-    /** Migrate the entry without moving its downloads. */
-    data object Skip : ReviewResult
+/**
+ * The copy that would come in, and the one already there; [keepBothName]: for a Local clash, the name Keep both gives
+ * the incoming copy.
+ */
+class CompareSides(val incoming: ChapterCopy?, val existing: ChapterCopy?, val keepBothName: String?)
+
+sealed interface ReviewResult {
+    /**
+     * Go ahead as [state] says (Skip all: every download kept with the old entry). [choiceShown]: the user went ahead
+     * with the not-moved choice on screen ([ReviewState.choiceShown]; never for Skip all), so it carries on.
+     */
+    data class Confirm(val state: ReviewState, val choiceShown: Boolean) : ReviewResult
 
     /** End the bulk run before this entry. */
     data object Stop : ReviewResult
@@ -137,11 +92,31 @@ class DownloadReviewRequests {
 
     /** Holds the review's working state, so it outlives the dialog (rotation, a recreated activity). */
     class Pending(val review: DownloadReview, private val answer: CompletableDeferred<ReviewResult>) {
-        private val _state = MutableStateFlow(ReviewState(review.plan, review.options))
+        private val _state = MutableStateFlow(ReviewState.start(review))
         val state: StateFlow<ReviewState> = _state.asStateFlow()
 
         fun update(change: (ReviewState) -> ReviewState) {
             _state.update(change)
+        }
+
+        private var identicalApplied = false
+        private var identical: Set<Long>? = null
+
+        /**
+         * Gives Local clashes whose copies are identical their default ([ReviewState.withLocalDefaults]), once per
+         * review, while the screen shows a Local clash ([ReviewState.localRows]). Called on the main thread then; a
+         * cancel, or no clash shown any more once the files were read, leaves it to the next call. True when it
+         * changed the state.
+         */
+        suspend fun applyLocalIdentical(): Boolean {
+            if (identicalApplied || _state.value.localRows(review).isEmpty()) return false
+            val ids = identical ?: review.localIdentical().also { identical = it }
+            if (identicalApplied || _state.value.localRows(review).isEmpty()) return false
+            identicalApplied = true
+            if (ids.isEmpty()) return false
+            val before = _state.value
+            _state.update { it.withLocalDefaults(review, ids) }
+            return _state.value != before
         }
 
         fun answer(result: ReviewResult) {
@@ -166,16 +141,27 @@ class DownloadReviewRequests {
 }
 
 /**
- * Marks a bulk migration run in its coroutine context. Holds the group settings the run's reviews start from;
- * a confirmed review updates them for the entries after it.
+ * Marks a bulk migration run in its coroutine context, with the old entries in run order ([entries], for "3 of 12").
+ * Holds the settings the run's reviews start from; each answered review sets them for the entries after it.
  */
-class MigrationRun : AbstractCoroutineContextElement(Key) {
+class MigrationRun(private val entries: List<Long> = emptyList()) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<MigrationRun>
 
-    /** Null until a review sets it: the bulk sheet's preference. */
+    /** [mangaId]'s place in the run (from 1) and the run's size; null when it isn't in it. */
+    fun position(mangaId: Long): Pair<Int, Int>? =
+        entries.indexOf(mangaId).takeIf { it >= 0 }?.let { it + 1 to entries.size }
+
+    /** Null until a review sets it: off. */
     @Volatile
     var allowAnyGroup: Boolean? = null
 
     @Volatile
     var groupMapping: Map<String, String> = emptyMap()
+
+    /** Null until a review sets it: the remembered choice. */
+    @Volatile
+    var notMoved: NotMovedAction? = null
+
+    /** What the run did with the downloads, said once when it ends. */
+    internal val summary = DownloadsAnnouncer.Summary()
 }

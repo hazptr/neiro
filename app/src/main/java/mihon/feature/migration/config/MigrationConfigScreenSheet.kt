@@ -105,8 +105,8 @@ fun MigrationConfigScreenSheet(
                                 },
                             )
                         }
+                    neiro.migration.DownloadsSheetItem()
                 }
-                neiro.migration.OldDownloadsSheetItem(preferences)
                 MigrationSheetDividerItem()
                 OutlinedTextField(
                     value = extraSearchQuery,

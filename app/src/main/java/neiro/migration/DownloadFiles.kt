@@ -30,6 +30,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -223,6 +224,46 @@ internal fun caseClash(names: List<String>, name: String, blockingName: String?)
 internal fun DownloadProvider.chapterFileNames(chapter: Chapter): List<String> =
     getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url).distinct()
 
+/** File name to the ids of the chapters that may use it. */
+internal fun DownloadProvider.fileOwners(chapters: List<Chapter>): Map<String, Set<Long>> {
+    val owners = HashMap<String, MutableSet<Long>>()
+    chapters.forEach { chapter ->
+        chapterFileNames(chapter).forEach { owners.getOrPut(it) { HashSet() } += chapter.id }
+    }
+    return owners
+}
+
+/**
+ * [chapter]'s files among [files], in the order of its valid names: the exact names if any is there, else names that
+ * differ only in case, never a file whose exact name belongs to another chapter ([owners]: [fileOwners]).
+ */
+internal fun DownloadProvider.chapterFiles(
+    chapter: Chapter,
+    files: List<UniFile>,
+    owners: Map<String, Set<Long>>,
+): List<UniFile> {
+    val byName = files.groupBy { it.name }
+    return chapterNames(chapter, files.mapNotNull { it.name }, owners)
+        .flatMap { byName[it].orEmpty() }
+        .distinctBy { it.uri }
+}
+
+/** [chapterFiles] by name: [chapter]'s file names among [names]. */
+internal fun DownloadProvider.chapterNames(
+    chapter: Chapter,
+    names: List<String>,
+    owners: Map<String, Set<Long>>,
+): List<String> {
+    val valid = chapterFileNames(chapter)
+    val exact = valid.filter { it in names }
+    if (exact.isNotEmpty()) return exact
+    return valid.flatMap { name ->
+        names.filter { fileName ->
+            fileName.equals(name, ignoreCase = true) && owners[fileName].orEmpty().all { it == chapter.id }
+        }
+    }.distinct()
+}
+
 /**
  * File moves for migrated downloads. Nothing here ever replaces an existing file: every step fails instead and
  * leaves the source file as it was, or leaves something [recover] puts right (see [Leftover]).
@@ -241,7 +282,7 @@ class DownloadFiles(
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
-    /** Held for all file work by migrations and conflict resolutions, so two never act on the same files. */
+    /** Held for all file work by migrations, so two never act on the same files. */
     private val lock = Mutex()
 
     private val swept = AtomicBoolean(false)
@@ -518,15 +559,37 @@ class DownloadFiles(
 
     /**
      * Deletes [file] (named [name] in [dir]) after renaming it an unfinished copy, so a delete cut short never leaves
-     * part of it under a name a recovery would place. False, with it untouched, when it couldn't be renamed.
+     * part of it under a name a recovery would place. True when it is fully gone. False either with it untouched (it
+     * couldn't be renamed) or, when the delete stopped part way, with what is left hidden as an unfinished copy that
+     * the next recovery deletes.
      */
-    private fun discard(file: UniFile, dir: UniFile, name: String): Boolean {
-        val taken = names(dir) ?: return false
+    private fun discard(file: UniFile, dir: UniFile, name: String): Boolean = hide(file, dir, name)?.let { hidden ->
+        if (file.delete()) return@let true
+        logcat(LogPriority.WARN) { "Couldn't fully delete $hidden in ${dir.name}, left to the next recovery" }
+        false
+    } ?: false
+
+    /** Renames [file] (named [name] in [dir]) an unfinished copy; the new name, or null with it untouched. */
+    private fun hide(file: UniFile, dir: UniFile, name: String): String? {
+        val taken = names(dir) ?: return null
         val tmpName = freeName(taken, "$COPYING$name")
-        if (!rename(file, tmpName)) return false
-        if (file.delete()) return true
-        logcat(LogPriority.WARN) { "Couldn't fully delete $tmpName in ${dir.name}" }
-        return false
+        return tmpName.takeIf { rename(file, it) }
+    }
+
+    /**
+     * Deletes [file] in [dir] as [discard] does. True once it is no longer a download: deleted, or, when the delete
+     * stopped part way, hidden as an unfinished copy that the next recovery deletes. False, with it untouched under
+     * its name, when it couldn't be renamed.
+     */
+    internal fun delete(file: UniFile, dir: UniFile): Boolean {
+        val name = file.name ?: return false
+        val hidden = hide(file, dir, name) ?: return false
+        if (!file.delete()) {
+            logcat(LogPriority.WARN) {
+                "Couldn't fully delete $hidden in ${dir.name}, left to recovery"
+            }
+        }
+        return true
     }
 
     /**
@@ -543,6 +606,49 @@ class DownloadFiles(
     private fun folderAt(uri: String): UniFile? = try {
         UniFile.fromUri(context, Uri.parse(uri))?.takeIf { it.isDirectory }
     } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Whether [a] and [b] hold the same bytes: the same kind and sizes first, and only then a hash of each file, so
+     * copies that differ in size are told apart without reading them. A folder compares its files by name. Stops
+     * reading when the caller is cancelled.
+     */
+    internal suspend fun identical(a: UniFile, b: UniFile): Boolean {
+        if (a.isDirectory != b.isDirectory) return false
+        if (!a.isDirectory) return sameSize(a.length(), b.length()) && sameDigest(a.uri, b.uri)
+        val left = entries(a)?.sortedBy { it.name } ?: return false
+        val right = entries(b)?.sortedBy { it.name } ?: return false
+        if (left.size != right.size) return false
+        val pairs = left.zip(right)
+        if (pairs.any { (x, y) -> x.isDirectory || y.isDirectory || x.name != y.name || !sameSize(x.size, y.size) }) {
+            return false
+        }
+        return pairs.all { (x, y) -> sameDigest(x.uri, y.uri) }
+    }
+
+    private suspend fun sameDigest(a: Uri, b: Uri): Boolean {
+        val first = digest(a) ?: return false
+        val second = digest(b) ?: return false
+        return first.contentEquals(second)
+    }
+
+    private suspend fun digest(uri: Uri): ByteArray? = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val coroutine = currentCoroutineContext()
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                coroutine.ensureActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+            digest.digest()
+        }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        logcat(LogPriority.WARN, e) { "Couldn't read $uri" }
         null
     }
 
