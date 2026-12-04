@@ -128,7 +128,7 @@ class DownloadMatcherTest {
     }
 
     @Test
-    fun `allow any group leaves a downloaded other-group target unticked`() {
+    fun `allow any group leaves a downloaded other-group target unselected`() {
         val rows = plan(
             listOf(chapter(1, 1.0, "Alpha")),
             listOf(chapter(11, 1.0, "Beta")),
@@ -212,7 +212,7 @@ class DownloadMatcherTest {
         val old = listOf(chapter(1, 1.0, "Alpha"), chapter(2, 2.0, "Alpha"))
         val targets = listOf(chapter(11, 1.0, "Beta"), chapter(12, 2.0, "Beta"), chapter(13, 3.0, "Beta"))
         val review = DownloadReview(
-            targetTitle = "",
+            title = "",
             oldSourceName = "",
             targetSourceName = "",
             oldChapters = old,
@@ -233,7 +233,7 @@ class DownloadMatcherTest {
 
     private fun review(old: List<Chapter>, targets: List<Chapter>, downloaded: Set<Long> = emptySet()) =
         DownloadReview(
-            targetTitle = "",
+            title = "",
             oldSourceName = "",
             targetSourceName = "",
             oldChapters = old,
@@ -315,7 +315,7 @@ class DownloadMatcherTest {
     }
 
     @Test
-    fun `picking another group's chapter ticks the row`() {
+    fun `picking another group's chapter selects the row`() {
         val old = listOf(chapter(1, 1.0, "Alpha"))
         val targets = listOf(chapter(11, 1.0, "Beta"), chapter(12, 1.0, "Gamma"))
         val review = review(old, targets)

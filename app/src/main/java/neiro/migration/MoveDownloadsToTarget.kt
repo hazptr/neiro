@@ -52,7 +52,7 @@ class ReviewedDownloads internal constructor(internal val moves: DownloadMoves?,
 /**
  * Moves (Migrate) or copies (Copy, when the user asks) the old entry's downloads onto the new entry's matching
  * chapters. [review] plans and asks before the migration changes anything; [invoke] does the file work. Never
- * replaces a download unless the user ticked that row, and then only once the incoming copy is in place.
+ * replaces a download unless the user selected that row, and then only once the incoming copy is in place.
  */
 @Inject
 class MoveDownloadsToTarget(
@@ -232,7 +232,7 @@ class MoveDownloadsToTarget(
         // Two sources of one name are told apart by their language
         val sameName = currentSource.name == targetSource.name
         return DownloadReview(
-            targetTitle = target.title,
+            title = current.title,
             oldSourceName = if (sameName) currentSource.toString() else currentSource.name,
             targetSourceName = if (sameName) targetSource.toString() else targetSource.name,
             oldChapters = old,
@@ -370,7 +370,7 @@ class MoveDownloadsToTarget(
         val dirName = provider.getChapterDirName(targetChapter.name, targetChapter.scanlator, targetChapter.url)
         val isCbz = file.isFile && file.extension.equals("cbz", ignoreCase = true)
         val finalName = if (isCbz) "$dirName.cbz" else dirName
-        // Downloaded there since the review, or the user didn't tick it for replacing: left alone
+        // Downloaded there since the review, or the user didn't select it for replacing: left alone
         if (existing.isNotEmpty() && !replace) return false
 
         val placed = if (existing.isEmpty()) {

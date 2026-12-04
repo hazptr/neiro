@@ -17,7 +17,8 @@ import kotlin.coroutines.CoroutineContext
 
 /** What the user is asked about one entry before its downloads move. */
 class DownloadReview(
-    val targetTitle: String,
+    /** The old entry's title. */
+    val title: String,
     val oldSourceName: String,
     val targetSourceName: String,
     /** The old entry's downloaded chapters, in site order. */
@@ -46,7 +47,7 @@ data class ReviewState(
     val options: MatchOptions,
     val picks: Map<Long, Long> = emptyMap(),
 ) {
-    /** A target takes one download, so ticking a row unticks another one going to the same chapter. */
+    /** A target takes one download, so selecting a row unselects another one going to the same chapter. */
     fun setChecked(index: Int, checked: Boolean): ReviewState {
         val targetId = rows[index].target?.id ?: return this
         return copy(
@@ -70,7 +71,7 @@ data class ReviewState(
         )
     }
 
-    /** Row [index] now goes to [target], ticked unless that would replace a download. */
+    /** Row [index] now goes to [target], selected unless that would replace a download. */
     fun pick(review: DownloadReview, index: Int, target: Chapter): ReviewState {
         val old = rows[index].old
         val picked = DownloadMatcher.row(old, target, review.targetDownloaded, options.groupMapping)
@@ -83,7 +84,7 @@ data class ReviewState(
     }
 
     /**
-     * Plans again with [newOptions]. Picked rows keep their target and tick while no other picked row took it;
+     * Plans again with [newOptions]. Picked rows keep their target and selection while no other picked row took it;
      * the rest are matched among the targets left.
      */
     fun replan(review: DownloadReview, newOptions: MatchOptions): ReviewState {

@@ -174,13 +174,5 @@ private fun OldDownloadsChoice(
                 }
             }
         }
-        if (selected == OldDownloadsAction.MOVE_TO_LOCAL) {
-            Text(
-                text = stringResource(MR.strings.neiro_migration_old_downloads_local_summary),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
     }
 }

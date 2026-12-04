@@ -119,7 +119,7 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
                             ) {
                                 FlowRow(modifier = Modifier.weight(1f)) {
                                     TextButton(
-                                        onClick = { request.update { s -> s.selectWhere { !it.targetDownloaded } } },
+                                        onClick = { request.update { s -> s.selectWhere { true } } },
                                     ) {
                                         Text(stringResource(MR.strings.neiro_download_review_select_all))
                                     }
@@ -181,12 +181,12 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
                 ) {
                     if (review.inRun) {
                         TextButton(onClick = { request.answer(ReviewResult.Stop) }) {
-                            Text(stringResource(MR.strings.neiro_download_review_stop))
+                            OneLine(stringResource(MR.strings.neiro_download_review_stop))
                         }
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = { request.answer(ReviewResult.Skip) }) {
-                        Text(
+                        OneLine(
                             stringResource(
                                 if (review.copy) {
                                     MR.strings.neiro_download_review_skip_copy
@@ -198,7 +198,7 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(onClick = { request.answer(ReviewResult.Confirm(rows, options)) }) {
-                        Text(stringResource(MR.strings.neiro_download_review_confirm))
+                        OneLine(stringResource(MR.strings.neiro_download_review_confirm))
                     }
                 }
             }
@@ -237,11 +237,11 @@ private fun ReviewHeader(
     request: DownloadReviewRequests.Pending,
     onEditGroups: () -> Unit,
 ) {
-    // Landscape leaves little height: one-line title, the group controls on one row
+    // Landscape leaves little height: a one-line title
     val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)) {
         Text(
-            text = stringResource(MR.strings.neiro_download_review_title, review.targetTitle),
+            text = review.title,
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
@@ -250,17 +250,6 @@ private fun ReviewHeader(
             text = "${review.oldSourceName} → ${review.targetSourceName}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(
-                if (review.copy) {
-                    MR.strings.neiro_download_review_explainer_copy
-                } else {
-                    MR.strings.neiro_download_review_explainer
-                },
-            ),
-            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
         )
         // Copied downloads stay with the old entry either way
         if (!review.copy) {
@@ -271,47 +260,36 @@ private fun ReviewHeader(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    request.update {
-                        it.replan(review, it.options.copy(allowAnyGroup = !it.options.allowAnyGroup))
-                    }
-                }
-                .padding(top = if (compact) 4.dp else 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         ) {
-            Text(
-                text = stringResource(MR.strings.neiro_migration_downloads_any_group),
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = options.allowAnyGroup,
-                onCheckedChange = { checked ->
-                    request.update { it.replan(review, it.options.copy(allowAnyGroup = checked)) }
-                },
-            )
-            if (compact) {
-                TextButton(onClick = onEditGroups, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(stringResource(MR.strings.neiro_download_review_group_names))
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        request.update {
+                            it.replan(review, it.options.copy(allowAnyGroup = !it.options.allowAnyGroup))
+                        }
+                    },
+            ) {
+                Text(
+                    text = stringResource(MR.strings.neiro_migration_downloads_any_group),
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = options.allowAnyGroup,
+                    onCheckedChange = { checked ->
+                        request.update { it.replan(review, it.options.copy(allowAnyGroup = checked)) }
+                    },
+                )
             }
-        }
-        if (!compact) {
-            TextButton(onClick = onEditGroups) {
+            TextButton(onClick = onEditGroups, modifier = Modifier.padding(start = 8.dp)) {
                 Text(stringResource(MR.strings.neiro_download_review_group_names))
             }
-        }
-        if (review.inRun) {
-            Text(
-                text = stringResource(MR.strings.neiro_download_review_for_run),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -335,57 +313,72 @@ private fun ReviewRow(row: DownloadMove, onCheckedChange: (Boolean) -> Unit, onC
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp),
     ) {
         Checkbox(
             checked = row.checked,
             onCheckedChange = onCheckedChange,
             enabled = row.target != null,
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
-                text = "${row.old.name} · ${groupLabel(row.old)}",
+                text = row.old.name,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The target only where it differs from the old chapter
             val target = row.target
             if (target != null) {
+                val differences = listOfNotNull(
+                    target.name.takeIf { !it.equals(row.old.name, ignoreCase = true) },
+                    groupLabel(target).takeIf { !row.sameGroup },
+                )
+                if (differences.isNotEmpty()) {
+                    Text(
+                        text = "→ " + differences.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+            val error = MaterialTheme.colorScheme.error
+            val status = when (row.status) {
+                // The selection says it
+                MoveStatus.MATCHED -> null
+                MoveStatus.OTHER_GROUP -> MR.strings.neiro_download_review_status_other to neutral
+                MoveStatus.AMBIGUOUS -> MR.strings.neiro_download_review_status_ambiguous to error
+                MoveStatus.TARGET_DOWNLOADED -> if (row.checked) {
+                    MR.strings.neiro_download_review_status_replaces to neutral
+                } else {
+                    MR.strings.neiro_download_review_status_downloaded to neutral
+                }
+                MoveStatus.NO_MATCH -> MR.strings.neiro_download_review_status_none to error
+            }
+            if (status != null) {
                 Text(
-                    text = "→ ${target.name} · ${groupLabel(target)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    text = stringResource(status.first),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = status.second,
                 )
             }
-            val (status, color) = when (row.status) {
-                MoveStatus.MATCHED ->
-                    MR.strings.neiro_download_review_status_matched to
-                        MaterialTheme.colorScheme.primary
-                MoveStatus.AMBIGUOUS ->
-                    MR.strings.neiro_download_review_status_ambiguous to
-                        MaterialTheme.colorScheme.tertiary
-                MoveStatus.OTHER_GROUP ->
-                    MR.strings.neiro_download_review_status_other to
-                        MaterialTheme.colorScheme.tertiary
-                MoveStatus.TARGET_DOWNLOADED -> if (row.checked) {
-                    MR.strings.neiro_download_review_status_replaces to MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MR.strings.neiro_download_review_status_downloaded to MaterialTheme.colorScheme.error
-                }
-                MoveStatus.NO_MATCH ->
-                    MR.strings.neiro_download_review_status_none to
-                        MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Text(text = stringResource(status), style = MaterialTheme.typography.labelMedium, color = color)
         }
     }
+}
+
+/** A button label that never wraps. */
+@Composable
+private fun OneLine(text: String) {
+    Text(text = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 /**
  * The new entry's chapters to pick from, opened at the first chapter with [row]'s number (or its target, when that
  * comes first or no chapter has the number). [takenBy]: target chapter id to the name of the old chapter another
- * ticked row moves there; those are dimmed and say so.
+ * selected row moves there; those are dimmed and say so.
  */
 @Composable
 private fun TargetPicker(

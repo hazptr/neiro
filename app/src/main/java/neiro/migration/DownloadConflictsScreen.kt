@@ -148,14 +148,6 @@ class DownloadConflictsScreen(private val localDir: String? = null) : Screen() {
                 return@Scaffold
             }
             LazyColumn(contentPadding = paddingValues) {
-                item {
-                    Text(
-                        text = stringResource(MR.strings.neiro_download_conflicts_explainer),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(MaterialTheme.padding.medium),
-                    )
-                }
                 items(conflicts, key = { it.encode() }) { conflict ->
                     ConflictCard(
                         conflict = conflict,
