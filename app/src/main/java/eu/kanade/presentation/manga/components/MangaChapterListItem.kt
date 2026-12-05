@@ -176,7 +176,7 @@ fun MangaChapterListItem(
                 }
             }
 
-            neiro.preview.LockOr(preview, Modifier.padding(start = 4.dp)) {
+            neiro.preview.StatusIconsOr(preview, Modifier.padding(start = 4.dp)) {
                 ChapterDownloadIndicator(
                     enabled = downloadIndicatorEnabled,
                     modifier = Modifier.padding(start = 4.dp),

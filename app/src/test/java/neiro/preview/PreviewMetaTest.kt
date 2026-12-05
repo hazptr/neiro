@@ -145,6 +145,28 @@ class PreviewMetaTest {
     }
 
     @Test
+    fun `background music is stored only when set`() {
+        val chapter = SChapter.create().apply {
+            url = "/c"
+            name = "x"
+        }
+        chapter.backgroundMusic shouldBe false
+        ChapterMeta.of(chapter).isEmpty shouldBe true
+        chapter.backgroundMusic = true
+        val meta = ChapterMeta.of(chapter)
+        meta shouldBe ChapterMeta(backgroundMusic = true)
+        SChapter.create().apply { copyFrom(chapter) }.backgroundMusic shouldBe true
+
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+        json.encodeToString(ChapterMeta.serializer(), meta) shouldBe """{"backgroundMusic":true}"""
+        json.encodeToString(ChapterMeta.serializer(), ChapterMeta(note = "n")) shouldBe """{"note":"n"}"""
+        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n"}""").backgroundMusic shouldBe false
+    }
+
+    @Test
     @Suppress("UNCHECKED_CAST")
     fun `tracker keys that are not trackers are dropped`() {
         val manga = SManga.create().apply {

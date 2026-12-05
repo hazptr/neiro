@@ -107,6 +107,7 @@ data class ChapterMeta(
     val note: String? = null,
     val thumbnail: Thumbnail? = null,
     val stats: Stats? = null,
+    val backgroundMusic: Boolean = false,
 ) {
     /** [aspectRatio]: width divided by height, as the source gave it. */
     @Serializable
@@ -148,6 +149,7 @@ data class ChapterMeta(
                 Thumbnail(it.url.trim(), it.aspectRatio)
             }?.takeIf { isWebUrl(it.url) },
             stats = chapter.stats.let { Stats(count(it.views), count(it.likes)) }.takeUnless { it == Stats() },
+            backgroundMusic = chapter.backgroundMusic,
         )
     }
 }

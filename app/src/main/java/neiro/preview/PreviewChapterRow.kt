@@ -31,6 +31,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Translate
+import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -57,6 +58,8 @@ data class ChapterRow(
     val sourceId: Long,
     val views: Long?,
     val likes: Long?,
+    /** The chapter has background music. */
+    val backgroundMusic: Boolean,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -119,6 +122,7 @@ fun rememberChapterRow(mangaId: Long, chapterId: Long, sourceId: Long): ChapterR
             sourceId = sourceId,
             views = meta.stats?.views,
             likes = meta.stats?.likes,
+            backgroundMusic = meta.backgroundMusic,
         )
     }
 }
@@ -195,10 +199,25 @@ private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsRes
     }
 }
 
-/** A lock in place of the download button ([content]) on a locked chapter, which the source won't serve. */
+/**
+ * The row's status icons around the download button ([content]): a music note on a chapter with background music,
+ * and a lock in place of the button on a locked chapter, which the source won't serve.
+ */
 @Composable
-fun LockOr(row: ChapterRow?, modifier: Modifier, content: @Composable () -> Unit) {
-    if (row?.locked == true) ChapterLockIndicator(modifier) else content()
+fun StatusIconsOr(row: ChapterRow?, modifier: Modifier, content: @Composable () -> Unit) {
+    if (row?.backgroundMusic != true) {
+        if (row?.locked == true) ChapterLockIndicator(modifier) else content()
+        return
+    }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = MaterialSymbols.RoundedFilled.MusicNote,
+            contentDescription = stringResource(MR.strings.preview_music),
+            tint = LocalContentColor.current,
+            modifier = Modifier.size(20.dp),
+        )
+        if (row.locked) ChapterLockIndicator(modifier) else content()
+    }
 }
 
 @Composable

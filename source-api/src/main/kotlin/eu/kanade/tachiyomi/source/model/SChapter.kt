@@ -54,6 +54,11 @@ interface SChapter : Serializable {
      */
     var stats: Stats
 
+    /**
+     * Whether the chapter has background music, set on its pages as [Page.backgroundMusicUrl]. Defaults to `false`.
+     */
+    var backgroundMusic: Boolean
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -69,6 +74,7 @@ interface SChapter : Serializable {
         note = other.note
         thumbnail = other.thumbnail
         stats = other.stats
+        backgroundMusic = other.backgroundMusic
     }
 
     /** [url]: absolute URL of the image; [aspectRatio]: width divided by height. */

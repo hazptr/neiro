@@ -50,4 +50,6 @@ class SChapterImpl : SChapter {
         set(value) {
             statsValue = value
         }
+
+    override var backgroundMusic: Boolean = false
 }

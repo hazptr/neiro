@@ -47,8 +47,8 @@ After the merge:
 The changes inside Mihon's files, so a conflict is quick to place:
 
 - **Background music:** hooks in `ReaderViewModel`, `ReaderActivity`, `WebtoonViewer`, `ChapterLoader`,
-  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.backgroundMusicUrl` and `Page.copySourceDataInto`
-  (`source-api`) and the `ReaderPage.name` field; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
+  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.backgroundMusicUrl`, `Page.copySourceDataInto`
+  and `SChapter.backgroundMusic` (`source-api`) and the `ReaderPage.name` field; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
 - **Music pane anchor:** one `.readerBgmBarAnchor()` on the top bar's modifier in `ReaderAppBars`, so the pane
   under it follows the bar's real position (`neiro.bgm.ReaderBgmBarAnchor`).
@@ -177,5 +177,5 @@ The changes inside Mihon's files, so a conflict is quick to place:
   filled with `PreviewDetails`; `MangaScreen` adds `PreviewFactsRow` (an item in the phone layout, a line in the tablet
   column) and reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
   `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones
-  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `LockOr` around the download button. The `preview_*`
+  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons.
