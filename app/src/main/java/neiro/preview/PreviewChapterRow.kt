@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,15 +20,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.PluralsResource
 import eu.kanade.presentation.manga.components.DotSeparatorText
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Translate
+import mihon.icons.materialsymbols.roundedfilled.Visibility
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.IconButtonTokens
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** What a chapter row shows from the preview members. */
@@ -47,6 +55,8 @@ data class ChapterRow(
     val thumbnail: ChapterMeta.Thumbnail?,
     /** The series' source, whose headers load [thumbnail]. */
     val sourceId: Long,
+    val views: Long?,
+    val likes: Long?,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -107,6 +117,8 @@ fun rememberChapterRow(mangaId: Long, chapterId: Long, sourceId: Long): ChapterR
             number = meta.number,
             thumbnail = meta.thumbnail,
             sourceId = sourceId,
+            views = meta.stats?.views,
+            likes = meta.stats?.likes,
         )
     }
 }
@@ -146,7 +158,7 @@ fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
 
 /**
  * The end of the row's second line: "Unlocks in 2 days" for a scheduled chapter, then the source's note, e.g.
- * "Premium".
+ * "Premium", then the chapter's views and likes.
  */
 @Composable
 fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
@@ -159,6 +171,27 @@ fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
     text.forEachIndexed { index, part ->
         if (leadingDot || index > 0) DotSeparatorText()
         Text(text = part, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (row.views == null && row.likes == null) return
+    if (leadingDot || text.isNotEmpty()) DotSeparatorText()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        row.views?.let { ChapterCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
+        row.likes?.let { ChapterCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }
+    }
+}
+
+@Composable
+private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsResource) {
+    val locale = appLocale()
+    val text = remember(count, locale) { compactCount(count, locale) }
+    val spoken = pluralStringResource(description, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), text)
+    Row(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = LocalTextStyle.current.color, modifier = Modifier.size(12.dp))
+        Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

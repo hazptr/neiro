@@ -72,6 +72,13 @@ interface SManga : Serializable {
 
     var externalLinks: List<ExternalLink>
 
+    /**
+     * Counts for the whole manga. Defaults to [Stats] with all counts unknown.
+     *
+     * @since tachiyomix 1.7
+     */
+    var stats: Stats
+
     enum class ContentRating {
         /** Suitable for all ages. */
         Everyone,
@@ -107,6 +114,20 @@ interface SManga : Serializable {
         val label: String,
         val url: String,
         val language: String? = null,
+    )
+
+    /**
+     * Counts for a manga on the source. A count is `null` if the source does not provide it.
+     *
+     * @property views Number of times the manga was viewed or read.
+     * @property likes Number of likes the manga received.
+     * @property followers Number of users following the manga, such as subscribers or bookmarks.
+     * @since tachiyomix 1.7
+     */
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+        val followers: Long? = null,
     )
 
     enum class Tracker {
@@ -145,6 +166,7 @@ interface SManga : Serializable {
         it.rating = rating
         it.trackers = trackers
         it.externalLinks = externalLinks
+        it.stats = stats
     }
 
     companion object {

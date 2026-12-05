@@ -23,10 +23,15 @@ data class MangaMeta(
     val trackers: Map<String, String> = emptyMap(),
     /** The source's `externalLinks`, one per URL. */
     val links: List<Link> = emptyList(),
+    val stats: Stats? = null,
 ) {
     /** A percentile [score], 0 to 100, from [votes] ratings if known. */
     @Serializable
     data class Rating(val score: Int, val votes: Int? = null)
+
+    /** The source's counts; each null when unknown. */
+    @Serializable
+    data class Stats(val views: Long? = null, val likes: Long? = null, val followers: Long? = null)
 
     /** [language]: BCP 47 tag of the linked edition, when the source gives one. */
     @Serializable
@@ -62,6 +67,9 @@ data class MangaMeta(
                 .filter { it.label.isNotBlank() && isWebUrl(it.url) }
                 .map { Link(it.label.trim(), it.url, it.language?.takeIf(LANGUAGE_TAG::matches)) }
                 .distinctBy { it.url },
+            stats = manga.stats.let {
+                Stats(count(it.views), count(it.likes), count(it.followers))
+            }.takeUnless { it == Stats() },
         )
 
         /** Tracker ids by `SManga.Tracker` name; blank ids and keys of other types are dropped. */
@@ -98,10 +106,15 @@ data class ChapterMeta(
     val unlockAt: Long? = null,
     val note: String? = null,
     val thumbnail: Thumbnail? = null,
+    val stats: Stats? = null,
 ) {
     /** [aspectRatio]: width divided by height, as the source gave it. */
     @Serializable
     data class Thumbnail(val url: String, val aspectRatio: Double = 1.0)
+
+    /** The source's counts; each null when unknown. */
+    @Serializable
+    data class Stats(val views: Long? = null, val likes: Long? = null)
 
     val isEmpty: Boolean get() = this == EMPTY
 
@@ -134,9 +147,13 @@ data class ChapterMeta(
             thumbnail = chapter.thumbnail?.let {
                 Thumbnail(it.url.trim(), it.aspectRatio)
             }?.takeIf { isWebUrl(it.url) },
+            stats = chapter.stats.let { Stats(count(it.views), count(it.likes)) }.takeUnless { it == Stats() },
         )
     }
 }
+
+/** A count as stored: negative ones break the lib's contract and count as unknown. */
+private fun count(value: Long?): Long? = value?.takeIf { it >= 0 }
 
 private val SHOWN_CONTENT_RATINGS = setOf("Teen", "Mature", "Adults")
 

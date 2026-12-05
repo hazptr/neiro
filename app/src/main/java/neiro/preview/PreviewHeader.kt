@@ -1,7 +1,5 @@
 package neiro.preview
 
-import android.icu.text.CompactDecimalFormat
-import android.icu.text.CompactDecimalFormat.CompactStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,21 +33,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.PluralsResource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Star
 import mihon.icons.materialsymbols.rounded.Translate
 import mihon.icons.materialsymbols.roundedfilled.Star
 import mihon.icons.materialsymbols.roundedfilled.StarHalf
+import mihon.icons.materialsymbols.roundedfilled.Visibility
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -119,7 +123,7 @@ private fun AltTitlesDialog(titles: List<String>, onDismissRequest: () -> Unit) 
 
 /**
  * Rating stars and value, the content rating chip and, at the end, the series' language: the row between the action
- * buttons and the description. Only for series whose source sets the preview members.
+ * buttons and the description, with the source's counts. Only for series whose source sets the preview members.
  */
 @Composable
 fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
@@ -133,23 +137,66 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
     }
     val rating = meta.rating
     val content = meta.shownContentRating
-    if (rating == null && content == null && language == null) return
-    Row(
+    val stats = meta.stats?.takeUnless { it == MangaMeta.Stats() }
+    if (rating == null && content == null && language == null && stats == null) return
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(top = 4.dp),
-        horizontalArrangement = if (centered) {
-            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-        } else {
-            Arrangement.spacedBy(8.dp)
-        },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // The counts lead the row when no rating or chip does, else get their own line
+        val statsInRow = stats != null && rating == null && content == null && language != null
+        if (rating != null || content != null || language != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = rowArrangement(centered, 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                rating?.let { RatingStars(it) }
+                content?.let { ContentRatingChip(it) }
+                if (statsInRow) StatsLine(stats, centered)
+                if (!centered) Spacer(Modifier.weight(1f))
+                language?.let { LanguageLabel(it) }
+            }
+        }
+        if (stats != null && !statsInRow) StatsLine(stats, centered, Modifier.fillMaxWidth())
+    }
+}
+
+private fun rowArrangement(centered: Boolean, space: Dp): Arrangement.Horizontal = if (centered) {
+    Arrangement.spacedBy(space, Alignment.CenterHorizontally)
+} else {
+    Arrangement.spacedBy(space)
+}
+
+/** Views, likes and followers, each an icon and a short count; unknown ones are left out. */
+@Composable
+private fun StatsLine(stats: MangaMeta.Stats, centered: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.secondaryItemAlpha(),
+        horizontalArrangement = rowArrangement(centered, 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        rating?.let { RatingStars(it) }
-        content?.let { ContentRatingChip(it) }
-        if (!centered) Spacer(Modifier.weight(1f))
-        language?.let { LanguageLabel(it) }
+        stats.views?.let { StatCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
+        stats.likes?.let { StatCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }
+        stats.followers?.let { StatCount(MaterialSymbols.Rounded.Group, it, MR.plurals.preview_stats_followers) }
+    }
+}
+
+@Composable
+private fun StatCount(icon: ImageVector, count: Long, description: PluralsResource) {
+    val locale = appLocale()
+    val text = remember(count, locale) { compactCount(count, locale) }
+    val spoken = pluralStringResource(description, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), text)
+    Row(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
     }
 }
 
@@ -158,7 +205,7 @@ private fun RatingStars(rating: MangaMeta.Rating) {
     val locale = appLocale()
     val value = ratingValue(rating.score, locale)
     val votes = rating.votes?.let {
-        val count = remember(it, locale) { CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(it) }
+        val count = remember(it, locale) { compactCount(it.toLong(), locale) }
         pluralStringResource(MR.plurals.preview_rating_votes, it, count)
     }
     val description = listOfNotNull(stringResource(MR.strings.preview_rating_description, value, "10"), votes)

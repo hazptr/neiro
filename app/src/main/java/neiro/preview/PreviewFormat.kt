@@ -1,5 +1,7 @@
 package neiro.preview
 
+import android.icu.text.CompactDecimalFormat
+import android.icu.text.CompactDecimalFormat.CompactStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -29,6 +31,10 @@ internal fun ratingValue(score: Int, locale: Locale): String = NumberFormat.getN
     maximumFractionDigits = 1
     minimumFractionDigits = 1
 }.format(score / 10.0)
+
+/** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
+internal fun compactCount(count: Long, locale: Locale): String =
+    CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(count)
 
 /** A percentile [score] in half stars out of five, to the nearest half. */
 internal fun ratingHalfStars(score: Int): Int = (score / 10.0).roundToInt().coerceIn(0, 10)

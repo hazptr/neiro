@@ -47,6 +47,13 @@ interface SChapter : Serializable {
 
     var thumbnail: Thumbnail?
 
+    /**
+     * Counts for the chapter. Defaults to [Stats] with all counts unknown.
+     *
+     * @since tachiyomix 1.7
+     */
+    var stats: Stats
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -61,12 +68,25 @@ interface SChapter : Serializable {
         contentAccess = other.contentAccess
         note = other.note
         thumbnail = other.thumbnail
+        stats = other.stats
     }
 
     /** [url]: absolute URL of the image; [aspectRatio]: width divided by height. */
     class Thumbnail(
         val url: String,
         val aspectRatio: Double = 1.0,
+    )
+
+    /**
+     * Counts for a chapter on the source. A count is `null` if the source does not provide it.
+     *
+     * @property views Number of times the chapter was viewed or read.
+     * @property likes Number of likes the chapter received.
+     * @since tachiyomix 1.7
+     */
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
     )
 
     sealed interface ContentAccess {

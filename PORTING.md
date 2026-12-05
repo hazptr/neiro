@@ -163,8 +163,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
   in `ExtensionStoresContent` (around the label icon) and `ExtensionsScreen` (`StoreLabel` around the store name).
 - **Extensions lib preview API:** tachiyomix 1.7 (main), in `source-api`:
-  `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `banner`), `SChapter`/`SChapterImpl`
-  (incl. `Thumbnail`), `SMangaUpdate` (suspend callbacks plus the value constructor
+  `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `Stats`, `banner`),
+  `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks plus the value constructor
   and getters), `Source.language`/`CatalogueSource.language`; keep rules in `source-api/consumer-proguard.pro`.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
   `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and

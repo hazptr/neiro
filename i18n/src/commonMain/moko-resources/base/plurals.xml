@@ -172,4 +172,16 @@
         <item quantity="one">%1$s vote</item>
         <item quantity="other">%1$s votes</item>
     </plurals>
+    <plurals name="preview_stats_views">
+        <item quantity="one">%1$s view</item>
+        <item quantity="other">%1$s views</item>
+    </plurals>
+    <plurals name="preview_stats_likes">
+        <item quantity="one">%1$s like</item>
+        <item quantity="other">%1$s likes</item>
+    </plurals>
+    <plurals name="preview_stats_followers">
+        <item quantity="one">%1$s follower</item>
+        <item quantity="other">%1$s followers</item>
+    </plurals>
 </resources>

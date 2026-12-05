@@ -109,6 +109,42 @@ class PreviewMetaTest {
     }
 
     @Test
+    fun `stats keep known counts and drop negative ones`() {
+        val manga = SManga.create().apply {
+            url = "/m"
+            title = "x"
+        }
+        manga.stats shouldBe SManga.Stats()
+        MangaMeta.of(manga).stats shouldBe null
+        manga.stats = SManga.Stats(views = 1_234_567_890_123, likes = -1, followers = 0)
+        val meta = MangaMeta.of(manga)
+        meta.isEmpty shouldBe false
+        meta.stats shouldBe MangaMeta.Stats(views = 1_234_567_890_123, followers = 0)
+        manga.stats = SManga.Stats(likes = -5)
+        MangaMeta.of(manga).stats shouldBe null
+        manga.copy().stats shouldBe manga.stats
+
+        val chapter = SChapter.create().apply {
+            url = "/c"
+            name = "x"
+        }
+        chapter.stats shouldBe SChapter.Stats()
+        ChapterMeta.of(chapter).isEmpty shouldBe true
+        chapter.stats = SChapter.Stats(likes = 4_100)
+        ChapterMeta.of(chapter) shouldBe ChapterMeta(stats = ChapterMeta.Stats(likes = 4_100))
+        SChapter.create().apply { copyFrom(chapter) }.stats shouldBe chapter.stats
+
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+        json.encodeToString(MangaMeta.serializer(), meta) shouldBe
+            """{"stats":{"views":1234567890123,"followers":0}}"""
+        json.decodeFromString(MangaMeta.serializer(), """{"stats":{"likes":3,"shares":9}}""") shouldBe
+            MangaMeta(stats = MangaMeta.Stats(likes = 3))
+    }
+
+    @Test
     @Suppress("UNCHECKED_CAST")
     fun `tracker keys that are not trackers are dropped`() {
         val manga = SManga.create().apply {

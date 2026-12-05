@@ -73,4 +73,13 @@ class SMangaImpl : SManga {
         set(value) {
             externalLinkList = value
         }
+
+    @Transient
+    private var statsValue: SManga.Stats? = null
+
+    override var stats: SManga.Stats
+        get() = statsValue ?: SManga.Stats()
+        set(value) {
+            statsValue = value
+        }
 }

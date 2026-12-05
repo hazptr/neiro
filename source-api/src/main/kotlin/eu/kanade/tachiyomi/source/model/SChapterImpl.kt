@@ -41,4 +41,13 @@ class SChapterImpl : SChapter {
 
     @Transient
     override var thumbnail: SChapter.Thumbnail? = null
+
+    @Transient
+    private var statsValue: SChapter.Stats? = null
+
+    override var stats: SChapter.Stats
+        get() = statsValue ?: SChapter.Stats()
+        set(value) {
+            statsValue = value
+        }
 }
