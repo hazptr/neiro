@@ -5,6 +5,9 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.17
+- Chapters with background music show a music note next to the download button, instead of a mark in their name.
+
 ## 0.21.3.16
 - Series pages show the source's age rating instead of the sexual content level.
 - Series and chapters show views, likes and followers when the source has them.
