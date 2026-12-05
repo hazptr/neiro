@@ -5,6 +5,11 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.16
+- Series pages show the source's age rating instead of the sexual content level.
+- Series and chapters show views, likes and followers when the source has them.
+- The extension API now matches tachiyomix: the old preview extras and the Dropped and Upcoming statuses are gone.
+
 ## 0.21.3.15
 - Migrating keeps your downloads: with Downloads selected, they move onto the new entry's matching chapters, from the same group by default.
 - A review screen shows where each download goes before anything moves: move, skip, replace a download already there, or pick another chapter.
