@@ -5,6 +5,15 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.15
+- Migrating keeps your downloads: with Downloads selected, they move onto the new entry's matching chapters, from the same group by default.
+- A review screen shows where each download goes before anything moves: move, skip, replace a download already there, or pick another chapter.
+- Downloads that don't move stay with the old entry, are deleted, or go to Local source; when Local already has the chapter, keep its copy, the new one, or both.
+- Bulk migration stops at each entry that needs a look; Skip all leaves that entry's downloads where they are.
+- Copy copies the downloads as well and leaves the old ones alone.
+- A move cut short by a crash or a closed app is put right the next time Neiro starts.
+- Fixed stray title separators and doubled language badges.
+
 ## 0.21.3.14
 - Supports the upcoming extension API (tachiyomix 1.7 and keiyoushi's preview): sources can now give Neiro much more about a series and its chapters.
 - Series: rating with stars and votes, other titles, sexual content level, original language, genres, links, tracker pages and a banner behind the header.
