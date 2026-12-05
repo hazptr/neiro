@@ -251,7 +251,7 @@ private fun DuplicateMangaListItem(
                 SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
                 SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
                 SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-                else -> neiro.preview.previewStatusText(manga.status) ?: stringResource(MR.strings.unknown)
+                else -> stringResource(MR.strings.unknown)
             },
             iconImageVector = when (manga.status) {
                 SManga.ONGOING.toLong() -> MaterialSymbols.Rounded.Schedule
@@ -260,7 +260,7 @@ private fun DuplicateMangaListItem(
                 SManga.PUBLISHING_FINISHED.toLong() -> MaterialSymbols.Rounded.Check
                 SManga.CANCELLED.toLong() -> MaterialSymbols.Rounded.Close
                 SManga.ON_HIATUS.toLong() -> MaterialSymbols.RoundedFilled.Pause
-                else -> neiro.preview.previewStatusIcon(manga.status) ?: MaterialSymbols.Rounded.Block
+                else -> MaterialSymbols.Rounded.Block
             },
         )
 

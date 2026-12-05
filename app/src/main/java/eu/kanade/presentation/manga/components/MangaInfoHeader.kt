@@ -529,7 +529,7 @@ private fun ColumnScope.MangaContentInfo(
                 SManga.PUBLISHING_FINISHED.toLong() -> MaterialSymbols.Rounded.Check
                 SManga.CANCELLED.toLong() -> MaterialSymbols.Rounded.Close
                 SManga.ON_HIATUS.toLong() -> MaterialSymbols.RoundedFilled.Pause
-                else -> neiro.preview.previewStatusIcon(status) ?: MaterialSymbols.Rounded.Block
+                else -> MaterialSymbols.Rounded.Block
             },
             contentDescription = null,
             modifier = Modifier
@@ -545,7 +545,7 @@ private fun ColumnScope.MangaContentInfo(
                     SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
                     SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
                     SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-                    else -> neiro.preview.previewStatusText(status) ?: stringResource(MR.strings.unknown)
+                    else -> stringResource(MR.strings.unknown)
                 },
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,

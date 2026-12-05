@@ -15,13 +15,13 @@ data class MangaMeta(
     val banner: String? = null,
     val language: String? = null,
     val originalLanguage: String? = null,
-    /** `SManga.SexualContent` by name. */
-    val sexualContent: String? = null,
+    /** `SManga.ContentRating` by name. */
+    val contentRating: String? = null,
     val rating: Rating? = null,
     val readingMode: String? = null,
-    /** Tracker ids by `SManga.Tracker` name, or by the key a source built against the keiyoushi preview stub gave. */
+    /** Tracker ids by `SManga.Tracker` name. */
     val trackers: Map<String, String> = emptyMap(),
-    /** The source's `externalLinks` and `links`, one per URL. */
+    /** The source's `externalLinks`, one per URL. */
     val links: List<Link> = emptyList(),
 ) {
     /** A percentile [score], 0 to 100, from [votes] ratings if known. */
@@ -33,35 +33,17 @@ data class MangaMeta(
     data class Link(val label: String, val url: String, val language: String? = null)
 
     /** Nothing a source set: what an app-side [SManga] holds when the extension doesn't use the preview members. */
-    val isEmpty: Boolean get() = copy(sexualContent = null) == MangaMeta() && sexualContent in setOf(null, "Safe")
+    val isEmpty: Boolean get() = this == MangaMeta()
 
-    /**
-     * The tracker chips: known trackers (matched by name, case-insensitively) in the lib's order with their page, then
-     * other keys as given, linked when the id is a web URL itself.
-     */
+    /** The tracker chips, in the lib's order, each with its page. */
     val shownTrackers: List<Link>
-        get() {
-            val known = mutableMapOf<SManga.Tracker, String>()
-            val other = mutableListOf<Link>()
-            trackers.forEach { (key, id) ->
-                if (id.isBlank()) return@forEach
-                val tracker = SManga.Tracker.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }
-                when {
-                    tracker != null -> known.putIfAbsent(tracker, id)
-                    isWebUrl(id) -> other += Link(key, id)
-                    else -> other += Link("$key: $id", "")
-                }
-            }
-            return known.entries.sortedBy { it.key.ordinal }
-                .map { (tracker, id) -> Link(tracker.title, trackerUrl(tracker, id).orEmpty()) } + other
+        get() = SManga.Tracker.entries.mapNotNull { tracker ->
+            trackers[tracker.name]?.let { Link(tracker.title, trackerUrl(tracker, it).orEmpty()) }
         }
 
-    /**
-     * The sexual content level to show, as a `SManga.SexualContent` name; null for Safe, which is also what a source
-     * that doesn't set it gives, so it doesn't get a chip.
-     */
-    val shownSexualContent: String?
-        get() = sexualContent?.takeIf { it in SEXUAL_CONTENT && it != "Safe" }
+    /** The content rating to show, as a `SManga.ContentRating` name; null for unknown and Everyone, which get no chip. */
+    val shownContentRating: String?
+        get() = contentRating?.takeIf { it in SHOWN_CONTENT_RATINGS }
 
     companion object {
         /** What [manga] carries; values that break the lib's contract are dropped. */
@@ -71,44 +53,28 @@ data class MangaMeta(
                 .filterNot { it.equals(manga.titleOrNull(), ignoreCase = true) },
             language = manga.language?.trim()?.takeIf(LANGUAGE_TAG::matches),
             originalLanguage = manga.originalLanguage?.trim()?.takeIf(LANGUAGE_TAG::matches),
-            sexualContent = manga.sexualContent.name,
+            contentRating = manga.contentRating?.name,
             rating = ratingOf(manga),
             readingMode = manga.readingMode?.name,
             banner = manga.banner?.trim()?.takeIf(::isWebUrl),
             trackers = trackersOf(manga),
-            links = (
-                manga.externalLinks.map { Link(it.label, it.url, it.language) } +
-                    manga.links.map { Link(it.label, it.url, it.language) }
-                )
+            links = manga.externalLinks
                 .filter { it.label.isNotBlank() && isWebUrl(it.url) }
                 .map { Link(it.label.trim(), it.url, it.language?.takeIf(LANGUAGE_TAG::matches)) }
                 .distinctBy { it.url },
         )
 
-        /**
-         * Tracker ids by key: the `SManga.Tracker` name for tachiyomix's keys; extensions built against the keiyoushi
-         * preview stub put strings, kept as given and matched to a tracker by name when shown.
-         */
-        private fun trackersOf(manga: SManga): Map<String, String> {
-            val ids = linkedMapOf<String, String>()
-            (manga.trackers as Map<*, *>).forEach { (key, id) ->
-                val name = when (key) {
-                    is SManga.Tracker -> key.name
-                    is String -> key.trim()
-                    else -> null
-                }
-                val value = (id as? String)?.trim()
-                if (!name.isNullOrEmpty() && !value.isNullOrEmpty()) ids.putIfAbsent(name, value)
+        /** Tracker ids by `SManga.Tracker` name; blank ids and keys of other types are dropped. */
+        private fun trackersOf(manga: SManga): Map<String, String> = (manga.trackers as Map<*, *>).entries
+            .mapNotNull { (key, id) ->
+                val tracker = key as? SManga.Tracker ?: return@mapNotNull null
+                (id as? String)?.trim()?.takeIf(String::isNotEmpty)?.let { tracker.name to it }
             }
-            return ids
-        }
+            .toMap()
 
-        /** The source's rating, else the percentile `score` of tachiyomix 1.7.0-pr1 and the keiyoushi preview stub. */
-        @Suppress("DEPRECATION")
         private fun ratingOf(manga: SManga): Rating? {
-            val rating = manga.rating?.takeIf { it.score in 0..100 }
-            val score = rating?.score ?: manga.score?.takeIf { it in 0..100 } ?: return null
-            return Rating(score = score, votes = rating?.votes?.takeIf { it >= 0 })
+            val rating = manga.rating?.takeIf { it.score in 0..100 } ?: return null
+            return Rating(score = rating.score, votes = rating.votes?.takeIf { it >= 0 })
         }
 
         private fun SManga.titleOrNull(): String? = try {
@@ -172,7 +138,7 @@ data class ChapterMeta(
     }
 }
 
-private val SEXUAL_CONTENT = setOf("Safe", "Suggestive", "Sensual", "Erotic", "Pornographic")
+private val SHOWN_CONTENT_RATINGS = setOf("Teen", "Mature", "Adults")
 
 internal val LANGUAGE_TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 

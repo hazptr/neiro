@@ -3,7 +3,6 @@ package neiro.preview
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
-import eu.kanade.tachiyomi.source.model.ThumbnailInfo
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -25,7 +24,7 @@ class PreviewMetaTest {
             altTitles = listOf(" Toudaimori ", "toudaimori", "The Lighthouse Keeper", "")
             language = "en"
             originalLanguage = "ja"
-            sexualContent = SManga.SexualContent.Suggestive
+            contentRating = SManga.ContentRating.Mature
             rating = SManga.Rating(87, 120)
             banner = "https://example.test/banner.webp"
             externalLinks = listOf(
@@ -38,7 +37,7 @@ class PreviewMetaTest {
         meta.altTitles shouldBe listOf("Toudaimori")
         meta.originalLanguage shouldBe "ja"
         meta.isEmpty shouldBe false
-        meta.shownSexualContent shouldBe "Suggestive"
+        meta.shownContentRating shouldBe "Mature"
         meta.rating shouldBe MangaMeta.Rating(87, 120)
         meta.banner shouldBe "https://example.test/banner.webp"
         meta.links shouldBe listOf(MangaMeta.Link("Official", "https://example.test/x"))
@@ -47,15 +46,15 @@ class PreviewMetaTest {
     }
 
     @Test
-    @Suppress("DEPRECATION")
-    fun `the 1_7_0-pr1 score counts as the rating when the source sets no rating`() {
-        val manga = SManga.create().apply {
-            title = "x"
-            score = 87
-        }
-        MangaMeta.of(manga).rating shouldBe MangaMeta.Rating(87, null)
-        manga.rating = SManga.Rating(92, 5)
-        MangaMeta.of(manga).rating shouldBe MangaMeta.Rating(92, 5)
+    fun `unknown and all-ages content ratings get no chip`() {
+        val manga = SManga.create().apply { title = "x" }
+        MangaMeta.of(manga).shownContentRating shouldBe null
+        manga.contentRating = SManga.ContentRating.Everyone
+        MangaMeta.of(manga).isEmpty shouldBe false
+        MangaMeta.of(manga).shownContentRating shouldBe null
+        SManga.ContentRating.entries.map { MangaMeta(contentRating = it.name).shownContentRating } shouldBe
+            listOf(null, "Teen", "Mature", "Adults")
+        MangaMeta(contentRating = "Suggestive").shownContentRating shouldBe null
     }
 
     @Test
@@ -96,6 +95,9 @@ class PreviewMetaTest {
         val meta = MangaMeta.of(manga)
         val encoded = json.encodeToString(MangaMeta.serializer(), meta)
         json.decodeFromString(MangaMeta.serializer(), encoded) shouldBe meta
+        // Rows stored before contentRating keep their other facts
+        val old = """{"sexualContent":"Suggestive","banner":"https://example.test/b.jpg"}"""
+        json.decodeFromString(MangaMeta.serializer(), old) shouldBe MangaMeta(banner = "https://example.test/b.jpg")
         val chapter = ChapterMeta.of(
             SChapter.create().apply {
                 name = "x"
@@ -108,49 +110,12 @@ class PreviewMetaTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun `extensions built against the keiyoushi preview stub show their data`() {
+    fun `tracker keys that are not trackers are dropped`() {
         val manga = SManga.create().apply {
             title = "x"
-            rating = SManga.Rating(4.5, 5, 30)
-            links = listOf(SManga.Link("Store", "https://example.test/s", "ja"))
-            externalLinks = listOf(
-                SManga.ExternalLink("Official", "https://example.test/o"),
-                SManga.ExternalLink("Store again", "https://example.test/s"),
-            )
-            // The stub's Map<String, String>: same JVM type, string keys at run time
-            trackers = mapOf("anilist" to "30002", "Kitsu" to "7", "Site wiki" to "https://wiki.test/x", "Other" to "9")
-                as Map<SManga.Tracker, String>
+            trackers = mapOf("anilist" to "1", SManga.Tracker.Kitsu to "7") as Map<SManga.Tracker, String>
         }
-        manga.rating!!.score shouldBe 90
-        manga.rating!!.value shouldBe 4.5
-        manga.rating!!.max shouldBe 5
-        SManga.Rating(87).value shouldBe 87.0
-        SManga.Rating(87).max shouldBe 100
-        SManga.Rating(11.0, 10).score shouldBe -1
-        SManga.Rating(1.0, 0).score shouldBe -1
-        val meta = MangaMeta.of(manga)
-        meta.rating shouldBe MangaMeta.Rating(90, 30)
-        meta.links shouldBe listOf(
-            MangaMeta.Link("Official", "https://example.test/o"),
-            MangaMeta.Link("Store again", "https://example.test/s"),
-        )
-        meta.shownTrackers shouldBe listOf(
-            MangaMeta.Link("AniList", "https://anilist.co/manga/30002"),
-            MangaMeta.Link("Kitsu", "https://kitsu.app/manga/7"),
-            MangaMeta.Link("Site wiki", "https://wiki.test/x"),
-            MangaMeta.Link("Other: 9", ""),
-        )
-        val chapter = SChapter.create().apply { name = "x" }
-        chapter.setThumbnailInfo(ThumbnailInfo("https://example.test/t.jpg", 1.5))
-        chapter.thumbnail!!.url shouldBe "https://example.test/t.jpg"
-        chapter.getThumbnailInfo()!!.aspectRatio shouldBe 1.5
-        chapter.setThumbnailInfo(ThumbnailInfo(null))
-        chapter.thumbnail shouldBe null
-        // Both getters exist on the interface with their own return types
-        SChapter::class.java.methods.filter {
-            it.name == "getThumbnail"
-        }.map { it.returnType.simpleName }.toSet() shouldBe
-            setOf("Thumbnail", "ThumbnailInfo")
+        MangaMeta.of(manga).trackers shouldBe mapOf("Kitsu" to "7")
     }
 
     @Test

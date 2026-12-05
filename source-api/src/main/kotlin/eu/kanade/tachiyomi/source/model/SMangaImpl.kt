@@ -37,10 +37,7 @@ class SMangaImpl : SManga {
 
     override var originalLanguage: String? = null
 
-    override var sexualContent: SManga.SexualContent = SManga.SexualContent.Safe
-
-    @Deprecated("Provide SManga.rating instead")
-    override var score: Int? = null
+    override var contentRating: SManga.ContentRating? = null
 
     @Transient
     internal var explicitGenres: List<String>? = null
@@ -75,14 +72,5 @@ class SMangaImpl : SManga {
         get() = externalLinkList ?: emptyList()
         set(value) {
             externalLinkList = value
-        }
-
-    @Transient
-    private var linkList: List<SManga.Link>? = null
-
-    override var links: List<SManga.Link>
-        get() = linkList ?: emptyList()
-        set(value) {
-            linkList = value
         }
 }

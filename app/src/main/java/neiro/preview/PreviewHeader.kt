@@ -35,7 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,12 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.DoNotDisturbOn
-import mihon.icons.materialsymbols.rounded.EventUpcoming
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Star
 import mihon.icons.materialsymbols.rounded.Translate
@@ -59,21 +55,6 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
-
-/** The statuses Mihon's header doesn't know: their icon, or null for the others. */
-fun previewStatusIcon(status: Long): ImageVector? = when (status) {
-    SManga.DROPPED.toLong() -> MaterialSymbols.Rounded.DoNotDisturbOn
-    SManga.UPCOMING.toLong() -> MaterialSymbols.Rounded.EventUpcoming
-    else -> null
-}
-
-/** The statuses Mihon's header doesn't know: their label, or null for the others. */
-@Composable
-fun previewStatusText(status: Long): String? = when (status) {
-    SManga.DROPPED.toLong() -> stringResource(MR.strings.dropped)
-    SManga.UPCOMING.toLong() -> stringResource(MR.strings.preview_status_upcoming)
-    else -> null
-}
 
 /** Other titles on one line under the title, separated by dots; the chevron (or a tap) lists them all. */
 @Composable
@@ -137,7 +118,7 @@ private fun AltTitlesDialog(titles: List<String>, onDismissRequest: () -> Unit) 
 }
 
 /**
- * Rating stars and value, the sexual content chip and, at the end, the series' language: the row between the action
+ * Rating stars and value, the content rating chip and, at the end, the series' language: the row between the action
  * buttons and the description. Only for series whose source sets the preview members.
  */
 @Composable
@@ -151,7 +132,7 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
             ?.let { languageName(it, locale) }
     }
     val rating = meta.rating
-    val content = meta.shownSexualContent
+    val content = meta.shownContentRating
     if (rating == null && content == null && language == null) return
     Row(
         modifier = Modifier
@@ -166,7 +147,7 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         rating?.let { RatingStars(it) }
-        content?.let { SexualContentChip(it) }
+        content?.let { ContentRatingChip(it) }
         if (!centered) Spacer(Modifier.weight(1f))
         language?.let { LanguageLabel(it) }
     }
@@ -210,20 +191,14 @@ private fun RatingStars(rating: MangaMeta.Rating) {
     }
 }
 
-/** The sexual content level in a small chip, coloured by how explicit it is. */
+/** The content rating in a small chip, coloured by age. */
 @Composable
-private fun SexualContentChip(level: String) {
+private fun ContentRatingChip(rating: String) {
     val colors = MaterialTheme.colorScheme
-    val (label, container, content) = when (level) {
-        "Suggestive" -> Triple(
-            MR.strings.preview_sexual_suggestive,
-            colors.secondaryContainer,
-            colors.onSecondaryContainer,
-        )
-        "Sensual" -> Triple(MR.strings.preview_sexual_sensual, colors.tertiaryContainer, colors.onTertiaryContainer)
-        "Erotic" -> Triple(MR.strings.preview_sexual_erotic, colors.errorContainer, colors.onErrorContainer)
-        "Pornographic" -> Triple(MR.strings.preview_sexual_pornographic, colors.error, colors.onError)
-        else -> Triple(MR.strings.preview_sexual_safe, colors.surfaceContainerHigh, colors.onSurfaceVariant)
+    val (label, container, content) = when (rating) {
+        "Teen" -> Triple(MR.strings.preview_content_teen, colors.secondaryContainer, colors.onSecondaryContainer)
+        "Mature" -> Triple(MR.strings.preview_content_mature, colors.errorContainer, colors.onErrorContainer)
+        else -> Triple(MR.strings.preview_content_adults, colors.error, colors.onError)
     }
     Text(
         text = stringResource(label),

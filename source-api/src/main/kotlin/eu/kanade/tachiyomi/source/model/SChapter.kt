@@ -31,7 +31,7 @@ interface SChapter : Serializable {
      */
     var memo: JsonObject
 
-    // Members of the extensions lib's preview API (tachiyomix 1.7 and keiyoushi metadata).
+    // Members of the extensions lib's preview API (tachiyomix 1.7).
 
     var number: String?
 
@@ -46,18 +46,6 @@ interface SChapter : Serializable {
     var note: String?
 
     var thumbnail: Thumbnail?
-
-    /**
-     * The keiyoushi preview stub's `var thumbnail: ThumbnailInfo?`: same JVM names as [thumbnail], other types, so
-     * extensions built against either link. Both read and write the same thumbnail.
-     */
-    @Suppress("INAPPLICABLE_JVM_NAME")
-    @JvmName("getThumbnail")
-    fun getThumbnailInfo(): ThumbnailInfo?
-
-    @Suppress("INAPPLICABLE_JVM_NAME")
-    @JvmName("setThumbnail")
-    fun setThumbnailInfo(value: ThumbnailInfo?)
 
     fun copyFrom(other: SChapter) {
         name = other.name

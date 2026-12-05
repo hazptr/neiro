@@ -41,14 +41,4 @@ class SChapterImpl : SChapter {
 
     @Transient
     override var thumbnail: SChapter.Thumbnail? = null
-
-    @Suppress("INAPPLICABLE_JVM_NAME")
-    @JvmName("getThumbnail")
-    override fun getThumbnailInfo(): ThumbnailInfo? = thumbnail?.let { ThumbnailInfo(it.url, it.aspectRatio) }
-
-    @Suppress("INAPPLICABLE_JVM_NAME")
-    @JvmName("setThumbnail")
-    override fun setThumbnailInfo(value: ThumbnailInfo?) {
-        thumbnail = value?.url?.let { SChapter.Thumbnail(it, value.aspectRatio) }
-    }
 }

@@ -4,7 +4,6 @@ package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
-import kotlin.math.roundToInt
 
 interface SManga : Serializable {
 
@@ -41,7 +40,7 @@ interface SManga : Serializable {
      */
     var memo: JsonObject
 
-    // Members of the extensions lib's preview API (tachiyomix 1.7 and keiyoushi metadata).
+    // Members of the extensions lib's preview API (tachiyomix 1.7).
 
     var altTitles: List<String>
 
@@ -53,11 +52,14 @@ interface SManga : Serializable {
     /** Language of the original publication, as an IETF BCP 47 tag. */
     var originalLanguage: String?
 
-    var sexualContent: SexualContent
-
-    /** Percentile score, 0 to 100: tachiyomix 1.7.0-pr1, before [rating]. */
-    @Deprecated("Provide SManga.rating instead")
-    var score: Int?
+    /**
+     * Age-based content rating of the manga.
+     *
+     * `null` if unknown.
+     *
+     * @since tachiyomix 1.7
+     */
+    var contentRating: ContentRating?
 
     /** Genres, one per item; split from [genre] when the source didn't set them. */
     var genres: List<String>
@@ -66,23 +68,22 @@ interface SManga : Serializable {
 
     var rating: Rating?
 
-    /**
-     * Tracker ids by tracker. Extensions built against the keiyoushi preview stub, where this is a `Map<String, String>`
-     * (same JVM signature), put tracker names as keys: read keys as [Any].
-     */
     var trackers: Map<Tracker, String>
 
     var externalLinks: List<ExternalLink>
 
-    /** The keiyoushi preview stub's links; tachiyomix 1.7 has [externalLinks]. */
-    var links: List<Link>
+    enum class ContentRating {
+        /** Suitable for all ages. */
+        Everyone,
 
-    enum class SexualContent {
-        Safe,
-        Suggestive,
-        Sensual,
-        Erotic,
-        Pornographic,
+        /** Suitable for teens. May contain violence, suggestive themes or strong language. */
+        Teen,
+
+        /** Suitable for mature readers. May contain intense violence, gore, sexual content or strong language. */
+        Mature,
+
+        /** Suitable for adults only. */
+        Adults,
     }
 
     enum class ReadingMode {
@@ -92,42 +93,14 @@ interface SManga : Serializable {
     }
 
     /**
-     * A rating. tachiyomix builds it from a percentile [score] (0 to 100); the keiyoushi preview stub from a [value]
-     * out of [max], which gives the score `value / max * 100`, rounded (-1 when that isn't a number from 0 to 100).
-     * [votes]: ratings behind it, null if unknown.
+     * Rating of a manga on the source.
+     *
+     * @property score Percentile score, between 0 and 100.
+     * @property votes Number of ratings behind [score], `null` if unknown.
      */
-    class Rating private constructor(
+    class Rating(
         val score: Int,
-        val votes: Int?,
-        val value: Double,
-        val max: Int,
-    ) {
-        constructor(score: Int, votes: Int? = null) : this(score, votes, score.toDouble(), 100)
-
-        constructor(value: Double, max: Int, votes: Int? = null) : this(percentOf(value, max), votes, value, max)
-
-        // The keiyoushi preview stub's Rating is a data class: its component and copy functions
-        operator fun component1(): Double = value
-
-        operator fun component2(): Int = max
-
-        operator fun component3(): Int? = votes
-
-        fun copy(value: Double = this.value, max: Int = this.max, votes: Int? = this.votes) = Rating(value, max, votes)
-
-        private companion object {
-            fun percentOf(value: Double, max: Int): Int {
-                if (max <= 0 || !value.isFinite()) return -1
-                return (value / max * 100).roundToInt().takeIf { it in 0..100 } ?: -1
-            }
-        }
-    }
-
-    /** A link of the keiyoushi preview stub; tachiyomix 1.7 has [ExternalLink]. */
-    data class Link(
-        val label: String,
-        val url: String,
-        val language: String? = null,
+        val votes: Int? = null,
     )
 
     class ExternalLink(
@@ -150,7 +123,6 @@ interface SManga : Serializable {
         NovelUpdates,
     }
 
-    @Suppress("DEPRECATION")
     fun copy() = create().also {
         it.url = url
         it.title = title
@@ -167,14 +139,12 @@ interface SManga : Serializable {
         it.banner = banner
         it.language = language
         it.originalLanguage = originalLanguage
-        it.sexualContent = sexualContent
-        it.score = score
+        it.contentRating = contentRating
         if (this is SMangaImpl && it is SMangaImpl) it.explicitGenres = explicitGenres
         it.readingMode = readingMode
         it.rating = rating
         it.trackers = trackers
         it.externalLinks = externalLinks
-        it.links = links
     }
 
     companion object {
@@ -185,8 +155,6 @@ interface SManga : Serializable {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
-        const val DROPPED = 7
-        const val UPCOMING = 8
 
         fun create(): SManga {
             return SMangaImpl()
