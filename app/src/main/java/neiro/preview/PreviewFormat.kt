@@ -2,6 +2,9 @@ package neiro.preview
 
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.CompactDecimalFormat.CompactStyle
+import android.icu.text.DisplayContext
+import android.icu.text.LocaleDisplayNames
+import android.icu.util.ULocale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -20,7 +23,6 @@ import kotlinx.coroutines.flow.stateIn
 import mihon.core.metro.metroGraph
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 
 @Composable
 @ReadOnlyComposable
@@ -36,14 +38,17 @@ internal fun ratingValue(score: Int, locale: Locale): String = NumberFormat.getN
 internal fun compactCount(count: Long, locale: Locale): String =
     CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(count)
 
-/** A percentile [score] in half stars out of five, to the nearest half. */
-internal fun ratingHalfStars(score: Int): Int = (score / 10.0).roundToInt().coerceIn(0, 10)
-
-/** `Spanish (Latin America)` for `es-419`, in [locale]'s language; the tag itself when Java doesn't know it. */
+/**
+ * `Latin American Spanish` for `es-419`, `Simplified Chinese` for `zh-Hans`: CLDR's dialect name in [locale]'s
+ * language, else the language with its script or region in brackets; the tag itself when ICU doesn't know it.
+ */
 internal fun languageName(tag: String, locale: Locale): String =
-    Locale.forLanguageTag(tag).getDisplayName(locale)
+    LocaleDisplayNames.getInstance(
+        ULocale.forLocale(locale),
+        DisplayContext.DIALECT_NAMES,
+        DisplayContext.CAPITALIZATION_FOR_STANDALONE,
+    ).localeDisplayName(Locale.forLanguageTag(tag))
         .takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
-        ?.replaceFirstChar { it.titlecase(locale) }
         ?: tag
 
 @Composable
