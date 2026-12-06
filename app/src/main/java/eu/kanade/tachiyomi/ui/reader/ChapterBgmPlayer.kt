@@ -25,7 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.bgm.ArchiveTrackDataSource
 import neiro.bgm.BgmTrack
+import neiro.bgm.isArchiveTrackUri
 import tachiyomi.core.common.util.system.logcat
 
 private const val FADE_IN_MS = 900L
@@ -44,7 +46,8 @@ private const val MUTED_FADE_OUT_MS = 150L
  * this class only carries out what it decides.
  *
  * Each track gets its own player, so a swap crossfades: the outgoing player is detached from
- * [player] before its fade-out starts. Tracks play from [BgmCache], so a replay costs no network.
+ * [player] before its fade-out starts. Online tracks stream through [BgmCache], so a replay of one
+ * stored whole costs no network.
  */
 @OptIn(UnstableApi::class)
 class ChapterBgmPlayer(
@@ -102,38 +105,24 @@ class ChapterBgmPlayer(
         cueMachine.onPageChanged(track, source, enabled, loop, muted)
 
     /**
-     * Downloaded tracks are plain files or document uris and are read directly. Everything else
-     * plays from the cache once it is fully stored there: tracks extracted from an archive already
-     * are, and remote tracks are fetched through [BgmCache.prefetch] first. Streaming straight into
-     * the cache instead made the player a second writer, and the page preloader, finding the entry
-     * locked, then re-downloaded the whole track for every page it loaded.
+     * Downloaded tracks stream from storage: plain files and document uris directly, archive
+     * entries through [ArchiveTrackDataSource]. Everything else streams through [BgmCache], so
+     * playback starts once enough is buffered and the cache fills as it plays; a looped track
+     * that has been stored whole needs no network.
      */
     override suspend fun load(track: BgmTrack, source: HttpSource?): MediaSource? {
-        val scheme = Uri.parse(track.url).scheme
-        val isLocal = scheme in setOf("file", "content")
-        if (!isLocal && scheme != BgmCache.CACHED_SCHEME && !bgmCache.prefetch(track, source)) {
-            logcat(LogPriority.WARN) { "[BGM] fetch failed for ${track.id}" }
-            return null
+        val uri = Uri.parse(track.url)
+        val mediaItem = MediaItem.Builder().setUri(uri)
+        val dataSourceFactory = when {
+            uri.scheme in setOf("file", "content") -> DefaultDataSource.Factory(context)
+            isArchiveTrackUri(uri) -> ArchiveTrackDataSource.Factory(context)
+            bgmCache.recentlyFailed(track.id) -> return null
+            else -> {
+                mediaItem.setCustomCacheKey(bgmCache.keyOf(track.id))
+                bgmCache.dataSourceFactory(source)
+            }
         }
-        val dataSourceFactory = if (isLocal) {
-            DefaultDataSource.Factory(context)
-        } else {
-            bgmCache.dataSourceFactory(source)
-        }
-        val mediaItem = MediaItem.Builder()
-            .setUri(track.url)
-            // A track stored from an archive carries its cache key as the uri's authority
-            .setCustomCacheKey(
-                if (scheme ==
-                    BgmCache.CACHED_SCHEME
-                ) {
-                    Uri.parse(track.url).authority
-                } else {
-                    bgmCache.keyOf(track.id)
-                },
-            )
-            .build()
-        return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem.build())
     }
 
     override suspend fun start(item: MediaSource, id: String, loop: Boolean): Boolean =
@@ -200,7 +189,10 @@ class ChapterBgmPlayer(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            logcat(LogPriority.WARN) { "[BGM] playback error ${error.errorCodeName} for $id" }
+            logcat(LogPriority.WARN, error) { "[BGM] playback error ${error.errorCodeName} for $id" }
+            // A track that can't be fetched or read waits out the backoff instead of being retried on
+            // every page turn of its cue; decoder or output trouble says nothing about the track
+            if (error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED until 4000) bgmCache.markFailed(id)
             if (player === exo) stop()
         }
     }

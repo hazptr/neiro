@@ -44,16 +44,17 @@ class ChapterAudioSupport(
 ) {
 
     /**
-     * Fetches the track covering [page], if the reader is going to play it.
+     * Fetches the start of the track covering [page], if the reader is going to play it; the rest
+     * streams once it plays.
      *
      * Hung off page loading rather than scheduled separately so it inherits the preload window,
      * priority and cancellation the reader already applies to images: by the time a cue is
-     * scrolled into, its track was fetched alongside the pages around it.
+     * scrolled into, its track's start was fetched alongside the pages around it.
      */
     suspend fun preload(page: ReaderPage, source: HttpSource) {
         if (!readerPreferences.bgmEnabled.get()) return
         val url = page.backgroundMusicUrl ?: return
-        bgmCache.prefetch(BgmTrack(url), source)
+        bgmCache.warm(BgmTrack(url), source)
     }
 
     /** Pages of a downloaded chapter, with the music its sidecar recorded attached again. */
@@ -86,10 +87,16 @@ class ChapterAudioSupport(
 
         // Resolve each cued track once rather than once per page. Track ids are the page URLs the music came from,
         // or a source's own ids in chapters downloaded before pages carried URLs; either way only the file matters.
-        val resolved = info.cues.values.toSet().mapNotNull { trackId ->
-            val filename = info.files[trackId] ?: return@mapNotNull null
-            val url = if (isArchive) {
-                extractTrackFromArchive(chapterPath, filename, trackId)
+        val filenames = info.cues.values.toSet().associateWith { info.files[it] }
+        val entries = if (isArchive) archiveEntryNames(chapterPath, filenames.values.filterNotNull().toSet()) else null
+        val resolved = filenames.mapNotNull { (trackId, filename) ->
+            filename ?: return@mapNotNull null
+            val url = if (entries != null) {
+                entries[filename]?.let { archiveTrackUri(chapterPath.uri, it) }
+                    ?: run {
+                        logcat(LogPriority.WARN) { "[BGM] track entry $filename missing from $chapterPath" }
+                        null
+                    }
             } else {
                 findTrackInDirectory(chapterPath, filename)
             } ?: return@mapNotNull null
@@ -143,25 +150,28 @@ class ChapterAudioSupport(
     }
 
     /**
-     * CBZ case: an archive entry has no file uri of its own, so pull its bytes out once into
-     * [BgmCache], the same store a remote track would be fetched into. That makes this a cache
-     * hit for the player instead of a second copy living outside it.
+     * CBZ case: the archive entry each of [filenames] is stored under, for [ArchiveTrackDataSource]
+     * to stream from. Matched by basename when the cbz wraps its files in a top-level folder.
      */
-    private suspend fun extractTrackFromArchive(chapterFile: UniFile, filename: String, trackId: String): String? {
-        val uri = bgmCache.cachedUri(trackId)
-        if (bgmCache.isCached(trackId)) return uri
-
-        logcat { "[BGM] extracting $filename from the downloaded archive" }
-        val bytes = try {
-            chapterFile.archiveReader(context).use { reader ->
-                val input = reader.getEntryStream(filename) ?: error("track entry $filename missing from archive")
-                input.use { it.readBytes() }
+    private fun archiveEntryNames(chapterFile: UniFile, filenames: Set<String>): Map<String, String> = try {
+        chapterFile.archiveReader(context).use { reader ->
+            reader.useEntries { entries ->
+                val byName = mutableMapOf<String, String>()
+                entries.filter { it.isFile }.forEach { entry ->
+                    val base = entry.name.substringAfterLast('/')
+                    // An exact match wins over a basename match found earlier
+                    if (entry.name in filenames) {
+                        byName[entry.name] = entry.name
+                    } else if (base in filenames) {
+                        byName.putIfAbsent(base, entry.name)
+                    }
+                }
+                byName
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "[BGM] failed to extract $filename from archive" }
-            return null
         }
-        return uri.takeIf { bgmCache.put(trackId, bytes) }
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "[BGM] failed to list the downloaded archive" }
+        emptyMap()
     }
 
     /**
@@ -201,8 +211,8 @@ class ChapterAudioSupport(
                 continue
             }
 
-            // Fetched through the shared cache, not a bespoke network call, so a track the reader
-            // already previewed online is not downloaded a second time here.
+            // Read through the shared cache, so whatever of the track the reader already streamed
+            // is not fetched a second time here. Streamed to the file, never held in memory.
             try {
                 val tmpFile = tmpDir.createFile("$filename.tmp")!!
                 val stored = try {
