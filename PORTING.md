@@ -65,6 +65,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series from the screen's existing `MangaViewModel` (androidx default key) and the extension's related titles API
   by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If Mihon ever creates that
   view model with a key, the entry disappears without a build error: check it after each Mihon merge.
+  The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses the
+  same reflection, its own `SeriesRelatedViewModel`, and the `related_titles_more_like_this` string.
 - **Chapter uploads:** `neiro.uploads.ChapterListFilter` (one upload per chapter) runs first in each `applyFilters` of
   `ChapterFilter.kt` and in `MangaViewModel`'s private `applyFilters` (one line each; the `List<Chapter>` one moves
   Mihon's `filter` call to the next line), and in `ReaderViewModel.loadChapterList` (keeps the opened chapter).
@@ -172,10 +174,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   update). Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
   migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
   `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
-  parameter each). UI: `MangaContentInfo` takes the manga id for `PreviewAltTitles`; `MangaInfoBox` draws
-  `PreviewBackdrop` (the banner) after Mihon's backdrop; `ExpandableMangaDescription` has an `expandedContent` slot
-  filled with `PreviewDetails`; `MangaScreen` adds `PreviewFactsRow` (an item in the phone layout, a line in the tablet
-  column) and reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
+  parameter each). UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
+  file unchanged, and its `MangaInfoBox`, `MangaActionRow` and `ExpandableMangaDescription` go unused). `MangaToolbar`
+  takes `titleContent` (used instead of `AppBarTitle` when set). Phone layout in `MangaScreen`: `rememberSeriesHeader`
+  after the list state replaces `isFirstItemScrolled`/`backgroundAlpha`, the toolbar gets
+  `backgroundAlphaProvider = { seriesHeader.barAlpha }` and `titleContent = { SeriesBarTitle(...) }`,
+  `SeriesHeaderOverlay` follows the toolbar in the top bar slot (the cover moving into the bar, the About sheet), and
+  one `seriesHeaderItems(...)` call replaces the info box, action row and description items. Tablet layout: one
+  `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
+  (`neiro.related.SeriesRelatedRow`). `MangaScreen` reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
   `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons.

@@ -184,4 +184,16 @@
         <item quantity="one">%1$s follower</item>
         <item quantity="other">%1$s followers</item>
     </plurals>
+    <plurals name="preview_rating_from_votes">
+        <item quantity="one">%1$s / %2$s from %3$s vote</item>
+        <item quantity="other">%1$s / %2$s from %3$s votes</item>
+    </plurals>
+    <plurals name="preview_trackers_count">
+        <item quantity="one">%1$d tracker</item>
+        <item quantity="other">%1$d trackers</item>
+    </plurals>
+    <plurals name="preview_links_count">
+        <item quantity="one">%1$d link</item>
+        <item quantity="other">%1$d links</item>
+    </plurals>
 </resources>

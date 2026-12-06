@@ -46,7 +46,7 @@ data class MangaMeta(
             trackers[tracker.name]?.let { Link(tracker.title, trackerUrl(tracker, it).orEmpty()) }
         }
 
-    /** The content rating to show, as a `SManga.ContentRating` name; null for unknown and Everyone, which get no chip. */
+    /** The content rating to show, as a `SManga.ContentRating` name; null when unknown. */
     val shownContentRating: String?
         get() = contentRating?.takeIf { it in SHOWN_CONTENT_RATINGS }
 
@@ -157,7 +157,7 @@ data class ChapterMeta(
 /** A count as stored: negative ones break the lib's contract and count as unknown. */
 private fun count(value: Long?): Long? = value?.takeIf { it >= 0 }
 
-private val SHOWN_CONTENT_RATINGS = setOf("Teen", "Mature", "Adults")
+private val SHOWN_CONTENT_RATINGS = setOf("Everyone", "Teen", "Mature", "Adults")
 
 internal val LANGUAGE_TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 

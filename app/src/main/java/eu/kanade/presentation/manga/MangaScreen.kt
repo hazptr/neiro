@@ -48,11 +48,8 @@ import androidx.compose.ui.util.fastMap
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
-import eu.kanade.presentation.manga.components.ExpandableMangaDescription
-import eu.kanade.presentation.manga.components.MangaActionRow
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
 import eu.kanade.presentation.manga.components.MangaChapterListItem
-import eu.kanade.presentation.manga.components.MangaInfoBox
 import eu.kanade.presentation.manga.components.MangaToolbar
 import eu.kanade.presentation.manga.components.MissingChapterCountListItem
 import eu.kanade.presentation.util.formatChapterNumber
@@ -66,7 +63,6 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.VerticalFastScroller
@@ -262,6 +258,7 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
 ) {
     val chapterListState = rememberLazyListState()
+    val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -280,16 +277,9 @@ private fun MangaScreenSmallImpl(
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
-            val isFirstItemScrolled by remember {
-                derivedStateOf { chapterListState.firstVisibleItemScrollOffset > 0 }
-            }
             val titleAlpha by animateFloatAsState(
                 if (!isFirstItemVisible) 1f else 0f,
                 label = "Top Bar Title",
-            )
-            val backgroundAlpha by animateFloatAsState(
-                if (!isFirstItemVisible || isFirstItemScrolled) 1f else 0f,
-                label = "Top Bar Background",
             )
             MangaToolbar(
                 title = state.manga.title,
@@ -307,7 +297,16 @@ private fun MangaScreenSmallImpl(
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { titleAlpha },
-                backgroundAlphaProvider = { backgroundAlpha },
+                backgroundAlphaProvider = { seriesHeader.barAlpha },
+                titleContent = { neiro.preview.SeriesBarTitle(seriesHeader, state.manga) },
+            )
+            neiro.preview.SeriesHeaderOverlay(
+                seriesHeader,
+                state.manga,
+                state.source,
+                isAnySelected,
+                onTagSearch,
+                onCopyTagToClipboard,
             )
         },
         bottomBar = {
@@ -365,56 +364,24 @@ private fun MangaScreenSmallImpl(
                         bottom = contentPadding.calculateBottomPadding(),
                     ),
                 ) {
-                    item(
-                        key = MangaScreenItem.INFO_BOX,
-                        contentType = MangaScreenItem.INFO_BOX,
-                    ) {
-                        MangaInfoBox(
-                            isTabletUi = false,
-                            appBarPadding = topPadding,
-                            manga = state.manga,
-                            source = remember { state.source },
-                            isStubSource = remember { state.source is StubSource },
-                            onCoverClick = onCoverClicked,
-                            doSearch = onSearch,
-                        )
-                    }
-
-                    item(
-                        key = MangaScreenItem.ACTION_ROW,
-                        contentType = MangaScreenItem.ACTION_ROW,
-                    ) {
-                        MangaActionRow(
-                            favorite = state.manga.favorite,
-                            trackingCount = state.trackingCount,
-                            nextUpdate = nextUpdate,
-                            isUserIntervalMode = state.manga.fetchInterval < 0,
-                            onAddToLibraryClicked = onAddToLibraryClicked,
-                            onWebViewClicked = onWebViewClicked,
-                            onWebViewLongClicked = onWebViewLongClicked,
-                            onTrackingClicked = onTrackingClicked,
-                            onEditIntervalClicked = onEditIntervalClicked,
-                            onEditCategory = onEditCategoryClicked,
-                        )
-                    }
-
-                    item { neiro.preview.PreviewFactsRow(state.manga.id, state.source) }
-
-                    item(
-                        key = MangaScreenItem.DESCRIPTION_WITH_TAG,
-                        contentType = MangaScreenItem.DESCRIPTION_WITH_TAG,
-                    ) {
-                        ExpandableMangaDescription(
-                            defaultExpandState = state.isFromSource,
-                            description = state.manga.description,
-                            tagsProvider = { state.manga.genre },
-                            notes = state.manga.notes,
-                            onTagSearch = onTagSearch,
-                            onCopyTagToClipboard = onCopyTagToClipboard,
-                            onEditNotes = onEditNotesClicked,
-                            expandedContent = { neiro.preview.PreviewDetails(state.manga.id) },
-                        )
-                    }
+                    neiro.preview.seriesHeaderItems(
+                        list = this,
+                        header = seriesHeader,
+                        state = state,
+                        appBarPadding = topPadding,
+                        nextUpdate = nextUpdate,
+                        onCoverClick = onCoverClicked,
+                        doSearch = onSearch,
+                        onAddToLibraryClicked = onAddToLibraryClicked,
+                        onEditCategory = onEditCategoryClicked,
+                        onEditIntervalClicked = onEditIntervalClicked,
+                        onTrackingClicked = onTrackingClicked,
+                        onWebViewClicked = onWebViewClicked,
+                        onWebViewLongClicked = onWebViewLongClicked,
+                        onTagSearch = onTagSearch,
+                        onCopyTag = onCopyTagToClipboard,
+                        onEditNotes = onEditNotesClicked,
+                    )
 
                     item(
                         key = MangaScreenItem.CHAPTER_HEADER,
@@ -596,37 +563,21 @@ fun MangaScreenLargeImpl(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = contentPadding.calculateBottomPadding()),
                     ) {
-                        MangaInfoBox(
-                            isTabletUi = true,
+                        neiro.preview.SeriesInfoPane(
+                            state = state,
                             appBarPadding = contentPadding.calculateTopPadding(),
-                            manga = state.manga,
-                            source = remember { state.source },
-                            isStubSource = remember { state.source is StubSource },
+                            nextUpdate = nextUpdate,
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
-                        )
-                        MangaActionRow(
-                            favorite = state.manga.favorite,
-                            trackingCount = state.trackingCount,
-                            nextUpdate = nextUpdate,
-                            isUserIntervalMode = state.manga.fetchInterval < 0,
                             onAddToLibraryClicked = onAddToLibraryClicked,
+                            onEditCategory = onEditCategoryClicked,
+                            onEditIntervalClicked = onEditIntervalClicked,
+                            onTrackingClicked = onTrackingClicked,
                             onWebViewClicked = onWebViewClicked,
                             onWebViewLongClicked = onWebViewLongClicked,
-                            onTrackingClicked = onTrackingClicked,
-                            onEditIntervalClicked = onEditIntervalClicked,
-                            onEditCategory = onEditCategoryClicked,
-                        )
-                        neiro.preview.PreviewFactsRow(state.manga.id, state.source, centered = true)
-                        ExpandableMangaDescription(
-                            defaultExpandState = true,
-                            description = state.manga.description,
-                            tagsProvider = { state.manga.genre },
-                            notes = state.manga.notes,
                             onTagSearch = onTagSearch,
-                            onCopyTagToClipboard = onCopyTagToClipboard,
+                            onCopyTag = onCopyTagToClipboard,
                             onEditNotes = onEditNotesClicked,
-                            expandedContent = { neiro.preview.PreviewDetails(state.manga.id) },
                         )
                     }
                 },

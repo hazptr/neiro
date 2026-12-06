@@ -146,7 +146,6 @@ fun MangaInfoBox(
                 .blur(4.dp)
                 .alpha(0.2f),
         )
-        neiro.preview.PreviewBackdrop(manga.id, source, Modifier.matchParentSize())
 
         // Manga & source info
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -257,7 +256,6 @@ fun ExpandableMangaDescription(
     onCopyTagToClipboard: (tag: String) -> Unit,
     onEditNotes: () -> Unit,
     modifier: Modifier = Modifier,
-    expandedContent: @Composable () -> Unit = {},
 ) {
     Column(modifier = modifier) {
         val (expanded, onExpanded) = rememberSaveable {
@@ -341,7 +339,6 @@ fun ExpandableMangaDescription(
                 }
             }
         }
-        if (expanded) expandedContent()
     }
 }
 
@@ -372,7 +369,6 @@ private fun MangaAndSourceTitlesLarge(
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
             title = manga.title,
-            mangaId = manga.id,
             author = manga.author,
             artist = manga.artist,
             status = manga.status,
@@ -416,7 +412,6 @@ private fun MangaAndSourceTitlesSmall(
         ) {
             MangaContentInfo(
                 title = manga.title,
-                mangaId = manga.id,
                 author = manga.author,
                 artist = manga.artist,
                 status = manga.status,
@@ -431,7 +426,6 @@ private fun MangaAndSourceTitlesSmall(
 @Composable
 private fun ColumnScope.MangaContentInfo(
     title: String,
-    mangaId: Long,
     author: String?,
     artist: String?,
     status: Long,
@@ -457,7 +451,6 @@ private fun ColumnScope.MangaContentInfo(
         ),
         textAlign = textAlign,
     )
-    neiro.preview.PreviewAltTitles(mangaId, textAlign)
 
     Spacer(modifier = Modifier.height(2.dp))
 

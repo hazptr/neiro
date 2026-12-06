@@ -46,14 +46,14 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `unknown and all-ages content ratings get no chip`() {
+    fun `every known content rating gets a chip`() {
         val manga = SManga.create().apply { title = "x" }
         MangaMeta.of(manga).shownContentRating shouldBe null
         manga.contentRating = SManga.ContentRating.Everyone
         MangaMeta.of(manga).isEmpty shouldBe false
-        MangaMeta.of(manga).shownContentRating shouldBe null
+        MangaMeta.of(manga).shownContentRating shouldBe "Everyone"
         SManga.ContentRating.entries.map { MangaMeta(contentRating = it.name).shownContentRating } shouldBe
-            listOf(null, "Teen", "Mature", "Adults")
+            listOf("Everyone", "Teen", "Mature", "Adults")
         MangaMeta(contentRating = "Suggestive").shownContentRating shouldBe null
     }
 
