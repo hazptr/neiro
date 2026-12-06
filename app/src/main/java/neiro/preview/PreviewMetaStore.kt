@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -88,8 +88,9 @@ class PreviewMetaStore(
     }
 
     fun mangaMetaFlow(mangaId: Long): Flow<MangaMeta?> = changes
+        // The first read starts once subscribed, so a change written meanwhile still triggers a re-read
+        .onSubscription { emit(mangaId) }
         .filter { it == mangaId }
-        .onStart { emit(mangaId) }
         .map { mangaMeta(mangaId) }
 
     /** Chapter facts by chapter id. */
@@ -112,8 +113,9 @@ class PreviewMetaStore(
     }
 
     fun chapterMetasFlow(mangaId: Long): Flow<Map<Long, ChapterMeta>> = changes
+        // The first read starts once subscribed, so a change written meanwhile still triggers a re-read
+        .onSubscription { emit(mangaId) }
         .filter { it == mangaId }
-        .onStart { emit(mangaId) }
         .map { chapterMetas(mangaId) }
 
     /** Stores [meta], or clears it for null. */
