@@ -5,6 +5,9 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.18
+- Background music streams as it plays, so long tracks start right away and downloaded tracks play straight from the chapter file.
+
 ## 0.21.3.17
 - Chapters with background music show a music note next to the download button, instead of a mark in their name.
 
