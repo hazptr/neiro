@@ -1,23 +1,24 @@
 package neiro.preview
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -33,13 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.PluralsResource
 import eu.kanade.tachiyomi.source.Source
@@ -49,10 +50,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
-import mihon.icons.materialsymbols.rounded.Star
 import mihon.icons.materialsymbols.rounded.Translate
 import mihon.icons.materialsymbols.roundedfilled.Star
-import mihon.icons.materialsymbols.roundedfilled.StarHalf
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -122,8 +121,8 @@ private fun AltTitlesDialog(titles: List<String>, onDismissRequest: () -> Unit) 
 }
 
 /**
- * Rating stars and value, the content rating chip and, at the end, the series' language: the row between the action
- * buttons and the description, with the source's counts. Only for series whose source sets the preview members.
+ * The series' facts between the action buttons and the description, one chip each: the rating, the content rating,
+ * the counts and the language, wrapping like the tag chips. Only for series whose source sets the preview members.
  */
 @Composable
 fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
@@ -137,140 +136,129 @@ fun PreviewFactsRow(mangaId: Long, source: Source, centered: Boolean = false) {
     }
     val rating = meta.rating
     val content = meta.shownContentRating
-    val stats = meta.stats?.takeUnless { it == MangaMeta.Stats() }
-    if (rating == null && content == null && language == null && stats == null) return
-    Column(
+    val stats = meta.stats?.let { stats ->
+        listOfNotNull(
+            stats.views?.let { Stat(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) },
+            stats.likes?.let { Stat(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) },
+            stats.followers?.let { Stat(MaterialSymbols.Rounded.Group, it, MR.plurals.preview_stats_followers) },
+        )
+    }.orEmpty()
+    if (rating == null && content == null && language == null && stats.isEmpty()) return
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(
+            8.dp,
+            if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // The counts lead the row when no rating or chip does, else get their own line
-        val statsInRow = stats != null && rating == null && content == null && language != null
-        if (rating != null || content != null || language != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = rowArrangement(centered, 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                rating?.let { RatingStars(it) }
-                content?.let { ContentRatingChip(it) }
-                if (statsInRow) StatsLine(stats, centered)
-                if (!centered) Spacer(Modifier.weight(1f))
-                language?.let { LanguageLabel(it) }
-            }
+        rating?.let { RatingFact(it) }
+        content?.let { ContentRatingFact(it) }
+        stats.forEach { StatFact(it) }
+        language?.let { LanguageFact(it) }
+    }
+}
+
+/** One fact: outlined like the tag chips, or filled with [container] when given. */
+@Composable
+private fun FactChip(
+    modifier: Modifier = Modifier,
+    container: Color? = null,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
+    Row(
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .then(
+                if (container != null) {
+                    Modifier.background(container, shape)
+                } else {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                },
+            )
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentColor,
+            LocalTextStyle provides MaterialTheme.typography.labelLarge,
+        ) {
+            content()
         }
-        if (stats != null && !statsInRow) StatsLine(stats, centered, Modifier.fillMaxWidth())
-    }
-}
-
-private fun rowArrangement(centered: Boolean, space: Dp): Arrangement.Horizontal = if (centered) {
-    Arrangement.spacedBy(space, Alignment.CenterHorizontally)
-} else {
-    Arrangement.spacedBy(space)
-}
-
-/** Views, likes and followers, each an icon and a short count; unknown ones are left out. */
-@Composable
-private fun StatsLine(stats: MangaMeta.Stats, centered: Boolean, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.secondaryItemAlpha(),
-        horizontalArrangement = rowArrangement(centered, 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        stats.views?.let { StatCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
-        stats.likes?.let { StatCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }
-        stats.followers?.let { StatCount(MaterialSymbols.Rounded.Group, it, MR.plurals.preview_stats_followers) }
     }
 }
 
 @Composable
-private fun StatCount(icon: ImageVector, count: Long, description: PluralsResource) {
-    val locale = appLocale()
-    val text = remember(count, locale) { compactCount(count, locale) }
-    val spoken = pluralStringResource(description, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), text)
-    Row(
-        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-    }
+private fun FactIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
 }
 
+/** ★, the score out of 10 and the vote count. */
 @Composable
-private fun RatingStars(rating: MangaMeta.Rating) {
+private fun RatingFact(rating: MangaMeta.Rating) {
     val locale = appLocale()
     val value = ratingValue(rating.score, locale)
-    val votes = rating.votes?.let {
-        val count = remember(it, locale) { compactCount(it.toLong(), locale) }
-        pluralStringResource(MR.plurals.preview_rating_votes, it, count)
-    }
+    val count = rating.votes?.let { remember(it, locale) { compactCount(it.toLong(), locale) } }
+    val votes = rating.votes?.let { pluralStringResource(MR.plurals.preview_rating_votes, it, count.orEmpty()) }
     val description = listOfNotNull(stringResource(MR.strings.preview_rating_description, value, "10"), votes)
         .joinToString(", ")
-    val halves = ratingHalfStars(rating.score)
-    Row(
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val tint = MaterialTheme.colorScheme.primary
-        repeat(5) { star ->
-            val icon = when {
-                halves >= star * 2 + 2 -> MaterialSymbols.RoundedFilled.Star
-                halves == star * 2 + 1 -> MaterialSymbols.RoundedFilled.StarHalf
-                else -> MaterialSymbols.Rounded.Star
-            }
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(text = value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-        votes?.let {
-            Spacer(Modifier.width(6.dp))
+    FactChip(Modifier.clearAndSetSemantics { contentDescription = description }) {
+        FactIcon(MaterialSymbols.RoundedFilled.Star, MaterialTheme.colorScheme.primary)
+        Text(text = value, maxLines = 1)
+        count?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                modifier = Modifier.secondaryItemAlpha(),
             )
         }
     }
 }
 
-/** The content rating in a small chip, coloured by age. */
+/** The content rating, filled with a colour by age. */
 @Composable
-private fun ContentRatingChip(rating: String) {
+private fun ContentRatingFact(rating: String) {
     val colors = MaterialTheme.colorScheme
     val (label, container, content) = when (rating) {
         "Teen" -> Triple(MR.strings.preview_content_teen, colors.secondaryContainer, colors.onSecondaryContainer)
         "Mature" -> Triple(MR.strings.preview_content_mature, colors.errorContainer, colors.onErrorContainer)
         else -> Triple(MR.strings.preview_content_adults, colors.error, colors.onError)
     }
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.labelLarge,
-        color = content,
-        maxLines = 1,
-        modifier = Modifier
-            .background(container, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+    FactChip(container = container, contentColor = content) {
+        Text(text = stringResource(label), maxLines = 1)
+    }
+}
+
+private class Stat(val icon: ImageVector, val count: Long, val description: PluralsResource)
+
+/** A count with its icon. */
+@Composable
+private fun StatFact(stat: Stat) {
+    val locale = appLocale()
+    val text = remember(stat.count, locale) { compactCount(stat.count, locale) }
+    val spoken = pluralStringResource(
+        stat.description,
+        stat.count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        text,
     )
+    FactChip(Modifier.clearAndSetSemantics { contentDescription = spoken }) {
+        FactIcon(stat.icon)
+        Text(text = text, maxLines = 1)
+    }
 }
 
 @Composable
-private fun LanguageLabel(name: String) {
-    Row(
-        modifier = Modifier.secondaryItemAlpha(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Translate,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(text = name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun LanguageFact(name: String) {
+    FactChip {
+        FactIcon(MaterialSymbols.Rounded.Translate)
+        Text(text = name, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -69,15 +69,10 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `rating shows as stars to the nearest half and a value out of ten`() {
+    fun `rating shows as a value out of ten`() {
         ratingValue(92, java.util.Locale.US) shouldBe "9.2"
         ratingValue(90, java.util.Locale.US) shouldBe "9.0"
         ratingValue(87, java.util.Locale.GERMANY) shouldBe "8,7"
-        ratingHalfStars(92) shouldBe 9
-        ratingHalfStars(87) shouldBe 9
-        ratingHalfStars(84) shouldBe 8
-        ratingHalfStars(0) shouldBe 0
-        ratingHalfStars(100) shouldBe 10
     }
 
     @Test
