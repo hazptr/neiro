@@ -46,11 +46,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -87,6 +89,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clickableNoIndication
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -337,32 +340,56 @@ private const val BACKDROP_HEIGHT_PX = 90
 private fun AltTitlesLine(titles: List<String>, onOpenAbout: () -> Unit, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val style = MaterialTheme.typography.bodyMedium
-    Row(
-        modifier = modifier.clickableNoIndication(onClick = onOpenAbout),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = titles.take(2).joinToString(" · "),
-            style = style,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (titles.size > 2) {
+    // Read in the same measure pass: the text's own width is its full constraint once it ellipsizes
+    val textLayout = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Layout(
+        content = {
             Text(
-                text = " " + stringResource(MR.strings.preview_more_count, titles.size - 2),
+                text = titles.take(2).joinToString(" · "),
                 style = style,
                 color = color,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { textLayout[0] = it },
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (titles.size > 2) {
+                    Text(
+                        text = " " + stringResource(MR.strings.preview_more_count, titles.size - 2),
+                        style = style,
+                        color = color,
+                        maxLines = 1,
+                    )
+                }
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.KeyboardArrowRight,
+                    contentDescription = stringResource(MR.strings.preview_other_titles),
+                    tint = color,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        modifier = modifier.clickableNoIndication(onClick = onOpenAbout),
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val suffix = measurables[1].measure(loose)
+        val text = measurables[0].measure(loose.copy(maxWidth = (loose.maxWidth - suffix.width).coerceAtLeast(0)))
+        // The drawn glyphs only, so the suffix follows the ellipsis directly, and the pair centres as one
+        val line = textLayout[0]
+        val left = line?.getLineLeft(0)?.toInt() ?: 0
+        val shown = line?.let { ceil(it.getLineRight(0)).toInt() - left }?.coerceIn(0, text.width) ?: text.width
+        val height = maxOf(text.height, suffix.height)
+        layout(shown + suffix.width, height) {
+            val textY = (height - text.height) / 2
+            val suffixY = (height - suffix.height) / 2
+            if (layoutDirection == LayoutDirection.Rtl) {
+                suffix.place(0, suffixY)
+                text.place(suffix.width - left, textY)
+            } else {
+                text.place(-left, textY)
+                suffix.place(shown, suffixY)
+            }
         }
-        Icon(
-            imageVector = MaterialSymbols.Rounded.KeyboardArrowRight,
-            contentDescription = stringResource(MR.strings.preview_other_titles),
-            tint = color,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 
@@ -547,10 +574,9 @@ internal fun contentRatingLabel(rating: String): StringResource = when (rating) 
 private fun ContentRatingChip(rating: String) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (rating) {
-        "Everyone" -> colors.tertiaryContainer to colors.onTertiaryContainer
-        "Teen" -> colors.secondaryContainer to colors.onSecondaryContainer
-        "Mature" -> colors.errorContainer to colors.onErrorContainer
-        else -> colors.error to colors.onError
+        "Mature" -> colors.tertiaryContainer to colors.onTertiaryContainer
+        "Adults" -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
     }
     Text(
         text = stringResource(contentRatingLabel(rating)),
