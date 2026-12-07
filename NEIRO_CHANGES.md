@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.23
+### Added
+- Extensions update automatically.
+
+### Changed
+- Redesigned Browse.
+- Orphaned extensions stay disabled until you trust them again.
+
 ## 0.21.3.22
 ### Changed
 - Series pages load their chapters and details at the same time.
