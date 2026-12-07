@@ -181,7 +181,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
   `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
   parameter each). UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
-  file unchanged, and its `MangaInfoBox`, `MangaActionRow` and `ExpandableMangaDescription` go unused). `MangaToolbar`
+  file unchanged, and its `MangaInfoBox`, `MangaActionRow` and `ExpandableMangaDescription` go unused). Its loading
+  skeletons and fill (`neiro.preview.SeriesFill`) follow the state's `manga.initialized` and `isRefreshingData`, and read
+  the screen's `MangaViewModel` the same way as the related titles entry for its error snackbar, since a refresh that
+  fails at once never shows as refreshing; if that lookup breaks, a failed first open keeps its skeletons 4 s. `MangaToolbar`
   takes `titleContent` (used instead of `AppBarTitle` when set). Phone layout in `MangaScreen`: `rememberSeriesHeader`
   after the list state, the toolbar gets `backgroundAlphaProvider = { seriesHeader.barAlpha }` (Mihon's
   `backgroundAlpha` stays declared, unused) and `titleContent = { SeriesBarTitle(...) }`; Mihon's `titleAlpha`

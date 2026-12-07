@@ -69,6 +69,7 @@ internal fun SeriesTagLine(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onOpenAbout: () -> Unit,
+    chipModifier: (index: Int) -> Modifier = { Modifier },
 ) {
     TagMenuHost(onTagSearch, onCopyTag, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) { onTag ->
         SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
@@ -81,7 +82,9 @@ internal fun SeriesTagLine(
             val chips = mutableListOf<Placeable>()
             var used = 0
             for ((index, tag) in tags.withIndex()) {
-                val chip = subcompose(index) { TagChip(tag) { onTag(tag) } }.single().measure(loose)
+                val chip = subcompose(index) { TagChip(tag, modifier = chipModifier(index)) { onTag(tag) } }
+                    .single()
+                    .measure(loose)
                 val last = index == tags.lastIndex
                 val needed = used + chip.width + if (last) 0 else gap + reserve
                 if (needed > max) break
@@ -91,16 +94,19 @@ internal fun SeriesTagLine(
             if (chips.isEmpty()) {
                 // Not even the first fits: that one, cut short, beside the +N
                 val more = (tags.size - 1).takeIf { it > 0 }
-                    ?.let { subcompose("more") { MoreChip(it, onOpenAbout) }.single().measure(loose) }
+                    ?.let { subcompose("more") { MoreChip(it, onOpenAbout, chipModifier(1)) }.single().measure(loose) }
                 val room = (max - (more?.width?.plus(gap) ?: 0)).coerceAtLeast(0)
-                val first = subcompose("first") { TagChip(tags.first(), ellipsize = true) { onTag(tags.first()) } }
+                val first = subcompose("first") {
+                    TagChip(tags.first(), ellipsize = true, modifier = chipModifier(0)) { onTag(tags.first()) }
+                }
                     .single()
                     .measure(loose.copy(maxWidth = room))
                 chips += first
                 return@SubcomposeLayout placeTagLine(max, chips, more, gap)
             }
-            val more = (tags.size - chips.size).takeIf { it > 0 }
-                ?.let { subcompose("more") { MoreChip(it, onOpenAbout) }.single().measure(loose) }
+            val shown = chips.size
+            val more = (tags.size - shown).takeIf { it > 0 }
+                ?.let { subcompose("more") { MoreChip(it, onOpenAbout, chipModifier(shown)) }.single().measure(loose) }
             placeTagLine(max, chips, more, gap)
         }
     }
@@ -154,10 +160,16 @@ private fun TagMenuHost(
 }
 
 @Composable
-private fun TagChip(text: String, ellipsize: Boolean = false, onClick: () -> Unit) {
+private fun TagChip(
+    text: String,
+    ellipsize: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         SuggestionChip(
             onClick = onClick,
+            modifier = modifier,
             label = {
                 Text(
                     text = text,
@@ -171,12 +183,12 @@ private fun TagChip(text: String, ellipsize: Boolean = false, onClick: () -> Uni
 }
 
 @Composable
-private fun MoreChip(count: Int, onClick: () -> Unit) {
+private fun MoreChip(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.heightIn(min = 32.dp),
+        modifier = modifier.heightIn(min = 32.dp),
     ) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             Text(

@@ -39,7 +39,7 @@ fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
 }
 
 /** Hands back the series screen's existing ViewModel; never creates one. */
-private object ExistingOnly : ViewModelProvider.Factory {
+internal object ExistingOnly : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T =
         throw IllegalStateException("No ${modelClass.simpleName} in this screen")
 }

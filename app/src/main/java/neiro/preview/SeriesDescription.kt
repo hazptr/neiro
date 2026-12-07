@@ -46,7 +46,6 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.findChildOfType
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clickableNoIndication
@@ -58,14 +57,20 @@ import kotlin.math.roundToInt
  * (markdown, selectable text, its image setting); the chevron under it toggles, and so does a tap on the text.
  */
 @Composable
-internal fun SeriesDescription(manga: Manga, defaultExpanded: Boolean, onEditNotes: () -> Unit) {
-    var expanded by rememberSaveable(manga.id) { mutableStateOf(defaultExpanded) }
+internal fun SeriesDescription(
+    mangaId: Long,
+    description: String?,
+    notes: String,
+    defaultExpanded: Boolean,
+    onEditNotes: () -> Unit,
+) {
+    var expanded by rememberSaveable(mangaId) { mutableStateOf(defaultExpanded) }
     val progress by animateFloatAsState(if (expanded) 1f else 0f, label = "description")
     val context = LocalContext.current
     val loadImages = remember { context.appGraph.uiPreferences.imagesInDescription.get() }
     val annotator = descriptionAnnotator(loadImages, getMarkdownLinkStyle().toSpanStyle())
     val lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
-    val lines = if (manga.notes.isBlank()) 3 else 6
+    val lines = if (notes.isBlank()) 3 else 6
     // Written while the text is measured and read right after in the same pass, so the chevron comes with the text
     val overflow = remember { BooleanArray(1) }
     val background = MaterialTheme.colorScheme.background
@@ -102,8 +107,8 @@ internal fun SeriesDescription(manga: Manga, defaultExpanded: Boolean, onEditNot
                     .clickableNoIndication { if (overflow[0]) expanded = !expanded },
             ) {
                 Column {
-                    MangaNotesSection(content = manga.notes, expanded = expanded, onEditNotes = onEditNotes)
-                    manga.description?.takeIf { it.isNotBlank() }?.let {
+                    MangaNotesSection(content = notes, expanded = expanded, onEditNotes = onEditNotes)
+                    description?.takeIf { it.isNotBlank() }?.let {
                         SelectionContainer {
                             MarkdownRender(
                                 content = it,

@@ -1,6 +1,8 @@
 package neiro.preview
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
@@ -123,10 +125,12 @@ fun seriesHeaderItems(
     onEditNotes: () -> Unit,
 ) = with(list) {
     val manga = state.manga
-    val meta = header.meta
+    val fill = header.fill
+    // Held back while loading: the facts can land a moment before the details, and come in with them
+    val meta = header.meta.takeUnless { fill.loading }
     val openAbout = { header.aboutOpen = true }
     item(key = "neiro-series-overview", contentType = "neiro-series-overview") {
-        SeriesOverview(header, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(header, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
     }
     item(key = "neiro-series-actions", contentType = "neiro-series-actions") {
         SeriesActionTiles(
@@ -141,19 +145,20 @@ fun seriesHeaderItems(
             onWebViewLongClicked = onWebViewLongClicked,
         )
     }
-    if (!manga.description.isNullOrBlank() || manga.notes.isNotBlank()) {
+    // Also while loading, for the skeletons, and a moment after, so the ones left without content can fade out
+    if (hasDescription(manga) || fill.holdsSlots) {
         item(key = "neiro-series-description", contentType = "neiro-series-description") {
-            SeriesDescription(manga, state.isFromSource, onEditNotes)
+            DescriptionSlot(fill, manga, state.isFromSource, onEditNotes)
         }
     }
-    if (!manga.genre.isNullOrEmpty()) {
+    if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
         item(key = "neiro-series-tags", contentType = "neiro-series-tags") {
-            SeriesTagLine(manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
+            TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
         }
     }
     if (meta != null && hasDetails(meta)) {
         item(key = "neiro-series-details", contentType = "neiro-series-details") {
-            SeriesDetailsRow(meta, openAbout)
+            Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(meta, openAbout) }
         }
     }
     // Only once there are titles, easing in; an empty answer leaves the list as it was
@@ -191,12 +196,14 @@ fun SeriesInfoPane(
     onEditNotes: () -> Unit,
 ) {
     val manga = state.manga
-    val meta by rememberMangaMeta(manga.id)
+    val storedMeta by rememberMangaMeta(manga.id)
     val related by neiro.related.rememberSeriesRelated(state)
+    val fill = rememberSeriesFill(state)
+    val meta = storedMeta.takeUnless { fill.loading }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val openAbout = { aboutOpen = true }
     Column {
-        SeriesOverview(null, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(null, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
         SeriesActionTiles(
             manga = manga,
             trackingCount = state.trackingCount,
@@ -208,12 +215,16 @@ fun SeriesInfoPane(
             onWebViewClicked = onWebViewClicked,
             onWebViewLongClicked = onWebViewLongClicked,
         )
-        if (!manga.description.isNullOrBlank() || manga.notes.isNotBlank()) {
+        if (hasDescription(manga) || fill.holdsSlots) {
             // The pane has the room: open, as Mihon's tablet layout does
-            SeriesDescription(manga, defaultExpanded = true, onEditNotes)
+            DescriptionSlot(fill, manga, defaultExpanded = true, onEditNotes)
         }
-        if (!manga.genre.isNullOrEmpty()) SeriesTagLine(manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
-        meta?.takeIf(::hasDetails)?.let { SeriesDetailsRow(it, openAbout) }
+        if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
+            TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
+        }
+        meta?.takeIf(::hasDetails)?.let {
+            Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(it, openAbout) }
+        }
         AnimatedVisibility(visible = related.isNotEmpty(), enter = fadeIn() + expandVertically()) {
             neiro.related.SeriesRelatedRow(manga.id, related)
         }
@@ -228,6 +239,7 @@ fun SeriesInfoPane(
 @Composable
 private fun SeriesOverview(
     header: SeriesHeaderState?,
+    fill: SeriesFill,
     manga: Manga,
     meta: MangaMeta?,
     source: Source,
@@ -300,16 +312,54 @@ private fun SeriesOverview(
             Column(
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .restBounds(header) { header?.linesBottom = it.bottom },
+                    .restBounds(header) { header?.linesBottom = it.bottom }
+                    .then(if (fill.animatesSize) Modifier.animateContentSize(fill.sizeSpec) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                meta?.altTitles?.takeIf { it.isNotEmpty() }?.let {
-                    AltTitlesLine(it, onOpenAbout, Modifier.fadeUnderBar(header))
+                meta?.altTitles?.takeIf { it.isNotEmpty() }?.let { titles ->
+                    Crossfade(
+                        targetState = titles,
+                        modifier = Modifier.fillIn(fill, SeriesFill.SLOT_ALT_TITLES).fadeUnderBar(header),
+                        animationSpec = fill.crossfadeSpec(),
+                        label = "other titles",
+                    ) { AltTitlesLine(it, onOpenAbout, Modifier) }
                 }
-                AuthorLine(manga, source, doSearch, Modifier.fadeUnderBar(header))
-                meta?.let { RatingLanguageLine(it, source, Modifier.fadeUnderBar(header)) }
-                meta?.let { NumbersRow(it, Modifier.padding(top = 6.dp).fadeUnderBar(header)) }
+                val author = manga.author?.takeIf { it.isNotBlank() }
+                val artist = manga.artist?.takeIf { it.isNotBlank() && it != manga.author }
+                FillSlot(
+                    fill = fill,
+                    slot = SeriesFill.SLOT_AUTHOR,
+                    skeleton = { AuthorSkeleton(fill, it) },
+                    modifier = Modifier.fadeUnderBar(header),
+                    alignment = Alignment.TopCenter,
+                ) {
+                    Crossfade(
+                        targetState = Triple(author, artist, manga.status),
+                        animationSpec = fill.crossfadeSpec(),
+                        label = "author",
+                    ) { (shownAuthor, shownArtist, status) ->
+                        AuthorLine(shownAuthor, shownArtist, status, source, doSearch)
+                    }
+                }
+                meta?.let {
+                    RatingLanguageLine(
+                        meta = it,
+                        source = source,
+                        fill = fill,
+                        modifier = Modifier.fillIn(fill, SeriesFill.SLOT_RATING_LANGUAGE).fadeUnderBar(header),
+                    )
+                }
+                meta?.let {
+                    NumbersRow(
+                        meta = it,
+                        fill = fill,
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .fillIn(fill, SeriesFill.SLOT_NUMBERS)
+                            .fadeUnderBar(header),
+                    )
+                }
             }
         }
     }
@@ -412,20 +462,20 @@ private fun AltTitlesLine(titles: List<String>, onOpenAbout: () -> Unit, modifie
     }
 }
 
-/** Author (and artist when different) · status · source, with Mihon's searches and copies. */
+/** Author (and [artist], already left out when the same) · status · source, with Mihon's searches and copies. */
 @Composable
 private fun AuthorLine(
-    manga: Manga,
+    author: String?,
+    artist: String?,
+    status: Long,
     source: Source,
     doSearch: (query: String, global: Boolean) -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val style = MaterialTheme.typography.bodyMedium
-    val author = manga.author?.takeIf { it.isNotBlank() }
-    val artist = manga.artist?.takeIf { it.isNotBlank() && it != manga.author }
-    val status = statusText(manga.status)
+    val status = statusText(status)
     // Author and artist each search and copy themselves, as in Mihon's header
     val person = @Composable { name: String ->
         Text(
@@ -552,22 +602,29 @@ internal fun statusText(status: Long): String? = when (status) {
 
 /** The content-rating chip, then the language; nothing when the source sets neither. */
 @Composable
-private fun RatingLanguageLine(meta: MangaMeta, source: Source, modifier: Modifier) {
+private fun RatingLanguageLine(meta: MangaMeta, source: Source, fill: SeriesFill, modifier: Modifier) {
     val locale = appLocale()
     val language = remember(meta, source.id, locale) { shownLanguage(meta, source, locale) }
     val content = meta.shownContentRating
     if (content == null && language == null) return
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        content?.let { ContentRatingChip(it) }
-        if (content != null && language != null) Dot(MaterialTheme.colorScheme.onSurfaceVariant)
-        language?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    Crossfade(
+        targetState = content to language,
+        modifier = modifier,
+        animationSpec = fill.crossfadeSpec(),
+        label = "content rating",
+    ) { (shownContent, shownLanguage) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            shownContent?.let { ContentRatingChip(it) }
+            if (shownContent != null && shownLanguage != null) Dot(MaterialTheme.colorScheme.onSurfaceVariant)
+            shownLanguage?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -640,14 +697,21 @@ internal fun statItems(meta: MangaMeta): List<StatItem> = meta.stats?.let { stat
     )
 }.orEmpty()
 
-/** ★ rating (votes), then each count with its icon. */
+/**
+ * ★ rating (votes), then each count with its icon. The rating and counts count up when the row first appears during
+ * the fill, and on from their old value when they change.
+ */
 @Composable
-private fun NumbersRow(meta: MangaMeta, modifier: Modifier) {
+private fun NumbersRow(meta: MangaMeta, fill: SeriesFill, modifier: Modifier) {
     val rating = meta.rating
     val stats = remember(meta) { statItems(meta) }
     if (rating == null && stats.isEmpty()) return
     val locale = appLocale()
     val valueStyle = MaterialTheme.typography.titleMedium
+    val countUp = remember { fill.revealsNew }
+    val countDelay = remember { fill.delayFor(SeriesFill.SLOT_NUMBERS) }
+    val ratingFormat = remember(locale) { ratingFormat(locale) }
+    val compactFormat = remember(locale) { compactFormat(locale) }
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
@@ -674,7 +738,14 @@ private fun NumbersRow(meta: MangaMeta, modifier: Modifier) {
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(value, style = valueStyle, maxLines = 1)
+                CountingText(
+                    value = it.score.toLong(),
+                    countUp = countUp,
+                    delayMs = countDelay,
+                    reducedMotion = fill.reducedMotion,
+                    format = { score -> ratingFormat.format(score / 10.0) },
+                    style = valueStyle,
+                )
                 count?.let { c ->
                     Spacer(Modifier.width(4.dp))
                     Text(
@@ -701,7 +772,14 @@ private fun NumbersRow(meta: MangaMeta, modifier: Modifier) {
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(text, style = valueStyle, maxLines = 1)
+                CountingText(
+                    value = stat.count,
+                    countUp = countUp,
+                    delayMs = countDelay,
+                    reducedMotion = fill.reducedMotion,
+                    format = compactFormat::format,
+                    style = valueStyle,
+                )
             }
         }
     }
@@ -808,6 +886,57 @@ private fun RowScope.ActionTile(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private fun hasDescription(manga: Manga): Boolean = !manga.description.isNullOrBlank() || manga.notes.isNotBlank()
+
+/** The description with its skeleton; it uncovers top down as it comes in, and crossfades when it changes. */
+@Composable
+private fun DescriptionSlot(fill: SeriesFill, manga: Manga, defaultExpanded: Boolean, onEditNotes: () -> Unit) {
+    val text = manga.description?.takeIf { it.isNotBlank() } to manga.notes
+    val content: (@Composable (() -> Float) -> Unit)? = if (hasDescription(manga)) {
+        { _ ->
+            Crossfade(targetState = text, animationSpec = fill.crossfadeSpec(), label = "description") {
+                SeriesDescription(manga.id, it.first, it.second, defaultExpanded, onEditNotes)
+            }
+        }
+    } else {
+        null
+    }
+    FillSlot(
+        fill = fill,
+        slot = SeriesFill.SLOT_DESCRIPTION,
+        skeleton = { DescriptionSkeleton(fill, it) },
+        motion = SlotMotion.Wipe,
+        content = content,
+    )
+}
+
+/** The tag line with its skeleton; the chips pop in one after another, and the line crossfades when it changes. */
+@Composable
+private fun TagsSlot(
+    fill: SeriesFill,
+    tags: List<String>,
+    onTagSearch: (String) -> Unit,
+    onCopyTag: (String) -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    val content: (@Composable (() -> Float) -> Unit)? = if (tags.isNotEmpty()) {
+        { elapsed ->
+            Crossfade(targetState = tags, animationSpec = fill.crossfadeSpec(), label = "tags") { shown ->
+                SeriesTagLine(shown, onTagSearch, onCopyTag, onOpenAbout) { Modifier.chipPop(fill, it, elapsed) }
+            }
+        }
+    } else {
+        null
+    }
+    FillSlot(
+        fill = fill,
+        slot = SeriesFill.SLOT_TAGS,
+        skeleton = { TagsSkeleton(fill, it) },
+        motion = SlotMotion.Chips,
+        content = content,
+    )
 }
 
 /** Whether the About sheet holds more than the summary and tags, so the Details row is worth showing. */

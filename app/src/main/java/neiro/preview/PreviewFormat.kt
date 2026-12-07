@@ -29,17 +29,23 @@ import java.util.Locale
 internal fun appLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
 /** A percentile [score] out of 10 with one fraction digit (`92` is `9.2`), in [locale]'s digits and decimal mark. */
-internal fun ratingValue(score: Int, locale: Locale): String = NumberFormat.getNumberInstance(locale).apply {
+internal fun ratingValue(score: Int, locale: Locale): String = ratingFormat(locale).format(score / 10.0)
+
+/** The format of [ratingValue], for a score divided by 10; keep one for many values. */
+internal fun ratingFormat(locale: Locale): NumberFormat = NumberFormat.getNumberInstance(locale).apply {
     maximumFractionDigits = 1
     minimumFractionDigits = 1
-}.format(score / 10.0)
+}
 
 /** The top of the rating scale, `10`, in [locale]'s digits. */
 internal fun ratingScale(locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(10)
 
 /** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
-internal fun compactCount(count: Long, locale: Locale): String =
-    CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(count)
+internal fun compactCount(count: Long, locale: Locale): String = compactFormat(locale).format(count)
+
+/** The format of [compactCount]; keep one for many values. */
+internal fun compactFormat(locale: Locale): CompactDecimalFormat =
+    CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT)
 
 /**
  * `Latin American Spanish` for `es-419`, `Simplified Chinese` for `zh-Hans`: CLDR's dialect name in [locale]'s

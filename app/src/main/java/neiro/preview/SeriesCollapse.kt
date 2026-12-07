@@ -66,6 +66,8 @@ class SeriesHeaderState internal constructor(
     metaState: State<MangaMeta?>,
     relatedState: State<List<Manga>>,
     aboutState: MutableState<Boolean>,
+    /** The header's loading and fill motion. */
+    internal val fill: SeriesFill,
 ) {
     /** The series' stored facts, read once for the screen. */
     internal val meta: MangaMeta? by metaState
@@ -139,13 +141,17 @@ class SeriesHeaderState internal constructor(
     internal val coverInBar: Boolean by derivedStateOf { morph() > COVER_IN_BAR }
 }
 
-/** The phone header's state for one series screen; also reads the series' facts and related titles, once. */
+/**
+ * The phone header's state for one series screen; also reads the series' facts and related titles, once, and follows
+ * the header's fill.
+ */
 @Composable
 fun rememberSeriesHeader(listState: LazyListState, state: MangaViewModel.State.Success): SeriesHeaderState {
     val meta = rememberMangaMeta(state.manga.id)
     val related = neiro.related.rememberSeriesRelated(state)
     val about = rememberSaveable { mutableStateOf(false) }
-    return remember(listState, meta, related, about) { SeriesHeaderState(listState, meta, related, about) }
+    val fill = rememberSeriesFill(state)
+    return remember(listState, meta, related, about, fill) { SeriesHeaderState(listState, meta, related, about, fill) }
 }
 
 /** Records the root bounds of what it modifies as they are with the list at the top. */
