@@ -2,17 +2,28 @@
 
 What changed in each Neiro release, on top of the Mihon version it is built on. The release
 workflow publishes the section for the tagged version as the release notes, which is also what the
-in-app update screen shows. Keep each bullet on one line: the update screen renders
-a wrapped line's indent as extra spaces.
+in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
+Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
+
+## 0.21.3.20
+### Added
+- Series pages show a progress line while refreshing.
+
+### Changed
+- More like this opens a sheet with a cover grid.
+
+### Fixed
+- Series covers no longer flicker when refreshing.
 
 ## 0.21.3.19
-- New series page: a large header with the cover, title and the source's facts that shrinks into the top bar as you scroll.
-- The description opens in place, tags fit on one line, and a Details sheet holds other titles, all tags, trackers, links and exact counts.
-- Age ratings always show when the source sets one, tinted by how mature they are.
-- More like this: a row with the source's related titles, loaded once after the chapters.
-- Details fill in with a short animation when a series loads.
-- Chapter thumbnails and likes show on a series' first open.
-- Languages use short names, like Simplified Chinese.
+### Added
+- Related titles from the source on the series page.
+
+### Changed
+- Redesigned the series page.
+
+### Fixed
+- Chapter thumbnails missing the first time a series opens.
 
 ## 0.21.3.18
 - Background music streams as it plays, so long tracks start right away and downloaded tracks play straight from the chapter file.
