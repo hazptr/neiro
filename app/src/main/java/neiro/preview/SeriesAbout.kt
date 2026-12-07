@@ -16,11 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +51,8 @@ import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
+import neiro.ui.SheetInset
+import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -203,7 +203,6 @@ private fun MoreChip(count: Int, onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 /** Everything about the series: summary, details with exact counts, other titles, all tags, trackers and links. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SeriesAboutSheet(
     manga: Manga,
@@ -216,18 +215,17 @@ internal fun SeriesAboutSheet(
     val context = LocalContext.current
     val meta = meta ?: MangaMeta()
     val locale = appLocale()
-    ModalBottomSheet(
+    TitledSheet(
+        title = stringResource(MR.strings.preview_about),
         onDismissRequest = onDismissRequest,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = SheetInset)
                 .padding(bottom = 24.dp),
         ) {
-            Text(stringResource(MR.strings.preview_about), style = MaterialTheme.typography.headlineSmall)
-
             manga.description?.takeIf { it.isNotBlank() }?.let { description ->
                 SectionTitle(stringResource(MR.strings.preview_summary))
                 val loadImages = remember { context.appGraph.uiPreferences.imagesInDescription.get() }

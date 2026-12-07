@@ -2,20 +2,14 @@ package neiro.related
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +47,7 @@ import neiro.filters.BrowseSourceChip
 import neiro.related.RelatedTitlesSheetViewModel.Chip
 import neiro.related.RelatedTitlesSheetViewModel.Dialog
 import neiro.related.RelatedTitlesSheetViewModel.Result
+import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
@@ -143,7 +138,6 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
 }
 
 /** Starts at half height and drags to full; the grid scrolls inside it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RelatedTitlesSheet(
     viewModel: RelatedTitlesSheetViewModel,
@@ -151,33 +145,30 @@ private fun RelatedTitlesSheet(
     onTitleClick: (Manga) -> Unit,
     onTitleLongClick: (Manga) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = viewModel::close) {
-        Column(Modifier.fillMaxSize()) {
-            Text(
-                text = stringResource(MR.strings.related_titles_more_like_this),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            ChipRow(state, onSelect = viewModel::select)
-            Box(Modifier.weight(1f)) {
-                when (val result = state.selected?.let { state.results[it] } ?: Result.Loading) {
-                    Result.Loading -> LoadingScreen(Modifier.height(STATE_HEIGHT))
-                    is Result.Error -> EmptyScreen(
-                        message = with(LocalContext.current) { result.throwable.formattedMessage },
-                        modifier = Modifier.height(STATE_HEIGHT),
-                        actions = listOf(
-                            EmptyScreenAction(
-                                MR.strings.action_retry,
-                                MaterialSymbols.Rounded.Refresh,
-                                viewModel::retry,
-                            ),
+    TitledSheet(
+        title = stringResource(MR.strings.related_titles_more_like_this),
+        onDismissRequest = viewModel::close,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        ChipRow(state, onSelect = viewModel::select)
+        Box(Modifier.weight(1f)) {
+            when (val result = state.selected?.let { state.results[it] } ?: Result.Loading) {
+                Result.Loading -> LoadingScreen(Modifier.height(STATE_HEIGHT))
+                is Result.Error -> EmptyScreen(
+                    message = with(LocalContext.current) { result.throwable.formattedMessage },
+                    modifier = Modifier.height(STATE_HEIGHT),
+                    actions = listOf(
+                        EmptyScreenAction(
+                            MR.strings.action_retry,
+                            MaterialSymbols.Rounded.Refresh,
+                            viewModel::retry,
                         ),
-                    )
-                    is Result.Success -> if (result.titles.isEmpty()) {
-                        EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
-                    } else {
-                        TitleGrid(viewModel, result.titles, onTitleClick, onTitleLongClick)
-                    }
+                    ),
+                )
+                is Result.Success -> if (result.titles.isEmpty()) {
+                    EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
+                } else {
+                    TitleGrid(viewModel, result.titles, onTitleClick, onTitleLongClick)
                 }
             }
         }

@@ -1,0 +1,319 @@
+package neiro.browse
+
+import eu.kanade.tachiyomi.extension.model.Extension
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import mihon.domain.extension.model.ContentWarning
+import mihon.domain.extension.model.ExtensionStore
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.source.model.Source
+
+class BrowseModelTest {
+
+    private fun store(key: String, url: String = "https://example.org/$key.json") = ExtensionStore(
+        indexUrl = url,
+        name = key,
+        badgeLabel = key,
+        signingKey = key,
+        contact = ExtensionStore.Contact("https://example.org", null),
+        isLegacy = false,
+        extensionListUrl = null,
+    )
+
+    private val main = store("main")
+
+    private fun listing(
+        pkg: String,
+        name: String,
+        lang: String,
+        vararg langs: String,
+        store: ExtensionStore = main,
+        warning: ContentWarning = ContentWarning.SAFE,
+    ) = Extension.Available(
+        name = name,
+        pkgName = pkg,
+        versionName = "1.6.1",
+        versionCode = 1,
+        libVersion = 1.6,
+        lang = lang,
+        contentWarning = warning,
+        sources = langs.mapIndexed { i, l -> Extension.Available.Source(pkg.hashCode().toLong() + i, l, name, "") },
+        apkUrl = "https://example.org/$pkg.apk",
+        iconUrl = "https://example.org/$pkg.png",
+        store = store,
+    )
+
+    private fun source(id: Long, name: String, lang: String) =
+        Source(id, lang, name, supportsLatest = true, isStub = false)
+
+    private fun notLoaded(pkg: String, name: String, reason: Extension.NotLoaded.Reason) = Extension.NotLoaded(
+        name = name,
+        pkgName = pkg,
+        versionName = "1.6.2",
+        versionCode = 2,
+        isShared = true,
+        contentWarning = ContentWarning.SAFE,
+        signatures = listOf("other"),
+        reason = reason,
+    )
+
+    private val local = source(0, "Local source", "other")
+    private val alpha = source(1, "Alpha", "en")
+    private val beta = source(2, "beta", "en")
+    private val gamma = source(3, "Gamma", "ja")
+    private val omniEn = source(10, "Omni", "en")
+    private val omniJa = source(11, "Omni", "ja")
+    private val omniEs = source(12, "Omni", "es")
+    private val delta = source(20, "Delta", "all")
+
+    private val sources = listOf(local, alpha, beta, gamma, omniEn, omniJa, omniEs, delta)
+    private val extensionOf = mapOf(
+        1L to ("ext.alpha" to "Alpha"),
+        2L to ("ext.beta" to "beta"),
+        3L to ("ext.gamma" to "Gamma"),
+        10L to ("ext.omni" to "Omni"),
+        11L to ("ext.omni" to "Omni"),
+        12L to ("ext.omni" to "Omni"),
+        20L to ("ext.delta" to "Delta"),
+    )
+    private val order = listOf("en", "ja", MULTI)
+
+    private fun group(
+        enabled: Set<String> = setOf("en", "ja", MULTI),
+        hidden: Set<Long> = emptySet(),
+        selected: String? = null,
+    ) = groupSources(sources, extensionOf, enabled, hidden, selected, order)
+
+    @Test
+    fun `sources group by language in chip order, multi-language extensions as one row, Local last`() {
+        val groups = group()
+        groups.map { it.language } shouldBe listOf("en", "ja", MULTI, OTHER)
+        groups[0].entries.map { it.name } shouldBe listOf("Alpha", "beta")
+        groups[1].entries.map { it.name } shouldBe listOf("Gamma")
+        groups[2].entries.map { it.key } shouldBe listOf("source-20", "extension-ext.omni")
+        groups[3].entries shouldBe listOf(SourceEntry.Single(local, null))
+    }
+
+    @Test
+    fun `a multi-language row lists its enabled languages first, in chip order, and opens the first`() {
+        val omni = group().first { it.language == MULTI }.entries.filterIsInstance<SourceEntry.Multi>().single()
+        omni.languages shouldBe listOf("en", "ja", "es")
+        omni.sources.first() shouldBe omniEn
+        omni.sourceFor("es") shouldBe omniEs
+    }
+
+    @Test
+    fun `a selected language narrows to its group and the multi-language rows covering it, which open it first`() {
+        val groups = group(selected = "ja")
+        groups.map { it.language } shouldBe listOf("ja", MULTI, OTHER)
+        val omni = groups[1].entries.single() as SourceEntry.Multi
+        omni.sources.first() shouldBe omniJa
+    }
+
+    @Test
+    fun `a multi-language extension shows when one of its languages is enabled, hidden sources drop out`() {
+        group(enabled = setOf("es")).flatMap { it.entries }.map { it.key } shouldBe
+            listOf("extension-ext.omni", "source-0")
+        group(enabled = setOf("fr")).flatMap { it.entries }.map { it.key } shouldBe listOf("source-0")
+        val omni = group(hidden = setOf(11L)).flatMap { it.entries }.filterIsInstance<SourceEntry.Multi>().single()
+        omni.languages shouldBe listOf("en", "es")
+        group(hidden = setOf(1L)).first().entries.map { it.name } shouldBe listOf("beta")
+    }
+
+    @Test
+    fun `languages order by name with Multi after them`() {
+        languageOrder(setOf(MULTI, "ja", "en", "es")) {
+            mapOf("en" to "English", "es" to "Español", "ja" to "日本語")[it]!!
+        } shouldBe
+            listOf("en", "es", "ja", MULTI)
+    }
+
+    @Test
+    fun `pins keep the order they were made in, others after by name`() {
+        val names = mapOf(1L to "Zeta", 2L to "Alpha", 3L to "Mid", 4L to "Beta")
+        pinOrder(setOf(1, 2, 3, 4), stored = listOf(3, 1, 9), name = { names.getValue(it) }) shouldBe
+            listOf(3L, 1L, 2L, 4L)
+    }
+
+    @Test
+    fun `the dock holds two rows and lists the rest`() {
+        val pinned = (1..13).toList()
+        splitDock(pinned, perRow = 5) shouldBe ((1..10).toList() to listOf(11, 12, 13))
+        splitDock(pinned.take(7), perRow = 5) shouldBe (pinned.take(7) to emptyList())
+        splitDock(pinned, perRow = 7) shouldBe (pinned to emptyList())
+        dockColumns(411) shouldBe 5
+        dockColumns(840) shouldBe 10
+    }
+
+    @Test
+    fun `search ranks names starting with the query, then words starting with it, then the rest`() {
+        val names = listOf("Read Comics", "ComicHub", "Tocomic", "Bolt", "Comic Plus", "comicstand")
+        rankByName("comic", names) { it } shouldBe
+            listOf("Comic Plus", "ComicHub", "comicstand", "Read Comics", "Tocomic")
+        rankByName("  ", names) { it } shouldBe emptyList()
+    }
+
+    @Test
+    fun `disabled lists untrusted by reason and not loaded ones, never the content warning filter`() {
+        val orphan = notLoaded("ext.orphan", "Orphan", Extension.NotLoaded.Reason.Untrusted("h", isObsolete = true))
+        val outside = notLoaded("ext.outside", "Outside", Extension.NotLoaded.Reason.Untrusted("h", isObsolete = false))
+        val broken = notLoaded("ext.broken", "Broken", Extension.NotLoaded.Reason.UnsupportedLibVersion)
+        val filtered = notLoaded("ext.filtered", "Filtered", Extension.NotLoaded.Reason.Filtered)
+        val counts = mapOf("ext.orphan" to 12, "ext.outside" to 0)
+        val items = disabledItems(listOf(outside, filtered, orphan, broken)) { counts[it.pkgName] }
+        items shouldBe listOf(
+            DisabledItem(broken, DisabledReason.Broken, null),
+            DisabledItem(orphan, DisabledReason.NotInStores, 12),
+            DisabledItem(outside, DisabledReason.OutsideStores, 0),
+        )
+        // One whose series aren't known stays
+        removableUnused(items) shouldBe listOf(outside)
+    }
+
+    @Test
+    fun `store offers leave out installed, hidden stores, disallowed warnings and other languages`() {
+        val other = store("other")
+        val offers = listOf(
+            listing("ext.alpha", "Alpha", "en", "en"),
+            listing("ext.new", "New", "en", "en"),
+            listing("ext.french", "French", "fr", "fr"),
+            listing("ext.omni", "Omni", MULTI, "en", "ja"),
+            listing("ext.hidden", "Hidden", "en", "en", store = other),
+            listing("ext.nsfw", "Nsfw", "en", "en", warning = ContentWarning.NSFW),
+            listing("ext.everyone", "Everyone", MULTI, MULTI),
+        )
+        storeOffers(offers, setOf("ext.alpha"), setOf("en", "ja"), setOf(other.indexUrl)) {
+            it.contentWarning == ContentWarning.SAFE
+        }.map { it.name } shouldBe listOf("New", "Omni")
+        storeOffers(offers, emptySet(), setOf("en", MULTI), emptySet()) { true }.map { it.name } shouldBe
+            listOf("Alpha", "Everyone", "Hidden", "New", "Nsfw", "Omni")
+        storeOffers(offers, emptySet(), null, emptySet()) { true }.size shouldBe offers.size
+    }
+
+    @Test
+    fun `Get sources leaves 18+ out until asked, and says when there were any, mixed untouched`() {
+        val safe = listing("ext.safe", "Safe", "en", "en")
+        val mixed = listing("ext.mixed", "Mixed", "en", "en", warning = ContentWarning.MIXED)
+        val adult = listing("ext.adult", "Adult", "en", "en", warning = ContentWarning.NSFW)
+        browsableOffers(listOf(adult, mixed, safe), showAdult = false) shouldBe (listOf(mixed, safe) to true)
+        browsableOffers(listOf(adult, mixed, safe), showAdult = true) shouldBe (listOf(adult, mixed, safe) to true)
+        browsableOffers(listOf(mixed, safe), showAdult = false) shouldBe (listOf(mixed, safe) to false)
+        // 18+ disallowed in Settings: the offers come without them, so there is no chip either
+        val allowed = storeOffers(listOf(adult, mixed, safe), emptySet(), setOf("en"), emptySet()) {
+            it.contentWarning != ContentWarning.NSFW
+        }
+        browsableOffers(allowed, showAdult = true) shouldBe (listOf(mixed, safe) to false)
+    }
+
+    @Test
+    fun `offers are sectioned under the first language they cover, once each`() {
+        val omni = listing("ext.omni", "Omni", MULTI, "ja", "en")
+        val en = listing("ext.en", "En", "en", "en")
+        val ja = listing("ext.ja", "Ja", "ja", "ja")
+        offerSections(listOf(omni, en, ja), listOf("en", "ja")) shouldBe listOf(
+            "en" to listOf(omni, en),
+            "ja" to listOf(ja),
+        )
+    }
+
+    @Test
+    fun `addable languages leave out the chips, put the device's first, then the most offered`() {
+        val langs = listOf("es-419", "es-419", "es", "fr", "fr", "fr", "en", "ja", "other", "")
+        addableLanguages(langs, shown = setOf("en"), systemLanguages = listOf("es-ES", "en-US")) shouldBe listOf(
+            LanguageOption("es-419", 2),
+            LanguageOption("es", 1),
+            LanguageOption("fr", 3),
+            LanguageOption("ja", 1),
+        )
+    }
+
+    @Test
+    fun `language search ignores case and accents and matches any name`() {
+        matchesLanguage("espanol", "Español (Latinoamérica)", "Spanish (Latin America)", "es-419") shouldBe true
+        matchesLanguage("LATIN", "Español (Latinoamérica)", "Spanish (Latin America)", "es-419") shouldBe true
+        matchesLanguage("es-4", "Español (Latinoamérica)", "Spanish (Latin America)", "es-419") shouldBe true
+        matchesLanguage("fran", "Español", "Spanish", "es") shouldBe false
+        matchesLanguage(" ", "Español") shouldBe true
+    }
+
+    @Test
+    fun `a query starting a source name ignores case and accents, and only matches a name's start`() {
+        val names = sequenceOf("Señorío Comics", "Comic Plus")
+        startsAName("senorio", names) shouldBe true
+        startsAName("  COMIC p", names) shouldBe true
+        startsAName("plus", names) shouldBe false
+        startsAName("solo leveling", names) shouldBe false
+        startsAName(" ", names) shouldBe false
+    }
+
+    @Test
+    fun `search matches put pinned sources first, in pin order, the rest as ranked`() {
+        val entries = group().flatMap { it.entries }
+        pinnedFirst(entries, pinned = listOf(3L, 11L)).map { it.key } shouldBe
+            listOf("source-3", "extension-ext.omni", "source-1", "source-2", "source-20", "source-0")
+    }
+
+    private fun loaded(pkg: String, name: String, vararg ids: Long) = Extension.Loaded(
+        name = name,
+        pkgName = pkg,
+        versionName = "1.6.2",
+        versionCode = 2,
+        libVersion = 1.6,
+        lang = "en",
+        contentWarning = ContentWarning.SAFE,
+        isShared = true,
+        signatures = listOf("main"),
+        pkgFactory = null,
+        sources = ids.map { id -> mockk<eu.kanade.tachiyomi.source.Source> { every { this@mockk.id } returns id } },
+    )
+
+    @Test
+    fun `every source finds its row, a multi-language one opening that source first`() {
+        val entryOf = entriesBySource(group())
+        entryOf.getValue(1L) shouldBe SourceEntry.Single(alpha, "ext.alpha")
+        entryOf.getValue(11L).startingWith(11L).sources.map { it.id } shouldBe listOf(11L, 10L, 12L)
+        entryOf.getValue(0L) shouldBe SourceEntry.Single(local, null)
+    }
+
+    @Test
+    fun `a sheet counts library series only from sources it knows, and follows a trusted extension`() {
+        val untrusted = Extension.NotLoaded.Reason.Untrusted("h", isObsolete = false)
+        val seen = notLoaded("ext.seen", "Seen", untrusted)
+        val unseen = notLoaded("ext.unseen", "Unseen", untrusted)
+        val base = BrowseHomeState(
+            entryOf = entriesBySource(group()),
+            installed = listOf(seen, unseen),
+            inLibrary = mapOf(30L to 2, 31L to 0, 10L to 1),
+            remembered = mapOf("ext.seen" to setOf(30L, 31L)),
+        )
+        base.sheetModel(SheetTarget.Disabled("ext.seen"))!!.let {
+            it.disabled shouldBe DisabledReason.OutsideStores
+            it.inLibrary shouldBe 2
+            it.libraryIds shouldBe listOf(30L)
+        }
+        base.sheetModel(SheetTarget.Disabled("ext.unseen"))!!.inLibrary shouldBe null
+        base.sheetModel(SheetTarget.Disabled("ext.gone")) shouldBe null
+
+        // Trusted: loaded before its sources are registered, then its sources' sheet
+        val omni = loaded("ext.omni", "Omni", 10L, 11L, 12L)
+        val trusted = base.copy(loaded = mapOf("ext.omni" to omni), installed = listOf(omni))
+        trusted.copy(entryOf = emptyMap()).sheetModel(SheetTarget.Disabled("ext.omni"))!!.let {
+            it.entry shouldBe null
+            it.extension shouldBe omni
+            it.disabled shouldBe null
+        }
+        trusted.sheetModel(SheetTarget.Disabled("ext.omni"))!!.let {
+            it.first shouldBe omniEn
+            it.inLibrary shouldBe 1
+        }
+        trusted.sheetModel(SheetTarget.Entry(12L))!!.first shouldBe omniEs
+    }
+
+    @Test
+    fun `sheet targets survive saving`() {
+        listOf(SheetTarget.Entry(12L), SheetTarget.Disabled("ext.a"), null).forEach {
+            SheetTarget.restore(SheetTarget.save(it)) shouldBe it
+        }
+    }
+}

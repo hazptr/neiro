@@ -1,0 +1,437 @@
+package neiro.browse
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.browse.components.ExtensionIcon
+import eu.kanade.presentation.browse.components.ExtensionPill
+import eu.kanade.presentation.browse.components.GlobalSearchCardRow
+import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
+import eu.kanade.presentation.browse.components.GlobalSearchResultItem
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.domain.extension.model.ContentWarning
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.TravelExplore
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.source.local.isLocal
+
+/**
+ * Search: the installed sources whose name matches as a row of icons, pinned first; then the stores' extensions; then
+ * a row into Mihon's global search over every source and titles from the pinned sources (or the recent ones), last so
+ * that nothing moves as they arrive. A query starting a source's name ([askTitleSearch]) waits for a tap to search
+ * titles.
+ */
+@Composable
+internal fun BrowseSearchContent(
+    query: String,
+    state: BrowseHomeState,
+    titleSearch: TitleSearchViewModel,
+    askTitleSearch: Boolean,
+    onSearchTitles: () -> Unit,
+    actions: BrowseActions,
+    contentPadding: PaddingValues,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    var storeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    var allLanguages by rememberSaveable { mutableStateOf(false) }
+    // A few store matches until asked
+    var allOffers by rememberSaveable(query) { mutableStateOf(false) }
+
+    val yours = remember(query, state.entries, state.pinned) {
+        pinnedFirst(rankByName(query, state.entries) { it.name }, state.pinned.map { it.id })
+    }
+    val disabled = remember(query, state.disabled) { rankByName(query, state.disabled) { it.extension.name } }
+    val offers = remember(query, state.offers, state.enabledLanguages, storeLanguage, allLanguages) {
+        val languages = when {
+            allLanguages -> null
+            storeLanguage != null -> setOf(storeLanguage!!)
+            else -> state.enabledLanguages
+        }
+        rankByName(query, offersIn(state.offers, languages)) { it.name }
+    }
+    val offerLanguages = remember(query, state.offers) {
+        rankByName(query, state.offers) { it.name }
+            .flatMap { ext -> ext.sources.map { it.lang } }
+            .distinct()
+            .sortedWith(LocaleHelper.comparator)
+    }
+    val titles by titleSearch.state.collectAsStateWithLifecycle()
+    val usesRecent by titleSearch.usesRecent.collectAsStateWithLifecycle()
+    val searchedQuery by titleSearch.searchedQuery.collectAsStateWithLifecycle()
+    // What Mihon's global search covers: the Local source and the shown sources in the chips' languages
+    val searchable = remember(state.sources, state.enabledLanguages, state.hiddenSources) {
+        state.sources.count { (it.lang in state.enabledLanguages || it.isLocal()) && it.id !in state.hiddenSources }
+    }
+
+    LazyColumn(contentPadding = contentPadding) {
+        if (yours.isNotEmpty() || disabled.isNotEmpty()) {
+            item(key = "yours") {
+                // Local, so it's there at once and stays put while the title rows arrive below
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(yours, key = { it.key }) { entry ->
+                        SourceTile(
+                            source = entry.sources.first(),
+                            state = state,
+                            onClick = { actions.openSource(entry.sources.first()) },
+                            onLongClick = { actions.openSheet(SheetTarget.Entry(entry.sources.first().id)) },
+                            modifier = Modifier.width(SEARCH_TILE_WIDTH),
+                            size = 44.dp,
+                        )
+                    }
+                    items(disabled, key = { "disabled-${it.extension.pkgName}" }) { item ->
+                        DisabledTile(item) { actions.openSheet(SheetTarget.Disabled(item.extension.pkgName)) }
+                    }
+                }
+            }
+        }
+        if (offers.isNotEmpty() || offerLanguages.isNotEmpty()) {
+            item(key = "stores-header") {
+                SectionHeader(stringResource(MR.strings.neiro_browse_in_your_stores)) {
+                    StoreLanguageMenu(
+                        label = when {
+                            allLanguages -> stringResource(MR.strings.neiro_browse_all_languages)
+                            storeLanguage != null -> languageName(storeLanguage!!)
+                            else -> state.languageOrder.singleOrNull()?.let { languageName(it) }
+                                ?: stringResource(MR.strings.neiro_browse_your_languages)
+                        },
+                        languages = offerLanguages,
+                        onDefault = {
+                            allLanguages = false
+                            storeLanguage = null
+                        },
+                        onSelect = {
+                            allLanguages = it == null
+                            storeLanguage = it
+                        },
+                    )
+                }
+            }
+            items(
+                if (allOffers) offers else offers.take(SEARCH_PREVIEW),
+                key = { "offer-${it.pkgName}-${it.store.signingKey}" },
+            ) { offer ->
+                OfferRow(offer = offer, state = state, actions = actions, title = highlighted(offer.name, query))
+            }
+            if (!allOffers && offers.size > SEARCH_PREVIEW) {
+                item(key = "offers-more") { ShowMoreRow(offers.size - SEARCH_PREVIEW) { allOffers = true } }
+            }
+        }
+        item(key = "search-all") {
+            BrowseListRow(
+                title = AnnotatedString(
+                    pluralStringResource(MR.plurals.neiro_browse_search_all, searchable, searchable),
+                ),
+                onClick = { navigator.push(SearchAllScreen(query.trim())) },
+                icon = {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.TravelExplore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+            )
+        }
+        // Every searched source gets its row at once, filled in place, so nothing jumps as results land
+        if (askTitleSearch && searchedQuery != query.trim()) {
+            item(key = "search-titles") {
+                BrowseListRow(
+                    title = AnnotatedString(stringResource(MR.strings.neiro_browse_search_titles_for, query.trim())),
+                    onClick = onSearchTitles,
+                    icon = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                )
+            }
+        } else if (titles.items.isNotEmpty()) {
+            // No pins and nothing read yet: no sources to search titles in, so no header
+            item(key = "titles-header") {
+                SectionHeader(stringResource(MR.strings.neiro_browse_titles)) {
+                    HeaderNote(
+                        stringResource(
+                            if (usesRecent) {
+                                MR.strings.neiro_browse_recent_sources
+                            } else {
+                                MR.strings.neiro_browse_pinned_sources
+                            },
+                        ),
+                    )
+                }
+            }
+            titles.items.forEach { (source, result) ->
+                item(key = "titles-${source.id}") {
+                    GlobalSearchResultItem(
+                        title = source.name,
+                        subtitle = LocaleHelper.getLocalizedDisplayName(source.lang),
+                        filteredBy = (result as? SearchItemResult.Success)?.filteredBy,
+                        onClick = { navigator.push(BrowseSourceScreen(source.id, query.trim())) },
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(titleRowHeight()).clipToBounds()) {
+                            when {
+                                result == SearchItemResult.Loading -> SkeletonCovers()
+                                result is SearchItemResult.Error ->
+                                    GlobalSearchErrorResultItem(message = result.throwable.message)
+                                result is SearchItemResult.Success && result.result.isNotEmpty() ->
+                                    GlobalSearchCardRow(
+                                        titles = result.result,
+                                        getManga = { titleSearch.getManga(it) },
+                                        onClick = { navigator.push(MangaScreen(it.id, true)) },
+                                        onLongClick = { navigator.push(MangaScreen(it.id, true)) },
+                                    )
+                                else -> Text(
+                                    text = stringResource(MR.strings.no_results_found),
+                                    modifier = Modifier.padding(
+                                        horizontal = MaterialTheme.padding.medium,
+                                        vertical = MaterialTheme.padding.small,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowMoreRow(count: Int, onClick: () -> Unit) {
+    BrowseListRow(
+        title = AnnotatedString(pluralStringResource(MR.plurals.neiro_browse_show_more, count, count)),
+        onClick = onClick,
+        icon = {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+    )
+}
+
+private const val SEARCH_PREVIEW = 5
+
+/** The height of Mihon's row of title cards with three-line titles, which every state of a title row keeps. */
+@Composable
+private fun titleRowHeight(): Dp = with(LocalDensity.current) { CARD_ROW_FIXED + (CARD_LINE * 3).toDp() }
+
+// The row's padding, the card's padding, a 96 dp wide card's cover and its title's padding
+private val CARD_ROW_FIXED = 16.dp + 8.dp + 132.dp + 8.dp
+
+private val CARD_LINE = 18.sp
+
+/** Cover-shaped placeholders while a source's titles load, laid out like Mihon's card row. */
+@Composable
+private fun SkeletonCovers() {
+    val color = MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(
+        modifier = Modifier
+            .wrapContentWidth(Alignment.Start, unbounded = true)
+            .padding(MaterialTheme.padding.small),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+    ) {
+        repeat(SKELETON_COVERS) {
+            Column(modifier = Modifier.width(96.dp).padding(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(color),
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .fillMaxWidth(0.8f)
+                        .height(12.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(color),
+                )
+            }
+        }
+    }
+}
+
+private const val SKELETON_COVERS = 5
+
+private val SEARCH_TILE_WIDTH = 72.dp
+
+/** A disabled extension among the matches: its icon dimmed, opening its sheet. */
+@Composable
+private fun DisabledTile(item: DisabledItem, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(SEARCH_TILE_WIDTH)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .alpha(0.5f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        InstalledIcon(item.extension, size = 44.dp)
+        Text(
+            text = item.extension.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StoreLanguageMenu(
+    label: String,
+    languages: List<String>,
+    onDefault: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(MR.strings.neiro_browse_your_languages)) },
+                onClick = {
+                    onDefault()
+                    expanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(MR.strings.neiro_browse_all_languages)) },
+                onClick = {
+                    onSelect(null)
+                    expanded = false
+                },
+            )
+            languages.forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(text = LocaleHelper.getSourceDisplayName(language, context)) },
+                    onClick = {
+                        onSelect(language)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** A store extension with its store line and Install. */
+@Composable
+internal fun OfferRow(
+    offer: Extension.Available,
+    state: BrowseHomeState,
+    actions: BrowseActions,
+    title: AnnotatedString = AnnotatedString(offer.name),
+) {
+    val step = state.step(offer.pkgName)
+    BrowseListRow(
+        title = title,
+        onClick = { if (step.isCompleted()) actions.install(offer) },
+        icon = {
+            ProgressRing(step) { modifier ->
+                ExtensionIcon(extension = offer, modifier = modifier)
+            }
+        },
+        subtitle = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f, fill = false)) {
+                    StoreLine(offer, listOf(languageName(offer.offerLanguage())))
+                }
+                if (offer.contentWarning == ContentWarning.NSFW) {
+                    ExtensionPill(
+                        text = stringResource(MR.strings.ext_content_warning_nsfw),
+                        modifier = Modifier.padding(start = 6.dp),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        trailing = {
+            if (step.isCompleted()) {
+                RowButton(
+                    text = stringResource(
+                        if (step == InstallStep.Error) {
+                            MR.strings.action_retry
+                        } else {
+                            MR.strings.ext_install
+                        },
+                    ),
+                    onClick = { actions.install(offer) },
+                )
+            } else {
+                IconButton(onClick = { actions.cancel(offer) }) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Close,
+                        contentDescription = stringResource(MR.strings.action_cancel),
+                    )
+                }
+            }
+        },
+    )
+}

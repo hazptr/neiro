@@ -1,0 +1,262 @@
+package neiro.browse
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.WarningBanner
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
+import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
+import mihon.domain.extension.model.ExtensionStore
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import neiro.extension.StoreIcon
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.source.local.isLocal
+
+/** Browse's Get sources row: the same list as on first run, as a page of Browse, so its installs carry on there. */
+@Composable
+internal fun GetSourcesPage(
+    state: BrowseHomeState,
+    viewModel: BrowseHomeViewModel,
+    actions: BrowseActions,
+    onAddLanguage: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(
+                title = stringResource(MR.strings.neiro_browse_get_sources),
+                navigateUp = onBack,
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { contentPadding ->
+        if (state.isLoading) {
+            LoadingScreen(Modifier.padding(contentPadding))
+            return@Scaffold
+        }
+        GetSourcesContent(
+            state = state,
+            firstRun = false,
+            actions = actions,
+            onToggleLanguage = viewModel::toggleLanguage,
+            onAddLanguage = onAddLanguage,
+            onToggleStore = viewModel::toggleStore,
+            onToggleAdult = viewModel::toggleAdultOffers,
+            contentPadding = contentPadding,
+        )
+    }
+}
+
+/**
+ * Getting sources: the languages read (Mihon's enabled languages, the device's preselected by Mihon), then the stores'
+ * extensions in them with Install. On first run the Local source sits on top; without stores, a card leads to
+ * adding one.
+ */
+@Composable
+internal fun GetSourcesContent(
+    state: BrowseHomeState,
+    firstRun: Boolean,
+    actions: BrowseActions,
+    onToggleLanguage: (String) -> Unit,
+    onAddLanguage: () -> Unit,
+    onToggleStore: (ExtensionStore) -> Unit,
+    onToggleAdult: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val chosen = state.languageOrder
+    val sections = remember(state.browsableOffers, chosen) {
+        offerSections(offersIn(state.browsableOffers, state.enabledLanguages), chosen)
+    }
+    val suggestions = remember(state.available, state.enabledLanguages) { getSourcesSuggestions(state) }
+    val local = state.sources.find { it.isLocal() }
+    val context = LocalContext.current
+    val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
+
+    FastScrollLazyColumn(contentPadding = contentPadding) {
+        if (!installGranted && state.installer?.requiresSystemPermission == true) {
+            item(key = "install-permission") {
+                WarningBanner(
+                    textRes = MR.strings.ext_permission_install_apps_warning,
+                    modifier = Modifier.clickable { context.launchRequestPackageInstallsPermission() },
+                )
+            }
+        }
+        if (firstRun && local != null) {
+            item(key = "yours-header") { SectionHeader(stringResource(MR.strings.neiro_browse_your_sources)) }
+            item(key = "local") {
+                EntryRow(entry = SourceEntry.Single(local, null), state = state, actions = actions)
+            }
+        }
+        if (state.stores.isEmpty()) {
+            item(key = "no-stores") {
+                NoStoresCard(onAddStore = { navigator.push(ExtensionStoresScreen()) })
+            }
+            return@FastScrollLazyColumn
+        }
+        if (firstRun) {
+            item(key = "title") {
+                Text(
+                    text = stringResource(MR.strings.neiro_browse_get_sources),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(
+                        start = MaterialTheme.padding.medium,
+                        top = MaterialTheme.padding.large,
+                    ),
+                )
+            }
+        }
+        item(key = "languages-header") { SectionHeader(stringResource(MR.strings.neiro_browse_languages_you_read)) }
+        item(key = "languages") {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                (chosen.filter { it != MULTI } + suggestions).forEach { language ->
+                    val on = language in state.enabledLanguages
+                    BrowseChip(
+                        text = languageName(language),
+                        onClick = { onToggleLanguage(language) },
+                        selected = on,
+                        leadingIcon = if (on) MaterialSymbols.Rounded.Check else null,
+                    )
+                }
+                if (state.hasAdultOffers) {
+                    BrowseChip(
+                        text = stringResource(MR.strings.ext_content_warning_nsfw),
+                        onClick = onToggleAdult,
+                        selected = state.showAdultOffers,
+                        leadingIcon = if (state.showAdultOffers) MaterialSymbols.Rounded.Check else null,
+                    )
+                }
+                BrowseChip(
+                    text = "",
+                    onClick = onAddLanguage,
+                    leadingIcon = MaterialSymbols.Rounded.Add,
+                    contentDescription = stringResource(MR.strings.neiro_browse_add_language),
+                )
+            }
+        }
+        sections.forEachIndexed { index, (language, list) ->
+            item(key = "section-$language") {
+                SectionHeader(
+                    stringResource(MR.strings.neiro_browse_language_count, languageName(language), list.size),
+                ) {
+                    if (index == 0 && state.stores.size > 1) {
+                        StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                    }
+                }
+            }
+            items(list, key = { "offer-$language-${it.pkgName}-${it.store.signingKey}" }) { offer ->
+                OfferRow(offer = offer, state = state, actions = actions, title = AnnotatedString(offer.name))
+            }
+        }
+        if (sections.isEmpty() && state.stores.size > 1 && state.hiddenStores.isNotEmpty()) {
+            item(key = "stores-only") {
+                SectionHeader(stringResource(MR.strings.neiro_browse_in_your_stores)) {
+                    StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                }
+            }
+        }
+    }
+}
+
+/** A few more languages the stores offer most, to pick with one tap. */
+internal fun getSourcesSuggestions(state: BrowseHomeState): List<String> =
+    state.available.flatMap { ext -> ext.sources.map { it.lang }.distinct() }
+        .filter { it != MULTI && it.isNotEmpty() && it !in state.enabledLanguages }
+        .groupingBy { it }.eachCount()
+        .entries.sortedByDescending { it.value }
+        .take(SUGGESTED_LANGUAGES)
+        .map { it.key }
+
+private const val SUGGESTED_LANGUAGES = 4
+
+@Composable
+internal fun NoStoresCard(onAddStore: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.large),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(MaterialTheme.padding.medium),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            Text(text = stringResource(MR.strings.neiro_browse_no_stores), style = MaterialTheme.typography.titleMedium)
+            Button(onClick = onAddStore) {
+                Text(text = stringResource(MR.strings.neiro_browse_add_store))
+            }
+        }
+    }
+}
+
+/** "All stores" or the stores shown, opening a menu that turns each store's extensions on and off. */
+@Composable
+private fun StoreMenu(stores: List<ExtensionStore>, hidden: Set<String>, onToggle: (ExtensionStore) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val shown = stores.filter { it.indexUrl !in hidden }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(
+                text = if (shown.size == stores.size) {
+                    stringResource(MR.strings.neiro_browse_all_stores)
+                } else {
+                    shown.joinToString(", ") { it.name }
+                },
+                maxLines = 1,
+            )
+            Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            stores.sortedBy { it.name.lowercase() }.forEach { store ->
+                DropdownMenuItem(
+                    text = { Text(text = store.name) },
+                    leadingIcon = { StoreIcon(store) },
+                    trailingIcon = { Checkbox(checked = store.indexUrl !in hidden, onCheckedChange = null) },
+                    onClick = { onToggle(store) },
+                )
+            }
+        }
+    }
+}

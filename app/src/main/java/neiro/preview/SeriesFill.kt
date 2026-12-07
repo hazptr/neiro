@@ -164,24 +164,8 @@ class SeriesFill internal constructor(
     }
 
     /** Shows the refresh line and dims the facts while [shows], after a short wait so a quick refresh shows nothing. */
-    internal suspend fun followRefresh(shows: Boolean) {
-        if (shows) {
-            delay(REFRESH_WAIT_MS)
-            refreshShown = true
-            if (reducedMotion) {
-                refreshStrength.snapTo(1f)
-            } else {
-                refreshStrength.animateTo(1f, tween(REFRESH_IN_MS, easing = LinearEasing))
-            }
-        } else if (refreshShown) {
-            if (reducedMotion) {
-                refreshStrength.snapTo(0f)
-            } else {
-                refreshStrength.animateTo(0f, tween(REFRESH_OUT_MS, easing = LinearEasing))
-            }
-            refreshShown = false
-        }
-    }
+    internal suspend fun followRefresh(shows: Boolean) =
+        neiro.ui.followRefresh(shows, refreshShown, refreshStrength, reducedMotion) { refreshShown = it }
 
     private fun start(failed: Boolean) {
         this.failed = failed
@@ -211,9 +195,6 @@ class SeriesFill internal constructor(
         const val SIZE_EXTRA_MS = 60
         const val CROSSFADE_MS = 220
         const val SHIMMER_MS = 1200L
-        const val REFRESH_WAIT_MS = 300L
-        const val REFRESH_IN_MS = 150
-        const val REFRESH_OUT_MS = 200
 
         /** The facts' alpha while a refresh runs. */
         const val REFRESH_DIM = 0.6f

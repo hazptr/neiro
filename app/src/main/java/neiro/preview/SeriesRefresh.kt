@@ -3,9 +3,6 @@ package neiro.preview
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -24,7 +20,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 
 /** Dims a header fact while a refresh runs over details already shown. */
 internal fun Modifier.dimWhileRefreshing(fill: SeriesFill): Modifier = graphicsLayer {
@@ -32,27 +27,10 @@ internal fun Modifier.dimWhileRefreshing(fill: SeriesFill): Modifier = graphicsL
     alpha = 1f - (1f - SeriesFill.REFRESH_DIM) * fill.refreshStrength.value
 }
 
-/**
- * The refresh's progress line: primary on a clear track. With animations off in the system the indeterminate one
- * never draws, so it is a still, full line then.
- */
+/** The refresh's progress line, shared with other screens' refresh lines. */
 @Composable
 private fun RefreshIndicator(fill: SeriesFill, modifier: Modifier) {
-    if (fill.reducedMotion) {
-        LinearProgressIndicator(
-            progress = { 1f },
-            modifier = modifier.height(LINE_HEIGHT),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = Color.Transparent,
-            drawStopIndicator = {},
-        )
-    } else {
-        LinearProgressIndicator(
-            modifier = modifier.height(LINE_HEIGHT),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = Color.Transparent,
-        )
-    }
+    neiro.ui.RefreshLineIndicator(fill.reducedMotion, modifier)
 }
 
 /**
@@ -70,7 +48,7 @@ internal fun SeriesRefreshLine(state: SeriesHeaderState) {
         Modifier
             .onGloballyPositioned { origin = it.positionInRoot() }
             .layout { measurable, _ ->
-                val placeable = measurable.measure(Constraints.fixed(width, LINE_HEIGHT.roundToPx()))
+                val placeable = measurable.measure(Constraints.fixed(width, neiro.ui.REFRESH_LINE_HEIGHT.roundToPx()))
                 // No size of its own, so the top bar's height stays Mihon's
                 layout(0, 0) { placeable.place(0, 0) }
             }
@@ -125,5 +103,3 @@ internal fun PaneWithRefreshLine(
         }
     }
 }
-
-private val LINE_HEIGHT = 3.dp

@@ -196,4 +196,44 @@
         <item quantity="one">%1$d link</item>
         <item quantity="other">%1$d links</item>
     </plurals>
+    <plurals name="neiro_browse_disabled_count">
+        <item quantity="one">%1$d disabled</item>
+        <item quantity="other">%1$d disabled</item>
+    </plurals>
+    <plurals name="neiro_browse_more_in_stores">
+        <item quantity="one">%1$d more in your stores</item>
+        <item quantity="other">%1$d more in your stores</item>
+    </plurals>
+    <plurals name="neiro_browse_show_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <plurals name="neiro_browse_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <plurals name="neiro_browse_search_all">
+        <item quantity="one">Search all %1$d sources</item>
+        <item quantity="other">Search all %1$d sources</item>
+    </plurals>
+    <plurals name="neiro_browse_in_library">
+        <item quantity="one">%1$d in library</item>
+        <item quantity="other">%1$d in library</item>
+    </plurals>
+    <plurals name="neiro_browse_remove_unused">
+        <item quantity="one">Remove %1$d unused</item>
+        <item quantity="other">Remove %1$d unused</item>
+    </plurals>
+    <plurals name="neiro_browse_migrate_n">
+        <item quantity="one">Migrate %1$d series</item>
+        <item quantity="other">Migrate %1$d series</item>
+    </plurals>
+    <plurals name="neiro_browse_updated">
+        <item quantity="one">Updated %1$d extension</item>
+        <item quantity="other">Updated %1$d extensions</item>
+    </plurals>
+    <plurals name="neiro_browse_uninstall_all_confirm">
+        <item quantity="one">Uninstall %1$d extension?</item>
+        <item quantity="other">Uninstall %1$d extensions?</item>
+    </plurals>
 </resources>

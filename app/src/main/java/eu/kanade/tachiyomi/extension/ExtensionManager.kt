@@ -225,7 +225,7 @@ class ExtensionManager(
         }
 
         val names = (loadedExtensionMapFlow.value.values + notLoadedExtensionMapFlow.value.values)
-            .filter { it.hasUpdate }
+            .filter { it.hasUpdate && !neiro.extension.ExtensionAutoUpdates.updatesItself(it) }
             .map { it.name }
         if (names.isNotEmpty()) {
             extensionUpdateNotifier.promptUpdates(names)
@@ -243,6 +243,7 @@ class ExtensionManager(
         availableExtensionListFlow.value = listings.extensions
         refreshStatuses()
         setupAvailableExtensionsSourcesDataMap(listings.extensions)
+        neiro.extension.ExtensionAutoUpdates.start(this, loadedExtensionMapFlow.value.values)
     }
 
     /**
@@ -298,6 +299,8 @@ class ExtensionManager(
         val isUpdateForPrivatelyInstalled = !extension.isShared
         return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled)
     }
+
+    fun isInstalling(pkgName: String): Boolean = installer.isActive(pkgName)
 
     fun cancelInstallUpdateExtension(extension: Extension) {
         installer.cancelInstall(extension.pkgName)

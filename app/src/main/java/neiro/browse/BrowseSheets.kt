@@ -1,0 +1,283 @@
+package neiro.browse
+
+import android.content.res.Resources
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
+import mihon.icons.materialsymbols.rounded.CloudOff
+import mihon.icons.materialsymbols.rounded.DeleteSweep
+import mihon.icons.materialsymbols.rounded.Error
+import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.Security
+import neiro.ui.TitledSheet
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
+
+/**
+ * The disabled extensions, from the chip: why each is disabled and what it holds in the library; a tap opens its
+ * sheet. At the end, uninstalling the ones with nothing in the library, after one confirmation.
+ */
+@Composable
+internal fun DisabledSheet(
+    state: BrowseHomeState,
+    onOpen: (Extension.NotLoaded) -> Unit,
+    onRemove: (List<Extension.NotLoaded>) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val items = state.disabled
+    val unused = remember(items) { removableUnused(items) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    if (items.isEmpty()) {
+        LaunchedEffect(Unit) { onDismissRequest() }
+        return
+    }
+    TitledSheet(title = stringResource(MR.strings.disabled), onDismissRequest = onDismissRequest) {
+        LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+            items(items, key = { it.extension.pkgName }) { item ->
+                DisabledRow(
+                    item = item,
+                    title = AnnotatedString(item.extension.name),
+                    onClick = { onOpen(item.extension) },
+                )
+            }
+            if (unused.isNotEmpty()) {
+                item(key = "remove-unused") {
+                    BrowseListRow(
+                        title = AnnotatedString(
+                            pluralStringResource(MR.plurals.neiro_browse_remove_unused, unused.size, unused.size),
+                        ),
+                        onClick = { confirm = true },
+                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                        icon = {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        subtitle = { SubtitleText(stringResource(MR.strings.neiro_browse_nothing_in_library)) },
+                    )
+                }
+            }
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = {
+                Text(
+                    text = pluralStringResource(
+                        MR.plurals.neiro_browse_uninstall_all_confirm,
+                        unused.size,
+                        unused.size,
+                    ),
+                )
+            },
+            text = { Text(text = unused.joinToString { it.name }) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirm = false
+                        onRemove(unused)
+                    },
+                ) {
+                    Text(text = stringResource(MR.strings.ext_uninstall))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) {
+                    Text(text = stringResource(MR.strings.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+/** A disabled extension: its reason with an icon, and its series in the library. */
+@Composable
+internal fun DisabledRow(item: DisabledItem, title: AnnotatedString, onClick: () -> Unit) {
+    val (icon, text, color) = when (item.reason) {
+        DisabledReason.NotInStores -> Triple(
+            MaterialSymbols.Rounded.CloudOff,
+            MR.strings.neiro_browse_not_in_stores,
+            MaterialTheme.colorScheme.tertiary,
+        )
+        DisabledReason.OutsideStores -> Triple(
+            MaterialSymbols.Rounded.Security,
+            MR.strings.neiro_browse_outside_stores,
+            MaterialTheme.colorScheme.error,
+        )
+        DisabledReason.Broken -> Triple(
+            MaterialSymbols.Rounded.Error,
+            MR.strings.neiro_browse_broken,
+            MaterialTheme.colorScheme.error,
+        )
+    }
+    BrowseListRow(
+        title = title,
+        onClick = onClick,
+        icon = { InstalledIcon(item.extension) },
+        subtitle = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+                SubtitleText(
+                    listOfNotNull(
+                        stringResource(text),
+                        item.inLibrary?.takeIf { it > 0 }?.let {
+                            pluralStringResource(MR.plurals.neiro_browse_in_library, it, it)
+                        },
+                    ).joinToString(" · "),
+                )
+            }
+        },
+        trailing = {
+            Icon(
+                imageVector = MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
+}
+
+/**
+ * Languages to add to the chips, from the installed sources and the stores, without those in [shown]: the device's
+ * languages first, then the most offered. A search field shows once the list is long.
+ */
+@Composable
+internal fun AddLanguageSheet(
+    state: BrowseHomeState,
+    shown: Set<String>,
+    onAdd: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val options = remember(state.sources, state.available, state.installed, shown) {
+        val installed = state.sources.map { it.lang }
+        val stores = state.available.filter { it.pkgName !in state.installedPackages }
+            .flatMap { ext -> ext.sources.map { it.lang }.ifEmpty { listOf(ext.lang) } }
+        val system = Resources.getSystem().configuration.locales.let { list -> List(list.size()) { list[it].language } }
+        addableLanguages(installed + stores, shown, system)
+    }
+    val uiLocale = LocalConfiguration.current.locales[0]
+    val context = LocalContext.current
+    val rows = remember(options, uiLocale) {
+        options.map { option ->
+            val native = LocaleHelper.getSourceDisplayName(option.code, context)
+            val local = Locale.forLanguageTag(option.code).getDisplayName(uiLocale)
+                .replaceFirstChar { it.uppercase(uiLocale) }
+                .takeIf { option.code != MULTI && it.isNotEmpty() && !it.equals(native, ignoreCase = true) }
+            Triple(option, native, local)
+        }
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shownRows = remember(rows, query) {
+        rows.filter { (option, native, local) -> matchesLanguage(query, native, local.orEmpty(), option.code) }
+    }
+    TitledSheet(title = stringResource(MR.strings.neiro_browse_add_language), onDismissRequest = onDismissRequest) {
+        if (rows.size > SEARCH_LANGUAGES_FROM) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+                placeholder = { Text(text = stringResource(MR.strings.neiro_browse_find_language)) },
+                leadingIcon = { Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+            )
+        }
+        LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+            items(shownRows, key = { it.first.code }) { (option, native, local) ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onAdd(option.code) }
+                        .padding(horizontal = MaterialTheme.padding.medium, vertical = 10.dp),
+                ) {
+                    Text(text = native, style = MaterialTheme.typography.bodyLarge)
+                    SubtitleText(
+                        listOfNotNull(
+                            local,
+                            pluralStringResource(MR.plurals.neiro_browse_source_count, option.sources, option.sources),
+                        ).joinToString(" · "),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val SEARCH_LANGUAGES_FROM = 12
+
+/** Mihon's warning before trusting an extension, with its note for one its store no longer lists. */
+@Composable
+internal fun ExtensionTrustDialog(
+    isObsolete: Boolean,
+    onClickConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    AlertDialog(
+        title = { Text(text = stringResource(MR.strings.untrusted_extension)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isObsolete) Text(text = stringResource(MR.strings.obsolete_untrusted_extension_message))
+                Text(text = stringResource(MR.strings.untrusted_extension_message))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClickConfirm) { Text(text = stringResource(MR.strings.ext_trust)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) { Text(text = stringResource(MR.strings.action_cancel)) }
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+/** The names behind "Updated N extensions". */
+@Composable
+internal fun UpdatedDialog(names: List<String>, onDismissRequest: () -> Unit) {
+    AlertDialog(
+        title = { Text(text = stringResource(MR.strings.neiro_browse_updated_title)) },
+        text = { Text(text = names.sortedBy { it.lowercase() }.joinToString("\n")) },
+        confirmButton = {
+            TextButton(onClick = onDismissRequest) { Text(text = stringResource(MR.strings.action_ok)) }
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}

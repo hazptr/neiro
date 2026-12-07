@@ -95,10 +95,44 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `fullVersion` from `WebViewUserAgent.fullVersion` (the WebView's exact version in client hints). The code is in
   `core/common/src/main/kotlin/neiro/network/`, since the user agent lives in that module. Mihon's open PR 4224
   does the same; once Mihon ships it, take Mihon's lines and delete Neiro's file.
-- **Store filter:** `ExtensionsViewModel` passes `getExtensions.subscribe()` through
-  `neiro.extension.StoreFilter::filterHiddenStores` (one `.let` line), and `ExtensionFilterContent` in
-  `presentation/browse/ExtensionFilterScreen.kt` has one `rememberStoreFilterState()` line and one `storeFilterItems`
-  line at the top of its list (the store switches and their headers). The `neiro_extension_filter_*` strings.
+- **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
+  return` (one line); `browseHome()` draws Neiro's screen and is always true, so Mihon's tabbed content after it, and
+  `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`'s place in the pager, `SourcesScreen`, `ExtensionScreen` and the
+  sources and extensions filter screens, stay unused (port new actions of theirs into `neiro.browse`). `showExtension`
+  (the update notification) still lands on Browse; its channel is just not read. `BrowseTab.onReselect` starts with
+  `if (neiro.browse.focusBrowseSearch()) return` (one line), which puts the cursor in Browse's search box instead of
+  opening Mihon's global search. The screen reads Mihon's
+  `SourceRepository` (all installed sources), `ExtensionManager` (loaded, not loaded and the stores' listings, installs
+  and uninstalls), `SourcePreferences` (enabled languages, hidden and pinned sources, content warnings) and
+  `GetSourcesWithFavoriteCount`'s repository call for library counts (`neiro.browse.BrowseHomeViewModel`); the list
+  logic is pure (`neiro.browse.BrowseModel`, tested). The language chips write `SourcePreferences.enabledLanguages`.
+  Neiro keeps the pin order (`neiro.browse.BrowsePreferences`, app state), since Mihon keeps pins as a set. Title search
+  goes to the first ten shown pins, or with none to the sources of the series read last (Mihon's `GetHistory`). It
+  subclasses Mihon's `SearchViewModel` (`neiro.browse.TitleSearchViewModel`, overriding `getEnabledSources` and
+  `sortComparator`); `SearchViewModel` has a `resetSearch()` (five lines) that stops the running search and clears its
+  results, so a new query or source set searches again. It draws its rows with
+  `GlobalSearchResultItem` and `GlobalSearchCardRow`; "Search all" opens `neiro.browse.SearchAllScreen`, which drives
+  `GlobalSearchViewModel` and Mihon's `GlobalSearchScreen` composable with the All filter (Mihon's screen starts on
+  pinned only). The menu's Migrate is `neiro.browse.MigrateSourcesScreen`, Mihon's `migrateSourceTab()` in a page of its
+  own. Get sources is a page drawn by Browse itself (not a screen of its own), so installs started there carry on and
+  show in Browse. The disabled extensions (Mihon's `NotLoaded`: untrusted, split by `Reason.Untrusted.isObsolete`, or not
+  loadable; content-warning filtered ones aren't listed) count their library series through the source ids Browse saw
+  while they loaded (`neiro_browse_extension_sources`, app state); never seen, the count is unknown, so they're not
+  "unused" and their Uninstall asks. Pull to refresh is `neiro.preview.SeriesPullRefresh`, the store refresh shows as
+  `neiro.ui.RefreshLine` under the search box. The stores menu of Get sources writes `BrowsePreferences.hiddenStores`
+  (which stores' extensions are offered).
+  Get sources leaves 18+ extensions out of its list unless its 18+ chip is on (`pref_neiro_browse_show_adult_offers`);
+  Mihon's content-warning setting still decides whether they're offered at all, and search lists them tagged.
+  Strings and plurals `neiro_browse_*`.
+- **Automatic extension updates:** `neiro.extension.ExtensionAutoUpdates` updates loaded extensions through Mihon's
+  `ExtensionManager.updateExtension` after each store refresh, only where Android won't ask: private copies, the
+  private or Shizuku installer, or the package installer on Android 12+ for a package this app installed (Mihon's
+  `PackageInstallerInstaller` already sets `USER_ACTION_NOT_REQUIRED`). Each version is tried once per run, never one
+  the installer already has. Hooks: `ExtensionManager.setAvailableExtensions` starts them (one line), `checkForUpdates`
+  leaves the same packages out of the update notification (one changed filter line), `ExtensionManager.isInstalling`
+  and `ExtensionInstaller.isActive` (one line each) tell whether the installer has a package; `SettingsBrowseScreen`
+  has one `neiro.extension.autoUpdatePreference()` line at the top of the Extensions group
+  (`pref_neiro_auto_update_extensions`, default on). Browse shows "Updated N extensions".
 - **Saved filters:** the source filter sheet, its search and saved filters live in `neiro.filters` (the sheet is
   Neiro's copy of `SourceFilterDialog`, Mihon's stays unused; the check box, tri-state and sort rows are Neiro copies
   that tell TalkBack their state). `BrowseSourceViewModel` creates `neiro.filters.BrowseFilters` (one property line) and
@@ -167,13 +201,23 @@ The changes inside Mihon's files, so a conflict is quick to place:
   only dialog, also in an activity recreated mid-run, where the screens' dialogs would show above it. Strings:
   `neiro_migration_*` and `neiro_download_review_*` (plus four `neiro_migration_*` plurals); icons `archive.svg`,
   `compare.svg`, `link.svg`, `open_in_new.svg` and `stop.svg` (Material Icons, in `rounded/`).
+- **Mihon PRs carried ahead of Mihon:** the operator's PRs 4353 (an extension stays listed when its store's listing
+  fails) and 4352 (an orphaned extension is untrusted, so disabled, until trusted again; stacked on 4353) are
+  cherry-picked as their own commits ("Don't mark extensions obsolete when their store fails to load", "Disable
+  orphaned extensions until they're trusted again", and a changelog entry each). Once Mihon merges them, drop those
+  commits' changes for Mihon's in the files they touch (`TrustExtension`, `SourcePreferences`, `ExtensionManager`,
+  `ExtensionLoader`, `ExtensionStoreRepositoryImpl`, `ExtensionStoreRepository`, `ExtensionStoreListings`, `Extension`,
+  `ExtensionsScreen`, `CHANGELOG.md`, the `obsolete_untrusted_extension_message` string), but keep every Neiro line in
+  them: the automatic update hooks in `ExtensionManager` (above), the store icon lines in
+  `ExtensionStoreRepositoryImpl` (below), `Extension.hasAudio` and its reads (Extension music badge, above) and the
+  Trusted signers line in `TrustExtension` (below).
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
 - **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`
   (field 5, proposed for tachiyomix's index and used by keiyoushi ahead of it) in `NetworkExtensionStore`. `ExtensionStoreRepositoryImpl` takes `neiro.data.extension.StoreIcons`
   (a `data` module file), which keeps the icon per store in app-state preferences so Mihon's `extension_store` table and its
   migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
-  in `ExtensionStoresContent` (around the label icon) and `ExtensionsScreen` (`StoreLabel` around the store name).
+  in `ExtensionStoresContent` (around the label icon) and by Browse.
 - **Extensions lib preview API:** tachiyomix 1.7 (main), in `source-api`:
   `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `Stats`, `banner`),
   `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks plus the value constructor

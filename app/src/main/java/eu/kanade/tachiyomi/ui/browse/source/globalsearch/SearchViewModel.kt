@@ -124,6 +124,13 @@ abstract class SearchViewModel(
         preferences.globalSearchFilterState.toggle()
     }
 
+    /** Stops the running search and drops its results, so the next [search] runs again. */
+    protected fun resetSearch() {
+        searchJob?.cancel()
+        lastQuery = null
+        state.update { it.copy(items = emptyMap()) }
+    }
+
     fun search() {
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter

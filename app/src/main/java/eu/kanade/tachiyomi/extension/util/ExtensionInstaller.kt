@@ -171,6 +171,8 @@ class ExtensionInstaller(
         tempFile.delete()
     }
 
+    fun isActive(pkgName: String): Boolean = activeJobs.containsKey(pkgName)
+
     /**
      * Cancels extension install and remove from download manager and installer.
      */

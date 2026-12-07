@@ -45,6 +45,7 @@ data object BrowseTab : Tab {
         }
 
     override suspend fun onReselect(navigator: Navigator) {
+        if (neiro.browse.focusBrowseSearch()) return
         navigator.push(GlobalSearchScreen())
     }
 
@@ -56,6 +57,7 @@ data object BrowseTab : Tab {
 
     @Composable
     override fun Content() {
+        if (neiro.browse.browseHome()) return
         val context = LocalContext.current
 
         // Hoisted for extensions tab's search bar

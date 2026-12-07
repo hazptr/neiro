@@ -1,0 +1,310 @@
+package neiro.browse
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.util.system.LocaleHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import mihon.domain.extension.interactor.GetExtensionStores
+import mihon.domain.extension.model.ContentWarning
+import mihon.domain.extension.model.ExtensionStore
+import neiro.extension.ExtensionAutoUpdates
+import tachiyomi.core.common.preference.getAndSet
+import tachiyomi.domain.source.model.Source
+import tachiyomi.domain.source.repository.SourceRepository
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Browse's one screen: the installed sources (Mihon's source list, all languages), the installed and the stores'
+ * extensions (Mihon's [ExtensionManager]) and the settings that shape them. Installs go through the extension
+ * manager like Mihon's Extensions tab did, with their steps kept here.
+ */
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+class BrowseHomeViewModel(
+    private val extensionManager: ExtensionManager,
+    private val sourceRepository: SourceRepository,
+    private val sourcePreferences: SourcePreferences,
+    private val browsePreferences: BrowsePreferences,
+    basePreferences: BasePreferences,
+    getExtensionStores: GetExtensionStores,
+) : ViewModel() {
+
+    private val steps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
+    private val isRefreshing = MutableStateFlow(false)
+
+    private val extensions: Flow<Extensions> = combine(
+        extensionManager.loadedExtensionsFlow,
+        extensionManager.notLoadedExtensionsFlow,
+        extensionManager.availableExtensionsFlow,
+        getExtensionStores.subscribe(),
+        browsePreferences.extensionSources(),
+    ) { loaded, notLoaded, available, stores, remembered ->
+        Extensions(loaded, loaded + notLoaded, available, stores, remembered)
+    }
+
+    private val settings: Flow<Settings> = combine(
+        sourcePreferences.enabledLanguages.changes(),
+        sourcePreferences.disabledSources.changes(),
+        combine(sourcePreferences.pinnedSources.changes(), browsePreferences.pinOrder()) { pinned, order ->
+            pinned.mapNotNullTo(HashSet()) { it.toLongOrNull() } to order
+        },
+        browsePreferences.hiddenStores.changes(),
+        combine(
+            sourcePreferences.enabledContentWarnings.changes(),
+            browsePreferences.showAdultOffers.changes(),
+        ) { warnings, showAdult -> warnings to showAdult },
+    ) { languages, disabled, (pinned, order), hiddenStores, (warnings, showAdult) ->
+        Settings(
+            enabledLanguages = languages,
+            hiddenSources = disabled.mapNotNullTo(HashSet()) { it.toLongOrNull() },
+            pinnedIds = pinned,
+            pinOrder = order,
+            hiddenStores = hiddenStores,
+            contentWarnings = warnings,
+            showAdultOffers = showAdult,
+        )
+    }
+
+    internal val state: StateFlow<BrowseHomeState> = combine(
+        sourceRepository.getSources(),
+        extensions,
+        settings,
+        sourceRepository.getSourcesWithFavoriteCount(),
+        combine(
+            steps,
+            isRefreshing,
+            basePreferences.extensionInstaller.changes(),
+            ExtensionAutoUpdates.runningPackages,
+            ::Progress,
+        ),
+    ) { sources, extensions, settings, favorites, progress ->
+        val extensionOf = buildMap {
+            extensions.loaded.forEach { ext -> ext.sources.forEach { put(it.id, ext.pkgName to ext.name) } }
+        }
+        val languageOrder = languageOrder(settings.enabledLanguages) { LocaleHelper.getLocalizedDisplayName(it) }
+        // Every source's row, hidden ones and all languages included, for search and the sheets
+        val entryOf = entriesBySource(
+            groupSources(
+                sources = sources,
+                extensionOf = extensionOf,
+                enabledLanguages = sources.mapTo(HashSet()) { it.lang },
+                hiddenSources = emptySet(),
+                selected = null,
+                languageOrder = languageOrder,
+            ),
+        )
+        val installedPackages = extensions.installed.mapTo(HashSet()) { it.pkgName }
+        val offers = storeOffers(extensions.available, installedPackages, null, settings.hiddenStores) {
+            it.contentWarning in settings.contentWarnings
+        }
+        val (browsable, hasAdult) = browsableOffers(offers, settings.showAdultOffers)
+        val names = sources.associate { it.id to it.name }
+        val byId = sources.associateBy { it.id }
+        BrowseHomeState(
+            isLoading = false,
+            isRefreshing = progress.refreshing,
+            sources = sources,
+            extensionOf = extensionOf,
+            languageOrder = languageOrder,
+            entryOf = entryOf,
+            loaded = extensions.loaded.associateBy { it.pkgName },
+            installed = extensions.installed,
+            installedPackages = installedPackages,
+            available = extensions.available,
+            offers = offers,
+            browsableOffers = browsable,
+            hasAdultOffers = hasAdult,
+            stores = extensions.stores,
+            enabledLanguages = settings.enabledLanguages,
+            hiddenSources = settings.hiddenSources,
+            pinned = pinOrder(settings.pinnedIds, settings.pinOrder) { names[it].orEmpty() }.mapNotNull { byId[it] },
+            hiddenStores = settings.hiddenStores,
+            showAdultOffers = settings.showAdultOffers,
+            inLibrary = favorites.associate { (source, count) -> source.id to count.toInt() },
+            remembered = extensions.remembered,
+            steps = progress.steps,
+            autoUpdating = progress.autoUpdating,
+            installer = progress.installer,
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), BrowseHomeState())
+
+    init {
+        // The app refreshes the stores as it starts; refresh here only when that hasn't happened
+        if (extensionManager.availableExtensionsFlow.value.isEmpty()) refresh()
+        viewModelScope.launch(Dispatchers.IO) {
+            extensionManager.loadedExtensionsFlow.collect(browsePreferences::rememberSources)
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch(Dispatchers.IO) {
+            isRefreshing.value = true
+            extensionManager.findAvailableExtensions()
+            isRefreshing.value = false
+        }
+    }
+
+    fun togglePin(source: Source) {
+        val pinned = "${source.id}" !in sourcePreferences.pinnedSources.get()
+        sourcePreferences.pinnedSources.getAndSet { if (pinned) it + "${source.id}" else it - "${source.id}" }
+        browsePreferences.setPinned(source.id, pinned)
+    }
+
+    /** Hides [sources] when one of them shows, shows them all otherwise. */
+    fun toggleHidden(sources: List<Source>) {
+        val ids = sources.map { "${it.id}" }
+        sourcePreferences.disabledSources.getAndSet { hidden ->
+            if (ids.all { it in hidden }) hidden - ids.toSet() else hidden + ids
+        }
+    }
+
+    fun toggleLanguage(language: String) {
+        sourcePreferences.enabledLanguages.getAndSet { if (language in it) it - language else it + language }
+    }
+
+    fun toggleStore(store: ExtensionStore) = browsePreferences.toggleStore(store)
+
+    fun toggleAdultOffers() = browsePreferences.showAdultOffers.getAndSet { !it }
+
+    fun install(extension: Extension.Available) = track(extension.pkgName, extensionManager.installExtension(extension))
+
+    fun update(extension: Extension.Installed) = track(extension.pkgName, extensionManager.updateExtension(extension))
+
+    fun cancel(extension: Extension) {
+        extensionManager.cancelInstallUpdateExtension(extension)
+        steps.update { it - extension.pkgName }
+    }
+
+    fun uninstall(extension: Extension.Installed) = extensionManager.uninstallExtension(extension)
+
+    fun trust(extension: Extension.NotLoaded) = extensionManager.trust(extension)
+
+    private fun track(pkgName: String, flow: Flow<InstallStep>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            flow
+                .onEach { step -> steps.update { it + (pkgName to step) } }
+                .takeWhile { it != InstallStep.Installed }
+                .onCompletion { steps.update { it - pkgName } }
+                .collect {}
+        }
+    }
+
+    private class Extensions(
+        val loaded: List<Extension.Loaded>,
+        val installed: List<Extension.Installed>,
+        val available: List<Extension.Available>,
+        val stores: List<ExtensionStore>,
+        val remembered: Map<String, Set<Long>>,
+    )
+
+    private class Progress(
+        val steps: Map<String, InstallStep>,
+        val refreshing: Boolean,
+        val installer: BasePreferences.ExtensionInstaller,
+        val autoUpdating: Set<String>,
+    )
+
+    private class Settings(
+        val enabledLanguages: Set<String>,
+        val hiddenSources: Set<Long>,
+        val pinnedIds: Set<Long>,
+        val pinOrder: List<Long>,
+        val hiddenStores: Set<String>,
+        val contentWarnings: Set<ContentWarning>,
+        val showAdultOffers: Boolean,
+    )
+}
+
+@Immutable
+internal data class BrowseHomeState(
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    /** Every installed source, any language, the Local source included. */
+    val sources: List<Source> = emptyList(),
+    /** Source id to its extension's package and name. */
+    val extensionOf: Map<Long, Pair<String, String>> = emptyMap(),
+    /** The language chips' order. */
+    val languageOrder: List<String> = emptyList(),
+    /** Each source's row, every language and the hidden ones included. */
+    val entryOf: Map<Long, SourceEntry> = emptyMap(),
+    val loaded: Map<String, Extension.Loaded> = emptyMap(),
+    val installed: List<Extension.Installed> = emptyList(),
+    val installedPackages: Set<String> = emptySet(),
+    val available: List<Extension.Available> = emptyList(),
+    /** The stores' extensions to offer, any language: not installed, allowed, from a shown store; search's list. */
+    val offers: List<Extension.Available> = emptyList(),
+    /** [offers] as Get sources lists them: the 18+ ones only with its chip on. */
+    val browsableOffers: List<Extension.Available> = emptyList(),
+    /** Whether [offers] has 18+ extensions, which is when Get sources shows its chip. */
+    val hasAdultOffers: Boolean = false,
+    val stores: List<ExtensionStore> = emptyList(),
+    val enabledLanguages: Set<String> = emptySet(),
+    val hiddenSources: Set<Long> = emptySet(),
+    /** In the user's pin order. */
+    val pinned: List<Source> = emptyList(),
+    val hiddenStores: Set<String> = emptySet(),
+    /** Whether Get sources lists 18+ extensions. */
+    val showAdultOffers: Boolean = false,
+    /** Library series per source id. */
+    val inLibrary: Map<Long, Int> = emptyMap(),
+    /** The source ids of each extension seen loaded, by package. */
+    val remembered: Map<String, Set<Long>> = emptyMap(),
+    val steps: Map<String, InstallStep> = emptyMap(),
+    /** Packages updating without the user. */
+    val autoUpdating: Set<String> = emptySet(),
+    val installer: BasePreferences.ExtensionInstaller? = null,
+) {
+    /** Every installed source's row once, for search. */
+    internal val entries: List<SourceEntry> by lazy { entryOf.values.distinctBy { it.key } }
+
+    fun step(pkgName: String?): InstallStep = when {
+        pkgName == null -> InstallStep.Idle
+        pkgName in autoUpdating -> steps[pkgName] ?: InstallStep.Installing
+        else -> steps[pkgName] ?: InstallStep.Idle
+    }
+
+    /** Whether [extension] has an update that isn't being installed. */
+    fun needsUpdate(extension: Extension.Installed?): Boolean =
+        extension != null && extension.hasUpdate && step(extension.pkgName) == InstallStep.Idle
+
+    /** The source ids of [extension]: its sources when loaded, else those seen while it loaded (null: never seen). */
+    fun sourceIds(extension: Extension.Installed): Set<Long>? = when (extension) {
+        is Extension.Loaded -> extension.sources.mapTo(HashSet()) { it.id }
+        is Extension.NotLoaded -> remembered[extension.pkgName]
+    }
+
+    fun inLibrary(ids: Collection<Long>): Int = ids.sumOf { inLibrary[it] ?: 0 }
+
+    /** Disabled extensions, for the chip, search and their sheet. */
+    internal val disabled: List<DisabledItem> by lazy {
+        disabledItems(installed) { extension -> sourceIds(extension)?.let(::inLibrary) }
+    }
+}

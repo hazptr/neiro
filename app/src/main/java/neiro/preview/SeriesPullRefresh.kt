@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * The series page's pull to refresh, in place of Mihon's `PullRefresh`: the same gesture and indicator, but the
+ * The series page's (and Browse's) pull to refresh, in place of Mihon's `PullRefresh`: the same gesture and indicator, but the
  * indicator only follows the finger. Released past the threshold, it starts the refresh and goes away; the page's
  * progress line shows the refresh. No pull starts while a refresh runs. With [header] (phone) the indicator is drawn by
  * [SeriesHeaderOverlay], above the cover, at the place this one would have.
