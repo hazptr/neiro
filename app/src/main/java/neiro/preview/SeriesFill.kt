@@ -38,16 +38,27 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -71,7 +82,8 @@ import kotlin.math.roundToLong
  * skeletons where the author line, description and tags will go while the screen's first refresh runs; when the
  * details land, the lines fade in and rise one after another, numbers count up and tags pop in. A refresh that ends
  * without details fades the skeletons out quickly. A series that already has its details shows everything at once,
- * and so does every later change (a pull to refresh only counts numbers on from their old value and crossfades text).
+ * and so does every later change. A refresh of a series whose details are shown runs a shimmer over the header's text
+ * instead (nothing is replaced); when it ends, numbers count on from their old value and changed text crossfades.
  * With animations off in the system, nothing moves.
  */
 @Stable
@@ -110,6 +122,13 @@ class SeriesFill internal constructor(
 
     /** The shimmer's place in its sweep, 0 to 1; read in the draw phase only. */
     internal val shimmer = mutableFloatStateOf(0f)
+
+    /** Whether the refresh shimmer is on screen, its layers in place; changes only as it starts and once it faded. */
+    internal var glinting by mutableStateOf(false)
+        private set
+
+    /** The refresh shimmer's strength, 0 to 1; read in the draw phase only. */
+    internal val glint = Animatable(0f)
 
     private var sawRefresh = false
     private var fillStart = 0L
@@ -155,6 +174,17 @@ class SeriesFill internal constructor(
         phase = Phase.Done
     }
 
+    /** Shows the refresh shimmer while [shows], fading it in and out. */
+    internal suspend fun followRefresh(shows: Boolean) {
+        if (shows) {
+            glinting = true
+            glint.animateTo(1f, tween(GLINT_IN_MS, easing = LinearEasing))
+        } else if (glinting) {
+            glint.animateTo(0f, tween(GLINT_OUT_MS, easing = LinearEasing))
+            glinting = false
+        }
+    }
+
     private fun start(failed: Boolean) {
         this.failed = failed
         fillStart = clock()
@@ -183,6 +213,8 @@ class SeriesFill internal constructor(
         const val SIZE_EXTRA_MS = 60
         const val CROSSFADE_MS = 220
         const val SHIMMER_MS = 1200L
+        const val GLINT_IN_MS = 150
+        const val GLINT_OUT_MS = 250
 
         /** How long empty slots stay after the fill starts: their skeletons fade out and their height shrinks. */
         const val HOLD_MS = 900L
@@ -233,6 +265,21 @@ internal fun rememberSeriesFill(state: MangaViewModel.State.Success): SeriesFill
     val refreshing = state.isRefreshingData
     LaunchedEffect(fill, initialized, refreshing) { fill.update(initialized, refreshing) }
     val phase = fill.phase
+    // Only over details already shown: a first open keeps its skeletons and fill
+    val glints = refreshing && initialized && !fill.reducedMotion &&
+        (phase == SeriesFill.Phase.Static || phase == SeriesFill.Phase.Done)
+    LaunchedEffect(fill, glints) { fill.followRefresh(glints) }
+    val shines = !fill.reducedMotion && (phase == SeriesFill.Phase.Loading || fill.glinting)
+    LaunchedEffect(fill, shines) {
+        if (!shines) return@LaunchedEffect
+        // One clock for every skeleton and line, so they all shine in the same place
+        val start = withFrameMillis { it }
+        while (true) {
+            withInfiniteAnimationFrameMillis {
+                fill.shimmer.floatValue = ((it - start) % SeriesFill.SHIMMER_MS) / SeriesFill.SHIMMER_MS.toFloat()
+            }
+        }
+    }
     LaunchedEffect(fill, phase) {
         when (phase) {
             SeriesFill.Phase.Loading -> {
@@ -240,18 +287,6 @@ internal fun rememberSeriesFill(state: MangaViewModel.State.Success): SeriesFill
                     launch {
                         snapshotFlow { snackbars.currentSnackbarData }.first { it != null }
                         fill.refreshFailed()
-                    }
-                }
-                if (!fill.reducedMotion) {
-                    // One clock for every skeleton, so they all shine in the same place
-                    launch {
-                        val start = withFrameMillis { it }
-                        while (true) {
-                            withInfiniteAnimationFrameMillis {
-                                fill.shimmer.floatValue =
-                                    ((it - start) % SeriesFill.SHIMMER_MS) / SeriesFill.SHIMMER_MS.toFloat()
-                            }
-                        }
                     }
                 }
                 delay(SeriesFill.NO_REFRESH_MS)
@@ -467,6 +502,81 @@ private fun SkeletonBar(fill: SeriesFill, modifier: Modifier, shape: Shape = SKE
             },
     )
 }
+
+/**
+ * The refresh shimmer: while [SeriesFill.glinting], the shared sweep shines on what this draws, its glyphs only, in a
+ * layer of its own that exists only then. [visibleOnly]: the layer covers just the part on screen, for content that can
+ * be taller than the screen.
+ */
+@Composable
+internal fun Modifier.refreshGlint(fill: SeriesFill, visibleOnly: Boolean = false): Modifier {
+    if (!fill.glinting) return this
+    // Toward full contrast: the text is already close to onSurface, which would barely move it
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val element = GlintElement(fill, (if (dark) Color.White else Color.Black).copy(alpha = GLINT_ALPHA), visibleOnly)
+    // The visible-only one makes its layer while drawing, as big as the part on screen
+    return if (visibleOnly) {
+        then(element)
+    } else {
+        graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.then(element)
+    }
+}
+
+private data class GlintElement(
+    val fill: SeriesFill,
+    val color: Color,
+    val visibleOnly: Boolean,
+) : ModifierNodeElement<GlintNode>() {
+    override fun create() = GlintNode(fill, color, visibleOnly)
+
+    override fun update(node: GlintNode) {
+        node.fill = fill
+        node.color = color
+        node.visibleOnly = visibleOnly
+    }
+}
+
+private class GlintNode(var fill: SeriesFill, var color: Color, var visibleOnly: Boolean) :
+    Modifier.Node(),
+    DrawModifierNode {
+    private val layerPaint = Paint()
+
+    override fun ContentDrawScope.draw() {
+        val strength = fill.glint.value
+        val coordinates = requireLayoutCoordinates()
+        if (strength <= 0f || !coordinates.isAttached) {
+            drawContent()
+            return
+        }
+        val root = coordinates.findRootCoordinates()
+        val area = if (visibleOnly) {
+            val shown = coordinates.boundsInRoot()
+            Rect(coordinates.localPositionOf(root, shown.topLeft), shown.size).intersect(Rect(Offset.Zero, size))
+        } else {
+            Rect(Offset.Zero, size)
+        }
+        if (area.isEmpty) {
+            drawContent()
+            return
+        }
+        val band = SHIMMER_BAND.toPx()
+        // The sweep runs across the window, as the skeletons' does, so every line shares its place
+        val left = root.localPositionOf(coordinates, Offset.Zero).x
+        val centre = -band + fill.shimmer.floatValue * (root.size.width + 2 * band) - left
+        val shine = color.copy(alpha = color.alpha * strength)
+        val brush = Brush.horizontalGradient(
+            listOf(shine.copy(alpha = 0f), shine, shine.copy(alpha = 0f)),
+            centre - band,
+            centre + band,
+        )
+        if (visibleOnly) drawContext.canvas.saveLayer(area, layerPaint)
+        drawContent()
+        drawRect(brush, topLeft = area.topLeft, size = area.size, blendMode = BlendMode.SrcAtop)
+        if (visibleOnly) drawContext.canvas.restore()
+    }
+}
+
+private const val GLINT_ALPHA = 0.55f
 
 private val SKELETON_SHAPE = RoundedCornerShape(6.dp)
 private val BAR_HEIGHT = 12.dp

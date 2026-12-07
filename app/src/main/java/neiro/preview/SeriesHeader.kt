@@ -320,7 +320,10 @@ private fun SeriesOverview(
                 meta?.altTitles?.takeIf { it.isNotEmpty() }?.let { titles ->
                     Crossfade(
                         targetState = titles,
-                        modifier = Modifier.fillIn(fill, SeriesFill.SLOT_ALT_TITLES).fadeUnderBar(header),
+                        modifier = Modifier
+                            .fillIn(fill, SeriesFill.SLOT_ALT_TITLES)
+                            .fadeUnderBar(header)
+                            .refreshGlint(fill),
                         animationSpec = fill.crossfadeSpec(),
                         label = "other titles",
                     ) { AltTitlesLine(it, onOpenAbout, Modifier) }
@@ -331,7 +334,7 @@ private fun SeriesOverview(
                     fill = fill,
                     slot = SeriesFill.SLOT_AUTHOR,
                     skeleton = { AuthorSkeleton(fill, it) },
-                    modifier = Modifier.fadeUnderBar(header),
+                    modifier = Modifier.fadeUnderBar(header).refreshGlint(fill),
                     alignment = Alignment.TopCenter,
                 ) {
                     Crossfade(
@@ -347,7 +350,10 @@ private fun SeriesOverview(
                         meta = it,
                         source = source,
                         fill = fill,
-                        modifier = Modifier.fillIn(fill, SeriesFill.SLOT_RATING_LANGUAGE).fadeUnderBar(header),
+                        modifier = Modifier
+                            .fillIn(fill, SeriesFill.SLOT_RATING_LANGUAGE)
+                            .fadeUnderBar(header)
+                            .refreshGlint(fill),
                     )
                 }
                 meta?.let {
@@ -357,7 +363,8 @@ private fun SeriesOverview(
                         modifier = Modifier
                             .padding(top = 6.dp)
                             .fillIn(fill, SeriesFill.SLOT_NUMBERS)
-                            .fadeUnderBar(header),
+                            .fadeUnderBar(header)
+                            .refreshGlint(fill),
                     )
                 }
             }
@@ -897,7 +904,14 @@ private fun DescriptionSlot(fill: SeriesFill, manga: Manga, defaultExpanded: Boo
     val content: (@Composable (() -> Float) -> Unit)? = if (hasDescription(manga)) {
         { _ ->
             Crossfade(targetState = text, animationSpec = fill.crossfadeSpec(), label = "description") {
-                SeriesDescription(manga.id, it.first, it.second, defaultExpanded, onEditNotes)
+                SeriesDescription(
+                    mangaId = manga.id,
+                    description = it.first,
+                    notes = it.second,
+                    defaultExpanded = defaultExpanded,
+                    onEditNotes = onEditNotes,
+                    textModifier = Modifier.refreshGlint(fill, visibleOnly = true),
+                )
             }
         }
     } else {
@@ -923,7 +937,12 @@ private fun TagsSlot(
 ) {
     val content: (@Composable (() -> Float) -> Unit)? = if (tags.isNotEmpty()) {
         { elapsed ->
-            Crossfade(targetState = tags, animationSpec = fill.crossfadeSpec(), label = "tags") { shown ->
+            Crossfade(
+                targetState = tags,
+                modifier = Modifier.refreshGlint(fill),
+                animationSpec = fill.crossfadeSpec(),
+                label = "tags",
+            ) { shown ->
                 SeriesTagLine(shown, onTagSearch, onCopyTag, onOpenAbout) { Modifier.chipPop(fill, it, elapsed) }
             }
         }
