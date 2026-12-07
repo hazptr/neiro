@@ -12,7 +12,6 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
-import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.Dispatchers
@@ -70,13 +69,12 @@ class RelatedTitlesViewModel(
 
         // Titles already shown, so each one appears once, under the first section that found it
         val seen = mutableSetOf(manga.url)
-        val sManga = manga.toSManga()
         val filters by lazy { source.getFilterList() }
         // One request at a time: this is the site's own catalogue, not a global search
         sections.forEachIndexed { index, section ->
             val result = try {
                 val found = if (section.keyword == null) {
-                    RelatedTitlesSupport.fetchFromSource(source, sManga)
+                    RelatedTitlesCache.fetch(source, manga)
                 } else {
                     source.getSearchManga(1, section.keyword, filters).mangas
                 }

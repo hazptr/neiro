@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
@@ -65,61 +66,56 @@ internal fun SeriesDescription(manga: Manga, defaultExpanded: Boolean, onEditNot
     val annotator = descriptionAnnotator(loadImages, getMarkdownLinkStyle().toSpanStyle())
     val lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
     val lines = if (manga.notes.isBlank()) 3 else 6
-    var overflows by remember { mutableStateOf(false) }
+    // Written while the text is measured and read right after in the same pass, so the chevron comes with the text
+    val overflow = remember { BooleanArray(1) }
     val background = MaterialTheme.colorScheme.background
-    Column(
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(top = 12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .clipToBounds()
-                .drawWithContent {
-                    drawContent()
-                    // Fades the last collapsed line, so the cut reads as "more below"
-                    if (overflows && progress < 1f) {
-                        val fade = lineHeight.toPx()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(Color.Transparent, background.copy(alpha = 1f - progress)),
-                                startY = size.height - fade,
-                                endY = size.height,
-                            ),
-                        )
+        content = {
+            Box(
+                modifier = Modifier
+                    .clipToBounds()
+                    .drawWithContent {
+                        drawContent()
+                        // Fades the last collapsed line, so the cut reads as "more below"
+                        if (overflow[0] && progress < 1f) {
+                            val fade = lineHeight.toPx()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(Color.Transparent, background.copy(alpha = 1f - progress)),
+                                    startY = size.height - fade,
+                                    endY = size.height,
+                                ),
+                            )
+                        }
                     }
-                }
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-                    val shrunk = (lineHeight.toPx() * lines).roundToInt().coerceAtMost(placeable.height)
-                    overflows = placeable.height > shrunk
-                    val height = shrunk + ((placeable.height - shrunk) * progress).roundToInt()
-                    layout(placeable.width, height) { placeable.place(0, 0) }
-                }
-                .clickableNoIndication { expanded = !expanded },
-        ) {
-            Column {
-                MangaNotesSection(content = manga.notes, expanded = expanded, onEditNotes = onEditNotes)
-                manga.description?.takeIf { it.isNotBlank() }?.let {
-                    SelectionContainer {
-                        MarkdownRender(
-                            content = it,
-                            modifier = Modifier.secondaryItemAlpha(),
-                            annotator = annotator,
-                            loadImages = loadImages,
-                        )
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+                        val shrunk = (lineHeight.toPx() * lines).roundToInt().coerceAtMost(placeable.height)
+                        overflow[0] = placeable.height > shrunk
+                        val height = shrunk + ((placeable.height - shrunk) * progress).roundToInt()
+                        layout(placeable.width, height) { placeable.place(0, 0) }
+                    }
+                    .clickableNoIndication { if (overflow[0]) expanded = !expanded },
+            ) {
+                Column {
+                    MangaNotesSection(content = manga.notes, expanded = expanded, onEditNotes = onEditNotes)
+                    manga.description?.takeIf { it.isNotBlank() }?.let {
+                        SelectionContainer {
+                            MarkdownRender(
+                                content = it,
+                                modifier = Modifier.secondaryItemAlpha(),
+                                annotator = annotator,
+                                loadImages = loadImages,
+                            )
+                        }
                     }
                 }
             }
-        }
-        if (overflows || expanded) {
-            IconButton(
-                onClick = { expanded = !expanded },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(32.dp),
-            ) {
+            IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(32.dp)) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.KeyboardArrowDown,
                     contentDescription = stringResource(
@@ -129,6 +125,14 @@ internal fun SeriesDescription(manga: Manga, defaultExpanded: Boolean, onEditNot
                     modifier = Modifier.rotate(180f * progress),
                 )
             }
+        },
+    ) { measurables, constraints ->
+        val text = measurables[0].measure(constraints.copy(minHeight = 0))
+        // Only text that doesn't fit gets the chevron, expanded or not
+        val chevron = if (overflow[0]) measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0)) else null
+        layout(constraints.maxWidth, text.height + (chevron?.height ?: 0)) {
+            text.placeRelative(0, 0)
+            chevron?.placeRelative((constraints.maxWidth - chevron.width) / 2, text.height)
         }
     }
 }

@@ -7,7 +7,7 @@ import android.icu.text.LocaleDisplayNames
 import android.icu.util.ULocale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,6 +34,9 @@ internal fun ratingValue(score: Int, locale: Locale): String = NumberFormat.getN
     minimumFractionDigits = 1
 }.format(score / 10.0)
 
+/** The top of the rating scale, `10`, in [locale]'s digits. */
+internal fun ratingScale(locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(10)
+
 /** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
 internal fun compactCount(count: Long, locale: Locale): String =
     CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(count)
@@ -57,14 +60,13 @@ internal fun rememberPreviewStore(): PreviewMetaStore {
     return remember { context.metroGraph<PreviewGraph>().previewMetaStore }
 }
 
-/** The series' stored facts, or null when its source sets none. */
+/** The series' stored facts, or null when its source sets none; read once per screen and passed down. */
 @Composable
-internal fun rememberMangaMeta(mangaId: Long): MangaMeta? {
+internal fun rememberMangaMeta(mangaId: Long): State<MangaMeta?> {
     val store = rememberPreviewStore()
-    val meta by produceState<MangaMeta?>(null, mangaId) {
+    return produceState<MangaMeta?>(null, mangaId) {
         store.mangaMetaFlow(mangaId).flowOn(Dispatchers.IO).collect { value = it }
     }
-    return meta
 }
 
 /** The chapter facts of one series, and whether its chapters come in more than one language. */

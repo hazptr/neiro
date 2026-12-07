@@ -258,7 +258,7 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
 ) {
     val chapterListState = rememberLazyListState()
-    val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState)
+    val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState, state)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -277,9 +277,16 @@ private fun MangaScreenSmallImpl(
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
+            val isFirstItemScrolled by remember {
+                derivedStateOf { chapterListState.firstVisibleItemScrollOffset > 0 }
+            }
             val titleAlpha by animateFloatAsState(
                 if (!isFirstItemVisible) 1f else 0f,
                 label = "Top Bar Title",
+            )
+            val backgroundAlpha by animateFloatAsState(
+                if (!isFirstItemVisible || isFirstItemScrolled) 1f else 0f,
+                label = "Top Bar Background",
             )
             MangaToolbar(
                 title = state.manga.title,
@@ -298,7 +305,7 @@ private fun MangaScreenSmallImpl(
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { seriesHeader.barAlpha },
-                titleContent = { neiro.preview.SeriesBarTitle(seriesHeader, state.manga) },
+                titleContent = { neiro.preview.SeriesBarTitle(seriesHeader, state.manga, onCoverClicked) },
             )
             neiro.preview.SeriesHeaderOverlay(
                 seriesHeader,

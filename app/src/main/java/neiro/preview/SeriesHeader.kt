@@ -1,5 +1,8 @@
 package neiro.preview
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -70,12 +73,12 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.HourglassEmpty
 import mihon.icons.materialsymbols.rounded.Info
-import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.roundedfilled.Favorite
@@ -118,9 +121,10 @@ fun seriesHeaderItems(
     onEditNotes: () -> Unit,
 ) = with(list) {
     val manga = state.manga
+    val meta = header.meta
     val openAbout = { header.aboutOpen = true }
     item(key = "neiro-series-overview", contentType = "neiro-series-overview") {
-        SeriesOverview(header, manga, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(header, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
     }
     item(key = "neiro-series-actions", contentType = "neiro-series-actions") {
         SeriesActionTiles(
@@ -145,11 +149,19 @@ fun seriesHeaderItems(
             SeriesTagLine(manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
         }
     }
-    item(key = "neiro-series-details", contentType = "neiro-series-details") {
-        SeriesDetailsRow(manga.id, openAbout)
+    if (meta != null && hasDetails(meta)) {
+        item(key = "neiro-series-details", contentType = "neiro-series-details") {
+            SeriesDetailsRow(meta, openAbout)
+        }
     }
-    item(key = "neiro-series-related", contentType = "neiro-series-related") {
-        neiro.related.SeriesRelatedRow(state)
+    // Only once there are titles, easing in; an empty answer leaves the list as it was
+    val related = header.related
+    if (related.isNotEmpty()) {
+        item(key = "neiro-series-related", contentType = "neiro-series-related") {
+            neiro.related.SeriesRelatedRow(manga.id, related, Modifier.animateItem())
+        }
+    }
+    item(key = "neiro-series-end", contentType = "neiro-series-end") {
         // Room above Mihon's chapter header, whichever of the rows above are shown
         Spacer(Modifier.height(8.dp))
     }
@@ -177,10 +189,12 @@ fun SeriesInfoPane(
     onEditNotes: () -> Unit,
 ) {
     val manga = state.manga
+    val meta by rememberMangaMeta(manga.id)
+    val related by neiro.related.rememberSeriesRelated(state)
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val openAbout = { aboutOpen = true }
     Column {
-        SeriesOverview(null, manga, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(null, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
         SeriesActionTiles(
             manga = manga,
             trackingCount = state.trackingCount,
@@ -197,12 +211,14 @@ fun SeriesInfoPane(
             SeriesDescription(manga, defaultExpanded = true, onEditNotes)
         }
         if (!manga.genre.isNullOrEmpty()) SeriesTagLine(manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
-        SeriesDetailsRow(manga.id, openAbout)
-        neiro.related.SeriesRelatedRow(state)
+        meta?.takeIf(::hasDetails)?.let { SeriesDetailsRow(it, openAbout) }
+        AnimatedVisibility(visible = related.isNotEmpty(), enter = fadeIn() + expandVertically()) {
+            neiro.related.SeriesRelatedRow(manga.id, related)
+        }
         Spacer(Modifier.height(16.dp))
     }
     if (aboutOpen) {
-        SeriesAboutSheet(manga, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
+        SeriesAboutSheet(manga, meta, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
     }
 }
 
@@ -211,6 +227,7 @@ fun SeriesInfoPane(
 private fun SeriesOverview(
     header: SeriesHeaderState?,
     manga: Manga,
+    meta: MangaMeta?,
     source: Source,
     appBarPadding: Dp,
     onCoverClick: () -> Unit,
@@ -218,14 +235,13 @@ private fun SeriesOverview(
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
-    val meta = rememberMangaMeta(manga.id)
     val barPx = with(LocalDensity.current) { appBarPadding.toPx() }
     Box(
         Modifier
             .fillMaxWidth()
             .restBounds(header) { header?.barBottom = it.top + barPx },
     ) {
-        Backdrop(manga, source, Modifier.matchParentSize())
+        Backdrop(manga, meta?.banner, source, Modifier.matchParentSize())
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -303,7 +319,7 @@ private fun SeriesOverview(
  * redrawn on every scrolled frame (and does nothing before Android 12).
  */
 @Composable
-private fun Backdrop(manga: Manga, source: Source, modifier: Modifier) {
+private fun Backdrop(manga: Manga, banner: String?, source: Source, modifier: Modifier) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.background
     val gradient = remember(background) {
@@ -329,7 +345,7 @@ private fun Backdrop(manga: Manga, source: Source, modifier: Modifier) {
             drawRect(brush = gradient)
         },
     )
-    PreviewBackdrop(manga.id, source, modifier)
+    PreviewBackdrop(banner, source, modifier)
 }
 
 private const val BACKDROP_WIDTH_PX = 60
@@ -354,15 +370,16 @@ private fun AltTitlesLine(titles: List<String>, onOpenAbout: () -> Unit, modifie
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (titles.size > 2) {
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = " " + stringResource(MR.strings.preview_more_count, titles.size - 2),
+                        text = stringResource(MR.strings.preview_more_count, titles.size - 2),
                         style = style,
                         color = color,
                         maxLines = 1,
                     )
                 }
                 Icon(
-                    imageVector = MaterialSymbols.Rounded.KeyboardArrowRight,
+                    imageVector = MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight,
                     contentDescription = stringResource(MR.strings.preview_other_titles),
                     tint = color,
                     modifier = Modifier.size(18.dp),
@@ -406,27 +423,27 @@ private fun AuthorLine(
     val style = MaterialTheme.typography.bodyMedium
     val author = manga.author?.takeIf { it.isNotBlank() }
     val artist = manga.artist?.takeIf { it.isNotBlank() && it != manga.author }
-    val people = listOfNotNull(author, artist).joinToString(", ").takeIf { it.isNotEmpty() }
     val status = statusText(manga.status)
+    // Author and artist each search and copy themselves, as in Mihon's header
+    val person = @Composable { name: String ->
+        Text(
+            text = name,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickableNoIndication(
+                onLongClick = { context.copyToClipboard(name, name) },
+                onClick = { doSearch(name, true) },
+            ),
+        )
+    }
     // Wraps part by part rather than cutting the source name off behind a long author list
     DotLine(
         modifier = modifier,
         parts = listOfNotNull(
-            people?.let {
-                @Composable {
-                    Text(
-                        text = it,
-                        style = style,
-                        color = color,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickableNoIndication(
-                            onLongClick = { context.copyToClipboard(it, it) },
-                            onClick = { doSearch(author ?: artist ?: it, true) },
-                        ),
-                    )
-                }
-            },
+            author?.let { @Composable { person(it) } },
+            artist?.let { @Composable { person(it) } },
             status?.let { @Composable { Text(text = it, style = style, color = color, maxLines = 1) } },
             @Composable {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -560,7 +577,7 @@ internal fun shownLanguage(meta: MangaMeta, source: Source, locale: Locale): Str
         ?.let { languageName(it, locale) }
 
 /** Tags that name no single language. */
-private val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
+internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
 
 /** The label of a `SManga.ContentRating` name. */
 internal fun contentRatingLabel(rating: String): StringResource = when (rating) {
@@ -576,7 +593,7 @@ private fun ContentRatingChip(rating: String) {
     val (container, content) = when (rating) {
         "Mature" -> colors.tertiaryContainer to colors.onTertiaryContainer
         "Adults" -> colors.errorContainer to colors.onErrorContainer
-        else -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.surfaceContainerHighest to colors.onSurfaceVariant
     }
     Text(
         text = stringResource(contentRatingLabel(rating)),
@@ -641,7 +658,8 @@ private fun NumbersRow(meta: MangaMeta, modifier: Modifier) {
             val votes = it.votes?.let { votes ->
                 pluralStringResource(MR.plurals.preview_rating_votes, votes, count.orEmpty())
             }
-            val spoken = listOfNotNull(stringResource(MR.strings.preview_rating_description, value, "10"), votes)
+            val scale = remember(locale) { ratingScale(locale) }
+            val spoken = listOfNotNull(stringResource(MR.strings.preview_rating_description, value, scale), votes)
                 .joinToString(", ")
             Row(
                 modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
@@ -658,7 +676,7 @@ private fun NumbersRow(meta: MangaMeta, modifier: Modifier) {
                 count?.let { c ->
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        "($c)",
+                        stringResource(MR.strings.preview_rating_votes_short, c),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -787,15 +805,15 @@ private fun RowScope.ActionTile(
     }
 }
 
+/** Whether the About sheet holds more than the summary and tags, so the Details row is worth showing. */
+private fun hasDetails(meta: MangaMeta): Boolean = meta.rating != null || meta.stats != null ||
+    meta.altTitles.isNotEmpty() || meta.shownTrackers.isNotEmpty() || meta.links.isNotEmpty()
+
 /** The row that opens the About sheet, worded from what the sheet holds beyond the summary and tags. */
 @Composable
-private fun SeriesDetailsRow(mangaId: Long, onOpenAbout: () -> Unit) {
-    val meta = rememberMangaMeta(mangaId) ?: return
+private fun SeriesDetailsRow(meta: MangaMeta, onOpenAbout: () -> Unit) {
     val trackers = remember(meta.trackers) { meta.shownTrackers.size }
     val links = meta.links.size
-    val hasMore = meta.rating != null || meta.stats != null || meta.altTitles.isNotEmpty() || trackers > 0 ||
-        links > 0
-    if (!hasMore) return
     val label = buildList {
         add(stringResource(MR.strings.preview_details))
         if (trackers > 0) add(pluralStringResource(MR.plurals.preview_trackers_count, trackers, trackers))
@@ -817,12 +835,17 @@ private fun SeriesDetailsRow(mangaId: Long, onOpenAbout: () -> Unit) {
 
 /** The rounded tonal row the Details and related-titles rows share: [leading], [label], a chevron. */
 @Composable
-internal fun TonalRow(onClick: () -> Unit, leading: @Composable () -> Unit, label: String) {
+internal fun TonalRow(
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(top = 8.dp),
@@ -843,7 +866,7 @@ internal fun TonalRow(onClick: () -> Unit, leading: @Composable () -> Unit, labe
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                MaterialSymbols.Rounded.KeyboardArrowRight,
+                MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),

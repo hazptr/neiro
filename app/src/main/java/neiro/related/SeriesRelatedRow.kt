@@ -1,17 +1,15 @@
 package neiro.related
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,11 +30,11 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
-import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,66 +45,65 @@ import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import neiro.preview.TonalRow
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * "More like this" on the series page: the source's own related titles (never the keyword searches, which stay on
- * [RelatedTitlesScreen]), fetched once per series screen after its chapters have loaded. Nothing at all when the source
- * has no list of its own, the request fails or it finds nothing.
+ * The source's own related titles for the series page's "More like this" row (never the keyword searches, which stay
+ * on [RelatedTitlesScreen]): fetched once the screen's first refresh is over, again after a pull to refresh, and
+ * empty when the source has no list of its own, the request fails or it finds nothing. The titles are the source's
+ * data only, not library entries; [RelatedTitlesScreen] makes them local when it opens.
  */
 @Composable
-fun SeriesRelatedRow(state: MangaViewModel.State.Success) {
+fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga>> {
     val source = state.source
-    if (!remember(source) { RelatedTitlesSupport.capabilities(source).fromSource }) return
-    val navigator = LocalNavigator.current ?: return
+    if (!remember(source) { RelatedTitlesSupport.capabilities(source).fromSource }) {
+        return remember { NoTitles }
+    }
     val viewModel = assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> {
         create(mangaId = state.manga.id)
     }
-    // After the chapters: a series opened from the catalogue first fetches its details and chapters
-    val ready = !state.isRefreshingData && (state.chapters.isNotEmpty() || !state.isFromSource)
-    LaunchedEffect(ready) { if (ready) viewModel.load(state.manga, source) }
-    val related by viewModel.state.collectAsStateWithLifecycle()
-    val titles = when (val current = related) {
-        SeriesRelatedViewModel.Result.Loading -> null
-        is SeriesRelatedViewModel.Result.Titles -> current.titles.ifEmpty { return }
-        SeriesRelatedViewModel.Result.None -> return
+    val manga = state.manga
+    val chaptersLoaded = state.chapters.isNotEmpty()
+    LaunchedEffect(manga.initialized, chaptersLoaded, state.isRefreshingData) {
+        viewModel.update(manga, source, chaptersLoaded, state.isRefreshingData)
     }
+    return viewModel.titles.collectAsStateWithLifecycle()
+}
 
-    val label = stringResource(MR.strings.related_titles_more_like_this)
+private val NoTitles: State<List<Manga>> = object : State<List<Manga>> {
+    override val value: List<Manga> = emptyList()
+}
+
+/** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the full list. */
+@Composable
+fun SeriesRelatedRow(mangaId: Long, titles: List<Manga>, modifier: Modifier = Modifier) {
+    val navigator = LocalNavigator.current ?: return
     TonalRow(
-        onClick = { navigator.push(RelatedTitlesScreen(state.manga.id)) },
-        leading = { Thumbnails(titles?.take(THUMBNAILS)) },
-        label = titles?.let { "$label · ${it.size}" } ?: label,
+        onClick = { navigator.push(RelatedTitlesScreen(mangaId)) },
+        leading = { Thumbnails(titles.take(THUMBNAILS)) },
+        label = stringResource(MR.strings.related_titles_more_like_this_count, titles.size),
+        modifier = modifier,
     )
 }
 
-/** Up to four covers, overlapping, each ringed in the row's colour; blank ones while the list loads. */
+/** Up to four covers, overlapping, each ringed in the row's colour. */
 @Composable
-private fun Thumbnails(titles: List<Manga>?) {
+private fun Thumbnails(titles: List<Manga>) {
     val context = LocalContext.current
     val ring = MaterialTheme.colorScheme.surfaceContainer
-    val placeholder = MaterialTheme.colorScheme.surfaceContainerHighest
     Row(horizontalArrangement = Arrangement.spacedBy(-THUMB_OVERLAP)) {
-        val count = titles?.size ?: THUMBNAILS
-        repeat(count) { index ->
-            val manga = titles?.get(index)
-            val modifier = Modifier
-                .size(THUMB_WIDTH + RING * 2, THUMB_HEIGHT + RING * 2)
-                .border(RING, ring, THUMB_SHAPE)
-                .padding(RING)
-                .clip(THUMB_SHAPE)
-            if (manga == null) {
-                Box(modifier.background(placeholder))
-            } else {
-                MangaCover.Book(
-                    data = remember(manga) { ImageRequest.Builder(context).data(manga).crossfade(true).build() },
-                    modifier = modifier,
-                    shape = THUMB_SHAPE,
-                )
-            }
+        titles.forEach { manga ->
+            MangaCover.Book(
+                data = remember(manga) { ImageRequest.Builder(context).data(manga).crossfade(true).build() },
+                modifier = Modifier
+                    .size(THUMB_WIDTH + RING * 2, THUMB_HEIGHT + RING * 2)
+                    .border(RING, ring, THUMB_SHAPE)
+                    .padding(RING)
+                    .clip(THUMB_SHAPE),
+                shape = THUMB_SHAPE,
+            )
         }
     }
 }
@@ -118,11 +115,14 @@ private val RING = 2.dp
 private val THUMB_SHAPE = RoundedCornerShape(4.dp)
 private const val THUMBNAILS = 4
 
-/** Holds the series' related titles for the screen's lifetime, so scrolling and recomposition never refetch. */
+/**
+ * The series' related titles for the screen's lifetime, read from [RelatedTitlesCache]. Waits for the screen's own
+ * first refresh (details and chapters of a new series), so it never competes with it, and fetches again after a
+ * later refresh, which also drops the cached list.
+ */
 @AssistedInject
 class SeriesRelatedViewModel(
     @Assisted private val mangaId: Long,
-    private val networkToLocalManga: NetworkToLocalManga,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -132,36 +132,48 @@ class SeriesRelatedViewModel(
         fun create(mangaId: Long): SeriesRelatedViewModel
     }
 
-    private val mutableState = MutableStateFlow<Result>(Result.Loading)
-    val state: StateFlow<Result> = mutableState.asStateFlow()
-    private var started = false
+    private val mutableTitles = MutableStateFlow<List<Manga>>(emptyList())
+    val titles: StateFlow<List<Manga>> = mutableTitles.asStateFlow()
 
-    /** One request for the screen's lifetime; later calls do nothing. */
-    fun load(manga: Manga, source: Source) {
-        if (started || manga.id != mangaId) return
-        started = true
-        viewModelScope.launch(Dispatchers.IO) {
-            mutableState.value = try {
-                val found = RelatedTitlesSupport.fetchFromSource(source, manga.toSManga())
-                    .map { it.toDomainManga(source.id) }
-                    .distinctBy { it.url }
-                    .filter { it.url != manga.url }
-                Result.Titles(networkToLocalManga(found))
+    private var initialRefreshOver = false
+    private var refreshing = false
+    private var job: Job? = null
+
+    /**
+     * Called with the screen's state as it changes. The screen refreshes on open when the series has no details or no
+     * chapters yet (MangaViewModel's own rule), so before that refresh has run there is nothing to wait for only when
+     * both are there.
+     */
+    fun update(manga: Manga, source: Source, chaptersLoaded: Boolean, isRefreshing: Boolean) {
+        if (manga.id != mangaId) return
+        val wasRefreshing = refreshing
+        refreshing = isRefreshing
+        if (!initialRefreshOver) {
+            if (isRefreshing || !(wasRefreshing || (manga.initialized && chaptersLoaded))) return
+            initialRefreshOver = true
+            load(manga, source)
+            return
+        }
+        when {
+            isRefreshing && !wasRefreshing -> {
+                job?.cancel()
+                RelatedTitlesCache.clear(mangaId)
+            }
+            !isRefreshing && wasRefreshing -> load(manga, source)
+        }
+    }
+
+    private fun load(manga: Manga, source: Source) {
+        job?.cancel()
+        job = viewModelScope.launch(Dispatchers.IO) {
+            mutableTitles.value = try {
+                RelatedTitlesCache.fetch(source, manga).map { it.toDomainManga(source.id) }
             } catch (e: Throwable) {
                 // Only the screen closing stops it; a cancellation from inside the extension is a failure
                 currentCoroutineContext().ensureActive()
                 logcat(LogPriority.WARN, e) { "Related titles failed for ${source.name}" }
-                Result.None
+                emptyList()
             }
         }
-    }
-
-    sealed interface Result {
-        data object Loading : Result
-
-        @Immutable
-        data class Titles(val titles: List<Manga>) : Result
-
-        data object None : Result
     }
 }

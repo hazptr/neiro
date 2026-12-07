@@ -1,5 +1,6 @@
 package neiro.preview
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -43,9 +48,12 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Star
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Where the phone header's parts sit, and how far the list has scrolled past them: drives the cover's move into the
@@ -53,7 +61,21 @@ import tachiyomi.domain.manga.model.Manga
  * pixels as they are with the list at the top, so they only change when the layout does, not on every scrolled frame.
  */
 @Stable
-class SeriesHeaderState internal constructor(private val listState: LazyListState) {
+class SeriesHeaderState internal constructor(
+    private val listState: LazyListState,
+    metaState: State<MangaMeta?>,
+    relatedState: State<List<Manga>>,
+    aboutState: MutableState<Boolean>,
+) {
+    /** The series' stored facts, read once for the screen. */
+    internal val meta: MangaMeta? by metaState
+
+    /** The source's related titles; empty until there are some. */
+    internal val related: List<Manga> by relatedState
+
+    /** Whether the About sheet is open; survives rotation. */
+    internal var aboutOpen by aboutState
+
     /** The cover's place in the header. */
     internal var cover by mutableStateOf(Rect.Zero)
 
@@ -72,9 +94,6 @@ class SeriesHeaderState internal constructor(private val listState: LazyListStat
 
     /** Bottom edge of the top bar. */
     internal var barBottom by mutableFloatStateOf(0f)
-
-    /** Whether the About sheet is open. */
-    internal var aboutOpen by mutableStateOf(false)
 
     /** How far the header has scrolled, in px; effectively infinite once it is out of the list's window. */
     internal fun scrolled(): Float =
@@ -115,11 +134,18 @@ class SeriesHeaderState internal constructor(private val listState: LazyListStat
     /** The top bar's background: none over the header, full once the cover has arrived. Steps of 5%, so the bar
      *  recomposes about 20 times over the whole move rather than on every frame. */
     val barAlpha: Float by derivedStateOf { (morph() * 20).toInt() / 20f }
+
+    /** Whether the cover has (nearly) reached the bar, where its thumbnail takes the cover's tap. */
+    internal val coverInBar: Boolean by derivedStateOf { morph() > COVER_IN_BAR }
 }
 
+/** The phone header's state for one series screen; also reads the series' facts and related titles, once. */
 @Composable
-fun rememberSeriesHeader(listState: LazyListState): SeriesHeaderState = remember(listState) {
-    SeriesHeaderState(listState)
+fun rememberSeriesHeader(listState: LazyListState, state: MangaViewModel.State.Success): SeriesHeaderState {
+    val meta = rememberMangaMeta(state.manga.id)
+    val related = neiro.related.rememberSeriesRelated(state)
+    val about = rememberSaveable { mutableStateOf(false) }
+    return remember(listState, meta, related, about) { SeriesHeaderState(listState, meta, related, about) }
 }
 
 /** Records the root bounds of what it modifies as they are with the list at the top. */
@@ -146,7 +172,9 @@ internal fun Modifier.fadeUnderBar(state: SeriesHeaderState?): Modifier {
         .graphicsLayer {
             // Alpha on each draw: an offscreen buffer per line would be redrawn on every scrolled frame
             compositingStrategy = CompositingStrategy.ModulateAlpha
-            alpha = 1f - state.under(bounds.value.top, bounds.value.height)
+            val rest = bounds.value
+            // Shown until its place is known, rather than hidden for the first frame
+            alpha = if (rest == Rect.Zero) 1f else 1f - state.under(rest.top, rest.height)
         }
 }
 
@@ -155,14 +183,25 @@ internal fun Modifier.fadeUnderBar(state: SeriesHeaderState?): Modifier {
  * line with the rating and the first two counts, fading in as the header's own pass under the bar.
  */
 @Composable
-fun SeriesBarTitle(state: SeriesHeaderState, manga: Manga) {
-    val meta = rememberMangaMeta(manga.id)
+fun SeriesBarTitle(state: SeriesHeaderState, manga: Manga, onCoverClick: () -> Unit) {
+    val meta = state.meta
     val stats = remember(meta) { meta?.let(::statItems).orEmpty() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(
+        Box(
             Modifier
                 .size(width = THUMB_HEIGHT * COVER_RATIO, height = THUMB_HEIGHT)
-                .onGloballyPositioned { state.thumbnail = it.boundsInRoot() },
+                .onGloballyPositioned { state.thumbnail = it.boundsInRoot() }
+                .then(
+                    if (state.coverInBar) {
+                        Modifier.clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(MR.strings.manga_cover),
+                            onClick = onCoverClick,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         )
         Spacer(Modifier.width(12.dp))
         Column {
@@ -277,6 +316,7 @@ fun SeriesHeaderOverlay(
     if (state.aboutOpen) {
         SeriesAboutSheet(
             manga = manga,
+            meta = state.meta,
             source = source,
             onTagSearch = onTagSearch,
             onCopyTag = onCopyTag,
@@ -290,6 +330,7 @@ internal val HERO_COVER_WIDTH = 132.dp
 internal val HERO_COVER_CORNER = 10.dp
 private val HERO_COVER_ELEVATION = 8.dp
 private val THUMB_HEIGHT = 40.dp
+private const val COVER_IN_BAR = 0.9f
 
 /** How much of the header's last line has to pass under the bar before the bar's mini line is fully shown. */
 private val MINI_LINE_RANGE = 24.dp

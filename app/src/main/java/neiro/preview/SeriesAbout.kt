@@ -34,8 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -72,33 +74,52 @@ internal fun SeriesTagLine(
         SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val gap = 8.dp.roundToPx()
-            val chips = subcompose("tags") { tags.forEach { TagChip(it) { onTag(it) } } }.map { it.measure(loose) }
             val max = constraints.maxWidth
-            val all = chips.sumOf { it.width } + gap * (chips.size - 1).coerceAtLeast(0)
-            var shown = chips.size
-            var more: Placeable? = null
-            if (all > max) {
-                // Room for the widest +N this line can need, then as many tags as fit before it
-                val reserve = subcompose("reserve") { MoreChip(tags.size, onOpenAbout) }.single().measure(loose).width
-                var used = 0
-                shown = 0
-                for (chip in chips) {
-                    if (used + chip.width + gap + reserve > max) break
-                    used += chip.width + gap
-                    shown++
-                }
-                more = subcompose("more") { MoreChip(tags.size - shown, onOpenAbout) }.single().measure(loose)
+            // Room for the widest +N this line can need, unless every tag turns out to fit
+            val reserve = subcompose("reserve") { MoreChip(tags.size, onOpenAbout) }.single().measure(loose).width
+            // One tag at a time, stopping at the first that doesn't fit
+            val chips = mutableListOf<Placeable>()
+            var used = 0
+            for ((index, tag) in tags.withIndex()) {
+                val chip = subcompose(index) { TagChip(tag) { onTag(tag) } }.single().measure(loose)
+                val last = index == tags.lastIndex
+                val needed = used + chip.width + if (last) 0 else gap + reserve
+                if (needed > max) break
+                chips += chip
+                used += chip.width + gap
             }
-            val height = (chips.take(shown).maxOfOrNull { it.height } ?: 0).coerceAtLeast(more?.height ?: 0)
-            layout(max, height) {
-                var x = 0
-                chips.take(shown).forEach {
-                    it.placeRelative(x, (height - it.height) / 2)
-                    x += it.width + gap
-                }
-                more?.placeRelative(x, (height - more.height) / 2)
+            if (chips.isEmpty()) {
+                // Not even the first fits: that one, cut short, beside the +N
+                val more = (tags.size - 1).takeIf { it > 0 }
+                    ?.let { subcompose("more") { MoreChip(it, onOpenAbout) }.single().measure(loose) }
+                val room = (max - (more?.width?.plus(gap) ?: 0)).coerceAtLeast(0)
+                val first = subcompose("first") { TagChip(tags.first(), ellipsize = true) { onTag(tags.first()) } }
+                    .single()
+                    .measure(loose.copy(maxWidth = room))
+                chips += first
+                return@SubcomposeLayout placeTagLine(max, chips, more, gap)
             }
+            val more = (tags.size - chips.size).takeIf { it > 0 }
+                ?.let { subcompose("more") { MoreChip(it, onOpenAbout) }.single().measure(loose) }
+            placeTagLine(max, chips, more, gap)
         }
+    }
+}
+
+private fun SubcomposeMeasureScope.placeTagLine(
+    width: Int,
+    chips: List<Placeable>,
+    more: Placeable?,
+    gap: Int,
+): MeasureResult {
+    val height = (chips.maxOfOrNull { it.height } ?: 0).coerceAtLeast(more?.height ?: 0)
+    return layout(width, height) {
+        var x = 0
+        chips.forEach {
+            it.placeRelative(x, (height - it.height) / 2)
+            x += it.width + gap
+        }
+        more?.placeRelative(x, (height - more.height) / 2)
     }
 }
 
@@ -133,11 +154,18 @@ private fun TagMenuHost(
 }
 
 @Composable
-private fun TagChip(text: String, onClick: () -> Unit) {
+private fun TagChip(text: String, ellipsize: Boolean = false, onClick: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         SuggestionChip(
             onClick = onClick,
-            label = { Text(text = text, style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+            label = {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = if (ellipsize) TextOverflow.Ellipsis else TextOverflow.Clip,
+                )
+            },
         )
     }
 }
@@ -167,13 +195,14 @@ private fun MoreChip(count: Int, onClick: () -> Unit) {
 @Composable
 internal fun SeriesAboutSheet(
     manga: Manga,
+    meta: MangaMeta?,
     source: Source,
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
-    val meta = rememberMangaMeta(manga.id) ?: MangaMeta()
+    val meta = meta ?: MangaMeta()
     val locale = appLocale()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -196,15 +225,16 @@ internal fun SeriesAboutSheet(
             val details = buildList {
                 meta.rating?.let {
                     val value = ratingValue(it.score, locale)
+                    val scale = remember(locale) { ratingScale(locale) }
                     val text = it.votes?.let { votes ->
                         pluralStringResource(
                             MR.plurals.preview_rating_from_votes,
                             votes,
                             value,
-                            "10",
+                            scale,
                             remember(votes, locale) { compactCount(votes.toLong(), locale) },
                         )
-                    } ?: stringResource(MR.strings.preview_rating_out_of, value, "10")
+                    } ?: stringResource(MR.strings.preview_rating_out_of, value, scale)
                     add(stringResource(MR.strings.preview_rating) to text)
                 }
                 val format = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -215,7 +245,9 @@ internal fun SeriesAboutSheet(
                 meta.originalLanguage?.let {
                     add(stringResource(MR.strings.preview_original_language) to languageName(it, locale))
                 }
-                meta.language?.takeIf { it != meta.originalLanguage }?.let {
+                // The source's own language when the series doesn't say
+                val language = meta.language ?: runCatching { source.language }.getOrNull()
+                language?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE && it != meta.originalLanguage }?.let {
                     add(stringResource(MR.strings.preview_language) to languageName(it, locale))
                 }
                 statusText(manga.status)?.let { add(stringResource(MR.strings.preview_status) to it) }

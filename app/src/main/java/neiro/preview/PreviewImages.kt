@@ -37,8 +37,8 @@ import java.util.concurrent.ConcurrentHashMap
  * stays.
  */
 @Composable
-fun PreviewBackdrop(mangaId: Long, source: Source, modifier: Modifier) {
-    val banner = rememberMangaMeta(mangaId)?.banner ?: return
+fun PreviewBackdrop(banner: String?, source: Source, modifier: Modifier) {
+    banner ?: return
     val context = LocalContext.current
     val headers = remember(source) { networkHeaders(source) }
     val request = remember(banner, headers) {
