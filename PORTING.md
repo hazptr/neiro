@@ -245,6 +245,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
   (`neiro.related.SeriesRelatedRow`). `MangaScreen` reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
   `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones
-  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button. The `preview_*`
+  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
+  scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons, and `keyboard_arrow_right.svg` in
   `autoMirroredRounded`.
