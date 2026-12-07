@@ -36,7 +36,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,9 +43,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -283,7 +279,6 @@ fun SeriesHeaderOverlay(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val width = with(density) { HERO_COVER_WIDTH.roundToPx() }
     val height = with(density) { (HERO_COVER_WIDTH / COVER_RATIO).roundToPx() }
@@ -298,8 +293,8 @@ fun SeriesHeaderOverlay(
                 layout(0, 0) { placeable.place(0, 0) }
             },
     ) {
-        MangaCover.Book(
-            data = remember(manga) { ImageRequest.Builder(context).data(manga).crossfade(true).build() },
+        SeriesCover(
+            manga = manga,
             modifier = Modifier
                 .size(HERO_COVER_WIDTH, HERO_COVER_WIDTH / COVER_RATIO)
                 .graphicsLayer {

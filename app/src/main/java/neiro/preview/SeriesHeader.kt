@@ -1,10 +1,12 @@
 package neiro.preview
 
+import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +48,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -63,14 +68,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import coil3.imageLoader
 import coil3.request.ImageRequest
-import coil3.request.crossfade
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.transformations
 import coil3.size.Precision
+import coil3.toBitmap
 import dev.icerock.moko.resources.PluralsResource
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.source.model.SManga
@@ -287,8 +293,8 @@ private fun SeriesOverview(
                         .clickable(role = Role.Button, onClickLabel = coverLabel, onClick = onCoverClick),
                 )
             } else {
-                MangaCover.Book(
-                    data = remember(manga) { ImageRequest.Builder(context).data(manga).crossfade(true).build() },
+                SeriesCover(
+                    manga = manga,
                     modifier = Modifier
                         .widthIn(max = TABLET_COVER_WIDTH)
                         .fillMaxWidth(0.6f),
@@ -396,28 +402,47 @@ private fun Backdrop(manga: Manga, banner: String?, source: Source, modifier: Mo
     val gradient = remember(background) {
         Brush.verticalGradient(listOf(background.copy(alpha = 0.25f), background.copy(alpha = 0.65f), background))
     }
-    AsyncImage(
-        model = remember(manga) {
-            ImageRequest.Builder(context)
-                .data(manga)
-                .size(BACKDROP_WIDTH_PX, BACKDROP_HEIGHT_PX)
-                .precision(Precision.EXACT)
-                .transformations(BackdropBlur(radius = 3))
-                // Its own entry: the memory cache would otherwise hand back the full-size cover
-                .memoryCacheKey("neiro-backdrop;${manga.id};${manga.thumbnailUrl};${manga.coverLastModified}")
-                .build()
-        },
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        filterQuality = FilterQuality.Low,
-        alpha = 0.7f,
-        modifier = modifier.drawWithContent {
-            drawContent()
-            drawRect(brush = gradient)
-        },
-    )
+    val backdropKey = "neiro-backdrop;${manga.id};${manga.thumbnailUrl};${manga.coverLastModified}"
+    // Drawn from memory straight away, so rebuilding the header or a refreshed cover never blanks it; a new one
+    // replaces it once decoded
+    var bitmap by remember(manga.id) { mutableStateOf(shownBackdrops[manga.id]?.second) }
+    LaunchedEffect(backdropKey) {
+        shownBackdrops[manga.id]?.takeIf { it.first == backdropKey }?.let {
+            bitmap = it.second
+            return@LaunchedEffect
+        }
+        val request = ImageRequest.Builder(context)
+            .data(manga)
+            .size(BACKDROP_WIDTH_PX, BACKDROP_HEIGHT_PX)
+            .precision(Precision.EXACT)
+            .allowHardware(false)
+            .transformations(BackdropBlur(radius = 3))
+            // Its own entry: the memory cache would otherwise hand back the full-size cover
+            .memoryCacheKey(backdropKey)
+            .build()
+        val image = (context.imageLoader.execute(request) as? SuccessResult)?.image ?: return@LaunchedEffect
+        val decoded = image.toBitmap().asImageBitmap()
+        shownBackdrops.put(manga.id, backdropKey to decoded)
+        bitmap = decoded
+    }
+    bitmap?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+            alpha = 0.7f,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                drawRect(brush = gradient)
+            },
+        )
+    }
     PreviewBackdrop(banner, source, modifier)
 }
+
+// Per series, outliving the header item, which the list drops and recreates
+private val shownBackdrops = LruCache<Long, Pair<String, ImageBitmap>>(16)
 
 private const val BACKDROP_WIDTH_PX = 60
 private const val BACKDROP_HEIGHT_PX = 90
