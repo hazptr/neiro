@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -202,33 +204,39 @@ fun SeriesInfoPane(
     val meta = storedMeta.takeUnless { fill.loading }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val openAbout = { aboutOpen = true }
-    Column {
-        SeriesOverview(null, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
-        SeriesActionTiles(
-            manga = manga,
-            trackingCount = state.trackingCount,
-            nextUpdate = nextUpdate,
-            onAddToLibraryClicked = onAddToLibraryClicked,
-            onEditCategory = onEditCategory,
-            onEditIntervalClicked = onEditIntervalClicked,
-            onTrackingClicked = onTrackingClicked,
-            onWebViewClicked = onWebViewClicked,
-            onWebViewLongClicked = onWebViewLongClicked,
-        )
-        if (hasDescription(manga) || fill.holdsSlots) {
-            // The pane has the room: open, as Mihon's tablet layout does
-            DescriptionSlot(fill, manga, defaultExpanded = true, onEditNotes)
+    var heroBottom by remember { mutableIntStateOf(0) }
+    val barPx = with(LocalDensity.current) { appBarPadding.toPx() }
+    PaneWithRefreshLine(fill, { heroBottom.toFloat() }, barPx) {
+        Column {
+            Box(Modifier.onSizeChanged { heroBottom = it.height }) {
+                SeriesOverview(null, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+            }
+            SeriesActionTiles(
+                manga = manga,
+                trackingCount = state.trackingCount,
+                nextUpdate = nextUpdate,
+                onAddToLibraryClicked = onAddToLibraryClicked,
+                onEditCategory = onEditCategory,
+                onEditIntervalClicked = onEditIntervalClicked,
+                onTrackingClicked = onTrackingClicked,
+                onWebViewClicked = onWebViewClicked,
+                onWebViewLongClicked = onWebViewLongClicked,
+            )
+            if (hasDescription(manga) || fill.holdsSlots) {
+                // The pane has the room: open, as Mihon's tablet layout does
+                DescriptionSlot(fill, manga, defaultExpanded = true, onEditNotes)
+            }
+            if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
+                TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
+            }
+            meta?.takeIf(::hasDetails)?.let {
+                Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(it, openAbout) }
+            }
+            AnimatedVisibility(visible = related.isNotEmpty(), enter = fadeIn() + expandVertically()) {
+                neiro.related.SeriesRelatedRow(manga.id, related)
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
-            TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
-        }
-        meta?.takeIf(::hasDetails)?.let {
-            Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(it, openAbout) }
-        }
-        AnimatedVisibility(visible = related.isNotEmpty(), enter = fadeIn() + expandVertically()) {
-            neiro.related.SeriesRelatedRow(manga.id, related)
-        }
-        Spacer(Modifier.height(16.dp))
     }
     if (aboutOpen) {
         SeriesAboutSheet(manga, meta, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
@@ -254,7 +262,10 @@ private fun SeriesOverview(
     Box(
         Modifier
             .fillMaxWidth()
-            .restBounds(header) { header?.barBottom = it.top + barPx },
+            .restBounds(header) {
+                header?.barBottom = it.top + barPx
+                header?.heroBottom = it.bottom
+            },
     ) {
         Backdrop(manga, meta?.banner, source, Modifier.matchParentSize())
         Column(
@@ -324,7 +335,7 @@ private fun SeriesOverview(
                         modifier = Modifier
                             .fillIn(fill, SeriesFill.SLOT_ALT_TITLES)
                             .fadeUnderBar(header)
-                            .refreshGlint(fill),
+                            .dimWhileRefreshing(fill),
                         animationSpec = fill.crossfadeSpec(),
                         label = "other titles",
                     ) { AltTitlesLine(it, onOpenAbout, Modifier) }
@@ -335,7 +346,7 @@ private fun SeriesOverview(
                     fill = fill,
                     slot = SeriesFill.SLOT_AUTHOR,
                     skeleton = { AuthorSkeleton(fill, it) },
-                    modifier = Modifier.fadeUnderBar(header).refreshGlint(fill),
+                    modifier = Modifier.fadeUnderBar(header).dimWhileRefreshing(fill),
                     alignment = Alignment.TopCenter,
                 ) {
                     Crossfade(
@@ -354,7 +365,7 @@ private fun SeriesOverview(
                         modifier = Modifier
                             .fillIn(fill, SeriesFill.SLOT_RATING_LANGUAGE)
                             .fadeUnderBar(header)
-                            .refreshGlint(fill),
+                            .dimWhileRefreshing(fill),
                     )
                 }
                 meta?.let {
@@ -365,7 +376,7 @@ private fun SeriesOverview(
                             .padding(top = 6.dp)
                             .fillIn(fill, SeriesFill.SLOT_NUMBERS)
                             .fadeUnderBar(header)
-                            .refreshGlint(fill),
+                            .dimWhileRefreshing(fill),
                     )
                 }
             }
@@ -905,14 +916,7 @@ private fun DescriptionSlot(fill: SeriesFill, manga: Manga, defaultExpanded: Boo
     val content: (@Composable (() -> Float) -> Unit)? = if (hasDescription(manga)) {
         { _ ->
             Crossfade(targetState = text, animationSpec = fill.crossfadeSpec(), label = "description") {
-                SeriesDescription(
-                    mangaId = manga.id,
-                    description = it.first,
-                    notes = it.second,
-                    defaultExpanded = defaultExpanded,
-                    onEditNotes = onEditNotes,
-                    textModifier = Modifier.refreshGlint(fill, visibleOnly = true),
-                )
+                SeriesDescription(manga.id, it.first, it.second, defaultExpanded, onEditNotes)
             }
         }
     } else {
@@ -938,12 +942,7 @@ private fun TagsSlot(
 ) {
     val content: (@Composable (() -> Float) -> Unit)? = if (tags.isNotEmpty()) {
         { elapsed ->
-            Crossfade(
-                targetState = tags,
-                modifier = Modifier.refreshGlint(fill),
-                animationSpec = fill.crossfadeSpec(),
-                label = "tags",
-            ) { shown ->
+            Crossfade(targetState = tags, animationSpec = fill.crossfadeSpec(), label = "tags") { shown ->
                 SeriesTagLine(shown, onTagSearch, onCopyTag, onOpenAbout) { Modifier.chipPop(fill, it, elapsed) }
             }
         }

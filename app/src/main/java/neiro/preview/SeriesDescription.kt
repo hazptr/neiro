@@ -55,7 +55,6 @@ import kotlin.math.roundToInt
 /**
  * The description with the user's notes, three lines (six with notes) until expanded in place, as Mihon renders it
  * (markdown, selectable text, its image setting); the chevron under it toggles, and so does a tap on the text.
- * [textModifier] goes on the text as shown, under the fade of its last collapsed line.
  */
 @Composable
 internal fun SeriesDescription(
@@ -64,7 +63,6 @@ internal fun SeriesDescription(
     notes: String,
     defaultExpanded: Boolean,
     onEditNotes: () -> Unit,
-    textModifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable(mangaId) { mutableStateOf(defaultExpanded) }
     val progress by animateFloatAsState(if (expanded) 1f else 0f, label = "description")
@@ -99,7 +97,6 @@ internal fun SeriesDescription(
                             )
                         }
                     }
-                    .then(textModifier)
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
                         val shrunk = (lineHeight.toPx() * lines).roundToInt().coerceAtMost(placeable.height)

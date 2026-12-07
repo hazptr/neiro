@@ -94,6 +94,9 @@ class SeriesHeaderState internal constructor(
     /** Bottom of the numbers row, or of the last header line: where the bar's mini line takes over. */
     internal var linesBottom by mutableFloatStateOf(0f)
 
+    /** Bottom edge of the hero (the backdrop), where the action tiles begin. */
+    internal var heroBottom by mutableFloatStateOf(0f)
+
     /** Bottom edge of the top bar. */
     internal var barBottom by mutableFloatStateOf(0f)
 
@@ -329,6 +332,7 @@ fun SeriesHeaderOverlay(
             onDismissRequest = { state.aboutOpen = false },
         )
     }
+    SeriesRefreshLine(state)
     neiro.related.RelatedTitlesSheetHost(manga, source)
 }
 
