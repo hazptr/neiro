@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -724,6 +726,8 @@ private fun SeriesActionTiles(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // Every tile as tall as the tallest, when a label wraps
+            .height(IntrinsicSize.Min)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -780,6 +784,7 @@ private fun RowScope.ActionTile(
     Column(
         modifier = Modifier
             .weight(1f)
+            .fillMaxHeight()
             .heightIn(min = 56.dp)
             .clip(shape)
             .background(colors.surfaceContainer)
