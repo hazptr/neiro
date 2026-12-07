@@ -1,5 +1,6 @@
 package neiro.preview
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
@@ -95,8 +97,11 @@ fun ChapterThumbnail(row: ChapterRow?, dimmed: Boolean) {
             .size(px.first, px.second)
             .build()
     }
-    AsyncImage(
-        model = request,
+    // A painter remembered by the row, not AsyncImage: the list reuses a row's node for the same chapter, and
+    // AsyncImage's node never restarts a load cut off when the row left, since the request is unchanged
+    val painter = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
+    Image(
+        painter = painter,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
