@@ -5,6 +5,15 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Keep each bullet on one line: the update screen renders
 a wrapped line's indent as extra spaces.
 
+## 0.21.3.19
+- New series page: a large header with the cover, title and the source's facts that shrinks into the top bar as you scroll.
+- The description opens in place, tags fit on one line, and a Details sheet holds other titles, all tags, trackers, links and exact counts.
+- Age ratings always show when the source sets one, tinted by how mature they are.
+- More like this: a row with the source's related titles, loaded once after the chapters.
+- Details fill in with a short animation when a series loads.
+- Chapter thumbnails and likes show on a series' first open.
+- Languages use short names, like Simplified Chinese.
+
 ## 0.21.3.18
 - Background music streams as it plays, so long tracks start right away and downloaded tracks play straight from the chapter file.
 
