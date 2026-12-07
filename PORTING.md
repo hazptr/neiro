@@ -194,7 +194,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `backgroundAlpha` stays declared, unused) and `titleContent = { SeriesBarTitle(...) }`; Mihon's `titleAlpha`
   still goes to the toolbar but is dead on phones on purpose, since `titleContent` replaces the title it fades.
   `SeriesHeaderOverlay` follows the toolbar in the top bar slot (the cover moving into the bar, the About sheet), and
-  one `seriesHeaderItems(...)` call replaces the info box, action row and description items. Tablet layout: one
+  one `seriesHeaderItems(...)` call replaces the info box, action row and description items. Both layouts call
+  `neiro.preview.SeriesPullRefresh` instead of Mihon's `PullRefresh` (same arguments, plus `header = seriesHeader` on
+  phones; Mihon's import goes): its indicator only follows the finger and leaves once the refresh starts, and on phones
+  `SeriesHeaderOverlay` draws it so it shows above the cover. Tablet layout: one
   `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
   (`neiro.related.SeriesRelatedRow`). `MangaScreen` reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
   `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones

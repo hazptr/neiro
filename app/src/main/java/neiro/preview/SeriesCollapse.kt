@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -64,6 +66,8 @@ class SeriesHeaderState internal constructor(
     aboutState: MutableState<Boolean>,
     /** The header's loading and fill motion. */
     internal val fill: SeriesFill,
+    /** The pull to refresh gesture's state, shared by the list's gesture and the indicator over the cover. */
+    internal val pull: PullToRefreshState,
 ) {
     /** The series' stored facts, read once for the screen. */
     internal val meta: MangaMeta? by metaState
@@ -95,6 +99,9 @@ class SeriesHeaderState internal constructor(
 
     /** Bottom edge of the top bar. */
     internal var barBottom by mutableFloatStateOf(0f)
+
+    /** Where the pull indicator sits, in root pixels: the list's area below the top bar. */
+    internal var pullArea by mutableStateOf(Rect.Zero)
 
     /** How far the header has scrolled, in px; effectively infinite once it is out of the list's window. */
     internal fun scrolled(): Float =
@@ -150,7 +157,10 @@ fun rememberSeriesHeader(listState: LazyListState, state: MangaViewModel.State.S
     val related = neiro.related.rememberSeriesRelated(state)
     val about = rememberSaveable { mutableStateOf(false) }
     val fill = rememberSeriesFill(state)
-    return remember(listState, meta, related, about, fill) { SeriesHeaderState(listState, meta, related, about, fill) }
+    val pull = rememberPullToRefreshState()
+    return remember(listState, meta, related, about, fill, pull) {
+        SeriesHeaderState(listState, meta, related, about, fill, pull)
+    }
 }
 
 /** Records the root bounds of what it modifies as they are with the list at the top. */
@@ -267,7 +277,8 @@ fun SeriesBarTitle(state: SeriesHeaderState, manga: Manga, onCoverClick: () -> U
 
 /**
  * Drawn over the phone screen from the top bar's slot: the cover, which moves and shrinks from the header into the
- * bar's thumbnail as the list scrolls (one element, positioned in the draw phase only), and the About sheet.
+ * bar's thumbnail as the list scrolls (one element, positioned in the draw phase only), the pull to refresh indicator
+ * above it, and the About sheet.
  * [selecting]: chapter selection replaces the bar's title, so the thumbnail steps aside.
  */
 @Composable
@@ -327,6 +338,7 @@ fun SeriesHeaderOverlay(
             onDismissRequest = { state.aboutOpen = false },
         )
     }
+    SeriesPullIndicator(state)
     SeriesRefreshLine(state)
     neiro.related.RelatedTitlesSheetHost(manga, source)
 }

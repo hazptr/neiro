@@ -66,7 +66,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.VerticalFastScroller
-import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.shouldExpandFAB
@@ -350,11 +349,12 @@ private fun MangaScreenSmallImpl(
     ) { contentPadding ->
         val topPadding = contentPadding.calculateTopPadding()
 
-        PullRefresh(
+        neiro.preview.SeriesPullRefresh(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
             indicatorPadding = PaddingValues(top = topPadding),
+            header = seriesHeader,
         ) {
             val layoutDirection = LocalLayoutDirection.current
             VerticalFastScroller(
@@ -549,7 +549,7 @@ fun MangaScreenLargeImpl(
             )
         },
     ) { contentPadding ->
-        PullRefresh(
+        neiro.preview.SeriesPullRefresh(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
