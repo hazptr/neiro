@@ -65,14 +65,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   update check time is stored (`BasePreferences.lastAppUpdateCheck`).
 - **Startup:** `neiro.app.NeiroStartup`, called from `App`.
 - **Related titles:** one `addAll(neiro.related.neiroMangaOverflowActions())` at the end of the overflow list in
-  `MangaToolbar`, and the `action_related_titles` and `related_titles_from_source` strings. The entry reads the
-  series from the screen's existing `MangaViewModel` (androidx default key) and the extension's related titles API
-  by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If Mihon ever creates that
-  view model with a key, the entry disappears without a build error: check it after each Mihon merge.
-  The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses the
-  same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesCache` keeps the source's list
-  per series for the app session, which `RelatedTitlesViewModel` reads too, and the
-  `related_titles_more_like_this_count` string. It fetches when a series page opens, which the privacy policy says.
+  `MangaToolbar`, and the `action_related_titles`, `related_titles_more_like_this` and `related_titles_suggested`
+  strings. The entry reads the series from the screen's existing `MangaViewModel` (androidx default key) and the
+  extension's related titles API by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If
+  Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
+  merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
+  the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesCache` keeps the source's list
+  per series for the app session, and the `related_titles_more_like_this_count` string. It fetches when a series page
+  opens, which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a bottom sheet:
+  the source's list, then one chip per keyword search, each fetched when first selected and cached there too), hosted
+  by the header overlay and the tablet info pane. Its grid uses Mihon's `MangaComfortableGridItem`/`MangaCompactGridItem`
+  and `InLibraryBadge`, and its long-press copies `BrowseSourceViewModel`'s add/remove (categories, duplicates): keep
+  them in step when Mihon changes Browse's.
 - **Chapter uploads:** `neiro.uploads.ChapterListFilter` (one upload per chapter) runs first in each `applyFilters` of
   `ChapterFilter.kt` and in `MangaViewModel`'s private `applyFilters` (one line each; the `List<Chapter>` one moves
   Mihon's `filter` call to the next line), and in `ReaderViewModel.loadChapterList` (keeps the opened chapter).

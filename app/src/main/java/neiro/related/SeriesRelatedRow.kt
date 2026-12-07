@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import cafe.adriel.voyager.navigator.LocalNavigator
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.zacsweers.metro.AppScope
@@ -50,10 +49,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * The source's own related titles for the series page's "More like this" row (never the keyword searches, which stay
- * on [RelatedTitlesScreen]): fetched once the screen's first refresh is over, again after a pull to refresh, and
- * empty when the source has no list of its own, the request fails or it finds nothing. The titles are the source's
- * data only, not library entries; [RelatedTitlesScreen] makes them local when it opens.
+ * The source's own related titles for the series page's "More like this" row (never the keyword searches, which the
+ * sheet runs when asked): fetched once the screen's first refresh is over, again after a pull to refresh, and empty
+ * when the source has no list of its own, the request fails or it finds nothing. The titles are the source's data
+ * only, not library entries; the sheet makes one local when it's opened.
  */
 @Composable
 fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga>> {
@@ -76,12 +75,12 @@ private val NoTitles: State<List<Manga>> = object : State<List<Manga>> {
     override val value: List<Manga> = emptyList()
 }
 
-/** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the full list. */
+/** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the sheet. */
 @Composable
 fun SeriesRelatedRow(mangaId: Long, titles: List<Manga>, modifier: Modifier = Modifier) {
-    val navigator = LocalNavigator.current ?: return
+    val sheet = rememberRelatedTitlesSheet(mangaId)
     TonalRow(
-        onClick = { navigator.push(RelatedTitlesScreen(mangaId)) },
+        onClick = sheet::open,
         leading = { Thumbnails(titles.take(THUMBNAILS)) },
         label = stringResource(MR.strings.related_titles_more_like_this_count, titles.size),
         modifier = modifier,

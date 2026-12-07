@@ -233,6 +233,7 @@ fun SeriesInfoPane(
     if (aboutOpen) {
         SeriesAboutSheet(manga, meta, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
     }
+    neiro.related.RelatedTitlesSheetHost(manga, state.source)
 }
 
 /** [header]: the phone's collapse state, which also means the cover is drawn by the overlay; null on tablets. */

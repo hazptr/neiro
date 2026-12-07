@@ -329,6 +329,7 @@ fun SeriesHeaderOverlay(
             onDismissRequest = { state.aboutOpen = false },
         )
     }
+    neiro.related.RelatedTitlesSheetHost(manga, source)
 }
 
 internal const val COVER_RATIO = 2f / 3f

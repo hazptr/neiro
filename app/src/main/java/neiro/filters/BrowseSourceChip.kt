@@ -50,6 +50,7 @@ import mihon.icons.materialsymbols.roundedfilled.Error
  * A pill picking what the browse screen lists. Selected, it's filled with a tint of the primary colour over the
  * surface, which holds up in every theme.
  *
+ * @param icon leads the label, null for none.
  * @param maxLabelWidth caps the label, which ellipsizes past it.
  * @param stateDescription what accessibility services read out as the chip's state besides selection.
  * @param warning shown as a small mark at the end, null for none.
@@ -58,7 +59,7 @@ import mihon.icons.materialsymbols.roundedfilled.Error
 fun BrowseSourceChip(
     selected: Boolean,
     onClick: () -> Unit,
-    icon: ImageVector,
+    icon: ImageVector?,
     label: String,
     modifier: Modifier = Modifier,
     maxLabelWidth: Dp = Dp.Unspecified,
@@ -111,8 +112,8 @@ fun BrowseSourceChip(
                 }
                 if (stateDescription != null) this.stateDescription = stateDescription
             },
-        leadingIcon = {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+        leadingIcon = icon?.let {
+            { Icon(imageVector = it, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
         },
         trailingIcon = warning?.let {
             {

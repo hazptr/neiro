@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import tachiyomi.i18n.MR
@@ -22,18 +21,18 @@ import kotlin.reflect.KClass
  */
 @Composable
 fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
-    val navigator = LocalNavigator.current ?: return emptyList()
     val owner = LocalViewModelStoreOwner.current ?: return emptyList()
     val mangaViewModel = remember(owner) {
         runCatching { ViewModelProvider.create(owner, ExistingOnly)[MangaViewModel::class] }.getOrNull()
     } ?: return emptyList()
     val state by mangaViewModel.state.collectAsStateWithLifecycle()
     val success = state as? MangaViewModel.State.Success ?: return emptyList()
+    val sheet = rememberRelatedTitlesSheet(success.manga.id)
 
     return listOfNotNull(
         AppBar.OverflowAction(
             title = stringResource(MR.strings.action_related_titles),
-            onClick = { navigator.push(RelatedTitlesScreen(success.manga.id)) },
+            onClick = sheet::open,
         ).takeIf { RelatedTitlesSupport.capabilities(success.source).any },
     )
 }

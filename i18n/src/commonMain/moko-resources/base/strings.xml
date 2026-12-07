@@ -437,7 +437,8 @@
     <string name="bgm_loading">Loading background music</string>
     <string name="extension_has_audio">Plays background music</string>
     <string name="action_related_titles">Related titles</string>
-    <string name="related_titles_from_source">Suggested by %1$s</string>
+    <string name="related_titles_more_like_this">More like this</string>
+    <string name="related_titles_suggested">Suggested</string>
     <string name="related_titles_more_like_this_count">More like this · %1$d</string>
     <string name="neiro_uploads_title">Chapter uploads</string>
     <string name="neiro_uploads_mode">Chapter uploads</string>
