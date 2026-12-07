@@ -180,7 +180,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   and getters), `Source.language`/`CatalogueSource.language`; keep rules in `source-api/consumer-proguard.pro`.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
   `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and
-  `update.chapters()` (the callbacks run once each) and takes `neiro.preview.PreviewSourceHooks` (`onUpdate` after the
+  `update.chapters()` (the callbacks run once each; chapters start first, concurrently, as in tachiyomix-1.7) and takes `neiro.preview.PreviewSourceHooks` (`onUpdate` after the
   update). Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
   migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
   `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
