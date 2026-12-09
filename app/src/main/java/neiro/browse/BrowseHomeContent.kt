@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -346,12 +347,17 @@ internal fun EntryRow(
             SourceRowIcon(source = first, extension = extension, step = step, showUpdate = needsUpdate)
         },
         subtitle = {
-            // The store it came from, as its icon only; none for Local or an extension no store signed
-            val store = extension?.store
-            if (store != null) {
-                StoreLabel(store) { EntrySubtitle(entry, first, actions) }
-            } else {
-                EntrySubtitle(entry, first, actions)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f, fill = false)) {
+                    // The store it came from, as its icon only; none for Local or an extension no store signed
+                    val store = extension?.store
+                    if (store != null) {
+                        StoreLabel(store) { EntrySubtitle(entry, first, actions) }
+                    } else {
+                        EntrySubtitle(entry, first, actions)
+                    }
+                }
+                extension?.let { ContentWarningPill(it.contentWarning, Modifier.padding(start = 6.dp)) }
             }
         },
         trailing = {

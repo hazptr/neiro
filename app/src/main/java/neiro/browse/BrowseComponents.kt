@@ -46,12 +46,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.components.ExtensionIcon
+import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.SourceIcon
+import eu.kanade.presentation.browse.components.label
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.coil.InstalledExtensionIcon
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.domain.extension.model.ContentWarning
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.extension.StoreLabel
@@ -131,6 +134,13 @@ internal fun BrowseListRow(
         }
         trailing()
     }
+}
+
+/** The extension's 18+ or Mixed tag; nothing for safe ones. */
+@Composable
+internal fun ContentWarningPill(warning: ContentWarning, modifier: Modifier = Modifier) {
+    val label = warning.label ?: return
+    ExtensionPill(text = stringResource(label.title), modifier = modifier, color = label.color)
 }
 
 @Composable

@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.browse.components.ExtensionIcon
-import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
@@ -56,7 +55,6 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.LocaleHelper
-import mihon.domain.extension.model.ContentWarning
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -403,13 +401,7 @@ internal fun OfferRow(
                 Box(modifier = Modifier.weight(1f, fill = false)) {
                     StoreLine(offer, listOf(languageName(offer.offerLanguage())))
                 }
-                if (offer.contentWarning == ContentWarning.NSFW) {
-                    ExtensionPill(
-                        text = stringResource(MR.strings.ext_content_warning_nsfw),
-                        modifier = Modifier.padding(start = 6.dp),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                ContentWarningPill(offer.contentWarning, Modifier.padding(start = 6.dp))
             }
         },
         trailing = {
