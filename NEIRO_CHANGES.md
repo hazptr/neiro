@@ -5,6 +5,17 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.26
+### Added
+- Extra details from sources on the About sheet.
+- Dropped and Upcoming statuses.
+- Content rating limit setting.
+- Sources can open their links and move library entries to new sources.
+
+### Changed
+- Background music needs the latest extensions: update them.
+- Larger search text in Browse.
+
 ## 0.21.3.25
 ### Added
 - 18+ and Mixed tags on sources in Browse.
