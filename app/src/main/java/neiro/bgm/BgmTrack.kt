@@ -1,9 +1,25 @@
 package neiro.bgm
 
+import eu.kanade.tachiyomi.source.model.Page
+
 /**
- * A track the reader plays: a page's `backgroundMusicUrl` online, or the file a download stored for it.
- * [id] keys the cache and tells tracks apart; it is the source's URL even when [url] points at a local copy.
+ * A track the reader plays. [id] tells tracks apart and keys the cache: online, the page's `musicKey`, never the url
+ * its request resolves to, which may be short-lived; [page] is what the source's `musicRequest` builds that request
+ * from. Downloaded, [localUri] is the file the download stored, and its id.
  */
-data class BgmTrack(val id: String, val url: String) {
-    constructor(url: String) : this(url, url)
+class BgmTrack private constructor(val id: String, val page: Page?, val localUri: String?) {
+
+    override fun equals(other: Any?): Boolean = other is BgmTrack && other.id == id && other.localUri == localUri
+
+    override fun hashCode(): Int = 31 * id.hashCode() + localUri.hashCode()
+
+    override fun toString(): String = "BgmTrack($id)"
+
+    companion object {
+        /** The track [page] cues, fetched through its source; null for a page without music. */
+        fun online(page: Page): BgmTrack? = page.musicKey?.let { BgmTrack(it, page, null) }
+
+        /** A track a download stored at [uri]. */
+        fun downloaded(uri: String): BgmTrack = BgmTrack(uri, null, uri)
+    }
 }

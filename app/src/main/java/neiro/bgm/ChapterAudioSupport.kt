@@ -53,8 +53,8 @@ class ChapterAudioSupport(
      */
     suspend fun preload(page: ReaderPage, source: HttpSource) {
         if (!readerPreferences.bgmEnabled.get()) return
-        val url = page.backgroundMusicUrl ?: return
-        bgmCache.warm(BgmTrack(url), source)
+        val track = BgmTrack.online(page) ?: return
+        bgmCache.warm(track, source)
     }
 
     /** Pages of a downloaded chapter, with the music its sidecar recorded attached again. */
@@ -85,8 +85,8 @@ class ChapterAudioSupport(
         val info = readBgmInfo(chapterPath, isArchive) ?: return pages
         if (info.cues.isEmpty()) return pages
 
-        // Resolve each cued track once rather than once per page. Track ids are the page URLs the music came from,
-        // or a source's own ids in chapters downloaded before pages carried URLs; either way only the file matters.
+        // Resolve each cued track once rather than once per page. Track ids are the pages' music keys (their URLs in
+        // older downloads); only the file matters.
         val filenames = info.cues.values.toSet().associateWith { info.files[it] }
         val entries = if (isArchive) archiveEntryNames(chapterPath, filenames.values.filterNotNull().toSet()) else null
         val resolved = filenames.mapNotNull { (trackId, filename) ->
@@ -104,7 +104,8 @@ class ChapterAudioSupport(
         }.toMap()
         if (resolved.isEmpty()) return pages
 
-        pages.forEach { page -> page.backgroundMusicUrl = info.cues[page.name]?.let(resolved::get) }
+        // The stored file in place of the source's key: the reader plays a downloaded chapter's from storage
+        pages.forEach { page -> page.musicKey = info.cues[page.name]?.let(resolved::get) }
         return pages
     }
 
@@ -192,7 +193,8 @@ class ChapterAudioSupport(
         // worth the extra bytes in a download. Tracks add roughly a fifth to a chapter.
         if (!readerPreferences.bgmEnabled.get() || !downloadPreferences.downloadBgm.get()) return
 
-        val tracks = pageList.mapNotNullTo(LinkedHashSet()) { it.backgroundMusicUrl }.map(::BgmTrack)
+        // One per key: the first page cueing it builds its request
+        val tracks = pageList.mapNotNull(BgmTrack::online).distinctBy { it.id }
         if (tracks.isEmpty()) return
 
         val source = download.source
@@ -260,7 +262,7 @@ class ChapterAudioSupport(
                 val name = file.name.orEmpty()
                 val pageIndex = name.takeWhile(Char::isDigit).toIntOrNull()?.minus(1)
                     ?: return@mapNotNull null
-                val trackId = pageList.getOrNull(pageIndex)?.backgroundMusicUrl?.takeIf { it in files }
+                val trackId = pageList.getOrNull(pageIndex)?.musicKey?.takeIf { it in files }
                     ?: return@mapNotNull null
                 name to trackId
             }.toMap()

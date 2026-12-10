@@ -5,21 +5,42 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * A manga's details and chapters. Each callback runs at most once until it succeeds: later calls return the first
- * result.
+ * A manga's details, chapters and related manga. Each callback runs at most once until it succeeds: later calls
+ * return the first result.
  */
 @Suppress("UNUSED")
 class SMangaUpdate(
     manga: suspend () -> SManga,
     chapters: suspend () -> List<SChapter>,
+    related: (suspend () -> List<SManga>)? = null,
 ) {
     val manga: suspend () -> SManga = once(manga)
 
     val chapters: suspend () -> List<SChapter> = once(chapters)
 
-    constructor(manga: SManga, chapters: List<SChapter>) : this({ manga }, { chapters })
+    /**
+     * Manga related to this one, fetched only when the app asks. `null` when the source doesn't provide related
+     * manga; an empty list when it found none.
+     *
+     * @since tachiyomix 1.7
+     */
+    val related: (suspend () -> List<SManga>)? = related?.let(::once)
 
-    constructor(manga: SManga, chapters: suspend () -> List<SChapter>) : this({ manga }, chapters)
+    constructor(
+        manga: SManga,
+        chapters: List<SChapter>,
+        related: List<SManga>? = null,
+    ) : this({ manga }, { chapters }, related?.let { list -> suspend { list } })
+
+    constructor(
+        manga: SManga,
+        chapters: suspend () -> List<SChapter>,
+        related: (suspend () -> List<SManga>)? = null,
+    ) : this({ manga }, chapters, related)
+
+    /** For extensions built against tachiyomix 1.6. */
+    @Deprecated("Use the constructor with related instead", level = DeprecationLevel.HIDDEN)
+    constructor(manga: SManga, chapters: List<SChapter>) : this({ manga }, { chapters })
 
     /** For extensions built against the value getters (tachiyomix 1.6). */
     @Deprecated("Use the suspend API instead", level = DeprecationLevel.HIDDEN)

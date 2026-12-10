@@ -4,8 +4,10 @@ import android.net.Uri
 import eu.kanade.tachiyomi.network.ProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 open class Page(
@@ -15,29 +17,41 @@ open class Page(
     @Transient var uri: Uri? = null, // Deprecated but can't be deleted due to extensions
 ) : ProgressListener {
 
+    /**
+     * A page as tachiyomix declares it. The app numbers pages itself, so [index] is 0 until it does.
+     *
+     * @since tachiyomix 1.7
+     */
+    constructor(url: String = "", imageUrl: String? = null, musicKey: String? = null) : this(0, url, imageUrl) {
+        this.musicKey = musicKey
+    }
+
+    constructor() : this(0)
+
     val number: Int
         get() = index + 1
 
     /**
-     * URL of the audio that should be playing while this page is shown, or `null` for silence.
-     * Consecutive pages with the same URL are one track; a different URL switches tracks. Fetched
-     * through the source's client and headers.
+     * Key of the music playing while this page is shown, turned into a request with
+     * [musicRequest][eu.kanade.tachiyomi.source.online.HttpSource.musicRequest] right before it's played or
+     * downloaded. Consecutive pages with the same key are one track; a different key starts a new one. `null` for
+     * no music.
      *
-     * A body property rather than a constructor parameter: adding a parameter would change the
-     * synthetic default-argument constructor signature and break every extension already
-     * compiled against the old one.
+     * @since tachiyomix 1.7
      */
-    var backgroundMusicUrl: String? = null
+    @OptIn(ExperimentalSerializationApi::class)
+    @JsonNames("backgroundMusicUrl")
+    var musicKey: String? = null
 
     /**
-     * Copies source-provided data that the constructor does not carry.
+     * Copies source-provided data that the constructor the app rebuilds pages with does not carry.
      *
      * Every place that rebuilds a page has to call this or the data is silently dropped, which
      * has already happened once for each property added here. Keep the copying in one place so
      * the next property only has to be handled once.
      */
     fun copySourceDataInto(target: Page) {
-        target.backgroundMusicUrl = backgroundMusicUrl
+        target.musicKey = musicKey
     }
 
     @Transient

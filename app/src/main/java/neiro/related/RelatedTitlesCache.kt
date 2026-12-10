@@ -9,12 +9,18 @@ import kotlinx.coroutines.sync.withLock
 import tachiyomi.domain.manga.model.Manga
 
 /**
- * Related titles kept in memory for the app session. The source's own list per series: the series page's row fills it
- * and the sheet reads it, so opening the sheet or the same series again sends no second request; a refresh of the
- * series page drops it. And the first page of each keyword search per series, fetched when the sheet first shows it.
+ * Related titles kept in memory for the app session. The source's own list per series (and the callback of its last
+ * update that fetches it): the series page's row fills it and the sheet reads it, so opening the sheet or the same
+ * series again sends no second request; a refresh of the series page drops it. And the first page of each keyword search per series, fetched when the sheet first shows it.
  */
 object RelatedTitlesCache {
     private val entries = lruMap<Long>()
+
+    // The related titles callback of each series' last update, called only when the list is wanted
+    private val fromUpdates = object : LinkedHashMap<Long, suspend () -> List<SManga>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, suspend () -> List<SManga>>?) =
+            size > MAX_ENTRIES
+    }
     private val searches = lruMap<Pair<Long, String>>()
 
     // One request per series even when the row and the sheet ask at once
@@ -27,6 +33,15 @@ object RelatedTitlesCache {
     fun clear(mangaId: Long) {
         entries.remove(mangaId)
     }
+
+    /** Keeps the related titles callback of [mangaId]'s update, for when the list is wanted. */
+    @Synchronized
+    fun offer(mangaId: Long, related: suspend () -> List<SManga>) {
+        fromUpdates[mangaId] = related
+    }
+
+    @Synchronized
+    private fun fromUpdate(mangaId: Long): (suspend () -> List<SManga>)? = fromUpdates[mangaId]
 
     @Synchronized
     private fun put(mangaId: Long, titles: List<SManga>) {
@@ -45,7 +60,7 @@ object RelatedTitlesCache {
     suspend fun fetch(source: Source, manga: Manga): List<SManga> {
         get(manga.id)?.let { return it }
         return fetching.withLock {
-            get(manga.id) ?: RelatedTitlesSupport.fetchFromSource(source, manga.toSManga())
+            get(manga.id) ?: RelatedTitlesSupport.fetchFromSource(source, manga.toSManga(), fromUpdate(manga.id))
                 .withoutSeries(manga)
                 .also { put(manga.id, it) }
         }

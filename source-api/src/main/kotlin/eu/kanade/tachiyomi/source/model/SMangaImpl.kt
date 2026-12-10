@@ -75,6 +75,15 @@ class SMangaImpl : SManga {
         }
 
     @Transient
+    private var extraInfoList: List<SManga.ExtraInfo>? = null
+
+    override var extraInfo: List<SManga.ExtraInfo>
+        get() = extraInfoList ?: emptyList()
+        set(value) {
+            extraInfoList = value
+        }
+
+    @Transient
     private var statsValue: SManga.Stats? = null
 
     override var stats: SManga.Stats

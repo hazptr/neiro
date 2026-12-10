@@ -50,6 +50,7 @@ object SettingsBrowseScreen : SearchableSettings {
                             navigator.push(ExtensionStoresScreen())
                         },
                     ),
+                    neiro.browse.contentRatingLimitPreference(),
                 ),
             ),
             Preference.PreferenceGroup(

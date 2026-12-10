@@ -73,6 +73,13 @@ interface SManga : Serializable {
     var externalLinks: List<ExternalLink>
 
     /**
+     * Labelled information about the manga that has no property of its own. Defaults to an empty list.
+     *
+     * @since tachiyomix 1.7
+     */
+    var extraInfo: List<ExtraInfo>
+
+    /**
      * Counts for the whole manga. Defaults to [Stats] with all counts unknown.
      *
      * @since tachiyomix 1.7
@@ -114,6 +121,18 @@ interface SManga : Serializable {
         val label: String,
         val url: String,
         val language: String? = null,
+    )
+
+    /**
+     * Entry of [SManga.extraInfo].
+     *
+     * @property label What the value is, shown to the user as given.
+     * @property value Value of the entry, shown to the user as given.
+     * @since tachiyomix 1.7
+     */
+    class ExtraInfo(
+        val label: String,
+        val value: String,
     )
 
     /**
@@ -166,6 +185,7 @@ interface SManga : Serializable {
         it.rating = rating
         it.trackers = trackers
         it.externalLinks = externalLinks
+        it.extraInfo = extraInfo
         it.stats = stats
     }
 
@@ -177,6 +197,20 @@ interface SManga : Serializable {
         const val PUBLISHING_FINISHED = 4
         const val CANCELLED = 5
         const val ON_HIATUS = 6
+
+        /**
+         * The source stopped releasing the manga, while its publication goes on.
+         *
+         * @since tachiyomix 1.7
+         */
+        const val DROPPED = 7
+
+        /**
+         * The manga is announced but hasn't started publishing.
+         *
+         * @since tachiyomix 1.7
+         */
+        const val UPCOMING = 8
 
         fun create(): SManga {
             return SMangaImpl()

@@ -202,7 +202,10 @@ private fun MoreChip(count: Int, onClick: () -> Unit, modifier: Modifier = Modif
     }
 }
 
-/** Everything about the series: summary, details with exact counts, other titles, all tags, trackers and links. */
+/**
+ * Everything about the series: summary, details with exact counts and the source's labelled facts, other titles, all
+ * tags, trackers and links.
+ */
 @Composable
 internal fun SeriesAboutSheet(
     manga: Manga,
@@ -261,6 +264,7 @@ internal fun SeriesAboutSheet(
                     add(stringResource(MR.strings.preview_language) to languageName(it, locale))
                 }
                 statusText(manga.status)?.let { add(stringResource(MR.strings.preview_status) to it) }
+                meta.extraInfo.forEach { add(it.label to it.value) }
             }
             if (details.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_details))

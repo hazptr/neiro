@@ -38,9 +38,8 @@ https://raw.githubusercontent.com/hazptr/neiro-extensions/repo/index.min.json
 ```
 
 and install an extension from it. Extensions that play music show a small music note on their icon.
-Sources built against
-[neiro-extensions-lib](https://github.com/hazptr/neiro-extensions-lib) set a `backgroundMusicUrl` on their
-pages; Neiro plays each track over the pages that carry it, crossfades between tracks, ducks
+Sources set a `musicKey` on their pages (the extension API's `Page.musicKey`, fetched through the
+source's `musicRequest`); Neiro plays each track over the pages that carry it, crossfades between tracks, ducks
 other audio instead of stopping it, and stores the tracks with downloaded chapters so they play offline
 (**Settings → Downloads → Download background music**).
 

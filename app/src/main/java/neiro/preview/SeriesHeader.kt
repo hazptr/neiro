@@ -632,7 +632,7 @@ private fun Dot(color: Color) {
 
 private fun Source.query(): String = """src:"$name" lang:$lang""".takeIf { name.isNotBlank() } ?: "srcid:$id"
 
-/** Mihon's status label; null for Unknown, which says nothing. */
+/** The status label; null for Unknown, which says nothing. */
 @Composable
 internal fun statusText(status: Long): String? = when (status) {
     SManga.ONGOING.toLong() -> stringResource(MR.strings.ongoing)
@@ -641,7 +641,7 @@ internal fun statusText(status: Long): String? = when (status) {
     SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
     SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
     SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-    else -> null
+    else -> previewStatusText(status)
 }
 
 /** The content-rating chip, then the language; nothing when the source sets neither. */
@@ -985,7 +985,8 @@ private fun TagsSlot(
 
 /** Whether the About sheet holds more than the summary and tags, so the Details row is worth showing. */
 private fun hasDetails(meta: MangaMeta): Boolean = meta.rating != null || meta.stats != null ||
-    meta.altTitles.isNotEmpty() || meta.shownTrackers.isNotEmpty() || meta.links.isNotEmpty()
+    meta.altTitles.isNotEmpty() || meta.shownTrackers.isNotEmpty() || meta.links.isNotEmpty() ||
+    meta.extraInfo.isNotEmpty()
 
 /** The row that opens the About sheet, worded from what the sheet holds beyond the summary and tags. */
 @Composable

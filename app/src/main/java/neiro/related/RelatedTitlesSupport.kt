@@ -2,6 +2,7 @@ package neiro.related
 
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import tachiyomi.domain.source.model.StubSource
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -10,10 +11,10 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
 /**
- * The related titles API that extensions built against the Keiyoushi extensions-lib carry
- * (`supportsRelatedMangas`, `disableRelatedMangasBySearch`, `fetchRelatedMangaList`). Mihon's
- * source-api doesn't declare it, so it's looked up on the extension's own class: Mihon's files stay
- * untouched, and an extension that never overrides it simply has no related titles.
+ * Where a source's own related titles come from: tachiyomix's `SMangaUpdate.related`, or the related titles API that
+ * extensions built against the Keiyoushi extensions-lib carry (`supportsRelatedMangas`, `disableRelatedMangasBySearch`,
+ * `fetchRelatedMangaList`). Mihon's source-api doesn't declare the latter, so it's looked up on the extension's own
+ * class: an extension that never overrides it simply has no related titles from it.
  */
 object RelatedTitlesSupport {
 
@@ -28,7 +29,19 @@ object RelatedTitlesSupport {
     // updated or removed extension's class loader isn't kept alive by this cache.
     private val capabilities = ConcurrentHashMap<Long, Pair<WeakReference<Class<*>>, Capabilities>>()
 
+    // Sources whose update said they have no related titles, for the app session
+    private val withoutRelated = ConcurrentHashMap.newKeySet<Long>()
+
     fun capabilities(source: Source?): Capabilities {
+        val capabilities = libCapabilities(source)
+        return if (!capabilities.fromSource && mayRelate(source)) capabilities.copy(fromSource = true) else capabilities
+    }
+
+    /** Whether the source's update may carry related titles: not known to lack them. */
+    private fun mayRelate(source: Source?): Boolean =
+        source != null && source !is StubSource && source.id !in withoutRelated
+
+    private fun libCapabilities(source: Source?): Capabilities {
         if (source == null) return NONE
         capabilities[source.id]?.let { (clazz, cached) -> if (clazz.get() === source.javaClass) return cached }
         // LinkageError as well: the extension may reference lib types the app doesn't have.
@@ -60,8 +73,28 @@ object RelatedTitlesSupport {
             it.parameterTypes.contentEquals(arrayOf(SManga::class.java, Continuation::class.java))
     }
 
-    /** The site's own related titles for [manga], as the extension provides them. */
-    suspend fun fetchFromSource(source: Source, manga: SManga): List<SManga> {
+    /**
+     * The site's own related titles for [manga]: [fromUpdate] (the series' last update's), else what an update asked
+     * for nothing else offers, else the extensions-lib API's.
+     */
+    suspend fun fetchFromSource(
+        source: Source,
+        manga: SManga,
+        fromUpdate: (suspend () -> List<SManga>)?,
+    ): List<SManga> {
+        val related = fromUpdate ?: if (mayRelate(source)) relatedOfUpdate(source, manga) else null
+        if (related != null) return related()
+        return fetchFromLib(source, manga)
+    }
+
+    /** The update's related titles callback; asks for neither details nor chapters, so nothing else is fetched. */
+    private suspend fun relatedOfUpdate(source: Source, manga: SManga): (suspend () -> List<SManga>)? {
+        val related = source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = false).related
+        if (related == null) withoutRelated += source.id
+        return related
+    }
+
+    private suspend fun fetchFromLib(source: Source, manga: SManga): List<SManga> {
         val method = fetchMethod(source.javaClass) ?: return emptyList()
         val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
             try {

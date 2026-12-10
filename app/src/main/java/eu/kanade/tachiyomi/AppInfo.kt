@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi
 
+import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.core.common.util.system.ImageUtil
 
 /**
@@ -30,4 +31,14 @@ object AppInfo {
      * @since extension-lib 1.5
      */
     fun getSupportedImageMimeTypes(): List<String> = ImageUtil.ImageType.entries.map { it.mime }
+
+    /**
+     * Highest [SManga.ContentRating] the user allows in the app.
+     *
+     * Sources whose site filters by content rating may pass it along with popular, latest and search requests.
+     * It's read when a request is made, so results already loaded don't change with it.
+     *
+     * @since tachiyomix 1.7
+     */
+    fun getMaxContentRating(): SManga.ContentRating = neiro.browse.ContentRatingLimit.current()
 }

@@ -59,7 +59,7 @@ data class ChapterRow(
     val views: Long?,
     val likes: Long?,
     /** The chapter has background music. */
-    val backgroundMusic: Boolean,
+    val hasMusic: Boolean,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -122,7 +122,7 @@ fun rememberChapterRow(mangaId: Long, chapterId: Long, sourceId: Long): ChapterR
             sourceId = sourceId,
             views = meta.stats?.views,
             likes = meta.stats?.likes,
-            backgroundMusic = meta.backgroundMusic,
+            hasMusic = meta.hasMusic,
         )
     }
 }
@@ -205,7 +205,7 @@ private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsRes
  */
 @Composable
 fun StatusIconsOr(row: ChapterRow?, modifier: Modifier, content: @Composable () -> Unit) {
-    if (row?.backgroundMusic != true) {
+    if (row?.hasMusic != true) {
         if (row?.locked == true) ChapterLockIndicator(modifier) else content()
         return
     }

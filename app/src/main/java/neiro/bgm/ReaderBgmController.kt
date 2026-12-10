@@ -3,6 +3,7 @@ package neiro.bgm
 import android.content.Context
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.ChapterBgmPlayer
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -82,11 +83,11 @@ class ReaderBgmController(
         lastPage = page
         logChapterAudio(page)
         val enabled = readerPreferences.bgmEnabled.get()
-        val hasMusic = page.chapter.pages?.any { it.backgroundMusicUrl != null } == true
+        val hasMusic = page.chapter.pages?.any { it.musicKey != null } == true
         mutableState.update { it.copy(available = enabled && hasMusic) }
         // Muting pauses the track and gives up audio focus; the cue is still followed, so unmuting
         // plays on from where it stopped, or starts the track the reader has since scrolled to.
-        val track = if (enabled) page.backgroundMusicUrl?.let(::BgmTrack) else null
+        val track = if (enabled) trackOf(page) else null
         player.onPageChanged(track, source(), enabled, readerPreferences.bgmLoop.get(), state.value.muted)
     }
 
@@ -123,15 +124,21 @@ class ReaderBgmController(
         val chapterId = page.chapter.chapter.id
         if (chapterId == loggedAudioForChapter) return
         loggedAudioForChapter = chapterId
-        val urls = page.chapter.pages?.map { it.backgroundMusicUrl }.orEmpty()
+        val keys = page.chapter.pages?.map { it.musicKey }.orEmpty()
         logcat {
-            if (urls.all { it == null }) {
+            if (keys.all { it == null }) {
                 "[BGM] no audio for ${page.chapter.chapter.name}"
             } else {
-                val tracks = urls.filterNotNull().distinct().size
-                val pages = urls.count { it != null }
-                "[BGM] ${page.chapter.chapter.name}: $tracks tracks over $pages of ${urls.size} pages"
+                val tracks = keys.filterNotNull().distinct().size
+                val pages = keys.count { it != null }
+                "[BGM] ${page.chapter.chapter.name}: $tracks tracks over $pages of ${keys.size} pages"
             }
         }
+    }
+
+    /** A downloaded chapter's pages carry the stored file in place of the source's key. */
+    private fun trackOf(page: ReaderPage): BgmTrack? {
+        val key = page.musicKey ?: return null
+        return if (page.chapter.pageLoader is DownloadPageLoader) BgmTrack.downloaded(key) else BgmTrack.online(page)
     }
 }

@@ -140,17 +140,17 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `background music is stored only when set`() {
+    fun `music is stored only when set, under the name stored rows and backups use`() {
         val chapter = SChapter.create().apply {
             url = "/c"
             name = "x"
         }
-        chapter.backgroundMusic shouldBe false
+        chapter.hasMusic shouldBe false
         ChapterMeta.of(chapter).isEmpty shouldBe true
-        chapter.backgroundMusic = true
+        chapter.hasMusic = true
         val meta = ChapterMeta.of(chapter)
-        meta shouldBe ChapterMeta(backgroundMusic = true)
-        SChapter.create().apply { copyFrom(chapter) }.backgroundMusic shouldBe true
+        meta shouldBe ChapterMeta(hasMusic = true)
+        SChapter.create().apply { copyFrom(chapter) }.hasMusic shouldBe true
 
         val json = kotlinx.serialization.json.Json {
             ignoreUnknownKeys = true
@@ -158,7 +158,38 @@ class PreviewMetaTest {
         }
         json.encodeToString(ChapterMeta.serializer(), meta) shouldBe """{"backgroundMusic":true}"""
         json.encodeToString(ChapterMeta.serializer(), ChapterMeta(note = "n")) shouldBe """{"note":"n"}"""
-        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n"}""").backgroundMusic shouldBe false
+        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n"}""").hasMusic shouldBe false
+        // A row written before the rename
+        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n","backgroundMusic":true}""") shouldBe
+            ChapterMeta(note = "n", hasMusic = true)
+    }
+
+    @Test
+    fun `extra info keeps labelled facts in order, trimmed, without blanks or repeats`() {
+        val manga = SManga.create().apply {
+            url = "/m"
+            title = "x"
+            extraInfo = listOf(
+                SManga.ExtraInfo(" Publisher ", " P "),
+                SManga.ExtraInfo("", "no label"),
+                SManga.ExtraInfo("Year", " "),
+                SManga.ExtraInfo("Publisher", "P"),
+                SManga.ExtraInfo("Year", "2001"),
+            )
+        }
+        val meta = MangaMeta.of(manga)
+        meta.extraInfo shouldBe listOf(MangaMeta.ExtraInfo("Publisher", "P"), MangaMeta.ExtraInfo("Year", "2001"))
+        manga.copy().extraInfo.size shouldBe 5
+
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+        json.encodeToString(MangaMeta.serializer(), MangaMeta(extraInfo = meta.extraInfo)) shouldBe
+            """{"extraInfo":[{"label":"Publisher","value":"P"},{"label":"Year","value":"2001"}]}"""
+        // Rows and backups written before extraInfo
+        json.decodeFromString(MangaMeta.serializer(), """{"banner":"https://a.test/b.png"}""").extraInfo shouldBe
+            emptyList()
     }
 
     @Test
@@ -242,6 +273,26 @@ class PreviewMetaTest {
         legacy["getManga:SManga"] shouldBe manga
         legacy["getChapters:List"] shouldBe emptyList<SChapter>()
         calls shouldBe 1
+    }
+
+    @Test
+    fun `related is fetched once when asked, and null when the source has none`() {
+        val manga = SManga.create().apply { title = "x" }
+        val other = SManga.create().apply { title = "y" }
+        var calls = 0
+        val update = SMangaUpdate(manga, { emptyList() }) {
+            calls++
+            listOf(other)
+        }
+        calls shouldBe 0
+        kotlinx.coroutines.runBlocking {
+            update.related!!() shouldBe listOf(other)
+            update.related!!() shouldBe listOf(other)
+        }
+        calls shouldBe 1
+        SMangaUpdate(manga, emptyList()).related shouldBe null
+        kotlinx.coroutines.runBlocking { SMangaUpdate(manga, emptyList(), emptyList()).related!!() } shouldBe
+            emptyList()
     }
 
     @Test

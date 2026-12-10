@@ -48,7 +48,7 @@ class DeepLinkViewModel(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val source = sourceManager.getAll()
+            val source = neiro.deeplink.ResolvableSources.with(sourceManager.getAll())
                 .filterIsInstance<ResolvableSource>()
                 .firstOrNull { it.getUriType(query) != UriType.Unknown }
 

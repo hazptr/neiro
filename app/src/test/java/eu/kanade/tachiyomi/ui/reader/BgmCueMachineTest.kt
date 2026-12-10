@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
@@ -15,8 +16,8 @@ private const val SETTLE_MS = 250L
 
 class BgmCueMachineTest {
 
-    private val trackA = BgmTrack("a", "https://example.test/a")
-    private val trackB = BgmTrack("b", "https://example.test/b")
+    private val trackA = track("a")
+    private val trackB = track("b")
 
     @Test
     fun `a cue that stays current for the settle window commits exactly once`() = runTest {
@@ -47,7 +48,7 @@ class BgmCueMachineTest {
     fun `scrolling across five cues quickly commits only the last`() = runTest {
         val output = FakeOutput()
         val machine = BgmCueMachine(this, output)
-        val tracks = listOf("a", "b", "c", "d", "e").map { BgmTrack(it, "https://example.test/$it") }
+        val tracks = listOf("a", "b", "c", "d", "e").map(::track)
 
         tracks.forEach { track ->
             machine.onPageChanged(track, source = null, enabled = true, loop = true)
@@ -514,3 +515,5 @@ class BgmCueMachineTest {
         }
     }
 }
+
+private fun track(key: String): BgmTrack = BgmTrack.online(Page(musicKey = key))!!

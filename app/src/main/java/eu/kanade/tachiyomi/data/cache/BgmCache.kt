@@ -8,7 +8,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
@@ -18,7 +17,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
@@ -30,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.bgm.BgmTrack
+import neiro.bgm.MusicDataSource
 import neiro.bgm.copyCapped
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
@@ -39,6 +38,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
 private const val CACHE_DIRECTORY = "bgm_media_cache"
+private const val STREAM_SCHEME = "neiro-bgm"
 private const val CACHE_SIZE = 64L * 1024 * 1024
 
 /** How much of an upcoming track is fetched ahead, so it starts at once when its page comes up. */
@@ -55,14 +55,14 @@ private val FAILURE_BACKOFF = 10.minutes
  * upcoming ones. Downloaded tracks are read from storage and never stored here.
  *
  * Bounded and LRU-evicted; a track larger than the bound still streams, its oldest parts evicted as it
- * goes. Entries are keyed by a hash of the track id, which is not safe in a path.
+ * goes. Entries are keyed by a hash of the track id (the page's music key), which is not safe in a path; the
+ * request is built by the source each time the cache goes upstream, so the url it resolves to is never the key.
  */
 @OptIn(UnstableApi::class)
 @Inject
 @SingleIn(AppScope::class)
 class BgmCache(
     private val context: Context,
-    private val networkHelper: NetworkHelper,
 ) {
 
     private val cache by lazy {
@@ -99,12 +99,11 @@ class BgmCache(
     }
 
     /**
-     * Streams through the cache, filling it from upstream as it plays. Network requests go through
-     * the source's own client and headers, so expiring media can still be resolved in its
-     * interceptors.
+     * Streams [track] through the cache, filling it from upstream as it plays. Network requests are the
+     * source's `musicRequest`, sent with its client.
      */
-    fun dataSourceFactory(source: HttpSource?): DataSource.Factory = DataSource.Factory {
-        StreamingDataSource(cacheFactory(source).createDataSource())
+    fun dataSourceFactory(track: BgmTrack, source: HttpSource): DataSource.Factory = DataSource.Factory {
+        StreamingDataSource(cacheFactory(track, source).createDataSource())
     }
 
     /**
@@ -134,14 +133,14 @@ class BgmCache(
         }
     }
 
-    private fun cacheFactory(source: HttpSource?): CacheDataSource.Factory = CacheDataSource.Factory()
+    private fun cacheFactory(track: BgmTrack, source: HttpSource): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(upstreamFactory(source))
+        .setUpstreamDataSourceFactory(upstreamFactory(track, source))
 
-    private fun upstreamFactory(source: HttpSource?): DefaultDataSource.Factory {
-        val http = OkHttpDataSource.Factory(source?.client ?: networkHelper.client)
-            .apply { source?.headers?.toMap()?.let(::setDefaultRequestProperties) }
-        return DefaultDataSource.Factory(context, http)
+    private fun upstreamFactory(track: BgmTrack, source: HttpSource): DataSource.Factory {
+        val page = checkNotNull(track.page) { "Not an online track" }
+        val http = OkHttpDataSource.Factory(source.client)
+        return DataSource.Factory { MusicDataSource(http.createDataSource()) { source.getMusicRequest(page) } }
     }
 
     /**
@@ -150,8 +149,8 @@ class BgmCache(
      *
      * Never throws: audio is never worth failing a page load over.
      */
-    suspend fun warm(track: BgmTrack, source: HttpSource?) = withContext(Dispatchers.IO) {
-        if (Uri.parse(track.url).scheme !in setOf("http", "https")) return@withContext
+    suspend fun warm(track: BgmTrack, source: HttpSource) = withContext(Dispatchers.IO) {
+        if (track.page == null) return@withContext
         val key = keyOf(track.id)
         try {
             if (!needsWarming(track.id, key)) return@withContext
@@ -163,7 +162,7 @@ class BgmCache(
                 val span = cache.startReadWriteNonBlocking(key, missingFrom, length - missingFrom) ?: return@withLock
                 if (span.isHoleSpan) cache.releaseHoleSpan(span)
                 val writer = CacheWriter(
-                    cacheFactory(source).createDataSource(),
+                    cacheFactory(track, source).createDataSource(),
                     dataSpec(track, length = length),
                     null,
                     null,
@@ -198,12 +197,12 @@ class BgmCache(
      *
      * Returns false for a track over [MAX_DOWNLOAD_BYTES]; network errors are thrown.
      */
-    suspend fun copyTo(track: BgmTrack, source: HttpSource?, output: OutputStream): Boolean =
+    suspend fun copyTo(track: BgmTrack, source: HttpSource, output: OutputStream): Boolean =
         withContext(Dispatchers.IO) {
             val dataSource = CacheDataSource.Factory()
                 .setCache(cache)
                 .setCacheWriteDataSinkFactory(null)
-                .setUpstreamDataSourceFactory(upstreamFactory(source))
+                .setUpstreamDataSourceFactory(upstreamFactory(track, source))
                 .createDataSource()
             try {
                 val length = dataSource.open(dataSpec(track, length = C.LENGTH_UNSET.toLong()))
@@ -219,8 +218,11 @@ class BgmCache(
         }
 
     private fun dataSpec(track: BgmTrack, length: Long): DataSpec = DataSpec.Builder()
-        .setUri(track.url)
+        .setUri(streamUri(track))
         .setKey(keyOf(track.id))
         .setLength(length)
         .build()
+
+    /** The stand-in uri of an online track; [MusicDataSource] puts the request's url in its place. */
+    fun streamUri(track: BgmTrack): Uri = Uri.parse("$STREAM_SCHEME:${keyOf(track.id)}")
 }

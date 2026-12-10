@@ -51,8 +51,11 @@ After the merge:
 The changes inside Mihon's files, so a conflict is quick to place:
 
 - **Background music:** hooks in `ReaderViewModel`, `ReaderActivity`, `WebtoonViewer`, `ChapterLoader`,
-  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.backgroundMusicUrl`, `Page.copySourceDataInto`
-  and `SChapter.backgroundMusic` (`source-api`) and the `ReaderPage.name` field; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
+  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.musicKey`, `Page.copySourceDataInto`,
+  `SChapter.hasMusic` and `HttpSource.musicRequest` with its public `getMusicRequest` (`source-api`), and the
+  `ReaderPage.name` field. Tracks are keyed (cache, download sidecar) by the music key, and the request is built by the
+  source each time the cache goes upstream (`neiro.bgm.MusicDataSource`); a downloaded chapter's pages carry the stored
+  file in `musicKey` instead; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
 - **Music pane anchor:** one `.readerBgmBarAnchor()` on the top bar's modifier in `ReaderAppBars`, so the pane
   under it follows the bar's real position (`neiro.bgm.ReaderBgmBarAnchor`).
@@ -220,8 +223,19 @@ The changes inside Mihon's files, so a conflict is quick to place:
   in `ExtensionStoresContent` (around the label icon) and by Browse.
 - **Extensions lib preview API:** tachiyomix 1.7 (main), in `source-api`:
   `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `Stats`, `banner`),
-  `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks plus the value constructor
-  and getters), `Source.language`/`CatalogueSource.language`; keep rules in `source-api/consumer-proguard.pro`.
+  `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks incl. `related`, the value
+  constructors and getters), `Source.language`/`CatalogueSource.language`, `SManga.extraInfo`, `SManga.DROPPED` and
+  `UPCOMING`, `source.ResolvableSource`; keep rules in `source-api/consumer-proguard.pro`. `ImageDecoder` is in
+  `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` (one line) reads
+  `neiro.browse.ContentRatingLimit`, set by one `neiro.browse.contentRatingLimitPreference()` line at the end of
+  `SettingsBrowseScreen`'s Sources group (`pref_neiro_content_rating_limit`, default Adults; the
+  `neiro_browse_content_rating_limit` string). `DeepLinkViewModel` wraps `sourceManager.getAll()` in
+  `neiro.deeplink.ResolvableSources.with(...)` (one line), which puts tachiyomix's resolvable sources first as Mihon's.
+  `DuplicateMangaDialog`'s status text and icon fall back to `neiro.preview.previewStatusText`/`previewStatusIcon`
+  (one line each) for the two new statuses (the `preview_status_upcoming` string, Mihon's `dropped`, icons
+  `do_not_disturb_on` and `event_upcoming`). `PreviewSourceHooks` keeps each update's `related` in
+  `neiro.related.RelatedTitlesCache`; without one, the related titles ask the source's `getMangaUpdate` for neither
+  details nor chapters and take its `related`, then the extensions-lib reflection API.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
   `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and
   `update.chapters()` (the callbacks run once each; chapters start first, concurrently, as in tachiyomix-1.7) and takes `neiro.preview.PreviewSourceHooks` (`onUpdate` after the

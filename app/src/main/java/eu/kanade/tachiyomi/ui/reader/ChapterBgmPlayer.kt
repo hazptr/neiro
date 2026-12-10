@@ -111,15 +111,15 @@ class ChapterBgmPlayer(
      * that has been stored whole needs no network.
      */
     override suspend fun load(track: BgmTrack, source: HttpSource?): MediaSource? {
-        val uri = Uri.parse(track.url)
-        val mediaItem = MediaItem.Builder().setUri(uri)
+        val local = track.localUri?.let(Uri::parse)
+        val mediaItem = MediaItem.Builder().setUri(local ?: bgmCache.streamUri(track))
         val dataSourceFactory = when {
-            uri.scheme in setOf("file", "content") -> DefaultDataSource.Factory(context)
-            isArchiveTrackUri(uri) -> ArchiveTrackDataSource.Factory(context)
-            bgmCache.recentlyFailed(track.id) -> return null
+            local != null && isArchiveTrackUri(local) -> ArchiveTrackDataSource.Factory(context)
+            local != null -> DefaultDataSource.Factory(context)
+            source == null || bgmCache.recentlyFailed(track.id) -> return null
             else -> {
                 mediaItem.setCustomCacheKey(bgmCache.keyOf(track.id))
-                bgmCache.dataSourceFactory(source)
+                bgmCache.dataSourceFactory(track, source)
             }
         }
         return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem.build())

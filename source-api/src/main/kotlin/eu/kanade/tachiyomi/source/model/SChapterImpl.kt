@@ -51,5 +51,5 @@ class SChapterImpl : SChapter {
             statsValue = value
         }
 
-    override var backgroundMusic: Boolean = false
+    override var hasMusic: Boolean = false
 }

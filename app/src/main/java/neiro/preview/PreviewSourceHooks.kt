@@ -8,12 +8,13 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import neiro.related.RelatedTitlesCache
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 
 /**
  * What Neiro does with the preview members after a source update, called from Mihon's `UpdateMangaFromRemote`: stores
- * the update's series and chapter facts.
+ * the update's series and chapter facts, and keeps its related titles callback for the related titles.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -35,6 +36,7 @@ class PreviewSourceHooks(
      */
     suspend fun onUpdate(manga: Manga, update: SMangaUpdate, fetchDetails: Boolean, fetchChapters: Boolean) {
         val mangaId = manga.id
+        update.related?.let { RelatedTitlesCache.offer(mangaId, it) }
         try {
             if (fetchDetails) {
                 val meta = MangaMeta.of(update.manga()).takeUnless { it.isEmpty }

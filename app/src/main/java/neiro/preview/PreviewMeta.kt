@@ -2,6 +2,7 @@ package neiro.preview
 
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URI
 
@@ -24,6 +25,8 @@ data class MangaMeta(
     /** The source's `externalLinks`, one per URL. */
     val links: List<Link> = emptyList(),
     val stats: Stats? = null,
+    /** The source's `extraInfo`: labelled facts with no property of their own. */
+    val extraInfo: List<ExtraInfo> = emptyList(),
 ) {
     /** A percentile [score], 0 to 100, from [votes] ratings if known. */
     @Serializable
@@ -32,6 +35,9 @@ data class MangaMeta(
     /** The source's counts; each null when unknown. */
     @Serializable
     data class Stats(val views: Long? = null, val likes: Long? = null, val followers: Long? = null)
+
+    @Serializable
+    data class ExtraInfo(val label: String, val value: String)
 
     /** [language]: BCP 47 tag of the linked edition, when the source gives one. */
     @Serializable
@@ -70,6 +76,10 @@ data class MangaMeta(
             stats = manga.stats.let {
                 Stats(count(it.views), count(it.likes), count(it.followers))
             }.takeUnless { it == Stats() },
+            extraInfo = manga.extraInfo
+                .map { ExtraInfo(it.label.trim(), it.value.trim()) }
+                .filter { it.label.isNotEmpty() && it.value.isNotEmpty() }
+                .distinct(),
         )
 
         /** Tracker ids by `SManga.Tracker` name; blank ids and keys of other types are dropped. */
@@ -107,7 +117,9 @@ data class ChapterMeta(
     val note: String? = null,
     val thumbnail: Thumbnail? = null,
     val stats: Stats? = null,
-    val backgroundMusic: Boolean = false,
+    /** Stored under its old name, so rows and backups written before the rename still read. */
+    @SerialName("backgroundMusic")
+    val hasMusic: Boolean = false,
 ) {
     /** [aspectRatio]: width divided by height, as the source gave it. */
     @Serializable
@@ -149,7 +161,7 @@ data class ChapterMeta(
                 Thumbnail(it.url.trim(), it.aspectRatio)
             }?.takeIf { isWebUrl(it.url) },
             stats = chapter.stats.let { Stats(count(it.views), count(it.likes)) }.takeUnless { it == Stats() },
-            backgroundMusic = chapter.backgroundMusic,
+            hasMusic = chapter.hasMusic,
         )
     }
 }

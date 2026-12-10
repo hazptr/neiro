@@ -489,6 +489,7 @@
     <string name="neiro_browse_details">Details</string>
     <string name="neiro_browse_updated_title">Updated</string>
     <string name="neiro_browse_auto_update">Update extensions automatically</string>
+    <string name="neiro_browse_content_rating_limit">Content rating limit</string>
     <string name="neiro_filters_label">Saved filters</string>
     <string name="neiro_filters_save_new">Save filter</string>
     <string name="neiro_filters_save_edited">Save \"%1$s\"</string>
@@ -613,6 +614,7 @@
     <string name="preview_language">Language</string>
     <string name="preview_original_language">Original language</string>
     <string name="preview_status">Status</string>
+    <string name="preview_status_upcoming">Upcoming</string>
     <string name="preview_more_count">+%1$s</string>
     <string name="pref_vertical_navigator">Use vertical chapter navigator in</string>
     <string name="pref_vertical_navigator_height">Vertical navigator height</string>
