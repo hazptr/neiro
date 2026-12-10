@@ -39,8 +39,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -306,6 +308,7 @@ private fun SearchField(
     focusRequester: FocusRequester,
 ) {
     val focusManager = LocalFocusManager.current
+    val searchTextStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal)
     TextField(
         value = query,
         onValueChange = onQueryChange,
@@ -314,7 +317,8 @@ private fun SearchField(
             .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
             .height(56.dp)
             .focusRequester(focusRequester),
-        placeholder = { Text(text = stringResource(MR.strings.neiro_browse_search_hint)) },
+        textStyle = searchTextStyle,
+        placeholder = { Text(text = stringResource(MR.strings.neiro_browse_search_hint), style = searchTextStyle) },
         leadingIcon = {
             if (query.isEmpty()) {
                 Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null)
