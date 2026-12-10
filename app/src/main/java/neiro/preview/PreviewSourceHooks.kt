@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import neiro.related.RelatedTitlesCache
+import neiro.related.RelatedTitlesSupport
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 
@@ -36,7 +37,10 @@ class PreviewSourceHooks(
      */
     suspend fun onUpdate(manga: Manga, update: SMangaUpdate, fetchDetails: Boolean, fetchChapters: Boolean) {
         val mangaId = manga.id
-        update.related?.let { RelatedTitlesCache.offer(mangaId, it) }
+        update.related?.let {
+            RelatedTitlesCache.offer(mangaId, it)
+            RelatedTitlesSupport.offeredRelated(manga.source)
+        }
         try {
             if (fetchDetails) {
                 val meta = MangaMeta.of(update.manga()).takeUnless { it.isEmpty }

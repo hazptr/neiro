@@ -29,17 +29,19 @@ object RelatedTitlesSupport {
     // updated or removed extension's class loader isn't kept alive by this cache.
     private val capabilities = ConcurrentHashMap<Long, Pair<WeakReference<Class<*>>, Capabilities>>()
 
-    // Sources whose update said they have no related titles, for the app session
-    private val withoutRelated = ConcurrentHashMap.newKeySet<Long>()
+    // Sources whose updates carried related titles, for the app session
+    private val withRelated = ConcurrentHashMap.newKeySet<Long>()
 
     fun capabilities(source: Source?): Capabilities {
         val capabilities = libCapabilities(source)
-        return if (!capabilities.fromSource && mayRelate(source)) capabilities.copy(fromSource = true) else capabilities
+        val fromUpdate = source != null && source !is StubSource && source.id in withRelated
+        return if (!capabilities.fromSource && fromUpdate) capabilities.copy(fromSource = true) else capabilities
     }
 
-    /** Whether the source's update may carry related titles: not known to lack them. */
-    private fun mayRelate(source: Source?): Boolean =
-        source != null && source !is StubSource && source.id !in withoutRelated
+    /** Notes that an update of [sourceId] carried related titles. */
+    fun offeredRelated(sourceId: Long) {
+        withRelated += sourceId
+    }
 
     private fun libCapabilities(source: Source?): Capabilities {
         if (source == null) return NONE
@@ -73,25 +75,14 @@ object RelatedTitlesSupport {
             it.parameterTypes.contentEquals(arrayOf(SManga::class.java, Continuation::class.java))
     }
 
-    /**
-     * The site's own related titles for [manga]: [fromUpdate] (the series' last update's), else what an update asked
-     * for nothing else offers, else the extensions-lib API's.
-     */
+    /** The site's own related titles for [manga]: [fromUpdate] (the series' last update's), else the extensions-lib API's. */
     suspend fun fetchFromSource(
         source: Source,
         manga: SManga,
         fromUpdate: (suspend () -> List<SManga>)?,
     ): List<SManga> {
-        val related = fromUpdate ?: if (mayRelate(source)) relatedOfUpdate(source, manga) else null
-        if (related != null) return related()
+        if (fromUpdate != null) return fromUpdate()
         return fetchFromLib(source, manga)
-    }
-
-    /** The update's related titles callback; asks for neither details nor chapters, so nothing else is fetched. */
-    private suspend fun relatedOfUpdate(source: Source, manga: SManga): (suspend () -> List<SManga>)? {
-        val related = source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = false).related
-        if (related == null) withoutRelated += source.id
-        return related
     }
 
     private suspend fun fetchFromLib(source: Source, manga: SManga): List<SManga> {
