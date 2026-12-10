@@ -35,3 +35,9 @@
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.SpecificHostRateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.util.ImageDecoder { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.util.JsoupExtensionsKt { public protected *; }
+
+# tachiyomix 1.7 source migrators: extensions implement the interfaces, the app constructs Entry for them
+-keep class eu.kanade.tachiyomi.source.SourceMigrator { public protected *; }
+-keep class eu.kanade.tachiyomi.source.SourceMigrator$DefaultImpls { public protected *; }
+-keep class eu.kanade.tachiyomi.source.SourceMigrator$Entry { public protected *; }
+-keep class eu.kanade.tachiyomi.source.SourceMigrators { public protected *; }

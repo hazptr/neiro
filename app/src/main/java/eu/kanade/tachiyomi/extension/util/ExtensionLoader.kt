@@ -441,6 +441,7 @@ internal object ExtensionLoader {
             else -> "all"
         }
 
+        neiro.migrators.SourceMigratorRunner.loaded(pkgName, versionCode, metaData, classLoader)
         return Extension.Loaded(
             name = extName,
             pkgName = pkgName,

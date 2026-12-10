@@ -263,3 +263,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons, and `keyboard_arrow_right.svg` in
   `autoMirroredRounded`.
+- **Source migrators:** tachiyomix 1.7's `SourceMigrator` and `SourceMigrators` in `source-api` (copied verbatim, keep
+  rules appended to `source-api/consumer-proguard.pro`). One line in `ExtensionLoader.loadExtension` before it returns
+  `Extension.Loaded`: `neiro.migrators.SourceMigratorRunner.loaded(pkgName, versionCode, metaData, classLoader)`. It
+  reads `tachiyomix.migratorClass` and, once `ExtensionManager` lists that version as loaded, runs the migrators in
+  the background (`neiro.migrators`): so at app start and after an install or update, not when a reload keeps the
+  loaded instance. Versions per entry and extension package are in Neiro's own table (`neiro.migrators.MigratorStore`,
+  created at first use, no SQLDelight migration, no foreign keys, not in backups: restored entries are offered
+  again). Moves write `manga.source_id`/`remote_url` directly; merges follow `MigrateMangaUseCase`'s steps
+  (`neiro.migrators.LibraryMerger`) without its network refresh and downloads, so check it when Mihon changes that use
+  case. Details follow `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
