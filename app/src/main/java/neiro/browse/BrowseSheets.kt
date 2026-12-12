@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -41,6 +43,7 @@ import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Security
 import neiro.ui.TitledSheet
+import neiro.ui.heightLock
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -204,10 +207,12 @@ internal fun AddLanguageSheet(
         }
     }
     var query by rememberSaveable { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val searching = remember { derivedStateOf { focused || query.isNotEmpty() } }
     val shownRows = remember(rows, query) {
         rows.filter { (option, native, local) -> matchesLanguage(query, native, local.orEmpty(), option.code) }
     }
-    // Fully open with a list that shrinks, so the search field stays above the keyboard
+    // Fully open, and while searching as tall as the space above the keyboard, so the field stays in view
     val searchable = rows.size > SEARCH_LANGUAGES_FROM
     TitledSheet(
         title = stringResource(MR.strings.neiro_browse_add_language),
@@ -220,14 +225,15 @@ internal fun AddLanguageSheet(
                 onValueChange = { query = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
+                    .onFocusChanged { focused = it.isFocused },
                 placeholder = { Text(text = stringResource(MR.strings.neiro_browse_find_language)) },
                 leadingIcon = { Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
             )
         }
-        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).heightLock(searching)) {
             items(shownRows, key = { it.first.code }) { (option, native, local) ->
                 Column(
                     modifier = Modifier

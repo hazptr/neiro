@@ -64,8 +64,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -94,6 +92,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.ui.heightLock
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.HeadingItem
@@ -659,26 +658,6 @@ private fun FilterRow.contentType(): Int = when (this) {
         is TextNode -> 6
         is SelectNode -> 7
         else -> 8
-    }
-}
-
-/**
- * Keeps the layout at least as tall as it has been since the screen last changed size, and as tall as it may be while
- * [fill] holds. Both apply when measuring, so neither costs a recomposition.
- */
-@Composable
-private fun Modifier.heightLock(fill: State<Boolean>): Modifier {
-    val configuration = LocalConfiguration.current
-    val tallest = remember(configuration.screenWidthDp, configuration.screenHeightDp) { intArrayOf(0) }
-    return layout { measurable, constraints ->
-        val minHeight = if (fill.value && constraints.hasBoundedHeight) {
-            constraints.maxHeight
-        } else {
-            tallest[0].coerceIn(constraints.minHeight, constraints.maxHeight)
-        }
-        val placeable = measurable.measure(constraints.copy(minHeight = minHeight))
-        tallest[0] = maxOf(tallest[0], placeable.height)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
 
