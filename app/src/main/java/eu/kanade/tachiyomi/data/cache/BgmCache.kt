@@ -13,7 +13,6 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -139,8 +138,7 @@ class BgmCache(
 
     private fun upstreamFactory(track: BgmTrack, source: HttpSource): DataSource.Factory {
         val page = checkNotNull(track.page) { "Not an online track" }
-        val http = OkHttpDataSource.Factory(source.client)
-        return DataSource.Factory { MusicDataSource(http.createDataSource()) { source.getMusicRequest(page) } }
+        return DataSource.Factory { MusicDataSource(source.client) { source.getMusicRequest(page) } }
     }
 
     /**

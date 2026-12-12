@@ -1,17 +1,25 @@
 package neiro.bgm
 
+import android.net.Uri
 import androidx.media3.datasource.DataSpec
 import eu.kanade.tachiyomi.data.cache.BgmCache
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 
 class MusicKeyTest {
@@ -65,30 +73,92 @@ class MusicKeyTest {
         val page = Page(musicKey = "theme")
         val track = BgmTrack.online(page)!!
         val trackPage = track.page!!
-        val first = MusicFetch.of(source.getMusicRequest(trackPage))
-        val second = MusicFetch.of(source.getMusicRequest(trackPage))
-        first.url shouldBe "https://cdn.example.test/theme.mp3?sig=1"
-        second.url shouldBe "https://cdn.example.test/theme.mp3?sig=2"
-        first.headers shouldBe mapOf("Referer" to "https://example.test/")
+        source.getMusicRequest(trackPage).url.toString() shouldBe "https://cdn.example.test/theme.mp3?sig=1"
+        source.getMusicRequest(trackPage).url.toString() shouldBe "https://cdn.example.test/theme.mp3?sig=2"
         track.id shouldBe "theme"
     }
 
     @Test
-    fun `a request's method, body and headers carry over to the fetch`() {
-        val request = Request.Builder()
+    fun `the source's request reaches its client with its tags, and the DataSpec's range`() {
+        val tag = Tag("media")
+        val sourceRequest = Request.Builder()
+            .url("https://cdn.example.test/theme.mp3?sig=1")
+            .addHeader("Referer", "https://example.test/")
+            .addHeader("Accept-Encoding", "gzip")
+            .addHeader("Range", "bytes=0-")
+            .tag(Tag::class.java, tag)
+            .build()
+        val sent = mutableListOf<Request>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                sent += chain.request()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("Partial Content")
+                    .header("Content-Range", "bytes 100-109/1000")
+                    .body(ByteArray(10).toResponseBody("audio/mpeg".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        mockkStatic(Uri::class)
+        try {
+            every { Uri.parse(any()) } answers {
+                val uri = firstArg<String>()
+                mockk<Uri> { every { this@mockk.toString() } returns uri }
+            }
+            val dataSource = MusicDataSource(client) { sourceRequest }
+            val dataSpec = DataSpec.Builder()
+                .setUri("neiro-bgm:key")
+                .setKey("key")
+                .setPosition(100)
+                .setLength(10)
+                .build()
+            try {
+                dataSource.open(dataSpec) shouldBe 10L
+            } finally {
+                dataSource.close()
+            }
+        } finally {
+            unmockkStatic(Uri::class)
+        }
+
+        val request = sent.single()
+        request.tag(Tag::class.java) shouldBe tag
+        request.url shouldBe sourceRequest.url
+        request.headers("Range") shouldBe listOf("bytes=100-109")
+        request.header("Referer") shouldBe "https://example.test/"
+        request.headers("Accept-Encoding") shouldBe listOf("gzip")
+    }
+
+    @Test
+    fun `Media3's headers go on top of the source's request, which wins except for Range`() {
+        val body = """{"id":1}""".toRequestBody("application/json".toMediaType())
+        val source = Request.Builder()
             .url("https://example.test/music")
             .addHeader("Cookie", "a=1")
             .addHeader("Cookie", "b=2")
-            .addHeader("X-Token", "t")
-            .post("""{"id":1}""".toRequestBody("application/json".toMediaType()))
+            .addHeader("Accept-Encoding", "gzip")
+            .post(body)
+            .tag(Tag::class.java, Tag("post"))
             .build()
-        val fetch = MusicFetch.of(request)
-        fetch.method shouldBe DataSpec.HTTP_METHOD_POST
-        fetch.body!!.decodeToString() shouldBe """{"id":1}"""
-        fetch.headers shouldBe mapOf(
-            "Content-Type" to "application/json; charset=utf-8",
-            "Cookie" to "a=1; b=2",
-            "X-Token" to "t",
-        )
+        val media3 = Request.Builder()
+            .url("https://example.test/music")
+            .addHeader("Range", "bytes=5-")
+            .addHeader("Accept-Encoding", "identity")
+            .addHeader("X-Media3", "1")
+            .build()
+        val merged = source.withMedia3Headers(media3)
+        merged.method shouldBe "POST"
+        merged.body shouldBe body
+        merged.tag(Tag::class.java) shouldBe Tag("post")
+        merged.headers("Cookie") shouldBe listOf("a=1", "b=2")
+        merged.headers("Accept-Encoding") shouldBe listOf("gzip")
+        merged.header("Range") shouldBe "bytes=5-"
+        merged.header("X-Media3") shouldBe "1"
     }
+
+    private data class Tag(val name: String)
 }
