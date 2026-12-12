@@ -136,22 +136,27 @@ internal fun <T> splitDock(pinned: List<T>, perRow: Int, rows: Int = 2): Pair<Li
 internal fun dockColumns(widthDp: Int): Int = maxOf(5, widthDp / 80)
 
 /**
- * The [items] whose [name] contains [query], best first: names starting with it, then names with a word starting
- * with it, then the rest, each by name.
+ * The [items] with a name in [names] containing [query], best first by their best name: names starting with it, then
+ * names with a word starting with it, then the rest, each by the first name.
  */
-internal fun <T> rankByName(query: String, items: List<T>, name: (T) -> String): List<T> {
+internal fun <T> rankByName(query: String, items: List<T>, names: (T) -> List<String>): List<T> {
     val q = query.trim()
     if (q.isEmpty()) return emptyList()
+    fun rank(name: String) = when {
+        !name.contains(q, ignoreCase = true) -> null
+        name.startsWith(q, ignoreCase = true) -> 0
+        name.split(' ', '-', '.', '_').any { word -> word.startsWith(q, ignoreCase = true) } -> 1
+        else -> 2
+    }
     return items
-        .filter { name(it).contains(q, ignoreCase = true) }
-        .sortedWith(
-            compareBy<T>(
-                { !name(it).startsWith(q, ignoreCase = true) },
-                { name(it).split(' ', '-', '.', '_').none { word -> word.startsWith(q, ignoreCase = true) } },
-                { name(it).lowercase() },
-            ),
-        )
+        .mapNotNull { item -> names(item).mapNotNull(::rank).minOrNull()?.let { item to it } }
+        .sortedWith(compareBy({ it.second }, { names(it.first).first().lowercase() }))
+        .map { it.first }
 }
+
+/** The names search matches a store's [extension] by: its own and its sources'. */
+internal fun searchNames(extension: Extension.Available): List<String> =
+    (listOf(extension.name) + extension.sources.map { it.name }).distinct()
 
 /** Why an installed extension is disabled, or for a loaded one, why it's no longer offered. */
 internal enum class DisabledReason {

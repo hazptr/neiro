@@ -148,8 +148,11 @@ private fun BrowseHome() {
     // Title results follow the typing once it pauses, and the sources searched when they change; a query starting a
     // source's or store extension's name is someone looking for that source, so titles wait for a tap
     val searchedSources = listOf(state.pinned.map { it.id }, state.hiddenSources, state.enabledLanguages)
-    val namesSource = remember(query, state.sources, state.offers) {
-        startsAName(query, state.sources.asSequence().map { it.name } + state.offers.asSequence().map { it.name })
+    val namesSource = remember(query, state.entries, state.offers) {
+        startsAName(
+            query,
+            state.entries.asSequence().flatMap(state::searchNames) + state.offers.asSequence().flatMap(::searchNames),
+        )
     }
     LaunchedEffect(query, searchedSources) {
         titleSearch.onQueryChange(query)

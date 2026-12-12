@@ -285,6 +285,11 @@ internal data class BrowseHomeState(
     /** Every installed source's row once, for search. */
     internal val entries: List<SourceEntry> by lazy { entryOf.values.distinctBy { it.key } }
 
+    /** The names search matches [entry] by: its own, its sources' and its extension's. */
+    fun searchNames(entry: SourceEntry): List<String> =
+        (listOf(entry.name) + entry.sources.map { it.name } + entry.sources.mapNotNull { extensionOf[it.id]?.second })
+            .distinct()
+
     fun step(pkgName: String?): InstallStep = when {
         pkgName == null -> InstallStep.Idle
         pkgName in autoUpdating -> steps[pkgName] ?: InstallStep.Installing

@@ -149,9 +149,27 @@ class BrowseModelTest {
     @Test
     fun `search ranks names starting with the query, then words starting with it, then the rest`() {
         val names = listOf("Read Comics", "ComicHub", "Tocomic", "Bolt", "Comic Plus", "comicstand")
-        rankByName("comic", names) { it } shouldBe
+        rankByName("comic", names) { listOf(it) } shouldBe
             listOf("Comic Plus", "ComicHub", "comicstand", "Read Comics", "Tocomic")
-        rankByName("  ", names) { it } shouldBe emptyList()
+        rankByName("  ", names) { listOf(it) } shouldBe emptyList()
+    }
+
+    @Test
+    fun `search finds a source by its extension's name and a store extension by its sources' names`() {
+        val arabic = source(1, "\u0642\u0635\u0635 \u0645\u0635\u0648\u0631\u0629", "ar")
+        val other = source(2, "Hubble", "en")
+        val state = BrowseHomeState(
+            extensionOf = mapOf(1L to ("ext.storyhub" to "StoryHub"), 2L to ("ext.hubble" to "Hubble")),
+        )
+        val entries = listOf(SourceEntry.Single(arabic, "ext.storyhub"), SourceEntry.Single(other, "ext.hubble"))
+        rankByName("storyhub", entries, state::searchNames).map { it.name } shouldBe listOf(arabic.name)
+        // Ranked by the best matching name, ordered by the shown one
+        rankByName("hub", entries, state::searchNames).map { it.name } shouldBe listOf(other.name, arabic.name)
+
+        val offer = listing("ext.storyhub", "StoryHub", "ar", "ar").copy(
+            sources = listOf(Extension.Available.Source(1, "ar", arabic.name, "")),
+        )
+        rankByName("\u0642\u0635\u0635", listOf(offer), ::searchNames) shouldBe listOf(offer)
     }
 
     @Test

@@ -89,19 +89,19 @@ internal fun BrowseSearchContent(
     var allOffers by rememberSaveable(query) { mutableStateOf(false) }
 
     val yours = remember(query, state.entries, state.pinned) {
-        pinnedFirst(rankByName(query, state.entries) { it.name }, state.pinned.map { it.id })
+        pinnedFirst(rankByName(query, state.entries, state::searchNames), state.pinned.map { it.id })
     }
-    val disabled = remember(query, state.disabled) { rankByName(query, state.disabled) { it.extension.name } }
+    val disabled = remember(query, state.disabled) { rankByName(query, state.disabled) { listOf(it.extension.name) } }
     val offers = remember(query, state.offers, state.enabledLanguages, storeLanguage, allLanguages) {
         val languages = when {
             allLanguages -> null
             storeLanguage != null -> setOf(storeLanguage!!)
             else -> state.enabledLanguages
         }
-        rankByName(query, offersIn(state.offers, languages)) { it.name }
+        rankByName(query, offersIn(state.offers, languages), ::searchNames)
     }
     val offerLanguages = remember(query, state.offers) {
-        rankByName(query, state.offers) { it.name }
+        rankByName(query, state.offers, ::searchNames)
             .flatMap { ext -> ext.sources.map { it.lang } }
             .distinct()
             .sortedWith(LocaleHelper.comparator)
