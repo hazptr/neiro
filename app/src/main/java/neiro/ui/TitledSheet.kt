@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -14,16 +15,20 @@ import androidx.compose.ui.unit.dp
 /** Horizontal inset of a [TitledSheet]'s title, for content that lines up with it. */
 internal val SheetInset = 24.dp
 
-/** Neiro's bottom sheet: a large title, then [content] below it. */
+/** Neiro's bottom sheet: a large title, then [content] below it. [fullHeight] skips the half-open state. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TitledSheet(
     title: String,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    fullHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = fullHeight),
+    ) {
         Column(modifier) {
             Text(
                 text = title,

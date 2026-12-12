@@ -207,8 +207,14 @@ internal fun AddLanguageSheet(
     val shownRows = remember(rows, query) {
         rows.filter { (option, native, local) -> matchesLanguage(query, native, local.orEmpty(), option.code) }
     }
-    TitledSheet(title = stringResource(MR.strings.neiro_browse_add_language), onDismissRequest = onDismissRequest) {
-        if (rows.size > SEARCH_LANGUAGES_FROM) {
+    // Fully open with a list that shrinks, so the search field stays above the keyboard
+    val searchable = rows.size > SEARCH_LANGUAGES_FROM
+    TitledSheet(
+        title = stringResource(MR.strings.neiro_browse_add_language),
+        onDismissRequest = onDismissRequest,
+        fullHeight = searchable,
+    ) {
+        if (searchable) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -221,7 +227,7 @@ internal fun AddLanguageSheet(
                 shape = RoundedCornerShape(24.dp),
             )
         }
-        LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp)) {
             items(shownRows, key = { it.first.code }) { (option, native, local) ->
                 Column(
                     modifier = Modifier
