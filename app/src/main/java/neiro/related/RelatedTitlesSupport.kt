@@ -85,6 +85,9 @@ object RelatedTitlesSupport {
         return fetchFromLib(source, manga)
     }
 
+    /** Whether [source] answers the extensions-lib API's `fetchRelatedMangaList`. */
+    fun fetchesFromLib(source: Source): Boolean = libCapabilities(source).fromSource
+
     private suspend fun fetchFromLib(source: Source, manga: SManga): List<SManga> {
         val method = fetchMethod(source.javaClass) ?: return emptyList()
         val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->

@@ -45,21 +45,22 @@ import mihon.domain.manga.model.toDomainManga
 import neiro.preview.TonalRow
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * The source's own related titles for the series page's "More like this" row (never the keyword searches, which the
- * sheet runs when asked): fetched once the screen's first refresh is over, again after a pull to refresh, and empty
- * when the source has no list of its own, the request fails or it finds nothing. The titles are the source's data
- * only, not library entries; the sheet makes one local when it's opened.
+ * sheet runs when asked): the stored list right away, fetched again once the screen's first refresh is over when it's
+ * stale or missing, and after a pull to refresh. Empty when the source has no list of its own, the first request
+ * fails or it finds nothing. The titles are the source's data only, not library entries; the sheet makes one local
+ * when it's opened.
  */
 @Composable
 fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga>> {
     val source = state.source
-    if (!remember(source) { RelatedTitlesSupport.capabilities(source).fromSource }) {
-        return remember { NoTitles }
-    }
+    // A list stored from an earlier update can show while the source's update hasn't offered one this session
+    if (source is StubSource) return remember { NoTitles }
     val viewModel = assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> {
         create(mangaId = state.manga.id)
     }
@@ -115,13 +116,14 @@ private val THUMB_SHAPE = RoundedCornerShape(4.dp)
 private const val THUMBNAILS = 4
 
 /**
- * The series' related titles for the screen's lifetime, read from [RelatedTitlesCache]. Waits for the screen's own
- * first refresh (details and chapters of a new series), so it never competes with it, and fetches again after a
- * later refresh, which also drops the cached list.
+ * The series' related titles for the screen's lifetime, from [RelatedTitlesStore]: the stored list at once, then the
+ * store's answer once the screen's own first refresh (details and chapters of a new series) is over, so it never
+ * competes with it, and a fresh fetch after a later refresh.
  */
 @AssistedInject
 class SeriesRelatedViewModel(
     @Assisted private val mangaId: Long,
+    private val store: RelatedTitlesStore,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -137,6 +139,7 @@ class SeriesRelatedViewModel(
     private var initialRefreshOver = false
     private var refreshing = false
     private var job: Job? = null
+    private var storedJob: Job? = null
 
     /**
      * Called with the screen's state as it changes. The screen refreshes on open when the series has no details or no
@@ -145,28 +148,37 @@ class SeriesRelatedViewModel(
      */
     fun update(manga: Manga, source: Source, chaptersLoaded: Boolean, isRefreshing: Boolean) {
         if (manga.id != mangaId) return
+        if (storedJob == null) showStored(source)
         val wasRefreshing = refreshing
         refreshing = isRefreshing
         if (!initialRefreshOver) {
             if (isRefreshing || !(wasRefreshing || (manga.initialized && chaptersLoaded))) return
             initialRefreshOver = true
-            load(manga, source)
+            load(manga, source, refresh = false)
             return
         }
         when {
-            isRefreshing && !wasRefreshing -> {
-                job?.cancel()
-                RelatedTitlesCache.clear(mangaId)
-            }
-            !isRefreshing && wasRefreshing -> load(manga, source)
+            isRefreshing && !wasRefreshing -> job?.cancel()
+            !isRefreshing && wasRefreshing -> load(manga, source, refresh = true)
         }
     }
 
-    private fun load(manga: Manga, source: Source) {
+    private fun showStored(source: Source) {
+        storedJob = viewModelScope.launch(Dispatchers.IO) {
+            store.stored(mangaId)?.let { stored ->
+                mutableTitles.value =
+                    stored.titles.map { it.toDomainManga(source.id) }
+            }
+        }
+    }
+
+    private fun load(manga: Manga, source: Source, refresh: Boolean) {
         job?.cancel()
         job = viewModelScope.launch(Dispatchers.IO) {
+            // The stored list shows first, never over the fetched one
+            storedJob?.join()
             mutableTitles.value = try {
-                RelatedTitlesCache.fetch(source, manga).map { it.toDomainManga(source.id) }
+                store.fetch(source, manga, refresh).map { it.toDomainManga(source.id) }
             } catch (e: Throwable) {
                 // Only the screen closing stops it; a cancellation from inside the extension is a failure
                 currentCoroutineContext().ensureActive()

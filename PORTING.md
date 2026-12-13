@@ -73,10 +73,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   extension's related titles API by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If
   Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
   merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
-  the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesCache` keeps the source's list
-  per series for the app session, and the `related_titles_more_like_this_count` string. It fetches when a series page
-  opens, which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a bottom sheet:
-  the source's list, then one chip per keyword search, each fetched when first selected and cached there too), hosted
+  the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps the source's list
+  per series in its own `neiro_related_titles` table (created at runtime like `PreviewMetaStore`'s, fresh for the series' fetch interval), and
+  the `related_titles_more_like_this_count` string. It fetches when a series page opens without a fresh stored list,
+  which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a bottom sheet:
+  the source's list, then one chip per keyword search, each fetched when first selected and stored there too), hosted
   by the header overlay and the tablet info pane. Its grid uses Mihon's `MangaComfortableGridItem`/`MangaCompactGridItem`
   and `InLibraryBadge`, and its long-press copies `BrowseSourceViewModel`'s add/remove (categories, duplicates): keep
   them in step when Mihon changes Browse's.
@@ -234,7 +235,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `DuplicateMangaDialog`'s status text and icon fall back to `neiro.preview.previewStatusText`/`previewStatusIcon`
   (one line each) for the two new statuses (the `preview_status_upcoming` string, Mihon's `dropped`, icons
   `do_not_disturb_on` and `event_upcoming`). `PreviewSourceHooks` keeps each update's `related` in
-  `neiro.related.RelatedTitlesCache`; without one, the related titles ask the source's `getMangaUpdate` for neither
+  `neiro.related.RelatedTitlesStore`; without one, the related titles ask the source's `getMangaUpdate` for neither
   details nor chapters and take its `related`, then the extensions-lib reflection API.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
   `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and

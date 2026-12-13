@@ -8,7 +8,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
-import neiro.related.RelatedTitlesCache
+import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -22,6 +22,7 @@ import tachiyomi.domain.manga.model.Manga
 class PreviewSourceHooks(
     private val store: PreviewMetaStore,
     private val setMangaViewerFlags: SetMangaViewerFlags,
+    private val relatedTitles: RelatedTitlesStore,
 ) {
 
     private suspend fun applyReadingMode(manga: Manga, readingMode: String?) {
@@ -38,7 +39,7 @@ class PreviewSourceHooks(
     suspend fun onUpdate(manga: Manga, update: SMangaUpdate, fetchDetails: Boolean, fetchChapters: Boolean) {
         val mangaId = manga.id
         update.related?.let {
-            RelatedTitlesCache.offer(mangaId, it)
+            relatedTitles.offer(mangaId, it)
             RelatedTitlesSupport.offeredRelated(manga.source)
         }
         try {

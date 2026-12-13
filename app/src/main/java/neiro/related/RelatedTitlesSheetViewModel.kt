@@ -21,7 +21,6 @@ import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,14 +55,15 @@ import kotlin.time.Clock
 
 /**
  * The "More like this" sheet of one series screen, shared by the row and the overflow entry that open it. Each chip
- * loads only when it's first selected: the source's list from [RelatedTitlesCache], a keyword with one search of its
- * first page, cached there for the session. The titles stay the source's data until one is opened or long-pressed,
+ * loads only when it's first selected, through [RelatedTitlesStore]: the source's list, or a keyword with one search of
+ * its first page. The titles stay the source's data until one is opened or long-pressed,
  * which makes it a local entry. Long-press adds to or removes from the library as Browse does.
  */
 @AssistedInject
 class RelatedTitlesSheetViewModel(
     @Assisted private val mangaId: Long,
     @AppCoroutineScope private val appScope: CoroutineScope,
+    private val store: RelatedTitlesStore,
     private val getManga: GetManga,
     private val networkToLocalManga: NetworkToLocalManga,
     private val sourcePreferences: SourcePreferences,
@@ -99,22 +99,25 @@ class RelatedTitlesSheetViewModel(
 
     fun open() {
         val manga = manga ?: return
-        val capabilities = RelatedTitlesSupport.capabilities(source)
-        val chips = buildList {
-            // A list the source already answered empty has nothing to show
-            if (capabilities.fromSource && RelatedTitlesCache.get(mangaId)?.isEmpty() != true) add(Chip.Source)
-            if (capabilities.bySearch) RelatedTitlesSupport.keywords(manga.title).forEach { add(Chip.Keyword(it)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val capabilities = RelatedTitlesSupport.capabilities(source)
+            val stored = store.stored(mangaId)?.titles
+            val chips = buildList {
+                // A list stored from an earlier update counts; one the source answered empty has nothing to show
+                if ((capabilities.fromSource || stored != null) && stored?.isEmpty() != true) add(Chip.Source)
+                if (capabilities.bySearch) RelatedTitlesSupport.keywords(manga.title).forEach { add(Chip.Keyword(it)) }
+            }
+            if (chips.isEmpty()) return@launch
+            mutableState.update {
+                it.copy(
+                    open = true,
+                    sourceName = source?.name.orEmpty(),
+                    chips = chips,
+                    selected = it.selected?.takeIf { selected -> selected in chips } ?: chips.first(),
+                )
+            }
+            load(mutableState.value.selected!!)
         }
-        if (chips.isEmpty()) return
-        mutableState.update {
-            it.copy(
-                open = true,
-                sourceName = source?.name.orEmpty(),
-                chips = chips,
-                selected = it.selected?.takeIf { selected -> selected in chips } ?: chips.first(),
-            )
-        }
-        load(mutableState.value.selected!!)
     }
 
     fun close() {
@@ -136,16 +139,15 @@ class RelatedTitlesSheetViewModel(
         val source = source ?: return
         val current = state.value.results[chip]
         if (current is Result.Success || current is Result.Loading || (!retry && current is Result.Error)) return
-        cached(chip)?.let { return setResult(chip, Result.Success(it.map { m -> m.toDomainManga(source.id) })) }
         setResult(chip, Result.Loading)
-        // Not cancelled by switching chips: the answer is cached for the next time
+        // Not cancelled by switching chips: the answer is stored for the next time
         viewModelScope.launch(Dispatchers.IO) {
             val result = try {
                 val found = when (chip) {
-                    Chip.Source -> RelatedTitlesCache.fetch(source, manga)
+                    Chip.Source -> store.fetch(source, manga)
                     is Chip.Keyword -> {
                         val catalogue = source as? CatalogueSource ?: error("Not a catalogue source")
-                        RelatedTitlesCache.search(catalogue, manga, chip.keyword)
+                        store.search(catalogue, manga, chip.keyword)
                     }
                 }
                 Result.Success(found.map { it.toDomainManga(source.id) })
@@ -157,11 +159,6 @@ class RelatedTitlesSheetViewModel(
             }
             setResult(chip, result)
         }
-    }
-
-    private fun cached(chip: Chip): List<SManga>? = when (chip) {
-        Chip.Source -> RelatedTitlesCache.get(mangaId)
-        is Chip.Keyword -> RelatedTitlesCache.getSearch(mangaId, chip.keyword)
     }
 
     private fun setResult(chip: Chip, result: Result) {
