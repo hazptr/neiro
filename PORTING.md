@@ -100,12 +100,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `core/common/src/main/kotlin/neiro/network/`, since the user agent lives in that module. Mihon's open PR 4224
   does the same; once Mihon ships it, take Mihon's lines and delete Neiro's file.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
-  return` (one line); `browseHome()` draws Neiro's screen and is always true, so Mihon's tabbed content after it, and
-  `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`'s place in the pager, `SourcesScreen`, `ExtensionScreen` and the
-  sources and extensions filter screens, stay unused (port new actions of theirs into `neiro.browse`). `showExtension`
-  (the update notification) still lands on Browse; its channel is just not read. `BrowseTab.onReselect` starts with
+  return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
+  draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,
+  `SourcesScreen`, `ExtensionScreen` and the filter screens still ship, for Classic Browse: merge Mihon's changes to
+  them as they come, and port new actions of theirs into `neiro.browse` too. `showExtension` (the update notification)
+  lands on Browse; Neiro's screen doesn't read its channel. `BrowseTab.onReselect` starts with
   `if (neiro.browse.focusBrowseSearch()) return` (one line), which puts the cursor in Browse's search box instead of
-  opening Mihon's global search. The screen reads Mihon's
+  opening Mihon's global search (false for Classic Browse). The screen reads Mihon's
   `SourceRepository` (all installed sources), `ExtensionManager` (loaded, not loaded and the stores' listings, installs
   and uninstalls), `SourcePreferences` (enabled languages, hidden and pinned sources, content warnings) and
   `GetSourcesWithFavoriteCount`'s repository call for library counts (`neiro.browse.BrowseHomeViewModel`); the list
@@ -278,15 +279,19 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
 - **Home tabs:** `HomeScreen` calls `neiro.home.neiroHome` first inside its `CompositionLocalProvider` and returns when it
   draws (floating tab bar on phones, swiping between tabs; `neiro.home.HomePreferences`), passing its private
-  `NavigationSuiteItem` and `tabBadge`. Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_settings*`.
+  `NavigationSuiteItem` and `tabBadge`. `neiro.home.HomeLayout` repeats Mihon's `NavigationSuiteScaffold` setup, the
+  bottom bar's show/hide events and the tab fade, so after each Mihon merge diff `HomeScreen.kt` and port its changes
+  into `neiro.home`. With swiping, the pager composes the neighbouring tab during a swipe, so effects that act on being
+  shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount` `DisposableEffect` in it (one
+  line), and `neiro.browse.BrowseHome` its snackbar effect. Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_classic_*`, `neiro_settings*`.
 - **Library:** `LibraryRegularToolbar` starts with a `neiro.library.librarySearchBar(...)` call and returns when it drew
   (Browse's full-width field, `neiro.ui.SearchField`, with the filter and overflow menu inside); `LibraryTabs` starts
-  with `neiro.library.libraryCategoryChips(...)` the same way. Both draw nothing with Classic library on. While
-  searching, `LibraryViewModel.State.displayedCategories` goes through `neiro.library.SearchCategories.shown` (one
-  `.let` line), which leaves out categories without results.
-- **Classic Browse:** `neiro.browse.browseHome` and `focusBrowseSearch` return false with Classic Browse on, so
-  `BrowseTab` runs Mihon's tabs.
+  with `neiro.library.libraryCategoryChips(...)` the same way. Both draw nothing with Classic library on. `LibraryTab`
+  passes `LibraryContent` its categories, page and page callback through `neiro.library.SearchCategories.view` (one
+  line plus three arguments), which leaves out categories without results while searching and maps pages back to the
+  view model's full list. String `neiro_library_search_hint`.
+- **Classic Browse:** see Browse above.
 - **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook). It
   points at elements marked with `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse), each
-  step once, the first time its element is fully on screen (`__APP_STATE_neiro_tour_seen`). A new feature is a new
-  `TourStep` and target.
+  step once, the first time its element is on screen (`__APP_STATE_neiro_tour_seen`). A new feature is a new
+  `TourStep` and target. Strings `neiro_tour_*`.

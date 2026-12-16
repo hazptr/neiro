@@ -178,15 +178,16 @@ data object LibraryTab : Tab {
                     )
                 }
                 else -> {
+                    val shown = neiro.library.SearchCategories.view(state, viewModel::updateActiveCategoryIndex)
                     LibraryContent(
-                        categories = state.displayedCategories,
+                        categories = shown.categories,
                         searchQuery = state.searchQuery,
                         selection = state.selection,
                         contentPadding = contentPadding,
-                        currentPage = state.coercedActiveCategoryIndex,
+                        currentPage = shown.page,
                         hasActiveFilters = state.hasActiveFilters,
                         showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
-                        onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
+                        onChangeCurrentPage = shown.onChangePage,
                         onClickManga = { navigator.push(MangaScreen(it)) },
                         onContinueReadingClicked = { it: LibraryManga ->
                             scope.launch {

@@ -39,7 +39,7 @@ object ContentRatingLimit {
         Injekt.get<Application>().metroGraph<ContentRatingLimitGraph>().contentRatingLimitPreferences.limit.get()
 }
 
-/** The list in Settings, Browse. Raising the limit asks for the device lock, as Mihon's content warnings do. */
+/** The list on the Neiro settings screen. Raising the limit asks for the device lock, as Mihon's content warnings do. */
 @Composable
 fun contentRatingLimitPreference(): Preference.PreferenceItem.ListPreference<SManga.ContentRating> {
     val context = LocalContext.current

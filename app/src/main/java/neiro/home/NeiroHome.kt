@@ -16,6 +16,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,8 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
@@ -70,8 +73,12 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import eu.kanade.presentation.util.Tab
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.more.MoreTab
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
@@ -125,38 +132,52 @@ private fun HomeLayout(
         else -> NavigationSuiteType.NavigationBar
     }
     val suiteState = rememberNavigationSuiteScaffoldState()
-    var barVisible by remember { mutableStateOf(true) }
+    // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too, also on tablets,
+    // where the rail stays
+    var selecting by remember { mutableStateOf(false) }
+    val barVisible = tabletUi || !selecting
     LaunchedEffect(suiteState, tabletUi) {
         if (tabletUi) suiteState.show()
         showBottomNav.receiveAsFlow().collectLatest { show ->
-            barVisible = tabletUi || show
-            if (barVisible) suiteState.show() else suiteState.hide()
+            selecting = !show
+            if (tabletUi || show) suiteState.show() else suiteState.hide()
         }
     }
 
     val currentIndex = tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = currentIndex) { tabs.size }
     if (swipe) {
+        // The pager follows the current tab (taps, opened from elsewhere) and the tab follows a swipe once it settles
         LaunchedEffect(pagerState) {
-            snapshotFlow { pagerState.settledPage }.collect { page ->
+            // The saved page is stale when swiping was off
+            pagerState.scrollToPage(tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0))
+            snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
                 val tab = tabs[page]
                 if (tab::class != tabNavigator.current::class) tabNavigator.current = tab
             }
         }
         LaunchedEffect(currentIndex) {
-            if (pagerState.settledPage != currentIndex) pagerState.scrollToPage(currentIndex)
+            while (pagerState.settledPage != currentIndex) {
+                // A drag in progress takes precedence and cancels the scroll; try again once it ends
+                try {
+                    pagerState.scrollToPage(currentIndex)
+                } catch (e: CancellationException) {
+                    ensureActive()
+                    snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+                }
+            }
         }
     }
 
     val pages: @Composable () -> Unit = {
         if (swipe) {
-            TabPager(tabs, pagerState, userScrollEnabled = barVisible)
+            TabPager(tabs, pagerState, userScrollEnabled = !selecting)
         } else {
             TabFade()
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    neiro.tour.FeatureTour(swipe) {
         NavigationSuiteScaffold(
             navigationSuiteType = suiteType,
             state = suiteState,
@@ -208,7 +229,6 @@ private fun HomeLayout(
                 }
             }
         }
-        neiro.tour.FeatureTour(swipe)
     }
 }
 
@@ -255,7 +275,7 @@ private fun FloatingTabBar(
     badge: @Composable (Tab) -> (@Composable () -> Unit)?,
     onClick: (Tab) -> Unit,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(
@@ -264,6 +284,17 @@ private fun FloatingTabBar(
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // The selected tab's label shows only when it fits in full next to the other tabs' icons
+        val selectedTab = tabs.getOrNull(selectedIndex)
+        val hasBadge = selectedTab != null && badge(selectedTab) != null
+        val labelRoom = maxWidth - 16.dp - (48.dp + 2.dp) * (tabs.size - 1) - (16.dp * 2 + 24.dp) -
+            if (hasBadge) 16.dp else 8.dp
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val showLabel = selectedTab != null && with(density) {
+            measurer.measure(selectedTab.options.title, labelStyle, maxLines = 1).size.width.toDp() <= labelRoom
+        }
         Surface(
             modifier = Modifier.tourTarget(TourTarget.TabBar),
             shape = CircleShape,
@@ -282,6 +313,7 @@ private fun FloatingTabBar(
                     FloatingTabItem(
                         tab = tab,
                         selected = selected,
+                        showLabel = selected && showLabel,
                         badge = badge(tab),
                         onClick = { onClick(tab) },
                         modifier = Modifier
@@ -298,6 +330,7 @@ private fun FloatingTabBar(
 private fun FloatingTabItem(
     tab: Tab,
     selected: Boolean,
+    showLabel: Boolean,
     badge: (@Composable () -> Unit)?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -333,12 +366,18 @@ private fun FloatingTabItem(
                 .background(background)
                 .indication(interactionSource, ripple()),
         )
-        FloatingTabContent(tab, selected, badge, content)
+        FloatingTabContent(tab, selected, showLabel, badge, content)
     }
 }
 
 @Composable
-private fun FloatingTabContent(tab: Tab, selected: Boolean, badge: (@Composable () -> Unit)?, content: Color) {
+private fun FloatingTabContent(
+    tab: Tab,
+    selected: Boolean,
+    showLabel: Boolean,
+    badge: (@Composable () -> Unit)?,
+    content: Color,
+) {
     val padding by animateDpAsState(if (selected) 16.dp else 12.dp, label = "tabPadding")
     Row(
         modifier = Modifier.padding(horizontal = padding),
@@ -352,7 +391,7 @@ private fun FloatingTabContent(tab: Tab, selected: Boolean, badge: (@Composable 
             )
         }
         AnimatedVisibility(
-            visible = selected,
+            visible = showLabel,
             enter = expandHorizontally() + fadeIn(),
             exit = shrinkHorizontally() + fadeOut(),
         ) {
@@ -371,3 +410,7 @@ private fun FloatingTabContent(tab: Tab, selected: Boolean, badge: (@Composable 
 }
 
 private const val TAB_FADE_DURATION = 200
+
+/** Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. */
+@Composable
+fun isCurrentTab(tab: Tab): Boolean = LocalTabNavigator.current.current::class == tab::class

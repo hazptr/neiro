@@ -124,11 +124,13 @@ data object UpdatesTab : Tab {
                 (context as? MainActivity)?.ready = true
             }
         }
-        DisposableEffect(Unit) {
-            viewModel.resetNewUpdatesCount()
-
-            onDispose {
+        if (neiro.home.isCurrentTab(this@UpdatesTab)) {
+            DisposableEffect(Unit) {
                 viewModel.resetNewUpdatesCount()
+
+                onDispose {
+                    viewModel.resetNewUpdatesCount()
+                }
             }
         }
     }

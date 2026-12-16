@@ -60,6 +60,7 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.TravelExplore
+import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -119,6 +120,7 @@ internal fun BrowseSearchContent(
             item(key = "yours") {
                 // Local, so it's there at once and stays put while the title rows arrive below
                 LazyRow(
+                    modifier = Modifier.keepHorizontalSwipes(),
                     contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -223,7 +225,13 @@ internal fun BrowseSearchContent(
                         filteredBy = (result as? SearchItemResult.Success)?.filteredBy,
                         onClick = { navigator.push(BrowseSourceScreen(source.id, query.trim())) },
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth().height(titleRowHeight()).clipToBounds()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(titleRowHeight())
+                                .clipToBounds()
+                                .keepHorizontalSwipes(),
+                        ) {
                             when {
                                 result == SearchItemResult.Loading -> SkeletonCovers()
                                 result is SearchItemResult.Error ->

@@ -12,12 +12,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import neiro.browse.BrowseChip
 import neiro.home.HomePreferences
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
+import neiro.ui.keepHorizontalSwipes
 import tachiyomi.domain.category.model.Category
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.collectAsState
@@ -36,6 +41,22 @@ fun libraryCategoryChips(
     val classic by remember { HomePreferences.instance.classicLibrary }.collectAsState()
     if (classic) return false
     val currentPageIndex = pagerState.currentPage.coerceAtMost(categories.lastIndex)
+    // The pager keeps its page number when the categories change (a search narrowing or clearing), so the category
+    // being viewed is followed by id and its new page scrolled to
+    val viewed = remember { ViewedCategory(categories) }
+    LaunchedEffect(categories, currentPageIndex) {
+        if (categories != viewed.categories) {
+            viewed.categories = categories
+            val page = categories.indexOfFirst { it.id == viewed.id }
+            if (page >= 0) {
+                if (page != pagerState.currentPage) pagerState.scrollToPage(page)
+                return@LaunchedEffect
+            }
+        }
+        viewed.id = categories.getOrNull(currentPageIndex)?.id
+        // Also when the viewed category was left out and the page number stayed: the pager reports only page changes
+        SearchCategories.onPage(currentPageIndex)
+    }
     val listState = rememberLazyListState()
     // Centres the selected chip when it isn't fully in view, so swiping through the categories keeps it visible
     LaunchedEffect(currentPageIndex) {
@@ -50,19 +71,29 @@ fun libraryCategoryChips(
         listState.animateScrollToItem(currentPageIndex, scrollOffset = -(viewport - chipSize) / 2)
     }
     LazyRow(
-        modifier = Modifier.tourTarget(TourTarget.CategoryChips),
+        modifier = Modifier
+            .tourTarget(TourTarget.CategoryChips)
+            .keepHorizontalSwipes(),
         state = listState,
         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         itemsIndexed(categories, key = { _, category -> category.id }) { index, category ->
+            val selected = index == currentPageIndex
             BrowseChip(
                 text = category.visualName,
                 onClick = { onTabItemClick(index) },
-                selected = index == currentPageIndex,
+                modifier = Modifier.semantics {
+                    role = Role.Tab
+                    this.selected = selected
+                },
+                selected = selected,
                 count = getItemCountForCategory(category),
             )
         }
     }
     return true
 }
+
+/** The category last viewed, by id, and the list it was viewed in. */
+private class ViewedCategory(var categories: List<Category>, var id: Long? = null)

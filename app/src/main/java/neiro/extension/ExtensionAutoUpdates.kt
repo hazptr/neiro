@@ -122,7 +122,7 @@ object ExtensionAutoUpdates {
     }
 }
 
-/** The switch in Settings, Browse. */
+/** The switch on the Neiro settings screen. */
 @Composable
 fun autoUpdatePreference(): Preference.PreferenceItem.SwitchPreference {
     val context = LocalContext.current

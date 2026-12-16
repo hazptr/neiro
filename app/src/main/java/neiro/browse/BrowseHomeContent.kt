@@ -50,6 +50,7 @@ import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.extension.StoreLabel
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
+import neiro.ui.keepHorizontalSwipes
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -221,7 +222,9 @@ private fun LanguageChips(
     onOpenDisabled: () -> Unit,
 ) {
     LazyRow(
-        modifier = Modifier.tourTarget(TourTarget.LanguageChips),
+        modifier = Modifier
+            .tourTarget(TourTarget.LanguageChips)
+            .keepHorizontalSwipes(),
         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
