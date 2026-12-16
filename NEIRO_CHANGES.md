@@ -5,6 +5,18 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.32
+### Added
+- A floating tab bar.
+- Swiping between tabs.
+- Category chips in the library.
+- A Neiro page in Settings with all of Neiro's settings.
+- Classic library and Browse layouts, in Neiro settings.
+- A short tour of new features.
+### Changed
+- The library search bar spans the screen, with the filter and menu inside.
+- Searching the library hides categories without matches.
+
 ## 0.21.3.31
 ### Changed
 - More like this loads instantly and is refreshed on the series' update schedule.
