@@ -17,6 +17,9 @@ Neiro is [Mihon](https://github.com/mihonapp/mihon) with a few features I wanted
 - Background music for chapters that come with it
 - Chapter upload settings: one upload per chapter, and preferred or blocked scanlator groups
 - Related titles in the series menu, for sources that suggest them
+- Saved filters for each source, with a default that applies when the source opens and in global search
+- A redesigned series page and chapter list
+- A simpler Browse: sources and extensions in one list, and extensions that update automatically
 - The series and chapter details of the upcoming extension API (tachiyomix 1.7): ratings, other titles, links, tracker ids, banners, chapter languages, volumes, thumbnails and locks
 
 Everything else is Mihon, and regular extensions work unchanged. Neiro follows Mihon's releases closely: a new
@@ -31,12 +34,7 @@ Get the latest APK from [Releases](https://github.com/hazptr/neiro/releases). It
 
 It is on by default; turn it off in the reader's settings sheet, under **General → Play background music**. While a chapter with music is open, the reader menu shows translucent buttons in the top right corner to mute it for the session and toggle repeat.
 
-A source has to provide the music. Add the Neiro extension store in **Settings → Browse → Extension stores**:
-
-```
-https://raw.githubusercontent.com/hazptr/neiro-extensions/repo/index.min.json
-```
-
+A source has to provide the music: add the [Neiro extension store](https://hazptr.github.io/neiro-extensions/)
 and install an extension from it. Extensions that play music show a small music note on their icon.
 Sources set a `musicKey` on their pages (the extension API's `Page.musicKey`, fetched through the
 source's `musicRequest`); Neiro plays each track over the pages that carry it, crossfades between tracks, ducks
@@ -48,6 +46,13 @@ other audio instead of stopping it, and stores the tracks with downloaded chapte
 **Settings → Appearance → Chapter uploads** sets the defaults: all uploads or one per chapter, plus preferred
 and blocked scanlator groups. Each series starts from them, and its scanlator filter (chapter list filter →
 **Scanlator**) can change them for that series.
+
+## Saved filters
+
+Set filters in a source's filter sheet and save them under a name. Each one gets a chip next to Popular and
+Latest. The top bar menu reorders, renames, hides and deletes them, and the star makes one the source's default:
+it applies when the source opens, to fresh searches, and in global and migration search. Saved filters are
+backed up with the app settings.
 
 ## Relationship to Mihon
 
