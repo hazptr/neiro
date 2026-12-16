@@ -5,6 +5,11 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.34
+### Added
+- Tab bar size and label settings.
+- Reorder and hide tabs, in Neiro settings.
+
 ## 0.21.3.33
 ### Fixed
 - The tour's Next and Skip buttons.
