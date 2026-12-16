@@ -3,7 +3,9 @@ package neiro.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.Preference
@@ -13,7 +15,9 @@ import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.home.HomeGraph
+import neiro.home.HomeTabs
 import neiro.home.TabBarSize
+import neiro.home.TabsDialog
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -35,6 +39,13 @@ object NeiroSettingsScreen : SearchableSettings {
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
         val floating by home.floatingNavBar.collectAsState()
+        val swipe by home.swipeTabs.collectAsState()
+        val order by home.tabOrder.collectAsState()
+        val hidden by home.hiddenTabs.collectAsState()
+        var showTabs by remember { mutableStateOf(false) }
+        if (showTabs) TabsDialog(home) { showTabs = false }
+        val shownTabs = HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, null)
+            .map { stringResource(HomeTabs.title(it)) }
         return listOf(
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_settings_layout),
@@ -56,6 +67,12 @@ object NeiroSettingsScreen : SearchableSettings {
                         preference = home.tabBarLabels,
                         title = stringResource(MR.strings.neiro_tab_bar_labels),
                         visible = floating,
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_tabs),
+                        subtitle = shownTabs.joinToString(),
+                        visible = floating || swipe,
+                        onClick = { showTabs = true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.swipeTabs,

@@ -115,11 +115,24 @@ fun neiroHome(
     val swipe by preferences.swipeTabs.collectAsState()
     val tabBarSize by preferences.tabBarSize.collectAsState()
     val tabBarLabels by preferences.tabBarLabels.collectAsState()
+    val order by preferences.tabOrder.collectAsState()
+    val hidden by preferences.hiddenTabs.collectAsState()
     val tabletUi = isTabletUi()
     val floating = floatingPreference && !tabletUi
     if (!floating && !swipe) return false
+    val tabNavigator = LocalTabNavigator.current
+    // The app opens on Library; with Library hidden it opens on the first tab shown instead. Set before the first
+    // frame, so the hidden tab never loads.
+    remember {
+        val first = HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current = null).first()
+        if (HomeTabs.id(tabNavigator.current) in hidden) tabNavigator.current = first
+    }
+    val current = tabNavigator.current
+    val shown = remember(tabs, order, hidden, current) {
+        HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current)
+    }
     HomeLayout(
-        tabs,
+        shown,
         showBottomNav,
         item,
         badge,
@@ -166,13 +179,15 @@ private fun HomeLayout(
 
     val currentIndex = tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = currentIndex) { tabs.size }
+    // The list changes while the effects below run: the user rearranges tabs, a hidden tab is opened and closed
+    val latestTabs by rememberUpdatedState(tabs)
     if (swipe) {
         // The pager follows the current tab (taps, opened from elsewhere) and the tab follows a swipe once it settles
         LaunchedEffect(pagerState) {
             // The saved page is stale when swiping was off
             pagerState.scrollToPage(tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0))
             snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
-                val tab = tabs[page]
+                val tab = latestTabs.getOrNull(page) ?: return@collect
                 if (tab::class != tabNavigator.current::class) tabNavigator.current = tab
             }
         }

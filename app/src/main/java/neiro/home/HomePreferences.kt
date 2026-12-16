@@ -26,6 +26,12 @@ class HomePreferences(preferenceStore: PreferenceStore) {
     /** The floating tab bar shows the selected tab's name next to its icon, when it fits. */
     val tabBarLabels = preferenceStore.getBoolean("pref_neiro_tab_bar_labels", true)
 
+    /** The home tabs' ids in the user's order, comma-separated ([HomeTabs.id]); empty keeps Mihon's order. */
+    val tabOrder = preferenceStore.getString("pref_neiro_tab_order", "")
+
+    /** The ids of the home tabs the user hid ([HomeTabs.id]). */
+    val hiddenTabs = preferenceStore.getStringSet("pref_neiro_hidden_tabs", emptySet())
+
     /** A horizontal swipe on a tab's content moves to the next or previous tab. */
     val swipeTabs = preferenceStore.getBoolean("pref_neiro_swipe_tabs", true)
 
