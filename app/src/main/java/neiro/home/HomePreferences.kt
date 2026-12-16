@@ -28,8 +28,8 @@ class HomePreferences(preferenceStore: PreferenceStore) {
     /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
     val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
 
-    /** The version of the feature tour last seen; 0 on a new install. App state, so a restore doesn't skip it. */
-    val tourVersion = preferenceStore.getInt(Preference.appStateKey("neiro_tour_version"), 0)
+    /** The feature tour's steps already shown, by name. App state, so a restore into a new install shows them again. */
+    val tourSeen = preferenceStore.getStringSet(Preference.appStateKey("neiro_tour_seen"), emptySet())
 
     companion object {
         /** For code Mihon calls without a context. */

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.delay
@@ -48,52 +50,70 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.min
 
-/** The newest tour step's [TourStep.since]; a user who saw this version's tour sees nothing until it grows. */
-private const val TOUR_VERSION = 1
-
-/** One stop of the tour, in screen order. [since] is the tour version that added it. */
-private enum class TourStep(
-    val target: TourTarget,
-    val title: StringResource,
-    val body: StringResource,
-    val since: Int,
-) {
-    Search(TourTarget.LibrarySearch, MR.strings.neiro_tour_search_title, MR.strings.neiro_tour_search, 1),
-    Chips(TourTarget.CategoryChips, MR.strings.neiro_tour_chips_title, MR.strings.neiro_tour_chips, 1),
-    TabBar(TourTarget.TabBar, MR.strings.neiro_floating_nav_bar, MR.strings.neiro_tour_tab_bar, 1),
-    Settings(TourTarget.MoreTab, MR.strings.neiro_settings_title, MR.strings.neiro_tour_settings, 1),
+/** One stop of the tour: a part of the screen and what to say about it. Each is shown once, the first time it's seen. */
+private enum class TourStep(val target: TourTarget, val title: StringResource, val body: StringResource) {
+    Search(TourTarget.LibrarySearch, MR.strings.neiro_tour_search_title, MR.strings.neiro_tour_search),
+    Chips(TourTarget.CategoryChips, MR.strings.neiro_tour_chips_title, MR.strings.neiro_tour_chips),
+    TabBar(TourTarget.TabBar, MR.strings.neiro_floating_nav_bar, MR.strings.neiro_tour_tab_bar),
+    Settings(TourTarget.MoreTab, MR.strings.neiro_settings_title, MR.strings.neiro_tour_settings),
+    BrowseSearch(
+        TourTarget.BrowseSearch,
+        MR.strings.neiro_tour_browse_search_title,
+        MR.strings.neiro_tour_browse_search,
+    ),
+    Languages(TourTarget.LanguageChips, MR.strings.neiro_tour_languages_title, MR.strings.neiro_tour_languages),
+    Dock(TourTarget.PinnedDock, MR.strings.neiro_tour_dock_title, MR.strings.neiro_tour_dock),
+    Source(TourTarget.BrowseSource, MR.strings.neiro_tour_source_title, MR.strings.neiro_tour_source),
+    GetSources(TourTarget.GetSources, MR.strings.neiro_browse_get_sources, MR.strings.neiro_tour_get_sources),
 }
 
 /**
- * Walks through the features added since the tour the user last saw, once, by highlighting each on screen. Steps whose
- * part of the screen isn't shown (another tab, the classic library, no categories) are left out. Counts as
- * seen on Done, Skip or back. [swipe] picks the tab bar's text.
+ * Points out Neiro's features, each the first time it is fully on screen: the library's, the tab bar's and Browse's
+ * parts as the user reaches them, and the category chips once there are categories. The steps on screen together
+ * play as one tour, top to bottom; they count as seen on Done, Skip or back. A new feature is a new [TourStep].
  */
 @Composable
 fun FeatureTour(swipe: Boolean) {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
+    val window = LocalWindowInfo.current.containerSize
     var steps by remember { mutableStateOf<List<TourStep>>(emptyList()) }
     var index by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        val seen = preferences.tourVersion.get()
-        if (seen >= TOUR_VERSION) return@LaunchedEffect
-        // Lets the library load and lay out its bar and categories. A new install's onboarding opens over the home
-        // screen within this wait and cancels it; the tour starts again when the home screen comes back.
+    fun onScreen(step: TourStep): Boolean {
+        val rect = TourTargets.bounds[step.target] ?: return false
+        return rect.left >= 0f && rect.right <= window.width && rect.top >= 0f && rect.bottom <= window.height
+    }
+    val showing by remember { derivedStateOf { TourStep.entries.filter(::onScreen).toSet() } }
+
+    LaunchedEffect(showing, steps.isEmpty()) {
+        if (steps.isNotEmpty()) return@LaunchedEffect
+        val seen = preferences.tourSeen.get()
+        if (showing.all { it.name in seen }) return@LaunchedEffect
+        // Lets the screen load and lay out, and a swipe past it move on. A new install's onboarding opens over the
+        // home screen within this wait and cancels it; the tour starts again when the home screen is back.
         delay(1200)
-        steps = TourStep.entries.filter { it.since > seen && TourTargets.bounds[it.target] != null }
+        index = 0
+        steps = TourStep.entries
+            .filter { it.name !in seen && onScreen(it) }
+            .sortedBy { TourTargets.bounds[it.target]?.top }
     }
 
     val step = steps.getOrNull(index) ?: return
     val finish = {
-        preferences.tourVersion.set(TOUR_VERSION)
+        preferences.tourSeen.set(preferences.tourSeen.get() + steps.map { it.name })
         steps = emptyList()
     }
     BackHandler(onBack = finish)
+    val body = when {
+        step != TourStep.TabBar -> step.body
+        !swipe -> MR.strings.neiro_tour_tab_bar_no_swipe
+        TourTargets.bounds[TourTarget.CategoryChips] == null -> MR.strings.neiro_tour_tab_bar_no_categories
+        else -> step.body
+    }
     TourOverlay(
         step = step,
-        body = if (step == TourStep.TabBar && !swipe) MR.strings.neiro_tour_tab_bar_no_swipe else step.body,
+        body = body,
         number = index + 1,
         count = steps.size,
         onNext = { if (index == steps.lastIndex) finish() else index++ },

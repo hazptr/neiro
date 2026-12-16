@@ -48,6 +48,8 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.extension.StoreLabel
+import neiro.tour.TourTarget
+import neiro.tour.tourTarget
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -109,7 +111,9 @@ internal fun BrowseHomeContent(
             }
             if (dock.isNotEmpty()) {
                 item(key = "dock", contentType = "dock") {
-                    Dock(sources = dock, columns = columns, state = state, actions = actions)
+                    Box(Modifier.tourTarget(TourTarget.PinnedDock)) {
+                        Dock(sources = dock, columns = columns, state = state, actions = actions)
+                    }
                 }
             }
             if (overflow.isNotEmpty()) {
@@ -135,12 +139,15 @@ internal fun BrowseHomeContent(
                     SectionHeader(text = languageName(group.language), modifier = Modifier.animateItem())
                 }
                 items(group.entries, key = { "${group.language}-${it.key}" }, contentType = { "entry" }) { entry ->
+                    val first = group == groups.first() && entry == group.entries.first()
                     EntryRow(
                         entry = entry,
                         state = state,
                         actions = actions,
                         highlight = selected,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier
+                            .animateItem()
+                            .then(if (first) Modifier.tourTarget(TourTarget.BrowseSource) else Modifier),
                     )
                 }
             }
@@ -167,7 +174,9 @@ internal fun BrowseHomeContent(
                 if (state.stores.isEmpty()) {
                     NoStoresCard(onAddStore = { navigator.push(ExtensionStoresScreen()) })
                 } else {
-                    GetSourcesRow(count = offerCount, onClick = onGetSources)
+                    Box(Modifier.tourTarget(TourTarget.GetSources)) {
+                        GetSourcesRow(count = offerCount, onClick = onGetSources)
+                    }
                 }
             }
         }
@@ -212,6 +221,7 @@ private fun LanguageChips(
     onOpenDisabled: () -> Unit,
 ) {
     LazyRow(
+        modifier = Modifier.tourTarget(TourTarget.LanguageChips),
         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {

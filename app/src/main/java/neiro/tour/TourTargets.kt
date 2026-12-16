@@ -9,7 +9,17 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 
 /** The parts of the screen the feature tour points at. */
-enum class TourTarget { LibrarySearch, CategoryChips, TabBar, MoreTab }
+enum class TourTarget {
+    LibrarySearch,
+    CategoryChips,
+    TabBar,
+    MoreTab,
+    BrowseSearch,
+    LanguageChips,
+    PinnedDock,
+    BrowseSource,
+    GetSources,
+}
 
 /** Where each tour target is drawn, in window coordinates, while it is on screen. */
 internal object TourTargets {

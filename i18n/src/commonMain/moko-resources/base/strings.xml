@@ -456,7 +456,17 @@
     <string name="neiro_tour_chips_title">Categories</string>
     <string name="neiro_tour_chips">Tap a category, or swipe across the page to move through them.</string>
     <string name="neiro_tour_tab_bar">Swipe left or right anywhere to change tabs. Past the last category, the library moves on to Updates.</string>
+    <string name="neiro_tour_tab_bar_no_categories">Swipe left or right anywhere to change tabs.</string>
     <string name="neiro_tour_tab_bar_no_swipe">Your tabs, in a bar that floats above the page.</string>
+    <string name="neiro_tour_browse_search_title">Search</string>
+    <string name="neiro_tour_browse_search">Type a title to search the sources you use, or a source\'s name to find it.</string>
+    <string name="neiro_tour_languages_title">Languages</string>
+    <string name="neiro_tour_languages">Pick a language to narrow the list. Long-press one to hide it, or add one with +.</string>
+    <string name="neiro_tour_dock_title">Pinned sources</string>
+    <string name="neiro_tour_dock">Your pinned sources, one tap away.</string>
+    <string name="neiro_tour_source_title">Sources</string>
+    <string name="neiro_tour_source">Tap a source to browse it. Long-press for pinning, settings and more.</string>
+    <string name="neiro_tour_get_sources">New sources from your extension stores.</string>
     <string name="neiro_tour_settings">More, then Settings, then Neiro: every Neiro setting, including the classic library and Browse.</string>
     <string name="neiro_floating_nav_bar">Floating tab bar</string>
     <string name="neiro_swipe_tabs">Swipe between tabs</string>

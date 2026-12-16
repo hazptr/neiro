@@ -68,6 +68,8 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Search
 import neiro.extension.ExtensionAutoUpdates
 import neiro.home.HomePreferences
+import neiro.tour.TourTarget
+import neiro.tour.tourTarget
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source
@@ -224,6 +226,7 @@ private fun BrowseHome() {
                     placeholder = stringResource(MR.strings.neiro_browse_search_hint),
                     menu = menu,
                     focusRequester = searchFocus,
+                    modifier = Modifier.tourTarget(TourTarget.BrowseSearch),
                 )
                 val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 8.dp)
                 Box(modifier = Modifier.fillMaxSize()) {
