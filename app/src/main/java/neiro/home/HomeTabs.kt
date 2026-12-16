@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import tachiyomi.i18n.MR
+import cafe.adriel.voyager.navigator.tab.Tab as NavigatorTab
 
 /** The home screen's tabs in the user's order, without the ones they hid. */
 object HomeTabs {
@@ -19,7 +20,7 @@ object HomeTabs {
     const val MORE = "more"
 
     /** [tab]'s id in the saved order and hidden set, or null for a tab Neiro doesn't know. */
-    fun id(tab: cafe.adriel.voyager.navigator.tab.Tab): String? = when (tab) {
+    fun id(tab: NavigatorTab): String? = when (tab) {
         LibraryTab -> "library"
         UpdatesTab -> "updates"
         HistoryTab -> "history"
@@ -33,7 +34,7 @@ object HomeTabs {
         tabs: List<Tab>,
         order: List<String>,
         hidden: Set<String>,
-        current: cafe.adriel.voyager.navigator.tab.Tab?,
+        current: NavigatorTab?,
     ): List<Tab> = arrange(tabs, ::id, order, hidden, tabs.firstOrNull { it == current })
 
     /**
@@ -58,13 +59,14 @@ object HomeTabs {
         }
     }
 
-    /** [tab]'s name, the one its own options give; those can only be read inside the home screen's navigator. */
+    /** The name of [tab], one of [all], as its own options give it; those only resolve inside the home screen. */
     fun title(tab: Tab): StringResource = when (tab) {
         LibraryTab -> MR.strings.label_library
         UpdatesTab -> MR.strings.label_recent_updates
         HistoryTab -> MR.strings.label_recent_manga
         BrowseTab -> MR.strings.browse
-        else -> MR.strings.label_more
+        MoreTab -> MR.strings.label_more
+        else -> error("Not a home tab: $tab")
     }
 
     /** [order] parsed from its saved form. */

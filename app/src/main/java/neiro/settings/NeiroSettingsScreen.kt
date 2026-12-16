@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.presentation.util.isTabletUi
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -38,7 +39,9 @@ object NeiroSettingsScreen : SearchableSettings {
         val home = remember { context.metroGraph<HomeGraph>().homePreferences }
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
-        val floating by home.floatingNavBar.collectAsState()
+        val floatingPreference by home.floatingNavBar.collectAsState()
+        // Tablets keep Mihon's rail, so the bar's own settings do nothing there
+        val floating = floatingPreference && !isTabletUi()
         val swipe by home.swipeTabs.collectAsState()
         val order by home.tabOrder.collectAsState()
         val hidden by home.hiddenTabs.collectAsState()
@@ -57,7 +60,7 @@ object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.ListPreference(
                         preference = home.tabBarSize,
                         entries = mapOf(
-                            TabBarSize.DEFAULT to stringResource(MR.strings.neiro_tab_bar_size_default),
+                            TabBarSize.DEFAULT to stringResource(MR.strings.label_default),
                             TabBarSize.LARGE to stringResource(MR.strings.neiro_tab_bar_size_large),
                         ),
                         title = stringResource(MR.strings.neiro_tab_bar_size),
@@ -68,15 +71,15 @@ object NeiroSettingsScreen : SearchableSettings {
                         title = stringResource(MR.strings.neiro_tab_bar_labels),
                         visible = floating,
                     ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.swipeTabs,
+                        title = stringResource(MR.strings.neiro_swipe_tabs),
+                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.neiro_tabs),
                         subtitle = shownTabs.joinToString(),
                         visible = floating || swipe,
                         onClick = { showTabs = true },
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = home.swipeTabs,
-                        title = stringResource(MR.strings.neiro_swipe_tabs),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicLibrary,

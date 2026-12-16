@@ -285,7 +285,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount` `DisposableEffect` in it (one
   line), and `neiro.browse.BrowseHome` its snackbar effect. The floating bar draws over the tabs; presentation-core's `Scaffold` adds
   `neiro.ui.LocalFloatingBarInsets` to its `contentWindowInsets` (one line) so lists, FABs and snackbars clear it. `neiro.home.HomeTabs` arranges the tabs Mihon passes by the user's order and hidden set; its `all` list mirrors
-  `HomeScreen.TABS` for the settings dialog, so when Mihon adds or removes a home tab, add it there and in `HomeTabs.id`.
+  `HomeScreen.TABS` for the settings dialog, so when Mihon adds or removes a home tab, update `all`, `id` and `title`
+  (`title` copies each tab's title string). `HomeScreen.Content` opens its `TabNavigator` on `neiro.home.startTab()` and its
+  `BackHandler` returns to that tab instead of `LibraryTab` (two lines plus a `val`), so a hidden Library isn't the start
+  tab; the library search event still goes to Library.
   Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_tab*`, `neiro_classic_*`, `neiro_settings*`.
 - **Library:** `LibraryRegularToolbar` starts with a `neiro.library.librarySearchBar(...)` call and returns when it drew
   (Browse's full-width field, `neiro.ui.SearchField`, with the filter and overflow menu inside); `LibraryTabs` starts

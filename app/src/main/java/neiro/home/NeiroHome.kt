@@ -79,6 +79,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import eu.kanade.presentation.util.Tab
 import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -120,14 +121,7 @@ fun neiroHome(
     val tabletUi = isTabletUi()
     val floating = floatingPreference && !tabletUi
     if (!floating && !swipe) return false
-    val tabNavigator = LocalTabNavigator.current
-    // The app opens on Library; with Library hidden it opens on the first tab shown instead. Set before the first
-    // frame, so the hidden tab never loads.
-    remember {
-        val first = HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current = null).first()
-        if (HomeTabs.id(tabNavigator.current) in hidden) tabNavigator.current = first
-    }
-    val current = tabNavigator.current
+    val current = LocalTabNavigator.current.current
     val shown = remember(tabs, order, hidden, current) {
         HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current)
     }
@@ -492,6 +486,22 @@ private data class TabBarMetrics(
             )
         }
     }
+}
+
+/**
+ * The tab the home screen opens on and Back returns to: Library, or with Neiro's layout on and Library hidden, the
+ * first tab shown.
+ */
+@Composable
+fun startTab(): Tab {
+    val context = LocalContext.current
+    val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
+    val floating by preferences.floatingNavBar.collectAsState()
+    val swipe by preferences.swipeTabs.collectAsState()
+    val order by preferences.tabOrder.collectAsState()
+    val hidden by preferences.hiddenTabs.collectAsState()
+    if (!(floating && !isTabletUi()) && !swipe) return LibraryTab
+    return HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, current = null).first()
 }
 
 /** Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. */

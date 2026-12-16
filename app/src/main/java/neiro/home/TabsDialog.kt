@@ -50,8 +50,8 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         rows.add(to.index, rows.removeAt(from.index))
     }
-    val moveUp = stringResource(MR.strings.neiro_uploads_move_up)
-    val moveDown = stringResource(MR.strings.neiro_uploads_move_down)
+    val moveUp = stringResource(MR.strings.neiro_move_up)
+    val moveDown = stringResource(MR.strings.neiro_move_down)
     val isDefault = rows.toList() == HomeTabs.all && hidden.isEmpty()
 
     AlertDialog(
@@ -59,11 +59,11 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
         title = { Text(text = stringResource(MR.strings.neiro_tabs)) },
         text = {
             LazyColumn(state = listState) {
-                itemsIndexed(rows, key = { _, tab -> HomeTabs.id(tab).orEmpty() }) { index, tab ->
-                    ReorderableItem(reorderState, key = HomeTabs.id(tab).orEmpty()) { isDragging ->
-                        val id = HomeTabs.id(tab).orEmpty()
+                itemsIndexed(rows, key = { _, tab -> HomeTabs.id(tab)!! }) { index, tab ->
+                    val id = HomeTabs.id(tab)!!
+                    ReorderableItem(reorderState, key = id) { isDragging ->
                         val move = { by: Int -> rows.add(index + by, rows.removeAt(index)) }
-                        TabRow(
+                        HomeTabRow(
                             tab = tab,
                             shown = id !in hidden,
                             canHide = id != HomeTabs.MORE,
@@ -126,7 +126,7 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
 }
 
 @Composable
-private fun ReorderableCollectionItemScope.TabRow(
+private fun ReorderableCollectionItemScope.HomeTabRow(
     tab: Tab,
     shown: Boolean,
     canHide: Boolean,
@@ -156,16 +156,13 @@ private fun ReorderableCollectionItemScope.TabRow(
                     .draggableHandle()
                     .minimumInteractiveComponentSize(),
             )
-            Row(
+            Text(
+                text = stringResource(HomeTabs.title(tab)),
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .weight(1f)
                     .alpha(if (shown) 1f else 0.38f),
-            ) {
-                Text(
-                    text = stringResource(HomeTabs.title(tab)),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            )
             if (canHide) {
                 IconToggleButton(checked = shown, onCheckedChange = { onToggleShown() }) {
                     Icon(

@@ -74,8 +74,9 @@ object HomeScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val startTab = neiro.home.startTab()
         TabNavigator(
-            tab = LibraryTab,
+            tab = startTab,
             key = TabNavigatorKey,
         ) { tabNavigator ->
             // Provide usable navigator to content screen
@@ -133,7 +134,7 @@ object HomeScreen : Screen() {
 
             val goToLibraryTab = { tabNavigator.current = LibraryTab }
 
-            BackHandler(enabled = tabNavigator.current != LibraryTab, onBack = goToLibraryTab)
+            BackHandler(enabled = tabNavigator.current != startTab, onBack = { tabNavigator.current = startTab })
 
             LaunchedEffect(Unit) {
                 launch {

@@ -110,8 +110,8 @@ fun ChapterUploadsDialog(
         orderChanged = true
         useDefaults = false
     }
-    val moveUp = stringResource(MR.strings.neiro_uploads_move_up)
-    val moveDown = stringResource(MR.strings.neiro_uploads_move_down)
+    val moveUp = stringResource(MR.strings.neiro_move_up)
+    val moveDown = stringResource(MR.strings.neiro_move_down)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
