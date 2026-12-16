@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import mihon.core.metro.metroGraph
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -26,6 +27,9 @@ class HomePreferences(preferenceStore: PreferenceStore) {
 
     /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
     val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
+
+    /** The version of the feature tour last seen; 0 on a new install. App state, so a restore doesn't skip it. */
+    val tourVersion = preferenceStore.getInt(Preference.appStateKey("neiro_tour_version"), 0)
 
     companion object {
         /** For code Mihon calls without a context. */

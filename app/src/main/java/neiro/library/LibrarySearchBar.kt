@@ -17,6 +17,8 @@ import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import neiro.home.HomePreferences
+import neiro.tour.TourTarget
+import neiro.tour.tourTarget
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
@@ -66,9 +68,9 @@ fun librarySearchBar(
             ),
         ),
         focusRequester = focusRequester,
-        modifier = Modifier.windowInsetsPadding(
-            WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        ),
+        modifier = Modifier
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .tourTarget(TourTarget.LibrarySearch),
     )
     return true
 }

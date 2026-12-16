@@ -11,10 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import neiro.browse.BrowseChip
 import neiro.home.HomePreferences
+import neiro.tour.TourTarget
+import neiro.tour.tourTarget
 import tachiyomi.domain.category.model.Category
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.collectAsState
@@ -47,6 +50,7 @@ fun libraryCategoryChips(
         listState.animateScrollToItem(currentPageIndex, scrollOffset = -(viewport - chipSize) / 2)
     }
     LazyRow(
+        modifier = Modifier.tourTarget(TourTarget.CategoryChips),
         state = listState,
         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),

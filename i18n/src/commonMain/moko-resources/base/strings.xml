@@ -447,6 +447,17 @@
     <string name="neiro_settings_music">Background music</string>
     <string name="neiro_classic_library">Classic library</string>
     <string name="neiro_classic_browse">Classic Browse</string>
+    <string name="neiro_settings_title">Neiro settings</string>
+    <string name="neiro_tour_step_count">%1$d of %2$d</string>
+    <string name="neiro_tour_skip">Skip</string>
+    <string name="neiro_tour_done">Done</string>
+    <string name="neiro_tour_search_title">Library search</string>
+    <string name="neiro_tour_search">Search your library here. Filter and the menu are inside.</string>
+    <string name="neiro_tour_chips_title">Categories</string>
+    <string name="neiro_tour_chips">Tap a category, or swipe across the page to move through them.</string>
+    <string name="neiro_tour_tab_bar">Swipe left or right anywhere to change tabs. Past the last category, the library moves on to Updates.</string>
+    <string name="neiro_tour_tab_bar_no_swipe">Your tabs, in a bar that floats above the page.</string>
+    <string name="neiro_tour_settings">More, then Settings, then Neiro: every Neiro setting, including the classic library and Browse.</string>
     <string name="neiro_floating_nav_bar">Floating tab bar</string>
     <string name="neiro_swipe_tabs">Swipe between tabs</string>
     <string name="neiro_uploads_title">Chapter uploads</string>

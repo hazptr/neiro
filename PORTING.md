@@ -286,3 +286,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `.let` line), which leaves out categories without results.
 - **Classic Browse:** `neiro.browse.browseHome` and `focusBrowseSearch` return false with Classic Browse on, so
   `BrowseTab` runs Mihon's tabs.
+- **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook). It
+  points at elements marked with `Modifier.tourTarget(...)` in Neiro's own composables. A new feature gets a
+  `TourStep` with `since = TOUR_VERSION + 1` and the constant bumped, so only that step shows to users who saw the
+  last tour (`__APP_STATE_neiro_tour_version`).

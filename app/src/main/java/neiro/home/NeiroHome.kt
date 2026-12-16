@@ -69,11 +69,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import eu.kanade.presentation.util.Tab
 import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.tachiyomi.ui.more.MoreTab
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
+import neiro.tour.TourTarget
+import neiro.tour.tourTarget
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.presentation.core.util.collectAsState
@@ -153,50 +156,59 @@ private fun HomeLayout(
         }
     }
 
-    NavigationSuiteScaffold(
-        navigationSuiteType = suiteType,
-        state = suiteState,
-        navigationSuiteColors = NavigationSuiteDefaults.colors(
-            navigationRailContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-        ),
-        navigationItemVerticalArrangement = Arrangement.Center,
-        navigationItems = {
-            if (!floating) tabs.fastForEach { item(it, suiteType) }
-        },
-    ) {
-        if (!floating) {
-            pages()
-            return@NavigationSuiteScaffold
-        }
-        Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .consumeWindowInsets(
-                        if (barVisible) WindowInsets.navigationBars.only(WindowInsetsSides.Bottom) else WindowInsets(0),
-                    ),
-            ) {
+    Box(Modifier.fillMaxSize()) {
+        NavigationSuiteScaffold(
+            navigationSuiteType = suiteType,
+            state = suiteState,
+            navigationSuiteColors = NavigationSuiteDefaults.colors(
+                navigationRailContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+            ),
+            navigationItemVerticalArrangement = Arrangement.Center,
+            navigationItems = {
+                if (!floating) tabs.fastForEach { item(it, suiteType) }
+            },
+        ) {
+            if (!floating) {
                 pages()
+                return@NavigationSuiteScaffold
             }
-            AnimatedVisibility(
-                visible = barVisible,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-            ) {
-                FloatingTabBar(
-                    tabs = tabs,
-                    selectedIndex = if (swipe) pagerState.currentPage else currentIndex,
-                    badge = badge,
-                    onClick = { tab ->
-                        if (tab::class != tabNavigator.current::class) {
-                            tabNavigator.current = tab
-                        } else {
-                            scope.launch { tab.onReselect(navigator) }
-                        }
-                    },
-                )
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .consumeWindowInsets(
+                            if (barVisible) {
+                                WindowInsets.navigationBars.only(
+                                    WindowInsetsSides.Bottom,
+                                )
+                            } else {
+                                WindowInsets(0)
+                            },
+                        ),
+                ) {
+                    pages()
+                }
+                AnimatedVisibility(
+                    visible = barVisible,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    FloatingTabBar(
+                        tabs = tabs,
+                        selectedIndex = if (swipe) pagerState.currentPage else currentIndex,
+                        badge = badge,
+                        onClick = { tab ->
+                            if (tab::class != tabNavigator.current::class) {
+                                tabNavigator.current = tab
+                            } else {
+                                scope.launch { tab.onReselect(navigator) }
+                            }
+                        },
+                    )
+                }
             }
         }
+        neiro.tour.FeatureTour(swipe)
     }
 }
 
@@ -253,6 +265,7 @@ private fun FloatingTabBar(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier.tourTarget(TourTarget.TabBar),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 3.dp,
@@ -271,7 +284,9 @@ private fun FloatingTabBar(
                         selected = selected,
                         badge = badge(tab),
                         onClick = { onClick(tab) },
-                        modifier = if (selected) Modifier.weight(1f, fill = false) else Modifier,
+                        modifier = Modifier
+                            .then(if (selected) Modifier.weight(1f, fill = false) else Modifier)
+                            .then(if (tab is MoreTab) Modifier.tourTarget(TourTarget.MoreTab) else Modifier),
                     )
                 }
             }
