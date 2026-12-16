@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -16,18 +16,18 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
+import neiro.home.HomePreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
+import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * The library's top bar outside selection mode: Browse's full-width search field, with the filter and the overflow
- * menu inside it. Takes the arguments of Mihon's regular library toolbar; the bar stays put, so [scrollBehavior]
- * is unused.
+ * menu inside it. Draws it and returns true, or returns false, drawing nothing, for the classic library.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
-fun LibrarySearchBar(
+fun librarySearchBar(
     title: LibraryToolbarTitle,
     hasFilters: Boolean,
     searchQuery: String?,
@@ -36,8 +36,9 @@ fun LibrarySearchBar(
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
     onClickOpenRandomManga: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior?,
-) {
+): Boolean {
+    val classic by remember { HomePreferences.instance.classicLibrary }.collectAsState()
+    if (classic) return false
     val focusRequester = remember { FocusRequester() }
     val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
     neiro.ui.SearchField(
@@ -69,4 +70,5 @@ fun LibrarySearchBar(
             WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ),
     )
+    return true
 }

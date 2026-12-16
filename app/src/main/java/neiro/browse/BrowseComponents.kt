@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -323,6 +324,7 @@ internal fun BrowseChip(
     leadingIcon: ImageVector? = null,
     onLongClick: (() -> Unit)? = null,
     contentDescription: String? = null,
+    count: Int? = null,
 ) {
     val container = when {
         warning -> MaterialTheme.colorScheme.errorContainer
@@ -357,6 +359,13 @@ internal fun BrowseChip(
                 )
             }
             if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.labelLarge)
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = LocalContentColor.current.copy(alpha = 0.7f),
+                )
+            }
         }
     }
 }

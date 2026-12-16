@@ -17,6 +17,7 @@ internal fun LibraryTabs(
     getItemCountForCategory: (Category) -> Int?,
     onTabItemClick: (Int) -> Unit,
 ) {
+    if (neiro.library.libraryCategoryChips(categories, pagerState, getItemCountForCategory, onTabItemClick)) return
     val currentPageIndex = pagerState.currentPage.coerceAtMost(categories.lastIndex)
     PrimaryScrollableTabRow(
         selectedTabIndex = currentPageIndex,

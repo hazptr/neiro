@@ -1,19 +1,16 @@
 package neiro.home
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import android.app.Application
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.presentation.more.settings.Preference
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.PreferenceStore
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
-/** How the home screen's tabs are laid out. */
+/** How the home screen, the library and Browse are laid out. */
 @Inject
 @SingleIn(AppScope::class)
 class HomePreferences(preferenceStore: PreferenceStore) {
@@ -23,26 +20,22 @@ class HomePreferences(preferenceStore: PreferenceStore) {
 
     /** A horizontal swipe on a tab's content moves to the next or previous tab. */
     val swipeTabs = preferenceStore.getBoolean("pref_neiro_swipe_tabs", true)
+
+    /** The library keeps Mihon's title bar and category tabs instead of the search field and chips. */
+    val classicLibrary = preferenceStore.getBoolean("pref_neiro_classic_library", false)
+
+    /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
+    val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
+
+    companion object {
+        /** For code Mihon calls without a context. */
+        val instance: HomePreferences by lazy {
+            Injekt.get<Application>().metroGraph<HomeGraph>().homePreferences
+        }
+    }
 }
 
 @ContributesTo(AppScope::class)
 interface HomeGraph {
     val homePreferences: HomePreferences
-}
-
-/** The Appearance rows: floating tab bar, swipe between tabs. */
-@Composable
-fun homePreferenceItems(): Array<Preference.PreferenceItem<out Any, out Any>> {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
-    return arrayOf(
-        Preference.PreferenceItem.SwitchPreference(
-            preference = preferences.floatingNavBar,
-            title = stringResource(MR.strings.neiro_floating_nav_bar),
-        ),
-        Preference.PreferenceItem.SwitchPreference(
-            preference = preferences.swipeTabs,
-            title = stringResource(MR.strings.neiro_swipe_tabs),
-        ),
-    )
 }

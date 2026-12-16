@@ -1,0 +1,88 @@
+package neiro.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import mihon.app.di.appGraph
+import mihon.core.metro.metroGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.MusicNote
+import neiro.home.HomeGraph
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+
+/** Every Neiro setting on one screen, reached from the top of Settings. */
+object NeiroSettingsScreen : SearchableSettings {
+
+    /** The entry's icon in the Settings list. */
+    val icon: ImageVector get() = MaterialSymbols.RoundedFilled.MusicNote
+
+    @ReadOnlyComposable
+    @Composable
+    override fun getTitleRes() = MR.strings.neiro_settings
+
+    @Composable
+    override fun getPreferences(): List<Preference> {
+        val context = LocalContext.current
+        val home = remember { context.metroGraph<HomeGraph>().homePreferences }
+        val reader = remember { context.appGraph.readerPreferences }
+        val downloads = remember { context.appGraph.downloadPreferences }
+        return listOf(
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.neiro_settings_layout),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.floatingNavBar,
+                        title = stringResource(MR.strings.neiro_floating_nav_bar),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.swipeTabs,
+                        title = stringResource(MR.strings.neiro_swipe_tabs),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.classicLibrary,
+                        title = stringResource(MR.strings.neiro_classic_library),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.classicBrowse,
+                        title = stringResource(MR.strings.neiro_classic_browse),
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.neiro_settings_music),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = reader.bgmEnabled,
+                        title = stringResource(MR.strings.pref_bgm_enabled),
+                        subtitle = stringResource(MR.strings.pref_bgm_enabled_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = reader.bgmLoop,
+                        title = stringResource(MR.strings.pref_bgm_loop),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = downloads.downloadBgm,
+                        title = stringResource(MR.strings.pref_download_bgm),
+                        subtitle = stringResource(MR.strings.pref_download_bgm_summary),
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.browse),
+                preferenceItems = listOf(
+                    neiro.browse.contentRatingLimitPreference(),
+                    neiro.extension.autoUpdatePreference(),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.neiro_uploads_title),
+                preferenceItems = neiro.uploads.chapterUploadsPreferenceItems().toList(),
+            ),
+        )
+    }
+}

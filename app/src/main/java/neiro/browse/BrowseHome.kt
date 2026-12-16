@@ -67,6 +67,7 @@ import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Search
 import neiro.extension.ExtensionAutoUpdates
+import neiro.home.HomePreferences
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source
@@ -75,21 +76,25 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 
 /**
- * Draws Neiro's Browse in place of Mihon's tabbed one. Always true, so the rest of BrowseTab's content, after the
- * call, stays unused.
+ * Draws Neiro's Browse in place of Mihon's tabbed one and returns true, so the rest of BrowseTab's content, after
+ * the call, stays unused. Returns false, drawing nothing, when Classic Browse is on.
  */
 @Composable
 fun browseHome(): Boolean {
+    val classic by remember { HomePreferences.instance.classicBrowse }.collectAsState()
+    if (classic) return false
     BrowseHome()
     return true
 }
 
 private val focusSearch = Channel<Unit>(1, BufferOverflow.DROP_OLDEST)
 
-/** Puts the cursor in Browse's search box, for a tap on the Browse tab while it shows. Always true. */
+/** Puts the cursor in Browse's search box, for a tap on the Browse tab while it shows. False for Classic Browse. */
 fun focusBrowseSearch(): Boolean {
+    if (HomePreferences.instance.classicBrowse.get()) return false
     focusSearch.trySend(Unit)
     return true
 }

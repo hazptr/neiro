@@ -91,8 +91,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro.uploads.ChapterListFilter.hidesUploads`, and the library's counts go through `neiro.uploads.ChapterListCounts`
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
   so the unread badge counts only the uploads the series screen shows.
-  The settings (`neiro.uploads.ChapterUploadsPreferences`) are one `*neiro.uploads.chapterUploadsPreferenceItems()`
-  line at the end of the Display group in `SettingsAppearanceScreen`. Also the `neiro_uploads_*` strings.
+  The settings (`neiro.uploads.ChapterUploadsPreferences`) are on the Neiro settings screen. Also the `neiro_uploads_*`
+  strings.
 - **WebView user agent:** `NetworkPreferences.defaultUserAgent` is wrapped as
   `neiro.network.WebViewUserAgent matching preferenceStore.getString(` (only its first line changes; the default
   takes the installed WebView's Chrome version when newer), and `setUserAgent` in `WebViewUtil.kt` takes its
@@ -134,9 +134,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `PackageInstallerInstaller` already sets `USER_ACTION_NOT_REQUIRED`). Each version is tried once per run, never one
   the installer already has. Hooks: `ExtensionManager.setAvailableExtensions` starts them (one line), `checkForUpdates`
   leaves the same packages out of the update notification (one changed filter line), `ExtensionManager.isInstalling`
-  and `ExtensionInstaller.isActive` (one line each) tell whether the installer has a package; `SettingsBrowseScreen`
-  has one `neiro.extension.autoUpdatePreference()` line at the top of the Extensions group
-  (`pref_neiro_auto_update_extensions`, default on). Browse shows "Updated N extensions".
+  and `ExtensionInstaller.isActive` (one line each) tell whether the installer has a package; the switch is on
+  the Neiro settings screen (`pref_neiro_auto_update_extensions`, default on). Browse shows "Updated N extensions".
 - **Saved filters:** the source filter sheet, its search and saved filters live in `neiro.filters` (the sheet is
   Neiro's copy of `SourceFilterDialog`, Mihon's stays unused; the check box, tri-state and sort rows are Neiro copies
   that tell TalkBack their state). `BrowseSourceViewModel` creates `neiro.filters.BrowseFilters` (one property line) and
@@ -228,8 +227,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   constructors and getters), `Source.language`/`CatalogueSource.language`, `SManga.extraInfo`, `SManga.DROPPED` and
   `UPCOMING`, `source.ResolvableSource`; keep rules in `source-api/consumer-proguard.pro`. `ImageDecoder` is in
   `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` (one line) reads
-  `neiro.browse.ContentRatingLimit`, set by one `neiro.browse.contentRatingLimitPreference()` line at the end of
-  `SettingsBrowseScreen`'s Sources group (`pref_neiro_content_rating_limit`, default Adults; the
+  `neiro.browse.ContentRatingLimit`, set on the Neiro settings screen
+  (`pref_neiro_content_rating_limit`, default Adults; the
   `neiro_browse_content_rating_limit` string). `DeepLinkViewModel` wraps `sourceManager.getAll()` in
   `neiro.deeplink.ResolvableSources.with(...)` (one line), which puts tachiyomix's resolvable sources first as Mihon's.
   `DuplicateMangaDialog`'s status text and icon fall back to `neiro.preview.previewStatusText`/`previewStatusIcon`
@@ -274,10 +273,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
   again). Moves write `manga.source_id`/`remote_url` directly; merges follow `MigrateMangaUseCase`'s steps
   (`neiro.migrators.LibraryMerger`) without its network refresh and downloads, so check it when Mihon changes that use
   case. Details follow `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
+- **Neiro settings:** every Neiro setting is on `neiro.settings.NeiroSettingsScreen`: one `Item` at the top of
+  `SettingsMainScreen`'s list and one line in `SettingsSearchScreen`'s screen list. Music's preferences stay in Mihon's
+  `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
 - **Home tabs:** `HomeScreen` calls `neiro.home.neiroHome` first inside its `CompositionLocalProvider` and returns when it
   draws (floating tab bar on phones, swiping between tabs; `neiro.home.HomePreferences`), passing its private
-  `NavigationSuiteItem` and `tabBadge`. The settings are one `*neiro.home.homePreferenceItems()` line in the Display
-  group of `SettingsAppearanceScreen`, next to the chapter uploads line; strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`.
-- **Library search bar:** `LibraryToolbar` calls `neiro.library.LibrarySearchBar` instead of its private
-  `LibraryRegularToolbar` (same arguments), Browse's full-width field (`neiro.ui.SearchField`) with the filter and
-  overflow menu inside; string `neiro_library_search_hint`.
+  `NavigationSuiteItem` and `tabBadge`. Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_settings*`.
+- **Library:** `LibraryRegularToolbar` starts with a `neiro.library.librarySearchBar(...)` call and returns when it drew
+  (Browse's full-width field, `neiro.ui.SearchField`, with the filter and overflow menu inside); `LibraryTabs` starts
+  with `neiro.library.libraryCategoryChips(...)` the same way. Both draw nothing with Classic library on. While
+  searching, `LibraryViewModel.State.displayedCategories` goes through `neiro.library.SearchCategories.shown` (one
+  `.let` line), which leaves out categories without results.
+- **Classic Browse:** `neiro.browse.browseHome` and `focusBrowseSearch` return false with Classic Browse on, so
+  `BrowseTab` runs Mihon's tabs.

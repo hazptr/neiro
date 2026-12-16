@@ -172,6 +172,12 @@ object SettingsMainScreen : Screen() {
 
     private val items = listOf(
         Item(
+            titleRes = MR.strings.neiro_settings,
+            subtitleRes = MR.strings.neiro_settings_summary,
+            icon = neiro.settings.NeiroSettingsScreen.icon,
+            screen = neiro.settings.NeiroSettingsScreen,
+        ),
+        Item(
             titleRes = MR.strings.pref_category_appearance,
             subtitleRes = MR.strings.pref_appearance_summary,
             icon = MaterialSymbols.Rounded.Palette,
