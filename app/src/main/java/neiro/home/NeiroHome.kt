@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -65,9 +66,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
@@ -110,10 +113,21 @@ fun neiroHome(
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val floatingPreference by preferences.floatingNavBar.collectAsState()
     val swipe by preferences.swipeTabs.collectAsState()
+    val tabBarSize by preferences.tabBarSize.collectAsState()
+    val tabBarLabels by preferences.tabBarLabels.collectAsState()
     val tabletUi = isTabletUi()
     val floating = floatingPreference && !tabletUi
     if (!floating && !swipe) return false
-    HomeLayout(tabs, showBottomNav, item, badge, tabletUi = tabletUi, floating = floating, swipe = swipe)
+    HomeLayout(
+        tabs,
+        showBottomNav,
+        item,
+        badge,
+        tabletUi = tabletUi,
+        floating = floating,
+        swipe = swipe,
+        barMetrics = TabBarMetrics.of(tabBarSize, labels = tabBarLabels),
+    )
     return true
 }
 
@@ -126,6 +140,7 @@ private fun HomeLayout(
     tabletUi: Boolean,
     floating: Boolean,
     swipe: Boolean,
+    barMetrics: TabBarMetrics,
 ) {
     val tabNavigator = LocalTabNavigator.current
     val navigator = LocalNavigator.currentOrThrow
@@ -220,6 +235,7 @@ private fun HomeLayout(
                         tabs = tabs,
                         selectedIndex = if (swipe) pagerState.currentPage else currentIndex,
                         badge = badge,
+                        metrics = barMetrics,
                         onClick = { tab ->
                             if (tab::class != tabNavigator.current::class) {
                                 tabNavigator.current = tab
@@ -275,6 +291,7 @@ private fun FloatingTabBar(
     tabs: List<Tab>,
     selectedIndex: Int,
     badge: @Composable (Tab) -> (@Composable () -> Unit)?,
+    metrics: TabBarMetrics,
     onClick: (Tab) -> Unit,
 ) {
     BoxWithConstraints(
@@ -289,12 +306,12 @@ private fun FloatingTabBar(
         // The selected tab's label shows only when it fits in full next to the other tabs' icons
         val selectedTab = tabs.getOrNull(selectedIndex)
         val hasBadge = selectedTab != null && badge(selectedTab) != null
-        val labelRoom = maxWidth - 16.dp - (48.dp + 2.dp) * (tabs.size - 1) - (16.dp * 2 + 24.dp) -
-            if (hasBadge) 16.dp else 8.dp
+        val labelRoom = maxWidth - BAR_PADDING * 2 - (metrics.itemSize + ITEM_SPACING) * (tabs.size - 1) -
+            (metrics.selectedPadding * 2 + metrics.iconSize) - if (hasBadge) 16.dp else 8.dp
         val measurer = rememberTextMeasurer()
-        val labelStyle = MaterialTheme.typography.labelLarge
+        val labelStyle = metrics.labelStyle()
         val density = LocalDensity.current
-        val showLabel = selectedTab != null && with(density) {
+        val showLabel = metrics.labels && selectedTab != null && with(density) {
             measurer.measure(selectedTab.options.title, labelStyle, maxLines = 1).size.width.toDp() <= labelRoom
         }
         Surface(
@@ -306,8 +323,8 @@ private fun FloatingTabBar(
             Row(
                 modifier = Modifier
                     .selectableGroup()
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(BAR_PADDING),
+                horizontalArrangement = Arrangement.spacedBy(ITEM_SPACING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, tab ->
@@ -317,6 +334,8 @@ private fun FloatingTabBar(
                         selected = selected,
                         showLabel = selected && showLabel,
                         badge = badge(tab),
+                        metrics = metrics,
+                        labelStyle = labelStyle,
                         onClick = { onClick(tab) },
                         modifier = Modifier
                             .then(if (selected) Modifier.weight(1f, fill = false) else Modifier)
@@ -334,6 +353,8 @@ private fun FloatingTabItem(
     selected: Boolean,
     showLabel: Boolean,
     badge: (@Composable () -> Unit)?,
+    metrics: TabBarMetrics,
+    labelStyle: TextStyle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -350,8 +371,8 @@ private fun FloatingTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .height(48.dp)
-            .widthIn(min = 48.dp)
+            .height(metrics.itemSize)
+            .widthIn(min = metrics.itemSize)
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
@@ -368,7 +389,7 @@ private fun FloatingTabItem(
                 .background(background)
                 .indication(interactionSource, ripple()),
         )
-        FloatingTabContent(tab, selected, showLabel, badge, content)
+        FloatingTabContent(tab, selected, showLabel, badge, content, metrics, labelStyle)
     }
 }
 
@@ -379,8 +400,13 @@ private fun FloatingTabContent(
     showLabel: Boolean,
     badge: (@Composable () -> Unit)?,
     content: Color,
+    metrics: TabBarMetrics,
+    labelStyle: TextStyle,
 ) {
-    val padding by animateDpAsState(if (selected) 16.dp else 12.dp, label = "tabPadding")
+    val padding by animateDpAsState(
+        if (selected) metrics.selectedPadding else metrics.padding,
+        label = "tabPadding",
+    )
     Row(
         modifier = Modifier.padding(horizontal = padding),
         verticalAlignment = Alignment.CenterVertically,
@@ -389,6 +415,7 @@ private fun FloatingTabContent(
             Icon(
                 painter = tab.options.icon!!,
                 contentDescription = tab.options.title,
+                modifier = Modifier.size(metrics.iconSize),
                 tint = content,
             )
         }
@@ -403,7 +430,7 @@ private fun FloatingTabContent(
                     .padding(start = if (badge != null) 16.dp else 8.dp)
                     .clearAndSetSemantics {},
                 color = content,
-                style = MaterialTheme.typography.labelLarge,
+                style = labelStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -412,6 +439,45 @@ private fun FloatingTabContent(
 }
 
 private const val TAB_FADE_DURATION = 200
+private val BAR_PADDING = 8.dp
+private val ITEM_SPACING = 2.dp
+
+/** The floating tab bar's dimensions for one [TabBarSize]; [labels] off never shows the selected tab's name. */
+private data class TabBarMetrics(
+    val itemSize: Dp,
+    val iconSize: Dp,
+    val padding: Dp,
+    val selectedPadding: Dp,
+    val labels: Boolean,
+    private val size: TabBarSize,
+) {
+    @Composable
+    fun labelStyle(): TextStyle = when (size) {
+        TabBarSize.DEFAULT -> MaterialTheme.typography.labelLarge
+        TabBarSize.LARGE -> MaterialTheme.typography.titleMedium
+    }
+
+    companion object {
+        fun of(size: TabBarSize, labels: Boolean) = when (size) {
+            TabBarSize.DEFAULT -> TabBarMetrics(
+                itemSize = 48.dp,
+                iconSize = 24.dp,
+                padding = 12.dp,
+                selectedPadding = 16.dp,
+                labels = labels,
+                size = size,
+            )
+            TabBarSize.LARGE -> TabBarMetrics(
+                itemSize = 56.dp,
+                iconSize = 28.dp,
+                padding = 14.dp,
+                selectedPadding = 18.dp,
+                labels = labels,
+                size = size,
+            )
+        }
+    }
+}
 
 /** Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. */
 @Composable

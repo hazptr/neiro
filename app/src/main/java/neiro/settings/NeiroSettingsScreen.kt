@@ -2,6 +2,7 @@ package neiro.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -12,8 +13,10 @@ import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.home.HomeGraph
+import neiro.home.TabBarSize
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 /** Every Neiro setting on one screen, reached from the top of Settings. */
 object NeiroSettingsScreen : SearchableSettings {
@@ -31,6 +34,7 @@ object NeiroSettingsScreen : SearchableSettings {
         val home = remember { context.metroGraph<HomeGraph>().homePreferences }
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
+        val floating by home.floatingNavBar.collectAsState()
         return listOf(
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_settings_layout),
@@ -38,6 +42,20 @@ object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.floatingNavBar,
                         title = stringResource(MR.strings.neiro_floating_nav_bar),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = home.tabBarSize,
+                        entries = mapOf(
+                            TabBarSize.DEFAULT to stringResource(MR.strings.neiro_tab_bar_size_default),
+                            TabBarSize.LARGE to stringResource(MR.strings.neiro_tab_bar_size_large),
+                        ),
+                        title = stringResource(MR.strings.neiro_tab_bar_size),
+                        visible = floating,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.tabBarLabels,
+                        title = stringResource(MR.strings.neiro_tab_bar_labels),
+                        visible = floating,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.swipeTabs,

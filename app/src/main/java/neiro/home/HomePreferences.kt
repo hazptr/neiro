@@ -8,6 +8,7 @@ import dev.zacsweers.metro.SingleIn
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getEnum
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -18,6 +19,12 @@ class HomePreferences(preferenceStore: PreferenceStore) {
 
     /** The phone layout's tab bar floats as a rounded bar above the bottom edge. */
     val floatingNavBar = preferenceStore.getBoolean("pref_neiro_floating_nav_bar", true)
+
+    /** How big the floating tab bar's tabs and icons are. */
+    val tabBarSize = preferenceStore.getEnum("pref_neiro_tab_bar_size", TabBarSize.DEFAULT)
+
+    /** The floating tab bar shows the selected tab's name next to its icon, when it fits. */
+    val tabBarLabels = preferenceStore.getBoolean("pref_neiro_tab_bar_labels", true)
 
     /** A horizontal swipe on a tab's content moves to the next or previous tab. */
     val swipeTabs = preferenceStore.getBoolean("pref_neiro_swipe_tabs", true)
@@ -38,6 +45,9 @@ class HomePreferences(preferenceStore: PreferenceStore) {
         }
     }
 }
+
+/** The floating tab bar's sizes. */
+enum class TabBarSize { DEFAULT, LARGE }
 
 @ContributesTo(AppScope::class)
 interface HomeGraph {

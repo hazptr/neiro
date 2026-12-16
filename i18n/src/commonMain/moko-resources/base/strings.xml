@@ -464,6 +464,10 @@
     <string name="neiro_tour_get_sources">New sources from your extension stores.</string>
     <string name="neiro_tour_settings">Neiro's settings, including the classic layouts, are in More, Settings, Neiro.</string>
     <string name="neiro_floating_nav_bar">Floating tab bar</string>
+    <string name="neiro_tab_bar_size">Tab bar size</string>
+    <string name="neiro_tab_bar_size_default">Default</string>
+    <string name="neiro_tab_bar_size_large">Large</string>
+    <string name="neiro_tab_bar_labels">Tab bar labels</string>
     <string name="neiro_swipe_tabs">Swipe between tabs</string>
     <string name="neiro_uploads_title">Chapter uploads</string>
     <string name="neiro_uploads_mode">Chapter uploads</string>
