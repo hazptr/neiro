@@ -4,60 +4,49 @@
 
 # Neiro
 
-### A Mihon fork with a few extras
+### Mihon, with music and a few things I wanted
 
-*Requires Android 8.0 or higher.*
+[**Download**](https://github.com/hazptr/neiro/releases/latest) · [Website](https://hazptr.github.io/neiro/) · [Extension store](https://hazptr.github.io/neiro-extensions/)
 
-[hazptr.github.io/neiro](https://hazptr.github.io/neiro/)
+*Android 8.0 or newer*
 
 </div>
 
-Neiro is [Mihon](https://github.com/mihonapp/mihon) with a few features I wanted that it doesnt have:
+Some chapters come with their own soundtrack, and it always annoyed me that I couldnt hear it in Mihon. So Neiro
+plays it. While I was at it I added the other things I kept missing: saved filters, a nicer series page and a
+Browse screen that gets out of the way.
 
-- Background music for chapters that come with it
-- Chapter upload settings: one upload per chapter, and preferred or blocked scanlator groups
-- Related titles in the series menu, for sources that suggest them
-- Saved filters for each source, with a default that applies when the source opens and in global search
-- A redesigned series page and chapter list
-- A simpler Browse: sources and extensions in one list, and extensions that update automatically
-- The series and chapter details of the upcoming extension API (tachiyomix 1.7): ratings, other titles, links, tracker ids, banners, chapter languages, volumes, thumbnails and locks
+## What you get
 
-Everything else is Mihon, and regular extensions work unchanged. Neiro follows Mihon's releases closely: a new
-Mihon version usually reaches Neiro within a day or two.
+**Music while you read.** Chapters that come with music play it as you scroll. Tracks crossfade, your podcast
+gets quieter instead of stopping, and downloaded chapters keep their music offline.
 
-## Download
+**Saved filters.** Set up a source's filters once and save them. They sit next to Popular and Latest, one tap
+away. Star one and the source opens with it, global search included.
 
-Get the latest APK from [Releases](https://github.com/hazptr/neiro/releases). It installs alongside Mihon
-(package `app.neiro`) and updates itself from this repository.
+**A better series page.** Redesigned, with ratings, other titles, links, chapter thumbnails, views and likes when
+the source has them, and More like this for finding the next thing to read.
 
-## Background music
+**A simpler Browse.** Sources and extensions in one list, and extensions keep themselves up to date.
 
-It is on by default; turn it off in the reader's settings sheet, under **General → Play background music**. While a chapter with music is open, the reader menu shows translucent buttons in the top right corner to mute it for the session and toggle repeat.
+**Your chapter list, your way.** One upload per chapter, and the scanlator groups you prefer or never want to see.
 
-A source has to provide the music: add the [Neiro extension store](https://hazptr.github.io/neiro-extensions/)
-and install an extension from it. Extensions that play music show a small music note on their icon.
-Sources set a `musicKey` on their pages (the extension API's `Page.musicKey`, fetched through the
-source's `musicRequest`); Neiro plays each track over the pages that carry it, crossfades between tracks, ducks
-other audio instead of stopping it, and stores the tracks with downloaded chapters so they play offline
-(**Settings → Downloads → Download background music**).
+**Migrate without losing downloads.** Moving a series to another source takes its downloaded chapters along.
 
-## Chapter uploads
+**Nothing phones home.** No analytics, no crash reporting, no ads.
 
-**Settings → Appearance → Chapter uploads** sets the defaults: all uploads or one per chapter, plus preferred
-and blocked scanlator groups. Each series starts from them, and its scanlator filter (chapter list filter →
-**Scanlator**) can change them for that series.
+**Still Mihon.** Everything else works like Mihon, your extensions too. New Mihon versions usually reach Neiro
+within a day or two, and Neiro updates itself.
 
-## Saved filters
+## Get started
 
-Set filters in a source's filter sheet and save them under a name. Each one gets a chip next to Popular and
-Latest. The top bar menu reorders, renames, hides and deletes them, and the star makes one the source's default:
-it applies when the source opens, to fresh searches, and in global and migration search. Saved filters are
-backed up with the app settings.
+1. Grab the APK from [Releases](https://github.com/hazptr/neiro/releases/latest). It installs next to Mihon, so you
+   can try it without giving anything up.
+2. Add the [Neiro extension store](https://hazptr.github.io/neiro-extensions/) for sources with music. Theyre
+   the ones with a note on their icon.
+3. Thats it, music is on by default. You can turn it off in the reader settings.
 
-## Relationship to Mihon
-
-Neiro follows Mihon's releases: each Neiro version is a Mihon version plus a Neiro release number, so
-`0.21.2.1` is the first Neiro release on Mihon 0.21.2. Please report problems with Neiro here, not to Mihon.
+Something broken? Open an issue here rather than on Mihon.
 
 ## Credits
 
