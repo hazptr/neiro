@@ -80,6 +80,10 @@ object HomeScreen : Screen() {
         ) { tabNavigator ->
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
+                val neiroHome = neiro.home.neiroHome(TABS, showBottomNavEvent, { t, s -> NavigationSuiteItem(t, s) }) {
+                    tabBadge(it)
+                }
+                if (neiroHome) return@CompositionLocalProvider
                 val tabletUi = isTabletUi()
                 val navigationSuiteType = if (tabletUi) {
                     NavigationSuiteType.NavigationRail

@@ -46,7 +46,7 @@ fun LibraryToolbar(
         onClickSelectAll = onClickSelectAll,
         onClickInvertSelection = onClickInvertSelection,
     )
-    else -> LibraryRegularToolbar(
+    else -> neiro.library.LibrarySearchBar(
         title = title,
         hasFilters = hasActiveFilters,
         searchQuery = searchQuery,

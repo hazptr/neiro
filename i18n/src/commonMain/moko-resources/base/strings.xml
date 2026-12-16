@@ -441,6 +441,8 @@
     <string name="related_titles_more_like_this">More like this</string>
     <string name="related_titles_suggested">Suggested</string>
     <string name="related_titles_more_like_this_count">More like this · %1$d</string>
+    <string name="neiro_floating_nav_bar">Floating tab bar</string>
+    <string name="neiro_swipe_tabs">Swipe between tabs</string>
     <string name="neiro_uploads_title">Chapter uploads</string>
     <string name="neiro_uploads_mode">Chapter uploads</string>
     <string name="neiro_uploads_mode_all">All uploads</string>
@@ -455,6 +457,7 @@
     <string name="neiro_uploads_move_up">Move up</string>
     <string name="neiro_uploads_move_down">Move down</string>
     <string name="neiro_uploads_use_defaults">Use defaults</string>
+    <string name="neiro_library_search_hint">Search %1$s</string>
     <string name="neiro_browse_search_hint">Search titles or sources</string>
     <string name="neiro_browse_all_languages">All languages</string>
     <string name="neiro_browse_add_language">Add language</string>

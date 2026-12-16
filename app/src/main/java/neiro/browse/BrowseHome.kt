@@ -213,7 +213,13 @@ private fun BrowseHome() {
                     end = contentPadding.calculateEndPadding(layoutDirection),
                 ),
             ) {
-                SearchField(query = query, onQueryChange = { query = it }, menu = menu, focusRequester = searchFocus)
+                neiro.ui.SearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = stringResource(MR.strings.neiro_browse_search_hint),
+                    menu = menu,
+                    focusRequester = searchFocus,
+                )
                 val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 8.dp)
                 Box(modifier = Modifier.fillMaxSize()) {
                     neiro.preview.SeriesPullRefresh(
@@ -302,70 +308,3 @@ private fun BrowseHome() {
 }
 
 private const val SEARCH_DEBOUNCE_MS = 500L
-
-@Composable
-private fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    menu: List<AppBar.AppBarAction>,
-    focusRequester: FocusRequester,
-) {
-    val focusManager = LocalFocusManager.current
-    val searchTextStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal)
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
-            .height(56.dp)
-            .focusRequester(focusRequester),
-        textStyle = searchTextStyle,
-        placeholder = { Text(text = stringResource(MR.strings.neiro_browse_search_hint), style = searchTextStyle) },
-        leadingIcon = {
-            if (query.isEmpty()) {
-                Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null)
-            } else {
-                IconButton(
-                    onClick = {
-                        onQueryChange("")
-                        focusManager.clearFocus()
-                    },
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                        contentDescription = stringResource(MR.strings.action_bar_up_description),
-                    )
-                }
-            }
-        },
-        trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (query.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            onQueryChange("")
-                            focusRequester.requestFocus()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Close,
-                            contentDescription = stringResource(MR.strings.action_reset),
-                        )
-                    }
-                }
-                AppBarActions(menu)
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(26.dp),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    )
-}

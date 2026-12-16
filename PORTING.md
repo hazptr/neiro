@@ -274,3 +274,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   again). Moves write `manga.source_id`/`remote_url` directly; merges follow `MigrateMangaUseCase`'s steps
   (`neiro.migrators.LibraryMerger`) without its network refresh and downloads, so check it when Mihon changes that use
   case. Details follow `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
+- **Home tabs:** `HomeScreen` calls `neiro.home.neiroHome` first inside its `CompositionLocalProvider` and returns when it
+  draws (floating tab bar on phones, swiping between tabs; `neiro.home.HomePreferences`), passing its private
+  `NavigationSuiteItem` and `tabBadge`. The settings are one `*neiro.home.homePreferenceItems()` line in the Display
+  group of `SettingsAppearanceScreen`, next to the chapter uploads line; strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`.
+- **Library search bar:** `LibraryToolbar` calls `neiro.library.LibrarySearchBar` instead of its private
+  `LibraryRegularToolbar` (same arguments), Browse's full-width field (`neiro.ui.SearchField`) with the filter and
+  overflow menu inside; string `neiro_library_search_hint`.

@@ -1,0 +1,72 @@
+package neiro.library
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.library.components.LibraryToolbarTitle
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FilterList
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.active
+
+/**
+ * The library's top bar outside selection mode: Browse's full-width search field, with the filter and the overflow
+ * menu inside it. Takes the arguments of Mihon's regular library toolbar; the bar stays put, so [scrollBehavior]
+ * is unused.
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun LibrarySearchBar(
+    title: LibraryToolbarTitle,
+    hasFilters: Boolean,
+    searchQuery: String?,
+    onSearchQueryChange: (String?) -> Unit,
+    onClickFilter: () -> Unit,
+    onClickRefresh: () -> Unit,
+    onClickGlobalUpdate: () -> Unit,
+    onClickOpenRandomManga: () -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior?,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
+    neiro.ui.SearchField(
+        query = searchQuery.orEmpty(),
+        placeholder = stringResource(MR.strings.neiro_library_search_hint, title.text),
+        onQueryChange = { onSearchQueryChange(it.ifEmpty { null }) },
+        menu = listOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.action_filter),
+                icon = MaterialSymbols.Rounded.FilterList,
+                iconTint = filterTint,
+                onClick = onClickFilter,
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_update_library),
+                onClick = onClickGlobalUpdate,
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_update_category),
+                onClick = onClickRefresh,
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_open_random_manga),
+                onClick = onClickOpenRandomManga,
+            ),
+        ),
+        focusRequester = focusRequester,
+        modifier = Modifier.windowInsetsPadding(
+            WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        ),
+    )
+}
