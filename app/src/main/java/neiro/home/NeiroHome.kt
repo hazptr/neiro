@@ -5,11 +5,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
@@ -17,11 +17,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,23 +46,29 @@ import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSui
 import androidx.compose.material3.ripple
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -84,6 +88,7 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
+import neiro.ui.LocalFloatingBarInsets
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.presentation.core.util.collectAsState
@@ -169,6 +174,11 @@ private fun HomeLayout(
         }
     }
 
+    // Read at layout time, so the bar sliding away relayouts the tabs without recomposing them
+    val barHeight = remember { mutableIntStateOf(0) }
+    val barShown by rememberUpdatedState(barVisible)
+    val barInsets = remember { FloatingBarInsets { if (barShown) barHeight.intValue else 0 } }
+
     val pages: @Composable () -> Unit = {
         if (swipe) {
             TabPager(tabs, pagerState, userScrollEnabled = !selecting)
@@ -193,26 +203,18 @@ private fun HomeLayout(
                 pages()
                 return@NavigationSuiteScaffold
             }
-            Column(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .consumeWindowInsets(
-                            if (barVisible) {
-                                WindowInsets.navigationBars.only(
-                                    WindowInsetsSides.Bottom,
-                                )
-                            } else {
-                                WindowInsets(0)
-                            },
-                        ),
-                ) {
+            // The tabs draw under the bar; their Scaffolds keep content clear of it through LocalFloatingBarInsets
+            Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalFloatingBarInsets provides barInsets) {
                     pages()
                 }
                 AnimatedVisibility(
                     visible = barVisible,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { barHeight.intValue = it.height },
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
                 ) {
                     FloatingTabBar(
                         tabs = tabs,
@@ -414,3 +416,11 @@ private const val TAB_FADE_DURATION = 200
 /** Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. */
 @Composable
 fun isCurrentTab(tab: Tab): Boolean = LocalTabNavigator.current.current::class == tab::class
+
+/** Insets of [bottom] pixels at the bottom edge, read whenever they're asked for. */
+private class FloatingBarInsets(private val bottom: () -> Int) : WindowInsets {
+    override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+    override fun getTop(density: Density) = 0
+    override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+    override fun getBottom(density: Density) = bottom()
+}

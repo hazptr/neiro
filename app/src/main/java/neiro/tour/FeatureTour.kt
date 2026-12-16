@@ -165,12 +165,9 @@ private fun TourOverlay(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { origin = it.positionInWindow() }
-            // Keeps taps and swipes off the screen under the tour
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                }
-            }
+            // Keeps taps and swipes off the screen under the tour: being hit is enough, consuming them here would
+            // cancel a press on the card's buttons as soon as the finger moves
+            .pointerInput(Unit) {}
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawBehindHole(scrim, Rect(left, top, right, bottom), maxRadius),
     ) {

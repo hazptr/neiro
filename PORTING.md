@@ -283,7 +283,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   bottom bar's show/hide events and the tab fade, so after each Mihon merge diff `HomeScreen.kt` and port its changes
   into `neiro.home`. With swiping, the pager composes the neighbouring tab during a swipe, so effects that act on being
   shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount` `DisposableEffect` in it (one
-  line), and `neiro.browse.BrowseHome` its snackbar effect. Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_classic_*`, `neiro_settings*`.
+  line), and `neiro.browse.BrowseHome` its snackbar effect. The floating bar draws over the tabs; presentation-core's `Scaffold` adds
+  `neiro.ui.LocalFloatingBarInsets` to its `contentWindowInsets` (one line) so lists, FABs and snackbars clear it. Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_classic_*`, `neiro_settings*`.
 - **Library:** `LibraryRegularToolbar` starts with a `neiro.library.librarySearchBar(...)` call and returns when it drew
   (Browse's full-width field, `neiro.ui.SearchField`, with the filter and overflow menu inside); `LibraryTabs` starts
   with `neiro.library.libraryCategoryChips(...)` the same way. Both draw nothing with Classic library on. `LibraryTab`
