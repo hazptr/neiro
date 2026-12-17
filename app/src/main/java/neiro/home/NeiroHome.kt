@@ -80,6 +80,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import eu.kanade.presentation.util.Tab
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.library.LibraryTab
+import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -122,6 +123,8 @@ fun neiroHome(
     val floating = floatingPreference && !tabletUi
     if (!floating && !swipe) return false
     val current = LocalTabNavigator.current.current
+    // The splash waits for the start tab to load; More, a start tab only here, loads nothing and never says so
+    if (current == MoreTab) LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
     val shown = remember(tabs, order, hidden, current) {
         HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current)
     }
