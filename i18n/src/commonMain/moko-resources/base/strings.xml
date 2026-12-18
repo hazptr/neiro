@@ -564,6 +564,10 @@
     <string name="neiro_download_review_same_name">Same name</string>
     <string name="neiro_download_review_no_group">No group</string>
     <string name="neiro_download_review_no_groups">No groups</string>
+    <string name="neiro_download_review_which_group">Which group?</string>
+    <string name="neiro_download_review_match">Match</string>
+    <string name="neiro_download_review_not_now">Not now</string>
+    <string name="neiro_download_review_covered">%1$d/%2$d</string>
     <string name="neiro_download_review_other_group">Other group</string>
     <string name="neiro_download_review_unsure">Unsure match</string>
     <string name="neiro_download_review_no_match">No match</string>

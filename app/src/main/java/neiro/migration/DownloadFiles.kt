@@ -87,6 +87,12 @@ private const val STAGED = ".neiro-staged-"
 /** The note in a moving folder. */
 private const val NOTE = ".neiro-origin"
 
+/** The device storage provider: its document ids are paths, so one name in a folder can be asked for directly. */
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
+/** How that provider's error for a missing document reads, behind whatever exception reaches the app. */
+private const val MISSING_FILE = "java.io.FileNotFoundException: Missing file for "
+
 private val noteJson = Json { ignoreUnknownKeys = true }
 
 /** Where a file in a moving folder came from ([origin], a folder's uri, where it was [originalName]) and its [finalName]. */
@@ -355,19 +361,66 @@ class DownloadFiles(
 
     /** Whether [dir] has a file named [name] ignoring case; null when it couldn't be listed. */
     private fun nameTaken(dir: UniFile, name: String): Boolean? =
-        names(dir)?.any { it.equals(name, ignoreCase = true) }
+        probe(dir, name) ?: names(dir)?.any { it.equals(name, ignoreCase = true) }
+
+    /**
+     * Whether [dir] has an entry named [name], asked of the provider for that one name instead of listing the folder,
+     * which takes long on shared storage with hundreds of chapters. Answers like [nameTaken] does: the device's shared
+     * storage ignores case. Null when it can't be asked that way (only the device storage provider names documents by
+     * their path) or the answer isn't clear.
+     */
+    private fun probe(dir: UniFile, name: String): Boolean? {
+        val uri = dir.uri
+        if (uri.authority != EXTERNAL_STORAGE_AUTHORITY || name.isEmpty() || '/' in name) return null
+        val childId = try {
+            DocumentsContract.getDocumentId(uri) + "/" + name
+        } catch (e: Exception) {
+            return null
+        }
+        val child = DocumentsContract.buildDocumentUriUsingTree(uri, childId)
+        return try {
+            // No row isn't an answer the provider gives for a path: unclear
+            context.contentResolver.query(
+                child,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                null,
+                null,
+                null,
+            )
+                ?.use { it.moveToFirst() }
+                ?.takeIf { it }
+        } catch (e: Exception) {
+            // A missing document fails like any other error: missing when the provider says this one is, or its folder
+            // is there
+            when {
+                e.message?.contains("$MISSING_FILE$childId at ") == true -> false
+                documentThere(uri) == true -> false
+                else -> null
+            }
+        }
+    }
+
+    /** True when [uri]'s document answers, null when asking failed, false for no answer. */
+    private fun documentThere(uri: Uri): Boolean? = try {
+        context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { it.moveToFirst() }
+            ?: false
+    } catch (e: Exception) {
+        null
+    }
 
     /** [dir] was listed and has no file named [name], ignoring case. */
     internal fun isFree(dir: UniFile, name: String): Boolean = nameTaken(dir, name) == false
 
     /** Whether [dir] has a file named exactly [name]; null when it couldn't be listed. */
-    internal fun hasExact(dir: UniFile, name: String): Boolean? = names(dir)?.any { it == name }
+    internal fun hasExact(dir: UniFile, name: String): Boolean? =
+        if (probe(dir, name) == false) false else names(dir)?.any { it == name }
 
     private fun fileOf(entry: Entry): UniFile? = UniFile.fromUri(context, entry.uri)
 
     /** The file named exactly [name] in [dir]. */
     internal fun fileAt(dir: UniFile, name: String): UniFile? =
-        entries(dir)?.firstOrNull { it.name == name }?.let(::fileOf)
+        if (probe(dir, name) == false) null else entries(dir)?.firstOrNull { it.name == name }?.let(::fileOf)
 
     /**
      * Moves [file] from [from] into [to] as [name]. [file] keeps its name in [from] until it has left: on plain
@@ -393,9 +446,10 @@ class DownloadFiles(
 
     /** A new moving folder in [to] holding [note], read back; null when it couldn't, with nothing left behind. */
     private fun createHolder(to: UniFile, note: MovingNote): UniFile? {
-        val taken = names(to) ?: return null
+        val wanted = "$MOVING${note.finalName}"
+        val freeHolderName = if (probe(to, wanted) == false) wanted else freeName(names(to) ?: return null, wanted)
         // A provider may hand back a folder that is already there: only an empty one is ours
-        val holder = to.createDirectory(freeName(taken, "$MOVING${note.finalName}")) ?: return null
+        val holder = to.createDirectory(freeHolderName) ?: return null
         if (entries(holder)?.isEmpty() != true) {
             logcat(LogPriority.WARN) { "Not using ${holder.name} in ${to.name}: it isn't new" }
             return null

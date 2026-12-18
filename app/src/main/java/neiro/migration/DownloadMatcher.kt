@@ -39,6 +39,12 @@ data class MatchOptions(
     val preferredGroups: List<String> = emptyList(),
 )
 
+/** A new-entry group for an [GroupPrompt]: uploads of [covered] of its chapters; [alike]: named like it. */
+data class GroupCandidate(val key: String, val name: String?, val covered: Int, val alike: Boolean)
+
+/** The [count] old downloads of group [key] ([name], null for none) and the new entry's groups to match them to. */
+data class GroupPrompt(val key: String, val name: String?, val count: Int, val candidates: List<GroupCandidate>)
+
 object DownloadMatcher {
 
     /** The key for "no group" in a group mapping. */
@@ -110,7 +116,9 @@ object DownloadMatcher {
             )
         }
 
-        fun candidates(chapter: Chapter) = targets.filter { it.id !in claimed && sameChapter(chapter, it) }
+        val index = ChapterIndex(targets)
+
+        fun candidates(chapter: Chapter) = index.sameChapter(chapter).filter { it.id !in claimed }
 
         fun sameGroupCandidates(chapter: Chapter) =
             candidates(chapter).filter { sameGroup(chapter, it, options.groupMapping) }
@@ -159,6 +167,64 @@ object DownloadMatcher {
             if (pick != null) take(index, pick) else rows[index] = row(chapter, null, targetDownloaded, emptyMap())
         }
         return rows.map { it!! }
+    }
+
+    /**
+     * The old downloads' groups that no download of finds a same-group upload for on the new entry, as [groupChoice]
+     * gives them. Groups [mapping] already maps are left out.
+     */
+    fun unmatchedGroups(
+        old: List<Chapter>,
+        targets: List<Chapter>,
+        mapping: Map<String, String>,
+        oldSourceName: String,
+    ): List<GroupPrompt> {
+        val index = ChapterIndex(targets)
+        return old.groupBy { groupKey(it) }
+            .filter { (key, chapters) ->
+                key !in mapping &&
+                    chapters.none { chapter -> index.sameChapter(chapter).any { sameGroup(chapter, it, mapping) } }
+            }
+            .keys
+            .mapNotNull { groupChoice(it, old, targets, oldSourceName) }
+    }
+
+    /**
+     * The old downloads of group [key] (unmapped) with the new entry's groups that have uploads of their chapters, best
+     * guess first: a group named like [oldSourceName] or the old group (an official source's chapters credit no group,
+     * an aggregator credits them to the publisher), then the most chapters covered. Null when none has any.
+     */
+    fun groupChoice(key: String, old: List<Chapter>, targets: List<Chapter>, oldSourceName: String): GroupPrompt? {
+        val chapters = old.filter { groupKey(it) == key }.ifEmpty { return null }
+        val names = listOf(lettersOnly(oldSourceName), lettersOnly(key)).filter { it.length >= MIN_ALIKE }
+        val candidates = targets.groupBy { groupKey(it) }.mapNotNull { (targetKey, uploads) ->
+            val index = ChapterIndex(uploads)
+            val covered = chapters.count { index.sameChapter(it).isNotEmpty() }
+            if (covered == 0) return@mapNotNull null
+            val name = lettersOnly(targetKey)
+            val alike = name.length >= MIN_ALIKE && names.any { name in it || it in name }
+            GroupCandidate(targetKey, ChapterUploads.groupsOf(uploads.first()).firstOrNull(), covered, alike)
+        }.sortedWith(compareByDescending<GroupCandidate> { it.alike }.thenByDescending { it.covered })
+        if (candidates.isEmpty()) return null
+        return GroupPrompt(key, ChapterUploads.groupsOf(chapters.first()).firstOrNull(), chapters.size, candidates)
+    }
+
+    private fun lettersOnly(text: String): String = text.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Shortest name that counts as alike when one contains the other. */
+    private const val MIN_ALIKE = 4
+
+    /** [targets] by chapter number and by name, in their order, for [sameChapter] lookups. */
+    private class ChapterIndex(targets: List<Chapter>) {
+        private val byNumber = targets.filter { it.isRecognizedNumber }.groupBy { it.chapterNumber }
+        private val byName = targets.groupBy { normalizedName(it.name) }
+
+        /** The chapters [sameChapter] pairs with [old], in their order. */
+        fun sameChapter(old: Chapter): List<Chapter> = if (old.isRecognizedNumber) {
+            byNumber[old.chapterNumber]
+        } else {
+            byName[normalizedName(old.name)]
+        }.orEmpty()
     }
 
     private fun normalizedName(name: String): String = name.trim().lowercase().replace(whitespace, " ")

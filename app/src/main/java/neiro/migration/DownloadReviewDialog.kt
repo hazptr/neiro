@@ -181,6 +181,23 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
     val review = request.review
     val state by request.state.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<ReviewSheet?>(null) }
+    // Groups whose downloads are asked about in turn, which of the new entry's groups they are: at first those no
+    // upload of the same group matches, later any the user asks for
+    var prompts by rememberSaveable(stateSaver = stringListSaver) {
+        mutableStateOf(
+            DownloadMatcher.unmatchedGroups(
+                review.oldChapters,
+                review.targets,
+                review.options.groupMapping,
+                review.oldSourceName,
+            ).map { it.key },
+        )
+    }
+    val prompt = remember(review, prompts) {
+        prompts.firstOrNull()?.let {
+            DownloadMatcher.groupChoice(it, review.oldChapters, review.targets, review.oldSourceName)
+        }
+    }
     var picked by rememberSaveable(stateSaver = idSetSaver) { mutableStateOf(emptySet<Long>()) }
     // A row whose file a move takes along is listed with that move, never selectable
     val held = remember(state, review) { state.held(review) }
@@ -300,6 +317,7 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
                         onRowChange = ::changeRow,
                         onScrolled = { pinned = emptyMap() },
                         onSheet = { sheet = it },
+                        onMatchGroups = { prompts = it },
                         modifier = Modifier.weight(1f),
                     )
                     if (selected.isEmpty()) {
@@ -362,10 +380,35 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
                 },
                 onDismiss = { sheet = null },
             )
-            null -> {}
+            null -> if (prompts.isNotEmpty() && selected.isEmpty()) {
+                if (prompt == null) {
+                    LaunchedEffect(prompts) { prompts = prompts.drop(1) }
+                } else {
+                    GroupPromptDialog(
+                        review = review,
+                        group = prompt,
+                        current = state.options.groupMapping[prompt.key],
+                        onMatch = { key ->
+                            prompts = prompts.drop(1)
+                            change(emptySet()) {
+                                it.replan(
+                                    review,
+                                    it.options.copy(
+                                        groupMapping =
+                                        it.options.groupMapping + (prompt.key to key),
+                                    ),
+                                )
+                            }
+                        },
+                        onDismiss = { prompts = prompts.drop(1) },
+                    )
+                }
+            }
         }
     }
 }
+
+private val stringListSaver = listSaver<List<String>, String>(save = { it }, restore = { it })
 
 /**
  * The snackbar for rows a change altered: one row by name, where it goes now (what differs there: the chapter's name,
@@ -488,6 +531,7 @@ private fun ReviewList(
     onRowChange: (Long, (ReviewState) -> ReviewState) -> Unit,
     onScrolled: () -> Unit,
     onSheet: (ReviewSheet) -> Unit,
+    onMatchGroups: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Rows without a problem: moving ones fold into one row, skipped ones get their own section; a row set on itself
@@ -571,6 +615,11 @@ private fun ReviewList(
                     onSelect = { index ->
                         val ids = rows.mapTo(HashSet()) { it.old.id }
                         onChange(ids) { it.setSection(review, section, moving = index == 1) }
+                    },
+                    onMatchGroup = if (section == ReviewSection.OTHER_GROUP) {
+                        { onMatchGroups(rows.map { DownloadMatcher.groupKey(it.old) }.distinct()) }
+                    } else {
+                        null
                     },
                 )
             }
@@ -894,6 +943,7 @@ private fun SectionHeader(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     segmentWidth: Dp,
+    onMatchGroup: (() -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -922,6 +972,15 @@ private fun SectionHeader(
                 modifier = Modifier.padding(start = 8.dp),
                 maxLines = 1,
             )
+            if (onMatchGroup != null) {
+                IconButton(onClick = onMatchGroup) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Link,
+                        contentDescription = stringResource(MR.strings.neiro_download_review_which_group),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
         if (choices != null) {
             Text(

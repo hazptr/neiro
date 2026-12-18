@@ -781,6 +781,10 @@ class MoveDownloadsToTarget(
         }
         val oldOwners = provider.fileOwners(getChaptersByMangaId.await(current.id))
         val targetOwners = provider.fileOwners(getChaptersByMangaId.await(target.id))
+        // Listed once: each new chapter takes at most one move, and a name taken since is refused when placing. A folder
+        // shared with the old entry is listed again for each move, as its moves rename files the new chapters may name
+        val shared = oldDir.uri == targetDir.uri
+        val targetFiles = if (shared) emptyList() else targetDir.listFiles().orEmpty().toList()
 
         try {
             plan.moves.forEach { move ->
@@ -788,11 +792,8 @@ class MoveDownloadsToTarget(
                 // Gone since the review: nothing to move, nothing to lose
                 val file = provider.chapterFiles(move.old, oldFiles, oldOwners).firstOrNull()
                 if (targetChapter != null && file != null) {
-                    val existing = provider.chapterFiles(
-                        targetChapter,
-                        targetDir.listFiles().orEmpty().toList(),
-                        targetOwners,
-                    )
+                    val listed = if (shared) targetDir.listFiles().orEmpty().toList() else targetFiles
+                    val existing = provider.chapterFiles(targetChapter, listed, targetOwners)
                         // In a shared folder the old file can be the target's own copy
                         .filterNot { it.uri == file.uri }
                     if (plan.copy && oldDir.uri == targetDir.uri && file.name == finalName(targetChapter, file)) {

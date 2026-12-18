@@ -84,6 +84,7 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.InputStream
 
@@ -736,4 +737,75 @@ private fun groupNames(chapters: List<Chapter>): Map<String, String?> {
         names.putIfAbsent(DownloadMatcher.groupKey(chapter), ChapterUploads.groupsOf(chapter).firstOrNull())
     }
     return names
+}
+
+/**
+ * Asks which of the new entry's groups the downloads of [group] are, [current] (the mapping now) or else the best guess
+ * selected; each choice shows how many of them it has uploads of. [onMatch] takes the chosen group's key.
+ */
+@Composable
+internal fun GroupPromptDialog(
+    review: DownloadReview,
+    group: GroupPrompt,
+    current: String?,
+    onMatch: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val noGroup = stringResource(MR.strings.neiro_download_review_no_group)
+    var selected by rememberSaveable(group.key) {
+        mutableStateOf(
+            current?.takeIf { key ->
+                group.candidates.any { it.key == key }
+            } ?: group.candidates.first().key,
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(stringResource(MR.strings.neiro_download_review_which_group))
+                Text(
+                    text = "${group.name ?: "${review.oldSourceName} · $noGroup"} · " +
+                        pluralStringResource(MR.plurals.neiro_download_review_downloads, group.count, group.count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            LazyColumn {
+                items(group.candidates, key = { it.key }) { candidate ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selected = candidate.key },
+                    ) {
+                        RadioButton(selected = selected == candidate.key, onClick = null)
+                        Text(
+                            text = candidate.name ?: noGroup,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                MR.strings.neiro_download_review_covered,
+                                candidate.covered,
+                                group.count,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onMatch(selected) }) { Text(stringResource(MR.strings.neiro_download_review_match)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.neiro_download_review_not_now)) }
+        },
+    )
 }

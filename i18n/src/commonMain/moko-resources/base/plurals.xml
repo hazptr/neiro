@@ -172,6 +172,10 @@
         <item quantity="one">%1$d kept</item>
         <item quantity="other">%1$d kept</item>
     </plurals>
+    <plurals name="neiro_download_review_downloads">
+        <item quantity="one">%d download</item>
+        <item quantity="other">%d downloads</item>
+    </plurals>
     <plurals name="neiro_download_review_skipped_count">
         <item quantity="one">%1$d download skipped</item>
         <item quantity="other">%1$d downloads skipped</item>

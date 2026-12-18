@@ -309,4 +309,47 @@ class DownloadMatcherTest {
         untagged.target?.id shouldBe 13
         untagged.status shouldBe MoveStatus.MATCHED
     }
+
+    @Test
+    fun `downloads without a group suggest the uploader named like the old source`() {
+        val old = (1..3).map { chapter(it.toLong(), it.toDouble()) }
+        val targets = (1..3).flatMap { n ->
+            listOf(
+                chapter(100L + n, n.toDouble(), "Scythe scans"),
+                chapter(200L + n, n.toDouble(), "Webtoon"),
+            )
+        } + chapter(300, 4.0, "Scythe scans")
+        val unmatched = DownloadMatcher.unmatchedGroups(old, targets, emptyMap(), "Webtoons")
+        unmatched.single().key shouldBe DownloadMatcher.NO_GROUP
+        unmatched.single().count shouldBe 3
+        unmatched.single().candidates.map { it.key } shouldBe listOf("webtoon", "scythe scans")
+        unmatched.single().candidates.first().alike shouldBe true
+        unmatched.single().candidates.first().covered shouldBe 3
+    }
+
+    @Test
+    fun `without a name alike the group covering most chapters comes first`() {
+        val old = (1..3).map { chapter(it.toLong(), it.toDouble(), "Alpha") }
+        val targets = listOf(
+            chapter(11, 1.0, "Beta"),
+            chapter(21, 1.0, "Gamma"),
+            chapter(22, 2.0, "Gamma"),
+        )
+        val unmatched = DownloadMatcher.unmatchedGroups(old, targets, emptyMap(), "Somewhere")
+        unmatched.single().candidates.map { it.key to it.covered } shouldBe listOf("gamma" to 2, "beta" to 1)
+    }
+
+    @Test
+    fun `a group with any same-group upload or a mapping is not asked about`() {
+        val old = listOf(chapter(1, 1.0, "Alpha"), chapter(2, 2.0, "Alpha"), chapter(3, 1.0, "Delta"))
+        val targets = listOf(chapter(11, 1.0, "Alpha"), chapter(12, 2.0, "Beta"))
+        DownloadMatcher.unmatchedGroups(old, targets, emptyMap(), "X").map { it.key } shouldBe listOf("delta")
+        DownloadMatcher.unmatchedGroups(old, targets, mapOf("delta" to "beta"), "X") shouldBe emptyList()
+    }
+
+    @Test
+    fun `nothing to ask when the new entry lacks the chapters`() {
+        val old = listOf(chapter(1, 1.0))
+        DownloadMatcher.unmatchedGroups(old, listOf(chapter(11, 5.0, "Beta")), emptyMap(), "X") shouldBe emptyList()
+    }
 }
