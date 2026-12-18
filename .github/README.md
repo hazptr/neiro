@@ -10,6 +10,8 @@
 
 *Android 8.0 or newer*
 
+[![Discord server](https://img.shields.io/discord/1583596418243895459.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/rxsk7k2S3s)
+
 </div>
 
 Some chapters come with their own soundtrack, and it always annoyed me that I couldnt hear it in Mihon. So Neiro

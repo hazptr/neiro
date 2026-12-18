@@ -65,7 +65,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Extension music badge:** `Extension.hasAudio`, read in `ExtensionLoader` and from the store index's
   `Extension.audio` (field 601) in `NetworkExtensionStore`, drawn by `ExtensionIcon` through `neiro.ui.AudioBadgeBox`.
 - **Identity:** the end of `app/build.gradle.kts`, the launcher icons and logo drawables, `app_name`,
-  the `neiro://add-repo` deep link, the updater's repository, the About screen's links.
+  the `neiro://add-repo` deep link, the updater's repository, the About screen's privacy item
+  and one `neiro.settings.AboutLinks()` item after it (website, Discord, GitHub; Mihon's link row is removed).
 - **Splash:** `MainActivity`'s theme in `AndroidManifest.xml` is `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`),
   and one `neiro.app.NeiroSplash.setExitAnimation` call right after Mihon's `setSplashScreenExitAnimation` in
   `MainActivity`, which sets the exit on Android 12+ through the platform listener (Mihon's compat one is for older
