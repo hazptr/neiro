@@ -53,7 +53,6 @@ import eu.kanade.presentation.manga.components.MangaChapterListItem
 import eu.kanade.presentation.manga.components.MangaToolbar
 import eu.kanade.presentation.manga.components.MissingChapterCountListItem
 import eu.kanade.presentation.util.formatChapterNumber
-import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
@@ -64,7 +63,6 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.VerticalFastScroller
@@ -729,13 +727,7 @@ private fun LazyListScope.sharedChapterItems(
                             )
                         },
                     scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
-                    thumbnail = if (manga.showChapterThumbnail) {
-                        item.chapter.thumbnail
-                            ?.let { ChapterThumbnailImage(manga.source, it.url) }
-                            ?: manga.asMangaCover()
-                    } else {
-                        null
-                    },
+                    thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter),
                     thumbnailRatio = thumbnailRatio,
                     preview = preview,
                     read = item.chapter.read,

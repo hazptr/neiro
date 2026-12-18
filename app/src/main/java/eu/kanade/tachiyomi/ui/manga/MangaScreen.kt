@@ -241,7 +241,7 @@ fun MangaScreen(
             onBookmarkedFilterChanged = viewModel::setBookmarkedFilter,
             onSortModeChanged = viewModel::setSorting,
             onDisplayModeChanged = viewModel::setDisplayMode,
-            onChapterThumbnailChanged = viewModel::setChapterThumbnail,
+            onChapterThumbnailChanged = { neiro.thumbnails.setChapterThumbnailsShown(successState.manga, it) },
             onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
             onResetToDefault = viewModel::resetToDefaultSettings,
             scanlatorFilterActive = successState.scanlatorFilterActive,

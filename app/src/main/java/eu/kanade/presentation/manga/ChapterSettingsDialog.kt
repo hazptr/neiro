@@ -118,7 +118,7 @@ fun ChapterSettingsDialog(
                     DisplayPage(
                         displayMode = manga?.displayMode ?: 0,
                         onItemSelected = onDisplayModeChanged,
-                        showChapterThumbnail = manga?.showChapterThumbnail == true,
+                        showChapterThumbnail = neiro.thumbnails.rememberChapterThumbnailsShown(manga),
                         onChapterThumbnailChanged = onChapterThumbnailChanged,
                     )
                 }

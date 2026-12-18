@@ -101,6 +101,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   route). `ChapterUploadsLegacyPreferences` moves the comma/line separated values of older builds (and older backups)
   at first use. Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the
   `Downloader` does. Also the `neiro_uploads_*` strings.
+- **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps
+  the plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
+  (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice
+  (`neiro_chapter_thumbnails_<source>_<url>`, kept only while it differs from the default), in the app preferences so
+  backups carry them. Mihon's `Manga.CHAPTER_THUMBNAIL_MASK` and `LibraryPreferences.displayChapterThumbnail` are no
+  longer read or set. Hooks: `presentation/manga/MangaScreen.kt`'s chapter row passes
+  `thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter)` (one line for Mihon's block, its
+  `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
+  `rememberChapterThumbnailsShown(manga)`; `ui/manga/MangaScreen` sends the check box to `setChapterThumbnailsShown`;
+  `MangaViewModel.setCurrentSettingsAsDefault` also calls `setAsDefault` (the title's state becomes the default; "apply
+  to existing" clears every title's choice) and `resetToDefaultSettings` calls `reset`. Mihon's
+  `chapterThumbnailRatio` (median of the chapters that have one) still sizes the image.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
   draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,

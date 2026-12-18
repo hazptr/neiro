@@ -981,6 +981,7 @@ class MangaViewModel(
         viewModelScope.launch {
             appScope.launch {
                 libraryPreferences.setChapterSettingsDefault(manga)
+                neiro.thumbnails.ChapterThumbnailPreferences.instance.setAsDefault(manga, applyToExisting)
                 if (applyToExisting) {
                     setMangaDefaultChapterFlags.awaitAll()
                 }
@@ -991,6 +992,7 @@ class MangaViewModel(
 
     fun resetToDefaultSettings() {
         val manga = successState?.manga ?: return
+        neiro.thumbnails.ChapterThumbnailPreferences.instance.reset(manga)
         viewModelScope.launch {
             setMangaDefaultChapterFlags.await(manga)
         }

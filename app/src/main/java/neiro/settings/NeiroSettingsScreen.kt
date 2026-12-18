@@ -20,6 +20,7 @@ import neiro.home.HomeGraph
 import neiro.home.HomeTabs
 import neiro.home.TabBarSize
 import neiro.home.TabsDialog
+import neiro.thumbnails.ChapterThumbnailsGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -41,6 +42,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val home = remember { context.metroGraph<HomeGraph>().homePreferences }
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
+        val thumbnails = remember { context.metroGraph<ChapterThumbnailsGraph>().chapterThumbnailPreferences }
         val floatingPreference by home.floatingNavBar.collectAsState()
         // Tablets keep Mihon's rail, so the bar's own settings do nothing there
         val floating = floatingPreference && !isTabletUi()
@@ -82,6 +84,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                         subtitle = shownTabs.joinToString(),
                         visible = floating || swipe,
                         onClick = { showTabs = true },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = thumbnails.shownByDefault,
+                        title = stringResource(MR.strings.show_chapter_thumbnail),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicLibrary,
