@@ -16,47 +16,48 @@ object ChapterUploads {
         ONE_PER_CHAPTER,
     }
 
+    /** Mihon's name for "no scanlator" in a title's excluded scanlators. */
+    const val UNKNOWN = ""
+
     fun normalized(group: String): String = group.trim().lowercase()
 
-    /** A comma-separated list of group names as typed in a setting, each once, in order. */
-    fun parseGroups(text: String): List<String> = text.split(',')
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinctBy(::normalized)
+    /** The groups [chapter] credits, as the source lists them. */
+    fun groupsOf(chapter: Chapter): List<String> = chapter.scanlators
+
+    /** [chapter]'s groups as Mihon's scanlator filter knows them: [UNKNOWN] for a chapter that credits none. */
+    fun filterGroupsOf(chapter: Chapter): List<String> = chapter.scanlators.ifEmpty { listOf(UNKNOWN) }
+
+    /** Whether Mihon's scanlator filter hides [chapter]: every one of its groups is in [excluded]. */
+    fun isExcluded(chapter: Chapter, excluded: Set<String>): Boolean =
+        excluded.isNotEmpty() && filterGroupsOf(chapter).all { it in excluded }
 
     /**
-     * The group behind [chapter]: its whole scanlator text, as Mihon's scanlator filter treats it, so a joint
-     * credit is a group of its own.
+     * The groups of [chapters] that [blocked] names and Neiro hasn't excluded before ([alreadySeeded]), each as the
+     * source spells it, so a group the user lets back in stays in. Mihon then hides an upload once all its groups are
+     * excluded.
      */
-    fun groupsOf(chapter: Chapter): List<String> = listOfNotNull(chapter.scanlator?.trim()?.ifEmpty { null })
-
-    fun isBlocked(groups: List<String>, blocked: Collection<String>): Boolean {
-        if (blocked.isEmpty()) return false
-        val names = blocked.mapTo(HashSet(), ::normalized)
-        return groups.any { normalized(it) in names }
-    }
-
-    /**
-     * The scanlator texts of [chapters] that a blocked group uploaded and Neiro hasn't excluded before
-     * ([alreadySeeded]), so a group the user lets back in stays in.
-     */
-    fun scanlatorsToSeed(
+    fun groupsToSeed(
         chapters: List<Chapter>,
         blocked: Collection<String>,
         alreadySeeded: Set<String>,
     ): Set<String> {
         if (blocked.isEmpty()) return emptySet()
+        val names = blocked.mapTo(HashSet(), ::normalized)
         return chapters.asSequence()
-            .filter {
-                val scanlator = it.scanlator
-                scanlator != null && scanlator.isNotBlank() &&
-                    scanlator !in alreadySeeded
-            }
-            .filter { isBlocked(groupsOf(it), blocked) }
-            .mapNotNullTo(HashSet()) { it.scanlator }
+            .flatMap { groupsOf(it) }
+            .filterTo(HashSet()) { it !in alreadySeeded && normalized(it) in names }
     }
 
-    /** 0 for an upload by the first of [preferred], and so on; [preferred]'s size when none of its groups is. */
+    /** [groups] trimmed, without blanks, each once ignoring case, in order. */
+    fun distinctGroups(groups: Iterable<String>): List<String> = groups
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy(::normalized)
+
+    /**
+     * 0 for an upload by the first of [preferred], and so on; [preferred]'s size when none of its groups is. A joint
+     * upload ranks by its most preferred group.
+     */
     fun preferenceRank(groups: List<String>, preferred: List<String>): Int {
         val names = groups.mapTo(HashSet(), ::normalized)
         return preferred.indexOfFirst { normalized(it) in names }.takeIf { it >= 0 } ?: preferred.size
@@ -71,7 +72,7 @@ object ChapterUploads {
         items: List<T>,
         chapterOf: (T) -> Chapter,
         preferred: List<String>,
-        groupsOf: (Chapter) -> List<String> = ::groupsOf,
+        groupsOf: (Chapter) -> List<String> = ::filterGroupsOf,
         keepId: Long? = null,
     ): List<T> {
         val kept = items.withIndex()

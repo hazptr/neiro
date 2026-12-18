@@ -1,16 +1,17 @@
 package neiro.uploads
 
 import android.app.Application
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.presentation.more.settings.Preference
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.core.common.util.system.logcat
@@ -18,8 +19,6 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -33,36 +32,43 @@ import uy.kohesive.injekt.api.get
 @SingleIn(AppScope::class)
 class ChapterUploadsPreferences(private val preferenceStore: PreferenceStore) {
 
-    /** Groups whose uploads are excluded when a title first lists them, comma-separated. */
-    val blockedGroups = preferenceStore.getString("pref_neiro_uploads_blocked_groups", "")
+    init {
+        ChapterUploadsLegacyPreferences.migrate(preferenceStore)
+    }
 
-    /** Groups "One per chapter" prefers, most preferred first, comma-separated. */
-    val preferredGroups = preferenceStore.getString("pref_neiro_uploads_preferred_groups", "")
+    /** Groups whose uploads are excluded when a title first lists them. */
+    val blockedGroups: Preference<Set<String>> = preferenceStore.getStringSet(BLOCKED_KEY, emptySet())
+
+    /** Groups "One per chapter" prefers, most preferred first. */
+    val preferredGroups: Preference<List<String>> = preferenceStore.groupList(PREFERRED_KEY)
 
     /** The mode for titles without their own. */
     val mode = preferenceStore.getEnum("pref_neiro_uploads_mode", ChapterUploads.Mode.ALL_UPLOADS)
 
-    /** The title's own group order, one name per line; empty for the global preferred groups. */
-    fun titleOrder(manga: Manga) = preferenceStore.getString("neiro_uploads_order_${manga.key}", "")
+    /** The title's own group order, most preferred first; empty for the global preferred groups. */
+    fun titleOrder(manga: Manga): Preference<List<String>> = preferenceStore.groupList(titleOrderKey(manga.key))
 
     /** The title's own mode's name, or empty for the global mode. */
     fun titleMode(manga: Manga) = preferenceStore.getString("neiro_uploads_mode_${manga.key}", "")
 
-    /** Scanlator texts Neiro excluded for the title from the blocklist, so they're never excluded again. */
+    /** Group names Neiro excluded for the title from the blocklist, so they're never excluded again. */
     fun seeded(manga: Manga) = preferenceStore.getStringSet("neiro_uploads_seeded_${manga.key}", emptySet())
 
     fun effectiveMode(manga: Manga): ChapterUploads.Mode =
         ChapterUploads.Mode.entries.firstOrNull { it.name == titleMode(manga).get() } ?: mode.get()
 
     /** The title's own order when it has one, else the global preferred groups. */
-    fun effectiveOrder(manga: Manga): List<String> =
-        titleOrderList(manga).ifEmpty { ChapterUploads.parseGroups(preferredGroups.get()) }
-
-    fun titleOrderList(manga: Manga): List<String> = titleOrder(manga).get().lines().filter { it.isNotBlank() }
+    fun effectiveOrder(manga: Manga): List<String> = titleOrder(manga).get().ifEmpty { preferredGroups.get() }
 
     private val Manga.key get() = "${source}_$url"
 
     companion object {
+        const val PREFERRED_KEY = "pref_neiro_uploads_preferred"
+        const val BLOCKED_KEY = "pref_neiro_uploads_blocked"
+        const val TITLE_ORDER_PREFIX = "neiro_uploads_group_order_"
+
+        fun titleOrderKey(titleKey: String) = "$TITLE_ORDER_PREFIX$titleKey"
+
         /** For code Mihon calls without a context (chapter filters, chapter sync). */
         val instance: ChapterUploadsPreferences by lazy {
             Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences
@@ -75,6 +81,7 @@ interface ChapterUploadsGraph {
     val chapterUploadsPreferences: ChapterUploadsPreferences
     val mangaRepository: MangaRepository
     val chapterRepository: ChapterRepository
+    val libraryGroups: LibraryGroups
 }
 
 /**
@@ -105,16 +112,16 @@ object ChapterListFilter {
     }
 }
 
-/** Excludes, per title, the scanlator texts of blocked groups the first time the title lists them. */
+/** Excludes, per title, blocked groups the first time the title lists them. */
 object ChapterUploadsSeeder {
 
     suspend fun seed(manga: Manga, chapters: List<Chapter>) {
         try {
             val preferences = ChapterUploadsPreferences.instance
-            val blocked = ChapterUploads.parseGroups(preferences.blockedGroups.get())
+            val blocked = preferences.blockedGroups.get()
             if (blocked.isEmpty()) return
             val seeded = preferences.seeded(manga)
-            val toSeed = ChapterUploads.scanlatorsToSeed(chapters, blocked, seeded.get())
+            val toSeed = ChapterUploads.groupsToSeed(chapters, blocked, seeded.get())
             if (toSeed.isEmpty()) return
             val repository = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().mangaRepository
             repository.setExcludedScanlators(manga.id, repository.getExcludedScanlators(manga.id) + toSeed)
@@ -126,29 +133,24 @@ object ChapterUploadsSeeder {
     }
 }
 
-/** The global rows: chapter uploads mode, preferred groups, blocked groups. */
-@Composable
-fun chapterUploadsPreferenceItems(): Array<Preference.PreferenceItem<out Any, out Any>> {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences }
-    return arrayOf(
-        Preference.PreferenceItem.ListPreference(
-            preference = preferences.mode,
-            entries = mapOf(
-                ChapterUploads.Mode.ALL_UPLOADS to stringResource(MR.strings.neiro_uploads_mode_all),
-                ChapterUploads.Mode.ONE_PER_CHAPTER to stringResource(MR.strings.neiro_uploads_mode_one),
-            ),
-            title = stringResource(MR.strings.neiro_uploads_mode),
-        ),
-        Preference.PreferenceItem.EditTextPreference(
-            preference = preferences.preferredGroups,
-            title = stringResource(MR.strings.neiro_uploads_preferred),
-            subtitle = stringResource(MR.strings.neiro_uploads_preferred_summary),
-        ),
-        Preference.PreferenceItem.EditTextPreference(
-            preference = preferences.blockedGroups,
-            title = stringResource(MR.strings.neiro_uploads_blocked),
-            subtitle = stringResource(MR.strings.neiro_uploads_blocked_summary),
-        ),
-    )
+/** An ordered list of group names, stored as a JSON array so a name may hold any character. */
+internal fun PreferenceStore.groupList(key: String): Preference<List<String>> = getObjectFromString(
+    key = key,
+    defaultValue = emptyList(),
+    serializer = GroupListFormat::encode,
+    deserializer = GroupListFormat::decode,
+)
+
+internal object GroupListFormat {
+    private val serializer = ListSerializer(String.serializer())
+
+    fun encode(groups: List<String>): String = Json.encodeToString(serializer, groups)
+
+    fun decode(text: String): List<String> = try {
+        Json.decodeFromString(serializer, text)
+    } catch (_: SerializationException) {
+        emptyList()
+    } catch (_: IllegalArgumentException) {
+        emptyList()
+    }
 }

@@ -43,7 +43,7 @@ object ChapterListCounts {
                 val all = chapters[item.id] ?: return@map item
                 val excludedScanlators = excluded[item.id].orEmpty().toHashSet()
                 val shown = ChapterListFilter.apply(
-                    all.filter { it.scanlator !in excludedScanlators },
+                    all.filterNot { ChapterUploads.isExcluded(it, excludedScanlators) },
                     item.manga,
                 ) { it }
                 item.copy(
