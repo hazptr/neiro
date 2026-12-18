@@ -5,6 +5,15 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.36
+### Added
+- Neiro has a Discord server, linked in About.
+- Migrating with downloads asks which group downloads from another group belong to.
+### Changed
+- New brush icon.
+- The splash screen writes the icon as the app starts (Android 12 and newer).
+- Downloads move to the new entry much faster when migrating.
+
 ## 0.21.3.35
 ### Changed
 - Built on Mihon's latest development version, with its new reader.
