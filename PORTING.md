@@ -68,9 +68,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the `neiro://add-repo` deep link, the updater's repository, the About screen's privacy item
   and one `neiro.settings.AboutLinks()` item after it (website, Discord, GitHub; Mihon's link row is removed).
 - **Splash:** `MainActivity`'s theme in `AndroidManifest.xml` is `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`),
-  and one `neiro.app.NeiroSplash.setExitAnimation` call right after Mihon's `setSplashScreenExitAnimation` in
-  `MainActivity`, which sets the exit on Android 12+ through the platform listener (Mihon's compat one is for older
-  versions only). The theme is based on Mihon's `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after
+  and one `neiro.app.NeiroSplash.letBrushFinish` call right after Mihon's `setSplashScreenExitAnimation` in
+  `MainActivity`, which holds the first frame on Android 12+ until the brush is written. Neiro sets no exit listener
+  there, like Mihon: the system fades the splash out itself. The theme is based on Mihon's `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after
   each Mihon merge, and check the hook still sits after Mihon's call. Generated from `scripts/brush/brush.json`, so rerun the scripts instead of editing:
   `brush_icon.py` writes the launcher icon layers (main and debug) and `ic_mihon.xml`, and an `icon.svg` for
   `.github/assets/` and `site/assets/`; `brush_splash.py` writes `drawable/neiro_splash.xml`, `neiro_splash_still.xml`

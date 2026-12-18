@@ -372,7 +372,7 @@ class MainActivity : BaseActivity() {
             elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
         }
         setSplashScreenExitAnimation(splashScreen)
-        neiro.app.NeiroSplash.setExitAnimation(this, splashScreen)
+        neiro.app.NeiroSplash.letBrushFinish(this, splashScreen)
 
         if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
             lifecycleScope.launch { chapterCache.clear() }
