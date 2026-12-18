@@ -5,6 +5,16 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.35
+### Changed
+- Built on Mihon's latest development version, with its new reader.
+- Chapter thumbnails show by default, only on chapters that have one.
+- Preferred and blocked groups are lists you can add to, remove from and reorder.
+- The content rating limit moved to Settings, Browse.
+### Fixed
+- Scanlator filter showing no scanlators with some extensions.
+- One per chapter and blocked groups for chapters with several groups.
+
 ## 0.21.3.34
 ### Added
 - Tab bar size and label settings.
