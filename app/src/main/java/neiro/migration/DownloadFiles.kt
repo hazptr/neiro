@@ -48,6 +48,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - `.neiro-copying-<name>` and `.neiro-<name>.copy` (main before these names): an unfinished copy, its source
  *   untouched: deleted.
  * - `.neiro-staged-<name>` (left by Keep new before these names): the chapter itself, renamed back, or to a free name.
+ * - `.neiro-batch-<n>`: a [BatchNote] in the folder a batch of files moves into, each under its own name and then
+ *   renamed. A listed file still here under its original name is finished like a file in a moving folder: it takes its
+ *   final name when free, else goes back to the origin, else shows up under a free name. All settled: the note goes.
  */
 internal sealed interface Leftover {
     data object Moving : Leftover
@@ -56,6 +59,7 @@ internal sealed interface Leftover {
     data class MovedNote(val name: String) : Leftover
     data object Copying : Leftover
     data class Staged(val name: String) : Leftover
+    data object Batch : Leftover
 
     companion object {
         private val legacyCopy = Regex("""^\.neiro-.+\.copy( \(\d+\))?$""")
@@ -65,6 +69,7 @@ internal sealed interface Leftover {
                 fileName.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotEmpty() }
             return when {
                 fileName.startsWith(MOVING) -> Moving
+                fileName.startsWith(BATCH) && fileName.length > BATCH.length -> Batch
                 fileName.startsWith(COPYING) -> Copying
                 else -> rest(REPLACED)?.let(::Replaced)
                     ?: rest(MOVED_NOTE)?.let(::MovedNote)
@@ -83,6 +88,7 @@ private const val MOVED = ".neiro-moved-"
 private const val MOVED_NOTE = ".neiro-movedto-"
 private const val COPYING = ".neiro-copying-"
 private const val STAGED = ".neiro-staged-"
+private const val BATCH = ".neiro-batch-"
 
 /** The note in a moving folder. */
 private const val NOTE = ".neiro-origin"
@@ -106,6 +112,59 @@ internal data class MovingNote(val origin: String, val originalName: String, val
         } catch (e: Exception) {
             null
         }
+    }
+}
+
+/**
+ * A file of a batch: it leaves its origin as [originalName] and is then named [finalName]. [size] is a file's size when
+ * it left (-1: a folder, or not known); a file of another size under [originalName] isn't this one.
+ */
+@Serializable
+internal data class BatchEntry(val originalName: String, val finalName: String, val size: Long = -1)
+
+/** The files of a batch moving from [origin] (a folder's uri) into the folder holding this note. */
+@Serializable
+internal data class BatchNote(val origin: String, val entries: List<BatchEntry>) {
+    fun encode() = noteJson.encodeToString(serializer(), this)
+
+    companion object {
+        fun decode(text: String): BatchNote? = try {
+            noteJson.decodeFromString(serializer(), text)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
+/**
+ * Which of [entries] can move in one batch into a folder holding [taken] names, where the new entry's chapters may use
+ * [reserved] names: while a batch is in flight, a listed original name in that folder must be one of its files, so no
+ * original name may be there or be a chapter's, and no final name may be there, be another's original name or repeat.
+ * Names compare ignoring case, as shared storage does. In order; one left out leaves the others as they are.
+ */
+internal fun batchable(
+    entries: List<BatchEntry>,
+    taken: Collection<String>,
+    reserved: Collection<String>,
+): List<Boolean> {
+    fun key(name: String) = name.lowercase()
+    val present = taken.mapTo(HashSet(), ::key)
+    val chapters = reserved.mapTo(HashSet(), ::key)
+    val originals = entries.mapTo(HashSet()) { key(it.originalName) }
+    val finals = HashSet<String>()
+    return entries.map { entry ->
+        val original = key(entry.originalName)
+        val final = key(entry.finalName)
+        val ok = original != final &&
+            !entry.originalName.startsWith(PREFIX) &&
+            !entry.finalName.startsWith(PREFIX) &&
+            original !in present &&
+            original !in chapters &&
+            final !in present &&
+            final !in originals &&
+            final !in finals
+        if (ok) finals += final
+        ok
     }
 }
 
@@ -390,23 +449,9 @@ class DownloadFiles(
                 ?.use { it.moveToFirst() }
                 ?.takeIf { it }
         } catch (e: Exception) {
-            // A missing document fails like any other error: missing when the provider says this one is, or its folder
-            // is there
-            when {
-                e.message?.contains("$MISSING_FILE$childId at ") == true -> false
-                documentThere(uri) == true -> false
-                else -> null
-            }
+            // Missing only when the provider says this one is; any other error is no answer, so the folder is listed
+            if (e.message?.contains("$MISSING_FILE$childId at ") == true) false else null
         }
-    }
-
-    /** True when [uri]'s document answers, null when asking failed, false for no answer. */
-    private fun documentThere(uri: Uri): Boolean? = try {
-        context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
-            ?.use { it.moveToFirst() }
-            ?: false
-    } catch (e: Exception) {
-        null
     }
 
     /** [dir] was listed and has no file named [name], ignoring case. */
@@ -421,6 +466,221 @@ class DownloadFiles(
     /** The file named exactly [name] in [dir]. */
     internal fun fileAt(dir: UniFile, name: String): UniFile? =
         if (probe(dir, name) == false) null else entries(dir)?.firstOrNull { it.name == name }?.let(::fileOf)
+
+    /**
+     * Moves [files] from [from] into [to], each renamed to its entry's final name there, two provider calls a file: a
+     * [BatchNote] in [to] lists them first, so a batch cut short is finished by [recover]. Only on the device storage
+     * provider with both folders on one volume, where a move is a rename; [to] is listed first and only the entries
+     * [batchable] against it are tried, none while an unsettled note is there. Per file: true when it has its final name
+     * in [to], false when it isn't there (back at the origin, or under a free name), null when it wasn't tried, so the
+     * caller moves it another way.
+     */
+    internal fun moveBatch(from: UniFile, to: UniFile, files: List<Pair<UniFile, BatchEntry>>): List<Boolean?> {
+        val results = MutableList<Boolean?>(files.size) { null }
+        if (files.isEmpty() || !sameVolume(from.uri, to.uri)) return results
+        // An unsettled note claims its original names in [to] until it is recovered
+        val present = names(to) ?: return results
+        if (present.any { Leftover.of(it) == Leftover.Batch }) return results
+        val sizes = entries(from)?.associate { it.name to if (it.isDirectory) -1L else it.size } ?: return results
+        val fits = batchable(files.map { it.second }, present, emptyList())
+        val tried = files.indices.filter { fits[it] }.map { index ->
+            val (file, entry) = files[index]
+            Triple(index, file, entry.copy(size = sizes[entry.originalName] ?: -1L))
+        }
+        if (tried.isEmpty()) return results
+
+        val note = BatchNote(from.uri.toString(), tried.map { it.third })
+        val taken = present.mapTo(HashSet()) { it.lowercase() }
+        val noteName = generateSequence(1) { it + 1 }.map { "$BATCH$it" }.first { it.lowercase() !in taken }
+        val noteFile = writeNote(to, noteName, note.encode()) ?: return results
+        if (readNote(to, noteName, BatchNote::decode) != NoteRead.Found(note)) {
+            logcat(LogPriority.WARN) { "Couldn't read back $noteName in ${to.name}" }
+            noteFile.delete()
+            return results
+        }
+        var settled = true
+        tried.forEach { (index, file, entry) ->
+            val moved = moveBatchEntry(from, to, file, entry)
+            if (moved == BatchMoved.UNSETTLED) settled = false
+            results[index] = when (moved) {
+                BatchMoved.UNTRIED -> null
+                BatchMoved.PLACED -> true
+                BatchMoved.NOT_PLACED, BatchMoved.UNSETTLED -> false
+            }
+        }
+        if (settled) {
+            noteFile.delete()
+        } else {
+            logcat(LogPriority.WARN) { "Left $noteName in ${to.name}: a file of it couldn't be settled" }
+        }
+        return results
+    }
+
+    private enum class BatchMoved { UNTRIED, PLACED, NOT_PLACED, UNSETTLED }
+
+    /** Moves [file], one [entry] of a batch from [from] into [to] whose note is written, and names it. */
+    private fun moveBatchEntry(from: UniFile, to: UniFile, file: UniFile, entry: BatchEntry): BatchMoved {
+        val moved = try {
+            DocumentsContract.moveDocument(context.contentResolver, file.uri, from.uri, to.uri)
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Couldn't move ${entry.originalName} directly" }
+            null
+        }
+        if (moved == null) {
+            // A provider can fail after the move itself: moved when it left [from] and is in [to]
+            val left = hasExact(from, entry.originalName)?.not()
+            val arrived = hasExact(to, entry.originalName)
+            when {
+                // Still home: nothing moved, and what is in [to] under that name is another file
+                left == false -> return BatchMoved.UNTRIED
+                // Gone from both, or where can't be told: the note stays for the recovery
+                left == null || arrived != true -> return BatchMoved.UNSETTLED
+            }
+        } else if (renameDocument(moved, entry.finalName)) {
+            return BatchMoved.PLACED
+        }
+        val done = settleBatchEntry(to, from, entry) ?: return BatchMoved.UNSETTLED
+        // A file under the final name that this didn't name is another
+        return if (done.placedAsFinal && !done.guessed) BatchMoved.PLACED else BatchMoved.NOT_PLACED
+    }
+
+    /** Both folders are on the device storage provider's same volume, where its move is a rename. */
+    private fun sameVolume(a: Uri, b: Uri): Boolean = try {
+        a.authority == EXTERNAL_STORAGE_AUTHORITY && b.authority == EXTERNAL_STORAGE_AUTHORITY &&
+            DocumentsContract.getDocumentId(a).substringBefore(':') ==
+            DocumentsContract.getDocumentId(b).substringBefore(':')
+    } catch (e: Exception) {
+        false
+    }
+
+    /** A new file [name] in [dir] holding [text]; null, with nothing left behind, when it couldn't be written. */
+    private fun writeNote(dir: UniFile, name: String, text: String): UniFile? {
+        val file = dir.createFile(name) ?: return null
+        val written = try {
+            file.openOutputStream().use { it.write(text.toByteArray()) }
+            file.name == name
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Couldn't write $name in ${dir.name}" }
+            false
+        }
+        if (written) return file
+        file.delete()
+        return null
+    }
+
+    /**
+     * Renames the document at [uri] (on the device storage provider) to [name]; false, with its name put back, when the
+     * provider gave it another one (it never replaces a file, it picks a free name).
+     */
+    private fun renameDocument(uri: Uri, name: String): Boolean {
+        val renamed = try {
+            DocumentsContract.renameDocument(context.contentResolver, uri, name) ?: uri
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Couldn't rename to $name" }
+            return false
+        }
+        val actual = documentName(renamed)
+        if (actual == name) return true
+        if (actual != null && renamed != uri) {
+            try {
+                DocumentsContract.renameDocument(context.contentResolver, renamed, documentName(uri) ?: return false)
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Couldn't rename $actual back" }
+            }
+        }
+        return false
+    }
+
+    /** The name of the document at [uri] on the device storage provider, whose document ids end in it. */
+    private fun documentName(uri: Uri): String? = try {
+        DocumentsContract.getDocumentId(uri).substringAfterLast('/').takeIf { it.isNotEmpty() }
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * How a file of a batch was settled: [placedAsFinal] when it took its final name, [guessed] when that is only because
+     * a file has that name; [touched] folders changed.
+     */
+    private class BatchSettled(val placedAsFinal: Boolean, val touched: Set<String>, val guessed: Boolean = false)
+
+    /**
+     * Finishes [entry] of a batch into [dir] from [origin] (null: gone): a file there under the original name takes the
+     * final name when free, else goes back to the origin, else shows up under a free name ([movingSteps]). Nothing there
+     * under the original name: nothing to do. Null when it couldn't be told or done, so the note stays.
+     */
+    private fun settleBatchEntry(dir: UniFile, origin: UniFile?, entry: BatchEntry): BatchSettled? {
+        val found = when (hasExact(dir, entry.originalName)) {
+            null -> return null
+            false -> return BatchSettled(
+                placedAsFinal = hasExact(dir, entry.finalName) == true,
+                touched = emptySet(),
+                guessed = true,
+            )
+            true -> entries(dir)?.firstOrNull { it.name == entry.originalName } ?: return null
+        }
+        if (entry.size >= 0 && (found.isDirectory || found.size != entry.size)) {
+            logcat(LogPriority.WARN) { "Left ${entry.originalName} in ${dir.name}: not the file that moved" }
+            return BatchSettled(placedAsFinal = false, touched = emptySet())
+        }
+        val file = fileOf(found) ?: return null
+        val steps = movingSteps(
+            finalFree = isFree(dir, entry.finalName),
+            sourceWhole = false,
+            originFree = origin?.let { nameTaken(it, entry.originalName)?.not() ?: false },
+        )
+        val here = dir.uri.toString()
+        steps.forEach { step ->
+            when (step) {
+                MovingStep.PLACE -> if (rename(file, entry.finalName)) {
+                    logcat(LogPriority.INFO) { "Named ${entry.originalName} ${entry.finalName} in ${dir.name}" }
+                    return BatchSettled(placedAsFinal = true, touched = setOf(here))
+                }
+                MovingStep.RETURN -> if (origin != null && moveFile(file, dir, origin) != null) {
+                    logcat(LogPriority.INFO) { "Returned ${entry.originalName} to ${origin.name}" }
+                    return BatchSettled(placedAsFinal = false, touched = setOf(here, origin.uri.toString()))
+                }
+                MovingStep.VISIBLE -> {
+                    val taken = names(dir) ?: return null
+                    val name = freeName(taken, entry.finalName)
+                    if (rename(file, name)) {
+                        logcat(LogPriority.WARN) { "Named ${entry.originalName} $name in ${dir.name}" }
+                        return BatchSettled(placedAsFinal = false, touched = setOf(here))
+                    }
+                }
+                MovingStep.DROP -> Unit
+            }
+        }
+        logcat(LogPriority.WARN) { "Left ${entry.originalName} in ${dir.name}: nowhere to put it" }
+        return null
+    }
+
+    /** Finishes the batch whose note [noteName] is in [dir]; returns the folders whose contents changed. */
+    private fun recoverBatch(dir: UniFile, noteFile: UniFile, noteName: String): Set<String> {
+        val note = when (val read = readNote(dir, noteName, BatchNote::decode)) {
+            is NoteRead.Found -> read.note
+            // Written and read back before anything moved: one that isn't a note never had files moved under it
+            NoteRead.Missing -> {
+                if (noteFile.delete()) logcat(LogPriority.INFO) { "Deleted $noteName in ${dir.name}: not a note" }
+                return emptySet()
+            }
+            NoteRead.Unknown -> {
+                logcat(LogPriority.WARN) { "Left $noteName in ${dir.name}: it couldn't be read" }
+                return emptySet()
+            }
+        }
+        // One listing: an entry with nothing under its original name has nothing left to do
+        val present = names(dir)?.toHashSet() ?: return emptySet()
+        val origin = folderAt(note.origin)
+        val touched = HashSet<String>()
+        var settled = true
+        note.entries.filter { it.originalName in present }.forEach { entry ->
+            val done = settleBatchEntry(dir, origin, entry)
+            if (done == null) settled = false else touched += done.touched
+        }
+        if (settled && noteFile.delete()) logcat(LogPriority.INFO) { "Finished $noteName in ${dir.name}" }
+        return touched
+    }
 
     /**
      * Moves [file] from [from] into [to] as [name]. [file] keeps its name in [from] until it has left: on plain
@@ -831,7 +1091,7 @@ class DownloadFiles(
         // Moving folders first (an incoming file takes its name before the copy it replaced is looked at), notes last
         val order = found.sortedBy { (_, leftover) ->
             when (leftover) {
-                Leftover.Moving -> 0
+                Leftover.Moving, Leftover.Batch -> 0
                 is Leftover.MovedNote -> 2
                 else -> 1
             }
@@ -845,6 +1105,7 @@ class DownloadFiles(
                     logcat(LogPriority.INFO) { "Deleted the unfinished copy ${entry.name} in ${dir.name}" }
                 }
                 Leftover.Moving -> if (entry.isDirectory) touched += settle(file, entry.name, dir).touched
+                Leftover.Batch -> if (!entry.isDirectory) touched += recoverBatch(dir, file, entry.name)
                 is Leftover.Replaced -> when (asideAction(hasExact(dir, leftover.name))) {
                     LeftoverAction.DELETE -> if (file.delete()) {
                         touched += here

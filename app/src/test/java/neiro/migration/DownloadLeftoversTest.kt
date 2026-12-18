@@ -15,6 +15,8 @@ class DownloadLeftoversTest {
         Leftover.of(".neiro-movedto-Ch 1.cbz") shouldBe Leftover.MovedNote("Ch 1.cbz")
         // Keep new before these names staged the chapter itself
         Leftover.of(".neiro-staged-Ch 1.cbz") shouldBe Leftover.Staged("Ch 1.cbz")
+        Leftover.of(".neiro-batch-1") shouldBe Leftover.Batch
+        Leftover.of(".neiro-batch-") shouldBe null
         Leftover.of(".neiro-origin") shouldBe null
         Leftover.of(".neiro-replaced-") shouldBe null
         Leftover.of("Ch 1.cbz") shouldBe null
@@ -153,5 +155,39 @@ class DownloadLeftoversTest {
         val moved = MovedNote(listOf(Place("file:///a", "Ch 1.cbz"), Place("file:///b", "Ch 01.cbz")))
         MovedNote.decode(moved.encode()) shouldBe moved
         MovedNote.decode("{}") shouldBe null
+    }
+
+    @Test
+    fun `a batch takes files whose names can't be mistaken while it is in flight`() {
+        val entries = listOf(
+            BatchEntry("Episode 1.cbz", "Webtoon_Chapter 1.cbz"),
+            // Its original name is a name the new entry's chapters use
+            BatchEntry("Chapter 2.cbz", "Webtoon_Chapter 2.cbz"),
+            // Its final name is taken there (ignoring case)
+            BatchEntry("Episode 3.cbz", "Webtoon_Chapter 3.cbz"),
+            // Its original name is there
+            BatchEntry("Episode 4.cbz", "Webtoon_Chapter 4.cbz"),
+            // Same final name as the first
+            BatchEntry("Episode 1b.cbz", "webtoon_chapter 1.cbz"),
+            // Its final name is another's original name
+            BatchEntry("Episode 6.cbz", "Episode 1.cbz"),
+            // Nothing to rename
+            BatchEntry("Episode 7.cbz", "EPISODE 7.cbz"),
+            BatchEntry(".neiro-moving-x", "Webtoon_Chapter 8.cbz"),
+            BatchEntry("Episode 9", "Webtoon_Chapter 9"),
+        )
+        batchable(
+            entries,
+            taken = listOf("WEBTOON_CHAPTER 3.cbz", "episode 4.cbz", ".nomedia"),
+            // The new entry's chapters own the final names too
+            reserved = listOf("Chapter 2.cbz", "Chapter 2", "Webtoon_Chapter 1.cbz", "Webtoon_Chapter 9"),
+        ) shouldBe listOf(true, false, false, false, false, false, false, false, true)
+    }
+
+    @Test
+    fun `a batch note reads back as written`() {
+        val note = BatchNote("content://x/tree/a", listOf(BatchEntry("a.cbz", "b.cbz", 1234), BatchEntry("c", "d")))
+        BatchNote.decode(note.encode()) shouldBe note
+        BatchNote.decode("{") shouldBe null
     }
 }

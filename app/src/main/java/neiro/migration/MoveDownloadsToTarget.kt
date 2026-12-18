@@ -787,7 +787,14 @@ class MoveDownloadsToTarget(
         val targetFiles = if (shared) emptyList() else targetDir.listFiles().orEmpty().toList()
 
         try {
+            // Plain moves onto a free name go in one batch, a rename each; the rest, and any it didn't take, one by one
+            val batched = if (plan.copy || shared) {
+                emptyMap()
+            } else {
+                moveBatch(plan, oldDir, targetDir, oldFiles, oldOwners, targetFiles, targetOwners, progress)
+            }
             plan.moves.forEach { move ->
+                if (move.old.id in batched) return@forEach
                 val targetChapter = move.target
                 // Gone since the review: nothing to move, nothing to lose
                 val file = provider.chapterFiles(move.old, oldFiles, oldOwners).firstOrNull()
@@ -827,6 +834,53 @@ class MoveDownloadsToTarget(
             if (progress.placed == 0) files.removeIfEmpty(target, plan.targetSource, targetDir)
         }
     }
+
+    /**
+     * Moves the downloads of [plan] that go onto a free name in one batch ([DownloadFiles.moveBatch]) and counts them in
+     * [progress]; returns the old chapter ids it took, each with whether it got there.
+     */
+    private suspend fun moveBatch(
+        plan: DownloadMoves,
+        oldDir: UniFile,
+        targetDir: UniFile,
+        oldFiles: List<UniFile>,
+        oldOwners: Map<String, Set<Long>>,
+        targetFiles: List<UniFile>,
+        targetOwners: Map<String, Set<Long>>,
+        progress: MoveProgress,
+    ): Map<Long, Boolean> {
+        class Candidate(val old: Chapter, val target: Chapter, val file: UniFile, val entry: BatchEntry)
+        val candidates = plan.moves.mapNotNull { move ->
+            val targetChapter = move.target ?: return@mapNotNull null
+            val file = provider.chapterFiles(move.old, oldFiles, oldOwners).firstOrNull() ?: return@mapNotNull null
+            // Downloaded there: replaced one by one
+            if (provider.chapterFiles(targetChapter, targetFiles, targetOwners).isNotEmpty()) return@mapNotNull null
+            val name = file.name ?: return@mapNotNull null
+            Candidate(move.old, targetChapter, file, BatchEntry(name, finalName(targetChapter, file)))
+        }
+        val fits = batchable(candidates.map { it.entry }, targetFiles.mapNotNull { it.name }, targetOwners.keys)
+        val chosen = candidates.filterIndexed { index, _ -> fits[index] }
+        if (chosen.isEmpty()) return emptyMap()
+        val results = files.moveBatch(oldDir, targetDir, chosen.map { it.file to it.entry })
+        val taken = HashMap<Long, Boolean>()
+        chosen.zip(results).forEach { (candidate, placed) ->
+            placed ?: return@forEach
+            taken[candidate.old.id] = placed
+            if (placed) {
+                downloadCache.removeChapter(candidate.old, plan.current)
+                downloadCache.addChapter(dirName(candidate.target), targetDir, plan.target)
+                progress.placed++
+            } else {
+                progress.failed++
+            }
+            progress.done++
+        }
+        // A file that didn't get there may be back home or under another name: the cache follows what is on disk
+        if (taken.values.any { !it }) files.refresh(oldDir to plan.current, targetDir to plan.target)
+        return taken
+    }
+
+    private fun dirName(chapter: Chapter) = provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
 
     /** The size of each of [chapters]' downloads in [dir], by chapter id. */
     private fun sizes(chapters: List<Chapter>, dir: UniFile): Map<Long, Long> {
