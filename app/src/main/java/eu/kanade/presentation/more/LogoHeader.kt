@@ -29,7 +29,8 @@ fun LogoHeader(
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .padding(iconPadding)
-                .size(64.dp),
+                .size(64.dp)
+                .then(neiro.app.splashEgg),
         )
 
         HorizontalDivider()

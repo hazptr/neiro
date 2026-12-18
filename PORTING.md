@@ -75,6 +75,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `brush_icon.py` writes the launcher icon layers (main and debug) and `ic_mihon.xml`, and an `icon.svg` for
   `.github/assets/` and `site/assets/`; `brush_splash.py` writes `drawable/neiro_splash.xml`, `neiro_splash_still.xml`
   and the four `values*/neiro_splash.xml`.
+  `LogoHeader`'s icon gets `.then(neiro.app.splashEgg)`: five quick taps on the logo play the splash full screen.
 - **Privacy:** telemetry is hard-wired off in `gradle/build-logic/.../BuildConfig.kt`, analytics and
   crash reporting default to off, a fixed name replaces the random package in `WebViewUtil`, and the
   update check time is stored (`BasePreferences.lastAppUpdateCheck`).
