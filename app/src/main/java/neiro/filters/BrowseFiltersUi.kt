@@ -174,7 +174,7 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                     val name = event.savedSearch.name
                     val result = showSnackbar(
                         message = context.stringResource(MR.strings.neiro_filters_deleted, name),
-                        actionLabel = context.stringResource(MR.strings.action_undo),
+                        actionLabel = context.stringResource(MR.strings.neiro_action_undo),
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) {

@@ -111,7 +111,14 @@ class ChapterLoader(
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
-            source is HttpSource -> HttpPageLoader(chapter, source, chapterCache, chapterAudio, appScope, canLoadAhead) {
+            source is HttpSource -> HttpPageLoader(
+                chapter,
+                source,
+                chapterCache,
+                chapterAudio,
+                appScope,
+                canLoadAhead,
+            ) {
                 isBeingRead(chapter)
             }
             source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))

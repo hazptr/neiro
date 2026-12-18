@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -98,7 +99,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SelectItem
 import tachiyomi.presentation.core.components.SettingsItemsPaddings
-import tachiyomi.presentation.core.components.TextItem
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -609,7 +609,7 @@ private fun FilterItem(node: FilterNode, triStateIcons: TriStateIcons) {
                 node.set(it.toFilterState())
             }
         }
-        is TextNode -> TextItem(label = node.name, value = node.value, onChange = node::set)
+        is TextNode -> FilterTextItem(label = node.name, value = node.value, onChange = node::set)
         is SelectNode -> SelectItem(label = node.name, options = node.values, selectedIndex = node.value) {
             node.set(it)
         }
@@ -664,3 +664,17 @@ private fun FilterRow.contentType(): Int = when (this) {
 private const val FADE_MAX_ROWS = 50
 private const val FADE_MS = 220
 private const val BUSY_INDICATOR_DELAY_MS = 250L
+
+/** A text filter that follows [value], also when a reset or a saved filter changes it rather than typing. */
+@Composable
+private fun FilterTextItem(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = 4.dp),
+        label = { Text(text = label) },
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+    )
+}

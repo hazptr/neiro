@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import mihon.domain.manga.model.toDomain
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -17,6 +18,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRemoteUpdate
+import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
@@ -102,8 +104,19 @@ class LibraryMerger(
                 description = remote.description,
                 genre = remote.genres.ifEmpty { null },
                 thumbnailUrl = remote.thumbnail_url?.takeIf { it.isNotEmpty() },
-                // A migrator may only set the url and title; unknown keeps what the entry had
-                status = remote.status.takeIf { it != SManga.UNKNOWN }?.toLong() ?: local.status,
+                // A migrator may only set the url and title; what it leaves unset keeps what the entry had
+                altTitles = remote.altTitles.ifEmpty { local.altTitles },
+                banner = remote.banner?.takeIf { it.isNotEmpty() } ?: local.banner,
+                language = remote.language?.takeIf { it.isNotEmpty() }?.lowercase() ?: local.language,
+                contentRating = remote.contentRating?.toDomain() ?: local.contentRating,
+                rating = remote.rating?.toDomain() ?: local.rating,
+                preferredReadingMode = remote.readingMode?.toDomain() ?: local.preferredReadingMode,
+                originalLanguage = remote.originalLanguage?.ifEmpty { null }?.lowercase() ?: local.originalLanguage,
+                externalLinks = remote.externalLinks.toDomain().ifEmpty { local.externalLinks },
+                extraInfo = remote.extraInfo.toDomain().ifEmpty { local.extraInfo },
+                trackers = remote.trackers.toDomain().ifEmpty { local.trackers },
+                stats = remote.stats.takeIf { it != SManga.Stats() }?.toDomain() ?: local.stats,
+                status = remote.status.takeIf { it != SManga.UNKNOWN }?.let(MangaStatus::fromCode) ?: local.status,
                 updateStrategy = remote.update_strategy,
                 // An uninitialized result has the next library update fetch the details
                 initialized = local.initialized && remote.initialized,

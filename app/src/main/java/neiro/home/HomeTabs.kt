@@ -1,41 +1,41 @@
 package neiro.home
 
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.util.Tab
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.history.HistoryTab
-import eu.kanade.tachiyomi.ui.library.LibraryTab
-import eu.kanade.tachiyomi.ui.more.MoreTab
-import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import tachiyomi.i18n.MR
-import cafe.adriel.voyager.navigator.tab.Tab as NavigatorTab
 
 /** The home screen's tabs in the user's order, without the ones they hid. */
 object HomeTabs {
 
     /** The tabs the settings list, in Mihon's order. */
-    val all: List<Tab> = listOf(LibraryTab, UpdatesTab, HistoryTab, BrowseTab, MoreTab)
+    val all: List<TopLevelRoute> = listOf(
+        TopLevelRoute.Library,
+        TopLevelRoute.Updates,
+        TopLevelRoute.History,
+        TopLevelRoute.Browse,
+        TopLevelRoute.More,
+    )
 
     /** The tab that holds Settings, which can't be hidden. */
     const val MORE = "more"
 
     /** [tab]'s id in the saved order and hidden set, or null for a tab Neiro doesn't know. */
-    fun id(tab: NavigatorTab): String? = when (tab) {
-        LibraryTab -> "library"
-        UpdatesTab -> "updates"
-        HistoryTab -> "history"
-        BrowseTab -> "browse"
-        MoreTab -> MORE
+    fun id(tab: TopLevelRoute): String? = when (tab) {
+        TopLevelRoute.Library -> "library"
+        TopLevelRoute.Updates -> "updates"
+        TopLevelRoute.History -> "history"
+        TopLevelRoute.Browse -> "browse"
+        TopLevelRoute.More -> MORE
         else -> null
     }
 
     /** [tabs] as the user arranged them; [current] stays listed while it's open even when hidden. */
     fun arrange(
-        tabs: List<Tab>,
+        tabs: List<TopLevelRoute>,
         order: List<String>,
         hidden: Set<String>,
-        current: NavigatorTab?,
-    ): List<Tab> = arrange(tabs, ::id, order, hidden, tabs.firstOrNull { it == current })
+        current: TopLevelRoute?,
+    ): List<TopLevelRoute> = arrange(tabs, ::id, order, hidden, tabs.firstOrNull { it == current })
 
     /**
      * [items] sorted by [order], minus [hidden] ones. An item missing from [order] goes right after the item
@@ -60,12 +60,12 @@ object HomeTabs {
     }
 
     /** The name of [tab], one of [all], as its own options give it; those only resolve inside the home screen. */
-    fun title(tab: Tab): StringResource = when (tab) {
-        LibraryTab -> MR.strings.label_library
-        UpdatesTab -> MR.strings.label_recent_updates
-        HistoryTab -> MR.strings.label_recent_manga
-        BrowseTab -> MR.strings.browse
-        MoreTab -> MR.strings.label_more
+    fun title(tab: TopLevelRoute): StringResource = when (tab) {
+        TopLevelRoute.Library -> MR.strings.label_library
+        TopLevelRoute.Updates -> MR.strings.label_recent_updates
+        TopLevelRoute.History -> MR.strings.label_recent_manga
+        TopLevelRoute.Browse -> MR.strings.browse
+        TopLevelRoute.More -> MR.strings.label_more
         else -> error("Not a home tab: $tab")
     }
 

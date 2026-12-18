@@ -323,7 +323,7 @@ class MoveDownloadsToLocal(
         val local = networkToLocalManga(
             Manga.create().copy(source = LocalSource.ID, url = localDirName, title = current.title),
         )
-        updateMangaFromRemote(local, fetchDetails = true, fetchChapters = true)
+        updateMangaFromRemote(local, updateDetails = true, updateChapters = true)
             .onFailure { logcat(LogPriority.ERROR, it) { "Failed to read the Local entry $localDirName" } }
 
         carryProgress(local, moved.toMap())

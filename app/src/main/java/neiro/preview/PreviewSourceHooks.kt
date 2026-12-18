@@ -7,6 +7,8 @@ import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
@@ -65,3 +67,24 @@ private val READING_MODES = mapOf(
     "LeftToRight" to ReadingMode.LEFT_TO_RIGHT,
     "LongStrip" to ReadingMode.WEBTOON,
 )
+
+/**
+ * [update] with each callback running at most once, so [PreviewSourceHooks.onUpdate] reads what Mihon's update already
+ * fetched instead of asking the source again.
+ */
+fun memoized(update: SMangaUpdate): SMangaUpdate =
+    SMangaUpdate(once(update.manga), once(update.chapters), update.related?.let(::once))
+
+private object Unset
+
+private fun <T> once(block: suspend () -> T): suspend () -> T {
+    val lock = Mutex()
+    var result: Any? = Unset
+    return {
+        lock.withLock {
+            if (result === Unset) result = block()
+            @Suppress("UNCHECKED_CAST")
+            result as T
+        }
+    }
+}

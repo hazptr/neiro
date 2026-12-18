@@ -10,11 +10,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
-import eu.kanade.presentation.util.isTabletUi
+import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
+import mihon.presentation.core.util.isTabletUi
 import neiro.home.HomeGraph
 import neiro.home.HomeTabs
 import neiro.home.TabBarSize
@@ -24,7 +25,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
 /** Every Neiro setting on one screen, reached from the top of Settings. */
-object NeiroSettingsScreen : SearchableSettings {
+@Serializable
+data object NeiroSettingsScreen : SearchableSettings {
 
     /** The entry's icon in the Settings list. */
     val icon: ImageVector get() = MaterialSymbols.RoundedFilled.MusicNote

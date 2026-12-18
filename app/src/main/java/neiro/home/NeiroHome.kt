@@ -1,5 +1,6 @@
 package neiro.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -49,12 +50,14 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -74,23 +77,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import eu.kanade.presentation.util.Tab
-import eu.kanade.presentation.util.isTabletUi
+import androidx.navigation3.runtime.result.LocalResultEventBus
+import androidx.navigation3.runtime.result.ResultEffect
+import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
+import eu.kanade.tachiyomi.ui.history.HistoryTab
+import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
+import eu.kanade.tachiyomi.ui.home.TabEvent
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
+import mihon.core.navigation.DownloadQueueRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
+import mihon.core.navigation.Navigator
+import mihon.presentation.core.util.isTabletUi
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
 import neiro.ui.LocalFloatingBarInsets
@@ -101,15 +110,16 @@ import tachiyomi.presentation.core.util.collectAsState
 /**
  * The home screen's tabs with Neiro's layout: the floating tab bar on phones and swiping between tabs. Draws the
  * tabs and returns true when either is on; returns false, drawing nothing, to leave the screen to Mihon's layout.
- * [item] draws Mihon's own rail or bar item, [badge] a tab's count badge, [showBottomNav] carries the tabs' requests
- * to hide the bar (selection mode).
+ * [tabNavigator] is Mihon's tab stack, [item] draws Mihon's own rail or bar item, [badge] a tab's count badge.
+ * With Neiro's layout, the tabs' requests to hide the bar (selection mode) and to switch tabs come here, not to
+ * Mihon's handlers after the call.
  */
 @Composable
 fun neiroHome(
-    tabs: List<Tab>,
-    showBottomNav: Channel<Boolean>,
-    item: @Composable (Tab, NavigationSuiteType) -> Unit,
-    badge: @Composable (Tab) -> (@Composable () -> Unit)?,
+    tabNavigator: Navigator,
+    tabs: List<TopLevelRoute>,
+    item: @Composable (TopLevelRoute, NavigationSuiteType) -> Unit,
+    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
 ): Boolean {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
@@ -122,39 +132,86 @@ fun neiroHome(
     val tabletUi = isTabletUi()
     val floating = floatingPreference && !tabletUi
     if (!floating && !swipe) return false
-    val current = LocalTabNavigator.current.current
+    val current = tabNavigator.current as TopLevelRoute
     // The splash waits for the start tab to load; More, a start tab only here, loads nothing and never says so
-    if (current == MoreTab) LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
+    if (current == TopLevelRoute.More) LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
     val shown = remember(tabs, order, hidden, current) {
         HomeTabs.arrange(tabs, HomeTabs.parseOrder(order), hidden, current)
     }
-    HomeLayout(
-        shown,
-        showBottomNav,
-        item,
-        badge,
-        tabletUi = tabletUi,
-        floating = floating,
-        swipe = swipe,
-        barMetrics = TabBarMetrics.of(tabBarSize, labels = tabBarLabels),
-    )
+    TabEvents(tabNavigator)
+    BackHandler(enabled = tabNavigator.canPop) { tabNavigator.pop() }
+    CompositionLocalProvider(LocalHomeTabNavigator provides tabNavigator) {
+        HomeLayout(
+            tabNavigator,
+            shown,
+            item,
+            badge,
+            tabletUi = tabletUi,
+            floating = floating,
+            swipe = swipe,
+            barMetrics = TabBarMetrics.of(tabBarSize, labels = tabBarLabels),
+        )
+    }
     return true
 }
 
+/** Mihon's handling of `TabEvent`, which its home screen does after the point Neiro's layout returns from. */
+@Composable
+private fun TabEvents(tabNavigator: Navigator) {
+    val navigator = LocalNavigator.current
+    val resultEventBus = LocalResultEventBus.current
+    ResultEffect<TabEvent> {
+        val route = when (it) {
+            is TabEvent.Library -> {
+                if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
+                TopLevelRoute.Library
+            }
+            TabEvent.Updates -> TopLevelRoute.Updates
+            TabEvent.History -> TopLevelRoute.History
+            is TabEvent.Browse -> {
+                if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
+                TopLevelRoute.Browse
+            }
+            is TabEvent.More -> TopLevelRoute.More
+        }
+        tabNavigator.replaceAll(route)
+
+        if (it is TabEvent.Library && it.mangaIdToOpen != null) {
+            navigator.push(MangaRoute(it.mangaIdToOpen))
+        }
+        if (it is TabEvent.More && it.toDownloads) {
+            navigator.push(DownloadQueueRoute)
+        }
+    }
+}
+
+/** Mihon's tab contents, as its home screen's entry provider draws them. */
+@Composable
+private fun TabContent(tab: TopLevelRoute) {
+    when (tab) {
+        TopLevelRoute.Library -> LibraryTab()
+        TopLevelRoute.Updates -> UpdatesTab()
+        TopLevelRoute.History -> HistoryTab()
+        TopLevelRoute.Browse -> BrowseTab()
+        TopLevelRoute.More -> MoreTab()
+    }
+}
+
+private val LocalHomeTabNavigator = compositionLocalOf<Navigator?> { null }
+
 @Composable
 private fun HomeLayout(
-    tabs: List<Tab>,
-    showBottomNav: Channel<Boolean>,
-    item: @Composable (Tab, NavigationSuiteType) -> Unit,
-    badge: @Composable (Tab) -> (@Composable () -> Unit)?,
+    tabNavigator: Navigator,
+    tabs: List<TopLevelRoute>,
+    item: @Composable (TopLevelRoute, NavigationSuiteType) -> Unit,
+    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
     tabletUi: Boolean,
     floating: Boolean,
     swipe: Boolean,
     barMetrics: TabBarMetrics,
 ) {
-    val tabNavigator = LocalTabNavigator.current
-    val navigator = LocalNavigator.currentOrThrow
-    val scope = rememberCoroutineScope()
+    val resultEventBus = LocalResultEventBus.current
+    val stateHolder = rememberSaveableStateHolder()
 
     val suiteType = when {
         tabletUi -> NavigationSuiteType.NavigationRail
@@ -168,13 +225,13 @@ private fun HomeLayout(
     val barVisible = tabletUi || !selecting
     LaunchedEffect(suiteState, tabletUi) {
         if (tabletUi) suiteState.show()
-        showBottomNav.receiveAsFlow().collectLatest { show ->
-            selecting = !show
-            if (tabletUi || show) suiteState.show() else suiteState.hide()
-        }
+    }
+    ResultEffect<ShowBottomNavEvent> {
+        selecting = !it.visible
+        if (tabletUi || it.visible) suiteState.show() else suiteState.hide()
     }
 
-    val currentIndex = tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0)
+    val currentIndex = tabs.indexOf(tabNavigator.current).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = currentIndex) { tabs.size }
     // The list changes while the effects below run: the user rearranges tabs, a hidden tab is opened and closed
     val latestTabs by rememberUpdatedState(tabs)
@@ -182,10 +239,10 @@ private fun HomeLayout(
         // The pager follows the current tab (taps, opened from elsewhere) and the tab follows a swipe once it settles
         LaunchedEffect(pagerState) {
             // The saved page is stale when swiping was off
-            pagerState.scrollToPage(tabs.indexOfFirst { it::class == tabNavigator.current::class }.coerceAtLeast(0))
+            pagerState.scrollToPage(tabs.indexOf(tabNavigator.current).coerceAtLeast(0))
             snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
                 val tab = latestTabs.getOrNull(page) ?: return@collect
-                if (tab::class != tabNavigator.current::class) tabNavigator.current = tab
+                if (tab != tabNavigator.current) tabNavigator.replaceAll(tab)
             }
         }
         LaunchedEffect(currentIndex) {
@@ -208,9 +265,9 @@ private fun HomeLayout(
 
     val pages: @Composable () -> Unit = {
         if (swipe) {
-            TabPager(tabs, pagerState, userScrollEnabled = !selecting)
+            TabPager(tabs, pagerState, stateHolder, userScrollEnabled = !selecting)
         } else {
-            TabFade()
+            TabFade(tabNavigator, stateHolder)
         }
     }
 
@@ -249,10 +306,10 @@ private fun HomeLayout(
                         badge = badge,
                         metrics = barMetrics,
                         onClick = { tab ->
-                            if (tab::class != tabNavigator.current::class) {
-                                tabNavigator.current = tab
+                            if (tab != tabNavigator.current) {
+                                tabNavigator.replaceAll(tab)
                             } else {
-                                scope.launch { tab.onReselect(navigator) }
+                                resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit)
                             }
                         },
                     )
@@ -263,27 +320,30 @@ private fun HomeLayout(
 }
 
 @Composable
-private fun TabPager(tabs: List<Tab>, state: PagerState, userScrollEnabled: Boolean) {
-    val tabNavigator = LocalTabNavigator.current
+private fun TabPager(
+    tabs: List<TopLevelRoute>,
+    state: PagerState,
+    stateHolder: SaveableStateHolder,
+    userScrollEnabled: Boolean,
+) {
     HorizontalPager(
         state = state,
         modifier = Modifier.fillMaxSize(),
         userScrollEnabled = userScrollEnabled,
-        key = { tabs[it].key },
+        key = { tabs[it].toString() },
     ) { page ->
         val tab = tabs[page]
-        tabNavigator.saveableState(key = "currentTab", tab) {
-            tab.Content()
+        stateHolder.SaveableStateProvider(tab.toString()) {
+            TabContent(tab)
         }
     }
 }
 
 /** Mihon's tab switch, for the floating bar without swiping. */
 @Composable
-private fun TabFade() {
-    val tabNavigator = LocalTabNavigator.current
+private fun TabFade(tabNavigator: Navigator, stateHolder: SaveableStateHolder) {
     AnimatedContent(
-        targetState = tabNavigator.current,
+        targetState = tabNavigator.current as TopLevelRoute,
         transitionSpec = {
             materialFadeThroughIn(
                 initialScale = 1f,
@@ -292,19 +352,19 @@ private fun TabFade() {
         },
         label = "tabContent",
     ) {
-        tabNavigator.saveableState(key = "currentTab", it) {
-            it.Content()
+        stateHolder.SaveableStateProvider(it.toString()) {
+            TabContent(it)
         }
     }
 }
 
 @Composable
 private fun FloatingTabBar(
-    tabs: List<Tab>,
+    tabs: List<TopLevelRoute>,
     selectedIndex: Int,
-    badge: @Composable (Tab) -> (@Composable () -> Unit)?,
+    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
     metrics: TabBarMetrics,
-    onClick: (Tab) -> Unit,
+    onClick: (TopLevelRoute) -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -324,7 +384,7 @@ private fun FloatingTabBar(
         val labelStyle = metrics.labelStyle()
         val density = LocalDensity.current
         val showLabel = metrics.labels && selectedTab != null && with(density) {
-            measurer.measure(selectedTab.options.title, labelStyle, maxLines = 1).size.width.toDp() <= labelRoom
+            measurer.measure(selectedTab.options(true).title, labelStyle, maxLines = 1).size.width.toDp() <= labelRoom
         }
         Surface(
             modifier = Modifier.tourTarget(TourTarget.TabBar),
@@ -351,7 +411,7 @@ private fun FloatingTabBar(
                         onClick = { onClick(tab) },
                         modifier = Modifier
                             .then(if (selected) Modifier.weight(1f, fill = false) else Modifier)
-                            .then(if (tab is MoreTab) Modifier.tourTarget(TourTarget.MoreTab) else Modifier),
+                            .then(if (tab == TopLevelRoute.More) Modifier.tourTarget(TourTarget.MoreTab) else Modifier),
                     )
                 }
             }
@@ -361,7 +421,7 @@ private fun FloatingTabBar(
 
 @Composable
 private fun FloatingTabItem(
-    tab: Tab,
+    tab: TopLevelRoute,
     selected: Boolean,
     showLabel: Boolean,
     badge: (@Composable () -> Unit)?,
@@ -407,7 +467,7 @@ private fun FloatingTabItem(
 
 @Composable
 private fun FloatingTabContent(
-    tab: Tab,
+    tab: TopLevelRoute,
     selected: Boolean,
     showLabel: Boolean,
     badge: (@Composable () -> Unit)?,
@@ -419,14 +479,15 @@ private fun FloatingTabContent(
         if (selected) metrics.selectedPadding else metrics.padding,
         label = "tabPadding",
     )
+    val options = tab.options(selected)
     Row(
         modifier = Modifier.padding(horizontal = padding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BadgedBox(badge = { badge?.invoke() }) {
             Icon(
-                painter = tab.options.icon!!,
-                contentDescription = tab.options.title,
+                painter = options.icon,
+                contentDescription = options.title,
                 modifier = Modifier.size(metrics.iconSize),
                 tint = content,
             )
@@ -437,7 +498,7 @@ private fun FloatingTabContent(
             exit = shrinkHorizontally() + fadeOut(),
         ) {
             Text(
-                text = tab.options.title,
+                text = options.title,
                 modifier = Modifier
                     .padding(start = if (badge != null) 16.dp else 8.dp)
                     .clearAndSetSemantics {},
@@ -496,20 +557,23 @@ private data class TabBarMetrics(
  * first tab shown.
  */
 @Composable
-fun startTab(): Tab {
+fun startTab(): TopLevelRoute {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val floating by preferences.floatingNavBar.collectAsState()
     val swipe by preferences.swipeTabs.collectAsState()
     val order by preferences.tabOrder.collectAsState()
     val hidden by preferences.hiddenTabs.collectAsState()
-    if (!(floating && !isTabletUi()) && !swipe) return LibraryTab
+    if (!(floating && !isTabletUi()) && !swipe) return TopLevelRoute.Library
     return HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, current = null).first()
 }
 
-/** Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. */
+/**
+ * Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. Always true under
+ * Mihon's layout, which composes only the current tab.
+ */
 @Composable
-fun isCurrentTab(tab: Tab): Boolean = LocalTabNavigator.current.current::class == tab::class
+fun isCurrentTab(tab: TopLevelRoute): Boolean = LocalHomeTabNavigator.current?.let { it.current == tab } ?: true
 
 /** Insets of [bottom] pixels at the bottom edge, read whenever they're asked for. */
 private class FloatingBarInsets(private val bottom: () -> Int) : WindowInsets {

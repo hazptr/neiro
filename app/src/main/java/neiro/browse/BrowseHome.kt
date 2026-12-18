@@ -29,21 +29,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.extension.model.Extension
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.receiveAsFlow
+import mihon.core.navigation.BrowseSourceRoute
+import mihon.core.navigation.ExtensionStoresRoute
+import mihon.core.navigation.LocalNavigator
 import neiro.extension.ExtensionAutoUpdates
 import neiro.home.HomePreferences
 import neiro.tour.TourTarget
@@ -70,15 +67,6 @@ fun browseHome(): Boolean {
     return true
 }
 
-private val focusSearch = Channel<Unit>(1, BufferOverflow.DROP_OLDEST)
-
-/** Puts the cursor in Browse's search box, for a tap on the Browse tab while it shows. False for Classic Browse. */
-fun focusBrowseSearch(): Boolean {
-    if (HomePreferences.instance.classicBrowse.get()) return false
-    focusSearch.trySend(Unit)
-    return true
-}
-
 /** What the list's rows do. */
 internal class BrowseActions(
     val openSource: (Source) -> Unit,
@@ -91,7 +79,7 @@ internal class BrowseActions(
 @Composable
 private fun BrowseHome() {
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     val viewModel = metroViewModel<BrowseHomeViewModel>()
     val titleSearch = metroViewModel<TitleSearchViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -112,7 +100,7 @@ private fun BrowseHome() {
     val actions = remember(viewModel, navigator) {
         BrowseActions(
             openSource = { source ->
-                navigator.push(BrowseSourceScreen(source.id, Listing.Popular.query))
+                navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))
             },
             openSheet = { sheetTarget = SheetTarget.save(it) },
             install = viewModel::install,
@@ -123,11 +111,10 @@ private fun BrowseHome() {
 
     LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
 
-    LaunchedEffect(Unit) {
-        focusSearch.receiveAsFlow().collect {
-            getSources = false
-            searchFocus.requestFocus()
-        }
+    // A tap on the Browse tab while it shows puts the cursor in the search box, in place of Mihon's global search
+    ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
+        getSources = false
+        searchFocus.requestFocus()
     }
 
     // Title results follow the typing once it pauses, and the sources searched when they change; a query starting a
@@ -149,7 +136,7 @@ private fun BrowseHome() {
     // Collected rather than keyed on, since clearing the names would cancel the snackbar showing them
     // Only on the Browse page actually open, not one the home pager shows during a swipe
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val current = neiro.home.isCurrentTab(BrowseTab)
+    val current = neiro.home.isCurrentTab(TopLevelRoute.Browse)
     LaunchedEffect(lifecycle, current) {
         if (!current) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -181,11 +168,11 @@ private fun BrowseHome() {
         val menu = listOf(
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.label_migration),
-                onClick = { navigator.push(MigrateSourcesScreen()) },
+                onClick = { navigator.push(MigrateSourcesRoute) },
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.extensionStores),
-                onClick = { navigator.push(ExtensionStoresScreen()) },
+                onClick = { navigator.push(ExtensionStoresRoute) },
             ),
         )
 

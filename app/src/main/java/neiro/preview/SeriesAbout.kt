@@ -263,7 +263,7 @@ internal fun SeriesAboutSheet(
                 language?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE && it != meta.originalLanguage }?.let {
                     add(stringResource(MR.strings.preview_language) to languageName(it, locale))
                 }
-                statusText(manga.status)?.let { add(stringResource(MR.strings.preview_status) to it) }
+                statusText(manga.status.code.toLong())?.let { add(stringResource(MR.strings.preview_status) to it) }
                 meta.extraInfo.forEach { add(it.label to it.value) }
             }
             if (details.isNotEmpty()) {

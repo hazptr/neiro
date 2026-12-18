@@ -1,9 +1,9 @@
 package neiro.app
 
-import eu.kanade.tachiyomi.data.cache.ChapterCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import mihon.data.cache.ChapterCache
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat

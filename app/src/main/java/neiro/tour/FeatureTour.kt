@@ -259,7 +259,7 @@ private fun TourCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 if (!last) {
-                    TextButton(onClick = onSkip) { Text(stringResource(MR.strings.onboarding_action_skip)) }
+                    TextButton(onClick = onSkip) { Text(stringResource(MR.strings.neiro_tour_skip)) }
                 }
                 Button(onClick = onNext) {
                     Text(stringResource(if (last) MR.strings.neiro_tour_done else MR.strings.onboarding_action_next))

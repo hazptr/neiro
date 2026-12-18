@@ -34,6 +34,7 @@ class UpdateMangaFromRemoteTest {
         )
         val source = mockk<Source> {
             every { id } returns 1L
+            every { language } returns "en"
             coEvery { getMangaUpdate(any(), any(), any(), any()) } returns update
         }
         val synced = mutableListOf<List<SChapter>>()
@@ -52,7 +53,7 @@ class UpdateMangaFromRemoteTest {
 
         val result = runBlocking {
             withTimeout(5_000) {
-                interactor(source, manga, fetchDetails = true, fetchChapters = true)
+                interactor(source, manga, updateDetails = true, updateChapters = true)
             }
         }
 

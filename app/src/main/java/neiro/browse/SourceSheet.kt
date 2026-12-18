@@ -38,16 +38,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
-import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
-import eu.kanade.tachiyomi.ui.browse.migration.manga.MigrateMangaScreen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import mihon.core.navigation.ExtensionDetailsRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MigrateMangaRoute
+import mihon.core.navigation.SourcePreferencesRoute
+import mihon.core.navigation.WebViewRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.Delete
@@ -79,7 +78,7 @@ internal fun SourceSheet(
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     val model = remember(target, state) { state.sheetModel(target) }
     if (model == null) {
         // Uninstalled meanwhile
@@ -100,7 +99,7 @@ internal fun SourceSheet(
 
     val migrate = {
         onDismissRequest()
-        navigator.push(model.libraryIds.singleOrNull()?.let { MigrateMangaScreen(it) } ?: MigrateSourcesScreen())
+        navigator.push(model.libraryIds.singleOrNull()?.let { MigrateMangaRoute(it) } ?: MigrateSourcesRoute)
     }
     val uninstall = {
         if (extension != null) {
@@ -203,9 +202,9 @@ internal fun SourceSheet(
                             onDismissRequest()
                             navigator.push(
                                 if (ext.sources.size == 1 && runtime is ConfigurableSource) {
-                                    SourcePreferencesScreen(runtime.id)
+                                    SourcePreferencesRoute(runtime.id)
                                 } else {
-                                    ExtensionDetailsScreen(ext.pkgName)
+                                    ExtensionDetailsRoute(ext.pkgName)
                                 },
                             )
                         },
@@ -218,7 +217,7 @@ internal fun SourceSheet(
                             val source = runtime as? HttpSource ?: return@SheetAction
                             onDismissRequest()
                             navigator.push(
-                                WebViewScreen(url = source.baseUrl, initialTitle = source.name, sourceId = source.id),
+                                WebViewRoute(url = source.baseUrl, initialTitle = source.name, sourceId = source.id),
                             )
                         },
                     )

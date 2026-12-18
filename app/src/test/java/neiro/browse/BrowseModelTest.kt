@@ -19,6 +19,7 @@ class BrowseModelTest {
         contact = ExtensionStore.Contact("https://example.org", null),
         isLegacy = false,
         extensionListUrl = null,
+        iconUrl = null,
     )
 
     private val main = store("main")

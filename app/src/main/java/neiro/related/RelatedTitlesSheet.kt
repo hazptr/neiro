@@ -22,8 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
@@ -34,11 +32,12 @@ import eu.kanade.presentation.library.components.MangaCompactGridItem
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.ui.category.CategoryScreen
-import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -73,7 +72,7 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
     val viewModel = rememberRelatedTitlesSheet(manga.id)
     LaunchedEffect(manga, source) { viewModel.bind(manga, source) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
@@ -85,7 +84,7 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
                 scope.launch {
                     val local = withContext(Dispatchers.IO) { viewModel.toLocal(title) }
                     viewModel.close()
-                    navigator.push(MangaScreen(local.id, true))
+                    navigator.push(MangaRoute(local.id, true))
                 }
             },
             onTitleLongClick = { title ->
@@ -103,16 +102,16 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
             onConfirm = { viewModel.addFavorite(dialog.manga) },
             onOpenManga = {
                 viewModel.close()
-                navigator.push(MangaScreen(it.id))
+                navigator.push(MangaRoute(it.id))
             },
             onMigrate = { viewModel.setDialog(Dialog.Migrate(dialog.manga, it)) },
         )
-        is Dialog.Migrate -> navigator.lastItem.MigrateMangaDialog(
+        is Dialog.Migrate -> MigrateMangaDialog(
             current = dialog.current,
             target = dialog.target,
             onClickTitle = {
                 viewModel.close()
-                navigator.push(MangaScreen(dialog.current.id))
+                navigator.push(MangaRoute(dialog.current.id))
             },
             onDismissRequest = onDismissRequest,
         )
@@ -126,7 +125,7 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
             onDismissRequest = onDismissRequest,
             onEditCategories = {
                 viewModel.close()
-                navigator.push(CategoryScreen())
+                navigator.push(CategoryRoute)
             },
             onConfirm = { include, _ ->
                 viewModel.changeMangaFavorite(dialog.manga)

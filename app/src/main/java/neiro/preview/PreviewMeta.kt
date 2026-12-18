@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import tachiyomi.domain.chapter.model.Chapter
 import java.net.URI
 
 /**
@@ -145,8 +146,8 @@ data class ChapterMeta(
         val EMPTY = ChapterMeta()
 
         fun of(chapter: SChapter): ChapterMeta = ChapterMeta(
-            number = chapter.number?.trim()?.takeIf(String::isNotEmpty),
-            volume = chapter.volume?.trim()?.takeIf(String::isNotEmpty),
+            number = chapter.number?.let(::known),
+            volume = chapter.volume?.let(::known),
             scanlators = chapter.scanlators.map(String::trim).filter(String::isNotEmpty).distinct(),
             language = chapter.language?.trim()?.takeIf(LANGUAGE_TAG::matches),
             access = when (val access = chapter.contentAccess) {
@@ -165,6 +166,9 @@ data class ChapterMeta(
         )
     }
 }
+
+/** A chapter or volume number as stored: blank and the lib's "nan" (unknown) count as missing. */
+private fun known(value: String): String? = value.trim().takeUnless { it.isEmpty() || it == Chapter.NAN }
 
 /** A count as stored: negative ones break the lib's contract and count as unknown. */
 private fun count(value: Long?): Long? = value?.takeIf { it >= 0 }

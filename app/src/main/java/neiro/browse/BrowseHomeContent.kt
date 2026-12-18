@@ -38,10 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.extension.model.Extension
+import mihon.core.navigation.ExtensionStoresRoute
+import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -72,7 +71,7 @@ internal fun BrowseHomeContent(
     onGetSources: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     val languageOrder = state.languageOrder
     val groups = remember(state.sources, state.extensionOf, state.enabledLanguages, state.hiddenSources, selected) {
         groupSources(
@@ -173,7 +172,7 @@ internal fun BrowseHomeContent(
             }
             item(key = "get-sources", contentType = "get-sources") {
                 if (state.stores.isEmpty()) {
-                    NoStoresCard(onAddStore = { navigator.push(ExtensionStoresScreen()) })
+                    NoStoresCard(onAddStore = { navigator.push(ExtensionStoresRoute) })
                 } else {
                     Box(Modifier.tourTarget(TourTarget.GetSources)) {
                         GetSourcesRow(count = offerCount, onClick = onGetSources)

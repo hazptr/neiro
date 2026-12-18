@@ -43,18 +43,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
-import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
-import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.core.navigation.BrowseSourceRoute
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -83,7 +82,7 @@ internal fun BrowseSearchContent(
     actions: BrowseActions,
     contentPadding: PaddingValues,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     var storeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var allLanguages by rememberSaveable { mutableStateOf(false) }
     // A few store matches until asked
@@ -177,7 +176,7 @@ internal fun BrowseSearchContent(
                 title = AnnotatedString(
                     pluralStringResource(MR.plurals.neiro_browse_search_all, searchable, searchable),
                 ),
-                onClick = { navigator.push(SearchAllScreen(query.trim())) },
+                onClick = { navigator.push(SearchAllRoute(query.trim())) },
                 icon = {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.TravelExplore,
@@ -223,7 +222,7 @@ internal fun BrowseSearchContent(
                         title = source.name,
                         subtitle = LocaleHelper.getLocalizedDisplayName(source.lang),
                         filteredBy = (result as? SearchItemResult.Success)?.filteredBy,
-                        onClick = { navigator.push(BrowseSourceScreen(source.id, query.trim())) },
+                        onClick = { navigator.push(BrowseSourceRoute(source.id, query.trim())) },
                     ) {
                         Box(
                             modifier = Modifier
@@ -240,8 +239,8 @@ internal fun BrowseSearchContent(
                                     GlobalSearchCardRow(
                                         titles = result.result,
                                         getManga = { titleSearch.getManga(it) },
-                                        onClick = { navigator.push(MangaScreen(it.id, true)) },
-                                        onLongClick = { navigator.push(MangaScreen(it.id, true)) },
+                                        onClick = { navigator.push(MangaRoute(it.id, true)) },
+                                        onLongClick = { navigator.push(MangaRoute(it.id, true)) },
                                     )
                                 else -> Text(
                                     text = stringResource(MR.strings.no_results_found),

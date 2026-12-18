@@ -84,6 +84,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Check
@@ -99,6 +100,7 @@ import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -360,7 +362,7 @@ private fun SeriesOverview(
                         animationSpec = fill.crossfadeSpec(),
                         label = "author",
                     ) { (shownAuthor, shownArtist, status) ->
-                        AuthorLine(shownAuthor, shownArtist, status, source, doSearch)
+                        AuthorLine(shownAuthor, shownArtist, status.code.toLong(), source, doSearch)
                     }
                 }
                 meta?.let {
@@ -554,7 +556,7 @@ private fun AuthorLine(
                         )
                     }
                     Text(
-                        text = source.getNameForMangaInfo(),
+                        text = remember(source) { source.getNameForMangaInfo(context.appGraph.sourcePreferences) },
                         style = style,
                         color = color,
                         maxLines = 1,
@@ -630,7 +632,7 @@ private fun Dot(color: Color) {
     Text(text = " · ", style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1)
 }
 
-private fun Source.query(): String = """src:"$name" lang:$lang""".takeIf { name.isNotBlank() } ?: "srcid:$id"
+private fun Source.query(): String = """src:"$name" lang:$legacyLang""".takeIf { name.isNotBlank() } ?: "srcid:$id"
 
 /** The status label; null for Unknown, which says nothing. */
 @Composable

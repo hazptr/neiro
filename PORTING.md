@@ -51,9 +51,12 @@ After the merge:
 The changes inside Mihon's files, so a conflict is quick to place:
 
 - **Background music:** hooks in `ReaderViewModel`, `ReaderActivity`, `WebtoonViewer`, `ChapterLoader`,
-  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; `Page.musicKey`, `Page.copySourceDataInto`,
-  `SChapter.hasMusic` and `HttpSource.musicRequest` with its public `getMusicRequest` (`source-api`), and the
-  `ReaderPage.name` field. Tracks are keyed (cache, download sidecar) by the music key, and the request is built by the
+  `HttpPageLoader`, `DownloadPageLoader`, `Downloader`; Mihon's `Page.musicKey`, `SChapter.hasMusic` and
+  `HttpSource.musicRequest`, plus Neiro's public `getMusicRequest` next to it (`source-api`), and the
+  `ReaderPage.name` field. `ReaderViewModel.onPageSelected` passes the page to the music only for pager modes or the
+  high quality renderer (`if (ReadingMode.isPagerType(getMangaReadingMode()) || ...highQualityRenderer.get())`), since
+  the long strip reports its top page from `WebtoonViewer.onScrolled` instead; `ReaderActivity` draws
+  `ReaderBgmOverlay` after `AppBars` and pauses/resumes the music in `onPause`/`onResume`. Tracks are keyed (cache, download sidecar) by the music key, and the request is built by the
   source each time the cache goes upstream (`neiro.bgm.MusicDataSource`); a downloaded chapter's pages carry the stored
   file in `musicKey` instead; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
@@ -93,20 +96,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
   so the unread badge counts only the uploads the series screen shows.
   The settings (`neiro.uploads.ChapterUploadsPreferences`) are on the Neiro settings screen. Also the `neiro_uploads_*`
   strings.
-- **WebView user agent:** `NetworkPreferences.defaultUserAgent` is wrapped as
-  `neiro.network.WebViewUserAgent matching preferenceStore.getString(` (only its first line changes; the default
-  takes the installed WebView's Chrome version when newer), and `setUserAgent` in `WebViewUtil.kt` takes its
-  `fullVersion` from `WebViewUserAgent.fullVersion` (the WebView's exact version in client hints). The code is in
-  `core/common/src/main/kotlin/neiro/network/`, since the user agent lives in that module. Mihon's open PR 4224
-  does the same; once Mihon ships it, take Mihon's lines and delete Neiro's file.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
   draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,
   `SourcesScreen`, `ExtensionScreen` and the filter screens still ship, for Classic Browse: merge Mihon's changes to
   them as they come, and port new actions of theirs into `neiro.browse` too. `showExtension` (the update notification)
-  lands on Browse; Neiro's screen doesn't read its channel. `BrowseTab.onReselect` starts with
-  `if (neiro.browse.focusBrowseSearch()) return` (one line), which puts the cursor in Browse's search box instead of
-  opening Mihon's global search (false for Classic Browse). The screen reads Mihon's
+  lands on Browse; Neiro's screen doesn't read its event. Reselecting the Browse tab puts the cursor in Browse's
+  search box: `neiro.browse.BrowseHome` collects `TopLevelRoute.Browse.reselectEventKey` itself (no Mihon hook), and
+  only composes while Classic Browse is off, so Mihon's own reselect (global search) still runs for Classic Browse.
+  Neiro's screens are Navigation 3 routes (`MigrateSourcesRoute`, `SearchAllRoute` in `neiro.browse.BrowseScreens`,
+  and `NeiroSettingsScreen`), registered by one `neiroEntries()` line after `appEntries()` in `MainActivity`'s
+  `entryProvider` (`neiro.navigation.NeiroEntries`); a new Neiro screen adds its `entry` there. The screen reads Mihon's
   `SourceRepository` (all installed sources), `ExtensionManager` (loaded, not loaded and the stores' listings, installs
   and uninstalls), `SourcePreferences` (enabled languages, hidden and pinned sources, content warnings) and
   `GetSourcesWithFavoriteCount`'s repository call for library counts (`neiro.browse.BrowseHomeViewModel`); the list
@@ -157,9 +157,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SmartSourceSearchEngine` has a `neiroDefaults` property used in `makeSearchAction`; `MigrationListViewModel` copies
   its `appliedName` into `MigratingManga.SearchResult.Success.filteredBy` (one field), which `MigrationListItem` shows
   through `FilteredTitle`.
-- **Sheets above the keyboard:** `AdaptiveSheet` (app, `decorFitsSystemWindows = false`) and the presentation-core
-  `AdaptiveSheet` (IME insets in its two `windowInsetsPadding` lines). Mihon's open PR 4385 makes the same change; once
-  it is merged, take Mihon's lines.
 - **Migration, downloads:** `neiro.migration` takes the old entry's downloads along. One "Downloads" checkbox
   (`MigrateDownloadsPreferences.downloads`): selected, Migrate moves them onto the new entry's matching chapters and
   Copy copies them; not selected, nothing happens to them. `MigrateMangaDialog`'s flag loop draws
@@ -217,30 +214,27 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Trusted signers line in `TrustExtension` (below).
 - **Trusted signers:** one line in `TrustExtension.isTrusted` adds `neiro.extension.TrustedSigners`
   (the Keiyoushi and Neiro extension store keys) to the stores' keys.
-- **Store icons:** `ExtensionStore.iconUrl` (one line, defaulted) in `domain`, filled from the index's `iconUrl`
-  (field 5, proposed for tachiyomix's index and used by keiyoushi ahead of it) in `NetworkExtensionStore`. `ExtensionStoreRepositoryImpl` takes `neiro.data.extension.StoreIcons`
-  (a `data` module file), which keeps the icon per store in app-state preferences so Mihon's `extension_store` table and its
-  migrations stay untouched: one line each in `upsert`, `remove` and the row mapper. Drawn by `neiro.extension.StoreIcon`
-  in `ExtensionStoresContent` (around the label icon) and by Browse.
+- **Store icons:** Mihon's `ExtensionStore.iconUrl` and its `extension_store` column. One Neiro line in
+  `NetworkExtensionStore`: `iconUrl = StoreIcons.resolve(iconUrl, indexUrl)` (relative icons resolved against the
+  index). `ExtensionStoresContent` is Mihon's; Browse draws the icon with `neiro.extension.StoreIcon`.
 - **Extensions lib preview API:** tachiyomix 1.7 (main), in `source-api`:
   `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `Stats`, `banner`),
   `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks incl. `related`, the value
   constructors and getters), `Source.language`/`CatalogueSource.language`, `SManga.extraInfo`, `SManga.DROPPED` and
-  `UPCOMING`, `source.ResolvableSource`; keep rules in `source-api/consumer-proguard.pro`. `ImageDecoder` is in
+  `UPCOMING`, `source.ResolvableSource`: all Mihon's since it took tachiyomix 1.7 (#4411), with its own keep rules in
+  `source-api/consumer-proguard.pro` plus Neiro's `ResolvableSource$*`, `SChapter$*` and `SManga$*` wildcards. `ImageDecoder` is in
   `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` (one line) reads
   `neiro.browse.ContentRatingLimit`, set on the Neiro settings screen
   (`pref_neiro_content_rating_limit`, default Adults; the
-  `neiro_browse_content_rating_limit` string). `DeepLinkViewModel` wraps `sourceManager.getAll()` in
-  `neiro.deeplink.ResolvableSources.with(...)` (one line), which puts tachiyomix's resolvable sources first as Mihon's.
-  `DuplicateMangaDialog`'s status text and icon fall back to `neiro.preview.previewStatusText`/`previewStatusIcon`
-  (one line each) for the two new statuses (the `preview_status_upcoming` string, Mihon's `dropped`, icons
-  `do_not_disturb_on` and `event_upcoming`). `PreviewSourceHooks` keeps each update's `related` in
+  `neiro_browse_content_rating_limit` string). Deep links, `DuplicateMangaDialog`'s statuses and
+  `AdaptiveSheet` are Mihon's. Mihon now also stores the 1.7 fields in its own columns (migration 22); Neiro's
+  `PreviewMetaStore` still keeps its copy until the series page reads Mihon's. `PreviewSourceHooks` keeps each update's `related` in
   `neiro.related.RelatedTitlesStore`; without one, the related titles ask the source's `getMangaUpdate` for neither
   details nor chapters and take its `related`, then the extensions-lib reflection API.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
-  `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` calls `update.manga()` and
-  `update.chapters()` (the callbacks run once each; chapters start first, concurrently, as in tachiyomix-1.7) and takes `neiro.preview.PreviewSourceHooks` (`onUpdate` after the
-  update). Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
+  `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` is Mihon's plus a
+  `neiro.preview.PreviewSourceHooks` constructor parameter, `.let(previewHooks::memoized)` on its `getMangaUpdate`
+  call (Mihon's callbacks don't cache, and `onUpdate` reads the same update again) and `onUpdate` after the update. Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
   migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
   `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
   parameter each). UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
@@ -259,7 +253,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SeriesHeaderOverlay` draws it so it shows above the cover. Tablet layout: one
   `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
   (`neiro.related.SeriesRelatedRow`). `MangaScreen` reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
-  `MangaChapterListItem` takes `preview`, starts the row with `ChapterThumbnail`, dims locked rows like read ones
+  `MangaChapterListItem` takes `preview` and starts the row with Mihon's chapter thumbnail when it has one, else
+  `ChapterThumbnail`; dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons, and `keyboard_arrow_right.svg` in
@@ -275,20 +270,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`neiro.migrators.LibraryMerger`) without its network refresh and downloads, so check it when Mihon changes that use
   case. Details follow `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
 - **Neiro settings:** every Neiro setting is on `neiro.settings.NeiroSettingsScreen`: one `Item` at the top of
-  `SettingsMainScreen`'s list and one line in `SettingsSearchScreen`'s screen list. Music's preferences stay in Mihon's
+  `SettingsMainScreen`'s list and one line in `SettingsSearchScreen`'s screen list; its route entry is in
+  `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
-- **Home tabs:** `HomeScreen` calls `neiro.home.neiroHome` first inside its `CompositionLocalProvider` and returns when it
-  draws (floating tab bar on phones, swiping between tabs; `neiro.home.HomePreferences`), passing its private
-  `NavigationSuiteItem` and `tabBadge`. `neiro.home.HomeLayout` repeats Mihon's `NavigationSuiteScaffold` setup, the
-  bottom bar's show/hide events and the tab fade, so after each Mihon merge diff `HomeScreen.kt` and port its changes
+- **Home tabs:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s root, so Back
+  returns to it), then calls `neiro.home.neiroHome(tabNavigator, TABS, item) { tabBadge(it) }` and returns when it
+  draws (floating tab bar on phones, swiping between tabs; `neiro.home.HomePreferences`). Since Mihon's
+  `ResultEffect`s after that return don't run, `neiroHome` handles `TabEvent` and `ShowBottomNavEvent` itself (the
+  result bus has one channel per key, so only one collector may run). `neiro.home.HomeLayout` repeats Mihon's
+  `NavigationSuiteScaffold` setup, the bottom bar's show/hide events and the tab fade, so after each Mihon merge diff `HomeScreen.kt` and port its changes
   into `neiro.home`. With swiping, the pager composes the neighbouring tab during a swipe, so effects that act on being
   shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount` `DisposableEffect` in it (one
   line), and `neiro.browse.BrowseHome` its snackbar effect. The floating bar draws over the tabs; presentation-core's `Scaffold` adds
   `neiro.ui.LocalFloatingBarInsets` to its `contentWindowInsets` (one line) so lists, FABs and snackbars clear it. `neiro.home.HomeTabs` arranges the tabs Mihon passes by the user's order and hidden set; its `all` list mirrors
   `HomeScreen.TABS` for the settings dialog, so when Mihon adds or removes a home tab, update `all`, `id` and `title`
-  (`title` copies each tab's title string). `HomeScreen.Content` opens its `TabNavigator` on `neiro.home.startTab()` and its
-  `BackHandler` returns to that tab instead of `LibraryTab` (two lines plus a `val`), so a hidden Library isn't the start
-  tab; the library search event still goes to Library.
+  (`title` copies each tab's title string). The library search event still goes to Library.
   Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_tab*`, `neiro_classic_*`, `neiro_settings*`.
 - **Library:** `LibraryRegularToolbar` starts with a `neiro.library.librarySearchBar(...)` call and returns when it drew
   (Browse's full-width field, `neiro.ui.SearchField`, with the filter and overflow menu inside); `LibraryTabs` starts

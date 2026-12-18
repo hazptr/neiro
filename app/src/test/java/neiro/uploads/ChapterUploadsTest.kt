@@ -6,8 +6,12 @@ import tachiyomi.domain.chapter.model.Chapter
 
 class ChapterUploadsTest {
 
-    private fun chapter(id: Long, number: Double, scanlator: String?, order: Long = id) =
-        Chapter.create().copy(id = id, chapterNumber = number, scanlator = scanlator, sourceOrder = order)
+    private fun chapter(id: Long, number: Double, scanlator: String?, order: Long = id) = Chapter.create().copy(
+        id = id,
+        number = number.toString(),
+        scanlators = listOfNotNull(scanlator),
+        sourceOrder = order,
+    )
 
     @Test
     fun `an upload's group is its whole scanlator text, as in Mihon's filter`() {

@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.util.Tab
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.roundedfilled.Visibility
@@ -127,7 +127,7 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
 
 @Composable
 private fun ReorderableCollectionItemScope.HomeTabRow(
-    tab: Tab,
+    tab: TopLevelRoute,
     shown: Boolean,
     canHide: Boolean,
     isDragging: Boolean,

@@ -18,7 +18,7 @@ class ChapterFileNamesTest {
                 mockk(relaxed = true),
                 LibraryPreferences(InMemoryPreferenceStore()),
             )
-        val chapter = Chapter.create().copy(name = "Chapter 1", scanlator = "Alpha", url = "/chapter/1")
+        val chapter = Chapter.create().copy(name = "Chapter 1", scanlators = listOf("Alpha"), url = "/chapter/1")
         val all = provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
         val names = provider.chapterFileNames(chapter)
         names shouldBe all.distinct()

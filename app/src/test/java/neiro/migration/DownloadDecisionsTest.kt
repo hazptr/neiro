@@ -14,7 +14,13 @@ class DownloadDecisionsTest {
         scanlator: String? = null,
         name: String = "Ch. $number",
         order: Long = id,
-    ) = Chapter.create().copy(id = id, chapterNumber = number, scanlator = scanlator, name = name, sourceOrder = order)
+    ) = Chapter.create().copy(
+        id = id,
+        number = number.toString(),
+        scanlators = listOfNotNull(scanlator),
+        name = name,
+        sourceOrder = order,
+    )
 
     private fun review(
         old: List<Chapter>,

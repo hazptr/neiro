@@ -74,7 +74,7 @@ class UpdateMangaFromRemote(
                 chapters = chapters.map(Chapter::toSChapter),
                 fetchDetails = true,
                 fetchChapters = updateChapters,
-            ).let(previewHooks::memoized)
+            ).let { neiro.preview.memoized(it) }
             val newChapters = coroutineScope {
                 val sourceChapters = async { update.chapters() }
                 val fetchedManga = update.manga()

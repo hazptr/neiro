@@ -586,7 +586,7 @@ class MoveDownloadsToTarget(
                 ?: networkToLocalManga(Manga.create().copy(source = LocalSource.ID, url = dirName, title = title))
             suspend fun chapter() = getChaptersByMangaId.await(manga.id).firstOrNull { it.url == "$dirName/$fileName" }
             val chapter = chapter() ?: run {
-                updateMangaFromRemote(manga, fetchChapters = true)
+                updateMangaFromRemote(manga, updateChapters = true)
                     .onFailure { logcat(LogPriority.WARN, it) { "Couldn't read the Local entry $dirName" } }
                 chapter()
             }

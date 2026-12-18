@@ -251,7 +251,7 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `an update evaluates each callback once`() {
+    fun `a memoized update evaluates each callback once`() {
         var calls = 0
         val manga = SManga.create().apply { title = "x" }
         val update = SMangaUpdate(
@@ -261,22 +261,16 @@ class PreviewMetaTest {
             },
             chapters = { emptyList() },
         )
+        val memoized = memoized(update)
         kotlinx.coroutines.runBlocking {
-            update.manga() shouldBe manga
-            update.manga() shouldBe manga
+            memoized.manga() shouldBe manga
+            memoized.manga() shouldBe manga
         }
-        calls shouldBe 1
-        // The getters extensions built against tachiyomix 1.6 call
-        val legacy = SMangaUpdate::class.java.methods.filter { it.name == "getManga" || it.name == "getChapters" }
-            .associate { "${it.name}:${it.returnType.simpleName}" to it.invoke(update) }
-        legacy.keys shouldBe setOf("getManga:SManga", "getManga:Function1", "getChapters:List", "getChapters:Function1")
-        legacy["getManga:SManga"] shouldBe manga
-        legacy["getChapters:List"] shouldBe emptyList<SChapter>()
         calls shouldBe 1
     }
 
     @Test
-    fun `related is fetched once when asked, and null when the source has none`() {
+    fun `memoized related is fetched once when asked, and null when the source has none`() {
         val manga = SManga.create().apply { title = "x" }
         val other = SManga.create().apply { title = "y" }
         var calls = 0
@@ -285,9 +279,10 @@ class PreviewMetaTest {
             listOf(other)
         }
         calls shouldBe 0
+        val memoized = memoized(update)
         kotlinx.coroutines.runBlocking {
-            update.related!!() shouldBe listOf(other)
-            update.related!!() shouldBe listOf(other)
+            memoized.related!!() shouldBe listOf(other)
+            memoized.related!!() shouldBe listOf(other)
         }
         calls shouldBe 1
         SMangaUpdate(manga, emptyList()).related shouldBe null

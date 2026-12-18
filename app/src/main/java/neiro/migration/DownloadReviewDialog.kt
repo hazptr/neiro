@@ -103,9 +103,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.Navigator
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.launch
+import mihon.core.navigation.Navigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Archive
 import mihon.icons.materialsymbols.rounded.Book
@@ -187,7 +187,7 @@ private fun DownloadReviewDialog(request: DownloadReviewRequests.Pending) {
     val selected = picked - held
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val undo = stringResource(MR.strings.action_undo)
+    val undo = stringResource(MR.strings.neiro_action_undo)
     val context = LocalContext.current
 
     // Rows set on the row itself stay where they were listed (moving or skipped) until the list scrolls or anything

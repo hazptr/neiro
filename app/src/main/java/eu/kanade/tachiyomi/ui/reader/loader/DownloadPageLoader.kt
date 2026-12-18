@@ -61,8 +61,8 @@ internal class DownloadPageLoader(
         return files.mapIndexed { index, file ->
             ReaderPage(index) { file.openInputStream() }.apply {
                 status = Page.State.Ready
-                // Offline music is matched to pages by file name; document uris end in it
-                name = page.uri?.lastPathSegment?.substringAfterLast('/')
+                // Offline music is matched to pages by file name
+                name = file.name
             }
         }
     }

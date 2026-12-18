@@ -136,6 +136,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import mihon.presentation.core.util.isTabletUi
+import neiro.navigation.neiroEntries
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
@@ -314,7 +315,7 @@ class MainActivity : BaseActivity() {
                             ),
                             entryProvider = entryProvider {
                                 appEntries()
-                                neiro.navigation.neiroEntries()
+                                neiroEntries()
                             },
                             modifier = Modifier
                                 .padding(contentPadding)
