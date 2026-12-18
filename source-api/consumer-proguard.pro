@@ -5,6 +5,7 @@
 -keep class eu.kanade.tachiyomi.source.CatalogueSource$DefaultImpls { public protected *; }
 -keep class eu.kanade.tachiyomi.source.ConfigurableSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.ResolvableSource { public protected *; }
+-keep class eu.kanade.tachiyomi.source.ResolvableSource$Resource* { public protected *; }
 -keep class eu.kanade.tachiyomi.source.ResolvableSource$* { public protected *; }
 -keep class eu.kanade.tachiyomi.source.SourceFactory { public protected *; }
 -keep class eu.kanade.tachiyomi.source.UnmeteredSource { public protected *; }
@@ -15,9 +16,19 @@
 -keep class eu.kanade.tachiyomi.source.model.Page { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SChapter { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SChapter$Companion { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SChapter$ContentAccess* { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SChapter$Thumbnail { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SChapter$Stats { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SChapter$* { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga$Companion { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$ContentRating { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$ReadingMode { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$Rating { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$ExternalLink { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$ExtraInfo { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$Tracker { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.SManga$Stats { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SManga$* { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.SMangaUpdate { public protected *; }
 -keep class eu.kanade.tachiyomi.source.model.UpdateStrategy { public protected *; }

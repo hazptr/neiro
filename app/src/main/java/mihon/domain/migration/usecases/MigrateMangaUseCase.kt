@@ -53,7 +53,7 @@ class MigrateMangaUseCase(
         val flags = sourcePreferences.migrationFlags.get()
 
         try {
-            updateMangaFromRemote(target, fetchChapters = true).getOrThrow()
+            val _ = updateMangaFromRemote(target, updateChapters = true).getOrThrow()
             val downloadMoves = moveDownloadsToTarget.review(current, target, replace)
 
             // Update chapters read, bookmark and dateFetch
@@ -116,7 +116,7 @@ class MigrateMangaUseCase(
             }
 
             // Update custom cover (recheck if custom cover exists)
-            if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover()) {
+            if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover(coverCache)) {
                 coverCache.getCustomCoverFile(current.id).inputStream().use {
                     coverCache.setCustomCoverToCache(target, it)
                 }

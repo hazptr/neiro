@@ -5,10 +5,6 @@ import eu.kanade.tachiyomi.source.model.SManga
 
 /**
  * Represents a source that can resolve a URL into a specific type of [Resource].
- *
- * Not [eu.kanade.tachiyomi.source.online.ResolvableSource], the extensions-lib 1.5 interface.
- *
- * @since tachiyomix 1.7
  */
 interface ResolvableSource {
 

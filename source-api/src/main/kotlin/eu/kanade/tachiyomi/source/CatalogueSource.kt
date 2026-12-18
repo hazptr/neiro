@@ -11,15 +11,14 @@ import kotlinx.coroutines.supervisorScope
 import rx.Observable
 import tachiyomi.core.common.util.lang.awaitSingle
 
+@Deprecated("Use Source interface directly", ReplaceWith("Source"))
 interface CatalogueSource : Source {
 
     /**
      * An ISO 639-1 compliant language code (two letters in lower case).
      */
+    @Deprecated("Use the language API instead", ReplaceWith("language"))
     override val lang: String
-
-    override val language: String
-        get() = lang
 
     @Suppress("DEPRECATION")
     override suspend fun getPopularManga(page: Int): MangasPage = fetchPopularManga(page).awaitSingle()
