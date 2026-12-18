@@ -106,12 +106,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice
   (`neiro_chapter_thumbnails_<source>_<url>`, kept only while it differs from the default), in the app preferences so
   backups carry them. Mihon's `Manga.CHAPTER_THUMBNAIL_MASK` and `LibraryPreferences.displayChapterThumbnail` are no
-  longer read or set. Hooks: `presentation/manga/MangaScreen.kt`'s chapter row passes
-  `thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter)` (one line for Mihon's block, its
-  `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
+  longer read or set. Hooks: `presentation/manga/MangaScreen.kt`'s Small and Large impls read
+  `val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)` once and pass it to
+  `sharedChapterItems` (a `thumbnailsShown` parameter), whose chapter row passes
+  `thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block,
+  its `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
   `rememberChapterThumbnailsShown(manga)`; `ui/manga/MangaScreen` sends the check box to `setChapterThumbnailsShown`;
-  `MangaViewModel.setCurrentSettingsAsDefault` also calls `setAsDefault` (the title's state becomes the default; "apply
-  to existing" clears every title's choice) and `resetToDefaultSettings` calls `reset`. Mihon's
+  `MangaViewModel.setCurrentSettingsAsDefault` also calls `setAsDefault` and `resetToDefaultSettings` calls `reset`.
+  "Set as default" keeps Mihon's meaning: the title's state becomes the default; unticked "apply to existing", library
+  titles keep what they show (those without a choice get one pinning the old default), ticked, library titles' choices
+  go; titles outside the library keep their choices either way. Mihon's
   `chapterThumbnailRatio` (median of the chapters that have one) still sizes the image.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it

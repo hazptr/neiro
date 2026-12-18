@@ -18,6 +18,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterThumbnail
+import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -26,12 +27,20 @@ import uy.kohesive.injekt.api.get
  * Whether a title's chapters show their thumbnails: the title's own choice, else the global default (on), for
  * every title, in the library or not. Mihon's per-title flag and default aren't read.
  *
+ * A title keeps a choice only while it differs from the default. When the default changes, library titles keep
+ * what they show unless "apply to existing" is ticked (as with Mihon's chapter settings), so a library title
+ * without a choice gets one pinning the old default; titles outside the library without a choice follow the new
+ * default.
+ *
  * Kept in the app's preference store, so backups carry it with the app settings. A title's key is its source id
  * and URL, so it still matches after a restore into another install.
  */
 @Inject
 @SingleIn(AppScope::class)
-class ChapterThumbnailPreferences(private val preferenceStore: PreferenceStore) {
+class ChapterThumbnailPreferences(
+    private val preferenceStore: PreferenceStore,
+    private val getFavorites: GetFavorites,
+) {
 
     val shownByDefault: Preference<Boolean> = preferenceStore.getBoolean(DEFAULT_KEY, true)
 
@@ -52,15 +61,28 @@ class ChapterThumbnailPreferences(private val preferenceStore: PreferenceStore) 
     /** The chapter settings' Reset: the title follows the default again. */
     fun reset(manga: Manga) = title(manga).delete()
 
-    /** The chapter settings' "Set as default": the title's state becomes the default, for every title too. */
-    fun setAsDefault(manga: Manga, applyToAll: Boolean) {
-        shownByDefault.set(isShown(manga))
+    /**
+     * The chapter settings' "Set as default": the title's state becomes the default. With [applyToExisting] every
+     * library title follows it (their choices go); without, library titles keep what they show now.
+     */
+    suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean) {
+        val oldDefault = shownByDefault.get()
+        val newDefault = isShown(manga)
         title(manga).delete()
-        if (applyToAll) {
-            preferenceStore.getAll().keys
-                .filter { it.startsWith(TITLE_PREFIX) }
-                .forEach { preferenceStore.getString(it).delete() }
+        val library = getFavorites.await().map(::titleKey).filter { it != titleKey(manga) }
+        if (applyToExisting) {
+            library.forEach { preferenceStore.getString(it).delete() }
+        } else if (oldDefault != newDefault) {
+            val pin = ChapterThumbnails.choiceFor(oldDefault, newDefault)
+            library.map { preferenceStore.getString(it) }.filter { it.get().isEmpty() }.forEach { it.set(pin) }
         }
+        shownByDefault.set(newDefault)
+        // Choices that now equal the default go, so those titles follow it
+        preferenceStore.getAll().keys
+            .filter { it.startsWith(TITLE_PREFIX) }
+            .map { preferenceStore.getString(it) }
+            .filter { ChapterThumbnails.shown(it.get(), newDefault) == newDefault }
+            .forEach { it.delete() }
     }
 
     companion object {
@@ -114,10 +136,12 @@ fun rememberChapterThumbnailsShown(manga: Manga?): Boolean {
     return flow.collectAsState(initial).value
 }
 
-/** The chapter row's thumbnail (Mihon's `MangaChapterListItem` pads a row without one as usual). */
-@Composable
-fun chapterThumbnail(manga: Manga, chapter: Chapter): Any? =
-    ChapterThumbnails.image(manga.source, chapter.thumbnail, rememberChapterThumbnailsShown(manga))
+/**
+ * The chapter row's thumbnail (Mihon's `MangaChapterListItem` pads a row without one as usual); [shown] is read once
+ * per screen with [rememberChapterThumbnailsShown].
+ */
+fun chapterThumbnail(manga: Manga, chapter: Chapter, shown: Boolean): Any? =
+    ChapterThumbnails.image(manga.source, chapter.thumbnail, shown)
 
 /** The chapter settings' check box (Mihon's per-title flag stays untouched). */
 fun setChapterThumbnailsShown(manga: Manga, shown: Boolean) =

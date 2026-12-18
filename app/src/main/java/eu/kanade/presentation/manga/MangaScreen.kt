@@ -258,6 +258,7 @@ private fun MangaScreenSmallImpl(
 ) {
     val chapterListState = rememberLazyListState()
     val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState, state)
+    val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -414,6 +415,7 @@ private fun MangaScreenSmallImpl(
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
                         thumbnailRatio = state.chapterThumbnailRatio,
+                        thumbnailsShown = thumbnailsShown,
                     )
                 }
             }
@@ -473,6 +475,7 @@ fun MangaScreenLargeImpl(
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
+    val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -626,6 +629,7 @@ fun MangaScreenLargeImpl(
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
                                 thumbnailRatio = state.chapterThumbnailRatio,
+                                thumbnailsShown = thumbnailsShown,
                             )
                         }
                     }
@@ -689,6 +693,7 @@ private fun LazyListScope.sharedChapterItems(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
     thumbnailRatio: Float,
+    thumbnailsShown: Boolean,
 ) {
     items(
         items = chapters,
@@ -727,7 +732,7 @@ private fun LazyListScope.sharedChapterItems(
                             )
                         },
                     scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
-                    thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter),
+                    thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown),
                     thumbnailRatio = thumbnailRatio,
                     preview = preview,
                     read = item.chapter.read,
