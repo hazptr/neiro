@@ -10,6 +10,8 @@
 
 *Android 8.0 or newer*
 
+[![Discord server](https://img.shields.io/discord/1583596418243895459.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/rxsk7k2S3s)
+
 </div>
 
 Some chapters come with their own soundtrack, and it always annoyed me that I couldnt hear it in Mihon. So Neiro
@@ -47,11 +49,6 @@ within a day or two, and Neiro updates itself.
 3. Thats it, music is on by default. You can turn it off in the reader settings.
 
 Something broken? Open an issue here rather than on Mihon.
-
-## Credits
-
-The icon's glyph is 音 from [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), licensed under
-the SIL Open Font License 1.1.
 
 ## License
 

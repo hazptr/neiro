@@ -157,6 +157,8 @@ fun AboutScreen() {
                     onPreferenceClick = { uriHandler.openUri("https://hazptr.github.io/neiro/privacy/") },
                 )
             }
+
+            item { neiro.settings.AboutLinks() }
         }
     }
 }
