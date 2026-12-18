@@ -50,10 +50,54 @@ def rdp(pts, tol):
     return rdp(pts[: idx + 1], tol)[:-1] + rdp(pts[idx:], tol)
 
 
+def crossing(a, b, c, d):
+    """Where segments ab and cd cross (not just touch), else None."""
+
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    d1, d2, d3, d4 = side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d)
+    if d1 * d2 < 0 and d3 * d4 < 0:
+        t = d1 / (d1 - d2)
+        return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+    return None
+
+
+def signed_area(pts):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) / 2
+
+
+def untangle(pts):
+    """Splits an outline where it crosses itself (the inside of a sharp turn, a thin streak's tip) into rings.
+    A piece wound against the rest is a twist that non-zero filling leaves as a hole, so the smaller of the two
+    is dropped; pieces wound the same way are ink and stay as their own rings."""
+    n = len(pts)
+    hit = next(
+        (
+            (i, j, p)
+            for i in range(n)
+            for j in range(i + 2, n)
+            if not (i == 0 and j == n - 1)
+            for p in [crossing(pts[i], pts[i + 1], pts[j], pts[(j + 1) % n])]
+            if p
+        ),
+        None,
+    )
+    if hit is None:
+        return [pts]
+    i, j, p = hit
+    loop, rest = [p] + pts[i + 1 : j + 1], pts[: i + 1] + [p] + pts[j + 1 :]
+    a_loop, a_rest = signed_area(loop), signed_area(rest)
+    if a_loop * a_rest < 0:
+        return untangle(rest if abs(a_rest) >= abs(a_loop) else loop)
+    return untangle(rest) + untangle(loop)
+
+
 def simplify_closed(pts):
+    """-> list of rings (see untangle)."""
     # split the ring at its farthest point so RDP keeps both halves
     far = max(range(len(pts)), key=lambda i: (pts[i][0] - pts[0][0]) ** 2 + (pts[i][1] - pts[0][1]) ** 2)
-    return rdp(pts[: far + 1], TOL)[:-1] + rdp(pts[far:] + [pts[0]], TOL)[:-1]
+    return untangle(rdp(pts[: far + 1], TOL)[:-1] + rdp(pts[far:] + [pts[0]], TOL)[:-1])
 
 
 def fmt(v):
@@ -89,8 +133,8 @@ def vector(paths, size=108, viewport=432):
 def main():
     app, out = sys.argv[1], sys.argv[2]
     data = json.load(open(os.path.join(HERE, "brush.json")))
-    enso = [simplify_closed(parse(d)) for d in data["enso"]]
-    glyph_raw = [simplify_closed(parse(d)) for d in data["glyph"]]
+    enso = [r for d in data["enso"] for r in simplify_closed(parse(d))]
+    glyph_raw = [r for d in data["glyph"] for r in simplify_closed(parse(d))]
     glyph = [transform(s, INK_SCALE) for s in glyph_raw]
     enso_d, glyph_d = path_data(enso), path_data(glyph)
 

@@ -75,17 +75,17 @@ def brush_group(name, outline, centre, width, color):
 def main():
     app = sys.argv[1]
     data = json.load(open(os.path.join(HERE, "brush.json")))
-    enso_outline = path_data([simplify_closed(parse(d)) for d in data["enso"]])
+    enso_outline = path_data([r for d in data["enso"] for r in simplify_closed(parse(d))])
     enso_centre = rdp([tuple(p) for p in data["ensoCentre"]], TOL / 2)
     glyph = []
     t = GLYPH_START
     for i, (d, centre) in enumerate(zip(data["glyph"], data["glyphCentres"])):
         centre = [tuple(p) for p in centre]
         dur = max(MIN_STROKE, length(centre) / SPEED)
-        glyph.append((path_data([simplify_closed(parse(d))]), polyline(centre), t, dur, KINDS[i]))
+        glyph.append((path_data(simplify_closed(parse(d))), polyline(centre), t, dur, KINDS[i]))
         t += dur + LIFT
     total = int(round(t - LIFT))
-    glyph_still = path_data([transform(simplify_closed(parse(d)), INK_SCALE) for d in data["glyph"]])
+    glyph_still = path_data([transform(r, INK_SCALE) for d in data["glyph"] for r in simplify_closed(parse(d))])
 
     vec = (
         '<vector android:width="288dp" android:height="288dp" android:viewportWidth="432" android:viewportHeight="432">'
