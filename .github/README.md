@@ -48,11 +48,6 @@ within a day or two, and Neiro updates itself.
 
 Something broken? Open an issue here rather than on Mihon.
 
-## Credits
-
-The icon's glyph is 音 from [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), licensed under
-the SIL Open Font License 1.1.
-
 ## License
 
     Copyright © 2015 Javier Tomás

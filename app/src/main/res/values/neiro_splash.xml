@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="neiro_splash_background">#FAFAFA</color>
+    <color name="neiro_splash_disc">#E0F5F1</color>
+    <color name="neiro_splash_enso">#00897B</color>
+    <color name="neiro_splash_ink">#031019</color>
+    <!-- Android 8.0 has no dark navigation buttons, so the light splash needs a scrim behind them. -->
+    <color name="neiro_splash_navigation_bar">#66000000</color>
+    <integer name="neiro_splash_duration">888</integer>
+    <!-- Below Android 12 the splash shows the icon without animating it, so it shows the last frame. -->
+    <item name="neiro_splash_icon" type="drawable">@drawable/neiro_splash_still</item>
+
+    <!-- The launch screen: paper, the brush icon written as the app starts. -->
+    <style name="Theme.Neiro.SplashScreen" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/neiro_splash_icon</item>
+        <item name="windowSplashScreenAnimationDuration">@integer/neiro_splash_duration</item>
+        <item name="windowSplashScreenBackground">@color/neiro_splash_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Tachiyomi</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/neiro_splash_navigation_bar</item>
+        <item name="android:windowLightStatusBar">@bool/lightStatusBar</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/lightNavigationBar</item>
+    </style>
+</resources>
