@@ -160,27 +160,27 @@ class DownloadLeftoversTest {
     @Test
     fun `a batch takes files whose names can't be mistaken while it is in flight`() {
         val entries = listOf(
-            BatchEntry("Episode 1.cbz", "Webtoon_Chapter 1.cbz"),
+            BatchEntry("Episode 1.cbz", "Studio_Chapter 1.cbz"),
             // Its original name is a name the new entry's chapters use
-            BatchEntry("Chapter 2.cbz", "Webtoon_Chapter 2.cbz"),
+            BatchEntry("Chapter 2.cbz", "Studio_Chapter 2.cbz"),
             // Its final name is taken there (ignoring case)
-            BatchEntry("Episode 3.cbz", "Webtoon_Chapter 3.cbz"),
+            BatchEntry("Episode 3.cbz", "Studio_Chapter 3.cbz"),
             // Its original name is there
-            BatchEntry("Episode 4.cbz", "Webtoon_Chapter 4.cbz"),
+            BatchEntry("Episode 4.cbz", "Studio_Chapter 4.cbz"),
             // Same final name as the first
-            BatchEntry("Episode 1b.cbz", "webtoon_chapter 1.cbz"),
+            BatchEntry("Episode 1b.cbz", "studio_chapter 1.cbz"),
             // Its final name is another's original name
             BatchEntry("Episode 6.cbz", "Episode 1.cbz"),
             // Nothing to rename
             BatchEntry("Episode 7.cbz", "EPISODE 7.cbz"),
-            BatchEntry(".neiro-moving-x", "Webtoon_Chapter 8.cbz"),
-            BatchEntry("Episode 9", "Webtoon_Chapter 9"),
+            BatchEntry(".neiro-moving-x", "Studio_Chapter 8.cbz"),
+            BatchEntry("Episode 9", "Studio_Chapter 9"),
         )
         batchable(
             entries,
-            taken = listOf("WEBTOON_CHAPTER 3.cbz", "episode 4.cbz", ".nomedia"),
+            taken = listOf("STUDIO_CHAPTER 3.cbz", "episode 4.cbz", ".nomedia"),
             // The new entry's chapters own the final names too
-            reserved = listOf("Chapter 2.cbz", "Chapter 2", "Webtoon_Chapter 1.cbz", "Webtoon_Chapter 9"),
+            reserved = listOf("Chapter 2.cbz", "Chapter 2", "Studio_Chapter 1.cbz", "Studio_Chapter 9"),
         ) shouldBe listOf(true, false, false, false, false, false, false, false, true)
     }
 

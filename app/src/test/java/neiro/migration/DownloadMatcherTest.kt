@@ -315,14 +315,14 @@ class DownloadMatcherTest {
         val old = (1..3).map { chapter(it.toLong(), it.toDouble()) }
         val targets = (1..3).flatMap { n ->
             listOf(
-                chapter(100L + n, n.toDouble(), "Scythe scans"),
-                chapter(200L + n, n.toDouble(), "Webtoon"),
+                chapter(100L + n, n.toDouble(), "Night Owl scans"),
+                chapter(200L + n, n.toDouble(), "Lantern"),
             )
-        } + chapter(300, 4.0, "Scythe scans")
-        val unmatched = DownloadMatcher.unmatchedGroups(old, targets, emptyMap(), "Webtoons")
+        } + chapter(300, 4.0, "Night Owl scans")
+        val unmatched = DownloadMatcher.unmatchedGroups(old, targets, emptyMap(), "Lantern Comics")
         unmatched.single().key shouldBe DownloadMatcher.NO_GROUP
         unmatched.single().count shouldBe 3
-        unmatched.single().candidates.map { it.key } shouldBe listOf("webtoon", "scythe scans")
+        unmatched.single().candidates.map { it.key } shouldBe listOf("lantern", "night owl scans")
         unmatched.single().candidates.first().alike shouldBe true
         unmatched.single().candidates.first().covered shouldBe 3
     }
