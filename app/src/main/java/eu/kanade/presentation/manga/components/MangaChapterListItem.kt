@@ -126,7 +126,6 @@ fun MangaChapterListItem(
                         .clip(MaterialTheme.shapes.extraSmall),
                 )
             }
-            if (thumbnail == null) neiro.preview.ChapterThumbnail(preview, dim)
 
             Column(
                 modifier = Modifier

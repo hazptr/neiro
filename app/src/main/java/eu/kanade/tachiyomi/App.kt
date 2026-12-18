@@ -211,6 +211,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             "Migration from ${preference.get()} to ${BuildConfig.VERSION_CODE} with ${migrations.size} migration(s)"
         }
         NeiroStartup.clearStalePageLists(preferenceStore, { graph.chapterCache }, scope, preference.get())
+        NeiroStartup.retirePreviewStore(this, preferenceStore, graph.sourcePreferences.maxContentRating, scope)
         Migrator.initialize(
             old = NeiroStartup.toMihonVersionCode(preference.get()),
             new = NeiroStartup.toMihonVersionCode(BuildConfig.VERSION_CODE),

@@ -71,7 +71,7 @@ class BackupManga(
     @ProtoNumber(125) var likes: Long? = null,
     @ProtoNumber(126) var followers: Long? = null,
     @ProtoNumber(127) var extraInfo: List<BackupExtraInfo> = emptyList(),
-    // Neiro: the extensions lib's preview members, as JSON (neiro.preview.PreviewBackup)
+    // Neiro: 1.7 members of older Neiro backups, read-only (neiro.preview.LegacyPreviewBackup)
     @ProtoNumber(9100) var neiroPreview: String? = null,
 ) {
     fun getMangaImpl(): Manga {

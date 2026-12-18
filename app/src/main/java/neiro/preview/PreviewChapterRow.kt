@@ -14,8 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,35 +25,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.PluralsResource
 import eu.kanade.presentation.manga.components.DotSeparatorText
+import eu.kanade.tachiyomi.ui.manga.ChapterList
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Translate
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.icons.materialsymbols.roundedfilled.Visibility
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** What a chapter row shows from the preview members. */
+/** What a chapter row shows of the tachiyomix 1.7 members Mihon stores on the chapter. */
 @Immutable
 data class ChapterRow(
     /** Locked, or scheduled to unlock later: the source won't serve it yet. */
     val locked: Boolean,
     /** When a scheduled chapter unlocks, epoch milliseconds. */
     val unlocksAt: Long?,
-    /** The scanlators joined with commas, or null to keep Mihon's scanlator text. */
-    val scanlators: String?,
     val note: String?,
     /** The chapter's language, only when the series mixes languages. */
     val languageName: String?,
     val volume: String?,
     val number: String?,
-    val thumbnail: ChapterMeta.Thumbnail?,
-    /** The series' source, whose headers load [thumbnail]. */
-    val sourceId: Long,
     val views: Long?,
     val likes: Long?,
     /** The chapter has background music. */
@@ -83,7 +79,7 @@ internal fun chapterDisplayName(
     volumeText: String?,
     numberText: String?,
 ): String {
-    if (number != null && name.containsNumber(CHAPTER_WORDS, number)) return name
+    if (number != null && (name.containsNumber(CHAPTER_WORDS, number) || name.containsNumber(number))) return name
     val hasVolume = volume == null || name.containsNumber(VOLUME_WORDS, volume)
     if (number == null && hasVolume) return name
     val prefix = listOfNotNull(volumeText.takeUnless { hasVolume }, numberText).joinToString(" ")
@@ -101,29 +97,60 @@ private fun String.containsNumber(words: String, value: String): Boolean {
     return Regex("(?i)(?<!\\p{L})(?:$words)\\.?\\s*0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of chapter [chapterId] of series [mangaId] from [sourceId], or null when its source sets none. */
+/**
+ * Whether [this] has [value] as a number of its own (e.g. the 48 in "第48話" or "Orbit 48"), where the number was
+ * likely read from the name rather than given apart from it.
+ */
+private fun String.containsNumber(value: String): Boolean {
+    val number = Regex.escape(value.trim())
+    return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
+}
+
+/** The row facts of [chapter], one of the series' [chapters] as listed. */
 @Composable
-fun rememberChapterRow(mangaId: Long, chapterId: Long, sourceId: Long): ChapterRow? {
-    val store = rememberPreviewStore()
-    val metas by remember(mangaId) { ChapterMetaStates.state(store, mangaId) }.collectAsState()
-    val meta = metas.byId[chapterId] ?: return null
+fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>): ChapterRow {
+    val mixedLanguages = remember(chapters) { MixedLanguages.of(chapters) }
     val locale = appLocale()
-    return remember(meta, metas.mixedLanguages, locale, sourceId) {
-        val now = System.currentTimeMillis()
-        ChapterRow(
-            locked = meta.isLocked(now),
-            unlocksAt = meta.unlocksAt(now),
-            scanlators = meta.scanlators.takeIf { it.isNotEmpty() }?.joinToString(", "),
-            note = meta.note,
-            languageName = meta.language?.takeIf { metas.mixedLanguages }?.let { languageName(it, locale) },
-            volume = meta.volume,
-            number = meta.number,
-            thumbnail = meta.thumbnail,
-            sourceId = sourceId,
-            views = meta.stats?.views,
-            likes = meta.stats?.likes,
-            hasMusic = meta.hasMusic,
-        )
+    return remember(chapter, mixedLanguages, locale) {
+        chapterRow(chapter, System.currentTimeMillis()) { tag ->
+            languageName(tag, locale).takeIf { mixedLanguages }
+        }
+    }
+}
+
+/** The row facts of [chapter] at [now] (epoch milliseconds); [languageName] names its language, or null for none. */
+internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> String?): ChapterRow {
+    val access = chapter.contentAccess
+    val unlockAt = (access as? ContentAccess.Scheduled)?.unlockAt?.toEpochMilliseconds()
+    return ChapterRow(
+        locked = access == ContentAccess.Locked || (unlockAt != null && unlockAt > now),
+        unlocksAt = unlockAt?.takeIf { it > now },
+        note = chapter.note?.trim()?.takeIf(String::isNotEmpty),
+        languageName = chapter.language?.takeIf(LANGUAGE_TAG::matches)?.let(languageName),
+        volume = knownNumber(chapter.volume),
+        number = knownNumber(chapter.number),
+        views = chapter.stats.views,
+        likes = chapter.stats.likes,
+        hasMusic = chapter.hasMusic,
+    )
+}
+
+/** Whether the listed chapters come in more than one language; worked out once per list for all its rows. */
+internal object MixedLanguages {
+    private var last: List<ChapterList>? = null
+    private var mixed = false
+
+    @Synchronized
+    fun of(chapters: List<ChapterList>): Boolean {
+        if (chapters !== last) {
+            mixed = chapters.asSequence()
+                .mapNotNull { (it as? ChapterList.Item)?.chapter?.language }
+                .distinct()
+                .take(2)
+                .count() > 1
+            last = chapters
+        }
+        return mixed
     }
 }
 

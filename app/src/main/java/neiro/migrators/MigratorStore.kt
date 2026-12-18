@@ -14,7 +14,7 @@ import tachiyomi.data.Database
  * The highest source migrator version each library entry went through, per extension package.
  *
  * Created here with `IF NOT EXISTS` instead of as a SQLDelight migration, and without foreign keys, like
- * `neiro.preview.PreviewMetaStore`; orphans are dropped when the store opens. Not in backups: restored entries are
+ * `neiro.related.RelatedTitlesStore`; orphans are dropped when the store opens. Not in backups: restored entries are
  * offered again, which the API allows.
  */
 @Inject

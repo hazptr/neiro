@@ -14,70 +14,52 @@ import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.PreferredReadingMode
+import tachiyomi.domain.manga.repository.MangaRepository
 
 /**
- * What Neiro does with the preview members after a source update, called from Mihon's `UpdateMangaFromRemote`: stores
- * the update's series and chapter facts, and keeps its related titles callback for the related titles.
+ * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
+ * the update's related titles callback, and gives the series the source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)
 class PreviewSourceHooks(
-    private val store: PreviewMetaStore,
+    private val mangaRepository: MangaRepository,
     private val setMangaViewerFlags: SetMangaViewerFlags,
     private val relatedTitles: RelatedTitlesStore,
 ) {
 
-    private suspend fun applyReadingMode(manga: Manga, readingMode: String?) {
-        val mode = READING_MODES[readingMode] ?: return
-        if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
-        setMangaViewerFlags.awaitSetReadingMode(manga.id, mode.flagValue.toLong())
-    }
-
     /**
-     * Stores what [update] carries: series facts when details were fetched, chapter facts when chapters were. The
-     * first time the source names a reading mode for [manga], it becomes the series' reader mode unless the user
-     * already picked one.
+     * [manga] is the series as it was before the update. Mihon stores the source's reading mode but doesn't use it: the
+     * first time the source names one, it becomes the series' reader mode unless the user already picked one.
      */
-    suspend fun onUpdate(manga: Manga, update: SMangaUpdate, fetchDetails: Boolean, fetchChapters: Boolean) {
-        val mangaId = manga.id
+    suspend fun onUpdate(manga: Manga, update: SMangaUpdate) {
         update.related?.let {
-            relatedTitles.offer(mangaId, it)
+            relatedTitles.offer(manga.id, once(it))
             RelatedTitlesSupport.offeredRelated(manga.source)
         }
+        if (manga.preferredReadingMode != null) return
+        if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
         try {
-            if (fetchDetails) {
-                val meta = MangaMeta.of(update.manga()).takeUnless { it.isEmpty }
-                val known = store.mangaMeta(mangaId)?.readingMode
-                store.saveManga(mangaId, meta)
-                if (known == null) applyReadingMode(manga, meta?.readingMode)
-            }
-            if (fetchChapters) {
-                store.replaceChapters(mangaId, update.chapters().associate { it.url to ChapterMeta.of(it) })
-            }
+            val mode = mangaRepository.getMangaById(manga.id).preferredReadingMode?.let(::readerMode) ?: return
+            setMangaViewerFlags.awaitSetReadingMode(manga.id, mode.flagValue.toLong())
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            // Facts are extras: losing them must not fail the update
-            logcat(LogPriority.WARN, e) { "Couldn't store preview metadata" }
+            logcat(LogPriority.WARN, e) { "Couldn't apply the source's reading mode" }
         }
     }
 }
 
-private val READING_MODES = mapOf(
-    "RightToLeft" to ReadingMode.RIGHT_TO_LEFT,
-    "LeftToRight" to ReadingMode.LEFT_TO_RIGHT,
-    "LongStrip" to ReadingMode.WEBTOON,
-)
-
-/**
- * [update] with each callback running at most once, so [PreviewSourceHooks.onUpdate] reads what Mihon's update already
- * fetched instead of asking the source again.
- */
-fun memoized(update: SMangaUpdate): SMangaUpdate =
-    SMangaUpdate(once(update.manga), once(update.chapters), update.related?.let(::once))
+private fun readerMode(mode: PreferredReadingMode): ReadingMode = when (mode) {
+    PreferredReadingMode.RightToLeft -> ReadingMode.RIGHT_TO_LEFT
+    PreferredReadingMode.LeftToRight -> ReadingMode.LEFT_TO_RIGHT
+    PreferredReadingMode.LongStrip -> ReadingMode.WEBTOON
+}
 
 private object Unset
 
-private fun <T> once(block: suspend () -> T): suspend () -> T {
+/** [block] run at most once, so the related titles ask the source once however often they are read. */
+internal fun <T> once(block: suspend () -> T): suspend () -> T {
     val lock = Mutex()
     var result: Any? = Unset
     return {

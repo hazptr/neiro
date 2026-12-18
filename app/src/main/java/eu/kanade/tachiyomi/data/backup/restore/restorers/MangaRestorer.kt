@@ -19,7 +19,6 @@ class MangaRestorer(
     private val getCategories: GetCategories,
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
-    private val previewBackup: neiro.preview.PreviewBackup,
 ) {
 
     private val timeZone = TimeZone.currentSystemDefault()
@@ -33,6 +32,7 @@ class MangaRestorer(
         backupMangas: List<BackupManga>,
         backupCategories: List<BackupCategory>,
     ) {
+        neiro.preview.LegacyPreviewBackup.fill(backupMangas)
         val dbCategoriesByName = getCategories.await().associateBy { it.name }
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
 
@@ -68,6 +68,5 @@ class MangaRestorer(
                     ?.let { nextUpdate = it }
             }
         }
-        backupMangas.forEach { previewBackup.restore(it.source, it.url, it.neiroPreview) }
     }
 }

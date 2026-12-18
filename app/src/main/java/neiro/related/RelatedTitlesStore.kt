@@ -33,8 +33,10 @@ import kotlin.time.Duration.Companion.days
  * own list, and the first page of each keyword search the sheet ran. A pull to refresh fetches the source's list again.
  * A failed fetch keeps the stored list.
  *
- * Created with `IF NOT EXISTS` and without foreign keys, like `neiro.preview.PreviewMetaStore`; orphans and lists
- * fetched more than [KEPT_FOR] ago are dropped when the store opens. Not in backups: it's a cache.
+ * Created with `IF NOT EXISTS` instead of as a SQLDelight migration, since Mihon numbers its migrations and a Neiro one
+ * would collide with the next it adds, and without foreign keys, since a Mihon migration that rebuilds `manga` would
+ * cascade-delete these rows. Orphans and lists fetched more than [KEPT_FOR] ago are dropped when the store opens. Not in
+ * backups: it's a cache.
  */
 @Inject
 @SingleIn(AppScope::class)

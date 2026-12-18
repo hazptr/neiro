@@ -1,7 +1,12 @@
 package eu.kanade.tachiyomi
 
+import android.app.Application
 import eu.kanade.tachiyomi.source.model.SManga
+import mihon.app.di.appGraph
+import mihon.domain.manga.model.toSManga
 import tachiyomi.core.common.util.system.ImageUtil
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * Used by extensions.
@@ -35,10 +40,8 @@ object AppInfo {
     /**
      * Highest [SManga.ContentRating] the user allows in the app.
      *
-     * Sources whose site filters by content rating may pass it along with popular, latest and search requests.
-     * It's read when a request is made, so results already loaded don't change with it.
-     *
      * @since tachiyomix 1.7
      */
-    fun getMaxContentRating(): SManga.ContentRating = neiro.browse.ContentRatingLimit.current()
+    fun getMaxContentRating(): SManga.ContentRating =
+        Injekt.get<Application>().appGraph.sourcePreferences.maxContentRating.get().toSManga()
 }

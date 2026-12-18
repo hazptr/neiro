@@ -468,6 +468,6 @@ android {
 
 dependencies {
     implementation(neiro.bundles.media3)
-    // neiro.preview.PreviewMetaStore's own tables
+    // Neiro's own tables (neiro.related.RelatedTitlesStore, neiro.migrators.MigratorStore)
     implementation(libs.sqldelight.coroutines)
 }

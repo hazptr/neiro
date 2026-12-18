@@ -1,12 +1,16 @@
 package neiro.app
 
+import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
+import neiro.preview.PreviewGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.model.ContentRating
 
 /** Neiro's version code is Mihon's times this, plus the Neiro release on top of that Mihon version. */
 private const val NEIRO_VERSION_SCALE = 100
@@ -39,5 +43,30 @@ object NeiroStartup {
             val deleted = chapterCache().clear()
             logcat { "Cleared $deleted cached chapter files from before page list epoch $PAGE_LIST_EPOCH" }
         }
+    }
+
+    /**
+     * Moves what Neiro kept of the tachiyomix 1.7 members before Mihon had its own into Mihon's: the series and
+     * chapter details in Neiro's tables (in the background), and the content rating limit into [maxContentRating].
+     */
+    fun retirePreviewStore(
+        app: Application,
+        preferenceStore: PreferenceStore,
+        maxContentRating: Preference<ContentRating>,
+        scope: CoroutineScope,
+    ) {
+        carryContentRatingLimit(preferenceStore, maxContentRating)
+        scope.launch(Dispatchers.IO) { app.metroGraph<PreviewGraph>().previewStoreMove.run() }
+    }
+
+    /** Neiro's own content rating limit, if the user set one (also from a restored backup), replaces Mihon's. */
+    internal fun carryContentRatingLimit(
+        preferenceStore: PreferenceStore,
+        maxContentRating: Preference<ContentRating>,
+    ) {
+        val limit = preferenceStore.getString("pref_neiro_content_rating_limit")
+        if (!limit.isSet()) return
+        ContentRating.entries.find { it.name == limit.get() }?.let(maxContentRating::set)
+        limit.delete()
     }
 }

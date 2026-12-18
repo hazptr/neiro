@@ -79,7 +79,6 @@ import dev.icerock.moko.resources.PluralsResource
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
-import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.TimeZone
@@ -98,7 +97,10 @@ import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Star
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.Warning
+import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaStats
+import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
@@ -136,11 +138,11 @@ fun seriesHeaderItems(
 ) = with(list) {
     val manga = state.manga
     val fill = header.fill
-    // Held back while loading: the facts can land a moment before the details, and come in with them
-    val meta = header.meta.takeUnless { fill.loading }
+    // Held back while loading, so the facts come in with the details
+    val showFacts = !fill.loading
     val openAbout = { header.aboutOpen = true }
     item(key = "neiro-series-overview", contentType = "neiro-series-overview") {
-        SeriesOverview(header, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(header, fill, manga, showFacts, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
     }
     item(key = "neiro-series-actions", contentType = "neiro-series-actions") {
         SeriesActionTiles(
@@ -166,9 +168,9 @@ fun seriesHeaderItems(
             TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
         }
     }
-    if (meta != null && hasDetails(meta)) {
+    if (showFacts && hasDetails(manga)) {
         item(key = "neiro-series-details", contentType = "neiro-series-details") {
-            Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(meta, openAbout) }
+            Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(manga, openAbout) }
         }
     }
     // Only once there are titles, easing in; an empty answer leaves the list as it was
@@ -206,10 +208,9 @@ fun SeriesInfoPane(
     onEditNotes: () -> Unit,
 ) {
     val manga = state.manga
-    val storedMeta by rememberMangaMeta(manga.id)
     val related by neiro.related.rememberSeriesRelated(state)
     val fill = rememberSeriesFill(state)
-    val meta = storedMeta.takeUnless { fill.loading }
+    val showFacts = !fill.loading
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val openAbout = { aboutOpen = true }
     var heroBottom by remember { mutableIntStateOf(0) }
@@ -217,7 +218,9 @@ fun SeriesInfoPane(
     PaneWithRefreshLine(fill, { heroBottom.toFloat() }, barPx) {
         Column {
             Box(Modifier.onSizeChanged { heroBottom = it.height }) {
-                SeriesOverview(null, fill, manga, meta, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+                SeriesOverview(
+                    null, fill, manga, showFacts, state.source, appBarPadding, onCoverClick, doSearch, openAbout,
+                )
             }
             SeriesActionTiles(
                 manga = manga,
@@ -237,8 +240,8 @@ fun SeriesInfoPane(
             if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
                 TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
             }
-            meta?.takeIf(::hasDetails)?.let {
-                Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(it, openAbout) }
+            if (showFacts && hasDetails(manga)) {
+                Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(manga, openAbout) }
             }
             AnimatedVisibility(visible = related.isNotEmpty(), enter = fadeIn() + expandVertically()) {
                 neiro.related.SeriesRelatedRow(manga.id, related)
@@ -247,7 +250,7 @@ fun SeriesInfoPane(
         }
     }
     if (aboutOpen) {
-        SeriesAboutSheet(manga, meta, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
+        SeriesAboutSheet(manga, state.source, onTagSearch, onCopyTag) { aboutOpen = false }
     }
     neiro.related.RelatedTitlesSheetHost(manga, state.source)
 }
@@ -258,7 +261,8 @@ private fun SeriesOverview(
     header: SeriesHeaderState?,
     fill: SeriesFill,
     manga: Manga,
-    meta: MangaMeta?,
+    /** Whether the source's facts show yet: held back while loading. */
+    showFacts: Boolean,
     source: Source,
     appBarPadding: Dp,
     onCoverClick: () -> Unit,
@@ -275,7 +279,7 @@ private fun SeriesOverview(
                 header?.heroBottom = it.bottom
             },
     ) {
-        Backdrop(manga, meta?.banner, source, Modifier.matchParentSize())
+        Backdrop(manga, manga.shownBanner.takeIf { showFacts }, source, Modifier.matchParentSize())
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -337,7 +341,7 @@ private fun SeriesOverview(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                meta?.altTitles?.takeIf { it.isNotEmpty() }?.let { titles ->
+                manga.shownAltTitles.takeIf { showFacts && it.isNotEmpty() }?.let { titles ->
                     Crossfade(
                         targetState = titles,
                         modifier = Modifier
@@ -362,12 +366,12 @@ private fun SeriesOverview(
                         animationSpec = fill.crossfadeSpec(),
                         label = "author",
                     ) { (shownAuthor, shownArtist, status) ->
-                        AuthorLine(shownAuthor, shownArtist, status.code.toLong(), source, doSearch)
+                        AuthorLine(shownAuthor, shownArtist, status, source, doSearch)
                     }
                 }
-                meta?.let {
+                if (showFacts) {
                     RatingLanguageLine(
-                        meta = it,
+                        manga = manga,
                         source = source,
                         fill = fill,
                         modifier = Modifier
@@ -376,9 +380,9 @@ private fun SeriesOverview(
                             .dimWhileRefreshing(fill),
                     )
                 }
-                meta?.let {
+                if (showFacts) {
                     NumbersRow(
-                        meta = it,
+                        manga = manga,
                         fill = fill,
                         modifier = Modifier
                             .padding(top = 6.dp)
@@ -513,7 +517,7 @@ private fun AltTitlesLine(titles: List<String>, onOpenAbout: () -> Unit, modifie
 private fun AuthorLine(
     author: String?,
     artist: String?,
-    status: Long,
+    status: MangaStatus,
     source: Source,
     doSearch: (query: String, global: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -636,22 +640,26 @@ private fun Source.query(): String = """src:"$name" lang:$legacyLang""".takeIf {
 
 /** The status label; null for Unknown, which says nothing. */
 @Composable
-internal fun statusText(status: Long): String? = when (status) {
-    SManga.ONGOING.toLong() -> stringResource(MR.strings.ongoing)
-    SManga.COMPLETED.toLong() -> stringResource(MR.strings.completed)
-    SManga.LICENSED.toLong() -> stringResource(MR.strings.licensed)
-    SManga.PUBLISHING_FINISHED.toLong() -> stringResource(MR.strings.publishing_finished)
-    SManga.CANCELLED.toLong() -> stringResource(MR.strings.cancelled)
-    SManga.ON_HIATUS.toLong() -> stringResource(MR.strings.on_hiatus)
-    else -> previewStatusText(status)
+internal fun statusText(status: MangaStatus): String? = when (status) {
+    MangaStatus.Unknown -> null
+    MangaStatus.Ongoing -> stringResource(MR.strings.ongoing)
+    MangaStatus.Completed -> stringResource(MR.strings.completed)
+    MangaStatus.Licensed -> stringResource(MR.strings.licensed)
+    MangaStatus.PublishingFinished -> stringResource(MR.strings.publishing_finished)
+    MangaStatus.Cancelled -> stringResource(MR.strings.cancelled)
+    MangaStatus.OnHiatus -> stringResource(MR.strings.on_hiatus)
+    MangaStatus.Dropped -> stringResource(MR.strings.dropped)
+    MangaStatus.Upcoming -> stringResource(MR.strings.upcoming)
 }
 
 /** The content-rating chip, then the language; nothing when the source sets neither. */
 @Composable
-private fun RatingLanguageLine(meta: MangaMeta, source: Source, fill: SeriesFill, modifier: Modifier) {
+private fun RatingLanguageLine(manga: Manga, source: Source, fill: SeriesFill, modifier: Modifier) {
     val locale = appLocale()
-    val language = remember(meta, source.id, locale) { shownLanguage(meta, source, locale) }
-    val content = meta.shownContentRating
+    val language = remember(manga.originalLanguage, manga.language, source.id, locale) {
+        shownLanguage(manga, source, locale)
+    }
+    val content = manga.contentRating
     if (content == null && language == null) return
     Crossfade(
         targetState = content to language,
@@ -676,29 +684,28 @@ private fun RatingLanguageLine(meta: MangaMeta, source: Source, fill: SeriesFill
 }
 
 /** The original publication's language, else the one the source serves; null for none or a non-language tag. */
-internal fun shownLanguage(meta: MangaMeta, source: Source, locale: Locale): String? =
-    (meta.originalLanguage ?: meta.language ?: runCatching { source.language }.getOrNull())
+internal fun shownLanguage(manga: Manga, source: Source, locale: Locale): String? =
+    (manga.shownOriginalLanguage ?: manga.shownLanguage ?: runCatching { source.language }.getOrNull())
         ?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE }
         ?.let { languageName(it, locale) }
 
 /** Tags that name no single language. */
 internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
 
-/** The label of a `SManga.ContentRating` name. */
-internal fun contentRatingLabel(rating: String): StringResource = when (rating) {
-    "Everyone" -> MR.strings.preview_content_everyone
-    "Teen" -> MR.strings.preview_content_teen
-    "Mature" -> MR.strings.preview_content_mature
-    else -> MR.strings.preview_content_adults
+internal fun contentRatingLabel(rating: ContentRating): StringResource = when (rating) {
+    ContentRating.Everyone -> MR.strings.preview_content_everyone
+    ContentRating.Teen -> MR.strings.preview_content_teen
+    ContentRating.Mature -> MR.strings.preview_content_mature
+    ContentRating.Adults -> MR.strings.preview_content_adults
 }
 
 @Composable
-private fun ContentRatingChip(rating: String) {
+private fun ContentRatingChip(rating: ContentRating) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (rating) {
-        "Mature" -> colors.tertiaryContainer to colors.onTertiaryContainer
-        "Adults" -> colors.errorContainer to colors.onErrorContainer
-        else -> colors.surfaceContainerHighest to colors.onSurfaceVariant
+        ContentRating.Mature -> colors.tertiaryContainer to colors.onTertiaryContainer
+        ContentRating.Adults -> colors.errorContainer to colors.onErrorContainer
+        ContentRating.Everyone, ContentRating.Teen -> colors.surfaceContainerHighest to colors.onSurfaceVariant
     }
     Text(
         text = stringResource(contentRatingLabel(rating)),
@@ -719,38 +726,36 @@ internal class StatItem(
 )
 
 /** Views, likes and followers, those the source sets, in that order. */
-internal fun statItems(meta: MangaMeta): List<StatItem> = meta.stats?.let { stats ->
-    listOfNotNull(
-        stats.views?.let {
-            StatItem(
-                MaterialSymbols.RoundedFilled.Visibility,
-                it,
-                MR.plurals.preview_stats_views,
-                MR.strings.preview_views,
-            )
-        },
-        stats.likes?.let {
-            StatItem(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes, MR.strings.preview_likes)
-        },
-        stats.followers?.let {
-            StatItem(
-                MaterialSymbols.Rounded.Group,
-                it,
-                MR.plurals.preview_stats_followers,
-                MR.strings.preview_followers,
-            )
-        },
-    )
-}.orEmpty()
+internal fun statItems(stats: MangaStats): List<StatItem> = listOfNotNull(
+    stats.views?.let {
+        StatItem(
+            MaterialSymbols.RoundedFilled.Visibility,
+            it,
+            MR.plurals.preview_stats_views,
+            MR.strings.preview_views,
+        )
+    },
+    stats.likes?.let {
+        StatItem(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes, MR.strings.preview_likes)
+    },
+    stats.followers?.let {
+        StatItem(
+            MaterialSymbols.Rounded.Group,
+            it,
+            MR.plurals.preview_stats_followers,
+            MR.strings.preview_followers,
+        )
+    },
+)
 
 /**
  * ★ rating (votes), then each count with its icon. The rating and counts count up when the row first appears during
  * the fill, and on from their old value when they change.
  */
 @Composable
-private fun NumbersRow(meta: MangaMeta, fill: SeriesFill, modifier: Modifier) {
-    val rating = meta.rating
-    val stats = remember(meta) { statItems(meta) }
+private fun NumbersRow(manga: Manga, fill: SeriesFill, modifier: Modifier) {
+    val rating = manga.rating
+    val stats = remember(manga.stats) { statItems(manga.stats) }
     if (rating == null && stats.isEmpty()) return
     val locale = appLocale()
     val valueStyle = MaterialTheme.typography.titleMedium
@@ -986,15 +991,15 @@ private fun TagsSlot(
 }
 
 /** Whether the About sheet holds more than the summary and tags, so the Details row is worth showing. */
-private fun hasDetails(meta: MangaMeta): Boolean = meta.rating != null || meta.stats != null ||
-    meta.altTitles.isNotEmpty() || meta.shownTrackers.isNotEmpty() || meta.links.isNotEmpty() ||
-    meta.extraInfo.isNotEmpty()
+private fun hasDetails(manga: Manga): Boolean = manga.rating != null || manga.hasStats ||
+    manga.shownAltTitles.isNotEmpty() || manga.shownTrackers.isNotEmpty() || manga.shownLinks.isNotEmpty() ||
+    manga.shownExtraInfo.isNotEmpty()
 
 /** The row that opens the About sheet, worded from what the sheet holds beyond the summary and tags. */
 @Composable
-private fun SeriesDetailsRow(meta: MangaMeta, onOpenAbout: () -> Unit) {
-    val trackers = remember(meta.trackers) { meta.shownTrackers.size }
-    val links = meta.links.size
+private fun SeriesDetailsRow(manga: Manga, onOpenAbout: () -> Unit) {
+    val trackers = remember(manga.trackers) { manga.shownTrackers.size }
+    val links = remember(manga.externalLinks) { manga.shownLinks.size }
     val label = buildList {
         add(stringResource(MR.strings.preview_details))
         if (trackers > 0) add(pluralStringResource(MR.plurals.preview_trackers_count, trackers, trackers))

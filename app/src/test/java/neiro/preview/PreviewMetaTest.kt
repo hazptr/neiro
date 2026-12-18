@@ -1,71 +1,65 @@
 package neiro.preview
 
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterStats
+import tachiyomi.domain.chapter.model.ContentAccess
+import tachiyomi.domain.manga.model.ExternalLink
+import tachiyomi.domain.manga.model.ExtraInfo
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaStats
+import tachiyomi.domain.manga.model.MangaTracker
+import kotlin.time.Instant
 
 class PreviewMetaTest {
 
     @Test
-    fun `a series without preview members stores nothing`() {
-        val manga = SManga.create().apply {
-            title = "The Lighthouse Keeper"
-            genre = "Drama, Mystery"
-        }
-        MangaMeta.of(manga).isEmpty shouldBe true
+    fun `a series without the 1_7 members shows no facts`() {
+        val manga = Manga.create().copy(title = "The Lighthouse Keeper", language = "en")
+        manga.shownAltTitles shouldBe emptyList()
+        manga.shownBanner shouldBe null
+        manga.shownLinks shouldBe emptyList()
+        manga.shownTrackers shouldBe emptyList()
+        manga.shownExtraInfo shouldBe emptyList()
+        manga.hasStats shouldBe false
     }
 
     @Test
     fun `series facts keep what the contract allows`() {
-        val manga = SManga.create().apply {
-            title = "The Lighthouse Keeper"
-            altTitles = listOf(" Toudaimori ", "toudaimori", "The Lighthouse Keeper", "")
-            language = "en"
-            originalLanguage = "ja"
-            contentRating = SManga.ContentRating.Mature
-            rating = SManga.Rating(87, 120)
-            banner = "https://example.test/banner.webp"
+        val manga = Manga.create().copy(
+            title = "The Lighthouse Keeper",
+            altTitles = listOf(" Toudaimori ", "toudaimori", "The Lighthouse Keeper", ""),
+            originalLanguage = "ja",
+            banner = "https://example.test/banner.webp",
             externalLinks = listOf(
-                SManga.ExternalLink("Official", "https://example.test/x"),
-                SManga.ExternalLink("Bad", "ftp://x"),
-            )
-            trackers = mapOf(SManga.Tracker.AniList to "30002", SManga.Tracker.Kitsu to " ")
-        }
-        val meta = MangaMeta.of(manga)
-        meta.altTitles shouldBe listOf("Toudaimori")
-        meta.originalLanguage shouldBe "ja"
-        meta.isEmpty shouldBe false
-        meta.shownContentRating shouldBe "Mature"
-        meta.rating shouldBe MangaMeta.Rating(87, 120)
-        meta.banner shouldBe "https://example.test/banner.webp"
-        meta.links shouldBe listOf(MangaMeta.Link("Official", "https://example.test/x"))
-        meta.trackers shouldBe mapOf("AniList" to "30002")
-        meta.shownTrackers shouldBe listOf(MangaMeta.Link("AniList", "https://anilist.co/manga/30002"))
-    }
-
-    @Test
-    fun `every known content rating gets a chip`() {
-        val manga = SManga.create().apply { title = "x" }
-        MangaMeta.of(manga).shownContentRating shouldBe null
-        manga.contentRating = SManga.ContentRating.Everyone
-        MangaMeta.of(manga).isEmpty shouldBe false
-        MangaMeta.of(manga).shownContentRating shouldBe "Everyone"
-        SManga.ContentRating.entries.map { MangaMeta(contentRating = it.name).shownContentRating } shouldBe
-            listOf("Everyone", "Teen", "Mature", "Adults")
-        MangaMeta(contentRating = "Suggestive").shownContentRating shouldBe null
-    }
-
-    @Test
-    fun `out-of-range ratings and negative votes are dropped`() {
-        val manga = SManga.create().apply {
-            title = "x"
-            rating = SManga.Rating(110)
-        }
-        MangaMeta.of(manga).rating shouldBe null
-        manga.rating = SManga.Rating(50, -3)
-        MangaMeta.of(manga).rating shouldBe MangaMeta.Rating(50, null)
+                ExternalLink("Official", "https://example.test/x"),
+                ExternalLink("Bad", "ftp://x"),
+                ExternalLink(" ", "https://example.test/y"),
+                ExternalLink("Again", "https://example.test/x"),
+            ),
+            trackers = mapOf(MangaTracker.AniList to "30002", MangaTracker.Kitsu to " "),
+            extraInfo = listOf(
+                ExtraInfo(" Publisher ", " P "),
+                ExtraInfo("", "no label"),
+                ExtraInfo("Year", " "),
+                ExtraInfo("Publisher", "P"),
+                ExtraInfo("Year", "2001"),
+            ),
+            stats = MangaStats(views = 3),
+        )
+        manga.shownAltTitles shouldBe listOf("Toudaimori")
+        manga.shownOriginalLanguage shouldBe "ja"
+        manga.shownBanner shouldBe "https://example.test/banner.webp"
+        manga.shownLinks shouldBe listOf(ExternalLink("Official", "https://example.test/x"))
+        manga.shownTrackers shouldBe listOf(ExternalLink("AniList", "https://anilist.co/manga/30002"))
+        manga.shownExtraInfo shouldBe listOf(ExtraInfo("Publisher", "P"), ExtraInfo("Year", "2001"))
+        manga.hasStats shouldBe true
+        manga.copy(banner = "content://x").shownBanner shouldBe null
+        manga.copy(language = "not a tag").shownLanguage shouldBe null
     }
 
     @Test
@@ -76,236 +70,107 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `stored rows round-trip`() {
-        val json = kotlinx.serialization.json.Json {
-            ignoreUnknownKeys = true
-            explicitNulls = false
-        }
-        val manga = SManga.create().apply {
-            title = "x"
-            banner = "https://example.test/b.jpg"
-            rating = SManga.Rating(92)
-            trackers = mapOf(SManga.Tracker.MyAnimeList to "2")
-        }
-        val meta = MangaMeta.of(manga)
-        val encoded = json.encodeToString(MangaMeta.serializer(), meta)
-        json.decodeFromString(MangaMeta.serializer(), encoded) shouldBe meta
-        // Rows stored before contentRating keep their other facts
-        val old = """{"sexualContent":"Suggestive","banner":"https://example.test/b.jpg"}"""
-        json.decodeFromString(MangaMeta.serializer(), old) shouldBe MangaMeta(banner = "https://example.test/b.jpg")
-        val chapter = ChapterMeta.of(
-            SChapter.create().apply {
-                name = "x"
-                thumbnail = SChapter.Thumbnail("https://example.test/t.jpg", 0.7)
-            },
-        )
-        json.decodeFromString(ChapterMeta.serializer(), json.encodeToString(ChapterMeta.serializer(), chapter)) shouldBe
-            chapter
-    }
-
-    @Test
-    fun `stats keep known counts and drop negative ones`() {
-        val manga = SManga.create().apply {
-            url = "/m"
-            title = "x"
-        }
-        manga.stats shouldBe SManga.Stats()
-        MangaMeta.of(manga).stats shouldBe null
-        manga.stats = SManga.Stats(views = 1_234_567_890_123, likes = -1, followers = 0)
-        val meta = MangaMeta.of(manga)
-        meta.isEmpty shouldBe false
-        meta.stats shouldBe MangaMeta.Stats(views = 1_234_567_890_123, followers = 0)
-        manga.stats = SManga.Stats(likes = -5)
-        MangaMeta.of(manga).stats shouldBe null
-        manga.copy().stats shouldBe manga.stats
-
-        val chapter = SChapter.create().apply {
-            url = "/c"
-            name = "x"
-        }
-        chapter.stats shouldBe SChapter.Stats()
-        ChapterMeta.of(chapter).isEmpty shouldBe true
-        chapter.stats = SChapter.Stats(likes = 4_100)
-        ChapterMeta.of(chapter) shouldBe ChapterMeta(stats = ChapterMeta.Stats(likes = 4_100))
-        SChapter.create().apply { copyFrom(chapter) }.stats shouldBe chapter.stats
-
-        val json = kotlinx.serialization.json.Json {
-            ignoreUnknownKeys = true
-            explicitNulls = false
-        }
-        json.encodeToString(MangaMeta.serializer(), meta) shouldBe
-            """{"stats":{"views":1234567890123,"followers":0}}"""
-        json.decodeFromString(MangaMeta.serializer(), """{"stats":{"likes":3,"shares":9}}""") shouldBe
-            MangaMeta(stats = MangaMeta.Stats(likes = 3))
-    }
-
-    @Test
-    fun `music is stored only when set, under the name stored rows and backups use`() {
-        val chapter = SChapter.create().apply {
-            url = "/c"
-            name = "x"
-        }
-        chapter.hasMusic shouldBe false
-        ChapterMeta.of(chapter).isEmpty shouldBe true
-        chapter.hasMusic = true
-        val meta = ChapterMeta.of(chapter)
-        meta shouldBe ChapterMeta(hasMusic = true)
-        SChapter.create().apply { copyFrom(chapter) }.hasMusic shouldBe true
-
-        val json = kotlinx.serialization.json.Json {
-            ignoreUnknownKeys = true
-            explicitNulls = false
-        }
-        json.encodeToString(ChapterMeta.serializer(), meta) shouldBe """{"backgroundMusic":true}"""
-        json.encodeToString(ChapterMeta.serializer(), ChapterMeta(note = "n")) shouldBe """{"note":"n"}"""
-        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n"}""").hasMusic shouldBe false
-        // A row written before the rename
-        json.decodeFromString(ChapterMeta.serializer(), """{"note":"n","backgroundMusic":true}""") shouldBe
-            ChapterMeta(note = "n", hasMusic = true)
-    }
-
-    @Test
-    fun `extra info keeps labelled facts in order, trimmed, without blanks or repeats`() {
-        val manga = SManga.create().apply {
-            url = "/m"
-            title = "x"
-            extraInfo = listOf(
-                SManga.ExtraInfo(" Publisher ", " P "),
-                SManga.ExtraInfo("", "no label"),
-                SManga.ExtraInfo("Year", " "),
-                SManga.ExtraInfo("Publisher", "P"),
-                SManga.ExtraInfo("Year", "2001"),
-            )
-        }
-        val meta = MangaMeta.of(manga)
-        meta.extraInfo shouldBe listOf(MangaMeta.ExtraInfo("Publisher", "P"), MangaMeta.ExtraInfo("Year", "2001"))
-        manga.copy().extraInfo.size shouldBe 5
-
-        val json = kotlinx.serialization.json.Json {
-            ignoreUnknownKeys = true
-            explicitNulls = false
-        }
-        json.encodeToString(MangaMeta.serializer(), MangaMeta(extraInfo = meta.extraInfo)) shouldBe
-            """{"extraInfo":[{"label":"Publisher","value":"P"},{"label":"Year","value":"2001"}]}"""
-        // Rows and backups written before extraInfo
-        json.decodeFromString(MangaMeta.serializer(), """{"banner":"https://a.test/b.png"}""").extraInfo shouldBe
-            emptyList()
-    }
-
-    @Test
-    @Suppress("UNCHECKED_CAST")
-    fun `tracker keys that are not trackers are dropped`() {
-        val manga = SManga.create().apply {
-            title = "x"
-            trackers = mapOf("anilist" to "1", SManga.Tracker.Kitsu to "7") as Map<SManga.Tracker, String>
-        }
-        MangaMeta.of(manga).trackers shouldBe mapOf("Kitsu" to "7")
-    }
-
-    @Test
     fun `tracker pages`() {
-        val urls = SManga.Tracker.entries.associateWith { trackerUrl(it, "42") }
+        val urls = MangaTracker.entries.associateWith { trackerUrl(it, "42") }
         urls shouldBe mapOf(
-            SManga.Tracker.AniList to "https://anilist.co/manga/42",
-            SManga.Tracker.Bangumi to "https://bgm.tv/subject/42",
-            SManga.Tracker.Comick to "https://comick.io/comic/42",
-            SManga.Tracker.Hikka to "https://hikka.io/manga/42",
-            SManga.Tracker.Kitsu to "https://kitsu.app/manga/42",
-            SManga.Tracker.MangaBaka to "https://mangabaka.org/42",
-            SManga.Tracker.MangaUpdates to "https://www.mangaupdates.com/series.html?id=42",
-            SManga.Tracker.MyAnimeList to "https://myanimelist.net/manga/42",
-            SManga.Tracker.Shikimori to "https://shikimori.io/mangas/42",
-            SManga.Tracker.AnimePlanet to "https://www.anime-planet.com/manga/42",
-            SManga.Tracker.NovelUpdates to "https://www.novelupdates.com/series/42",
+            MangaTracker.AniList to "https://anilist.co/manga/42",
+            MangaTracker.Bangumi to "https://bgm.tv/subject/42",
+            MangaTracker.Comick to "https://comick.io/comic/42",
+            MangaTracker.Hikka to "https://hikka.io/manga/42",
+            MangaTracker.Kitsu to "https://kitsu.app/manga/42",
+            MangaTracker.MangaBaka to "https://mangabaka.org/42",
+            MangaTracker.MangaUpdates to "https://www.mangaupdates.com/series.html?id=42",
+            MangaTracker.MyAnimeList to "https://myanimelist.net/manga/42",
+            MangaTracker.Shikimori to "https://shikimori.io/mangas/42",
+            MangaTracker.AnimePlanet to "https://www.anime-planet.com/manga/42",
+            MangaTracker.NovelUpdates to "https://www.novelupdates.com/series/42",
         )
-        trackerUrl(SManga.Tracker.MangaUpdates, "pb8uwds") shouldBe "https://www.mangaupdates.com/series/pb8uwds"
-        trackerUrl(SManga.Tracker.Hikka, "some-title-1a2b") shouldBe "https://hikka.io/manga/some-title-1a2b"
-        trackerUrl(SManga.Tracker.AniList, "1/../x") shouldBe null
-        trackerUrl(SManga.Tracker.AniList, "1?a") shouldBe null
-        trackerUrl(SManga.Tracker.AniList, " ") shouldBe null
-        SManga.Tracker.entries.map { it.title } shouldBe listOf(
+        trackerUrl(MangaTracker.MangaUpdates, "pb8uwds") shouldBe "https://www.mangaupdates.com/series/pb8uwds"
+        trackerUrl(MangaTracker.Hikka, "some-title-1a2b") shouldBe "https://hikka.io/manga/some-title-1a2b"
+        trackerUrl(MangaTracker.AniList, "1/../x") shouldBe null
+        trackerUrl(MangaTracker.AniList, "1?a") shouldBe null
+        trackerUrl(MangaTracker.AniList, " ") shouldBe null
+        MangaTracker.entries.map { it.title } shouldBe listOf(
             "AniList", "Bangumi", "Comick", "Hikka", "Kitsu", "MangaBaka", "MangaUpdates", "MyAnimeList",
             "Shikimori", "Anime-Planet", "NovelUpdates",
         )
+        // A tracker without a page Neiro can link still shows, without the tap
+        Manga.create().copy(trackers = mapOf(MangaTracker.AniList to "1/2")).shownTrackers shouldBe
+            listOf(ExternalLink("AniList", ""))
     }
 
     @Test
-    fun `chapter thumbnails keep a web url and clamp their aspect ratio`() {
-        fun meta(url: String, aspect: Double) = ChapterMeta.of(
-            SChapter.create().apply {
-                name = "x"
-                thumbnail = SChapter.Thumbnail(url, aspect)
-            },
-        )
-        meta("https://example.test/t.jpg", 0.7).thumbnail shouldBe
-            ChapterMeta.Thumbnail("https://example.test/t.jpg", 0.7)
-        meta("content://x", 1.0).thumbnail shouldBe null
-        meta("content://x", 1.0).isEmpty shouldBe true
-        thumbnailAspect(0.7) shouldBe 0.7f
-        thumbnailAspect(0.1) shouldBe 0.5f
-        thumbnailAspect(5.0) shouldBe 2f
-        thumbnailAspect(Double.NaN) shouldBe 1f
-        thumbnailAspect(0.0) shouldBe 1f
-        thumbnailAspect(-2.0) shouldBe 1f
-        SChapter.Thumbnail("https://example.test/t.jpg").aspectRatio shouldBe 1.0
-    }
-
-    @Test
-    fun `a memoized update evaluates each callback once`() {
+    fun `related titles are fetched once however often they are read`() {
         var calls = 0
-        val manga = SManga.create().apply { title = "x" }
-        val update = SMangaUpdate(
-            manga = {
-                calls++
-                manga
-            },
-            chapters = { emptyList() },
-        )
-        val memoized = memoized(update)
-        kotlinx.coroutines.runBlocking {
-            memoized.manga() shouldBe manga
-            memoized.manga() shouldBe manga
-        }
-        calls shouldBe 1
-    }
-
-    @Test
-    fun `memoized related is fetched once when asked, and null when the source has none`() {
-        val manga = SManga.create().apply { title = "x" }
-        val other = SManga.create().apply { title = "y" }
-        var calls = 0
-        val update = SMangaUpdate(manga, { emptyList() }) {
+        val related = once {
             calls++
-            listOf(other)
+            listOf("y")
         }
         calls shouldBe 0
-        val memoized = memoized(update)
-        kotlinx.coroutines.runBlocking {
-            memoized.related!!() shouldBe listOf(other)
-            memoized.related!!() shouldBe listOf(other)
+        runBlocking {
+            related() shouldBe listOf("y")
+            related() shouldBe listOf("y")
         }
         calls shouldBe 1
-        SMangaUpdate(manga, emptyList()).related shouldBe null
-        kotlinx.coroutines.runBlocking { SMangaUpdate(manga, emptyList(), emptyList()).related!!() } shouldBe
-            emptyList()
     }
 
     @Test
-    fun `chapter facts and mixed languages`() {
-        val chapter = SChapter.create().apply {
-            name = "Ch.31"
-            url = "/c/31"
-            scanlators = listOf("Relay Scans", " ", "Relay Scans")
-            language = "es-419"
-            contentAccess = SChapter.ContentAccess.Locked
-            note = " Premium "
+    fun `chapter rows read Mihon's chapter`() {
+        val chapter = Chapter.create().copy(
+            name = "Ch.31",
+            language = "es-419",
+            contentAccess = ContentAccess.Locked,
+            note = " Premium ",
+            stats = ChapterStats(views = 10),
+            hasMusic = true,
+        )
+        val row = chapterRow(chapter, now = 0) { "Spanish" }
+        row shouldBe ChapterRow(
+            locked = true,
+            unlocksAt = null,
+            note = "Premium",
+            languageName = "Spanish",
+            volume = null,
+            number = null,
+            views = 10,
+            likes = null,
+            hasMusic = true,
+        )
+        // Chapter.create() leaves the numbers "nan", which means unknown
+        Chapter.create().volume shouldBe Chapter.NAN
+        chapterRow(Chapter.create().copy(number = "12", volume = "2"), 0) { null }.let {
+            it.number shouldBe "12"
+            it.volume shouldBe "2"
+            it.locked shouldBe false
+            it.languageName shouldBe null
         }
-        val meta = ChapterMeta.of(chapter)
-        meta shouldBe
-            ChapterMeta(scanlators = listOf("Relay Scans"), language = "es-419", access = "Locked", note = "Premium")
-        ChapterMetas(mapOf(1L to meta, 2L to meta.copy(language = "en"))).mixedLanguages shouldBe true
-        ChapterMetas(mapOf(1L to meta, 2L to meta)).mixedLanguages shouldBe false
-        ChapterMeta.of(SChapter.create().apply { name = "x" }).isEmpty shouldBe true
+        chapterRow(Chapter.create().copy(language = "not a tag"), 0) { "x" }.languageName shouldBe null
+    }
+
+    @Test
+    fun `scheduled chapters are locked until they unlock`() {
+        val chapter = Chapter.create().copy(
+            contentAccess = ContentAccess.Scheduled(Instant.fromEpochMilliseconds(2_000)),
+        )
+        chapterRow(chapter, 1_000) { null }.let {
+            it.locked shouldBe true
+            it.unlocksAt shouldBe 2_000L
+        }
+        chapterRow(chapter, 3_000) { null }.let {
+            it.locked shouldBe false
+            it.unlocksAt shouldBe null
+        }
+        chapterRow(chapter.copy(contentAccess = ContentAccess.Unlocked), 0) { null }.locked shouldBe false
+    }
+
+    @Test
+    fun `mixed languages over the listed chapters`() {
+        fun item(id: Long, language: String?) =
+            ChapterList.Item(Chapter.create().copy(id = id, language = language), Download.State.NOT_DOWNLOADED)
+        val missing = ChapterList.MissingCount("m", 2)
+        MixedLanguages.of(listOf(item(1, "en"), missing, item(2, "en"))) shouldBe false
+        MixedLanguages.of(listOf(item(1, "en"), item(2, "es-419"))) shouldBe true
+        MixedLanguages.of(listOf(item(1, "en"), item(2, null))) shouldBe false
     }
 
     @Test
@@ -323,25 +188,11 @@ class PreviewMetaTest {
         name("Extras", "2", null) shouldBe "Vol.2 – Extras"
         name("Plain", null, null) shouldBe "Plain"
         name("", "1", "1") shouldBe "Vol.1 Ch.1"
-    }
-
-    @Test
-    fun `scheduled chapters are locked until they unlock`() {
-        val chapter = SChapter.create().apply {
-            name = "x"
-            contentAccess = SChapter.ContentAccess.Scheduled(kotlin.time.Instant.fromEpochMilliseconds(2_000))
-        }
-        val meta = ChapterMeta.of(chapter)
-        meta.isLocked(1_000) shouldBe true
-        meta.unlocksAt(1_000) shouldBe 2_000L
-        meta.isLocked(3_000) shouldBe false
-        meta.unlocksAt(3_000) shouldBe null
-        ChapterMeta.of(
-            SChapter.create().apply {
-                name = "y"
-                contentAccess = SChapter.ContentAccess.Unlocked
-            },
-        ).isLocked(0) shouldBe
-            false
+        // Numbers Mihon read from the name itself
+        name("第48話", null, "48") shouldBe "第48話"
+        name("48화", null, "48") shouldBe "48화"
+        name("Orbit 31", null, "31") shouldBe "Orbit 31"
+        name("Orbit 131", null, "31") shouldBe "Ch.31 – Orbit 131"
+        name("Orbit 31.5", null, "31") shouldBe "Ch.31 – Orbit 31.5"
     }
 }

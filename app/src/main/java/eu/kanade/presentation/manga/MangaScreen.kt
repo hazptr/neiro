@@ -709,7 +709,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                val preview = neiro.preview.rememberChapterRow(manga.id, item.chapter.id, manga.source)
+                val preview = neiro.preview.rememberChapterRow(item.chapter, chapters)
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -717,7 +717,7 @@ private fun LazyListScope.sharedChapterItems(
                             formatChapterNumber(item.chapter.chapterNumber),
                         )
                     } else {
-                        preview?.displayName(item.chapter.name) ?: item.chapter.name
+                        preview.displayName(item.chapter.name)
                     },
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
@@ -728,7 +728,7 @@ private fun LazyListScope.sharedChapterItems(
                                 it + 1,
                             )
                         },
-                    scanlator = preview?.scanlators ?: item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
+                    scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
                     thumbnail = if (manga.showChapterThumbnail) {
                         item.chapter.thumbnail
                             ?.let { ChapterThumbnailImage(manga.source, it.url) }

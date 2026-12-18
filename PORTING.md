@@ -69,7 +69,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Privacy:** telemetry is hard-wired off in `gradle/build-logic/.../BuildConfig.kt`, analytics and
   crash reporting default to off, a fixed name replaces the random package in `WebViewUtil`, and the
   update check time is stored (`BasePreferences.lastAppUpdateCheck`).
-- **Startup:** `neiro.app.NeiroStartup`, called from `App`.
+- **Startup:** `neiro.app.NeiroStartup`, called from `App` (`clearStalePageLists`, and `retirePreviewStore`: once, it moves
+  Neiro's old 1.7 store and content rating limit into Mihon's, see the preview API below).
 - **Related titles:** one `addAll(neiro.related.neiroMangaOverflowActions())` at the end of the overflow list in
   `MangaToolbar`, and the `action_related_titles`, `related_titles_more_like_this` and `related_titles_suggested`
   strings. The entry reads the series from the screen's existing `MangaViewModel` (androidx default key) and the
@@ -77,7 +78,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
   merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
   the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps the source's list
-  per series in its own `neiro_related_titles` table (created at runtime like `PreviewMetaStore`'s, fresh for the series' fetch interval), and
+  per series in its own `neiro_related_titles` table (created at runtime, fresh for the series' fetch interval), and
   the `related_titles_more_like_this_count` string. It fetches when a series page opens without a fresh stored list,
   which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a bottom sheet:
   the source's list, then one chip per keyword search, each fetched when first selected and stored there too), hosted
@@ -223,21 +224,24 @@ The changes inside Mihon's files, so a conflict is quick to place:
   constructors and getters), `Source.language`/`CatalogueSource.language`, `SManga.extraInfo`, `SManga.DROPPED` and
   `UPCOMING`, `source.ResolvableSource`: all Mihon's since it took tachiyomix 1.7 (#4411), with its own keep rules in
   `source-api/consumer-proguard.pro` plus Neiro's `ResolvableSource$*`, `SChapter$*` and `SManga$*` wildcards. `ImageDecoder` is in
-  `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` (one line) reads
-  `neiro.browse.ContentRatingLimit`, set on the Neiro settings screen
-  (`pref_neiro_content_rating_limit`, default Adults; the
-  `neiro_browse_content_rating_limit` string). Deep links, `DuplicateMangaDialog`'s statuses and
-  `AdaptiveSheet` are Mihon's. Mihon now also stores the 1.7 fields in its own columns (migration 22); Neiro's
-  `PreviewMetaStore` still keeps its copy until the series page reads Mihon's. `PreviewSourceHooks` keeps each update's `related` in
+  `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` and its setting (Browse settings,
+  `SourcePreferences.maxContentRating`) are Mihon's. Deep links, `DuplicateMangaDialog`'s statuses and `AdaptiveSheet` are
+  Mihon's. Mihon stores every 1.7 member in its own columns (migration 22) and backup fields, and Neiro reads only those.
+  Neiro's earlier copy is retired: `NeiroStartup.retirePreviewStore` (one line in `App`) carries its content rating limit
+  (`pref_neiro_content_rating_limit`, also when a restored backup brings it back) into Mihon's and starts
+  `neiro.preview.PreviewStoreMove`, which fills Mihon's empty columns from the old `neiro_manga_meta`/`neiro_chapter_meta`
+  tables (Mihon's values win; the language Mihon's migration copied from the source counts as empty) and then drops them.
+  Old backups: `BackupManga.neiroPreview` (proto 9100) is read-only; one line at the start of `MangaRestorer.restore`,
+  `neiro.preview.LegacyPreviewBackup.fill(backupMangas)`, fills the backup's empty 1.7 fields from it before Mihon restores
+  them. `PreviewSourceHooks.onUpdate(manga, update)` after the update in `UpdateMangaFromRemote` (plus a constructor
+  parameter) keeps each update's `related` in
   `neiro.related.RelatedTitlesStore`; without one, the related titles ask the source's `getMangaUpdate` for neither
-  details nor chapters and take its `related`, then the extensions-lib reflection API.
+  details nor chapters and take its `related`, then the extensions-lib reflection API. It also applies the source's
+  reading mode (Mihon's `preferredReadingMode`, which Mihon stores but doesn't use) the first time the source names one,
+  unless the user picked a mode.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
-  `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. `UpdateMangaFromRemote` is Mihon's plus a
-  `neiro.preview.PreviewSourceHooks` constructor parameter, `.let(previewHooks::memoized)` on its `getMangaUpdate`
-  call (Mihon's callbacks don't cache, and `onUpdate` reads the same update again) and `onUpdate` after the update. Storage is Neiro's own tables (`neiro.preview.PreviewMetaStore`, created at first use, no SQLDelight
-  migration, no foreign keys); the app module gets `sqldelight.coroutines` in Neiro's dependency block. Backups:
-  `BackupManga.neiroPreview` (proto 9100), one line each in `MangaBackupCreator` and `MangaRestorer` (plus a constructor
-  parameter each). UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
+  `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. The app module gets `sqldelight.coroutines` in Neiro's
+  dependency block for Neiro's own tables. UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
   file unchanged, and its `MangaInfoBox`, `MangaActionRow` and `ExpandableMangaDescription` go unused). Its loading
   skeletons and fill (`neiro.preview.SeriesFill`) follow the state's `manga.initialized` and `isRefreshingData`, and read
   the screen's `MangaViewModel` the same way as the related titles entry for its error snackbar, since a refresh that
@@ -252,9 +256,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   phones; Mihon's import goes): its indicator only follows the finger and leaves once the refresh starts, and on phones
   `SeriesHeaderOverlay` draws it so it shows above the cover. Tablet layout: one
   `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
-  (`neiro.related.SeriesRelatedRow`). `MangaScreen` reads `rememberChapterRow` for each chapter (its `displayName` leads the name with the volume and number);
-  `MangaChapterListItem` takes `preview` and starts the row with Mihon's chapter thumbnail when it has one, else
-  `ChapterThumbnail`; dims locked rows like read ones
+  (`neiro.related.SeriesRelatedRow`). The header and About sheet read Mihon's `Manga` (the `shown*` helpers in
+  `PreviewMeta.kt` leave out values that break the lib's contract). `MangaScreen` reads
+  `rememberChapterRow(item.chapter, chapters)` for each chapter (its `displayName` leads the name with the volume and
+  number unless the name has the number); `MangaChapterListItem` takes `preview`, dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
   strings and plurals and the `star`, `star_half`, `lock`, `translate` icons, and `keyboard_arrow_right.svg` in

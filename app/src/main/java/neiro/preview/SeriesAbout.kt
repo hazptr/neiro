@@ -53,6 +53,7 @@ import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
+import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -209,14 +210,12 @@ private fun MoreChip(count: Int, onClick: () -> Unit, modifier: Modifier = Modif
 @Composable
 internal fun SeriesAboutSheet(
     manga: Manga,
-    meta: MangaMeta?,
     source: Source,
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
-    val meta = meta ?: MangaMeta()
     val locale = appLocale()
     TitledSheet(
         title = stringResource(MR.strings.preview_about),
@@ -236,7 +235,7 @@ internal fun SeriesAboutSheet(
             }
 
             val details = buildList {
-                meta.rating?.let {
+                manga.rating?.let {
                     val value = ratingValue(it.score, locale)
                     val scale = remember(locale) { ratingScale(locale) }
                     val text = it.votes?.let { votes ->
@@ -251,20 +250,21 @@ internal fun SeriesAboutSheet(
                     add(stringResource(MR.strings.preview_rating) to text)
                 }
                 val format = remember(locale) { NumberFormat.getIntegerInstance(locale) }
-                statItems(meta).forEach { add(stringResource(it.label) to format.format(it.count)) }
-                meta.shownContentRating?.let {
+                statItems(manga.stats).forEach { add(stringResource(it.label) to format.format(it.count)) }
+                manga.contentRating?.let {
                     add(stringResource(MR.strings.preview_content_rating) to stringResource(contentRatingLabel(it)))
                 }
-                meta.originalLanguage?.let {
+                val originalLanguage = manga.shownOriginalLanguage
+                originalLanguage?.let {
                     add(stringResource(MR.strings.preview_original_language) to languageName(it, locale))
                 }
                 // The source's own language when the series doesn't say
-                val language = meta.language ?: runCatching { source.language }.getOrNull()
-                language?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE && it != meta.originalLanguage }?.let {
+                val language = manga.shownLanguage ?: runCatching { source.language }.getOrNull()
+                language?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE && it != originalLanguage }?.let {
                     add(stringResource(MR.strings.preview_language) to languageName(it, locale))
                 }
-                statusText(manga.status.code.toLong())?.let { add(stringResource(MR.strings.preview_status) to it) }
-                meta.extraInfo.forEach { add(it.label to it.value) }
+                statusText(manga.status)?.let { add(stringResource(MR.strings.preview_status) to it) }
+                manga.shownExtraInfo.forEach { add(it.label to it.value) }
             }
             if (details.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_details))
@@ -283,10 +283,11 @@ internal fun SeriesAboutSheet(
                 }
             }
 
-            if (meta.altTitles.isNotEmpty()) {
+            val altTitles = remember(manga.altTitles, manga.title) { manga.shownAltTitles }
+            if (altTitles.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_other_titles))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    meta.altTitles.forEach { title ->
+                    altTitles.forEach { title ->
                         // Long-press copies, as Mihon's own title does
                         Text(
                             text = title,
@@ -315,15 +316,16 @@ internal fun SeriesAboutSheet(
                 }
             }
 
-            val trackers = remember(meta.trackers) { meta.shownTrackers }
+            val trackers = remember(manga.trackers) { manga.shownTrackers }
             if (trackers.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_trackers))
                 LinkFlow { trackers.forEach { LinkChip(it, MaterialSymbols.Rounded.OpenInNew) } }
             }
 
-            if (meta.links.isNotEmpty()) {
+            val links = remember(manga.externalLinks) { manga.shownLinks }
+            if (links.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_links))
-                LinkFlow { meta.links.forEach { LinkChip(it, MaterialSymbols.Rounded.Link) } }
+                LinkFlow { links.forEach { LinkChip(it, MaterialSymbols.Rounded.Link) } }
             }
         }
     }
@@ -353,7 +355,7 @@ private fun LinkFlow(content: @Composable () -> Unit) {
  * doesn't already say it; tap opens it. A tracker id Neiro has no page for is shown without the tap.
  */
 @Composable
-private fun LinkChip(link: MangaMeta.Link, icon: ImageVector) {
+private fun LinkChip(link: ExternalLink, icon: ImageVector) {
     val context = LocalContext.current
     val locale = appLocale()
     val language = remember(link.label, link.language, locale) {

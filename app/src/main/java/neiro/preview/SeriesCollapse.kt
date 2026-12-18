@@ -61,7 +61,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Stable
 class SeriesHeaderState internal constructor(
     private val listState: LazyListState,
-    metaState: State<MangaMeta?>,
     relatedState: State<List<Manga>>,
     aboutState: MutableState<Boolean>,
     /** The header's loading and fill motion. */
@@ -69,9 +68,6 @@ class SeriesHeaderState internal constructor(
     /** The pull to refresh gesture's state, shared by the list's gesture and the indicator over the cover. */
     internal val pull: PullToRefreshState,
 ) {
-    /** The series' stored facts, read once for the screen. */
-    internal val meta: MangaMeta? by metaState
-
     /** The source's related titles; empty until there are some. */
     internal val related: List<Manga> by relatedState
 
@@ -148,18 +144,17 @@ class SeriesHeaderState internal constructor(
 }
 
 /**
- * The phone header's state for one series screen; also reads the series' facts and related titles, once, and follows
+ * The phone header's state for one series screen; also reads the series' related titles, once, and follows
  * the header's fill.
  */
 @Composable
 fun rememberSeriesHeader(listState: LazyListState, state: MangaViewModel.State.Success): SeriesHeaderState {
-    val meta = rememberMangaMeta(state.manga.id)
     val related = neiro.related.rememberSeriesRelated(state)
     val about = rememberSaveable { mutableStateOf(false) }
     val fill = rememberSeriesFill(state)
     val pull = rememberPullToRefreshState()
-    return remember(listState, meta, related, about, fill, pull) {
-        SeriesHeaderState(listState, meta, related, about, fill, pull)
+    return remember(listState, related, about, fill, pull) {
+        SeriesHeaderState(listState, related, about, fill, pull)
     }
 }
 
@@ -199,8 +194,7 @@ internal fun Modifier.fadeUnderBar(state: SeriesHeaderState?): Modifier {
  */
 @Composable
 fun SeriesBarTitle(state: SeriesHeaderState, manga: Manga, onCoverClick: () -> Unit) {
-    val meta = state.meta
-    val stats = remember(meta) { meta?.let(::statItems).orEmpty() }
+    val stats = remember(manga.stats) { statItems(manga.stats) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
@@ -232,7 +226,7 @@ fun SeriesBarTitle(state: SeriesHeaderState, manga: Manga, onCoverClick: () -> U
                     translationY = (1f - shown) * 6.dp.toPx()
                 },
             )
-            val rating = meta?.rating
+            val rating = manga.rating
             if (rating != null || stats.isNotEmpty()) {
                 Row(
                     modifier = Modifier.graphicsLayer {
@@ -331,7 +325,6 @@ fun SeriesHeaderOverlay(
     if (state.aboutOpen) {
         SeriesAboutSheet(
             manga = manga,
-            meta = state.meta,
             source = source,
             onTagSearch = onTagSearch,
             onCopyTag = onCopyTag,
