@@ -87,7 +87,7 @@ class LegacyPreviewTest {
     @Test
     fun `the move fills Mihon's empty chapter fields`() {
         val chapter = Chapter.create().copy(id = 3, number = null, volume = null, language = "en")
-        fillFromLegacy(chapter, chapterMeta, oldMangaLanguage = "en", newMangaLanguage = "es-419") shouldBe
+        fillFromLegacy(chapter, chapterMeta, fallbackLanguage = "en", mangaLanguage = "es-419") shouldBe
             chapter.copy(
                 number = "12.5",
                 volume = "2",
@@ -114,16 +114,51 @@ class LegacyPreviewTest {
             thumbnail = ChapterThumbnail("https://example.test/m.jpg"),
             stats = ChapterStats(views = 1),
         )
-        fillFromLegacy(chapter, chapterMeta, oldMangaLanguage = "en", newMangaLanguage = "es-419") shouldBe
+        fillFromLegacy(chapter, chapterMeta, fallbackLanguage = "en", mangaLanguage = "es-419") shouldBe
             chapter.copy(hasMusic = true)
         // A chapter without a row of its own takes the series' new language over the old fallback
         val plain = Chapter.create().copy(id = 4, language = "en")
-        fillFromLegacy(plain, null, oldMangaLanguage = "en", newMangaLanguage = "es-419") shouldBe
+        fillFromLegacy(plain, null, fallbackLanguage = "en", mangaLanguage = "es-419") shouldBe
             plain.copy(language = "es-419")
-        fillFromLegacy(plain, null, oldMangaLanguage = "en", newMangaLanguage = "en") shouldBe plain
+        fillFromLegacy(plain, null, fallbackLanguage = "en", mangaLanguage = "en") shouldBe plain
         // A scheduled chapter without its time reads as locked, as Mihon reads its column
         LegacyChapterMeta(access = "Scheduled").domainAccess shouldBe ContentAccess.Locked
         LegacyChapterMeta(number = "nan").domainNumber shouldBe null
+    }
+
+    @Test
+    fun `what Mihon's migration made of the old columns counts as empty`() {
+        val legacy = LegacyChapterMeta(number = "12.3456", scanlators = listOf("Relay Scans", "Night Owls"))
+        // Migration 22: the float number rounded to 3 decimals, the joined groups as one
+        val migrated = Chapter.create().copy(number = "12.346", scanlators = listOf("Relay Scans, Night Owls"))
+        fillFromLegacy(migrated, legacy, fallbackLanguage = null, mangaLanguage = null) shouldBe migrated.copy(
+            number = "12.3456",
+            scanlators = listOf("Relay Scans", "Night Owls"),
+        )
+        // A whole number loses its decimals, a letter its own
+        LegacyChapterMeta(number = "7.0").numberOver("7") shouldBe "7.0"
+        LegacyChapterMeta(number = "7a").numberOver("7") shouldBe "7a"
+        // Anything else is Mihon's own
+        legacy.numberOver("13") shouldBe "13"
+        legacy.scanlatorsOver(listOf("Night Owls")) shouldBe listOf("Night Owls")
+        LegacyChapterMeta(number = "nan").numberOver("12") shouldBe "12"
+        LegacyChapterMeta().scanlatorsOver(emptyList()) shouldBe emptyList()
+        // Restoring an older backup alike
+        val backup = BackupChapter(
+            url = "/c",
+            name = "c",
+            number = "12.346",
+            scanlators = listOf("Relay Scans, Night Owls"),
+        )
+        val backupManga = BackupManga(
+            source = 1,
+            url = "/m",
+            chapters = listOf(backup),
+            neiroPreview = """{"chapters":{"/c":{"number":"12.3456","scanlators":["Relay Scans","Night Owls"]}}}""",
+        )
+        LegacyPreviewBackup.fill(backupManga)
+        backup.number shouldBe "12.3456"
+        backup.scanlators shouldBe listOf("Relay Scans", "Night Owls")
     }
 
     @OptIn(ExperimentalSerializationApi::class)

@@ -470,4 +470,6 @@ dependencies {
     implementation(neiro.bundles.media3)
     // Neiro's own tables (neiro.related.RelatedTitlesStore, neiro.migrators.MigratorStore)
     implementation(libs.sqldelight.coroutines)
+    // neiro.preview.PreviewStoreMoveTest
+    testImplementation(neiro.sqldelight.sqliteDriver)
 }

@@ -7,6 +7,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
 import tachiyomi.domain.chapter.model.ChapterThumbnail
 import tachiyomi.domain.chapter.model.ContentAccess
+import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
@@ -96,6 +97,26 @@ internal data class LegacyChapterMeta(
 
     val domainNumber: String? get() = number?.takeIf(Chapter.numberPattern::matches)
 
+    /**
+     * [current] unless it is empty or only what Mihon's migration 22 made of the old number column, the same number
+     * rounded to 3 decimals: then this one, as the source gave it.
+     */
+    fun numberOver(current: String?): String? {
+        val number = domainNumber ?: return current
+        val migrated = number.trimEnd { it.isLetter() }.toDoubleOrNull()?.let(ChapterRecognition::fromDouble)
+        return if (current == null || current == migrated) number else current
+    }
+
+    /**
+     * [current] unless it is empty or only what Mihon's migration 22 made of the old scanlator column, these groups
+     * joined into one: then these groups.
+     */
+    fun scanlatorsOver(current: List<String>): List<String> {
+        if (scanlators.isEmpty()) return current
+        val migrated = listOf(scanlators.joinToString(", ").trim())
+        return if (current.isEmpty() || current == migrated) scanlators else current
+    }
+
     val domainVolume: String? get() = volume?.takeIf(Chapter.numberPattern::matches)
 
     /** A Scheduled chapter without its time reads as Locked, as Mihon reads its own column. */
@@ -149,25 +170,25 @@ internal fun fillFromLegacy(manga: Manga, legacy: LegacyMangaMeta, fallbackLangu
 
 /**
  * [chapter] with its empty 1.7 fields filled from [legacy] (null: the chapter had none), Mihon's own values kept. Its
- * language counts as empty while it is the series' [oldMangaLanguage], which Mihon's migration put there; with no
- * language of its own it then follows the series' [newMangaLanguage].
+ * language counts as empty while it is [fallbackLanguage], the source's language Mihon's migration gave the series and
+ * its chapters; with no language of its own it then follows the series' [mangaLanguage].
  */
 internal fun fillFromLegacy(
     chapter: Chapter,
     legacy: LegacyChapterMeta?,
-    oldMangaLanguage: String?,
-    newMangaLanguage: String?,
+    fallbackLanguage: String?,
+    mangaLanguage: String?,
 ): Chapter {
-    val language = if (chapter.language == null || chapter.language == oldMangaLanguage) {
-        legacy?.language?.lowercase() ?: newMangaLanguage ?: chapter.language
+    val language = if (chapter.language == null || chapter.language == fallbackLanguage) {
+        legacy?.language?.lowercase() ?: mangaLanguage ?: chapter.language
     } else {
         chapter.language
     }
     legacy ?: return chapter.copy(language = language)
     return chapter.copy(
         volume = chapter.volume ?: legacy.domainVolume,
-        number = chapter.number ?: legacy.domainNumber,
-        scanlators = chapter.scanlators.ifEmpty { legacy.scanlators },
+        number = legacy.numberOver(chapter.number),
+        scanlators = legacy.scanlatorsOver(chapter.scanlators),
         language = language,
         contentAccess = chapter.contentAccess.takeUnless { it == ContentAccess.Open } ?: legacy.domainAccess,
         note = chapter.note ?: legacy.note,

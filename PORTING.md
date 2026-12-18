@@ -246,7 +246,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Neiro's earlier copy is retired: `NeiroStartup.retirePreviewStore` (one line in `App`) carries its content rating limit
   (`pref_neiro_content_rating_limit`, also when a restored backup brings it back) into Mihon's and starts
   `neiro.preview.PreviewStoreMove`, which fills Mihon's empty columns from the old `neiro_manga_meta`/`neiro_chapter_meta`
-  tables (Mihon's values win; the language Mihon's migration copied from the source counts as empty) and then drops them.
+  tables one series per transaction, deleting its rows as it goes (Mihon's values win; the language Mihon's migration
+  copied from the source, and migration 22's joined groups and rounded number, count as empty), and drops them once
+  empty. A failing series keeps its rows for the next start, up to 5 tries.
   Old backups: `BackupManga.neiroPreview` (proto 9100) is read-only; one line at the start of `MangaRestorer.restore`,
   `neiro.preview.LegacyPreviewBackup.fill(backupMangas)`, fills the backup's empty 1.7 fields from it before Mihon restores
   them. `PreviewSourceHooks.onUpdate(manga, update)` after the update in `UpdateMangaFromRemote` (plus a constructor

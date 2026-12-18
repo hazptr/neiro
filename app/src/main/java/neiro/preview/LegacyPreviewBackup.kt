@@ -59,8 +59,8 @@ object LegacyPreviewBackup {
 
     private fun BackupChapter.fill(meta: LegacyChapterMeta) {
         if (volume == null) volume = meta.domainVolume
-        if (number == null) number = meta.domainNumber
-        if (scanlators.isEmpty()) scanlators = meta.scanlators
+        number = meta.numberOver(number)
+        scanlators = meta.scanlatorsOver(scanlators)
         if (language == null) language = meta.language?.lowercase()
         if (contentAccess == ContentAccess.Open.code) {
             val access = meta.domainAccess
