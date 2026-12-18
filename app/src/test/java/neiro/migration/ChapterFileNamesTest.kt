@@ -18,10 +18,16 @@ class ChapterFileNamesTest {
                 mockk(relaxed = true),
                 LibraryPreferences(InMemoryPreferenceStore()),
             )
-        val chapter = Chapter.create().copy(name = "Chapter 1", scanlators = listOf("Alpha"), url = "/chapter/1")
+        val chapter = Chapter.create().copy(
+            name = "Chapter 1",
+            scanlators = listOf("Alpha", "Beta"),
+            url = "/chapter/1",
+        )
         val all = provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
         val names = provider.chapterFileNames(chapter)
         names shouldBe all.distinct()
         names.size shouldBe names.toSet().size
+        // The name the downloader gives it
+        names.first() shouldBe provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
     }
 }

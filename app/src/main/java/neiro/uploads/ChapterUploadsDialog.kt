@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * The title's scanlators in one list, in place of Mihon's scanlator filter. Each row has a visibility toggle
+ * The title's groups in one list, in place of Mihon's scanlator filter. Each row has a visibility toggle
  * (Mihon's excluded scanlators, saved through [onConfirm]); with "One per chapter" on, the rows also drag into
  * the title's preferred order. Until the user changes the mode or order here, the title follows the global settings.
  */
@@ -76,7 +77,7 @@ fun ChapterUploadsDialog(
     val excluded = remember(excludedScanlators) { excludedScanlators.toMutableStateList() }
 
     val hasOwnChoice = remember(manga.id) {
-        preferences.titleMode(manga).get().isNotEmpty() || preferences.titleOrderList(manga).isNotEmpty()
+        preferences.titleMode(manga).get().isNotEmpty() || preferences.titleOrder(manga).get().isNotEmpty()
     }
     var onePerChapter by remember(manga.id) {
         mutableStateOf(preferences.effectiveMode(manga) == ChapterUploads.Mode.ONE_PER_CHAPTER)
@@ -93,12 +94,14 @@ fun ChapterUploadsDialog(
         siteOrder = withContext(Dispatchers.IO) {
             graph.chapterRepository.getChapterByMangaId(manga.id)
                 .sortedBy { it.sourceOrder }
-                .mapNotNull { it.scanlator }
+                .flatMap(ChapterUploads::filterGroupsOf)
                 .distinct()
                 .withIndex()
                 .associate { it.value to it.index }
         }
-        rows.replaceWith(sortRows(availableScanlators, preferences.effectiveOrder(manga), siteOrder))
+        // An exclusion no chapter names, like a joint credit stored whole by older versions, still hides chapters
+        val groups = availableScanlators + excludedScanlators
+        rows.replaceWith(sortRows(groups, preferences.effectiveOrder(manga), siteOrder))
         orderChanged = false
         loaded = true
     }
@@ -197,8 +200,7 @@ fun ChapterUploadsDialog(
                             modeChanged = false
                             orderChanged = false
                             onePerChapter = preferences.mode.get() == ChapterUploads.Mode.ONE_PER_CHAPTER
-                            val global = ChapterUploads.parseGroups(preferences.preferredGroups.get())
-                            rows.replaceWith(sortRows(rows, global, siteOrder))
+                            rows.replaceWith(sortRows(rows, preferences.preferredGroups.get(), siteOrder))
                             scope.launch { listState.scrollToItem(0) }
                         },
                     ) {
@@ -225,7 +227,7 @@ fun ChapterUploadsDialog(
                                 ?: ChapterUploads.Mode.ALL_UPLOADS
                             preferences.titleMode(manga).set(mode.name)
                         }
-                        if (orderChanged) preferences.titleOrder(manga).set(rows.joinToString("\n"))
+                        if (orderChanged) preferences.titleOrder(manga).set(rows.toList())
                         if (useDefaults || modeChanged || orderChanged) refreshChapterList(graph, manga)
                         onConfirm(excluded.toSet())
                         onDismissRequest()
@@ -288,8 +290,9 @@ private fun ReorderableCollectionItemScope.ScanlatorRow(
                 )
             }
             Text(
-                text = scanlator,
+                text = scanlator.ifEmpty { stringResource(MR.strings.unknown) },
                 style = MaterialTheme.typography.bodyMedium,
+                fontStyle = if (scanlator == ChapterUploads.UNKNOWN) FontStyle.Italic else null,
                 modifier = Modifier
                     .weight(1f)
                     .alpha(if (visible) 1f else 0.38f),

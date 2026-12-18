@@ -7,6 +7,8 @@ import neiro.browse.MigrateSourcesScreen
 import neiro.browse.SearchAllRoute
 import neiro.browse.SearchAllScreen
 import neiro.settings.NeiroSettingsScreen
+import neiro.uploads.GroupListRoute
+import neiro.uploads.GroupListScreen
 
 /** Neiro's own screens, added to Mihon's navigation graph next to its `appEntries()`. */
 fun EntryProviderScope<NavKey>.neiroEntries() {
@@ -18,5 +20,8 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<NeiroSettingsScreen> {
         NeiroSettingsScreen.Content()
+    }
+    entry<GroupListRoute> { route ->
+        GroupListScreen(route.list)
     }
 }

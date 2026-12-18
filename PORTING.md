@@ -89,14 +89,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ChapterFilter.kt` and in `MangaViewModel`'s private `applyFilters` (one line each; the `List<Chapter>` one moves
   Mihon's `filter` call to the next line), and in `ReaderViewModel.loadChapterList` (keeps the opened chapter).
   `SyncChaptersWithSource` calls `neiro.uploads.ChapterUploadsSeeder.seed` once the chapter numbers are recognised,
-  which adds blocked groups to Mihon's per-title excluded scanlators the first time a title lists them. `MangaScreen`
+  which adds blocked groups (single names, as `Chapter.scanlators` lists them) to Mihon's per-title excluded scanlators
+  the first time a title lists them; Mihon then hides an upload once every group it credits is excluded. `MangaScreen`
   (ui) opens `neiro.uploads.ChapterUploadsDialog` instead of `ScanlatorFilterDialog` (same arguments plus `manga`).
   `MangaViewModel`'s `scanlatorFilterActive` (a lazy, warmed in `state`'s `onEach`) is also true when
   `neiro.uploads.ChapterListFilter.hidesUploads`, and the library's counts go through `neiro.uploads.ChapterListCounts`
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
   so the unread badge counts only the uploads the series screen shows.
-  The settings (`neiro.uploads.ChapterUploadsPreferences`) are on the Neiro settings screen. Also the `neiro_uploads_*`
-  strings.
+  The settings (`neiro.uploads.ChapterUploadsPreferences`: group lists as JSON arrays, blocked groups a string set)
+  are on the Neiro settings screen; preferred and blocked groups each open `neiro.uploads.GroupListScreen` (a Neiro
+  route). `ChapterUploadsLegacyPreferences` moves the comma/line separated values of older builds (and older backups)
+  at first use. Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the
+  `Downloader` does. Also the `neiro_uploads_*` strings.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
   draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,
