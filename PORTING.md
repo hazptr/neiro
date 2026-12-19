@@ -96,12 +96,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   extension's related titles API by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If
   Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
   merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
-  the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps the source's list
-  per series in its own `neiro_related_titles` table (created at runtime, fresh for the series' fetch interval), and
-  the `related_titles_more_like_this_count` string. It fetches when a series page opens without a fresh stored list,
-  which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a bottom sheet:
-  the source's list, then one chip per keyword search, each fetched when first selected and stored there too), hosted
-  by the header overlay and the tablet info pane. Its grid uses Mihon's `MangaComfortableGridItem`/`MangaCompactGridItem`
+  the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps each series'
+  related titles as links to `manga` rows in its own `neiro_related_section` and `neiro_related_title` tables (created
+  at runtime, no foreign keys like `neiro.migrators.MigratorStore`, since Mihon's driver checks them after migrations:
+  rows of deleted entries are swept when the store opens and reads join to `manga`), and the
+  `related_titles_more_like_this_count` string. It fetches when a series page opens with nothing stored and after a
+  pull to refresh, which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a
+  bottom sheet with a refresh action: the source's list, then one chip per keyword search, each fetched when first
+  selected and stored there too; a source whose list comes only with updates refreshes through the screen's
+  `MangaViewModel.fetchAllFromSource`, found like the overflow entry finds it), hosted by the header overlay and the tablet info pane. Its grid uses Mihon's `MangaComfortableGridItem`/`MangaCompactGridItem`
   and `InLibraryBadge`, and its long-press copies `BrowseSourceViewModel`'s add/remove (categories, duplicates): keep
   them in step when Mihon changes Browse's.
 - **Chapter uploads:** `neiro.uploads.ChapterListFilter` (one upload per chapter) runs first in each `applyFilters` of

@@ -3,7 +3,6 @@ package neiro.preview
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
@@ -97,21 +96,6 @@ class PreviewMetaTest {
         // A tracker without a page Neiro can link still shows, without the tap
         Manga.create().copy(trackers = mapOf(MangaTracker.AniList to "1/2")).shownTrackers shouldBe
             listOf(ExternalLink("AniList", ""))
-    }
-
-    @Test
-    fun `related titles are fetched once however often they are read`() {
-        var calls = 0
-        val related = once {
-            calls++
-            listOf("y")
-        }
-        calls shouldBe 0
-        runBlocking {
-            related() shouldBe listOf("y")
-            related() shouldBe listOf("y")
-        }
-        calls shouldBe 1
     }
 
     @Test

@@ -41,7 +41,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import logcat.LogPriority
-import mihon.domain.manga.model.toDomainManga
 import neiro.preview.TonalRow
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -51,16 +50,13 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * The source's own related titles for the series page's "More like this" row (never the keyword searches, which the
- * sheet runs when asked): the stored list right away, fetched again once the screen's first refresh is over when it's
- * stale or missing, and after a pull to refresh. Empty when the source has no list of its own, the first request
- * fails or it finds nothing. The titles are the source's data only, not library entries; the sheet makes one local
- * when it's opened.
+ * sheet runs when asked): the stored list right away, fetched once the screen's first refresh is over when nothing is
+ * stored, and again after a pull to refresh. Empty when the source has no list of its own, the first request fails or
+ * it finds nothing. A series whose extension isn't installed shows what's stored.
  */
 @Composable
 fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga>> {
     val source = state.source
-    // A list stored from an earlier update can show while the source's update hasn't offered one this session
-    if (source is StubSource) return remember { NoTitles }
     val viewModel = assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> {
         create(mangaId = state.manga.id)
     }
@@ -70,10 +66,6 @@ fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga
         viewModel.update(manga, source, chaptersLoaded, state.isRefreshingData)
     }
     return viewModel.titles.collectAsStateWithLifecycle()
-}
-
-private val NoTitles: State<List<Manga>> = object : State<List<Manga>> {
-    override val value: List<Manga> = emptyList()
 }
 
 /** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the sheet. */
@@ -116,9 +108,10 @@ private val THUMB_SHAPE = RoundedCornerShape(4.dp)
 private const val THUMBNAILS = 4
 
 /**
- * The series' related titles for the screen's lifetime, from [RelatedTitlesStore]: the stored list at once, then the
- * store's answer once the screen's own first refresh (details and chapters of a new series) is over, so it never
- * competes with it, and a fresh fetch after a later refresh.
+ * The series' source list for the screen's lifetime, from [RelatedTitlesStore]: the stored list at once and whenever the
+ * store replaces it. Fetched once the screen's own first refresh (details and chapters of a new series) is over when
+ * nothing is stored, so it never competes with it, and again after each pull to refresh. A failed fetch leaves the
+ * stored list showing.
  */
 @AssistedInject
 class SeriesRelatedViewModel(
@@ -139,7 +132,20 @@ class SeriesRelatedViewModel(
     private var initialRefreshOver = false
     private var refreshing = false
     private var job: Job? = null
-    private var storedJob: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.changes(mangaId).collect {
+                try {
+                    // Nothing stored (a cleared database): ids shown before may name other titles now
+                    mutableTitles.value = store.stored(mangaId).orEmpty()
+                } catch (e: Throwable) {
+                    currentCoroutineContext().ensureActive()
+                    logcat(LogPriority.WARN, e) { "Couldn't read the stored related titles" }
+                }
+            }
+        }
+    }
 
     /**
      * Called with the screen's state as it changes. The screen refreshes on open when the series has no details or no
@@ -147,43 +153,35 @@ class SeriesRelatedViewModel(
      * both are there.
      */
     fun update(manga: Manga, source: Source, chaptersLoaded: Boolean, isRefreshing: Boolean) {
-        if (manga.id != mangaId) return
-        if (storedJob == null) showStored(source)
+        if (manga.id != mangaId || source is StubSource) return
         val wasRefreshing = refreshing
         refreshing = isRefreshing
         if (!initialRefreshOver) {
             if (isRefreshing || !(wasRefreshing || (manga.initialized && chaptersLoaded))) return
             initialRefreshOver = true
-            load(manga, source, refresh = false)
+            load(manga, source, afterRefresh = false)
             return
         }
         when {
             isRefreshing && !wasRefreshing -> job?.cancel()
-            !isRefreshing && wasRefreshing -> load(manga, source, refresh = true)
+            !isRefreshing && wasRefreshing -> load(manga, source, afterRefresh = true)
         }
     }
 
-    private fun showStored(source: Source) {
-        storedJob = viewModelScope.launch(Dispatchers.IO) {
-            store.stored(mangaId)?.let { stored ->
-                mutableTitles.value =
-                    stored.titles.map { it.toDomainManga(source.id) }
-            }
-        }
-    }
-
-    private fun load(manga: Manga, source: Source, refresh: Boolean) {
+    private fun load(manga: Manga, source: Source, afterRefresh: Boolean) {
         job?.cancel()
         job = viewModelScope.launch(Dispatchers.IO) {
-            // The stored list shows first, never over the fetched one
-            storedJob?.join()
-            mutableTitles.value = try {
-                store.fetch(source, manga, refresh).map { it.toDomainManga(source.id) }
+            try {
+                // The store announces a new list, which shows through the subscription
+                if (afterRefresh) {
+                    store.refresh(source, manga, keyword = null, afterUpdate = true)
+                } else {
+                    store.fetchIfMissing(source, manga, keyword = null)
+                }
             } catch (e: Throwable) {
                 // Only the screen closing stops it; a cancellation from inside the extension is a failure
                 currentCoroutineContext().ensureActive()
                 logcat(LogPriority.WARN, e) { "Related titles failed for ${source.name}" }
-                emptyList()
             }
         }
     }

@@ -2,26 +2,39 @@ package neiro.related
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
@@ -32,9 +45,9 @@ import eu.kanade.presentation.library.components.MangaCompactGridItem
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -64,27 +77,41 @@ internal fun rememberRelatedTitlesSheet(mangaId: Long): RelatedTitlesSheetViewMo
 
 /**
  * Hosts the "More like this" sheet for the series screen, where it stays composed (the phone's header overlay, the
- * tablet's info pane), so the row and the overflow entry only open it.
+ * tablet's info pane), so the row and the overflow entry only open it. Also for sources without related titles now,
+ * whose stored list the row may still show.
  */
 @Composable
 fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
-    if (!remember(source) { RelatedTitlesSupport.capabilities(source).any }) return
     val viewModel = rememberRelatedTitlesSheet(manga.id)
-    LaunchedEffect(manga, source) { viewModel.bind(manga, source) }
+    // The screen's own ViewModel, to refresh the series for a source that gives its list only with an update
+    val owner = LocalViewModelStoreOwner.current
+    val mangaViewModel = remember(owner) {
+        owner?.let { runCatching { ViewModelProvider.create(it, ExistingOnly)[MangaViewModel::class] }.getOrNull() }
+    }
+    LaunchedEffect(manga, source, mangaViewModel) {
+        viewModel.bind(manga, source, mangaViewModel?.let { screen -> { screen.fetchAllFromSource() } })
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
     if (state.open) {
+        // Read only while the sheet is open, and only the one flag: the screen's state changes all the time
+        val screen = mangaViewModel?.state?.collectAsStateWithLifecycle()
+        val seriesRefreshing by remember(screen) {
+            derivedStateOf { (screen?.value as? MangaViewModel.State.Success)?.isRefreshingData == true }
+        }
         RelatedTitlesSheet(
             viewModel = viewModel,
             state = state,
+            refreshing = state.refreshingChips.isNotEmpty() || seriesRefreshing,
             onTitleClick = { title ->
                 scope.launch {
-                    val local = withContext(Dispatchers.IO) { viewModel.toLocal(title) }
+                    // By source and url: a cleared database may have given the shown id to another title
+                    val id = viewModel.entryId(title) ?: return@launch
                     viewModel.close()
-                    navigator.push(MangaRoute(local.id, true))
+                    navigator.push(MangaRoute(id, true))
                 }
             },
             onTitleLongClick = { title ->
@@ -141,6 +168,7 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
 private fun RelatedTitlesSheet(
     viewModel: RelatedTitlesSheetViewModel,
     state: RelatedTitlesSheetViewModel.State,
+    refreshing: Boolean,
     onTitleClick: (Manga) -> Unit,
     onTitleLongClick: (Manga) -> Unit,
 ) {
@@ -148,6 +176,11 @@ private fun RelatedTitlesSheet(
         title = stringResource(MR.strings.related_titles_more_like_this),
         onDismissRequest = viewModel::close,
         modifier = Modifier.fillMaxSize(),
+        action = if (state.canRefresh(state.selected)) {
+            { RefreshButton(refreshing, viewModel::refresh) }
+        } else {
+            null
+        },
     ) {
         ChipRow(state, onSelect = viewModel::select)
         Box(Modifier.weight(1f)) {
@@ -164,11 +197,40 @@ private fun RelatedTitlesSheet(
                         ),
                     ),
                 )
-                is Result.Success -> if (result.titles.isEmpty()) {
-                    EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
-                } else {
-                    TitleGrid(viewModel, result.titles, onTitleClick, onTitleLongClick)
+                is Result.Success -> Column {
+                    result.error?.let { error ->
+                        Text(
+                            text = with(LocalContext.current) { error.formattedMessage },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                    if (result.titles.isEmpty()) {
+                        EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
+                    } else {
+                        TitleGrid(viewModel, result.titles, onTitleClick, onTitleLongClick)
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** Fetches the shown chips again; a spinner in its place while that, or the series' refresh, runs. */
+@Composable
+private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        if (refreshing) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        } else {
+            IconButton(onClick = onClick) {
+                Icon(
+                    MaterialSymbols.Rounded.Refresh,
+                    contentDescription = stringResource(MR.strings.action_webview_refresh),
+                )
             }
         }
     }

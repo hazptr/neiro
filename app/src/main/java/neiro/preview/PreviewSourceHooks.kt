@@ -7,8 +7,6 @@ import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
@@ -35,7 +33,7 @@ class PreviewSourceHooks(
      */
     suspend fun onUpdate(manga: Manga, update: SMangaUpdate) {
         update.related?.let {
-            relatedTitles.offer(manga.id, once(it))
+            relatedTitles.offer(manga, it)
             RelatedTitlesSupport.offeredRelated(manga.source)
         }
         if (manga.preferredReadingMode != null) return
@@ -54,19 +52,4 @@ private fun readerMode(mode: PreferredReadingMode): ReadingMode = when (mode) {
     PreferredReadingMode.RightToLeft -> ReadingMode.RIGHT_TO_LEFT
     PreferredReadingMode.LeftToRight -> ReadingMode.LEFT_TO_RIGHT
     PreferredReadingMode.LongStrip -> ReadingMode.WEBTOON
-}
-
-private object Unset
-
-/** [block] run at most once, so the related titles ask the source once however often they are read. */
-internal fun <T> once(block: suspend () -> T): suspend () -> T {
-    val lock = Mutex()
-    var result: Any? = Unset
-    return {
-        lock.withLock {
-            if (result === Unset) result = block()
-            @Suppress("UNCHECKED_CAST")
-            result as T
-        }
-    }
 }
