@@ -81,10 +81,17 @@ class NeiroSchemaTest {
         t.triggers() shouldBe APP_TRIGGERS
         // TEMP: on the writer only, never in the file where Mihon's migrations would meet them
         t.fileTriggers().shouldBeEmpty()
-        t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe listOf(
-            listOf("neiro_schema", "${Database.Schema.version}"),
-        ) + APP_VERSIONS
-        NeiroTables.all.map { it.name } shouldBe listOf("neiro_source_migrator", "neiro_series_setting")
+        t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe (
+            listOf(
+                listOf("neiro_schema", "${Database.Schema.version}"),
+            ) + APP_VERSIONS
+            ).sortedBy { it[0] }
+        NeiroTables.all.map { it.name } shouldBe listOf(
+            "neiro_source_migrator",
+            "neiro_series_setting",
+            "neiro_related_section",
+            "neiro_related_title",
+        )
     }
 
     @Test
@@ -194,7 +201,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 18
+        bodies.size shouldBe 24
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -221,8 +228,11 @@ class NeiroSchemaTest {
             "INSERT INTO neiro_t_parent VALUES (1, 'a') ON CONFLICT(manga_id) DO UPDATE SET v = excluded.v",
         )
         schema.requireNoReplace("INSERT OR REPLACE INTO neiro_t_kid VALUES (1)")
-        // Neiro's own tables: no parent today, so nothing is refused
-        NeiroSchema.app.parents shouldBe emptySet()
+        // Neiro's own tables: the related titles' sections are a parent
+        NeiroSchema.app.parents shouldBe setOf("neiro_related_section")
+        assertThrows<IllegalArgumentException> {
+            NeiroSchema.app.requireNoReplace("INSERT OR REPLACE INTO neiro_related_section VALUES (1, '', 0, 0)")
+        }
     }
 
     @Test
@@ -265,7 +275,15 @@ class NeiroSchemaTest {
         )
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
-            listOf("neiro_series_setting", "neiro_source_migrator", "neiro_t_child", "neiro_t_keyed", "neiro_t_series")
+            listOf(
+                "neiro_related_section",
+                "neiro_related_title",
+                "neiro_series_setting",
+                "neiro_source_migrator",
+                "neiro_t_child",
+                "neiro_t_keyed",
+                "neiro_t_series",
+            )
         // The skipped table stays as it was
         t.column("SELECT name FROM pragma_table_info('neiro_t_chapter')") shouldBe listOf("other")
     }
@@ -401,7 +419,8 @@ class NeiroSchemaTest {
             t.exec("DROP TABLE ${name}_temp")
             t.exec("PRAGMA legacy_alter_table = 0")
         }
-        t.triggers() shouldBe listOf("neiro_t_child__ref1")
+        // Only the ones on Neiro's own tables are left
+        t.triggers() shouldBe listOf("neiro_related_title__ref0", "neiro_t_child__ref1")
         // A migration deleting series leaves their rows, and the driver's check stays clean
         t.exec("DELETE FROM manga WHERE id = 2")
         t.exec("PRAGMA user_version = ${Database.Schema.version + 1}")
@@ -477,6 +496,32 @@ class NeiroSchemaTest {
             listOf(listOf("neiro_t_cache", "2"), listOf("neiro_t_kept", "2"))
         t.exec("DELETE FROM manga WHERE id = 1")
         t.rows("SELECT * FROM neiro_t_kept").shouldBeEmpty()
+    }
+
+    @Test
+    fun `a new version of a parent alone leaves none of its children's rows`() = runTest {
+        val t = open()
+        listOf(1L, 2L).forEach { t.manga(it) }
+        schemaOf(listOf(series, child)).setup(t.driver)
+        t.exec("INSERT INTO neiro_t_series VALUES (1, 'a'), (2, 'b')")
+        t.exec("INSERT INTO neiro_t_child VALUES (1, 'a', 2), (2, 'b', 1)")
+
+        // DROP TABLE fires no delete triggers, and the child's own version is unchanged
+        val series2 = table(
+            "neiro_t_series",
+            "manga_id INTEGER NOT NULL, k TEXT NOT NULL, PRIMARY KEY(manga_id, k)",
+            version = 2,
+        ) { listOf(Ref.Manga("manga_id")) }
+        val sameChild = table(
+            child.name,
+            child.create.substringAfter("(").substringBeforeLast(")"),
+            indexes = child.indexes,
+        ) { listOf(Ref.Manga("related_id"), Ref.Parent(series2, listOf("manga_id", "k"))) }
+        schemaOf(listOf(series2, sameChild)).setup(t.driver)
+
+        t.rows("SELECT * FROM neiro_t_series").shouldBeEmpty()
+        t.rows("SELECT * FROM neiro_t_child").shouldBeEmpty()
+        t.column("SELECT version FROM neiro_schema WHERE name = 'neiro_t_child'") shouldBe listOf("1")
     }
 
     @Test
@@ -625,6 +670,9 @@ class NeiroSchemaTest {
         schema.setup(t.driver)
 
         t.triggers() shouldBe listOf(
+            "neiro_related_section__ref0",
+            "neiro_related_title__ref0",
+            "neiro_related_title__ref1",
             "neiro_source_migrator__ref0",
             "neiro_t_chapter__ref0",
             "neiro_t_child__ref0",

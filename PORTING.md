@@ -49,10 +49,8 @@ After the merge:
   Mihon's future ones. Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
   compatibility**).
-- **Neiro's tables go through `neiro.data.db`.** Declare each one in `NeiroTables` and use it through `NeiroDb`. The one
-  exception for now: `neiro_related_section` and `neiro_related_title`, which `neiro.related.RelatedTitlesStore` still
-  creates, sweeps and reads through the raw driver until that store moves onto the helper (then a section, a `Parent`,
-  is upserted, not replaced). No foreign keys at all: after a migration Mihon's driver runs
+- **Neiro's tables go through `neiro.data.db`.** Declare each one in `NeiroTables` and use it through `NeiroDb`. No
+  foreign keys at all: after a migration Mihon's driver runs
   `foreign_key_check` over the whole database and won't open it on any violation, and a migration that deletes series
   (with foreign keys off, so nothing cascades) leaves one. A column pointing at `manga` or `chapter` is a `Ref` instead,
   which `NeiroSchema` turns into a delete trigger on Mihon's table plus a sweep of rows pointing at nothing. That has to
@@ -60,9 +58,10 @@ After the merge:
   the next one. The triggers are `TEMP`, made on the driver's one writer connection at every open and never stored in
   the file: a trigger in the file would be in place when Mihon's next migration runs, and one naming a column that
   migration drops (or anything missing) fails its `ALTER TABLE`, so the app couldn't open its database. Setup sweeps
-  when writes may have happened without them (Mihon migrated, a setup failed, a table is new or renewed). Never drop or
-  rename a declared table outside the helper (the triggers name it, so every delete of a series would fail until the
-  next start); retire it through `NeiroTables.legacy`. A table's `Migrate` may rebuild it (create, copy, drop, rename):
+  when writes may have happened without them (Mihon migrated, a setup failed, a table or one of its `Parent`s is new or
+  renewed: a `Recreate` drops the parent without firing its children's delete triggers). Never drop or rename a
+  declared table outside the helper (the triggers name it, so every delete of a series would fail until the next
+  start); retire it through `NeiroTables.legacy`. A table's `Migrate` may rebuild it (create, copy, drop, rename):
   setup drops that table's triggers first. A Mihon migration renaming a column of `manga` or `chapter` that a ref uses
   leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns
   (`neiro_series_setting` names `manga.source_id` and `remote_url`). A table that is a `Parent` of another is never
@@ -128,10 +127,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
   merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
   the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps each series'
-  related titles as links to `manga` rows in its own `neiro_related_section` and `neiro_related_title` tables (created
-  at runtime, no foreign keys like Neiro's other tables, since Mihon's driver checks them after migrations:
-  rows of deleted entries are swept when the store opens and reads join to `manga`), and the
-  `related_titles_more_like_this_count` string. It fetches when a series page opens with nothing stored and after a
+  related titles as links to `manga` rows in `NeiroTables.RelatedSection` and `RelatedTitle` (a section goes with
+  its series, its links with it and with their entries; reads also match each link's source and url, so an entry moved
+  in place counts as gone; a cache: a new version of either recreates that table, and setup sweeps the links of a
+  renewed section table), and the `related_titles_more_like_this_count` string. It fetches when a series page opens with nothing stored and after a
   pull to refresh, which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a
   bottom sheet with a refresh action: the source's list, then one chip per keyword search, each fetched when first
   selected and stored there too; a source whose list comes only with updates refreshes through the screen's

@@ -12,14 +12,19 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -29,14 +34,19 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import mihon.data.database.DatabaseRepositoryImpl
+import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroSchema
 import neiro.db.TestDatabase
+import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import tachiyomi.data.Database
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.domain.manga.model.Manga
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,6 +62,12 @@ class RelatedTitlesStoreTest {
     private lateinit var series: Manga
 
     private val searches = mutableMapOf<String, () -> List<SManga>>()
+
+    // The stores' change checks
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @TempDir
+    lateinit var dir: File
 
     private val source = object : Source {
         override val id = SOURCE_ID
@@ -75,12 +91,15 @@ class RelatedTitlesStoreTest {
         t = TestDatabase()
         database = t.database
         repository = MangaRepositoryImpl(database)
-        store = RelatedTitlesStore(t.driver, database, repository)
+        store = RelatedTitlesStore(t.db, database, repository, scope)
         series = local("/series", "Series")
     }
 
     @AfterEach
-    fun tearDown() = t.close()
+    fun tearDown() {
+        scope.cancel()
+        t.close()
+    }
 
     @Test
     fun `nothing stored before the first fetch`() = runTest {
@@ -259,24 +278,147 @@ class RelatedTitlesStoreTest {
         local("/new", "New").id shouldBe a.id
 
         store.stored(series.id) shouldBe null
-        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
+        RelatedTitlesStore(t.db, database, repository, scope).stored(series.id) shouldBe null
         count("neiro_related_title") shouldBe 0
     }
 
     @Test
-    fun `rows of deleted entries are swept when the store opens`() = runTest {
+    fun `deleting a series takes its sections and links at once, deleting an entry its links`() = runTest {
         val other = local("/other", "Other")
         offer("/a", "/b")
         store.fetchIfMissing(source, series, null)
         store.offer(other) { titles("/a") }
         store.fetchIfMissing(source, other, null)
+        searches["word"] = { titles("/x") }
+        store.refresh(source, other, "word")
         val b = repository.getMangaByUrlAndSourceId("/b", SOURCE_ID)!!
 
         exec("DELETE FROM manga WHERE id IN (${other.id}, ${b.id})")
-        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
 
         t.column("SELECT manga_id FROM neiro_related_section") shouldBe listOf("${series.id}")
         t.rows("SELECT manga_id, position FROM neiro_related_title", 2) shouldBe listOf(listOf("${series.id}", "0"))
+        store.stored(series.id) shouldBe null
+    }
+
+    @Test
+    fun `a series that got a deleted one's id shows nothing of its titles`() = runTest {
+        val old = local("/old", "Old")
+        store.offer(old) { titles("/a", "/b") }
+        store.fetchIfMissing(source, old, null)
+        searches["word"] = { titles("/x") }
+        store.refresh(source, old, "word")
+        exec("DELETE FROM manga WHERE id = ${old.id}")
+
+        // As SQLite hands out the highest id again
+        t.manga(old.id, "/new", SOURCE_ID)
+
+        store.stored(old.id) shouldBe null
+        store.stored(old.id, "word") shouldBe null
+        count("neiro_related_section") shouldBe 0
+        t.column("SELECT count(*) FROM neiro_related_title WHERE manga_id = ${old.id}") shouldBe listOf("0")
+    }
+
+    @Test
+    fun `a series deleted between the request and its answer stores nothing`() = runTest {
+        // In steps, not a race: the gate holds the answer until the series is gone and its id reused
+        val gate = CompletableDeferred<Unit>()
+        val old = local("/old", "Old")
+        searches["word"] = { titles("/x") }
+        val gated = gatedSource(gate) { }
+
+        val fetching = async { store.refresh(gated, old, "word") }
+        runCurrent()
+        exec("DELETE FROM manga WHERE id = ${old.id}")
+        local("/new", "New").id shouldBe old.id
+        gate.complete(Unit)
+
+        fetching.await() shouldBe emptyList()
+        store.stored(old.id, "word") shouldBe null
+        count("neiro_related_section") shouldBe 0
+        repository.getMangaByUrlAndSourceId("/x", SOURCE_ID) shouldBe null
+    }
+
+    @Test
+    fun `a series that got a deleted one's id doesn't wait for the deleted one's fetch`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var asked = 0
+        val old = local("/old", "Old")
+        searches["word"] = { titles("/x") }
+        val gated = gatedSource(gate) { asked++ }
+
+        val oldFetch = async { store.refresh(gated, old, "word") }
+        runCurrent()
+        exec("DELETE FROM manga WHERE id = ${old.id}")
+        val reused = local("/new", "New")
+        reused.id shouldBe old.id
+        val newFetch = async { store.refresh(gated, reused, "word") }
+        runCurrent()
+        gate.complete(Unit)
+
+        oldFetch.await() shouldBe emptyList()
+        newFetch.await()!!.map { it.url } shouldBe listOf("/x")
+        asked shouldBe 2
+        store.stored(reused.id, "word")!!.map { it.url } shouldBe listOf("/x")
+    }
+
+    @Test
+    fun `Clear database while a collector is active makes it read again`() = onThreads {
+        val other = local("/other", "Other")
+        exec("UPDATE manga SET user_favorite_at = 1 WHERE id = ${series.id}")
+        offer("/a", "/b")
+        store.fetchIfMissing(source, series, null)
+        store.offer(other) { titles("/c") }
+        store.fetchIfMissing(source, other, null)
+        val reads = Channel<List<String>?>(Channel.UNLIMITED)
+        val collecting = launch {
+            store.changes(series.id).collect { reads.send(store.stored(series.id)?.map { it.url }) }
+        }
+        withTimeout(5.seconds) { reads.receive() } shouldBe listOf("/a", "/b")
+
+        // Mihon's own query, as its Clear database screen runs it: the links' entries go, the section stays
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+
+        withTimeout(5.seconds) { reads.receive() } shouldBe null
+        collecting.cancel()
+    }
+
+    @Test
+    fun `dropping keyword sections announces the series`() = runTest {
+        searches["old"] = { titles("/x") }
+        store.refresh(source, series, "old")
+        var changes = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.changes(series.id).collect { changes++ }
+        }
+
+        store.retainKeywords(series.id, listOf("old"))
+        advanceUntilIdle()
+        changes shouldBe 1
+
+        store.retainKeywords(series.id, emptyList())
+        advanceUntilIdle()
+        changes shouldBe 2
+    }
+
+    @Test
+    fun `Clear database leaves a library series' section missing, so it is fetched again`() = runTest {
+        val other = local("/other", "Other")
+        exec("UPDATE manga SET user_favorite_at = 1 WHERE id = ${series.id}")
+        offer("/a", "/b")
+        store.fetchIfMissing(source, series, null)
+        store.offer(other) { titles("/c") }
+        store.fetchIfMissing(source, other, null)
+
+        // Mihon's own query, as its Clear database screen runs it
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+
+        repository.getMangaById(series.id).url shouldBe "/series"
+        count("neiro_related_title") shouldBe 0
+        t.column("SELECT manga_id FROM neiro_related_section") shouldBe listOf("${series.id}")
+        store.stored(series.id) shouldBe null
+        offer("/a", "/b")
+        store.fetchIfMissing(source, series, null)!!.map { it.url } shouldBe listOf("/a", "/b")
+        store.stored(series.id)!!.map { it.url } shouldBe listOf("/a", "/b")
     }
 
     @Test
@@ -302,7 +444,7 @@ class RelatedTitlesStoreTest {
         offer("/a")
         store.fetchIfMissing(source, series, null)
         // A new session: no update offered a list, and the source has no other way to give one
-        val fresh = RelatedTitlesStore(t.driver, database, repository)
+        val fresh = RelatedTitlesStore(t.db, database, repository, scope)
 
         fresh.refresh(source, series, null, afterUpdate = true) shouldBe null
 
@@ -321,6 +463,7 @@ class RelatedTitlesStoreTest {
         store.retainKeywords(series.id, listOf("kept", "new"))
 
         t.column("SELECT keyword FROM neiro_related_section ORDER BY keyword") shouldBe listOf("", "kept")
+        t.column("SELECT DISTINCT keyword FROM neiro_related_title ORDER BY keyword") shouldBe listOf("", "kept")
         store.stored(series.id, "old") shouldBe null
         store.stored(series.id, "kept")!!.map { it.url } shouldBe listOf("/y")
     }
@@ -446,7 +589,7 @@ class RelatedTitlesStoreTest {
                 return QueryResult.AsyncValue { result.await().also { reads.incrementAndGet() } }
             }
         }
-        val store = RelatedTitlesStore(counting, database, repository)
+        val store = RelatedTitlesStore(NeiroDb(counting, database), database, repository, scope)
         store.stored(series.id)
         reads.set(0)
 
@@ -550,44 +693,94 @@ class RelatedTitlesStoreTest {
     }
 
     @Test
-    fun `Neiro's table setup leaves the related tables as they are`() = runTest {
+    fun `a setup that sweeps keeps the stored sections and drops rows pointing at nothing`() = runTest {
         offer("/a", "/b")
         store.fetchIfMissing(source, series, null)
+        // Left by writes without the triggers (a failed setup, an older build)
+        exec("INSERT INTO neiro_related_section VALUES (999, '', 0, 1)")
+        exec("INSERT INTO neiro_related_title VALUES (999, '', 0, ${series.id}, $SOURCE_ID, '/series')")
+        exec("INSERT INTO neiro_related_title VALUES (${series.id}, 'gone', 0, ${series.id}, $SOURCE_ID, '/series')")
         // A setup that sweeps, as after a Mihon migration
         t.uncover()
 
         NeiroSchema.app.setup(t.driver)
 
         store.stored(series.id)!!.map { it.url } shouldBe listOf("/a", "/b")
-        (t.triggers() + t.fileTriggers()).filter { it!!.startsWith("neiro_related") } shouldBe emptyList()
+        t.column("SELECT manga_id FROM neiro_related_section") shouldBe listOf("${series.id}")
+        count("neiro_related_title") shouldBe 2
+        t.triggers() shouldBe APP_TRIGGERS
         exec("DELETE FROM manga WHERE id = ${series.id}")
-        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
         count("neiro_related_section") shouldBe 0
+        count("neiro_related_title") shouldBe 0
     }
 
     @Test
-    fun `finishes an upgrade that stopped halfway`() = runTest {
-        TestDatabase().use { fresh ->
-            fresh.exec(
+    fun `an install with the store's own tables starts the cache again`() = runTest {
+        val file = File(dir, "tachiyomi.db")
+        TestDatabase(file, hooked = false).use { old ->
+            old.manga(1)
+            old.manga(2)
+            // As the store made them before Neiro's setup knew them, plus the first versions' table
+            listOf(
+                "CREATE TABLE neiro_related_titles(manga_id INTEGER NOT NULL, query TEXT, titles TEXT)",
+                "INSERT INTO neiro_related_titles VALUES (1, NULL, '[]')",
                 """
-                CREATE TABLE neiro_related_section(
-                    manga_id INTEGER NOT NULL, keyword TEXT NOT NULL, fetched_at INTEGER NOT NULL,
-                    PRIMARY KEY(manga_id, keyword)) WITHOUT ROWID
+                CREATE TABLE IF NOT EXISTS neiro_related_section(
+                    manga_id INTEGER NOT NULL,
+                    keyword TEXT NOT NULL,
+                    fetched_at INTEGER NOT NULL,
+                    title_count INTEGER NOT NULL,
+                    PRIMARY KEY(manga_id, keyword)
+                ) WITHOUT ROWID
                 """.trimIndent(),
-            )
+                """
+                CREATE TABLE IF NOT EXISTS neiro_related_title(
+                    manga_id INTEGER NOT NULL,
+                    keyword TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    related_id INTEGER NOT NULL,
+                    related_source INTEGER NOT NULL,
+                    related_url TEXT NOT NULL,
+                    PRIMARY KEY(manga_id, keyword, position)
+                ) WITHOUT ROWID
+                """.trimIndent(),
+                "CREATE INDEX IF NOT EXISTS neiro_related_title_related ON neiro_related_title(related_id)",
+                "INSERT INTO neiro_related_section VALUES (1, '', 0, 1), (9, '', 0, 1)",
+                "INSERT INTO neiro_related_title VALUES (1, '', 0, 2, 1, '/m/2'), (9, '', 0, 2, 1, '/m/2')",
+            ).forEach { old.exec(it) }
+        }
 
-            fresh.store().stored(1) shouldBe null
+        TestDatabase.app(file, DatabaseRepositoryImpl(lazy { error("Not used") })).use { opened ->
+            tables(opened) shouldBe listOf("neiro_related_section", "neiro_related_title")
+            opened.rows(
+                "SELECT name, version FROM neiro_schema WHERE name LIKE 'neiro_related%' ORDER BY name",
+                2,
+            ) shouldBe listOf(listOf("neiro_related_section", "2"), listOf("neiro_related_title", "2"))
+            opened.column("SELECT count(*) FROM neiro_related_section") shouldBe listOf("0")
+            opened.column("SELECT count(*) FROM neiro_related_title") shouldBe listOf("0")
+            opened.triggers() shouldBe APP_TRIGGERS
+            opened.column("PRAGMA foreign_key_check").shouldBeEmpty()
 
-            tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
-            fresh.column("SELECT name FROM pragma_table_info('neiro_related_section')") shouldContain "title_count"
+            val repository = MangaRepositoryImpl(opened.database)
+            val store = RelatedTitlesStore(opened.db, opened.database, repository, scope)
+            val first = repository.insertNetworkManga(
+                listOf(Manga.create().copy(source = SOURCE_ID, url = "/first", title = "First")),
+            ).single()
+            store.stored(first.id) shouldBe null
+            store.offer(first) { titles("/x") }
+            store.fetchIfMissing(source, first, null)!!.map { it.url } shouldBe listOf("/x")
+            opened.exec("DELETE FROM manga WHERE id = ${first.id}")
+            opened.column("SELECT count(*) FROM neiro_related_title") shouldBe listOf("0")
         }
     }
 
     @Test
-    fun `replaces the earlier versions' tables`() = runTest {
-        TestDatabase().use { fresh ->
+    fun `an install with the first build's foreign key tables is rebuilt without them`() = runTest {
+        val file = File(dir, "tachiyomi.db")
+        TestDatabase(file, hooked = false).use { old ->
+            old.manga(1)
+            old.manga(2)
             listOf(
-                "CREATE TABLE neiro_related_titles(manga_id INTEGER NOT NULL)",
                 """
                 CREATE TABLE neiro_related_section(
                     manga_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE, keyword TEXT NOT NULL,
@@ -601,17 +794,21 @@ class RelatedTitlesStoreTest {
                     FOREIGN KEY(manga_id, keyword) REFERENCES neiro_related_section(manga_id, keyword) ON DELETE CASCADE
                 ) WITHOUT ROWID
                 """.trimIndent(),
-            ).forEach { fresh.exec(it) }
+                "INSERT INTO neiro_related_section VALUES (1, '', 0)",
+                "INSERT INTO neiro_related_title VALUES (1, '', 0, 2)",
+            ).forEach { old.exec(it) }
+        }
 
-            fresh.store().stored(1) shouldBe null
-
-            tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
-            fresh.column("SELECT count(*) FROM pragma_foreign_key_list('neiro_related_title')") shouldBe listOf("0")
-            fresh.column("SELECT name FROM pragma_table_info('neiro_related_section')") shouldContain "title_count"
+        TestDatabase.app(file, DatabaseRepositoryImpl(lazy { error("Not used") })).use { opened ->
+            tables(opened) shouldBe listOf("neiro_related_section", "neiro_related_title")
+            listOf("neiro_related_section", "neiro_related_title").forEach { table ->
+                opened.column("SELECT count(*) FROM pragma_foreign_key_list('$table')") shouldBe listOf("0")
+                opened.column("SELECT count(*) FROM $table") shouldBe listOf("0")
+            }
+            opened.column("SELECT name FROM pragma_table_info('neiro_related_section')") shouldContain "title_count"
+            opened.triggers() shouldBe APP_TRIGGERS
         }
     }
-
-    private fun TestDatabase.store() = RelatedTitlesStore(driver, database, MangaRepositoryImpl(database))
 
     /** The test source, counting each search in [onAsk] and answering once [gate] opens. */
     private fun gatedSource(gate: CompletableDeferred<Unit>, onAsk: () -> Unit) = object : Source by source {

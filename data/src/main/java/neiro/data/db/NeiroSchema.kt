@@ -22,6 +22,9 @@ import tachiyomi.core.common.util.system.logcat
  * (`ON CONFLICT ... DO UPDATE`). [NeiroDb] refuses such statements, and a table with a [Ref.MangaKey] (whose move
  * trigger is an `UPDATE OR REPLACE`) or an `ON CONFLICT REPLACE` clause can't be a parent.
  *
+ * A table whose [Ref.Parent] was created or renewed counts as renewed too, so its rows pointing at the parent's dropped
+ * or migrated rows are swept: a [NewVersion.Recreate] drops the parent without firing its children's delete triggers.
+ *
  * Each table is set up on its own: one whose migration throws or that lacks a ref's column (its own, or the target's
  * in `manga`, `chapter` or the parent) is skipped with its [Ref.Parent] children and logged, left as it was with its
  * triggers. Last, setup compiles the deletes and updates that fire the triggers (`EXPLAIN`) and throws when one fails,
@@ -105,10 +108,12 @@ class NeiroSchema(
                 logcat(LogPriority.ERROR) { "${table.name}: its parent was skipped, skipped" }
                 skipped += table
             } else {
+                // A renewed parent may have lost rows without its delete triggers (DROP TABLE fires none)
+                val parentRenewed = table.refs.any { it is Ref.Parent && it.table in renewed }
                 when (isolated(table)) {
                     Outcome.Skipped -> skipped += table
                     Outcome.Renewed -> renewed += table
-                    Outcome.Kept -> {}
+                    Outcome.Kept -> if (parentRenewed) renewed += table
                 }
             }
         }

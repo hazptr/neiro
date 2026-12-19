@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroSchema
+import neiro.db.TestDatabase.Companion.APP_MANGA_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import org.junit.jupiter.api.AfterEach
@@ -85,12 +86,14 @@ class DatabaseBindingsTest {
         NeiroSchema.opened shouldBe true
         // Migration 22 ran: it splits the genres
         t.column("SELECT remote_genre FROM manga WHERE id = 1") shouldBe listOf("""["Action","Drama"]""")
-        t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe listOf(
-            listOf("neiro_schema", "${Database.Schema.version}"),
-        ) + APP_VERSIONS
+        t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe (
+            listOf(
+                listOf("neiro_schema", "${Database.Schema.version}"),
+            ) + APP_VERSIONS
+            ).sortedBy { it[0] }
         t.writerRows(
             "SELECT name FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = 'manga' ORDER BY name",
-        ) shouldBe APP_TRIGGERS.map { listOf(it) }
+        ) shouldBe APP_MANGA_TRIGGERS.map { listOf(it) }
         t.column("PRAGMA foreign_key_check").shouldBeEmpty()
 
         t.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 1)")
@@ -141,7 +144,7 @@ class DatabaseBindingsTest {
         ) shouldBe listOf("remote_link")
         NeiroSchema.opened shouldBe true
         // The series settings name remote_url: skipped, rows kept, until their ref follows the rename
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS.filter { !it.startsWith("neiro_series_setting") }
         t.column("SELECT url FROM neiro_series_setting") shouldBe listOf("/m/1")
         // The series the migration deleted took its rows at the setup after it
         t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("1")

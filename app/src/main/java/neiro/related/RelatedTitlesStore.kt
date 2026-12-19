@@ -1,8 +1,5 @@
 package neiro.related
 
-import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.db.SqlDriver
-import app.cash.sqldelight.db.SqlPreparedStatement
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -11,15 +8,24 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
+import neiro.data.db.NeiroDb
+import neiro.data.db.NeiroTables
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.manga.MangaMapper
 import tachiyomi.domain.manga.model.Manga
@@ -32,26 +38,28 @@ import kotlin.time.Clock
  * search, each one section with its fetch time, its number of titles and its titles in the source's order. Titles
  * that aren't entries yet become ones, as Browse makes the titles it lists; existing entries are linked as they are. A
  * section is fetched when it's missing and again only when asked; a failed fetch leaves the stored one as it was. A
- * section that lost some of its titles (a cleared database) counts as missing; a link keeps the title's source and url,
- * since Mihon hands a deleted entry's id to the next one.
+ * section that lost some of its titles (a cleared database, an entry moved to another source or url) counts as missing.
  *
- * Created with `IF NOT EXISTS` instead of as a SQLDelight migration, since Mihon numbers its migrations and a Neiro one
- * would collide with the next it adds. No foreign keys, like Neiro's other tables: Mihon checks them after
- * its migrations, so a migration that deletes entries would leave the database unable to open. Rows of deleted entries
- * are dropped when the store opens, and reads join to `manga`. Not in backups: it's a cache.
+ * The tables are [neiro.data.db.NeiroTables.RelatedSection] and [neiro.data.db.NeiroTables.RelatedTitle]: a series'
+ * sections and their links go when it does, a link when its entry does. Not in backups: it's a cache. When the
+ * triggers take rows of either (a cleared database, an entry deleted), every series' [changes] emits, since which
+ * series lost titles isn't known.
  */
-@Inject
 @SingleIn(AppScope::class)
-class RelatedTitlesStore(
-    private val driver: SqlDriver,
-    private val database: Database,
+class RelatedTitlesStore internal constructor(
+    private val db: NeiroDb,
+    database: Database,
     private val mangaRepository: MangaRepository,
+    scope: CoroutineScope,
 ) {
 
-    private val ready = Mutex()
-
-    @Volatile
-    private var created = false
+    @Inject
+    constructor(db: NeiroDb, database: Database, mangaRepository: MangaRepository) : this(
+        db = db,
+        database = database,
+        mangaRepository = mangaRepository,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    )
 
     // The related titles callback of each series' last update, for the fill that follows it, with the series' source
     // and url: a deleted series' id goes to the next one. Memory only: a callback can't be stored, and the next update
@@ -64,7 +72,8 @@ class RelatedTitlesStore(
     private val sourceLocks = HashMap<Long, Mutex>()
 
     // Fetches of a section asked for while one runs wait for its answer instead of sending their own
-    private val inFlight = HashMap<Pair<Long, String>, CompletableDeferred<List<Manga>?>>()
+    // Keyed by the series' source and url too: a deleted series' fetch never answers the one that got its id
+    private val inFlight = HashMap<Section, CompletableDeferred<List<Manga>?>>()
 
     // The mapper of Mihon's own query, with its column adapters; stored() selects the same columns
     private val mangaMapper = database.mangaQueries.getMangaById(0, MangaMapper::mapManga).mapper
@@ -73,7 +82,40 @@ class RelatedTitlesStore(
     // latest, never misses one
     private val versions = ConcurrentHashMap<Long, MutableStateFlow<Long>>()
 
-    /** Emits at once and each time [mangaId]'s stored titles are replaced. */
+    // Mihon's writes to `manga` that may have fired the tables' triggers, conflated
+    private val mihonChanges = Channel<Unit>(Channel.CONFLATED)
+
+    // The tables' generations as of the last check; from 0, so a change before the first check is seen too (at worst
+    // one extra read)
+    private var generations = 0L to 0L
+
+    init {
+        db.onMihonChange("manga") { mihonChanges.trySend(Unit) }
+        scope.launch {
+            for (change in mihonChanges) {
+                try {
+                    checkGenerations()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Related titles: change check failed" }
+                }
+            }
+        }
+    }
+
+    /** Announces every series when the triggers changed the tables since the last check. */
+    private suspend fun checkGenerations() {
+        val now = db.generation(NeiroTables.RelatedSection) to db.generation(NeiroTables.RelatedTitle)
+        if (now == generations) return
+        generations = now
+        versions.values.forEach { version -> version.update { it + 1 } }
+    }
+
+    /**
+     * Emits at once, each time [mangaId]'s stored titles are replaced or its sections dropped, and when the triggers
+     * took rows of any series.
+     */
     fun changes(mangaId: Long): Flow<Unit> = version(mangaId).map { }
 
     private fun version(mangaId: Long) = versions.getOrPut(mangaId) { MutableStateFlow(0L) }
@@ -106,11 +148,7 @@ class RelatedTitlesStore(
      * when it was never fetched or some of its entries are gone.
      */
     suspend fun stored(mangaId: Long, keyword: String? = null): List<Manga>? {
-        ensureTable()
-        var found = false
-        val titles = mutableListOf<Manga>()
-        driver.executeQuery(
-            null,
+        val rows = db.query(
             """
             SELECT $MANGA_SELECT
             FROM neiro_related_section s
@@ -124,20 +162,13 @@ class RelatedTitlesStore(
             )
             ORDER BY t.position
             """.trimIndent(),
-            { cursor ->
-                while (cursor.next().value) {
-                    found = true
-                    // An empty section is one row without a title
-                    if (cursor.getLong(0) != null) titles += mangaMapper(cursor)
-                }
-                QueryResult.Unit
-            },
-            2,
+            mangaId,
+            keyword.orEmpty(),
         ) {
-            bindLong(0, mangaId)
-            bindString(1, keyword.orEmpty())
-        }.await()
-        return titles.takeIf { found }
+            // An empty section is one row without a title
+            if (getLong(0) != null) mangaMapper(this) else null
+        }
+        return rows.takeIf { it.isNotEmpty() }?.filterNotNull()
     }
 
     /**
@@ -147,7 +178,7 @@ class RelatedTitlesStore(
      * its own behind another. Null when nothing can fetch the list now. Throws what the source throws.
      */
     suspend fun fetchIfMissing(source: Source, manga: Manga, keyword: String?): List<Manga>? =
-        stored(manga.id, keyword) ?: shared(manga.id, keyword) {
+        stored(manga.id, keyword) ?: shared(manga, keyword) {
             lock(source.id).withLock {
                 stored(manga.id, keyword) ?: request(source, manga, keyword, afterUpdate = true)
             }
@@ -160,14 +191,14 @@ class RelatedTitlesStore(
      * stays. Throws what the source throws, keeping it.
      */
     suspend fun refresh(source: Source, manga: Manga, keyword: String?, afterUpdate: Boolean = false): List<Manga>? =
-        shared(manga.id, keyword) { lock(source.id).withLock { request(source, manga, keyword, afterUpdate) } }
+        shared(manga, keyword) { lock(source.id).withLock { request(source, manga, keyword, afterUpdate) } }
 
     /**
      * The answer of [fetch], or of the one already running for the section. A waiter whose owner was cancelled asks
      * again; one whose owner failed gets its failure.
      */
-    private suspend fun shared(mangaId: Long, keyword: String?, fetch: suspend () -> List<Manga>?): List<Manga>? {
-        val key = mangaId to keyword.orEmpty()
+    private suspend fun shared(manga: Manga, keyword: String?, fetch: suspend () -> List<Manga>?): List<Manga>? {
+        val key = Section(manga.id, manga.source, manga.url, keyword.orEmpty())
         while (true) {
             val (answer, mine) = synchronized(inFlight) {
                 inFlight[key]?.let { it to false }
@@ -206,17 +237,14 @@ class RelatedTitlesStore(
 
     /** Drops [mangaId]'s keyword sections other than [keywords], the searches its title no longer makes. */
     suspend fun retainKeywords(mangaId: Long, keywords: Collection<String>) {
-        ensureTable()
         val kept = (listOf("") + keywords).distinct()
-        val marks = kept.joinToString { "?" }
-        database.transaction {
-            listOf("neiro_related_title", "neiro_related_section").forEach { table ->
-                exec("DELETE FROM $table WHERE manga_id = ? AND keyword NOT IN ($marks)", kept.size + 1) {
-                    bindLong(0, mangaId)
-                    kept.forEachIndexed { i, keyword -> bindString(i + 1, keyword) }
-                }
-            }
-        }
+        // The sections' titles go with them
+        val dropped = db.execute(
+            "DELETE FROM neiro_related_section WHERE manga_id = ? AND keyword NOT IN (${kept.joinToString { "?" }})",
+            mangaId,
+            *kept.toTypedArray(),
+        )
+        if (dropped > 0) version(mangaId).update { it + 1 }
     }
 
     private suspend fun request(source: Source, manga: Manga, keyword: String?, afterUpdate: Boolean): List<Manga>? {
@@ -231,154 +259,76 @@ class RelatedTitlesStore(
         return replace(manga, null, titles)
     }
 
+    /**
+     * Stores [titles] as [manga]'s section for [keyword] in place of the stored one, making entries of the titles that
+     * aren't entries yet. Nothing is stored when [manga] is no longer the entry it was (deleted while the list was
+     * fetched, its id maybe given to another), and the answer is then empty.
+     */
     private suspend fun replace(manga: Manga, keyword: String?, titles: List<SManga>): List<Manga> {
         val network = titles
             .filter { it.url != manga.url }
             .distinctBy { it.url }
             .map { it.toDomainManga(manga.source) }
-        ensureTable()
-        val local = database.transactionWithResult {
+        val local = db.transaction {
+            val present = db.queryOne(
+                "SELECT 1 FROM manga WHERE id = ? AND source_id = ? AND remote_url = ?",
+                manga.id,
+                manga.source,
+                manga.url,
+            ) { } != null
+            if (!present) return@transaction null
             // A title that's already an entry keeps what it has: a list has less than its own details
             val local = network.map { title ->
                 mangaRepository.getMangaByUrlAndSourceId(title.url, title.source)
                     ?: mangaRepository.insertNetworkManga(listOf(title)).single()
             }
-            exec("DELETE FROM neiro_related_title WHERE manga_id = ? AND keyword = ?", 2) {
-                bindLong(0, manga.id)
-                bindString(1, keyword.orEmpty())
-            }
-            exec(
+            db.execute(
+                "DELETE FROM neiro_related_title WHERE manga_id = ? AND keyword = ?",
+                manga.id,
+                keyword.orEmpty(),
+            )
+            db.execute(
                 """
-                INSERT OR REPLACE INTO neiro_related_section(manga_id, keyword, fetched_at, title_count)
+                INSERT INTO neiro_related_section(manga_id, keyword, fetched_at, title_count)
                 VALUES (?, ?, ?, ?)
+                ON CONFLICT(manga_id, keyword) DO UPDATE SET
+                    fetched_at = excluded.fetched_at,
+                    title_count = excluded.title_count
                 """.trimIndent(),
-                4,
-            ) {
-                bindLong(0, manga.id)
-                bindString(1, keyword.orEmpty())
-                bindLong(2, Clock.System.now().toEpochMilliseconds())
-                bindLong(3, local.size.toLong())
-            }
+                manga.id,
+                keyword.orEmpty(),
+                Clock.System.now().toEpochMilliseconds(),
+                local.size.toLong(),
+            )
             local.forEachIndexed { position, related ->
-                exec(
+                db.execute(
                     """
                     INSERT INTO neiro_related_title(manga_id, keyword, position, related_id, related_source, related_url)
                     VALUES (?, ?, ?, ?, ?, ?)
                     """.trimIndent(),
-                    6,
-                ) {
-                    bindLong(0, manga.id)
-                    bindString(1, keyword.orEmpty())
-                    bindLong(2, position.toLong())
-                    bindLong(3, related.id)
-                    bindLong(4, related.source)
-                    bindString(5, related.url)
-                }
+                    manga.id,
+                    keyword.orEmpty(),
+                    position.toLong(),
+                    related.id,
+                    related.source,
+                    related.url,
+                )
             }
             local
-        }
+        } ?: return emptyList()
         version(manga.id).update { it + 1 }
         return local
     }
 
     private fun lock(sourceId: Long): Mutex = synchronized(sourceLocks) { sourceLocks.getOrPut(sourceId) { Mutex() } }
 
-    private suspend fun ensureTable() {
-        if (created) return
-        ready.withLock {
-            if (created) return
-            // The first versions' tables, fetched again as each series is opened
-            exec("DROP TABLE IF EXISTS neiro_related_titles")
-            val section = columns("neiro_related_section")
-            val title = columns("neiro_related_title")
-            database.transaction {
-                // Also a pair left half made: either table may be missing
-                if ((section.isNotEmpty() && "title_count" !in section) ||
-                    (title.isNotEmpty() && "related_url" !in title)
-                ) {
-                    exec("DROP TABLE IF EXISTS neiro_related_title")
-                    exec("DROP TABLE IF EXISTS neiro_related_section")
-                }
-                SCHEMA.forEach { exec(it) }
-            }
-            SWEEP.forEach { exec(it) }
-            created = true
-        }
-    }
-
-    private suspend fun columns(table: String): Set<String> {
-        val columns = mutableSetOf<String>()
-        driver.executeQuery(
-            null,
-            "PRAGMA table_info($table)",
-            { cursor ->
-                while (cursor.next().value) columns += cursor.getString(1)!!
-                QueryResult.Unit
-            },
-            0,
-        ).await()
-        return columns
-    }
-
-    private suspend fun exec(
-        sql: String,
-        parameters: Int = 0,
-        binders: (SqlPreparedStatement.() -> Unit)? = null,
-    ): Long = driver.execute(null, sql, parameters, binders).await()
-
     internal companion object {
         /**
-         * A section per series and keyword ('' for the source's own list: a key column can't be NULL), its titles by
-         * position. Both keys start with the series, so the titles of a set of series are one index range each; the
-         * index on related_id serves the sweep and counting how many series point at a title.
-         */
-        val SCHEMA = listOf(
-            """
-            CREATE TABLE IF NOT EXISTS neiro_related_section(
-                manga_id INTEGER NOT NULL,
-                keyword TEXT NOT NULL,
-                fetched_at INTEGER NOT NULL,
-                title_count INTEGER NOT NULL,
-                PRIMARY KEY(manga_id, keyword)
-            ) WITHOUT ROWID
-            """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS neiro_related_title(
-                manga_id INTEGER NOT NULL,
-                keyword TEXT NOT NULL,
-                position INTEGER NOT NULL,
-                related_id INTEGER NOT NULL,
-                related_source INTEGER NOT NULL,
-                related_url TEXT NOT NULL,
-                PRIMARY KEY(manga_id, keyword, position)
-            ) WITHOUT ROWID
-            """.trimIndent(),
-            "CREATE INDEX IF NOT EXISTS neiro_related_title_related ON neiro_related_title(related_id)",
-        )
-
-        /**
-         * A link's entry: its id, still holding the same title. Mihon's ids are reused once the highest is deleted, so
-         * after a cleared database the id alone can name another title. `t` is the link, `m` is `manga`.
+         * A link's entry: its id, still holding the same title, so a link to an entry moved in place (a source
+         * migrator) counts as gone. `t` is the link, `m` is `manga`.
          */
         const val SAME_TITLE =
             "m.id = t.related_id AND m.source_id = t.related_source AND m.remote_url = t.related_url"
-
-        /** Rows of entries deleted since: sections of a deleted series, links to a gone title or section. */
-        val SWEEP = listOf(
-            "DELETE FROM neiro_related_section WHERE manga_id NOT IN (SELECT id FROM manga)",
-            """
-            DELETE FROM neiro_related_title
-            WHERE NOT EXISTS (
-                SELECT 1 FROM manga m
-                WHERE m.id = neiro_related_title.related_id
-                AND m.source_id = neiro_related_title.related_source
-                AND m.remote_url = neiro_related_title.related_url
-            ) OR NOT EXISTS (
-                SELECT 1 FROM neiro_related_section s
-                WHERE s.manga_id = neiro_related_title.manga_id AND s.keyword = neiro_related_title.keyword
-            )
-            """.trimIndent(),
-        )
 
         /** The columns of Mihon's `getMangaById`, in its order, for its mapper; `m` is `manga`. */
         val MANGA_SELECT = listOf(
@@ -394,6 +344,8 @@ class RelatedTitlesStore(
 
         const val MAX_CALLBACKS = 64
     }
+
+    private data class Section(val mangaId: Long, val source: Long, val url: String, val keyword: String)
 
     private class Offered(val source: Long, val url: String, val related: suspend () -> List<SManga>)
 }

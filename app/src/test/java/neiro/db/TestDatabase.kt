@@ -125,13 +125,24 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
         /** The `TEMP` triggers of [neiro.data.db.NeiroTables], by name. */
         val APP_TRIGGERS = listOf(
+            "neiro_related_section__ref0",
+            "neiro_related_title__ref0",
+            "neiro_related_title__ref1",
             "neiro_series_setting__ref0_delete",
             "neiro_series_setting__ref0_move",
             "neiro_source_migrator__ref0",
         )
 
         /** `neiro_schema`'s rows for [neiro.data.db.NeiroTables], by name. */
-        val APP_VERSIONS = listOf(listOf("neiro_series_setting", "1"), listOf("neiro_source_migrator", "1"))
+        val APP_VERSIONS = listOf(
+            listOf("neiro_related_section", "2"),
+            listOf("neiro_related_title", "2"),
+            listOf("neiro_series_setting", "1"),
+            listOf("neiro_source_migrator", "1"),
+        )
+
+        /** The ones of [APP_TRIGGERS] on `manga`; the others are on Neiro's parent tables. */
+        val APP_MANGA_TRIGGERS = APP_TRIGGERS - "neiro_related_title__ref0"
 
         private fun driver(
             file: File?,
