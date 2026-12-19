@@ -1,15 +1,12 @@
 package neiro.preview
 
-import app.cash.sqldelight.SuspendingTransacterImpl
-import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
-import app.cash.sqldelight.db.SqlDriver
-import app.cash.sqldelight.db.SqlPreparedStatement
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import neiro.data.db.NeiroDb
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.ChapterStatsColumnAdapter
 import tachiyomi.data.ChapterThumbnailColumnAdapter
@@ -34,11 +31,12 @@ import kotlin.time.Instant
  *
  * A series that fails keeps its rows for the next start. Its tries are counted, and it is given up after [MAX_TRIES];
  * [MAX_FAILURES_IN_ROW] failures in a row (a full disk, a locked database) end the run until the next start.
+ *
+ * The tables are deliberately not in `NeiroTables`: the helper must neither create them on new installs nor drop them
+ * while rows are left to move. The move drops them itself once empty.
  */
 @Inject
-class PreviewStoreMove(private val driver: SqlDriver) {
-
-    private val transacter = object : SuspendingTransacterImpl(driver) {}
+class PreviewStoreMove(private val db: NeiroDb) {
 
     suspend fun run() {
         try {
@@ -55,6 +53,17 @@ class PreviewStoreMove(private val driver: SqlDriver) {
         execute(
             "CREATE TABLE IF NOT EXISTS $TRIES_TABLE(manga_id INTEGER NOT NULL PRIMARY KEY, tries INTEGER NOT NULL)",
         )
+        var wroteAny = false
+        try {
+            moveSeries(tables) { wroteAny = true }
+        } finally {
+            // Once for the whole run, outside any transaction: thousands of series may move at one start
+            if (wroteAny) db.mihonChanged("manga", "chapter")
+        }
+    }
+
+    /** Moves each pending series, calling [wrote] for each that filled a column, then drops the tables once empty. */
+    private suspend fun moveSeries(tables: List<String>, wrote: () -> Unit) {
         var moved = 0
         var failuresInRow = 0
         for ((mangaId, tries) in pendingSeries(tables)) {
@@ -64,10 +73,10 @@ class PreviewStoreMove(private val driver: SqlDriver) {
                 continue
             }
             try {
-                transacter.transaction {
-                    move(tables, mangaId)
-                    forget(tables, mangaId)
+                val filled = db.transaction {
+                    move(tables, mangaId).also { forget(tables, mangaId) }
                 }
+                if (filled) wrote()
                 moved++
                 failuresInRow = 0
             } catch (e: Exception) {
@@ -88,8 +97,10 @@ class PreviewStoreMove(private val driver: SqlDriver) {
             logcat(LogPriority.WARN) { "Moved $moved series, the rest at the next start" }
             return
         }
-        (LEGACY_TABLES + TRIES_TABLE + "neiro_manga_preview" + "neiro_chapter_preview").forEach {
-            execute("DROP TABLE IF EXISTS $it")
+        db.transaction {
+            (LEGACY_TABLES + TRIES_TABLE + "neiro_manga_preview" + "neiro_chapter_preview").forEach {
+                execute("DROP TABLE IF EXISTS $it")
+            }
         }
         logcat { "Moved the stored details of $moved series into Mihon's columns" }
     }
@@ -110,12 +121,15 @@ class PreviewStoreMove(private val driver: SqlDriver) {
         (tables + TRIES_TABLE).forEach { execute("DELETE FROM $it WHERE manga_id = ?", mangaId) }
     }
 
-    /** Fills the series' and its chapters' empty columns. A series removed since has nothing to fill. */
-    private suspend fun move(tables: List<String>, mangaId: Long) {
+    /**
+     * Fills the series' and its chapters' empty columns; returns whether it wrote any. A series removed since has nothing
+     * to fill.
+     */
+    private suspend fun move(tables: List<String>, mangaId: Long): Boolean {
         val mangaRow = queryList(
             "SELECT source_id, ${MANGA_COLUMNS.joinToString { it.name }} FROM manga WHERE id = ?",
             mangaId,
-        ) { readRow(MANGA_COLUMNS, offset = 1) to getLong(0)!! }.firstOrNull() ?: return
+        ) { readRow(MANGA_COLUMNS, offset = 1) to getLong(0)!! }.firstOrNull() ?: return false
         val (row, sourceId) = mangaRow
         val fallbackLanguage = fallbackLanguage(sourceId)
         val manga = row.toManga(mangaId, sourceId)
@@ -127,7 +141,7 @@ class PreviewStoreMove(private val driver: SqlDriver) {
             null
         }
         val filled = legacyManga?.let { fillFromLegacy(manga, it, fallbackLanguage) } ?: manga
-        update("manga", mangaId, MANGA_COLUMNS, row, manga, filled)
+        var wrote = update("manga", mangaId, MANGA_COLUMNS, row, manga, filled)
 
         val legacyChapters = if (CHAPTER_TABLE in tables) {
             queryList("SELECT chapter_id, meta FROM $CHAPTER_TABLE WHERE manga_id = ?", mangaId) {
@@ -143,13 +157,14 @@ class PreviewStoreMove(private val driver: SqlDriver) {
             val chapter = chapterRow.toChapter(chapterId, mangaId)
             val filledChapter =
                 fillFromLegacy(chapter, legacyChapters[chapterId], fallbackLanguage, filled.language)
-            update("chapter", chapterId, CHAPTER_COLUMNS, chapterRow, chapter, filledChapter)
+            if (update("chapter", chapterId, CHAPTER_COLUMNS, chapterRow, chapter, filledChapter)) wrote = true
         }
+        return wrote
     }
 
     /**
      * Writes the [columns] whose value differs between [read] and [filled], only while each still holds what [row]
-     * read, so no other column of the row is touched.
+     * read, so no other column of the row is touched. Returns whether it wrote a row.
      */
     private suspend fun <E> update(
         table: String,
@@ -158,14 +173,14 @@ class PreviewStoreMove(private val driver: SqlDriver) {
         row: Map<String, Any?>,
         read: E,
         filled: E,
-    ) {
+    ): Boolean {
         val changed = columns.filter { it.encode(read) != it.encode(filled) }
-        if (changed.isEmpty()) return
-        execute(
+        if (changed.isEmpty()) return false
+        return execute(
             "UPDATE $table SET ${changed.joinToString { "${it.name} = ?" }} WHERE id = ?" +
                 changed.joinToString("") { " AND ${it.name} IS ?" },
             *(changed.map { it.encode(filled) } + id + changed.map { row[it.name] }).toTypedArray(),
-        )
+        ) > 0
     }
 
     /** The language Mihon's migration gave the series of [sourceId]: its source's, as that migration maps it. */
@@ -183,21 +198,10 @@ class PreviewStoreMove(private val driver: SqlDriver) {
     private suspend fun hasRows(table: String): Boolean =
         queryList("SELECT 1 FROM $table LIMIT 1") { true }.isNotEmpty()
 
-    private suspend fun execute(sql: String, vararg args: Any?) {
-        driver.execute(null, sql, args.size) { bindAll(args) }.await()
-    }
+    private suspend fun execute(sql: String, vararg args: Any?): Long = db.execute(sql, *args)
 
     private suspend fun <T> queryList(sql: String, vararg args: Any?, map: SqlCursor.() -> T): List<T> =
-        driver.executeQuery(
-            null,
-            sql,
-            { cursor ->
-                val rows = mutableListOf<T>()
-                while (cursor.next().value) rows += cursor.map()
-                QueryResult.Value(rows)
-            },
-            args.size,
-        ) { bindAll(args) }.await()
+        db.query(sql, *args, row = map)
 
     private fun <T> decode(raw: String, serializer: kotlinx.serialization.KSerializer<T>): T? = try {
         legacyJson.decodeFromString(serializer, raw)
@@ -289,15 +293,6 @@ private fun Map<String, Any?>.toChapter(id: Long, mangaId: Long) = Chapter.creat
     stats = ChapterStatsColumnAdapter.decode(get("remote_stats") as String),
     hasMusic = get("remote_has_music") == 1L,
 )
-
-private fun SqlPreparedStatement.bindAll(args: Array<out Any?>) = args.forEachIndexed { i, arg ->
-    when (arg) {
-        null -> bindString(i, null)
-        is String -> bindString(i, arg)
-        is Long -> bindLong(i, arg)
-        else -> error("Unsupported argument $arg")
-    }
-}
 
 @ContributesTo(AppScope::class)
 interface PreviewGraph {

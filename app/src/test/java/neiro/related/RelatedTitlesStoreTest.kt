@@ -1,8 +1,9 @@
 package neiro.related
 
 import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.driver.jdbc.JdbcCursor
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -28,23 +29,23 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import neiro.data.db.NeiroSchema
+import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.Database
-import tachiyomi.data.DatabaseBindings
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.domain.manga.model.Manga
 import java.io.IOException
-import java.util.Properties
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
-/** The store against Mihon's own schema, in an in-memory SQLite with foreign keys on as in the app. */
+/** The store against Mihon's database as the app opens it, Neiro's setup included. */
 class RelatedTitlesStoreTest {
 
-    private lateinit var driver: JdbcSqliteDriver
+    private lateinit var t: TestDatabase
     private lateinit var database: Database
     private lateinit var repository: MangaRepositoryImpl
     private lateinit var store: RelatedTitlesStore
@@ -71,16 +72,15 @@ class RelatedTitlesStoreTest {
 
     @BeforeEach
     fun setUp() = runTest {
-        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
-        Database.Schema.create(driver).await()
-        database = DatabaseBindings.providesDatabase(driver)
+        t = TestDatabase()
+        database = t.database
         repository = MangaRepositoryImpl(database)
-        store = RelatedTitlesStore(driver, database, repository)
+        store = RelatedTitlesStore(t.driver, database, repository)
         series = local("/series", "Series")
     }
 
     @AfterEach
-    fun tearDown() = driver.close()
+    fun tearDown() = t.close()
 
     @Test
     fun `nothing stored before the first fetch`() = runTest {
@@ -259,7 +259,7 @@ class RelatedTitlesStoreTest {
         local("/new", "New").id shouldBe a.id
 
         store.stored(series.id) shouldBe null
-        RelatedTitlesStore(driver, database, repository).stored(series.id) shouldBe null
+        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
         count("neiro_related_title") shouldBe 0
     }
 
@@ -273,10 +273,10 @@ class RelatedTitlesStoreTest {
         val b = repository.getMangaByUrlAndSourceId("/b", SOURCE_ID)!!
 
         exec("DELETE FROM manga WHERE id IN (${other.id}, ${b.id})")
-        RelatedTitlesStore(driver, database, repository).stored(series.id) shouldBe null
+        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
 
-        rows("SELECT manga_id FROM neiro_related_section") shouldBe listOf(listOf(series.id))
-        rows("SELECT manga_id, position FROM neiro_related_title") shouldBe listOf(listOf(series.id, 0L))
+        t.column("SELECT manga_id FROM neiro_related_section") shouldBe listOf("${series.id}")
+        t.rows("SELECT manga_id, position FROM neiro_related_title", 2) shouldBe listOf(listOf("${series.id}", "0"))
     }
 
     @Test
@@ -302,7 +302,7 @@ class RelatedTitlesStoreTest {
         offer("/a")
         store.fetchIfMissing(source, series, null)
         // A new session: no update offered a list, and the source has no other way to give one
-        val fresh = RelatedTitlesStore(driver, database, repository)
+        val fresh = RelatedTitlesStore(t.driver, database, repository)
 
         fresh.refresh(source, series, null, afterUpdate = true) shouldBe null
 
@@ -320,7 +320,7 @@ class RelatedTitlesStoreTest {
 
         store.retainKeywords(series.id, listOf("kept", "new"))
 
-        rows("SELECT keyword FROM neiro_related_section ORDER BY keyword") shouldBe listOf(listOf(""), listOf("kept"))
+        t.column("SELECT keyword FROM neiro_related_section ORDER BY keyword") shouldBe listOf("", "kept")
         store.stored(series.id, "old") shouldBe null
         store.stored(series.id, "kept")!!.map { it.url } shouldBe listOf("/y")
     }
@@ -431,10 +431,34 @@ class RelatedTitlesStoreTest {
         var asked = 0
         searches["series"] = { throw IOException("HTTP 503") }
         val gated = gatedSource(gate) { asked++ }
+        // The driver reads on threads of its own: count the reads that came back, so the gate opens only once both
+        // waiters are waiting on the owner (a waiter resumes from its read straight into the wait)
+        val reads = AtomicInteger()
+        val counting = object : SqlDriver by t.driver {
+            override fun <R> executeQuery(
+                identifier: Int?,
+                sql: String,
+                mapper: (SqlCursor) -> QueryResult<R>,
+                parameters: Int,
+                binders: (SqlPreparedStatement.() -> Unit)?,
+            ): QueryResult<R> {
+                val result = t.driver.executeQuery(identifier, sql, mapper, parameters, binders)
+                return QueryResult.AsyncValue { result.await().also { reads.incrementAndGet() } }
+            }
+        }
+        val store = RelatedTitlesStore(counting, database, repository)
+        store.stored(series.id)
+        reads.set(0)
 
         val owner = async { runCatching { store.refresh(gated, series, "series") } }
         runCurrent()
         val waiters = List(2) { async { runCatching { store.fetchIfMissing(gated, series, "series") } } }
+        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+        while (reads.get() < 2) {
+            check(System.nanoTime() < deadline) { "waiters never read" }
+            runCurrent()
+            Thread.sleep(5)
+        }
         runCurrent()
         gate.complete(Unit)
 
@@ -526,59 +550,68 @@ class RelatedTitlesStoreTest {
     }
 
     @Test
+    fun `Neiro's table setup leaves the related tables as they are`() = runTest {
+        offer("/a", "/b")
+        store.fetchIfMissing(source, series, null)
+        // A setup that sweeps, as after a Mihon migration
+        t.uncover()
+
+        NeiroSchema.app.setup(t.driver)
+
+        store.stored(series.id)!!.map { it.url } shouldBe listOf("/a", "/b")
+        (t.triggers() + t.fileTriggers()).filter { it!!.startsWith("neiro_related") } shouldBe emptyList()
+        exec("DELETE FROM manga WHERE id = ${series.id}")
+        RelatedTitlesStore(t.driver, database, repository).stored(series.id) shouldBe null
+        count("neiro_related_section") shouldBe 0
+    }
+
+    @Test
     fun `finishes an upgrade that stopped halfway`() = runTest {
-        val fresh = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
-        Database.Schema.create(fresh).await()
-        fresh.execute(
-            null,
-            """
-            CREATE TABLE neiro_related_section(
-                manga_id INTEGER NOT NULL, keyword TEXT NOT NULL, fetched_at INTEGER NOT NULL,
-                PRIMARY KEY(manga_id, keyword)) WITHOUT ROWID
-            """.trimIndent(),
-            0,
-        ).await()
-        val db = DatabaseBindings.providesDatabase(fresh)
+        TestDatabase().use { fresh ->
+            fresh.exec(
+                """
+                CREATE TABLE neiro_related_section(
+                    manga_id INTEGER NOT NULL, keyword TEXT NOT NULL, fetched_at INTEGER NOT NULL,
+                    PRIMARY KEY(manga_id, keyword)) WITHOUT ROWID
+                """.trimIndent(),
+            )
 
-        RelatedTitlesStore(fresh, db, MangaRepositoryImpl(db)).stored(1) shouldBe null
+            fresh.store().stored(1) shouldBe null
 
-        tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
-        val columns = rows("SELECT name FROM pragma_table_info('neiro_related_section')", fresh).map { it.single() }
-        columns shouldContain "title_count"
-        fresh.close()
+            tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
+            fresh.column("SELECT name FROM pragma_table_info('neiro_related_section')") shouldContain "title_count"
+        }
     }
 
     @Test
     fun `replaces the earlier versions' tables`() = runTest {
-        val fresh = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
-        Database.Schema.create(fresh).await()
-        listOf(
-            "CREATE TABLE neiro_related_titles(manga_id INTEGER NOT NULL)",
-            """
-            CREATE TABLE neiro_related_section(
-                manga_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE, keyword TEXT NOT NULL,
-                fetched_at INTEGER NOT NULL, PRIMARY KEY(manga_id, keyword)) WITHOUT ROWID
-            """.trimIndent(),
-            """
-            CREATE TABLE neiro_related_title(
-                manga_id INTEGER NOT NULL, keyword TEXT NOT NULL, position INTEGER NOT NULL,
-                related_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE,
-                PRIMARY KEY(manga_id, keyword, position),
-                FOREIGN KEY(manga_id, keyword) REFERENCES neiro_related_section(manga_id, keyword) ON DELETE CASCADE
-            ) WITHOUT ROWID
-            """.trimIndent(),
-        ).forEach { fresh.execute(null, it, 0).await() }
-        val db = DatabaseBindings.providesDatabase(fresh)
+        TestDatabase().use { fresh ->
+            listOf(
+                "CREATE TABLE neiro_related_titles(manga_id INTEGER NOT NULL)",
+                """
+                CREATE TABLE neiro_related_section(
+                    manga_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE, keyword TEXT NOT NULL,
+                    fetched_at INTEGER NOT NULL, PRIMARY KEY(manga_id, keyword)) WITHOUT ROWID
+                """.trimIndent(),
+                """
+                CREATE TABLE neiro_related_title(
+                    manga_id INTEGER NOT NULL, keyword TEXT NOT NULL, position INTEGER NOT NULL,
+                    related_id INTEGER NOT NULL REFERENCES manga(id) ON DELETE CASCADE,
+                    PRIMARY KEY(manga_id, keyword, position),
+                    FOREIGN KEY(manga_id, keyword) REFERENCES neiro_related_section(manga_id, keyword) ON DELETE CASCADE
+                ) WITHOUT ROWID
+                """.trimIndent(),
+            ).forEach { fresh.exec(it) }
 
-        RelatedTitlesStore(fresh, db, MangaRepositoryImpl(db)).stored(1) shouldBe null
+            fresh.store().stored(1) shouldBe null
 
-        tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
-        val foreignKeys = rows("SELECT count(*) FROM pragma_foreign_key_list('neiro_related_title')", fresh)
-        foreignKeys shouldBe listOf(listOf(0L))
-        val columns = rows("SELECT name FROM pragma_table_info('neiro_related_section')", fresh).map { it.single() }
-        columns shouldContain "title_count"
-        fresh.close()
+            tables(fresh) shouldBe listOf("neiro_related_section", "neiro_related_title")
+            fresh.column("SELECT count(*) FROM pragma_foreign_key_list('neiro_related_title')") shouldBe listOf("0")
+            fresh.column("SELECT name FROM pragma_table_info('neiro_related_section')") shouldContain "title_count"
+        }
     }
+
+    private fun TestDatabase.store() = RelatedTitlesStore(driver, database, MangaRepositoryImpl(database))
 
     /** The test source, counting each search in [onAsk] and answering once [gate] opens. */
     private fun gatedSource(gate: CompletableDeferred<Unit>, onAsk: () -> Unit) = object : Source by source {
@@ -611,34 +644,13 @@ class RelatedTitlesStoreTest {
     }
 
     private suspend fun exec(sql: String) {
-        driver.execute(null, sql, 0).await()
+        t.exec(sql)
     }
 
-    private suspend fun count(table: String): Long = rows("SELECT count(*) FROM $table").single().single() as Long
+    private suspend fun count(table: String): Long = t.column("SELECT count(*) FROM $table").single()!!.toLong()
 
-    private suspend fun rows(sql: String, on: JdbcSqliteDriver = driver): List<List<Any?>> {
-        val rows = mutableListOf<List<Any?>>()
-        on.executeQuery(
-            null,
-            sql,
-            { cursor ->
-                val result = (cursor as JdbcCursor).resultSet
-                while (cursor.next().value) {
-                    rows += (1..result.metaData.columnCount).map { i ->
-                        result.getObject(i).let { if (it is Number) it.toLong() else it }
-                    }
-                }
-                QueryResult.Unit
-            },
-            0,
-        ).await()
-        return rows
-    }
-
-    private suspend fun tables(on: JdbcSqliteDriver): List<String> = rows(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_related%' ORDER BY name",
-        on,
-    ).map { it.single() as String }
+    private suspend fun tables(on: TestDatabase): List<String?> =
+        on.column("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_related%' ORDER BY name")
 
     private companion object {
         const val SOURCE_ID = 1L

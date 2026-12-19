@@ -470,8 +470,6 @@ dependencies {
     implementation(neiro.bundles.media3)
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
-    // neiro.preview.PreviewStoreMoveTest
-    testImplementation(neiro.sqldelight.sqliteDriver)
     // neiro.db.TestDatabase: the app's driver over the bundled SQLite
     testImplementation(libs.androidx.sqlite.bundled)
     testImplementation(libs.sqldelight.androidxDriver)

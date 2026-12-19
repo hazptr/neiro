@@ -1,25 +1,35 @@
 package neiro.preview
 
-import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.driver.jdbc.JdbcCursor
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.cash.sqldelight.Query
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import mihon.data.database.DatabaseRepositoryImpl
+import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import tachiyomi.data.Database
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
-/** The move against Mihon's own schema, in an in-memory SQLite. */
+/** The move against Mihon's database as the app opens it, Neiro's setup included. */
 class PreviewStoreMoveTest {
 
-    private lateinit var driver: JdbcSqliteDriver
+    @TempDir
+    lateinit var dir: File
+
+    private lateinit var t: TestDatabase
 
     @BeforeEach
     fun setUp() = runTest {
-        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        Database.Schema.create(driver).await()
-        // Neiro's old store, as it created its tables
+        t = TestDatabase()
+        oldStore()
+    }
+
+    @AfterEach
+    fun tearDown() = t.close()
+
+    /** Neiro's old store, as it created its tables, and the source the series are in. */
+    private suspend fun oldStore() {
         exec("CREATE TABLE neiro_manga_meta(manga_id INTEGER NOT NULL PRIMARY KEY, meta TEXT)")
         exec(
             "CREATE TABLE neiro_chapter_meta(chapter_id INTEGER NOT NULL PRIMARY KEY, manga_id INTEGER NOT NULL, " +
@@ -29,8 +39,7 @@ class PreviewStoreMoveTest {
         exec("INSERT INTO source(id, name, language) VALUES (1, 'Source', 'en')")
     }
 
-    @AfterEach
-    fun tearDown() = driver.close()
+    private suspend fun move() = PreviewStoreMove(t.db).run()
 
     @Test
     fun `fills Mihon's empty columns one series at a time, then drops the tables`() = runTest {
@@ -43,7 +52,7 @@ class PreviewStoreMoveTest {
         legacyChapter(10, 1, """{"number":"12.3456","scanlators":["Relay Scans","Night Owls"],"note":"Premium"}""")
         legacyChapter(12, 1, """{"number":"12.5","scanlators":["Old"],"backgroundMusic":true}""")
 
-        PreviewStoreMove(driver).run()
+        move()
 
         row(
             "SELECT remote_language, remote_original_language, remote_banner, remote_title, remote_description " +
@@ -56,7 +65,7 @@ class PreviewStoreMoveTest {
         // Mihon's own values win
         row(
             "SELECT remote_number, remote_scanlators, remote_language, remote_has_music FROM chapter WHERE id = 12",
-        ) shouldBe listOf("13", """["Mihon Group"]""", "fr", 1L)
+        ) shouldBe listOf("13", """["Mihon Group"]""", "fr", "1")
         tables() shouldBe emptyList()
     }
 
@@ -64,7 +73,7 @@ class PreviewStoreMoveTest {
     fun `rows of a series removed since go`() = runTest {
         legacyManga(99, """{"banner":"https://example.test/b.jpg"}""")
         legacyChapter(990, 99, """{"note":"Gone"}""")
-        PreviewStoreMove(driver).run()
+        move()
         tables() shouldBe emptyList()
     }
 
@@ -74,7 +83,7 @@ class PreviewStoreMoveTest {
         manga(1, language = "es-419")
         chapter(10, 1, language = "en")
         legacyChapter(10, 1, """{"note":"Premium"}""")
-        PreviewStoreMove(driver).run()
+        move()
         row("SELECT remote_language, remote_note FROM chapter WHERE id = 10") shouldBe listOf("es-419", "Premium")
     }
 
@@ -86,15 +95,15 @@ class PreviewStoreMoveTest {
         legacyManga(2, """{"banner":"https://example.test/2.jpg"}""")
         legacyChapter(20, 2, """{"note":"Kept"}""")
 
-        PreviewStoreMove(driver).run()
+        move()
         row("SELECT remote_banner FROM manga WHERE id = 1") shouldBe listOf("https://example.test/1.jpg")
-        rows("SELECT manga_id FROM neiro_manga_meta") shouldBe listOf(listOf(2L))
-        rows("SELECT manga_id FROM neiro_chapter_meta") shouldBe listOf(listOf(2L))
-        rows("SELECT manga_id, tries FROM neiro_preview_move_tries") shouldBe listOf(listOf(2L, 1L))
+        rows("SELECT manga_id FROM neiro_manga_meta") shouldBe listOf(listOf("2"))
+        rows("SELECT manga_id FROM neiro_chapter_meta") shouldBe listOf(listOf("2"))
+        rows("SELECT manga_id, tries FROM neiro_preview_move_tries") shouldBe listOf(listOf("2", "1"))
 
-        repeat(4) { PreviewStoreMove(driver).run() }
-        rows("SELECT manga_id, tries FROM neiro_preview_move_tries") shouldBe listOf(listOf(2L, 5L))
-        PreviewStoreMove(driver).run()
+        repeat(4) { move() }
+        rows("SELECT manga_id, tries FROM neiro_preview_move_tries") shouldBe listOf(listOf("2", "5"))
+        move()
         tables() shouldBe emptyList()
     }
 
@@ -104,31 +113,93 @@ class PreviewStoreMoveTest {
         manga(4, language = "en")
         (1L..4L).forEach { legacyManga(it, """{"banner":"https://example.test/$it.jpg"}""") }
 
-        PreviewStoreMove(driver).run()
+        move()
         row("SELECT remote_banner FROM manga WHERE id = 4") shouldBe listOf(null)
         rows("SELECT manga_id, tries FROM neiro_preview_move_tries") shouldBe
-            listOf(listOf(1L, 1L), listOf(2L, 1L), listOf(3L, 1L))
+            listOf(listOf("1", "1"), listOf("2", "1"), listOf("3", "1"))
 
-        PreviewStoreMove(driver).run()
+        move()
         row("SELECT remote_banner FROM manga WHERE id = 4") shouldBe listOf("https://example.test/4.jpg")
-        rows("SELECT manga_id FROM neiro_manga_meta") shouldBe listOf(listOf(1L), listOf(2L), listOf(3L))
+        rows("SELECT manga_id FROM neiro_manga_meta") shouldBe listOf(listOf("1"), listOf("2"), listOf("3"))
     }
 
-    private fun manga(id: Long, language: String, extra: String? = null) {
+    @Test
+    fun `tells Mihon's queries once per run however many series it filled`() = runTest {
+        (1L..50L).forEach {
+            manga(it, language = "en")
+            legacyManga(it, """{"banner":"https://example.test/$it.jpg"}""")
+        }
+        val notified = listen()
+        move()
+        notified shouldBe listOf("changed")
+        row("SELECT count(*) FROM manga WHERE remote_banner IS NOT NULL") shouldBe listOf("50")
+    }
+
+    @Test
+    fun `tells Mihon's queries nothing when no series had anything to fill`() = runTest {
+        manga(1, language = "en", extra = "remote_banner = 'https://example.test/mihon.jpg'")
+        legacyManga(1, """{"banner":"https://example.test/1.jpg"}""")
+        legacyManga(99, """{"banner":"https://example.test/99.jpg"}""")
+        val notified = listen()
+        move()
+        notified shouldBe emptyList()
+        tables() shouldBe emptyList()
+    }
+
+    @Test
+    fun `tells Mihon's queries when only a chapter was filled`() = runTest {
+        manga(1, language = "en")
+        chapter(10, 1, language = "en")
+        legacyChapter(10, 1, """{"note":"Premium"}""")
+        val notified = listen()
+        move()
+        notified shouldBe listOf("changed")
+        row("SELECT remote_note FROM chapter WHERE id = 10") shouldBe listOf("Premium")
+    }
+
+    @Test
+    fun `tells Mihon's queries when the run ends early after filling a series`() = runTest {
+        manga(1, language = "en")
+        (2L..4L).forEach { manga(it, language = "en", extra = "remote_stats = 'not json'") }
+        (1L..4L).forEach { legacyManga(it, """{"banner":"https://example.test/$it.jpg"}""") }
+        val notified = listen()
+        move()
+        notified shouldBe listOf("changed")
+        rows("SELECT manga_id FROM neiro_manga_meta") shouldBe listOf(listOf("2"), listOf("3"), listOf("4"))
+    }
+
+    /** Records each time Mihon's queries on `manga` and `chapter` are told of a change. */
+    private fun listen(): List<String> {
+        val notified = mutableListOf<String>()
+        t.driver.addListener("manga", "chapter", listener = Query.Listener { notified += "changed" })
+        return notified
+    }
+
+    @Test
+    fun `a new install has none of the old tables and the move does nothing`() = runTest {
+        t.close()
+        t = TestDatabase()
+        t.db.ready()
+        tables() shouldBe emptyList()
+        move()
+        tables() shouldBe emptyList()
+    }
+
+    private suspend fun manga(id: Long, language: String, extra: String? = null, favorite: Boolean = false) {
         exec(
             """
             INSERT INTO manga(id, source_id, remote_url, remote_title, remote_description, remote_status,
                 remote_update_strategy, remote_memo, remote_alt_titles, remote_language, remote_external_links,
-                remote_extra_info, remote_trackers, remote_stats, user_notes, user_reader_flags, user_chapter_flags,
-                state_chapter_fetch_interval, state_initialized)
-            VALUES ($id, 1, '/m/$id', 'Title $id', 'About', 0, 0, x'', '[]', '$language', '[]', '[]', '{}', '{}', '',
-                0, 0, 0, 1)
+                remote_extra_info, remote_trackers, remote_stats, user_favorite_at, user_notes, user_reader_flags,
+                user_chapter_flags, state_chapter_fetch_interval, state_initialized)
+            VALUES ($id, 1, '/m/$id', 'Title $id', 'About', 0, 0, x'', '[]', '$language', '[]', '[]', '{}', '{}',
+                ${if (favorite) 1 else "NULL"}, '', 0, 0, 0, 1)
             """.trimIndent(),
         )
         extra?.let { exec("UPDATE manga SET $it WHERE id = $id") }
     }
 
-    private fun chapter(
+    private suspend fun chapter(
         id: Long,
         mangaId: Long,
         language: String,
@@ -146,36 +217,25 @@ class PreviewStoreMoveTest {
         )
     }
 
-    private fun legacyManga(mangaId: Long, meta: String) =
+    private suspend fun legacyManga(mangaId: Long, meta: String) =
         exec("INSERT INTO neiro_manga_meta(manga_id, meta) VALUES ($mangaId, '$meta')")
 
-    private fun legacyChapter(chapterId: Long, mangaId: Long, meta: String) =
+    private suspend fun legacyChapter(chapterId: Long, mangaId: Long, meta: String) =
         exec("INSERT INTO neiro_chapter_meta(chapter_id, manga_id, meta) VALUES ($chapterId, $mangaId, '$meta')")
 
-    /** Neiro's tables still there. */
-    private fun tables(): List<Any?> = rows(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_%' ORDER BY name",
-    ).map { it.single() }
+    /** The old store's tables still there. */
+    private suspend fun tables(): List<String?> = t.column(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_%' " +
+            "AND name NOT IN ('neiro_schema', 'neiro_source_migrator') ORDER BY name",
+    )
 
-    private fun exec(sql: String) {
-        driver.execute(null, sql, 0)
+    private suspend fun exec(sql: String) {
+        t.exec(sql)
     }
 
-    private fun row(sql: String): List<Any?> = rows(sql).single()
+    private suspend fun row(sql: String): List<String?> = rows(sql).single()
 
-    private fun rows(sql: String): List<List<Any?>> = driver.executeQuery(
-        null,
-        sql,
-        { cursor ->
-            val result = (cursor as JdbcCursor).resultSet
-            val rows = mutableListOf<List<Any?>>()
-            while (cursor.next().value) {
-                rows += (1..result.metaData.columnCount).map { i ->
-                    result.getObject(i).let { if (it is Number) it.toLong() else it }
-                }
-            }
-            QueryResult.Value(rows)
-        },
-        0,
-    ).value
+    /** Every row of [sql], each column read as text. */
+    private suspend fun rows(sql: String): List<List<String?>> =
+        t.rows(sql, columns = sql.substringAfter("SELECT ").substringBefore(" FROM ").split(",").size)
 }

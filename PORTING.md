@@ -64,7 +64,8 @@ After the merge:
   rename a declared table outside the helper (the triggers name it, so every delete of a series would fail until the
   next start); retire it through `NeiroTables.legacy`. A table's `Migrate` may rebuild it (create, copy, drop, rename):
   setup drops that table's triggers first. A Mihon migration renaming a column of `manga` or `chapter` that a ref uses
-  leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns.
+  leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns. Raw SQL
+  on Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
@@ -302,7 +303,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro.preview.PreviewStoreMove`, which fills Mihon's empty columns from the old `neiro_manga_meta`/`neiro_chapter_meta`
   tables one series per transaction, deleting its rows as it goes (Mihon's values win; the language Mihon's migration
   copied from the source, and migration 22's joined groups and rounded number, count as empty), and drops them once
-  empty. A failing series keeps its rows for the next start, up to 5 tries.
+  empty. A failing series keeps its rows for the next start, up to 5 tries. It works through `NeiroDb`; its tables
+  (with `neiro_preview_move_tries`, `neiro_manga_preview`, `neiro_chapter_preview`) are deliberately not declared, so
+  the helper neither creates them nor drops them mid-move. When the move is removed (first Mihon merge after
+  2027-01-31), the five names go into `NeiroTables.legacy`.
   Old backups: `BackupManga.neiroPreview` (proto 9100) is read-only; one line at the start of `MangaRestorer.restore`,
   `neiro.preview.LegacyPreviewBackup.fill(backupMangas)`, fills the backup's empty 1.7 fields from it before Mihon restores
   them. `PreviewSourceHooks.onUpdate(manga, update)` after the update in `UpdateMangaFromRemote` (plus a constructor

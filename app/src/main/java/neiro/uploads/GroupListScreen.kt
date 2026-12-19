@@ -38,22 +38,24 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
-import app.cash.sqldelight.db.QueryResult
-import app.cash.sqldelight.db.SqlDriver
 import dev.zacsweers.metro.Inject
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.Preference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.DragHandle
+import neiro.data.db.NeiroDb
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TextButton
@@ -245,7 +247,13 @@ private fun AddGroupsDialog(
     var known by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(Unit) {
         val presentNames = present.mapTo(HashSet(), ChapterUploads::normalized)
-        known = libraryGroups.all().filterNot { ChapterUploads.normalized(it) in presentNames }
+        known = try {
+            libraryGroups.all().filterNot { ChapterUploads.normalized(it) in presentNames }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e) { "Couldn't read the library's groups" }
+            emptyList()
+        }
     }
     val shown = remember(known, name) { known.filter { it.contains(name.trim(), ignoreCase = true) } }
     AlertDialog(
@@ -300,23 +308,16 @@ private fun AddGroupsDialog(
 
 /** Every group credited on a chapter of a library title. */
 @Inject
-class LibraryGroups(private val driver: SqlDriver) {
+class LibraryGroups(private val db: NeiroDb) {
 
     suspend fun all(): List<String> = withContext(Dispatchers.IO) {
-        val groups = ArrayList<String>()
-        driver.executeQuery(
-            null,
+        val groups = db.query(
             """
             SELECT DISTINCT S.value
             FROM chapter C, json_each(C.remote_scanlators) S
             WHERE C.manga_id IN (SELECT id FROM manga WHERE user_favorite_at IS NOT NULL)
             """.trimIndent(),
-            { cursor ->
-                while (cursor.next().value) cursor.getString(0)?.let(groups::add)
-                QueryResult.Unit
-            },
-            0,
-        ).await()
+        ) { getString(0) }.filterNotNull()
         ChapterUploads.distinctGroups(groups).sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
 }
