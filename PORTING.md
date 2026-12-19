@@ -64,8 +64,14 @@ After the merge:
   rename a declared table outside the helper (the triggers name it, so every delete of a series would fail until the
   next start); retire it through `NeiroTables.legacy`. A table's `Migrate` may rebuild it (create, copy, drop, rename):
   setup drops that table's triggers first. A Mihon migration renaming a column of `manga` or `chapter` that a ref uses
-  leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns. Raw SQL
-  on Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+  leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns
+  (`neiro_series_setting` names `manga.source_id` and `remote_url`). A table that is a `Parent` of another is never
+  written with `REPLACE` (`INSERT OR REPLACE`, `REPLACE INTO`, `UPDATE OR REPLACE`, `ON CONFLICT REPLACE`): the rows
+  `REPLACE` deletes don't fire delete triggers while `recursive_triggers` is off, so its children's rows would stay.
+  Upsert it (`ON CONFLICT ... DO UPDATE`). `NeiroDb` refuses such statements, and a table with a `MangaKey` ref (its
+  move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
+  table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
+  Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
@@ -112,8 +118,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   place before anything deletes a series. It never throws: a failed setup is logged, the database opens as Mihon's, and
   `NeiroDb` tries once more on first use. After each Mihon merge, check the line is still in the driver's `onOpen` (the
   `DatabaseBindingsTest` tests open the database through that binding, from Mihon's schema 22 too).
-- **Startup:** `neiro.app.NeiroStartup`, called from `App` (`clearStalePageLists`, and `retirePreviewStore`: once, it moves
-  Neiro's old 1.7 store and content rating limit into Mihon's, see the preview API below).
+- **Startup:** `neiro.app.NeiroStartup`, called from `App` (`clearStalePageLists`, and `onCreate`: it moves Neiro's old
+  1.7 store and content rating limit into Mihon's, see the preview API below, loads the series settings in the
+  background and, when the app goes to the background, waits briefly for their queued writes if there are any).
 - **Related titles:** one `addAll(neiro.related.neiroMangaOverflowActions())` at the end of the overflow list in
   `MangaToolbar`, and the `action_related_titles`, `related_titles_more_like_this` and `related_titles_suggested`
   strings. The entry reads the series from the screen's existing `MangaViewModel` (androidx default key) and the
@@ -141,12 +148,28 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `MangaViewModel`'s `scanlatorFilterActive` (a lazy, warmed in `state`'s `onEach`) is also true when
   `neiro.uploads.ChapterListFilter.hidesUploads`, and the library's counts go through `neiro.uploads.ChapterListCounts`
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
-  so the unread badge counts only the uploads the series screen shows.
-  The settings (`neiro.uploads.ChapterUploadsPreferences`: group lists as JSON arrays, blocked groups a string set)
-  are on the Neiro settings screen; preferred and blocked groups each open `neiro.uploads.GroupListScreen` (a Neiro
-  route). `ChapterUploadsLegacyPreferences` moves the comma/line separated values of older builds (and older backups)
-  at first use. Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the
-  `Downloader` does. Also the `neiro_uploads_*` strings.
+  so the unread badge counts only the uploads the series screen shows. The settings
+  (`neiro.uploads.ChapterUploadsPreferences`: group lists as JSON arrays, blocked groups a string set) are on the Neiro
+  settings screen, each title's own mode, order and seeded groups are series settings (below); preferred and blocked
+  groups each open `neiro.uploads.GroupListScreen` (a Neiro route). `ChapterUploadsLegacyPreferences` moves the
+  comma/line separated values of older builds (and older backups) as part of the series settings import (below).
+  Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
+  Also the `neiro_uploads_*` strings.
+- **Series settings:** a series' own Neiro settings (so far its chapter upload mode, group order and seeded groups) are
+  rows of `neiro_series_setting` (`NeiroTables.SeriesSetting`), keyed by Mihon's `(source_id, remote_url)`, so they go
+  with the series (Clear database included), follow a source migrator's move, and stay behind on a Mihon migration to
+  another entry. `neiro.series.SeriesSettings` keeps them in memory for synchronous reads (loaded eagerly in the
+  background from `NeiroStartup.onCreate`) and writes through in the background, flushed when the app goes to the
+  background; the seeded groups are written at once. Backups carry the whole table as one app preference,
+  `pref_neiro_series_settings` (JSON, read from the table; the backup fails when it can't be): one line in
+  `BackupCreator.backupAppPreferences` (`.let(neiro.series.SeriesSettingsBackup::withSettings)`, which also drops older
+  builds' per-title keys), so it follows the App settings option; a value in a later format is left in the preferences
+  for a later build; Mihon restores it and writes it into its own backups like any preference, so it survives a round
+  trip through Mihon. Restore needs no hook: `SeriesSettings` imports that preference, and the per-title keys of older
+  builds and backups (`neiro_uploads_mode_`, `neiro_uploads_group_order_`, `neiro_uploads_order_`,
+  `neiro_uploads_seeded_` + `<source>_<url>`), whenever one appears and in the load at each start, then removes them.
+  Rows whose series isn't in the database are dropped at the first load in a process with no restore running (a restore
+  brings the settings before their series, and setup's own sweep doesn't run on a normal open).
 - **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps
   the plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
   (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice
@@ -298,7 +321,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `core/common` (`eu.kanade.tachiyomi.util`). `AppInfo.getMaxContentRating` and its setting (Browse settings,
   `SourcePreferences.maxContentRating`) are Mihon's. Deep links, `DuplicateMangaDialog`'s statuses and `AdaptiveSheet` are
   Mihon's. Mihon stores every 1.7 member in its own columns (migration 22) and backup fields, and Neiro reads only those.
-  Neiro's earlier copy is retired: `NeiroStartup.retirePreviewStore` (one line in `App`) carries its content rating limit
+  Neiro's earlier copy is retired: `NeiroStartup.onCreate` (one line in `App`) carries its content rating limit
   (`pref_neiro_content_rating_limit`, also when a restored backup brings it back) into Mihon's and starts
   `neiro.preview.PreviewStoreMove`, which fills Mihon's empty columns from the old `neiro_manga_meta`/`neiro_chapter_meta`
   tables one series per transaction, deleting its rows as it goes (Mihon's values win; the language Mihon's migration

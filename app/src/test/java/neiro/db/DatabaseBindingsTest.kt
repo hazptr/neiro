@@ -8,6 +8,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroSchema
+import neiro.db.TestDatabase.Companion.APP_TRIGGERS
+import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -35,10 +37,10 @@ class DatabaseBindingsTest {
         val t = app()
         t.column("SELECT count(*) FROM manga") shouldBe listOf("0")
         NeiroSchema.opened shouldBe true
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
         t.fileTriggers().shouldBeEmpty()
-        t.rows("SELECT name, version FROM neiro_schema WHERE name != 'neiro_schema'", 2) shouldBe
-            listOf(listOf("neiro_source_migrator", "1"))
+        t.rows("SELECT name, version FROM neiro_schema WHERE name != 'neiro_schema' ORDER BY name", 2) shouldBe
+            APP_VERSIONS
     }
 
     @Test
@@ -85,11 +87,10 @@ class DatabaseBindingsTest {
         t.column("SELECT remote_genre FROM manga WHERE id = 1") shouldBe listOf("""["Action","Drama"]""")
         t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe listOf(
             listOf("neiro_schema", "${Database.Schema.version}"),
-            listOf("neiro_source_migrator", "1"),
-        )
+        ) + APP_VERSIONS
         t.writerRows(
             "SELECT name FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = 'manga' ORDER BY name",
-        ) shouldBe listOf(listOf("neiro_source_migrator__ref0"))
+        ) shouldBe APP_TRIGGERS.map { listOf(it) }
         t.column("PRAGMA foreign_key_check").shouldBeEmpty()
 
         t.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 1)")
@@ -102,7 +103,7 @@ class DatabaseBindingsTest {
         TestDatabase.mihon22(file, hooked = true).use {
             it.seed22()
             NeiroSchema.opened shouldBe true
-            it.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+            it.triggers() shouldBe APP_TRIGGERS
             it.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 2)")
             // Left by a delete with the triggers gone, as after a migration that rebuilt the table
             it.exec("INSERT INTO neiro_source_migrator VALUES (99, 'e', 1)")
@@ -112,7 +113,7 @@ class DatabaseBindingsTest {
         t.column("PRAGMA user_version") shouldBe listOf("${Database.Schema.version}")
         NeiroSchema.opened shouldBe true
         t.column("PRAGMA foreign_key_check").shouldBeEmpty()
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
         t.writerRows("SELECT tbl_name FROM temp.sqlite_master WHERE name = 'neiro_source_migrator__ref0'") shouldBe
             listOf(listOf("manga"))
         t.rows("SELECT manga_id, version FROM neiro_source_migrator ORDER BY manga_id", 2) shouldBe
@@ -129,7 +130,8 @@ class DatabaseBindingsTest {
         TestDatabase(file).use {
             listOf(1L, 2L).forEach { id -> it.manga(id) }
             it.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 1)")
-            it.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+            it.exec("INSERT INTO neiro_series_setting VALUES (1, '/m/1', 'n', 'v')")
+            it.triggers() shouldBe APP_TRIGGERS
         }
 
         val t = TestDatabase.migrated(file, RENAME_AND_DROP).also { opened += it }
@@ -138,7 +140,9 @@ class DatabaseBindingsTest {
             "SELECT name FROM pragma_table_info('manga') WHERE name IN ('remote_url', 'remote_link', 'remote_banner')",
         ) shouldBe listOf("remote_link")
         NeiroSchema.opened shouldBe true
+        // The series settings name remote_url: skipped, rows kept, until their ref follows the rename
         t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.column("SELECT url FROM neiro_series_setting") shouldBe listOf("/m/1")
         // The series the migration deleted took its rows at the setup after it
         t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("1")
         t.exec("DELETE FROM manga WHERE id = 1")

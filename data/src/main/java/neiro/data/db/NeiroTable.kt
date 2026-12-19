@@ -117,7 +117,10 @@ sealed interface Ref {
         override val columns get() = listOf(source, url)
     }
 
-    /** [columns] hold a row of [table] under the same column names. [table] comes before this one in the list. */
+    /**
+     * [columns] hold a row of [table] under the same column names. [table] comes before this one in the list and has
+     * no [MangaKey] ref: a move replacing one of its rows wouldn't delete the children.
+     */
     data class Parent(val table: NeiroTable, override val columns: List<String>) : Ref
 }
 

@@ -4,6 +4,7 @@ import app.cash.sqldelight.Query
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import mihon.data.database.DatabaseRepositoryImpl
+import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -224,10 +225,13 @@ class PreviewStoreMoveTest {
         exec("INSERT INTO neiro_chapter_meta(chapter_id, manga_id, meta) VALUES ($chapterId, $mangaId, '$meta')")
 
     /** The old store's tables still there. */
-    private suspend fun tables(): List<String?> = t.column(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_%' " +
-            "AND name NOT IN ('neiro_schema', 'neiro_source_migrator') ORDER BY name",
-    )
+    private suspend fun tables(): List<String?> {
+        val declared = (NeiroTables.all.map { it.name } + "neiro_schema").joinToString { "'$it'" }
+        return t.column(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'neiro_%' " +
+                "AND name NOT IN ($declared) ORDER BY name",
+        )
+    }
 
     private suspend fun exec(sql: String) {
         t.exec(sql)

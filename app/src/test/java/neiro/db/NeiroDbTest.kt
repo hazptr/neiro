@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import neiro.data.db.NeiroTables
+import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -128,7 +129,7 @@ class NeiroDbTest {
             }
             u.triggers().shouldBeEmpty()
             u.db.ready()
-            u.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+            u.triggers() shouldBe APP_TRIGGERS
             // Set up, a call inside a transaction goes through
             withContext(Dispatchers.Default) {
                 u.db.transaction { u.db.query("SELECT * FROM neiro_source_migrator") { } } shouldBe emptyList()

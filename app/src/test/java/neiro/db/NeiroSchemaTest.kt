@@ -15,6 +15,8 @@ import neiro.data.db.NeiroTable
 import neiro.data.db.NeiroTables
 import neiro.data.db.NewVersion
 import neiro.data.db.Ref
+import neiro.db.TestDatabase.Companion.APP_TRIGGERS
+import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -76,14 +78,13 @@ class NeiroSchemaTest {
     fun `the database opens with Neiro's tables, their triggers and versions`() = runTest {
         val t = open()
         t.column("SELECT count(*) FROM neiro_source_migrator") shouldBe listOf("0")
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
         // TEMP: on the writer only, never in the file where Mihon's migrations would meet them
         t.fileTriggers().shouldBeEmpty()
         t.rows("SELECT name, version FROM neiro_schema ORDER BY name", 2) shouldBe listOf(
             listOf("neiro_schema", "${Database.Schema.version}"),
-            listOf("neiro_source_migrator", "1"),
-        )
-        NeiroTables.all.map { it.name } shouldBe listOf("neiro_source_migrator")
+        ) + APP_VERSIONS
+        NeiroTables.all.map { it.name } shouldBe listOf("neiro_source_migrator", "neiro_series_setting")
     }
 
     @Test
@@ -120,7 +121,7 @@ class NeiroSchemaTest {
             }.awaitAll()
         }
         counts.all { it != null } shouldBe true
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
         t.column("SELECT count(*) FROM neiro_source_migrator") shouldBe listOf("16")
         t.exec("DELETE FROM manga WHERE id = 1")
         t.column("SELECT count(*) FROM neiro_source_migrator") shouldBe listOf("0")
@@ -135,6 +136,21 @@ class NeiroSchemaTest {
         assertThrows<IllegalArgumentException> { NeiroTable("neiro_t", 1, "CREATE TABLE neiro_t(id)") }
         // A parent has to come before its children
         assertThrows<IllegalArgumentException> { NeiroSchema(listOf(child, series)) }
+        // A MangaKey move replaces a clashing row without the delete triggers, so a keyed table can't be a parent
+        val keyedChild = table(
+            "neiro_t_keyed_child",
+            "source_id INTEGER NOT NULL, url TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(source_id, url, name)",
+        ) { listOf(Ref.Parent(keyed, listOf("source_id", "url", "name"))) }
+        assertThrows<IllegalArgumentException> { NeiroSchema(listOf(keyed, keyedChild)) }
+        // Nor one that replaces on a conflict
+        val replacing = table("neiro_t_replacing", "id INTEGER NOT NULL PRIMARY KEY ON CONFLICT REPLACE") {
+            listOf(Ref.Manga("id"))
+        }
+        val replacingChild = table("neiro_t_replacing_child", "id INTEGER NOT NULL PRIMARY KEY") {
+            listOf(Ref.Parent(replacing, listOf("id")))
+        }
+        assertThrows<IllegalArgumentException> { NeiroSchema(listOf(replacing, replacingChild)) }
+        assertThrows<IllegalArgumentException> { NeiroSchema(listOf(table("neiro_generation", "id") { emptyList() })) }
         assertThrows<IllegalArgumentException> { NeiroSchema(emptyList(), legacy = listOf("old_table")) }
         assertThrows<IllegalArgumentException> {
             NeiroSchema(emptyList(), legacy = listOf("neiro_x; DROP TABLE manga"))
@@ -172,11 +188,13 @@ class NeiroSchemaTest {
         val t = open()
         schema.setup(t.driver)
         val bodies = t.writerRows("SELECT sql FROM temp.sqlite_master WHERE type = 'trigger' AND name LIKE 'neiro%'")
-            .map {
+            .flatMap {
                 Regex("""BEGIN (.*); END""").find(it[0]!!)!!.groupValues[1]
                     .replace(Regex("""\b(OLD|NEW)\.\w+"""), "?")
+                    .split("; ")
             }
-        bodies.size shouldBe 7
+        // Each trigger counts the change, then makes it
+        bodies.size shouldBe 18
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -185,12 +203,60 @@ class NeiroSchemaTest {
     }
 
     @Test
+    fun `a parent table is never written with REPLACE`() {
+        val parent = table("neiro_t_parent", "manga_id INTEGER NOT NULL PRIMARY KEY, v TEXT") {
+            listOf(Ref.Manga("manga_id"))
+        }
+        val kid = table("neiro_t_kid", "manga_id INTEGER NOT NULL PRIMARY KEY") {
+            listOf(Ref.Parent(parent, listOf("manga_id")))
+        }
+        val schema = NeiroSchema(listOf(parent, kid))
+        schema.parents shouldBe setOf("neiro_t_parent")
+        listOf(
+            "INSERT OR REPLACE INTO neiro_t_parent VALUES (1, 'a')",
+            "replace into main.neiro_t_parent VALUES (1, 'a')",
+            "UPDATE OR REPLACE neiro_t_parent SET manga_id = 2",
+        ).forEach { sql -> assertThrows<IllegalArgumentException> { schema.requireNoReplace(sql) } }
+        schema.requireNoReplace(
+            "INSERT INTO neiro_t_parent VALUES (1, 'a') ON CONFLICT(manga_id) DO UPDATE SET v = excluded.v",
+        )
+        schema.requireNoReplace("INSERT OR REPLACE INTO neiro_t_kid VALUES (1)")
+        // Neiro's own tables: no parent today, so nothing is refused
+        NeiroSchema.app.parents shouldBe emptySet()
+    }
+
+    @Test
+    fun `the triggers count the changes they make to a table, and only those`() = runTest {
+        val t = open()
+        schema.setup(t.driver)
+        suspend fun generations() = listOf(series, chapter, child, keyed).map { t.db.generation(it) }
+        listOf(1L, 2L, 3L).forEach { t.manga(it) }
+        t.chapter(10, 1)
+        t.exec("INSERT INTO neiro_t_series VALUES (1, 'a')")
+        t.exec("INSERT INTO neiro_t_child VALUES (1, 'a', 2)")
+        t.exec("INSERT INTO neiro_t_keyed VALUES (1, '/m/1', 'n')")
+        generations() shouldBe listOf(0L, 0L, 0L, 0L)
+
+        // Series without rows, other columns, a move of a series without keyed rows
+        t.exec("DELETE FROM manga WHERE id = 3")
+        t.exec("UPDATE manga SET remote_title = 'Renamed'")
+        t.exec("UPDATE manga SET remote_url = '/m/x' WHERE id = 2")
+        generations() shouldBe listOf(0L, 0L, 0L, 0L)
+
+        t.exec("UPDATE manga SET remote_url = '/m/y' WHERE id = 1")
+        generations() shouldBe listOf(0L, 0L, 0L, 1L)
+        // The series' delete reaches its own rows, its chapter's and, through the parent, the child's
+        t.exec("DELETE FROM manga WHERE id = 1")
+        generations() shouldBe listOf(1L, 0L, 1L, 2L)
+        t.column("SELECT count(*) FROM neiro_t_child") shouldBe listOf("0")
+    }
+
+    @Test
     fun `a missing ref column skips the table`() = runTest {
         val t = open()
         t.exec("CREATE TABLE neiro_t_chapter(other INTEGER)")
         schemaOf(listOf(series, chapter, child, keyed)).setup(t.driver)
-        t.triggers() shouldBe listOf(
-            "neiro_source_migrator__ref0",
+        t.triggers() shouldBe APP_TRIGGERS + listOf(
             "neiro_t_child__ref0",
             "neiro_t_child__ref1",
             "neiro_t_keyed__ref0_delete",
@@ -199,7 +265,7 @@ class NeiroSchemaTest {
         )
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
-            listOf("neiro_source_migrator", "neiro_t_child", "neiro_t_keyed", "neiro_t_series")
+            listOf("neiro_series_setting", "neiro_source_migrator", "neiro_t_child", "neiro_t_keyed", "neiro_t_series")
         // The skipped table stays as it was
         t.column("SELECT name FROM pragma_table_info('neiro_t_chapter')") shouldBe listOf("other")
     }
@@ -221,7 +287,7 @@ class NeiroSchemaTest {
         NeiroSchema(NeiroTables.all, legacy = listOf("neiro_t_old")).setup(t.driver)
         t.column("SELECT name FROM sqlite_master WHERE name = 'neiro_t_old'").shouldBeEmpty()
         t.fileTriggers().shouldBeEmpty()
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
         t.manga(1)
         t.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1)")
         t.exec("DELETE FROM manga WHERE id = 1")
@@ -424,7 +490,7 @@ class NeiroSchemaTest {
         t.rows("SELECT manga_id, extension, version FROM neiro_source_migrator", 3) shouldBe
             listOf(listOf("1", "e", "3"))
         t.column("SELECT version FROM neiro_schema WHERE name = 'neiro_source_migrator'") shouldBe listOf("1")
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.triggers() shouldBe APP_TRIGGERS
     }
 
     @Test
@@ -458,7 +524,7 @@ class NeiroSchemaTest {
         schemaOf(listOf(kept)).setup(t.driver)
         migrated shouldBe false
         t.column("SELECT version FROM neiro_schema WHERE name = 'neiro_t_kept'") shouldBe listOf("2")
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0", "neiro_t_kept__ref0")
+        t.triggers() shouldBe APP_TRIGGERS + "neiro_t_kept__ref0"
     }
 
     @Test
@@ -491,7 +557,7 @@ class NeiroSchemaTest {
 
         t.rows("SELECT manga_id, w FROM neiro_t_kept ORDER BY manga_id", 2) shouldBe
             listOf(listOf("1", "a"), listOf("2", "b"))
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0", "neiro_t_kept__ref0", "neiro_t_series__ref0")
+        t.triggers() shouldBe APP_TRIGGERS + listOf("neiro_t_kept__ref0", "neiro_t_series__ref0")
         t.exec("DELETE FROM manga WHERE id = 1")
         t.column("SELECT manga_id FROM neiro_t_kept") shouldBe listOf("2")
     }
@@ -610,7 +676,7 @@ class NeiroSchemaTest {
             val t = open(file)
             t.column("SELECT count(*) FROM neiro_source_migrator") shouldBe listOf("1")
             NeiroSchema.opened shouldBe true
-            t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+            t.triggers() shouldBe APP_TRIGGERS
             // Another connection's commit that changed the file would move it
             dataVersion() shouldBe before
             t.exec("DELETE FROM manga WHERE id = 1")

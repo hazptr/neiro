@@ -151,6 +151,7 @@ class BackupCreator(
         if (!options.appSettings) return emptyList()
 
         return preferenceBackupCreator.createApp(includePrivatePreferences = options.privateSettings)
+            .let(neiro.series.SeriesSettingsBackup::withSettings) // Neiro: series settings as one preference
     }
 
     private suspend fun backupExtensionStores(options: BackupOptions): List<BackupExtensionStore> {

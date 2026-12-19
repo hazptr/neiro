@@ -11,6 +11,9 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.series.SeriesKey
+import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -23,18 +26,15 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /**
- * The chapter upload settings: global defaults, and each title's own order and mode.
- *
- * Everything is in the app's preference store, so it goes into backups with the app settings. A title's keys
- * are its source id and URL, not its database id, so they still match after a restore into another install.
+ * The chapter upload settings: global defaults in the app's preference store, and each title's own order, mode
+ * and seeded groups in [SeriesSettings], keyed by its source id and URL. Both go into backups with the app settings.
  */
 @Inject
 @SingleIn(AppScope::class)
-class ChapterUploadsPreferences(private val preferenceStore: PreferenceStore) {
-
-    init {
-        ChapterUploadsLegacyPreferences.migrate(preferenceStore)
-    }
+class ChapterUploadsPreferences(
+    private val preferenceStore: PreferenceStore,
+    private val seriesSettings: SeriesSettings,
+) {
 
     /** Groups whose uploads are excluded when a title first lists them. */
     val blockedGroups: Preference<Set<String>> = preferenceStore.getStringSet(BLOCKED_KEY, emptySet())
@@ -46,21 +46,44 @@ class ChapterUploadsPreferences(private val preferenceStore: PreferenceStore) {
     val mode = preferenceStore.getEnum("pref_neiro_uploads_mode", ChapterUploads.Mode.ALL_UPLOADS)
 
     /** The title's own group order, most preferred first; empty for the global preferred groups. */
-    fun titleOrder(manga: Manga): Preference<List<String>> = preferenceStore.groupList(titleOrderKey(manga.key))
+    fun titleOrder(manga: Manga): Preference<List<String>> = seriesSettings.preference(
+        manga,
+        SeriesSettings.UPLOADS_GROUP_ORDER,
+        emptyList(),
+        encode = { it.ifEmpty { null }?.let(GroupListFormat::encode) },
+        decode = GroupListFormat::decode,
+    )
 
     /** The title's own mode's name, or empty for the global mode. */
-    fun titleMode(manga: Manga) = preferenceStore.getString("neiro_uploads_mode_${manga.key}", "")
+    fun titleMode(manga: Manga): Preference<String> = seriesSettings.preference(
+        manga,
+        SeriesSettings.UPLOADS_MODE,
+        "",
+        encode = { it.ifEmpty { null } },
+        decode = { it },
+    )
 
     /** Group names Neiro excluded for the title from the blocklist, so they're never excluded again. */
-    fun seeded(manga: Manga) = preferenceStore.getStringSet("neiro_uploads_seeded_${manga.key}", emptySet())
+    fun seeded(manga: Manga): Preference<Set<String>> = seriesSettings.preference(
+        manga,
+        SeriesSettings.UPLOADS_SEEDED,
+        emptySet(),
+        encode = { it.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet) },
+        decode = SeriesSettingsImport::decodeSet,
+    )
+
+    /** Sets [seeded] for [manga], returning once it is stored: it must hold every group excluded with it. */
+    suspend fun setSeeded(manga: Manga, groups: Set<String>) = seriesSettings.setNow(
+        SeriesKey.of(manga),
+        SeriesSettings.UPLOADS_SEEDED,
+        groups.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
+    )
 
     fun effectiveMode(manga: Manga): ChapterUploads.Mode =
         ChapterUploads.Mode.entries.firstOrNull { it.name == titleMode(manga).get() } ?: mode.get()
 
     /** The title's own order when it has one, else the global preferred groups. */
     fun effectiveOrder(manga: Manga): List<String> = titleOrder(manga).get().ifEmpty { preferredGroups.get() }
-
-    private val Manga.key get() = "${source}_$url"
 
     companion object {
         const val PREFERRED_KEY = "pref_neiro_uploads_preferred"
@@ -125,7 +148,7 @@ object ChapterUploadsSeeder {
             if (toSeed.isEmpty()) return
             val repository = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().mangaRepository
             repository.setExcludedScanlators(manga.id, repository.getExcludedScanlators(manga.id) + toSeed)
-            seeded.set(seeded.get() + toSeed)
+            preferences.setSeeded(manga, seeded.get() + toSeed)
         } catch (e: Exception) {
             // The chapter list must still update when this fails
             logcat(LogPriority.ERROR, e)

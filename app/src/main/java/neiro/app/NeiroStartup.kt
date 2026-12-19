@@ -1,19 +1,27 @@
 package neiro.app
 
 import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
 import neiro.preview.PreviewGraph
+import neiro.series.SeriesSettingsGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.ContentRating
+import kotlin.time.Duration.Companion.seconds
 
 /** Neiro's version code is Mihon's times this, plus the Neiro release on top of that Mihon version. */
 private const val NEIRO_VERSION_SCALE = 100
+
+/** How long going to the background waits for queued series settings writes. */
+private val FLUSH_ON_STOP = 2.seconds
 
 /** Raised when cached page lists from older builds are known to be wrong; see [clearStalePageLists]. */
 private const val PAGE_LIST_EPOCH = 2
@@ -46,10 +54,13 @@ object NeiroStartup {
     }
 
     /**
-     * Moves what Neiro kept of the tachiyomix 1.7 members before Mihon had its own into Mihon's: the series and
-     * chapter details in Neiro's tables (in the background), and the content rating limit into [maxContentRating].
+     * From Mihon's `App.onCreate`, on the main thread. Moves what Neiro kept of the tachiyomix 1.7 members before Mihon
+     * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
+     * rating limit into [maxContentRating]. Loads the series settings in the background, and when the app goes to the
+     * background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for their queued writes, if there are any.
+     * Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
-    fun retirePreviewStore(
+    fun onCreate(
         app: Application,
         preferenceStore: PreferenceStore,
         maxContentRating: Preference<ContentRating>,
@@ -57,6 +68,16 @@ object NeiroStartup {
     ) {
         carryContentRatingLimit(preferenceStore, maxContentRating)
         scope.launch(Dispatchers.IO) { app.metroGraph<PreviewGraph>().previewStoreMove.run() }
+        val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
+        scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    // Not created yet: nothing written
+                    if (seriesSettings.isInitialized()) seriesSettings.value.flushBlocking(FLUSH_ON_STOP)
+                }
+            },
+        )
     }
 
     /** Neiro's own content rating limit, if the user set one (also from a restored backup), replaces Mihon's. */

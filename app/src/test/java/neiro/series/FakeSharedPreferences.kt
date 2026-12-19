@@ -1,0 +1,105 @@
+package neiro.series
+
+import android.content.SharedPreferences
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * A [SharedPreferences] in memory. Edits apply at once; the listeners registered when an edit applies hear of it
+ * later, on one other thread, as the platform posts them to the main thread.
+ */
+class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPreferences {
+
+    private val values = HashMap<String, Any>(initial)
+    private val listeners = LinkedHashSet<SharedPreferences.OnSharedPreferenceChangeListener>()
+    private val main = Executors.newSingleThreadExecutor { Thread(it, "fake-main").apply { isDaemon = true } }
+
+    private var getAllHook: Pair<Int, () -> Unit>? = null
+
+    /** Runs [action] once, right after the [calls]-th [getAll] from now has read the preferences. */
+    @Synchronized
+    fun afterGetAll(calls: Int, action: () -> Unit) {
+        getAllHook = calls to action
+    }
+
+    override fun getAll(): Map<String, *> {
+        val (all, action) = synchronized(this) {
+            val hook = getAllHook
+            val due = hook?.takeIf { it.first == 1 }?.second
+            getAllHook = hook?.takeIf { it.first > 1 }?.let { (calls, action) -> calls - 1 to action }
+            HashMap(values) to due
+        }
+        action?.invoke()
+        return all
+    }
+
+    /** Returns once the listeners heard of every edit applied so far. */
+    fun awaitListeners() {
+        main.submit {}.get(5, TimeUnit.SECONDS)
+    }
+
+    @Synchronized override fun getString(key: String, defValue: String?) = values[key] as String? ?: defValue
+
+    @Suppress("UNCHECKED_CAST")
+    @Synchronized
+    override fun getStringSet(key: String, defValues: Set<String>?) = values[key] as Set<String>? ?: defValues
+
+    @Synchronized override fun getInt(key: String, defValue: Int) = values[key] as Int? ?: defValue
+
+    @Synchronized override fun getLong(key: String, defValue: Long) = values[key] as Long? ?: defValue
+
+    @Synchronized override fun getFloat(key: String, defValue: Float) = values[key] as Float? ?: defValue
+
+    @Synchronized override fun getBoolean(key: String, defValue: Boolean) = values[key] as Boolean? ?: defValue
+
+    @Synchronized override fun contains(key: String) = key in values
+
+    override fun edit(): SharedPreferences.Editor = Editor()
+
+    @Synchronized
+    override fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        listeners += listener
+    }
+
+    @Synchronized
+    override fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        listeners -= listener
+    }
+
+    private inner class Editor : SharedPreferences.Editor {
+        private val changes = LinkedHashMap<String, Any?>()
+        private var clear = false
+
+        override fun putString(key: String, value: String?) = put(key, value)
+        override fun putStringSet(key: String, values: Set<String>?) = put(key, values?.toSet())
+        override fun putInt(key: String, value: Int) = put(key, value)
+        override fun putLong(key: String, value: Long) = put(key, value)
+        override fun putFloat(key: String, value: Float) = put(key, value)
+        override fun putBoolean(key: String, value: Boolean) = put(key, value)
+        override fun remove(key: String) = put(key, null)
+        override fun clear() = apply { clear = true }
+
+        private fun put(key: String, value: Any?) = apply { changes[key] = value }
+
+        override fun commit(): Boolean {
+            apply()
+            return true
+        }
+
+        override fun apply() {
+            val notify = synchronized(this@FakeSharedPreferences) {
+                if (clear) values.clear()
+                changes.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
+                listeners.toList()
+            }
+            val keys = changes.keys.toList()
+            main.execute {
+                keys.forEach { key -> notify.forEach { it.onSharedPreferenceChanged(this@FakeSharedPreferences, key) } }
+            }
+        }
+    }
+}

@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.db.TestDatabase
+import neiro.db.TestDatabase.Companion.APP_TRIGGERS
+import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -185,9 +187,9 @@ class MigratorStoreTest {
         val store = t.store()
         store.versions("a") shouldBe mapOf(1L to 2, 2L to 7, 3L to 1)
         store.versions("b") shouldBe mapOf(2L to 1)
-        t.rows("SELECT name, version FROM neiro_schema WHERE name != 'neiro_schema'", 2) shouldBe
-            listOf(listOf("neiro_source_migrator", "1"))
-        t.triggers() shouldBe listOf("neiro_source_migrator__ref0")
+        t.rows("SELECT name, version FROM neiro_schema WHERE name != 'neiro_schema' ORDER BY name", 2) shouldBe
+            APP_VERSIONS
+        t.triggers() shouldBe APP_TRIGGERS
 
         store.advance("a", listOf(1, 2), 3)
         store.versions("a") shouldBe mapOf(1L to 3, 2L to 7, 3L to 1)

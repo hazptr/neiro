@@ -14,7 +14,13 @@ import tachiyomi.core.common.util.system.logcat
  * The triggers are `TEMP`: they live on the connection [setup] runs on, the driver's one writer, and never in the
  * database file, so no Mihon migration ever meets one. Rows a migration orphaned are deleted at the next setup, which
  * sees Mihon's `user_version` changed. Triggers named `neiro_%` in the file (earlier builds) or that no declaration
- * makes are dropped.
+ * makes are dropped. Each trigger that changes a table's rows also counts that in a `TEMP` table, [NeiroDb.generation].
+ *
+ * A table that is a [Ref.Parent] of another is never written with `REPLACE` (`INSERT OR REPLACE`, `REPLACE INTO`,
+ * `UPDATE OR REPLACE`, `ON CONFLICT REPLACE`): the rows `REPLACE` deletes don't fire delete triggers while
+ * `recursive_triggers` is off, so the child rows would stay pointing at nothing. Upsert instead
+ * (`ON CONFLICT ... DO UPDATE`). [NeiroDb] refuses such statements, and a table with a [Ref.MangaKey] (whose move
+ * trigger is an `UPDATE OR REPLACE`) or an `ON CONFLICT REPLACE` clause can't be a parent.
  *
  * Each table is set up on its own: one whose migration throws or that lacks a ref's column (its own, or the target's
  * in `manga`, `chapter` or the parent) is skipped with its [Ref.Parent] children and logged, left as it was with its
@@ -28,13 +34,39 @@ class NeiroSchema(
     init {
         val names = tables.map { it.name }
         require(names.toSet().size == names.size) { "Neiro tables declared twice: $names" }
-        require(VERSIONS !in names && legacy.none { it == VERSIONS || it in names }) { "Neiro legacy tables: $legacy" }
+        require(VERSIONS !in names && GENERATIONS !in names) { "Neiro tables use a reserved name: $names" }
+        require(legacy.none { it == VERSIONS || it == GENERATIONS || it in names }) { "Neiro legacy tables: $legacy" }
         legacy.forEach { require(it.startsWith("neiro_") && IDENTIFIER.matches(it)) { "Neiro legacy table: $it" } }
         tables.forEachIndexed { index, table ->
             table.refs.filterIsInstance<Ref.Parent>().forEach { ref ->
                 require(tables.indexOf(ref.table) in 0..<index) {
                     "${table.name}: parent ${ref.table.name} comes first"
                 }
+                // A parent is never written with REPLACE: its MangaKey move trigger and conflict clauses would
+                require(ref.table.refs.none { it is Ref.MangaKey }) {
+                    "${table.name}: parent ${ref.table.name} has a MangaKey ref"
+                }
+                require(!CONFLICT_REPLACE.containsMatchIn(ref.table.create)) {
+                    "${table.name}: parent ${ref.table.name} declares ON CONFLICT REPLACE"
+                }
+            }
+        }
+    }
+
+    /** The tables some table has a [Ref.Parent] on: never written with `REPLACE`. */
+    val parents: Set<String> =
+        tables.flatMap { table -> table.refs.filterIsInstance<Ref.Parent>().map { it.table.name } }.toSet()
+
+    /**
+     * Throws [IllegalArgumentException] when [sql] writes one of [parents] with `REPLACE`, which would leave their
+     * children's rows behind.
+     */
+    fun requireNoReplace(sql: String) {
+        if (parents.isEmpty() || !sql.contains("REPLACE", ignoreCase = true)) return
+        REPLACE_WRITE.findAll(sql).forEach { match ->
+            val target = match.groupValues[1].lowercase()
+            require(parents.none { it.equals(target, ignoreCase = true) }) {
+                "$target is a parent table: upsert it, never REPLACE (its children's delete triggers wouldn't fire)"
             }
         }
     }
@@ -50,6 +82,10 @@ class NeiroSchema(
 
     private suspend fun NeiroSql.setUp() {
         execute("CREATE TABLE IF NOT EXISTS $VERSIONS(name TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL)")
+        execute(
+            "CREATE TEMP TABLE IF NOT EXISTS $GENERATIONS(" +
+                "table_name TEXT NOT NULL PRIMARY KEY, generation INTEGER NOT NULL)",
+        )
         // Earlier builds kept their triggers in the database file, where Mihon's migrations would meet them
         triggers("main").keys.forEach { execute("DROP TRIGGER IF EXISTS main.$it") }
         // Triggers first, so nothing below meets one naming a table or column that isn't there
@@ -77,6 +113,9 @@ class NeiroSchema(
             }
         }
         val kept = tables - skipped
+        kept.forEach { table ->
+            execute("INSERT OR IGNORE INTO temp.$GENERATIONS(table_name, generation) VALUES (?, 0)", table.name)
+        }
         val existing = triggers("temp")
         expected(kept).forEach { (name, text) ->
             if (existing[name] != text) execute(text.replaceFirst("CREATE TRIGGER", "CREATE TEMP TRIGGER"))
@@ -185,6 +224,14 @@ class NeiroSchema(
 
     companion object {
         private const val VERSIONS = "neiro_schema"
+
+        /** `TEMP`: per table, how often its triggers changed its rows on this connection. */
+        internal const val GENERATIONS = "neiro_generation"
+        private val CONFLICT_REPLACE = Regex("""\bON\s+CONFLICT\s+REPLACE\b""", RegexOption.IGNORE_CASE)
+        private val REPLACE_WRITE = Regex(
+            """\b(?:REPLACE\s+INTO|UPDATE\s+OR\s+REPLACE)\s+(?:(?:main|temp)\.)?["`]?(\w+)""",
+            RegexOption.IGNORE_CASE,
+        )
         private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
         /** Neiro's own tables, [NeiroTables]. */
@@ -250,7 +297,7 @@ class NeiroSchema(
                                 "${name}_move",
                                 "CREATE TRIGGER ${name}_move AFTER UPDATE OF source_id, remote_url ON main.manga " +
                                     "WHEN OLD.source_id IS NOT NEW.source_id OR OLD.remote_url IS NOT NEW.remote_url " +
-                                    "BEGIN UPDATE OR REPLACE $t SET ${ref.source} = NEW.source_id, " +
+                                    "BEGIN ${count(t, old)}; UPDATE OR REPLACE $t SET ${ref.source} = NEW.source_id, " +
                                     "${ref.url} = NEW.remote_url WHERE $old; END",
                             )
                         }
@@ -268,7 +315,13 @@ class NeiroSchema(
         }
 
         private fun onDelete(name: String, on: String, table: String, where: String) =
-            "CREATE TRIGGER $name AFTER DELETE ON main.$on BEGIN DELETE FROM $table WHERE $where; END"
+            "CREATE TRIGGER $name AFTER DELETE ON main.$on " +
+                "BEGIN ${count(table, where)}; DELETE FROM $table WHERE $where; END"
+
+        /** Counts a change of [table] when rows match [where]; a trigger body names the `TEMP` table unqualified. */
+        private fun count(table: String, where: String) =
+            "UPDATE $GENERATIONS SET generation = generation + 1 WHERE table_name = '$table' " +
+                "AND EXISTS (SELECT 1 FROM $table WHERE $where)"
 
         /** Deletes the rows of [table] whose [ref] points at nothing. */
         private fun sweep(table: NeiroTable, ref: Ref): String {

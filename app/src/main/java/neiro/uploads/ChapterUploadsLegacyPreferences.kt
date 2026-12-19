@@ -3,9 +3,9 @@ package neiro.uploads
 import tachiyomi.core.common.preference.PreferenceStore
 
 /**
- * Moves older Neiro builds' upload settings to their list keys: preferred and blocked groups were
- * comma-separated text, a title's order one name per line. Runs whenever an old key is there, so a restored older
- * backup is taken over at the next start; the old values win over the new keys, being the newer data then.
+ * Moves older Neiro builds' upload settings to their list keys: preferred and blocked groups were comma-separated
+ * text, a title's order one name per line. The series settings import runs it at each load and whenever an old key
+ * arrives (a restored older backup); the old values win over the new keys, being the newer data then.
  */
 internal object ChapterUploadsLegacyPreferences {
 

@@ -18,8 +18,9 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 
 /**
- * Neiro's access to Mihon's database, for the tables in [NeiroTables]. Statements and transactions wait for [ready];
- * the change notifications and listeners don't touch the database and don't wait.
+ * Neiro's access to Mihon's database, for the tables in [NeiroTables]. Statements, transactions and [generation] wait
+ * for [ready]; the change notifications and listeners don't touch the database and don't wait. Statements that write a
+ * [Ref.Parent]'s table with `REPLACE` are refused with [IllegalArgumentException] (see [NeiroSchema]).
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -70,16 +71,19 @@ class NeiroDb(
     }
 
     override suspend fun execute(sql: String, vararg args: Any?): Long {
+        NeiroSchema.app.requireNoReplace(sql)
         ready()
         return this.sql.execute(sql, *args)
     }
 
     override suspend fun <T> query(sql: String, vararg args: Any?, row: SqlCursor.() -> T): List<T> {
+        NeiroSchema.app.requireNoReplace(sql)
         ready()
         return this.sql.query(sql, *args, row = row)
     }
 
     override suspend fun <T> queryOne(sql: String, vararg args: Any?, row: SqlCursor.() -> T): T? {
+        NeiroSchema.app.requireNoReplace(sql)
         ready()
         return this.sql.queryOne(sql, *args, row = row)
     }
@@ -88,6 +92,19 @@ class NeiroDb(
     suspend fun <R> transaction(block: suspend () -> R): R {
         ready()
         return database.transactionWithResult { block() }
+    }
+
+    /**
+     * A number that moves whenever [table]'s triggers change its rows (a series or chapter deleted or moved, a parent
+     * row deleted) and stays put otherwise; Neiro's own statements on [table] don't move it. Compare values for
+     * equality only. Runs in a transaction, joining the caller's when there is one.
+     */
+    suspend fun generation(table: NeiroTable): Long = transaction {
+        // The counter is TEMP, so only the writer, which runs every transaction, sees it
+        sql.queryOne(
+            "SELECT generation FROM temp.${NeiroSchema.GENERATIONS} WHERE table_name = ?",
+            table.name,
+        ) { getLong(0)!! } ?: 0L
     }
 
     /**
@@ -109,6 +126,17 @@ class NeiroDb(
         } else {
             driver.notifyListeners(*names)
         }
+    }
+
+    /**
+     * Calls [listener] whenever Mihon's queries on [tables] are told of a change (after Mihon's writes and
+     * [mihonChanged]), on the notifying thread, until the returned handle is closed. Keep [listener] short.
+     */
+    fun onMihonChange(vararg tables: String, listener: () -> Unit): AutoCloseable {
+        val names = arrayOf(*tables)
+        val queryListener = Query.Listener { listener() }
+        driver.addListener(*names, listener = queryListener)
+        return AutoCloseable { driver.removeListener(*names, listener = queryListener) }
     }
 
     /** Emits after each [changed] call naming one of [tables], not on collection; bursts may conflate. */
