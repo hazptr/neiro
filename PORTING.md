@@ -104,6 +104,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Privacy:** telemetry is hard-wired off in `gradle/build-logic/.../BuildConfig.kt`, analytics and
   crash reporting default to off, a fixed name replaces the random package in `WebViewUtil`, and the
   update check time is stored (`BasePreferences.lastAppUpdateCheck`).
+- **Database:** one `neiro.data.db.NeiroSchema.onOpen(this)` line in `DatabaseBindings.providesSqlDriver`'s `onOpen`,
+  before Mihon's `isMigrating` line, so Mihon's migration screen stays up while Neiro's setup runs after a Mihon
+  migration. The driver calls `onOpen` on every open, after Mihon's create or migrations and their `foreign_key_check`
+  and before the first statement, on the connection every later write uses, so Neiro's tables and `TEMP` triggers are in
+  place before anything deletes a series. It never throws: a failed setup is logged, the database opens as Mihon's, and
+  `NeiroDb` tries once more on first use. After each Mihon merge, check the line is still in the driver's `onOpen` (the
+  `DatabaseBindingsTest` tests open the database through that binding, from Mihon's schema 22 too).
 - **Startup:** `neiro.app.NeiroStartup`, called from `App` (`clearStalePageLists`, and `retirePreviewStore`: once, it moves
   Neiro's old 1.7 store and content rating limit into Mihon's, see the preview API below).
 - **Related titles:** one `addAll(neiro.related.neiroMangaOverflowActions())` at the end of the overflow list in

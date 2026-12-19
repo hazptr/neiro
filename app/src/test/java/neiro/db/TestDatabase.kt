@@ -1,15 +1,22 @@
 package neiro.db
 
+import android.content.Context
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlSchema
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConcurrencyModel.MultipleReadersSingleWriter
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConfiguration
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConnectionFactory
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDatabaseType
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDriver
+import io.mockk.every
+import io.mockk.mockk
+import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroSchema
 import tachiyomi.data.Database
@@ -19,29 +26,12 @@ import java.io.File
 /**
  * Mihon's database as the app opens it: its driver, configuration and schema over the SQLite build the app ships,
  * with Neiro's setup in `onOpen` when [hooked]. [file] gives a WAL database with the app's four readers instead of an
- * in-memory one.
+ * in-memory one. [app] opens [file] through the app's own `DatabaseBindings.providesSqlDriver` instead, hook included.
  */
-class TestDatabase(file: File? = null, hooked: Boolean = true) : AutoCloseable {
+class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
-    val driver = AndroidxSqliteDriver(
-        connectionFactory = object : AndroidxSqliteConnectionFactory {
-            override val driver: SQLiteDriver = BundledSQLiteDriver()
+    constructor(file: File? = null, hooked: Boolean = true) : this(driver(file, hooked))
 
-            override fun createConnection(name: String): SQLiteConnection =
-                driver.open(name).apply { execSQL("PRAGMA busy_timeout = 3000") }
-        },
-        databaseType = file?.let { AndroidxSqliteDatabaseType.File(it.path) } ?: AndroidxSqliteDatabaseType.Memory,
-        schema = Database.Schema,
-        configuration = if (file != null) {
-            AndroidxSqliteConfiguration(
-                isForeignKeyConstraintsEnabled = true,
-                concurrencyModel = MultipleReadersSingleWriter(isWal = true, walCount = 4),
-            )
-        } else {
-            AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true)
-        },
-        onOpen = { if (hooked) NeiroSchema.onOpen(this) },
-    )
     val database: Database = DatabaseBindings.providesDatabase(driver)
     val db = NeiroDb(driver, database)
 
@@ -129,5 +119,103 @@ class TestDatabase(file: File? = null, hooked: Boolean = true) : AutoCloseable {
             mangaId,
             "/c/$id",
         )
+    }
+
+    companion object {
+
+        private fun driver(
+            file: File?,
+            hooked: Boolean,
+            schema: SqlSchema<QueryResult.AsyncValue<Unit>> = Database.Schema,
+        ) =
+            AndroidxSqliteDriver(
+                connectionFactory = object : AndroidxSqliteConnectionFactory {
+                    override val driver: SQLiteDriver = BundledSQLiteDriver()
+
+                    override fun createConnection(name: String): SQLiteConnection =
+                        driver.open(name).apply { execSQL("PRAGMA busy_timeout = 3000") }
+                },
+                databaseType = file?.let { AndroidxSqliteDatabaseType.File(it.path) }
+                    ?: AndroidxSqliteDatabaseType.Memory,
+                schema = schema,
+                configuration = if (file != null) {
+                    AndroidxSqliteConfiguration(
+                        isForeignKeyConstraintsEnabled = true,
+                        concurrencyModel = MultipleReadersSingleWriter(isWal = true, walCount = 4),
+                    )
+                } else {
+                    AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true)
+                },
+                onOpen = { if (hooked) NeiroSchema.onOpen(this) },
+            )
+
+        /** [file] opened by the app's own driver binding, `onOpen` hook and [repository]'s migration state included. */
+        fun app(file: File, repository: DatabaseRepositoryImpl): TestDatabase {
+            val context = mockk<Context> {
+                every { applicationContext } returns this
+                every { getDatabasePath(any()) } returns file
+                every { getSystemService(any<String>()) } returns null
+                every { getSystemService(any<Class<*>>()) } returns null
+            }
+            return TestDatabase(DatabaseBindings.providesSqlDriver(context, repository))
+        }
+
+        /**
+         * [file] at Mihon's schema version 22, before migration 22 rebuilt `manga` and `chapter`, opened without
+         * migrating; with Neiro's setup in `onOpen` when [hooked]. A new [file] gets the schema the app had then.
+         */
+        fun mihon22(file: File, hooked: Boolean): TestDatabase {
+            if (!file.exists()) {
+                BundledSQLiteDriver().open(file.path).apply {
+                    MIHON_22.forEach { execSQL(it) }
+                    execSQL("PRAGMA user_version = 22")
+                    close()
+                }
+            }
+            return TestDatabase(driver(file, hooked, AtVersion(22)))
+        }
+
+        /**
+         * [file] opened with Neiro's hook by a schema one version past Mihon's, whose migration runs [statements], as a
+         * future Mihon migration would.
+         */
+        fun migrated(file: File, statements: List<String>): TestDatabase =
+            TestDatabase(driver(file, hooked = true, Migration(Database.Schema.version + 1, statements)))
+
+        /** The statements of the schema dump: each ends its line with `;`, a trigger with a line `END;`. */
+        private val MIHON_22: List<String> by lazy {
+            val dump = TestDatabase::class.java.getResource("mihon-schema-22.sql")!!.readText()
+            buildList {
+                var statement = StringBuilder()
+                dump.lineSequence().filterNot { it.startsWith("--") }.forEach { line ->
+                    statement.appendLine(line)
+                    val trigger = statement.startsWith("CREATE TRIGGER")
+                    if (if (trigger) line == "END;" else line.endsWith(";")) {
+                        add(statement.toString())
+                        statement = StringBuilder()
+                    }
+                }
+                check(statement.isBlank())
+            }
+        }
+    }
+
+    /** A schema at [version] whose migration from any older one runs [statements]. */
+    private class Migration(
+        override val version: Long,
+        private val statements: List<String>,
+    ) : SqlSchema<QueryResult.AsyncValue<Unit>> {
+        override fun create(driver: SqlDriver) = QueryResult.AsyncValue {}
+
+        override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) =
+            QueryResult.AsyncValue { statements.forEach { driver.execute(null, it, 0).await() } }
+    }
+
+    /** A schema already at [version]: opening a database at it neither creates nor migrates anything. */
+    private class AtVersion(override val version: Long) : SqlSchema<QueryResult.AsyncValue<Unit>> {
+        override fun create(driver: SqlDriver) = QueryResult.AsyncValue {}
+
+        override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) =
+            QueryResult.AsyncValue {}
     }
 }

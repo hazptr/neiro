@@ -56,6 +56,7 @@ object DatabaseBindings {
                 databaseRepository.isMigrating.value = version in 1..<Database.Schema.version
             },
             onOpen = {
+                neiro.data.db.NeiroSchema.onOpen(this)
                 databaseRepository.isMigrating.value = false
             },
         )
