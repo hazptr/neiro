@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Neiro</title>
-  <meta name="description" content="Neiro is a Mihon fork with a few extras: background music, chapter upload settings and related titles.">
+  <meta name="description" content="Neiro is a Mihon fork with a few extras: background music, a redesigned series page and Browse, saved filters and chapter deduplication.">
   <meta name="theme-color" content="#07090f">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/base.css?v=1a15a96d01">
@@ -43,6 +43,9 @@
     .btn.discord:hover { box-shadow: 0 10px 40px -8px rgba(88, 101, 242, 0.8); }
     .community { display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: center; justify-content: space-between; }
     .community .discord-mark.big { width: 56px; height: 56px; color: #5865f2; }
+    .features { margin: 0; padding: 0; list-style: none; columns: 2 300px; column-gap: 32px; transform: translateZ(18px); }
+    .features li { break-inside: avoid; position: relative; padding: 7px 0 7px 22px; color: var(--muted); }
+    .features li::before { content: ""; position: absolute; left: 2px; top: 0.95em; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
     .community .text { flex: 1 1 240px; display: flex; gap: 20px; align-items: center; }
     @keyframes eq { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
   </style>
@@ -83,52 +86,22 @@
     <section id="features">
       <span class="eyebrow reveal">What it adds</span>
       <h2 class="reveal">A few things I wanted</h2>
-      <div class="grid">
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">♪</div>
-          <h3>Background music</h3>
-          <p>For chapters that come with it. Tracks crossfade, other audio gets quieter instead of stopping, and downloaded chapters play offline.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">⧉</div>
-          <h3>Chapter uploads</h3>
-          <p>One upload per chapter, and preferred or blocked scanlator groups that every series starts from.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">⇄</div>
-          <h3>Related titles</h3>
-          <p>In the series menu, for sources that suggest them.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">☰</div>
-          <h3>Saved filters</h3>
-          <p>Save a source's filters under a name and apply them with one tap. Star one and it becomes the source's default, in global search too.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">▤</div>
-          <h3>New series page</h3>
-          <p>A redesigned series page and chapter list, with ratings, other titles, links and chapter thumbnails when the source has them.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">⊞</div>
-          <h3>Simpler Browse</h3>
-          <p>Sources and extensions in one list, and extensions update on their own.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">✓</div>
-          <h3>Nothing phones home</h3>
-          <p>No analytics, no crash reporting and no ads. Crash logs stay on your phone unless you share one.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">◐</div>
-          <h3>Still Mihon</h3>
-          <p>Everything else works like Mihon, extensions included. New Mihon versions usually reach Neiro within a day or two.</p>
-        </div>
-        <div class="card reveal" data-tilt>
-          <div class="icon" aria-hidden="true">↻</div>
-          <h3>Updates itself</h3>
-          <p>New versions show up in the app with whats changed.</p>
-        </div>
+      <div class="card reveal" data-tilt="3">
+        <ul class="features">
+          <li>Background music for sources that support it</li>
+          <li>Redesigned series page, with more details from sources that have them</li>
+          <li>Related titles from the source</li>
+          <li>Chapter deduplication filter</li>
+          <li>Redesigned Browse, with sources and extensions in one list</li>
+          <li>Saved filters</li>
+          <li>Filter search</li>
+          <li>Automatic extension updates</li>
+          <li>A content rating limit</li>
+          <li>A floating tab bar you can reorder</li>
+          <li>Library search with category chips</li>
+          <li>Migration that keeps your downloads</li>
+          <li>No analytics or crash reporting</li>
+        </ul>
       </div>
     </section>
 
