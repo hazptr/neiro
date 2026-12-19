@@ -66,6 +66,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   source each time the cache goes upstream (`neiro.bgm.MusicDataSource`); a downloaded chapter's pages carry the stored
   file in `musicKey` instead; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
+- **Series page scroll to top:** both `MangaToolbar` calls in `MangaScreen` take `neiro.ui.scrollToTopOnTap(chapterListState)`
+  as their modifier (the tablet one after its `onSizeChanged`), so a tap on the top bar outside its buttons scrolls the
+  chapter list to the top.
 - **Music pane anchor:** one `.readerBgmBarAnchor()` on the top bar's modifier in `ReaderAppBars`, so the pane
   under it follows the bar's real position (`neiro.bgm.ReaderBgmBarAnchor`).
 - **Extension music badge:** `Extension.hasAudio`, read in `ExtensionLoader` and from the store index's

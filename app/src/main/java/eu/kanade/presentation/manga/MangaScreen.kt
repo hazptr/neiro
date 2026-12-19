@@ -306,6 +306,7 @@ private fun MangaScreenSmallImpl(
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { seriesHeader.barAlpha },
                 titleContent = { neiro.preview.SeriesBarTitle(seriesHeader, state.manga, onCoverClicked) },
+                modifier = neiro.ui.scrollToTopOnTap(chapterListState),
             )
             neiro.preview.SeriesHeaderOverlay(
                 seriesHeader,
@@ -497,7 +498,8 @@ fun MangaScreenLargeImpl(
     Scaffold(
         topBar = {
             MangaToolbar(
-                modifier = Modifier.onSizeChanged { topBarHeight = it.height },
+                modifier = Modifier.onSizeChanged { topBarHeight = it.height }
+                    .then(neiro.ui.scrollToTopOnTap(chapterListState)),
                 title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
