@@ -501,6 +501,7 @@
     <string name="neiro_browse_your_sources">Your sources</string>
     <string name="neiro_browse_in_your_stores">In your stores</string>
     <string name="neiro_browse_titles">Titles</string>
+    <string name="neiro_browse_live_title_search">Search titles as you type</string>
     <string name="neiro_browse_search_titles_for">Search titles for “%1$s”</string>
     <string name="neiro_browse_pinned_sources">Pinned sources</string>
     <string name="neiro_browse_recent_sources">Recent sources</string>

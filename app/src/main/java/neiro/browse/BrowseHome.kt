@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
+import mihon.core.metro.metroGraph
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
@@ -118,7 +119,9 @@ private fun BrowseHome() {
     }
 
     // Title results follow the typing once it pauses, and the sources searched when they change; a query starting a
-    // source's or store extension's name is someone looking for that source, so titles wait for a tap
+    // source's or store extension's name is someone looking for that source, so titles wait for a tap, as they always
+    // do with live title search off
+    val liveSearch by remember { context.metroGraph<BrowseGraph>().browsePreferences.liveTitleSearch }.collectAsState()
     val searchedSources = listOf(state.pinned.map { it.id }, state.hiddenSources, state.enabledLanguages)
     val namesSource = remember(query, state.entries, state.offers) {
         startsAName(
@@ -126,9 +129,10 @@ private fun BrowseHome() {
             state.entries.asSequence().flatMap(state::searchNames) + state.offers.asSequence().flatMap(::searchNames),
         )
     }
-    LaunchedEffect(query, searchedSources) {
+    val askTitleSearch = namesSource || !liveSearch
+    LaunchedEffect(query, searchedSources, askTitleSearch) {
         titleSearch.onQueryChange(query)
-        if (query.isBlank() || namesSource) return@LaunchedEffect
+        if (query.isBlank() || askTitleSearch) return@LaunchedEffect
         delay(SEARCH_DEBOUNCE_MS)
         titleSearch.searchTitles(query, searchedSources)
     }
@@ -195,6 +199,7 @@ private fun BrowseHome() {
                     menu = menu,
                     focusRequester = searchFocus,
                     modifier = Modifier.tourTarget(TourTarget.BrowseSearch),
+                    onSearch = { if (query.isNotBlank()) titleSearch.searchTitles(query, searchedSources) },
                 )
                 val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 8.dp)
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -209,7 +214,7 @@ private fun BrowseHome() {
                                 query = query,
                                 state = state,
                                 titleSearch = titleSearch,
-                                askTitleSearch = namesSource,
+                                askTitleSearch = askTitleSearch,
                                 onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
                                 actions = actions,
                                 contentPadding = listPadding,

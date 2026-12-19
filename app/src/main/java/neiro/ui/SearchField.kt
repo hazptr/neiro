@@ -54,6 +54,7 @@ fun SearchField(
     menu: List<AppBar.AppBarAction>,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     // Back with the keyboard up only closes the keyboard; the field lets go of focus then too, so no cursor stays
@@ -114,7 +115,12 @@ fun SearchField(
         singleLine = true,
         shape = RoundedCornerShape(26.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                onSearch()
+                focusManager.clearFocus()
+            },
+        ),
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,

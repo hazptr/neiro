@@ -49,6 +49,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val swipe by home.swipeTabs.collectAsState()
         val order by home.tabOrder.collectAsState()
         val hidden by home.hiddenTabs.collectAsState()
+        val classicBrowse by home.classicBrowse.collectAsState()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
         val shownTabs = HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, null)
@@ -122,6 +123,8 @@ data object NeiroSettingsScreen : SearchableSettings {
                 title = stringResource(MR.strings.browse),
                 preferenceItems = listOf(
                     neiro.extension.autoUpdatePreference(),
+                    // Classic Browse has no search box of Neiro's
+                    neiro.browse.liveTitleSearchPreference(visible = !classicBrowse),
                 ),
             ),
             Preference.PreferenceGroup(
