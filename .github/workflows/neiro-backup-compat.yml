@@ -1,0 +1,35 @@
+name: Backup compatibility
+# Neiro backups have to restore in Mihon and Mihon's in Neiro; scripts/check-backup-compat.sh compares the backup
+# models with the last Mihon commit Neiro merged.
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/backup/models/**'
+      - 'scripts/check-backup-compat.sh'
+      - '.github/workflows/neiro-backup-compat.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/backup/models/**'
+      - 'scripts/check-backup-compat.sh'
+      - '.github/workflows/neiro-backup-compat.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'hazptr/neiro'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Compare with Mihon
+        run: |
+          git remote add mihon https://github.com/mihonapp/mihon.git
+          git fetch --quiet mihon main
+          scripts/check-backup-compat.sh mihon/main

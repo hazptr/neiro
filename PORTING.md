@@ -16,7 +16,8 @@ conflict shows up before a release is cut.
 
 After the merge:
 
-1. Build and test: `./gradlew spotlessCheck testDebugUnitTest assembleRelease -Pdist=github`.
+1. Build and test: `./gradlew spotlessCheck testDebugUnitTest assembleRelease -Pdist=github`, and
+   `scripts/check-backup-compat.sh`.
 2. On a device, open a chapter with background music: it plays, the mute and repeat buttons appear in
    the reader menu, a downloaded chapter plays offline, and the extension store shows the music badge.
 3. Compare the release APK's permissions with the last release
@@ -43,6 +44,11 @@ After the merge:
 - **Use Neiro's own copies of whole files Mihon also has.** Neiro's README, CONTRIBUTING and CODE_OF_CONDUCT are in `.github/`
   (GitHub shows them ahead of the root ones), and Neiro's release workflow is `neiro-release.yml`; Mihon's own
   workflows only run in Mihon's repository.
+- **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
+  fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
+  Mihon's future ones. Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
+  `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
+  compatibility**).
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
