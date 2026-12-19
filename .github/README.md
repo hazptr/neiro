@@ -20,25 +20,21 @@ Browse screen that gets out of the way.
 
 ## What you get
 
-**Music while you read.** Chapters that come with music play it as you scroll. Tracks crossfade, your podcast
-gets quieter instead of stopping, and downloaded chapters keep their music offline.
+- Background music for sources that support it
+- Redesigned series page, with more details from sources that have them
+- Related titles from the source
+- Chapter deduplication filter
+- Redesigned Browse, with sources and extensions in one list
+- Saved filters
+- Filter search
+- Automatic extension updates
+- A content rating limit
+- A floating tab bar you can reorder
+- Library search with category chips
+- Migration that keeps your downloads
+- No analytics or crash reporting
 
-**Saved filters.** Set up a source's filters once and save them. They sit next to Popular and Latest, one tap
-away. Star one and the source opens with it, global search included.
-
-**A better series page.** Redesigned, with ratings, other titles, links, chapter thumbnails, views and likes when
-the source has them, and More like this for finding the next thing to read.
-
-**A simpler Browse.** Sources and extensions in one list, and extensions keep themselves up to date.
-
-**Your chapter list, your way.** One upload per chapter, and the scanlator groups you prefer or never want to see.
-
-**Migrate without losing downloads.** Moving a series to another source takes its downloaded chapters along.
-
-**Nothing phones home.** No analytics, no crash reporting, no ads.
-
-**Still Mihon.** Everything else works like Mihon, your extensions too. New Mihon versions usually reach Neiro
-within a day or two, and Neiro updates itself.
+Everything else is Mihon, and your extensions work unchanged.
 
 ## Get started
 
