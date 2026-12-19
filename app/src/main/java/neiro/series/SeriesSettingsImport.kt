@@ -1,5 +1,7 @@
 package neiro.series
 
+import neiro.thumbnails.ChapterThumbnailPreferences
+import neiro.thumbnails.ChapterThumbnails
 import neiro.uploads.ChapterUploadsLegacyPreferences
 import neiro.uploads.ChapterUploadsPreferences
 import neiro.uploads.GroupListFormat
@@ -15,18 +17,43 @@ internal object SeriesSettingsImport {
     /** Settings whose imported value joins the stored one instead of replacing it. */
     val UNION = setOf(SeriesSettings.UPLOADS_SEEDED)
 
-    /** A setting's key prefix in older builds, followed by `<source>_<url>`, and how its value reads. */
-    private class Shape(val name: String, val read: (Any?) -> String?)
+    /**
+     * A setting's key prefix in older builds, followed by `<source>_<url>`, and how its value reads: [stored] from the
+     * table's text form, [read] from the preference's value. Both return null for a value that can't be read.
+     */
+    private class Shape(
+        val name: String,
+        val stored: (String) -> String?,
+        val read: (Any?) -> String? = { (it as? String)?.let(stored) },
+    )
 
     private val SHAPES = mapOf(
-        "neiro_uploads_mode_" to Shape(SeriesSettings.UPLOADS_MODE) { (it as? String)?.ifEmpty { null } },
-        ChapterUploadsPreferences.TITLE_ORDER_PREFIX to Shape(SeriesSettings.UPLOADS_GROUP_ORDER) { value ->
-            (value as? String)?.let(GroupListFormat::decode)?.ifEmpty { null }?.let(GroupListFormat::encode)
-        },
-        "neiro_uploads_seeded_" to Shape(SeriesSettings.UPLOADS_SEEDED) { value ->
-            (value as? Set<*>)?.filterIsInstance<String>()?.ifEmpty { null }?.let(::encodeSet)
-        },
+        "neiro_uploads_mode_" to Shape(SeriesSettings.UPLOADS_MODE, stored = { it.ifEmpty { null } }),
+        ChapterUploadsPreferences.TITLE_ORDER_PREFIX to Shape(
+            SeriesSettings.UPLOADS_GROUP_ORDER,
+            stored = { GroupListFormat.decode(it).ifEmpty { null }?.let(GroupListFormat::encode) },
+        ),
+        "neiro_uploads_seeded_" to Shape(
+            SeriesSettings.UPLOADS_SEEDED,
+            stored = { decodeSet(it).ifEmpty { null }?.let(::encodeSet) },
+            read = { value -> (value as? Set<*>)?.filterIsInstance<String>()?.ifEmpty { null }?.let(::encodeSet) },
+        ),
+        ChapterThumbnailPreferences.TITLE_PREFIX to Shape(
+            SeriesSettings.CHAPTER_THUMBNAILS,
+            stored = { it.takeIf { it == ChapterThumbnails.SHOWN || it == ChapterThumbnails.HIDDEN } },
+        ),
     )
+
+    private val BY_NAME = SHAPES.values.associateBy { it.name }
+
+    /**
+     * [value] of the setting [name] in the table's form, as a backup carries it; null when it can't be read. A name this
+     * build doesn't know is kept as it is.
+     */
+    fun readStored(name: String, value: String): String? {
+        val shape = BY_NAME[name] ?: return value
+        return shape.stored(value)
+    }
 
     data class Row(val key: SeriesKey, val name: String, val value: String)
 

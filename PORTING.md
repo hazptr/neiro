@@ -155,37 +155,45 @@ The changes inside Mihon's files, so a conflict is quick to place:
   comma/line separated values of older builds (and older backups) as part of the series settings import (below).
   Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
   Also the `neiro_uploads_*` strings.
-- **Series settings:** a series' own Neiro settings (so far its chapter upload mode, group order and seeded groups) are
-  rows of `neiro_series_setting` (`NeiroTables.SeriesSetting`), keyed by Mihon's `(source_id, remote_url)`, so they go
-  with the series (Clear database included), follow a source migrator's move, and stay behind on a Mihon migration to
-  another entry. `neiro.series.SeriesSettings` keeps them in memory for synchronous reads (loaded eagerly in the
-  background from `NeiroStartup.onCreate`) and writes through in the background, flushed when the app goes to the
-  background; the seeded groups are written at once. Backups carry the whole table as one app preference,
-  `pref_neiro_series_settings` (JSON, read from the table; the backup fails when it can't be): one line in
+- **Series settings:** a series' own Neiro settings (its chapter upload mode, group order and seeded groups, and its
+  chapter thumbnails choice) are rows of `neiro_series_setting` (`NeiroTables.SeriesSetting`), keyed by Mihon's
+  `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and
+  stay behind on a Mihon migration to another entry. `neiro.series.SeriesSettings` keeps them in memory for synchronous
+  reads (loaded eagerly in the background from `NeiroStartup.onCreate`) and writes through in the background, flushed
+  when the app goes to the background; the seeded groups are written at once. Backups carry the whole table as one app
+  preference, `pref_neiro_series_settings` (JSON, read from the table; the backup fails when it can't be): one line in
   `BackupCreator.backupAppPreferences` (`.let(neiro.series.SeriesSettingsBackup::withSettings)`, which also drops older
   builds' per-title keys), so it follows the App settings option; a value in a later format is left in the preferences
-  for a later build; Mihon restores it and writes it into its own backups like any preference, so it survives a round
-  trip through Mihon. Restore needs no hook: `SeriesSettings` imports that preference, and the per-title keys of older
-  builds and backups (`neiro_uploads_mode_`, `neiro_uploads_group_order_`, `neiro_uploads_order_`,
-  `neiro_uploads_seeded_` + `<source>_<url>`), whenever one appears and in the load at each start, then removes them.
-  Rows whose series isn't in the database are dropped at the first load in a process with no restore running (a restore
-  brings the settings before their series, and setup's own sweep doesn't run on a normal open).
-- **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps
-  the plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
-  (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice
-  (`neiro_chapter_thumbnails_<source>_<url>`, kept only while it differs from the default), in the app preferences so
-  backups carry them. Mihon's `Manga.CHAPTER_THUMBNAIL_MASK` and `LibraryPreferences.displayChapterThumbnail` are no
-  longer read or set. Hooks: `presentation/manga/MangaScreen.kt`'s Small and Large impls read
-  `val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)` once and pass it to
-  `sharedChapterItems` (a `thumbnailsShown` parameter), whose chapter row passes
-  `thumbnail = neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block,
-  its `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
+  for a later build, a setting's value its reader can't read is dropped (`SeriesSettingsImport.readStored`); Mihon
+  restores it and writes it into its own backups like any preference, so it survives a round trip through Mihon. Restore
+  needs no hook: `SeriesSettings` imports that preference, and the per-title keys of older builds and backups
+  (`neiro_uploads_mode_`, `neiro_uploads_group_order_`, `neiro_uploads_order_`, `neiro_uploads_seeded_`,
+  `neiro_chapter_thumbnails_` + `<source>_<url>`), whenever one appears and in the load at each start, then removes
+  them. Rows whose series isn't in the database are dropped at the first load in a process with no restore running (a
+  restore brings the settings before their series, and setup's own sweep doesn't run on a normal open). A change to many
+  series at once is `SeriesSettings.update { db -> ... }` (queued after the pending writes; returns once committed, then
+  the copy is read again, or dropped for the next read to load when that read fails), never a bare `NeiroDb.execute`:
+  plain statements don't move the table's generation, so the copy wouldn't see them.
+- **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps the
+  plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
+  (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice (a series
+  setting, `chapter_thumbnails` = `shown`/`hidden`, kept only while it differs from the default; older builds'
+  `neiro_chapter_thumbnails_<source>_<url>` keys are imported). Mihon's `Manga.CHAPTER_THUMBNAIL_MASK` and
+  `LibraryPreferences.displayChapterThumbnail` are no longer read or set. Hooks: `presentation/manga/MangaScreen.kt`'s
+  Small and Large impls read `val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)` once
+  and pass it to `sharedChapterItems` (a `thumbnailsShown` parameter), whose chapter row passes `thumbnail =
+  neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block, its
+  `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
   `rememberChapterThumbnailsShown(manga)`; `ui/manga/MangaScreen` sends the check box to `setChapterThumbnailsShown`;
   `MangaViewModel.setCurrentSettingsAsDefault` also calls `setAsDefault` and `resetToDefaultSettings` calls `reset`.
   "Set as default" keeps Mihon's meaning: the title's state becomes the default; unticked "apply to existing", library
   titles keep what they show (those without a choice get one pinning the old default), ticked, library titles' choices
-  go; titles outside the library keep their choices either way. Mihon's
-  `chapterThumbnailRatio` (median of the chapters that have one) still sizes the image.
+  go; titles outside the library keep their choices either way; choices equal to the new default go. It is one
+  `SeriesSettings.update` over the library whose last step writes the default with `SharedPreferences.commit()` (the
+  same preferences Mihon's `PreferenceStore` reads, so its observers hear of it), so both change in one transaction: a
+  failed commit throws and rolls the table back, and the default goes back when the transaction fails; a cancelled
+  caller still waits for the outcome. Mihon's `chapterThumbnailRatio` (median of the chapters that have one) still sizes
+  the image.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's

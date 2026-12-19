@@ -6,7 +6,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A [SharedPreferences] in memory. Edits apply at once; the listeners registered when an edit applies hear of it
- * later, on one other thread, as the platform posts them to the main thread.
+ * later, on one other thread, as the platform posts them to the main thread. A commit is an apply that reports
+ * [failCommits].
  */
 class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPreferences {
 
@@ -15,6 +16,15 @@ class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPref
     private val main = Executors.newSingleThreadExecutor { Thread(it, "fake-main").apply { isDaemon = true } }
 
     private var getAllHook: Pair<Int, () -> Unit>? = null
+
+    /** While true, [SharedPreferences.Editor.commit] fails to reach the disk: as on Android, memory still changes. */
+    @Volatile
+    var failCommits = false
+
+    /** How many commits there were. */
+    @Volatile
+    var commits = 0
+        private set
 
     /** Runs [action] once, right after the [calls]-th [getAll] from now has read the preferences. */
     @Synchronized
@@ -86,8 +96,9 @@ class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPref
         private fun put(key: String, value: Any?) = apply { changes[key] = value }
 
         override fun commit(): Boolean {
+            commits++
             apply()
-            return true
+            return !failCommits
         }
 
         override fun apply() {

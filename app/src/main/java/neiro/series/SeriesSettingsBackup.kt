@@ -73,8 +73,10 @@ object SeriesSettingsBackup {
             return emptyList()
         }
         return settings.series.flatMap { series ->
-            series.settings.map { (name, value) ->
-                SeriesSettingsImport.Row(SeriesKey(series.source, series.url), name, value)
+            series.settings.mapNotNull { (name, value) ->
+                val read = SeriesSettingsImport.readStored(name, value)
+                if (read == null) logcat(LogPriority.WARN) { "Unreadable series setting $name dropped: \"$value\"" }
+                read?.let { SeriesSettingsImport.Row(SeriesKey(series.source, series.url), name, it) }
             }
         }
     }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
@@ -99,6 +101,7 @@ class SeriesSettings internal constructor(
         data object Reload : Op
         data object Import : Op
         class Barrier(val done: CompletableDeferred<Unit>) : Op
+        class Update(val block: suspend (NeiroDb) -> Unit, val done: CompletableDeferred<Unit>) : Op
     }
 
     /** Held by the load and by each queued operation, so a write lands either before a load reads or in its copy. */
@@ -174,6 +177,18 @@ class SeriesSettings internal constructor(
         pending[slot] = write
         version.update { it + 1 }
         ops.trySend(Op.Write(slot, write, done))
+    }
+
+    /**
+     * Changes many series' settings at once: runs [block]'s statements on [NeiroTables.SeriesSetting] in one
+     * transaction, after the writes queued before it, then reads the table into the copy again. Returns once the
+     * transaction committed, also when the caller is cancelled meanwhile, since the update runs either way. Throws what
+     * failed the transaction, which then changed nothing. Must not be called inside a database transaction.
+     */
+    suspend fun update(block: suspend (NeiroDb) -> Unit) {
+        val done = CompletableDeferred<Unit>()
+        ops.send(Op.Update(block, done))
+        withContext(NonCancellable) { done.await() }
     }
 
     /** [name] of [manga] as a [Preference]: [encode] returns null for a value that means "none". */
@@ -298,6 +313,26 @@ class SeriesSettings internal constructor(
                 if (import() && saved != null) reread()
             }
             is Op.Barrier -> op.done.complete(Unit)
+            is Op.Update -> {
+                try {
+                    db.transaction { op.block(db) }
+                } catch (e: Exception) {
+                    op.done.completeExceptionally(e)
+                    throw e
+                }
+                try {
+                    // Not loaded yet: the load reads it
+                    if (saved != null) reread()
+                } catch (e: Exception) {
+                    if (e is CancellationException) currentCoroutineContext().ensureActive()
+                    // The update is in the table; the next read loads it
+                    logcat(LogPriority.ERROR, e) { "Series settings: read after an update failed" }
+                    saved = null
+                    version.update { it + 1 }
+                } finally {
+                    op.done.complete(Unit)
+                }
+            }
         }
     }
 
@@ -389,6 +424,7 @@ class SeriesSettings internal constructor(
         const val UPLOADS_MODE = "uploads_mode"
         const val UPLOADS_GROUP_ORDER = "uploads_group_order"
         const val UPLOADS_SEEDED = "uploads_seeded"
+        const val CHAPTER_THUMBNAILS = "chapter_thumbnails"
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

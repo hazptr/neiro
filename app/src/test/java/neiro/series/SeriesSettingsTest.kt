@@ -26,6 +26,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
 import neiro.migrators.MigratorStore
+import neiro.series.SeriesSettings.Companion.CHAPTER_THUMBNAILS
 import neiro.series.SeriesSettings.Companion.UPLOADS_GROUP_ORDER
 import neiro.series.SeriesSettings.Companion.UPLOADS_MODE
 import neiro.series.SeriesSettings.Companion.UPLOADS_SEEDED
@@ -177,14 +178,16 @@ class SeriesSettingsTest {
                 "neiro_uploads_seeded_1_/m/1" to setOf("Delta", "Beta"),
                 "neiro_uploads_order_1_/m/2" to "Gamma\n\nAlpha, Beta\n",
                 "neiro_uploads_mode_7_/m/with_underscore" to "ALL_UPLOADS",
+                "neiro_chapter_thumbnails_1_/m/2" to "hidden",
                 // Empty values and unreadable keys go without a row
                 "neiro_uploads_mode_1_/m/9" to "",
                 "neiro_uploads_seeded_x_/m/1" to setOf("Delta"),
                 "neiro_uploads_group_order_1_/m/9" to "not json",
+                "neiro_chapter_thumbnails_1_/m/1" to false,
                 // Not series settings
                 "pref_neiro_uploads_mode" to "ONE_PER_CHAPTER",
                 "pref_neiro_uploads_blocked_groups" to "Delta, Epsilon",
-                "neiro_chapter_thumbnails_1_/m/1" to false,
+                "pref_neiro_chapter_thumbnails" to false,
             ),
         )
         val settings = t.settings(preferences)
@@ -196,15 +199,16 @@ class SeriesSettingsTest {
             // The older order wins over the newer key, as a restore of an older backup brings it
             Slot(b, UPLOADS_GROUP_ORDER) to "[\"Gamma\",\"Alpha, Beta\"]",
             Slot(SeriesKey(7, "/m/with_underscore"), UPLOADS_MODE) to "ALL_UPLOADS",
+            Slot(b, CHAPTER_THUMBNAILS) to "hidden",
         )
-        t.table().size shouldBe 5
+        t.table().size shouldBe 6
         preferences.all shouldBe mapOf(
             "pref_neiro_uploads_mode" to "ONE_PER_CHAPTER",
             "pref_neiro_uploads_blocked" to setOf("Delta", "Epsilon"),
-            "neiro_chapter_thumbnails_1_/m/1" to false,
+            "pref_neiro_chapter_thumbnails" to false,
         )
         // Nothing left: a second start imports nothing and keeps the rows
-        t.settings(preferences).all().size shouldBe 5
+        t.settings(preferences).all().size shouldBe 6
     }
 
     @Test
@@ -278,24 +282,54 @@ class SeriesSettingsTest {
     }
 
     @Test
+    fun `a backup's values that its setting can't read are dropped, the others imported`() = runBlocking<Unit> {
+        val t = open()
+        t.manga(1)
+        t.manga(2)
+        val value = """{"format":1,"series":[
+            {"source":1,"url":"/m/1","settings":{"chapter_thumbnails":"junk","uploads_mode":"ALL_UPLOADS",
+                "uploads_group_order":"[\"A\"]","uploads_seeded":"[\"D\"]","later_setting":"x"}},
+            {"source":1,"url":"/m/2","settings":{"chapter_thumbnails":"","uploads_mode":"",
+                "uploads_group_order":"not json","uploads_seeded":"[]"}}
+        ]}"""
+        val preferences = FakeSharedPreferences(mapOf(SeriesSettingsBackup.KEY to value))
+        t.settings(preferences).all() shouldBe mapOf(
+            Slot(a, UPLOADS_MODE) to "ALL_UPLOADS",
+            Slot(a, UPLOADS_GROUP_ORDER) to "[\"A\"]",
+            Slot(a, UPLOADS_SEEDED) to "[\"D\"]",
+            // A setting of a later build is kept for it
+            Slot(a, "later_setting") to "x",
+        )
+        t.table().size shouldBe 4
+        preferences.all.shouldBeEmpty()
+    }
+
+    @Test
     fun `a backup carries the table as one preference, replacing a stale copy`() {
         val others = listOf(BackupPreference("pref_other", StringPreferenceValue("x")))
         SeriesSettingsBackup.withSettings(others, emptyMap()) shouldBe others
         SeriesSettingsBackup.withSettings(
-            others + BackupPreference("neiro_uploads_seeded_1_/m/1", StringPreferenceValue("x")),
+            others + BackupPreference("neiro_uploads_seeded_1_/m/1", StringPreferenceValue("x")) +
+                BackupPreference("neiro_chapter_thumbnails_1_/m/1", StringPreferenceValue("hidden")),
             emptyMap(),
         ) shouldBe others
         // A stale copy and an older build's key not imported yet
         val stale = others + BackupPreference(SeriesSettingsBackup.KEY, StringPreferenceValue("old")) +
-            BackupPreference("neiro_uploads_mode_1_/m/1", StringPreferenceValue("ALL_UPLOADS"))
-        val settings = mapOf(Slot(b, UPLOADS_MODE) to "ALL_UPLOADS", Slot(a, UPLOADS_SEEDED) to "[\"D\"]")
+            BackupPreference("neiro_uploads_mode_1_/m/1", StringPreferenceValue("ALL_UPLOADS")) +
+            BackupPreference("neiro_chapter_thumbnails_1_/m/2", StringPreferenceValue("shown"))
+        val settings = mapOf(
+            Slot(b, UPLOADS_MODE) to "ALL_UPLOADS",
+            Slot(b, CHAPTER_THUMBNAILS) to "hidden",
+            Slot(a, UPLOADS_SEEDED) to "[\"D\"]",
+        )
         val backed = SeriesSettingsBackup.withSettings(stale, settings)
         backed.map { it.key } shouldBe listOf("pref_other", SeriesSettingsBackup.KEY)
         val value = (backed.last().value as StringPreferenceValue).value
         value shouldBe """{"format":1,"series":[{"source":1,"url":"/m/1","settings":{"uploads_seeded":"[\"D\"]"}},""" +
-            """{"source":1,"url":"/m/2","settings":{"uploads_mode":"ALL_UPLOADS"}}]}"""
+            """{"source":1,"url":"/m/2","settings":{"chapter_thumbnails":"hidden","uploads_mode":"ALL_UPLOADS"}}]}"""
         SeriesSettingsBackup.decode(value)!!.toSet() shouldBe setOf(
             SeriesSettingsImport.Row(b, UPLOADS_MODE, "ALL_UPLOADS"),
+            SeriesSettingsImport.Row(b, CHAPTER_THUMBNAILS, "hidden"),
             SeriesSettingsImport.Row(a, UPLOADS_SEEDED, "[\"D\"]"),
         )
     }
@@ -305,9 +339,17 @@ class SeriesSettingsTest {
         val neiro = open()
         neiro.manga(1)
         neiro.manga(2)
-        val neiroPreferences = FakeSharedPreferences(mapOf("pref_neiro_uploads_mode" to "ONE_PER_CHAPTER"))
+        val neiroPreferences = FakeSharedPreferences(
+            mapOf(
+                "pref_neiro_uploads_mode" to "ONE_PER_CHAPTER",
+                "pref_neiro_chapter_thumbnails" to false,
+                // An older build's choice: imported, then in the backup only as part of the table
+                "neiro_chapter_thumbnails_1_/m/2" to "shown",
+            ),
+        )
         val settings = neiro.settings(neiroPreferences)
         settings.set(a, UPLOADS_MODE, "ONE_PER_CHAPTER")
+        settings.set(a, CHAPTER_THUMBNAILS, "hidden")
         settings.set(a, UPLOADS_GROUP_ORDER, "[\"B\",\"A\"]")
         settings.set(b, UPLOADS_SEEDED, "[\"C\"]")
         settings.flush()
@@ -319,7 +361,8 @@ class SeriesSettingsTest {
         val mihonPreferences = FakeSharedPreferences()
         restore(protoRoundTrip(neiroBackup), mihonPreferences)
         val mihonBackup = appPreferences(mihonPreferences)
-        mihonBackup.map { it.key }.toSet() shouldBe setOf("pref_neiro_uploads_mode", SeriesSettingsBackup.KEY)
+        mihonBackup.map { it.key }.toSet() shouldBe
+            setOf("pref_neiro_uploads_mode", "pref_neiro_chapter_thumbnails", SeriesSettingsBackup.KEY)
 
         // Restored into a fresh Neiro whose restore also brings the series
         val fresh = open()
@@ -332,8 +375,10 @@ class SeriesSettingsTest {
         freshPreferences.awaitListeners()
         restored.flush()
 
+        expected[Slot(b, CHAPTER_THUMBNAILS)] shouldBe "shown"
         restored.all() shouldBe expected
-        freshPreferences.all shouldBe mapOf("pref_neiro_uploads_mode" to "ONE_PER_CHAPTER")
+        freshPreferences.all shouldBe
+            mapOf("pref_neiro_uploads_mode" to "ONE_PER_CHAPTER", "pref_neiro_chapter_thumbnails" to false)
         fresh.settings(freshPreferences).all() shouldBe expected
     }
 
