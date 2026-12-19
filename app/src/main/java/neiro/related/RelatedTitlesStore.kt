@@ -36,7 +36,7 @@ import kotlin.time.Clock
  * since Mihon hands a deleted entry's id to the next one.
  *
  * Created with `IF NOT EXISTS` instead of as a SQLDelight migration, since Mihon numbers its migrations and a Neiro one
- * would collide with the next it adds. No foreign keys, like `neiro.migrators.MigratorStore`: Mihon checks them after
+ * would collide with the next it adds. No foreign keys, like Neiro's other tables: Mihon checks them after
  * its migrations, so a migration that deletes entries would leave the database unable to open. Rows of deleted entries
  * are dropped when the store opens, and reads join to `manga`. Not in backups: it's a cache.
  */

@@ -94,8 +94,15 @@ class NeiroDb(
      * Tells [changes] collectors of [tables] that they changed. Called on the thread of an open transaction, it waits
      * for the transaction to commit and is dropped on a rollback; called anywhere else, it notifies at once.
      */
-    fun changed(vararg tables: NeiroTable) {
-        val names = tables.map { it.name }.toTypedArray()
+    fun changed(vararg tables: NeiroTable) = notify(tables.map { it.name }.toTypedArray())
+
+    /**
+     * Tells Mihon's queries on [tables] (`manga`, `chapter`, ...) that a statement of Neiro's changed them, with the
+     * same timing as [changed].
+     */
+    fun mihonChanged(vararg tables: String) = notify(arrayOf(*tables))
+
+    private fun notify(names: Array<String>) {
         val transaction = driver.currentTransaction()
         if (transaction != null) {
             transaction.afterCommit { driver.notifyListeners(*names) }

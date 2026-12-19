@@ -121,7 +121,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
   the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps each series'
   related titles as links to `manga` rows in its own `neiro_related_section` and `neiro_related_title` tables (created
-  at runtime, no foreign keys like `neiro.migrators.MigratorStore`, since Mihon's driver checks them after migrations:
+  at runtime, no foreign keys like Neiro's other tables, since Mihon's driver checks them after migrations:
   rows of deleted entries are swept when the store opens and reads join to `manga`), and the
   `related_titles_more_like_this_count` string. It fetches when a series page opens with nothing stored and after a
   pull to refresh, which the privacy policy says. The row and the entry open `neiro.related.RelatedTitlesSheet` (a
@@ -339,13 +339,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Source migrators:** tachiyomix 1.7's `SourceMigrator` and `SourceMigrators` in `source-api` (copied verbatim, keep
   rules appended to `source-api/consumer-proguard.pro`). One line in `ExtensionLoader.loadExtension` before it returns
   `Extension.Loaded`: `neiro.migrators.SourceMigratorRunner.loaded(pkgName, versionCode, metaData, classLoader)`. It
-  reads `tachiyomix.migratorClass` and, once `ExtensionManager` lists that version as loaded, runs the migrators in
-  the background (`neiro.migrators`): so at app start and after an install or update, not when a reload keeps the
-  loaded instance. Versions per entry and extension package are in Neiro's own table (`neiro.migrators.MigratorStore`,
-  created at first use, no SQLDelight migration, no foreign keys, not in backups: restored entries are offered
-  again). Moves write `manga.source_id`/`remote_url` directly; merges follow `MigrateMangaUseCase`'s steps
-  (`neiro.migrators.LibraryMerger`) without its network refresh and downloads, so check it when Mihon changes that use
-  case. Details follow `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
+  reads `tachiyomix.migratorClass` and, once `ExtensionManager` lists that version as loaded, runs the migrators in the
+  background (`neiro.migrators`): so at app start and after an install or update, not when a reload keeps the loaded
+  instance. Versions per entry and extension package are in Neiro's own table (`neiro.migrators.MigratorStore`,
+  `NeiroTables.SourceMigrator`, gone with its entry; not in backups: restored entries are offered again). Moves write
+  `manga.source_id`/`remote_url` directly; merges follow `MigrateMangaUseCase`'s steps (`neiro.migrators.LibraryMerger`)
+  without its network refresh and downloads, so check it when Mihon changes that use case. Details follow
+  `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
 - **Neiro settings:** every Neiro setting is on `neiro.settings.NeiroSettingsScreen`: one `Item` at the top of
   `SettingsMainScreen`'s list and one line in `SettingsSearchScreen`'s screen list; its route entry is in
   `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's

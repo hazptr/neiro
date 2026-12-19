@@ -468,7 +468,7 @@ android {
 
 dependencies {
     implementation(neiro.bundles.media3)
-    // Neiro's own tables (neiro.related.RelatedTitlesStore, neiro.migrators.MigratorStore)
+    // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
     // neiro.preview.PreviewStoreMoveTest
     testImplementation(neiro.sqldelight.sqliteDriver)
