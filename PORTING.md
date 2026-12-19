@@ -49,6 +49,22 @@ After the merge:
   Mihon's future ones. Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
   compatibility**).
+- **Neiro's tables go through `neiro.data.db`.** Declare each one in `NeiroTables` and use it through `NeiroDb`. The one
+  exception for now: `neiro_related_section` and `neiro_related_title`, which `neiro.related.RelatedTitlesStore` still
+  creates, sweeps and reads through the raw driver until that store moves onto the helper (then a section, a `Parent`,
+  is upserted, not replaced). No foreign keys at all: after a migration Mihon's driver runs
+  `foreign_key_check` over the whole database and won't open it on any violation, and a migration that deletes series
+  (with foreign keys off, so nothing cascades) leaves one. A column pointing at `manga` or `chapter` is a `Ref` instead,
+  which `NeiroSchema` turns into a delete trigger on Mihon's table plus a sweep of rows pointing at nothing. That has to
+  be exact, not eventual: Mihon reuses the highest id once it is deleted, so a row outliving its series would belong to
+  the next one. The triggers are `TEMP`, made on the driver's one writer connection at every open and never stored in
+  the file: a trigger in the file would be in place when Mihon's next migration runs, and one naming a column that
+  migration drops (or anything missing) fails its `ALTER TABLE`, so the app couldn't open its database. Setup sweeps
+  when writes may have happened without them (Mihon migrated, a setup failed, a table is new or renewed). Never drop or
+  rename a declared table outside the helper (the triggers name it, so every delete of a series would fail until the
+  next start); retire it through `NeiroTables.legacy`. A table's `Migrate` may rebuild it (create, copy, drop, rename):
+  setup drops that table's triggers first. A Mihon migration renaming a column of `manga` or `chapter` that a ref uses
+  leaves the tables naming it skipped (logged), so check the refs after each Mihon merge that renames columns.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 

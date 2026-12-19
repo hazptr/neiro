@@ -1,0 +1,114 @@
+package neiro.data.db
+
+import app.cash.sqldelight.Query
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.Database
+
+/**
+ * Neiro's access to Mihon's database, for the tables in [NeiroTables]. Statements and transactions wait for [ready];
+ * the change notifications and listeners don't touch the database and don't wait.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class NeiroDb(
+    private val driver: SqlDriver,
+    private val database: Database,
+) : NeiroSql {
+
+    private val sql = DriverSql(driver)
+    private val setup = Mutex()
+
+    @Volatile
+    private var isReady = false
+
+    /** The lazy setup's failure; it is tried once per instance, so per process in the app. */
+    private var failure: Throwable? = null
+
+    /**
+     * Returns once [NeiroTables] are set up: at once when [NeiroSchema.onOpen] did it, otherwise after this instance
+     * ran the setup (one caller at a time). A failed setup is logged and thrown, then rethrown by every later call
+     * without trying again. Throws [IllegalStateException] when the setup is still to run and the caller is inside a
+     * transaction.
+     */
+    suspend fun ready() {
+        if (isReady) return
+        // The database's first statement runs Mihon's open and with it onOpen
+        sql.queryOne("SELECT 1") { }
+        if (NeiroSchema.opened) {
+            isReady = true
+            return
+        }
+        check(driver.currentTransaction() == null) { "Neiro tables aren't set up; first use inside a transaction" }
+        setup.withLock {
+            if (isReady) return
+            failure?.let { throw IllegalStateException("Neiro tables setup failed earlier", it) }
+            try {
+                NeiroSchema.app.setup(driver)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "Neiro tables setup failed" }
+                NeiroSchema.uncovered(driver)
+                failure = e
+                throw e
+            }
+            isReady = true
+        }
+    }
+
+    override suspend fun execute(sql: String, vararg args: Any?): Long {
+        ready()
+        return this.sql.execute(sql, *args)
+    }
+
+    override suspend fun <T> query(sql: String, vararg args: Any?, row: SqlCursor.() -> T): List<T> {
+        ready()
+        return this.sql.query(sql, *args, row = row)
+    }
+
+    override suspend fun <T> queryOne(sql: String, vararg args: Any?, row: SqlCursor.() -> T): T? {
+        ready()
+        return this.sql.queryOne(sql, *args, row = row)
+    }
+
+    /** Runs [block] in a transaction of Mihon's database, joining the caller's when there is one. */
+    suspend fun <R> transaction(block: suspend () -> R): R {
+        ready()
+        return database.transactionWithResult { block() }
+    }
+
+    /**
+     * Tells [changes] collectors of [tables] that they changed. Called on the thread of an open transaction, it waits
+     * for the transaction to commit and is dropped on a rollback; called anywhere else, it notifies at once.
+     */
+    fun changed(vararg tables: NeiroTable) {
+        val names = tables.map { it.name }.toTypedArray()
+        val transaction = driver.currentTransaction()
+        if (transaction != null) {
+            transaction.afterCommit { driver.notifyListeners(*names) }
+        } else {
+            driver.notifyListeners(*names)
+        }
+    }
+
+    /** Emits after each [changed] call naming one of [tables], not on collection; bursts may conflate. */
+    fun changes(vararg tables: NeiroTable): Flow<Unit> = callbackFlow {
+        val names = tables.map { it.name }.toTypedArray()
+        val listener = Query.Listener { trySend(Unit) }
+        driver.addListener(*names, listener = listener)
+        awaitClose { driver.removeListener(*names, listener = listener) }
+    }.conflate()
+}

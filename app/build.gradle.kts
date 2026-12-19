@@ -472,4 +472,43 @@ dependencies {
     implementation(libs.sqldelight.coroutines)
     // neiro.preview.PreviewStoreMoveTest
     testImplementation(neiro.sqldelight.sqliteDriver)
+    // neiro.db.TestDatabase: the app's driver over the bundled SQLite
+    testImplementation(libs.androidx.sqlite.bundled)
+    testImplementation(libs.sqldelight.androidxDriver)
+}
+
+// Unit tests open the database with the SQLite build the app ships (androidx.sqlite's bundled driver): its JVM
+// artifact carries the native library, put ahead on the test JVM's library path (neiro.db.TestDatabase).
+interface NeiroArchives {
+    @get:javax.inject.Inject val archives: ArchiveOperations
+}
+val neiroSqliteNativesSync = run {
+    val natives = configurations.create("neiroSqliteNatives") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+    dependencies.add(natives.name, "androidx.sqlite:sqlite-bundled-jvm:${libs.versions.androidx.sqlite.get()}@jar")
+    val archives = objects.newInstance<NeiroArchives>().archives
+    tasks.register<Sync>("neiroSqliteNatives") {
+        from(natives.elements.map { jars -> jars.map { archives.zipTree(it) } }) { include("natives/**") }
+        into(layout.buildDirectory.dir("neiro/sqlite"))
+    }
+}
+val neiroSqlitePlatform = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "arm64" else "x64"
+    when {
+        os.startsWith("mac") -> "osx_$arch"
+        os.startsWith("windows") -> "windows_$arch"
+        else -> "linux_$arch"
+    }
+}
+val neiroSqliteLibraryPath = layout.buildDirectory.dir("neiro/sqlite/natives/$neiroSqlitePlatform").get().asFile
+val neiroLibraryPath = providers.systemProperty("java.library.path").orElse("").map { path ->
+    (listOf(neiroSqliteLibraryPath.absolutePath) + path.split(File.pathSeparator).filter { it.isNotEmpty() })
+        .joinToString(File.pathSeparator)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(neiroSqliteNativesSync)
+    systemProperty("java.library.path", neiroLibraryPath.get())
 }
