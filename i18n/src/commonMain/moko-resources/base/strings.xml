@@ -626,6 +626,11 @@
     <string name="neiro_filters_sheet_collapse">Collapse</string>
     <string name="neiro_filters_sheet_expanded">Expanded</string>
     <string name="neiro_filters_sheet_collapsed">Collapsed</string>
+    <string name="neiro_animeplanet_read">Read</string>
+    <string name="neiro_animeplanet_want_to_read">Want to read</string>
+    <string name="neiro_animeplanet_stalled">Stalled</string>
+    <string name="neiro_animeplanet_wont_read">Won\'t read</string>
+    <string name="neiro_animeplanet_not_listed">Not on your Anime-Planet list</string>
     <string name="preview_other_titles">Other titles</string>
     <string name="preview_rating_description">Rated %1$s out of %2$s</string>
     <string name="preview_content_everyone">All ages</string>

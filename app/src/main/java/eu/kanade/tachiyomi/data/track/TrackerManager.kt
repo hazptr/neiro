@@ -30,6 +30,7 @@ class TrackerManager(
     val kavita: Kavita,
     val suwayomi: Suwayomi,
     val hikka: Hikka,
+    val animePlanet: neiro.track.AnimePlanet,
     val mangaBaka: MangaBaka,
     val comick: Comick,
 ) {
@@ -46,6 +47,7 @@ class TrackerManager(
         kavita,
         suwayomi,
         hikka,
+        animePlanet,
         comick,
     )
 

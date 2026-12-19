@@ -127,6 +127,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   titles keep what they show (those without a choice get one pinning the old default), ticked, library titles' choices
   go; titles outside the library keep their choices either way. Mihon's
   `chapterThumbnailRatio` (median of the chapters that have one) still sizes the image.
+- **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
+  parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
+  `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's
+  `WebViewScreenContent`; declared in `AndroidManifest.xml` after `WebViewActivity`, with the same `configChanges`). Also
+  `brand_animeplanet` and the `neiro_animeplanet_*` strings.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
   draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,

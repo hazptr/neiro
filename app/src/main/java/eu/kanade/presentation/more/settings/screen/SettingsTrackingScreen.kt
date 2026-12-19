@@ -182,6 +182,11 @@ data object SettingsTrackingScreen : SearchableSettings {
                         logout = { dialog = LogoutDialog(trackerManager.hikka) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
+                        tracker = trackerManager.animePlanet,
+                        login = { context.startActivity(neiro.track.AnimePlanetLoginActivity.newIntent(context)) },
+                        logout = { dialog = LogoutDialog(trackerManager.animePlanet) },
+                    ),
+                    Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.comick,
                         login = { context.openInBrowser(ComickApi.authUrl(), forceDefaultBrowser = true) },
                         logout = { dialog = LogoutDialog(trackerManager.comick) },

@@ -32,6 +32,7 @@ Browse screen that gets out of the way.
 - A floating tab bar you can reorder
 - Library search with category chips
 - Migration that keeps your downloads
+- Anime-Planet tracking
 - No analytics or crash reporting
 
 Everything else is Mihon, and your extensions work unchanged.
