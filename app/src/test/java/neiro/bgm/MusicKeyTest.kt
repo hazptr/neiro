@@ -1,5 +1,6 @@
 package neiro.bgm
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.DataSpec
 import eu.kanade.tachiyomi.data.cache.BgmCache
@@ -62,7 +63,7 @@ class MusicKeyTest {
         other shouldNotBe first
         BgmTrack.online(Page("/p/4")) shouldBe null
 
-        val cache = BgmCache(mockk(relaxed = true))
+        val cache = BgmCache(mockk<Context>(relaxed = true))
         cache.keyOf(first.id) shouldBe cache.keyOf(second.id)
         cache.keyOf(first.id) shouldNotBe cache.keyOf(other.id)
     }

@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
@@ -31,8 +32,10 @@ import neiro.bgm.MusicDataSource
 import neiro.bgm.copyCapped
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -56,21 +59,26 @@ private val FAILURE_BACKOFF = 10.minutes
  * Bounded and LRU-evicted; a track larger than the bound still streams, its oldest parts evicted as it
  * goes. Entries are keyed by a hash of the track id (the page's music key), which is not safe in a path; the
  * request is built by the source each time the cache goes upstream, so the url it resolves to is never the key.
+ *
+ * Each track goes upstream through one writer at a time: the player waits for a warm of its track to finish, and
+ * for any other open of it, then reads what they stored instead of fetching it again beside them.
  */
 @OptIn(UnstableApi::class)
-@Inject
 @SingleIn(AppScope::class)
-class BgmCache(
-    private val context: Context,
-) {
+class BgmCache internal constructor(cache: Lazy<Cache>) {
 
-    private val cache by lazy {
-        SimpleCache(
-            File(context.cacheDir, CACHE_DIRECTORY),
-            LeastRecentlyUsedCacheEvictor(CACHE_SIZE),
-            StandaloneDatabaseProvider(context),
-        )
-    }
+    @Inject
+    constructor(context: Context) : this(
+        lazy {
+            SimpleCache(
+                File(context.cacheDir, CACHE_DIRECTORY),
+                LeastRecentlyUsedCacheEvictor(CACHE_SIZE),
+                StandaloneDatabaseProvider(context),
+            )
+        },
+    )
+
+    private val cache by cache
 
     /** Serialises warming so a track requested from several pages at once is fetched once. */
     private val lock = Mutex()
@@ -81,8 +89,13 @@ class BgmCache(
      */
     private val failedAt = ConcurrentHashMap<String, TimeSource.Monotonic.ValueTimeMark>()
 
-    /** Cache keys the player has open, by how many of its data sources have them open. */
-    private val streaming = ConcurrentHashMap<String, Int>()
+    /** Cache keys the player has open, by how many of its data sources have them open. Guarded by [claims]. */
+    private val streaming = HashMap<String, Int>()
+
+    /** Cache keys being warmed, each with the latch released when its warm is done. Guarded by [claims]. */
+    private val warming = HashMap<String, CountDownLatch>()
+
+    private val claims = Any()
 
     fun keyOf(trackId: String): String = DiskUtil.hashKeyForDisk(trackId)
 
@@ -102,19 +115,35 @@ class BgmCache(
      * source's `musicRequest`, sent with its client.
      */
     fun dataSourceFactory(track: BgmTrack, source: HttpSource): DataSource.Factory = DataSource.Factory {
-        StreamingDataSource(cacheFactory(track, source).createDataSource())
+        // Blocking: a part another open of the track is writing is waited for, not fetched again beside it
+        StreamingDataSource(
+            cacheFactory(track, source).setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE).createDataSource(),
+        )
     }
 
     /**
-     * Marks its key as streaming while open, so warming leaves the track alone, and stores responses
-     * without a length too (the player asks not to): a loop of such a track then replays from the
-     * cache instead of refetching a URL that may have expired.
+     * Marks its key as streaming while open, so warming leaves the track alone, and waits for a warm already
+     * fetching it. Stores responses without a length too (the player asks not to): a loop of such a track then
+     * replays from the cache instead of refetching a URL that may have expired.
      */
     private inner class StreamingDataSource(private val inner: CacheDataSource) : DataSource by inner {
         private var key: String? = null
 
         override fun open(dataSpec: DataSpec): Long {
-            key = dataSpec.key?.also { streaming.merge(it, 1, Int::plus) }
+            val key = dataSpec.key
+            this.key = key
+            if (key != null) {
+                val warm = synchronized(claims) {
+                    streaming.merge(key, 1, Int::plus)
+                    warming[key]
+                }
+                try {
+                    warm?.await()
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw InterruptedIOException().apply { initCause(e) }
+                }
+            }
             return inner.open(
                 dataSpec.buildUpon()
                     .setFlags(dataSpec.flags and DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN.inv())
@@ -126,7 +155,11 @@ class BgmCache(
             try {
                 inner.close()
             } finally {
-                key?.let { streaming.computeIfPresent(it) { _, count -> (count - 1).takeIf { it > 0 } } }
+                key?.let { key ->
+                    synchronized(claims) {
+                        streaming.computeIfPresent(key) { _, count -> (count - 1).takeIf { it > 0 } }
+                    }
+                }
                 key = null
             }
         }
@@ -154,22 +187,27 @@ class BgmCache(
             if (!needsWarming(track.id, key)) return@withContext
             lock.withLock {
                 if (!needsWarming(track.id, key)) return@withLock
-                val length = warmLength(key)
-                val missingFrom = cache.getCachedLength(key, 0, length).coerceAtLeast(0)
-                // Another writer holds the missing part; fetching it here would not store it
-                val span = cache.startReadWriteNonBlocking(key, missingFrom, length - missingFrom) ?: return@withLock
-                if (span.isHoleSpan) cache.releaseHoleSpan(span)
-                val writer = CacheWriter(
-                    cacheFactory(track, source).createDataSource(),
-                    dataSpec(track, length = length),
-                    null,
-                    null,
-                )
+                // Claimed with the player's check so the two never fetch the track side by side: a player already
+                // streaming it is left to fill it, and one that opens from here on waits for this warm
+                val done = synchronized(claims) {
+                    if (streaming.containsKey(key)) null else CountDownLatch(1).also { warming[key] = it }
+                } ?: return@withLock
                 try {
-                    runInterruptible { writer.cache() }
-                } catch (e: Throwable) {
-                    writer.cancel()
-                    throw e
+                    val writer = CacheWriter(
+                        cacheFactory(track, source).createDataSource(),
+                        dataSpec(track, length = warmLength(key)),
+                        null,
+                        null,
+                    )
+                    try {
+                        runInterruptible { writer.cache() }
+                    } catch (e: Throwable) {
+                        writer.cancel()
+                        throw e
+                    }
+                } finally {
+                    synchronized(claims) { warming.remove(key) }
+                    done.countDown()
                 }
                 failedAt.remove(track.id)
             }
@@ -181,7 +219,8 @@ class BgmCache(
     }
 
     private fun needsWarming(trackId: String, key: String): Boolean =
-        !recentlyFailed(trackId) && !streaming.containsKey(key) && !cache.isCached(key, 0, warmLength(key))
+        !recentlyFailed(trackId) && synchronized(claims) { !streaming.containsKey(key) } &&
+            !cache.isCached(key, 0, warmLength(key))
 
     /** [WARM_BYTES], or the whole track when it is known to be shorter. */
     private fun warmLength(key: String): Long {
