@@ -365,6 +365,7 @@ class Downloader(
             chapters
                 // Filter out those already downloaded.
                 .filter { it.id !in downloadedChapterIds }
+                .let { neiro.downloads.NotOnSource.withoutMarked(manga, it) }
                 .asSequence()
                 // Add chapters to queue from the start.
                 .sortedByDescending { it.sourceOrder }

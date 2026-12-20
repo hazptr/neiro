@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
+import neiro.downloads.NotOnSourceGraph
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import tachiyomi.core.common.preference.Preference
@@ -56,8 +57,9 @@ object NeiroStartup {
     /**
      * From Mihon's `App.onCreate`, on the main thread. Moves what Neiro kept of the tachiyomix 1.7 members before Mihon
      * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
-     * rating limit into [maxContentRating]. Loads the series settings in the background, and when the app goes to the
-     * background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for their queued writes, if there are any.
+     * rating limit into [maxContentRating]. Loads the series settings and the kept rows in the background, and when the
+     * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
+     * there are any.
      * Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
     fun onCreate(
@@ -70,6 +72,7 @@ object NeiroStartup {
         scope.launch(Dispatchers.IO) { app.metroGraph<PreviewGraph>().previewStoreMove.run() }
         val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
+        scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {

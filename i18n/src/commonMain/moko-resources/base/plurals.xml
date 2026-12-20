@@ -225,6 +225,22 @@
         <item quantity="one">%1$d link</item>
         <item quantity="other">%1$d links</item>
     </plurals>
+    <plurals name="neiro_not_on_source_delete_chapters">
+        <item quantity="one">Delete %d chapter?</item>
+        <item quantity="other">Delete %d chapters?</item>
+    </plurals>
+    <plurals name="neiro_not_on_source_delete_some">
+        <item quantity="one">%d is no longer on the source and will leave the list.</item>
+        <item quantity="other">%d are no longer on the source and will leave the list.</item>
+    </plurals>
+    <plurals name="neiro_downloads_hidden">
+        <item quantity="one">%d download hidden</item>
+        <item quantity="other">%d downloads hidden</item>
+    </plurals>
+    <plurals name="neiro_not_on_source_leave">
+        <item quantity="one">%d chapter is no longer on the source and will leave the list.</item>
+        <item quantity="other">%d chapters are no longer on the source and will leave the list.</item>
+    </plurals>
     <plurals name="neiro_browse_disabled_count">
         <item quantity="one">%1$d disabled</item>
         <item quantity="other">%1$d disabled</item>

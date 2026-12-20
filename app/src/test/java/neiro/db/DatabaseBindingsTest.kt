@@ -143,8 +143,9 @@ class DatabaseBindingsTest {
             "SELECT name FROM pragma_table_info('manga') WHERE name IN ('remote_url', 'remote_link', 'remote_banner')",
         ) shouldBe listOf("remote_link")
         NeiroSchema.opened shouldBe true
-        // The series settings name remote_url: skipped, rows kept, until their ref follows the rename
-        t.triggers() shouldBe APP_TRIGGERS.filter { !it.startsWith("neiro_series_setting") }
+        // The series settings and kept chapters name remote_url: skipped, rows kept, until their ref follows the rename
+        t.triggers() shouldBe
+            APP_TRIGGERS.filter { !it.startsWith("neiro_series_setting") && !it.startsWith("neiro_kept_chapter") }
         t.column("SELECT url FROM neiro_series_setting") shouldBe listOf("/m/1")
         // The series the migration deleted took its rows at the setup after it
         t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("1")

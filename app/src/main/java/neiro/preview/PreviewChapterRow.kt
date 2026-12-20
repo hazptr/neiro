@@ -56,6 +56,8 @@ data class ChapterRow(
     val likes: Long?,
     /** The chapter has background music. */
     val hasMusic: Boolean,
+    /** Downloaded, and the source no longer lists it. */
+    val notOnSource: Boolean = false,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -106,15 +108,16 @@ private fun String.containsNumber(value: String): Boolean {
     return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of [chapter], one of the series' [chapters] as listed. */
+/** The row facts of [chapter], one of the series' [chapters] as listed; [notOnSource]: a kept row. */
 @Composable
-fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>): ChapterRow {
+fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, notOnSource: Boolean): ChapterRow {
     val mixedLanguages = remember(chapters) { MixedLanguages.of(chapters) }
     val locale = appLocale()
-    return remember(chapter, mixedLanguages, locale) {
+    return remember(chapter, mixedLanguages, locale, notOnSource) {
         chapterRow(chapter, System.currentTimeMillis()) { tag ->
             languageName(tag, locale).takeIf { mixedLanguages }
         }
+            .copy(notOnSource = notOnSource)
     }
 }
 
@@ -188,8 +191,8 @@ fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
 }
 
 /**
- * The end of the row's second line: "Unlocks in 2 days" for a scheduled chapter, then the source's note, e.g.
- * "Premium", then the chapter's views and likes.
+ * The end of the row's second line: "Not on source" for a kept download, "Unlocks in 2 days" for a scheduled
+ * chapter, then the source's note, e.g. "Premium", then the chapter's views and likes.
  */
 @Composable
 fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
@@ -198,13 +201,23 @@ fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
         val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
         stringResource(MR.strings.preview_unlocks, time.toString())
     }
+    val notOnSource = if (row.notOnSource) stringResource(MR.strings.neiro_not_on_source) else null
+    if (notOnSource != null) {
+        if (leadingDot) DotSeparatorText()
+        Text(
+            text = notOnSource,
+            color = MaterialTheme.colorScheme.tertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
     val text = listOfNotNull(unlocks, row.note)
     text.forEachIndexed { index, part ->
-        if (leadingDot || index > 0) DotSeparatorText()
+        if (leadingDot || notOnSource != null || index > 0) DotSeparatorText()
         Text(text = part, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (row.views == null && row.likes == null) return
-    if (leadingDot || text.isNotEmpty()) DotSeparatorText()
+    if (leadingDot || notOnSource != null || text.isNotEmpty()) DotSeparatorText()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         row.views?.let { ChapterCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
         row.likes?.let { ChapterCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }

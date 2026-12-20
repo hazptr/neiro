@@ -11,6 +11,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.downloads.NotOnSource
 import neiro.series.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
@@ -116,7 +117,14 @@ object ChapterListFilter {
     fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
         val uploads = ChapterUploadsPreferences.instance
         if (uploads.effectiveMode(manga) != ChapterUploads.Mode.ONE_PER_CHAPTER) return items
-        return ChapterUploads.onePerChapter(items, chapterOf, uploads.effectiveOrder(manga), keepId = keepId)
+        val notOnSource = NotOnSource.kept(manga)
+        return ChapterUploads.onePerChapter(
+            items,
+            chapterOf,
+            uploads.effectiveOrder(manga),
+            keepId = keepId,
+            notOnSource = { it.url in notOnSource },
+        )
     }
 
     fun <T> apply(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> =

@@ -490,6 +490,10 @@
     <string name="neiro_move_up">Move up</string>
     <string name="neiro_move_down">Move down</string>
     <string name="neiro_uploads_use_defaults">Use defaults</string>
+    <string name="neiro_not_on_source">Not on source</string>
+    <string name="neiro_not_on_source_delete_title">Delete %1$s?</string>
+    <string name="neiro_not_on_source_delete_one">It\'s no longer on the source and will leave the list.</string>
+    <string name="neiro_not_on_source_not_downloaded">Not downloaded, and no longer on the source</string>
     <string name="neiro_library_search_hint">Search %1$s</string>
     <string name="neiro_browse_search_hint">Search titles or sources</string>
     <string name="neiro_browse_all_languages">All languages</string>

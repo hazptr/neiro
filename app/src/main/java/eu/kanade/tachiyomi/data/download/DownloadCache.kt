@@ -121,7 +121,8 @@ class DownloadCache(
                             protoBuf.decodeFromByteArray<RootDirectory>(it.readBytes())
                         }
                         rootDownloadsDir = diskCache
-                        lastRenew = System.currentTimeMillis()
+                        // Neiro: an index not built from a listing of the downloads folder is rebuilt on first use
+                        if (diskCache.listed) lastRenew = System.currentTimeMillis()
                     }
                 } catch (e: Throwable) {
                     logcat(LogPriority.ERROR, e) { "Failed to initialize from disk cache" }
@@ -186,6 +187,21 @@ class DownloadCache(
             }
         }
         return false
+    }
+
+    /** The chapter names indexed in the manga's folder; null when the index has no such folder (Neiro). */
+    fun chapterDirNames(mangaTitle: String, sourceId: Long): Set<String>? =
+        rootDownloadsDir.sourceDirs[sourceId]?.mangaDirs?.get(provider.getMangaDirName(mangaTitle))?.chapterDirs
+
+    /** Whether the index was built from a listing of the downloads folder (Neiro). */
+    val rootListed: Boolean
+        get() = rootDownloadsDir.listed
+
+    /** Waits until the index has been read from disk or, without one, built (Neiro). */
+    suspend fun awaitIndex() {
+        initJob.join()
+        renewCache()
+        if (lastRenew == 0L) renewalJob?.join()
     }
 
     /**
@@ -405,7 +421,8 @@ class DownloadCache(
             rootDownloadsDirMutex.withLock {
                 val updatedRootDir = RootDirectory(storageManager.getDownloadsDirectory())
 
-                updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().orEmpty()
+                updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().also { updatedRootDir.listed = it != null }
+                    .orEmpty()
                     .filter { it.isDirectory && !it.name.isNullOrBlank() }
                     .flatMap { dir ->
                         val sourceDir = SourceDirectory(dir)
@@ -445,6 +462,7 @@ class DownloadCache(
             }
 
             _isInitializing.emit(false)
+            neiro.downloads.NotOnSource.onIndexRebuilt(this@DownloadCache)
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
                 if (exception != null && exception !is CancellationException) {
@@ -500,6 +518,9 @@ private class RootDirectory(
     val dir: UniFile?,
     @Volatile
     var sourceDirs: Map<Long, SourceDirectory> = mapOf(),
+    // Neiro: the folder could be listed when the index was built
+    @Volatile
+    var listed: Boolean = false,
 )
 
 /**

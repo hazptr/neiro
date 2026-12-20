@@ -80,8 +80,33 @@ object NeiroTables {
         refs = listOf(Ref.Parent(RelatedSection, listOf("manga_id", "keyword")), Ref.Manga("related_id")),
     )
 
+    /**
+     * A downloaded chapter kept in its series' chapter list though its source doesn't list it, by Mihon's key for the
+     * series and the chapter's URL (the chapter's row goes while the record is [hidden]): [origin], the source a
+     * migration brought it from; [pending], its download still has a name other chapters may share; [hidden], the
+     * chapter as it was when it left the list (JSON), null while it is in the list.
+     */
+    val KeptChapter = NeiroTable(
+        name = "neiro_kept_chapter",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_kept_chapter(
+                source_id INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                chapter_url TEXT NOT NULL,
+                origin TEXT,
+                pending INTEGER NOT NULL,
+                hidden TEXT,
+                PRIMARY KEY(source_id, url, chapter_url)
+            ) WITHOUT ROWID
+        """.trimIndent(),
+        refs = listOf(Ref.MangaKey("source_id", "url")),
+        // Records of downloads that nothing can fetch again
+        onNewVersion = NewVersion.Migrate { },
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
-    val all: List<NeiroTable> = listOf(SourceMigrator, SeriesSetting, RelatedSection, RelatedTitle)
+    val all: List<NeiroTable> = listOf(SourceMigrator, SeriesSetting, RelatedSection, RelatedTitle, KeptChapter)
 
     /** Tables of older builds, dropped at setup. */
     val legacy: List<String> = listOf(

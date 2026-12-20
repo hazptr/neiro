@@ -46,7 +46,8 @@ After the merge:
   workflows only run in Mihon's repository.
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
-  Mihon's future ones. Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
+  Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
+  BackupManga.neiroKeptChapters. Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
   compatibility**).
 - **Neiro's tables go through `neiro.data.db`.** Declare each one in `NeiroTables` and use it through `NeiroDb`. No
@@ -173,6 +174,59 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series at once is `SeriesSettings.update { db -> ... }` (queued after the pending writes; returns once committed, then
   the copy is read again, or dropped for the next read to load when that read fails), never a bare `NeiroDb.execute`:
   plain statements don't move the table's generation, so the copy wouldn't see them.
+- **Downloads the source dropped:** a downloaded chapter the source no longer lists keeps its row, marked "Not on
+  source" (`neiro.downloads`; the rules are in the KDoc of `NotOnSource.refresh`, `KeptFiles` and `KeptChapters`). The
+  records are rows of `neiro_kept_chapter` (`NeiroTables.KeptChapter`), keyed by Mihon's `(source_id, remote_url)` and
+  the chapter URL (a hidden record has no chapter row), so they go with their series and follow a source migrator's
+  move; every change to them is written in one transaction with the chapter rows it goes with. Synchronous readers use
+  `KeptChapters.shown`, a copy read again after each commit. Backups carry them per series in
+  `BackupManga.neiroKeptChapters` (proto 9200, only with the chapters option): `MangaBackupCreator.backupMangas`'
+  result gains `.also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }`, and
+  `MangaRestorer.restore` gains `val neiroKept = neiro.downloads.KeptChapterBackup.restoring(backupMangas)` after its
+  `LegacyPreviewBackup` line (before Mihon's restore: the chapter URLs each series has now) and `neiroKept.restore()` as
+  its last line (after the series and their chapters; only for chapters the restore brought, a current record wins, a
+  hidden one isn't added where a chapter has its URL). Touch points:
+  - `SyncChaptersWithSource`: `val neiroKept = neiro.downloads.NotOnSource.refresh(...)` right after the chapter
+    numbers are recognised (before the uploads seeder, the loop and any database write); the loop's
+    `if (shouldRenameChapter)` gains `&& !neiroKept.holdsBack(dbChapter, chapter)`; the `removedChapters` line is
+    followed by `.let { neiroKept.removed(it, updatedChapters) }`; the `updateFromRemote` call is
+    `neiroKept.writing(chapterRepository).updateFromRemote(` (the records in its transaction) and takes
+    `removedIds = removedChapters.deletedIds`.
+  - `DownloadCache`: `chapterDirNames` (a title's indexed names, null without its folder), `rootListed` and
+    `awaitIndex` (the index read or built), added before `getTotalDownloadCount`'s KDoc; `RootDirectory` gains
+    `listed` (last field), set by the renewal job's root `listFiles()` (`.also { updatedRootDir.listed = it != null }`);
+    the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache)` after `_isInitializing.emit(false)` (the one
+    comparison with disk: kept rows whose file is gone are hidden, hidden ones whose file is back return). A refresh
+    decides from the index alone, and deletes no removed row while the index wasn't built from a root listing. The
+    init's disk-cache load sets `lastRenew` only `if (diskCache.listed)`, so an index read with `listed = false` (older,
+    or built while the folder was missing) is rebuilt on first use.
+  - `DownloadManager`: `downloadFromChapterId` skips a kept chapter (one line); `deleteChapters` follows
+    `getChaptersToDelete` with `.let { NotOnSource.withMarked(...) }`, takes `NotOnSource.keptDeletes` before the
+    delete, finds the files as `kept.dirs ?: provider.findChapterDirs(...)` and calls
+    `NotOnSource.onDownloadsDeleted(..., cache::addChapter)` after the cache update; `deleteManga` takes
+    `keptDeletes` before (only when `removeQueued`: not `deleteChapters`' cleanup of a folder it emptied) and
+    `onDownloadsDeleted` after; `deletePendingChapters` passes
+    `NotOnSource.withoutMarked(...)`.
+  - `NotOnSource.withoutMarked` also in `Downloader.queueChapters` (after the downloaded filter),
+    `DeleteDownload.awaitAll` and `NotificationReceiver.markAsRead` (the `deleteChapters` argument).
+  - `ChapterLoader.getPageLoader`: a first `when` branch, a kept chapter reads through `NotOnSource.pageLoader`.
+  - `ChapterSort`: the source branch's two lines call `compareSourceOrder` (end of the file), which breaks
+    source-order ties by chapter number, then fetch date.
+  - `MangaViewModel`: `runChapterDownloadActions`' delete asks first through `NotOnSource.asks` (one line);
+    `toggleFavorite`'s snackbar message is `NotOnSource.deleteDownloadsMessage`. `UpdatesViewModel.downloadChapters`:
+    the same `asks` line.
+  - `ui/manga/MangaScreen`, `UpdatesTab`, `LibraryTab` draw `neiro.downloads.DeleteChaptersDialog`,
+    `UpdatesDeleteConfirmationDialog` and `DeleteLibraryMangaDialog` (same arguments plus `manga`/`chapters`,
+    `items`, `manga`; Mihon's imports go).
+  - `presentation/manga/MangaScreen.kt`: both layouts read `val notOnSource = neiro.downloads.rememberNotOnSource(...)`
+    next to `thumbnailsShown` and pass it to `SharedMangaBottomActionMenu` (Download hides and Delete shows for kept
+    rows) and `sharedChapterItems` (`rememberChapterRow`'s third argument; the row's `downloadIndicatorEnabled` adds
+    `&& neiro.downloads.downloadIndicatorEnabled(...)`); `neiro.downloads.hiddenDownloadsNote(this, ...)` right after
+    the chapter header item ("N downloads hidden", `neiro.downloads.HiddenDownloads`).
+  - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `MoveDownloadsToTarget` (a kept
+    chapter's files through `NotOnSource.files`), `neiro.preview.ChapterNote` (the label).
+  - Strings `neiro_not_on_source*`; plurals `neiro_not_on_source_*` and
+    `neiro_downloads_hidden`.
 - **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps the
   plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
   (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice (a series

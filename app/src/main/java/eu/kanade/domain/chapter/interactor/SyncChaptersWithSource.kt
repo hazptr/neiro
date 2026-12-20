@@ -110,6 +110,7 @@ class SyncChaptersWithSource(
                     number = chapter.number?.let { numbering.chapter },
                 )
             }
+        val neiroKept = neiro.downloads.NotOnSource.refresh(manga, source, dbChapters, recognizedChapters)
         neiro.uploads.ChapterUploadsSeeder.seed(manga, recognizedChapters)
 
         for (chapter in recognizedChapters) {
@@ -136,7 +137,7 @@ class SyncChaptersWithSource(
                             manga.source,
                         )
 
-                    if (shouldRenameChapter) {
+                    if (shouldRenameChapter && !neiroKept.holdsBack(dbChapter, chapter)) {
                         downloadManager.renameChapter(source, manga, dbChapter, chapter)
                     }
 
@@ -163,6 +164,7 @@ class SyncChaptersWithSource(
         }
 
         val removedChapters = dbChapters.filterNot { it.url in sourceUrls }
+            .let { neiroKept.removed(it, updatedChapters) }
 
         // The source no longer lists these, so their queued downloads could only fail
         removedChapters.mapNotNull { downloadManager.getQueuedDownloadOrNull(it.id) }
@@ -236,8 +238,8 @@ class SyncChaptersWithSource(
             chapter
         }
 
-        val added = chapterRepository.updateFromRemote(
-            removedIds = removedChapters.map { it.id },
+        val added = neiroKept.writing(chapterRepository).updateFromRemote(
+            removedIds = removedChapters.deletedIds,
             added = toAdd,
             updated = updatedChapters,
         )

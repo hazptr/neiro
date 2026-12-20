@@ -33,6 +33,7 @@ class MangaRestorer(
         backupCategories: List<BackupCategory>,
     ) {
         neiro.preview.LegacyPreviewBackup.fill(backupMangas)
+        val neiroKept = neiro.downloads.KeptChapterBackup.restoring(backupMangas)
         val dbCategoriesByName = getCategories.await().associateBy { it.name }
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
 
@@ -68,5 +69,6 @@ class MangaRestorer(
                     ?.let { nextUpdate = it }
             }
         }
+        neiroKept.restore()
     }
 }

@@ -73,6 +73,8 @@ class BackupManga(
     @ProtoNumber(127) var extraInfo: List<BackupExtraInfo> = emptyList(),
     // Neiro: 1.7 members of older Neiro backups, read-only (neiro.preview.LegacyPreviewBackup)
     @ProtoNumber(9100) var neiroPreview: String? = null,
+    // Neiro: kept rows of downloads the source no longer lists (neiro.downloads.KeptChapterBackup)
+    @ProtoNumber(9200) var neiroKeptChapters: List<neiro.downloads.BackupKeptChapter> = emptyList(),
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

@@ -91,6 +91,7 @@ class NeiroSchemaTest {
             "neiro_series_setting",
             "neiro_related_section",
             "neiro_related_title",
+            "neiro_kept_chapter",
         )
     }
 
@@ -201,7 +202,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 24
+        bodies.size shouldBe 28
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -276,6 +277,7 @@ class NeiroSchemaTest {
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
             listOf(
+                "neiro_kept_chapter",
                 "neiro_related_section",
                 "neiro_related_title",
                 "neiro_series_setting",

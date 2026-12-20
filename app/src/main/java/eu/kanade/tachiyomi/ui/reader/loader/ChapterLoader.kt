@@ -95,6 +95,8 @@ class ChapterLoader(
             source,
         )
         return when {
+            dbChapter.url in neiro.downloads.NotOnSource.kept(manga) ->
+                neiro.downloads.NotOnSource.pageLoader(context, manga, source, dbChapter, chapterAudio)
             isDownloaded -> DownloadPageLoader(
                 context,
                 chapter,

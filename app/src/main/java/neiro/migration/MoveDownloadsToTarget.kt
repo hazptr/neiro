@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.downloads.KeptFiles
+import neiro.downloads.NotOnSource
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -404,6 +406,7 @@ class MoveDownloadsToTarget(
         val oldDir = provider.findMangaDir(current.title, currentSource)
         val oldNames = oldDir?.let { files.names(it) }.orEmpty()
         val owners = provider.fileOwners(oldChapters)
+        val kept = NotOnSource.files(current, oldChapters, oldNames)
         val targetDownloaded = downloadManager.getDownloadedChapterIds(targets, target).let { downloaded ->
             if (!shared) return@let downloaded
             // In a shared folder, a file the old chapters use is theirs, not a download of the new entry
@@ -439,14 +442,16 @@ class MoveDownloadsToTarget(
             position = run?.position(current.id),
             localClashes = localClashes,
             localIdentical = localIdentical,
-            fileNames = old.associate { it.id to provider.chapterNames(it, oldNames, owners) },
+            fileNames = old.associate {
+                it.id to kept.files(it, provider.chapterNames(it, oldNames, owners)) { name -> name }
+            },
             chapterCounts = if (sameName && currentSource.toString() == targetSource.toString()) {
                 oldChapters.size to targets.size
             } else {
                 null
             },
             sizes = if (copy && oldDir != null) {
-                { withContext(Dispatchers.IO) { sizes(old, oldDir) } }
+                { withContext(Dispatchers.IO) { sizes(old, oldDir, kept) } }
             } else {
                 null
             },
@@ -534,11 +539,11 @@ class MoveDownloadsToTarget(
     ): CompareSides {
         val oldDir = provider.findMangaDir(current.title, currentSource)
         val oldFile = oldDir?.let { dir ->
-            provider.chapterFiles(
-                row.old,
-                dir.listFiles().orEmpty().toList(),
-                provider.fileOwners(getChaptersByMangaId.await(current.id)),
-            ).firstOrNull()
+            val listed = dir.listFiles().orEmpty().toList()
+            val chapters = getChaptersByMangaId.await(current.id)
+            val found = provider.chapterFiles(row.old, listed, provider.fileOwners(chapters))
+            NotOnSource.files(current, chapters, listed.mapNotNull { it.name }).files(row.old, found) { it.name }
+                .firstOrNull()
         }
         val incoming = oldFile?.let { ChapterCopy(it) { current.id to row.old.id } }
         if (local) {
@@ -704,12 +709,19 @@ class MoveDownloadsToTarget(
                 val name = it.name.orEmpty()
                 !name.startsWith('.') && !name.endsWith(Downloader.TMP_DIR_SUFFIX)
             }
-            val owners = provider.fileOwners(getChaptersByMangaId.await(current.id))
+            val rows = getChaptersByMangaId.await(current.id)
+            val owners = provider.fileOwners(rows)
             val planned = reviewed.moves?.moves.orEmpty().map { it.old }
             // Chapter id to whether all its files went
             val outcome = HashMap<Long, Boolean>()
             var partly = false
-            val entries = notMovedFiles(chapters, planned, { provider.chapterFiles(it, listed, owners) }, { it.uri })
+            val kept = NotOnSource.files(current, rows, listed.mapNotNull { it.name })
+            val entries = notMovedFiles(
+                chapters,
+                planned,
+                { kept.files(it, provider.chapterFiles(it, listed, owners)) { file -> file.name } },
+                { it.uri },
+            )
             entries.forEach { entry ->
                 val chapter = entry.chapter
                 when {
@@ -779,8 +791,10 @@ class MoveDownloadsToTarget(
             val name = it.name.orEmpty()
             !name.startsWith('.') && !name.endsWith(Downloader.TMP_DIR_SUFFIX)
         }
-        val oldOwners = provider.fileOwners(getChaptersByMangaId.await(current.id))
+        val oldRows = getChaptersByMangaId.await(current.id)
+        val oldOwners = provider.fileOwners(oldRows)
         val targetOwners = provider.fileOwners(getChaptersByMangaId.await(target.id))
+        val kept = NotOnSource.files(current, oldRows, oldFiles.mapNotNull { it.name })
         // Listed once: each new chapter takes at most one move, and a name taken since is refused when placing. A folder
         // shared with the old entry is listed again for each move, as its moves rename files the new chapters may name
         val shared = oldDir.uri == targetDir.uri
@@ -791,13 +805,14 @@ class MoveDownloadsToTarget(
             val batched = if (plan.copy || shared) {
                 emptyMap()
             } else {
-                moveBatch(plan, oldDir, targetDir, oldFiles, oldOwners, targetFiles, targetOwners, progress)
+                moveBatch(plan, oldDir, targetDir, oldFiles, oldOwners, kept, targetFiles, targetOwners, progress)
             }
             plan.moves.forEach { move ->
                 if (move.old.id in batched) return@forEach
                 val targetChapter = move.target
                 // Gone since the review: nothing to move, nothing to lose
-                val file = provider.chapterFiles(move.old, oldFiles, oldOwners).firstOrNull()
+                val file = kept.files(move.old, provider.chapterFiles(move.old, oldFiles, oldOwners)) { it.name }
+                    .firstOrNull()
                 if (targetChapter != null && file != null) {
                     val listed = if (shared) targetDir.listFiles().orEmpty().toList() else targetFiles
                     val existing = provider.chapterFiles(targetChapter, listed, targetOwners)
@@ -845,6 +860,7 @@ class MoveDownloadsToTarget(
         targetDir: UniFile,
         oldFiles: List<UniFile>,
         oldOwners: Map<String, Set<Long>>,
+        kept: KeptFiles,
         targetFiles: List<UniFile>,
         targetOwners: Map<String, Set<Long>>,
         progress: MoveProgress,
@@ -852,7 +868,8 @@ class MoveDownloadsToTarget(
         class Candidate(val old: Chapter, val target: Chapter, val file: UniFile, val entry: BatchEntry)
         val candidates = plan.moves.mapNotNull { move ->
             val targetChapter = move.target ?: return@mapNotNull null
-            val file = provider.chapterFiles(move.old, oldFiles, oldOwners).firstOrNull() ?: return@mapNotNull null
+            val file = kept.files(move.old, provider.chapterFiles(move.old, oldFiles, oldOwners)) { it.name }
+                .firstOrNull() ?: return@mapNotNull null
             // Downloaded there: replaced one by one
             if (provider.chapterFiles(targetChapter, targetFiles, targetOwners).isNotEmpty()) return@mapNotNull null
             val name = file.name ?: return@mapNotNull null
@@ -883,10 +900,11 @@ class MoveDownloadsToTarget(
     private fun dirName(chapter: Chapter) = provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
 
     /** The size of each of [chapters]' downloads in [dir], by chapter id. */
-    private fun sizes(chapters: List<Chapter>, dir: UniFile): Map<Long, Long> {
+    private fun sizes(chapters: List<Chapter>, dir: UniFile, kept: KeptFiles): Map<Long, Long> {
         val sizes = files.sizes(dir)
         return chapters.mapNotNull { chapter ->
-            provider.chapterFileNames(chapter).firstNotNullOfOrNull { sizes[it] }?.let { chapter.id to it }
+            kept.files(chapter, provider.chapterFileNames(chapter)) { it }
+                .firstNotNullOfOrNull { sizes[it] }?.let { chapter.id to it }
         }.toMap()
     }
 

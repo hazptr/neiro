@@ -282,6 +282,7 @@ class UpdatesViewModel(
                     cancelDownload(chapterId)
                 }
                 ChapterDownloadAction.DELETE -> {
+                    if (neiro.downloads.NotOnSource.asks(items, ::showConfirmDeleteChapters)) return@launch
                     deleteChapters(items)
                 }
             }

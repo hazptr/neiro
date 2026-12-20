@@ -398,7 +398,7 @@ class MangaViewModel(
                 viewModelScope.launch {
                     if (!hasDownloads()) return@launch
                     val result = snackbarHostState.showSnackbar(
-                        message = context.stringResource(MR.strings.delete_downloads_for_manga),
+                        message = neiro.downloads.NotOnSource.deleteDownloadsMessage(context, successState?.manga),
                         actionLabel = context.stringResource(MR.strings.action_delete),
                         withDismissAction = true,
                     )
@@ -737,6 +737,7 @@ class MangaViewModel(
                 cancelDownload(chapterId)
             }
             ChapterDownloadAction.DELETE -> {
+                if (neiro.downloads.NotOnSource.asks(manga, items.map { it.chapter }, ::showDeleteChapterDialog)) return
                 deleteChapters(items.map { it.chapter })
             }
         }

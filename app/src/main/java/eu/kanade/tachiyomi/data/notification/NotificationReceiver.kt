@@ -174,7 +174,11 @@ class NotificationReceiver : BroadcastReceiver() {
                         if (manga != null) {
                             val source = sourceManager.get(manga.source)
                             if (source != null) {
-                                downloadManager.deleteChapters(listOf(it), manga, source)
+                                downloadManager.deleteChapters(
+                                    neiro.downloads.NotOnSource.withoutMarked(manga, listOf(it)),
+                                    manga,
+                                    source,
+                                )
                             }
                         }
                     }

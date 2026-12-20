@@ -259,6 +259,7 @@ private fun MangaScreenSmallImpl(
     val chapterListState = rememberLazyListState()
     val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState, state)
     val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
+    val notOnSource = neiro.downloads.rememberNotOnSource(state.manga)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -319,6 +320,7 @@ private fun MangaScreenSmallImpl(
         },
         bottomBar = {
             SharedMangaBottomActionMenu(
+                notOnSource = notOnSource,
                 selected = state.selectedChapters,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
@@ -403,6 +405,7 @@ private fun MangaScreenSmallImpl(
                             onClick = onFilterClicked,
                         )
                     }
+                    neiro.downloads.hiddenDownloadsNote(this, state, !isAnySelected, onFilterClicked)
 
                     sharedChapterItems(
                         manga = state.manga,
@@ -417,6 +420,7 @@ private fun MangaScreenSmallImpl(
                         onChapterSwipe = onChapterSwipe,
                         thumbnailRatio = state.chapterThumbnailRatio,
                         thumbnailsShown = thumbnailsShown,
+                        notOnSource = notOnSource,
                     )
                 }
             }
@@ -477,6 +481,7 @@ fun MangaScreenLargeImpl(
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
     val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
+    val notOnSource = neiro.downloads.rememberNotOnSource(state.manga)
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -522,6 +527,7 @@ fun MangaScreenLargeImpl(
             // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
             // navigation bar inset under the FAB
             SharedMangaBottomActionMenu(
+                notOnSource = notOnSource,
                 selected = state.selectedChapters,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
@@ -618,6 +624,7 @@ fun MangaScreenLargeImpl(
                                     onClick = onFilterButtonClicked,
                                 )
                             }
+                            neiro.downloads.hiddenDownloadsNote(this, state, !isAnySelected, onFilterButtonClicked)
 
                             sharedChapterItems(
                                 manga = state.manga,
@@ -632,6 +639,7 @@ fun MangaScreenLargeImpl(
                                 onChapterSwipe = onChapterSwipe,
                                 thumbnailRatio = state.chapterThumbnailRatio,
                                 thumbnailsShown = thumbnailsShown,
+                                notOnSource = notOnSource,
                             )
                         }
                     }
@@ -643,6 +651,7 @@ fun MangaScreenLargeImpl(
 
 @Composable
 private fun SharedMangaBottomActionMenu(
+    notOnSource: Set<String>,
     selected: List<ChapterList.Item>,
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
@@ -673,12 +682,13 @@ private fun SharedMangaBottomActionMenu(
         onDownloadClicked = {
             onDownloadChapter!!(selected.toList(), ChapterDownloadAction.START)
         }.takeIf {
-            onDownloadChapter != null && selected.fastAny { it.downloadState != Download.State.DOWNLOADED }
+            onDownloadChapter != null &&
+                selected.fastAny { it.downloadState != Download.State.DOWNLOADED && it.chapter.url !in notOnSource }
         },
         onDeleteClicked = {
             onMultiDeleteClicked(selected.fastMap { it.chapter })
         }.takeIf {
-            selected.fastAny { it.downloadState == Download.State.DOWNLOADED }
+            selected.fastAny { it.downloadState == Download.State.DOWNLOADED || it.chapter.url in notOnSource }
         },
     )
 }
@@ -696,6 +706,7 @@ private fun LazyListScope.sharedChapterItems(
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
     thumbnailRatio: Float,
     thumbnailsShown: Boolean,
+    notOnSource: Set<String>,
 ) {
     items(
         items = chapters,
@@ -714,7 +725,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                val preview = neiro.preview.rememberChapterRow(item.chapter, chapters)
+                val preview = neiro.preview.rememberChapterRow(item.chapter, chapters, item.chapter.url in notOnSource)
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -740,7 +751,8 @@ private fun LazyListScope.sharedChapterItems(
                     read = item.chapter.read,
                     bookmark = item.chapter.bookmark,
                     selected = item.selected,
-                    downloadIndicatorEnabled = !isAnyChapterSelected && !manga.isLocal(),
+                    downloadIndicatorEnabled = !isAnyChapterSelected && !manga.isLocal() &&
+                        neiro.downloads.downloadIndicatorEnabled(preview, item.downloadState),
                     downloadStateProvider = { item.downloadState },
                     downloadProgressProvider = { downloadProgressProvider(item.id) },
                     chapterSwipeStartAction = chapterSwipeStartAction,

@@ -21,7 +21,6 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
-import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.library.components.LibraryToolbar
@@ -218,7 +217,8 @@ fun LibraryTab() {
             )
         }
         is LibraryViewModel.Dialog.DeleteManga -> {
-            DeleteLibraryMangaDialog(
+            neiro.downloads.DeleteLibraryMangaDialog(
+                manga = dialog.manga,
                 containsLocalManga = dialog.manga.any(Manga::isLocal),
                 onDismissRequest = onDismissRequest,
                 onConfirm = { deleteManga, deleteChapter ->

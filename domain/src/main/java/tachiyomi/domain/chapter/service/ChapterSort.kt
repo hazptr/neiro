@@ -13,8 +13,8 @@ fun getChapterSort(
 ) -> Int {
     return when (manga.sorting) {
         Manga.CHAPTER_SORTING_SOURCE -> when (sortDescending) {
-            true -> { c1, c2 -> c1.sourceOrder.compareTo(c2.sourceOrder) }
-            false -> { c1, c2 -> c2.sourceOrder.compareTo(c1.sourceOrder) }
+            true -> { c1, c2 -> compareSourceOrder(c1, c2) }
+            false -> { c1, c2 -> compareSourceOrder(c2, c1) }
         }
         Manga.CHAPTER_SORTING_NUMBER -> when (sortDescending) {
             true -> { c1, c2 -> c2.chapterNumber.compareTo(c1.chapterNumber) }
@@ -30,4 +30,15 @@ fun getChapterSort(
         }
         else -> throw NotImplementedError("Invalid chapter sorting method: ${manga.sorting}")
     }
+}
+
+/**
+ * Newest first by source order. Neiro: chapters the source no longer lists share their neighbour's order, so ties go
+ * by number, then by fetch date, the same way in both directions.
+ */
+private fun compareSourceOrder(c1: Chapter, c2: Chapter): Int {
+    val order = c1.sourceOrder.compareTo(c2.sourceOrder)
+    if (order != 0) return order
+    val number = c2.chapterNumber.compareTo(c1.chapterNumber)
+    return if (number != 0) number else c2.dateFetch.compareTo(c1.dateFetch)
 }

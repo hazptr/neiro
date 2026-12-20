@@ -10,7 +10,6 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.updates.UpdateScreen
-import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -59,7 +58,8 @@ fun UpdatesTab() {
     val onDismissDialog = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {
         is UpdatesViewModel.Dialog.DeleteConfirmation -> {
-            UpdatesDeleteConfirmationDialog(
+            neiro.downloads.UpdatesDeleteConfirmationDialog(
+                items = dialog.toDelete,
                 onDismissRequest = onDismissDialog,
                 onConfirm = { viewModel.deleteChapters(dialog.toDelete) },
             )

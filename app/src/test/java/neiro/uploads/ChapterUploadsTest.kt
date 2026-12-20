@@ -111,4 +111,23 @@ class ChapterUploadsTest {
         val chapters = listOf(chapter(1, 2.0, "Alpha", order = 0), chapter(2, 2.0, "Beta", order = 1))
         ChapterUploads.onePerChapter(chapters, { it }, listOf("alpha"), keepId = 2L).map { it.id } shouldBe listOf(2L)
     }
+
+    @Test
+    fun `a listed upload wins over a kept one at the same place`() {
+        // A kept chapter takes the order of its listed neighbour of the same number
+        val kept = chapter(1, 2.0, "Alpha", order = 3)
+        val listed = chapter(2, 2.0, "Alpha", order = 3)
+        val notOnSource = { chapter: Chapter -> chapter.id == 1L }
+        listOf(listOf(kept, listed), listOf(listed, kept)).forEach { chapters ->
+            ChapterUploads.onePerChapter(chapters, { it }, emptyList(), notOnSource = notOnSource)
+                .map { it.id } shouldBe listOf(2L)
+        }
+        // A better ranked group still wins, kept or not
+        ChapterUploads.onePerChapter(
+            listOf(kept, chapter(3, 2.0, "Beta", order = 3)),
+            { it },
+            listOf("alpha"),
+            notOnSource = notOnSource,
+        ).map { it.id } shouldBe listOf(1L)
+    }
 }

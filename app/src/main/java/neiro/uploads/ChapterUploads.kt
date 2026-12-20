@@ -65,8 +65,9 @@ object ChapterUploads {
 
     /**
      * One upload per chapter number, in [items]' order: the one by the most [preferred] group, else the
-     * first in the site's order (`sourceOrder`); chapter [keepId] (being opened) always wins its number.
-     * Chapters without a recognised number are each their own chapter and always kept.
+     * first in the site's order (`sourceOrder`), a chapter the source still lists before one it no longer does
+     * ([notOnSource]); chapter [keepId] (being opened) always wins its number. Chapters without a recognised number
+     * are each their own chapter and always kept.
      */
     fun <T> onePerChapter(
         items: List<T>,
@@ -74,6 +75,7 @@ object ChapterUploads {
         preferred: List<String>,
         groupsOf: (Chapter) -> List<String> = ::filterGroupsOf,
         keepId: Long? = null,
+        notOnSource: (Chapter) -> Boolean = { false },
     ): List<T> {
         val kept = items.withIndex()
             .filter { chapterOf(it.value).isRecognizedNumber }
@@ -83,6 +85,7 @@ object ChapterUploads {
                 same.firstOrNull { chapterOf(it.value).id == keepId }?.index
                     ?: same.minWith(
                         compareBy<IndexedValue<T>> { preferenceRank(groupsOf(chapterOf(it.value)), preferred) }
+                            .thenBy { notOnSource(chapterOf(it.value)) }
                             .thenBy { chapterOf(it.value).sourceOrder },
                     ).index
             }

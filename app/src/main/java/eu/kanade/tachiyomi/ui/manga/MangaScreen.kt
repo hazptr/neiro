@@ -26,7 +26,6 @@ import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
-import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
@@ -204,7 +203,9 @@ fun MangaScreen(
             )
         }
         is MangaViewModel.Dialog.DeleteChapters -> {
-            DeleteChaptersDialog(
+            neiro.downloads.DeleteChaptersDialog(
+                manga = successState.manga,
+                chapters = dialog.chapters,
                 onDismissRequest = onDismissRequest,
                 onConfirm = {
                     viewModel.toggleAllSelection(false)

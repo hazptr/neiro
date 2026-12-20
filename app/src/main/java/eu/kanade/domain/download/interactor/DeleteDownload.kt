@@ -14,7 +14,8 @@ class DeleteDownload(
 
     suspend fun awaitAll(manga: Manga, vararg chapters: Chapter) {
         sourceManager.get(manga.source)?.let { source ->
-            downloadManager.deleteChapters(chapters.toList(), manga, source)
+            val unmarked = neiro.downloads.NotOnSource.withoutMarked(manga, chapters.toList())
+            downloadManager.deleteChapters(unmarked, manga, source)
         }
     }
 }
