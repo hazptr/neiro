@@ -8,9 +8,11 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -126,6 +128,16 @@ class ExplorerVerbsTest {
             val path = if (ref.isLocal) "/.local/${ref.series}" else "/${ref.source}/${ref.series}"
             if (raw.dir(path) != null) Place(ref, path) else null
         }
+        // On a device the provider's folder and the storage's are one; here the chapters' files are the fake's
+        every { deleteFolder(any()) } answers {
+            val ref = firstArg<FolderRef>()
+            fs.delete("/${ref.source}", ref.series).also { gone ->
+                if (gone && ref == targetPlace.ref) {
+                    fake.folders.clear()
+                    fake.seriesFolderPresent = false
+                }
+            }
+        }
     }
 
     private val chapterRepository = fake.repository.also { repository ->
@@ -182,6 +194,8 @@ class ExplorerVerbsTest {
         every { uri } returns mockk { every { this@mockk.toString() } returns "/.local/$name" }
     }
 
+    private val messages = MigrationMessages()
+
     private val explorer by lazy {
         DownloadsExplorer(
             context = mockk(relaxed = true) { every { noBackupFilesDir } returns temp },
@@ -197,7 +211,7 @@ class ExplorerVerbsTest {
             files = files,
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
-            messages = MigrationMessages(),
+            messages = messages,
             coverCache = mockk(relaxed = true),
             scope = CoroutineScope(Dispatchers.Unconfined),
         )
@@ -524,8 +538,8 @@ class ExplorerVerbsTest {
             val own = chapter.id >= 23
             fake.folders[fake.dirName(chapter.name, chapter.scanlator, chapter.url, hash = own) + ".cbz"] = mockk()
         }
-        // A file no chapter finds, in the same folder
-        put(t, "Stray_Thing.cbz")
+        // A file no chapter finds, in the same folder, and one the delete doesn't list: entries go one at a time
+        put(t, "Stray_Thing.cbz", "Other_Thing.cbz")
         val chapters = fake.db.map { chapter ->
             ExplorerChapter("${chapter.scanlator}_${chapter.name}.cbz", chapter, ExplorerStatus.NONE, 1)
         } + ExplorerChapter("Stray_Thing.cbz", null, ExplorerStatus.NONE, 1)
@@ -542,7 +556,10 @@ class ExplorerVerbsTest {
         runBlocking { explorer.delete(listOf(ExplorerSelection(series, chapters))) }
 
         fake.folders.keys.shouldBeEmpty()
-        raw.names(t).shouldBeEmpty()
+        raw.names(t) shouldBe listOf("Other_Thing.cbz")
+        verify(exactly = 0) { files.deleteFolder(any()) }
+        messages.progress.value shouldBe null
+        explorer.deleting.value.shouldBeEmpty()
         // Listed chapters keep their rows; the kept and the migrated row went with their files and records
         fake.db.map { it.id }.toSet() shouldBe setOf(21L, 22L)
         fake.records(target) shouldBe emptyMap()
@@ -592,5 +609,66 @@ class ExplorerVerbsTest {
         raw.dir(t) shouldBe null
         fake.records(target) shouldBe emptyMap()
         fake.db.map { it.id }.toSet() shouldBe setOf(21L, 22L)
+    }
+
+    @Test
+    fun `Delete of a folder holding only what was listed takes it in one call, rows as an entry at a time would`() {
+        fake.db = fake.db + listOf(listed(23, "new3", 3, "Alpha"), listed(24, "new4#$OLD_SOURCE", 4, "Alpha"))
+        fake.update(target) { mapOf("new3" to KeptRow(), "new4#$OLD_SOURCE" to KeptRow(origin = "Northwind")) }
+        fun fileOf(chapter: Chapter) = fake.dirName(chapter.name, chapter.scanlator, chapter.url) + ".cbz"
+        fake.db.forEach { fake.folders[fileOf(it)] = mockk() }
+        put(t, "Stray_Thing.cbz")
+        val series = ExplorerSeries(
+            targetPlace.ref,
+            "Ember Peak",
+            "Moonrise",
+            SourceState.INSTALLED,
+            target,
+            ExplorerStatus.UNMATCHED,
+            fake.db.map { ExplorerChapter(fileOf(it), it, ExplorerStatus.NONE, 10) } +
+                ExplorerChapter("Stray_Thing.cbz", null, ExplorerStatus.NONE, 10),
+        )
+
+        runBlocking { explorer.delete(listOf(ExplorerSelection(series))) }
+
+        verify(exactly = 1) { files.deleteFolder(targetPlace.ref) }
+        coVerify(exactly = 0) { fake.provider.findChapterDirs(any(), any<Manga>(), any()) }
+        fake.folders.keys.shouldBeEmpty()
+        raw.dir(t) shouldBe null
+        // Listed chapters keep their rows; the kept and the migrated row went with their files and records
+        fake.db.map { it.id }.toSet() shouldBe setOf(21L, 22L)
+        fake.records(target) shouldBe emptyMap()
+        messages.progress.value shouldBe null
+        explorer.deleting.value.shouldBeEmpty()
+    }
+
+    @Test
+    fun `Delete leaves what failed, and its rows stay busy only while it runs`() {
+        val orphan = FolderRef("Driftwood Press (EN)", "Far Harbor")
+        val folder = "/${orphan.source}/${orphan.series}"
+        put(folder, "Chapter 1.cbz", "Chapter 2.cbz", "Chapter 3.cbz", "Later.cbz")
+        val seen = mutableListOf<Set<ExplorerEntry>>()
+        raw.deleteFails = {
+            seen += explorer.deleting.value
+            it == "Chapter 2.cbz"
+        }
+        val series = ExplorerSeries(
+            orphan,
+            "Far Harbor",
+            "Driftwood Press",
+            SourceState.UNKNOWN,
+            null,
+            ExplorerStatus.UNKNOWN_SOURCE,
+            listOf("Chapter 1.cbz", "Chapter 2.cbz", "Chapter 3.cbz").map {
+                ExplorerChapter(it, null, ExplorerStatus.NONE, 10)
+            },
+        )
+
+        runBlocking { explorer.delete(listOf(ExplorerSelection(series))) }
+
+        raw.names(folder) shouldBe listOf("Chapter 2.cbz", "Later.cbz")
+        seen.first() shouldBe series.chapters.map { ExplorerEntry.of(orphan, it.file) }.toSet()
+        explorer.deleting.value.shouldBeEmpty()
+        messages.progress.value shouldBe null
     }
 }

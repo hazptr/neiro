@@ -612,6 +612,8 @@
     <string name="neiro_explorer_to_local">To Local</string>
     <string name="neiro_explorer_delete_size">Delete %1$s?</string>
     <string name="neiro_explorer_delete_at_least">Delete at least %1$s?</string>
+    <string name="neiro_explorer_deleting">Deleting downloads</string>
+    <string name="neiro_explorer_deleted_size">Deleted %1$s</string>
     <string name="neiro_explorer_empty">No downloads</string>
     <string name="neiro_explorer_search">Search library</string>
     <string name="preview_other_titles">Other titles</string>

@@ -15,11 +15,14 @@ class MigrationMessage(val text: String, val action: Action? = null) {
     class Action(val label: String, val onClick: () -> Unit)
 }
 
-/** What file work moves downloads for. */
-enum class MoveKind { MOVE, COPY, MATCH }
+/** What the file work does with downloads. */
+enum class MoveKind { MOVE, COPY, MATCH, DELETE }
 
-/** How far a migration's or a match's file work is: [done] of [total] downloads. */
-data class MoveProgress(val done: Int, val total: Int, val kind: MoveKind)
+/**
+ * How far a migration's, a match's or a delete's file work is: [done] of [total] downloads, and the bytes freed so far
+ * by a delete, -1 when not known (shown once above 0).
+ */
+data class MoveProgress(val done: Int, val total: Int, val kind: MoveKind, val bytes: Long = -1)
 
 /**
  * The result lines migrations and matches end with, and the progress of the one running, shown by [MigrationHost]'s
@@ -38,7 +41,7 @@ class MigrationMessages {
 
     private val _progress = MutableStateFlow<MoveProgress?>(null)
 
-    /** The running migration's file work, null when none runs. */
+    /** The running file work (a migration's, a match's, a delete's), null when none runs. */
     val progress: StateFlow<MoveProgress?> = _progress.asStateFlow()
 
     internal fun progress(value: MoveProgress?) {

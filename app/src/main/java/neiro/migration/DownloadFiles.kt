@@ -373,6 +373,17 @@ class DownloadFiles(
         }
     }
 
+    /**
+     * Deletes the folder [ref] with everything in it, in one storage call; whether it's gone. None the download queue
+     * is about to download into ([queued]): false without a call. Call holding the folder's lock.
+     */
+    internal fun deleteFolder(ref: FolderRef): Boolean {
+        if (ref.isLocal || queued(ref.source, ref.series)) return false
+        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return false
+        val sourceUri = fs.child(root, ref.source) ?: return false
+        return fs.delete(sourceUri, ref.series)
+    }
+
     /** The cache knows an archive by its name without `.cbz`. */
     private fun cacheName(fileName: String) =
         if (fileName.endsWith(".cbz", ignoreCase = true)) fileName.dropLast(4) else fileName

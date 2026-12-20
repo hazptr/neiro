@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,7 @@ import neiro.match.MatchRequest
 import neiro.match.matchGraph
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -114,6 +116,8 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     var statuses by remember { mutableStateOf(emptySet<ExplorerStatus>()) }
     var only by rememberSaveable { mutableStateOf(route.mangaId) }
     var selected by remember { mutableStateOf(emptySet<FolderRef>()) }
+    val deleting by explorer.deleting.collectAsState()
+    val busy = deleting.mapTo(HashSet()) { it.ref }
     val list = all
     val shown = list?.let { series ->
         ExplorerModel.sorted(
@@ -122,12 +126,12 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
             sort,
         )
     }
-    val selections = shown.orEmpty().filter { it.ref in selected }.map { ExplorerSelection(it) }
+    val selections = shown.orEmpty().filter { it.ref in selected && it.ref !in busy }.map { ExplorerSelection(it) }
     // The filter chip keeps the series' name once its downloads have gone
     var onlyTitle by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(list) {
+    LaunchedEffect(list, deleting) {
         val present = list.orEmpty().mapTo(HashSet()) { it.ref }
-        selected = selected.filterTo(HashSet()) { it in present }
+        selected = selected.filterTo(HashSet()) { it in present && it !in busy }
         if (list != null) statuses = ExplorerModel.activeStatuses(statuses, list)
         list.orEmpty().firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
     }
@@ -165,7 +169,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = shown.orEmpty().mapTo(HashSet()) { it.ref }
+                                    selected = shown.orEmpty().map { it.ref }.filterTo(HashSet()) { it !in busy }
                                 },
                             ),
                         )
@@ -204,8 +208,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
             }
             items(shown, key = { "${it.ref.source}/${it.ref.series}" }) { series ->
                 val isSelected = series.ref in selected
+                val isBusy = series.ref in busy
                 Row(
                     modifier = Modifier.selectable(
+                        enabled = !isBusy,
                         onClick = {
                             if (selected.isNotEmpty()) {
                                 selected = if (isSelected) selected - series.ref else selected + series.ref
@@ -229,6 +235,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                         ).joinToString(" · "),
                         status = statusLabel(series.status),
                         selected = isSelected,
+                        busy = isBusy,
                     )
                 }
             }
@@ -244,15 +251,17 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     val all by rememberExplorerSeries(explorer)
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.NAME) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
+    val deleting by explorer.deleting.collectAsState()
     val series = all?.firstOrNull {
         it.ref.source.equals(route.source, ignoreCase = true) && it.ref.series.equals(route.series, ignoreCase = true)
     }
     val chapters = series?.let { ExplorerModel.sortedChapters(it.chapters, sort) }
-    val chosen = chapters.orEmpty().filter { collisionKey(it.file) in selected }
+    val busy = series?.let { s -> deleting.filter { it.ref == s.ref }.mapTo(HashSet()) { it.key } }.orEmpty()
+    val chosen = chapters.orEmpty().filter { collisionKey(it.file) in selected && collisionKey(it.file) !in busy }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
-    LaunchedEffect(series) {
+    LaunchedEffect(series, deleting) {
         val present = series?.chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
-        selected = selected.filterTo(HashSet()) { it in present }
+        selected = selected.filterTo(HashSet()) { it in present && it !in busy }
     }
 
     Scaffold(
@@ -274,7 +283,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                 navigateUp = navigator::pop,
                 actions = {
                     when {
-                        series == null -> Unit
+                        series == null || (busy.isNotEmpty() && selected.isEmpty()) -> Unit
                         selected.isEmpty() -> AppBarActions(verbs.actions(listOf(ExplorerSelection(series))))
                         else -> AppBarActions(
                             persistentListOf(
@@ -282,7 +291,8 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
+                                    selected = chapters.orEmpty().map { collisionKey(it.file) }
+                                        .filterTo(HashSet()) { it !in busy }
                                 },
                             ),
                         )
@@ -312,8 +322,10 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
             items(chapters, key = { it.file }) { chapter ->
                 val key = collisionKey(chapter.file)
                 val isSelected = key in selected
+                val isBusy = key in busy
                 Row(
                     modifier = Modifier.selectable(
+                        enabled = !isBusy,
                         onClick = {
                             if (selected.isNotEmpty()) selected = if (isSelected) selected - key else selected + key
                         },
@@ -325,6 +337,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                         supporting = size(chapter.bytes, chapter.bytes >= 0),
                         status = statusLabel(chapter.status),
                         selected = isSelected,
+                        busy = isBusy,
                     )
                 }
             }
@@ -333,11 +346,15 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.selectable(onClick: () -> Unit, onLongClick: () -> Unit) =
-    fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+private fun Modifier.selectable(onClick: () -> Unit, onLongClick: () -> Unit, enabled: Boolean = true) =
+    fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
 
+/**
+ * A series or chapter row; [busy]: a delete is taking it, so it's dimmed and can't be picked. No spinner: an endless
+ * animation per row redraws the screen all through a delete and slowed one down fivefold on the emulator.
+ */
 @Composable
-private fun ExplorerRow(title: String, supporting: String, status: String?, selected: Boolean) {
+private fun ExplorerRow(title: String, supporting: String, status: String?, selected: Boolean, busy: Boolean = false) {
     ListItem(
         headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -350,6 +367,7 @@ private fun ExplorerRow(title: String, supporting: String, status: String?, sele
                 )
             }
         },
+        modifier = if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier,
         colors = if (selected) {
             ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         } else {

@@ -2,6 +2,7 @@ package neiro.explorer
 
 import android.app.Application
 import android.content.Context
+import android.text.format.Formatter
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
@@ -18,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +29,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
+import neiro.downloads.FolderAt
 import neiro.downloads.FolderRef
 import neiro.downloads.Listing
 import neiro.downloads.NotOnSource
@@ -42,6 +45,7 @@ import neiro.migration.MoveKind
 import neiro.migration.MoveProgress
 import neiro.migration.downloadsMessage
 import tachiyomi.core.common.i18n.pluralStringResource
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -58,11 +62,16 @@ import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.IOException
 import java.text.NumberFormat
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 @ContributesTo(AppScope::class)
 interface NeiroExplorerGraph {
     val downloadsExplorer: DownloadsExplorer
 }
+
+/** How often a delete's progress is shown at most. */
+private val PROGRESS_EVERY = 250.milliseconds
 
 internal fun explorerGraph() = Injekt.get<Application>().metroGraph<NeiroExplorerGraph>()
 
@@ -452,56 +461,147 @@ class DownloadsExplorer(
         )
     }
 
+    private val _deleting = MutableStateFlow(emptySet<ExplorerEntry>())
+
+    /** The entries a delete asked for hasn't finished with yet: their rows are busy. */
+    val deleting: StateFlow<Set<ExplorerEntry>> = _deleting.asStateFlow()
+
     /**
      * Delete: each selection's files, under its folder's lock; a whole series only the chapters it listed, so a
-     * download that came after stays. A database series' chapters go as the app's own delete deletes them (its kept and
+     * download that came after stays. A folder holding nothing but the listed chapters goes in one storage call (each
+     * delete call makes the storage rescan, so one per folder beats one per chapter), others an entry at a time, a few
+     * side by side as moves run. A database series' chapters go as the app's own delete deletes them (its kept and
      * unmatched rows with their files, never a listed chapter's row), without Mihon's bookmark and category hold-back:
      * the user picked them. Files no chapter finds, and folders without a database series, are deleted by name. A
-     * whole series whose folder goes with them loses its hidden rows' records too, as a series delete does.
+     * whole series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
+     * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed.
      */
-    suspend fun delete(selections: List<ExplorerSelection>) = verb {
-        var deleted = 0
-        selections.forEach { selection ->
-            val ref = selection.series.ref
-            val manga = selection.series.manga
-            val source = manga?.let { sourceManager.getOrStub(it.source) }
-            files.withFolders(listOf(ref)) {
-                withContext(NonCancellable) {
-                    val (rows, others) = selection.items.partition { it.chapter != null && manga != null }
-                    if (rows.isNotEmpty() && manga != null && source != null) {
-                        deleted += deleteChapters(manga, source, rows.map { it.chapter!! })
-                    }
-                    deleted += deleteByName(ref, others.map { it.file })
-                    files.removeIfEmpty(ref)
-                    if (selection.whole && manga != null && source != null && files.place(ref) == null) {
-                        val rest = NotOnSource.keptDeletes(manga, source, provider)
-                        NotOnSource.onDownloadsDeleted(manga, rest, downloadCache::addChapter)
+    suspend fun delete(selections: List<ExplorerSelection>) {
+        val tally = DeleteTally(selections)
+        val entries = entriesOf(selections).keys
+        _deleting.update { it + entries }
+        if (messages.progress.value == null) messages.progress(tally.progress())
+        verb {
+            val began = TimeSource.Monotonic.markNow()
+            try {
+                messages.progress(tally.progress())
+                // The pill redraws on each change, which slows a fast run of deletes: a few times a second is enough
+                var shown = TimeSource.Monotonic.markNow()
+                val mark = { entry: ExplorerEntry, gone: Boolean ->
+                    tally.marked(entry, gone)
+                    synchronized(tally) {
+                        if (shown.elapsedNow() >= PROGRESS_EVERY) {
+                            messages.progress(tally.progress())
+                            shown = TimeSource.Monotonic.markNow()
+                        }
                     }
                 }
+                selections.forEach { selection ->
+                    deleteSelection(selection, mark)
+                    tally.settle(selection.series.ref)
+                    messages.progress(tally.progress())
+                    refreshSizes(selection.series.ref)
+                    changed()
+                }
+            } finally {
+                logcat(LogPriority.INFO) { "Deleted ${tally.deleted} of ${tally.total} in ${began.elapsedNow()}" }
+                messages.progress(null)
+                _deleting.update { it - entries }
+                say(deletedMessage(tally))
             }
-            refreshSizes(ref)
         }
-        val count = NumberFormat.getIntegerInstance().format(deleted)
-        say(context.pluralStringResource(MR.plurals.neiro_explorer_deleted, deleted, count).takeIf { deleted > 0 })
     }
 
-    /** `DownloadManager.deleteChapters`' steps for [chapters], without its hold-back. Call holding the folder's lock. */
-    private suspend fun deleteChapters(manga: Manga, source: Source, chapters: List<Chapter>): Int {
-        val kept = NotOnSource.keptDeletes(manga, source, chapters, provider)
-        val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
-        val gone = dirs.count { it.delete() }
-        downloadCache.removeChapters(chapters, manga)
-        NotOnSource.onDownloadsDeleted(manga, kept, downloadCache::addChapter)
-        return gone
+    /** One selection's delete ([delete]), each entry [mark]ed gone or not as it goes. */
+    private suspend fun deleteSelection(selection: ExplorerSelection, mark: (ExplorerEntry, Boolean) -> Unit) {
+        val ref = selection.series.ref
+        val manga = selection.series.manga
+        val source = manga?.let { sourceManager.getOrStub(it.source) }
+        files.withFolders(listOf(ref)) {
+            withContext(NonCancellable) {
+                val (rows, others) = selection.items.partition { it.chapter != null && manga != null }
+                val chapters = rows.map { it.chapter!! }
+                val kept = if (manga != null && source != null && chapters.isNotEmpty()) {
+                    NotOnSource.keptDeletes(manga, source, chapters, provider)
+                } else {
+                    null
+                }
+                val asked = selection.items.mapTo(HashSet()) { collisionKey(it.file) }
+                // Nothing in the folder but what was listed, and no kept file unknown: the folder goes in one call
+                val whole = (kept?.dirs?.let { it.first != null } ?: true) &&
+                    present(ref)?.let { it.isNotEmpty() && asked.containsAll(it) } == true
+                if (!(whole && files.deleteFolder(ref))) {
+                    if (kept != null && manga != null && source != null) {
+                        val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
+                        files.moves.atOnce(dirs) { dir ->
+                            val name = dir.name
+                            val gone = try {
+                                dir.delete()
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "Couldn't delete $name" }
+                                false
+                            }
+                            name?.let { mark(ExplorerEntry.of(ref, it), gone) }
+                        }
+                    }
+                    deleteByName(ref, others.map { it.file }, mark)
+                }
+                // The folder decides what went (a call that failed part way may have taken some)
+                present(ref)?.let { there ->
+                    selection.items.filter { collisionKey(it.file) !in there }
+                        .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
+                }
+                if (kept != null && manga != null) {
+                    downloadCache.removeChapters(chapters, manga)
+                    NotOnSource.onDownloadsDeleted(manga, kept, downloadCache::addChapter)
+                }
+                files.removeIfEmpty(ref)
+                if (selection.whole && manga != null && source != null && files.place(ref) == null) {
+                    val rest = NotOnSource.keptDeletes(manga, source, provider)
+                    NotOnSource.onDownloadsDeleted(manga, rest, downloadCache::addChapter)
+                }
+            }
+        }
     }
 
-    /** Deletes [names] in the folder [ref]. Call holding the folder's lock. */
-    private suspend fun deleteByName(ref: FolderRef, names: List<String>): Int {
-        if (names.isEmpty()) return 0
-        val at = files.place(ref) ?: return 0
-        val gone = names.count { files.fs.delete(at.uri, it) }
+    /** The entries of the folder [ref] by [collisionKey]: none once it's gone, null when it couldn't be listed. */
+    private fun present(ref: FolderRef): Set<String>? = when (val at = files.fs.folder(ref)) {
+        is FolderAt.At -> (files.fs.list(at.uri) as? Listing.Listed)?.nodes?.mapTo(HashSet()) { collisionKey(it.name) }
+        FolderAt.Missing -> emptySet()
+        FolderAt.Failed -> null
+    }
+
+    /** Deletes [names] in the folder [ref], a few side by side. Call holding the folder's lock. */
+    private suspend fun deleteByName(ref: FolderRef, names: List<String>, mark: (ExplorerEntry, Boolean) -> Unit) {
+        if (names.isEmpty()) return
+        val at = files.place(ref) ?: return
+        files.moves.atOnce(names) { name ->
+            mark(ExplorerEntry.of(ref, name), files.fs.delete(at.uri, name))
+        }
         files.resyncFolder(ref)
-        return gone
+    }
+
+    /** "Deleted 1.2 GB" (or how many, when a size is unknown), and how many stayed. */
+    private fun deletedMessage(tally: DeleteTally): String? {
+        val numbers = NumberFormat.getIntegerInstance()
+        val deleted = tally.deleted
+        val failed = tally.failed
+        return listOfNotNull(
+            when {
+                deleted == 0 -> null
+                tally.sizeKnown -> context.stringResource(
+                    MR.strings.neiro_explorer_deleted_size,
+                    Formatter.formatShortFileSize(context, tally.freed),
+                )
+                else -> context.pluralStringResource(
+                    MR.plurals.neiro_explorer_deleted,
+                    deleted,
+                    numbers.format(deleted),
+                )
+            },
+            context.pluralStringResource(MR.plurals.neiro_explorer_not_deleted, failed, numbers.format(failed))
+                .takeIf { failed > 0 },
+        ).joinToString(" · ").ifEmpty { null }
     }
 
     /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */

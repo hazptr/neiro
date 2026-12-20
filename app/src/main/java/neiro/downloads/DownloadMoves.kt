@@ -337,23 +337,32 @@ internal class DownloadMoves(
             return renameInPlace(open, onEach)
         }
         val began = TimeSource.Monotonic.markNow()
-        val next = AtomicInteger()
         val done = AtomicInteger()
-        coroutineScope {
-            repeat(minOf(AT_ONCE, journal.entries.size)) {
-                launch(parallel) {
-                    // Only a sibling's failure stops the others (a move runs to its end); a step is never cut short
-                    while (isActive) {
-                        val k = next.getAndIncrement()
-                        if (k >= journal.entries.size) break
-                        moveOne(open, mode, k)
-                        synchronized(done) { onEach(done.incrementAndGet()) }
-                    }
-                }
-            }
+        atOnce(journal.entries.indices.toList()) { k ->
+            moveOne(open, mode, k)
+            synchronized(done) { onEach(done.incrementAndGet()) }
         }
         logcat(LogPriority.INFO) {
             "Journal ${journal.id}: ${journal.entries.size} entries run in ${began.elapsedNow()}"
+        }
+    }
+
+    /**
+     * Runs [step] for each of [items], [AT_ONCE] side by side, as [run] does its entries. Only a sibling's failure stops
+     * the others; a step is never cut short.
+     */
+    internal suspend fun <T> atOnce(items: List<T>, step: (T) -> Unit) {
+        val next = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(AT_ONCE, items.size)) {
+                launch(parallel) {
+                    while (isActive) {
+                        val k = next.getAndIncrement()
+                        if (k >= items.size) break
+                        step(items[k])
+                    }
+                }
+            }
         }
     }
 

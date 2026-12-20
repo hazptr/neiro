@@ -1,6 +1,7 @@
 package neiro.migration
 
 import android.os.SystemClock
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,6 +34,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -65,8 +67,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
 
 /**
- * The pill over whatever screen is open with the progress of a migration's or a match's file work and the result it
- * ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
+ * The pill over whatever screen is open with the progress of a migration's, a match's or a delete's file work and the
+ * result it ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
  * ([DownloadFiles.sweepOnce]), and the prompt for a download folder ([DownloadFolderHost]). Composed by MainActivity.
  */
 @Composable
@@ -83,10 +85,10 @@ private val PillLift = 80.dp
 
 /**
  * The lines migrations end with ("148 downloads moved"), one after another, in a pill above the bottom bar and
- * floating buttons; while a migration moves files, its progress instead ("Moving downloads · 120/400"). A line without
- * an action shows for [PillTiming.SHOWN_MILLIS] (or the user's accessibility timeout), its time running only while the
- * screen is in front; one with an action stays until it's tapped, closed or its screen is left. A line cut short by
- * the activity going away shows again on the next.
+ * floating buttons; while file work runs, its progress instead ("Moving downloads · 120/400", "Deleting downloads ·
+ * 120/400 · 3.1 GB"). A line without an action shows for [PillTiming.SHOWN_MILLIS] (or the user's accessibility
+ * timeout), its time running only while the screen is in front; one with an action stays until it's tapped, closed or
+ * its screen is left. A line cut short by the activity going away shows again on the next.
  */
 @Composable
 private fun ResultPill(requests: MigrationMessages) {
@@ -190,10 +192,15 @@ private fun progressText(progress: MoveProgress): MigrationMessage {
             MoveKind.MOVE -> MR.strings.neiro_migration_moving
             MoveKind.COPY -> MR.strings.neiro_migration_copying
             MoveKind.MATCH -> MR.strings.neiro_match_matching
+            MoveKind.DELETE -> MR.strings.neiro_explorer_deleting
         },
     )
     val numbers = remember { NumberFormat.getIntegerInstance() }
-    return MigrationMessage("$label · ${numbers.format(progress.done)}/${numbers.format(progress.total)}")
+    val context = LocalContext.current
+    val freed = progress.bytes.takeIf { it > 0 }?.let { " · ${Formatter.formatShortFileSize(context, it)}" }
+    return MigrationMessage(
+        "$label · ${numbers.format(progress.done)}/${numbers.format(progress.total)}${freed.orEmpty()}",
+    )
 }
 
 @Composable
