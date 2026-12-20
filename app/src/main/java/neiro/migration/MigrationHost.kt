@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import neiro.downloads.DownloadFolderHost
 import neiro.match.MatchSheetHost
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -52,13 +53,14 @@ import java.text.NumberFormat
 /**
  * The pill over whatever screen is open with the progress of a migration's or a match's file work and the result it
  * ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
- * ([DownloadFiles.sweepOnce]). Composed by MainActivity.
+ * ([DownloadFiles.sweepOnce]), and the prompt for a download folder ([DownloadFolderHost]). Composed by MainActivity.
  */
 @Composable
 fun MigrationHost() {
     val messages = remember { migrationGraph().migrationMessages }
     ResultPill(messages)
     MatchSheetHost()
+    DownloadFolderHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }
 }
 

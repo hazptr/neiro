@@ -64,6 +64,7 @@ class DownloadManager(
      */
     fun startDownloads() {
         if (downloader.isRunning) return
+        if (neiro.downloads.DownloadLocation.holdsBack()) return
 
         DownloadWorker.start(context)
     }

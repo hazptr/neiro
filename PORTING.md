@@ -513,7 +513,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
   all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the
   explorer's size index, migration moves, kept rows) reads the downloads folder through `DownloadLocation.root`, so it
-  does nothing without one. `Downloader`'s four
+  does nothing without one. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
+  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: without a location the queue stays and
+  `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks for a folder with Mihon's
+  `SettingsDataScreen.storageLocationPicker`, or, with no screen in front, a notification does (its tap opens the
+  download queue and the prompt); a picked folder starts the queue, a cancel leaves it paused (chapters joining it ask again). `Downloader`'s four
   `createDirectory(...)!!`/`createFile(...)!!` (the chapter's temporary folder, a page's `.tmp` file in
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String

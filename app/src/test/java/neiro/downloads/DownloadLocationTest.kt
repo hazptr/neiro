@@ -10,9 +10,16 @@ import tachiyomi.domain.storage.service.StorageManager
 
 class DownloadLocationTest {
 
+    private var notified = 0
+
+    init {
+        DownloadLocation.notify = { notified++ }
+    }
+
     @AfterEach
     fun tearDown() {
         DownloadLocation.granted = { true }
+        DownloadLocation.cancelled()
     }
 
     @Test
@@ -46,6 +53,28 @@ class DownloadLocationTest {
             NotOnSource.downloadsRootReadable() shouldBe true
         } finally {
             NotOnSource.graph = { error("no app in tests") }
+        }
+    }
+
+    @Test
+    fun `downloads start only with a location, else the prompt is asked for, by notification with no screen`() {
+        DownloadLocation.granted = { true }
+        DownloadLocation.holdsBack() shouldBe false
+        DownloadLocation.asking.value shouldBe false
+
+        DownloadLocation.granted = { false }
+        DownloadLocation.holdsBack() shouldBe true
+        DownloadLocation.asking.value shouldBe true
+        notified shouldBe 1
+
+        DownloadLocation.cancelled()
+        DownloadLocation.shown(true)
+        try {
+            DownloadLocation.holdsBack() shouldBe true
+            DownloadLocation.asking.value shouldBe true
+            notified shouldBe 1
+        } finally {
+            DownloadLocation.shown(false)
         }
     }
 }

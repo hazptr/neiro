@@ -1,0 +1,127 @@
+package neiro.downloads
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.flow.first
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+
+/**
+ * The prompt for a download folder when downloads start without one ([DownloadLocation.holdsBack]), and from its
+ * notification: Mihon's storage location picker, after which the queue starts. Turned down, the queue stays, paused,
+ * and asks again when chapters join it or it is started.
+ * Composed with the migration host by MainActivity.
+ */
+@Composable
+fun DownloadFolderHost() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val asking by DownloadLocation.asking.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    val preference =
+        remember { DownloadLocation.picking(DownloadLocation.graph().storagePreferences.baseStorageDirectory) }
+    val picker = SettingsDataScreen.storageLocationPicker(preference)
+
+    DisposableEffect(lifecycle) {
+        var front = false
+        fun front(now: Boolean) {
+            if (now != front) {
+                front = now
+                DownloadLocation.shown(now)
+            }
+        }
+        val observer = LifecycleEventObserver { _, _ ->
+            front(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            front(false)
+        }
+    }
+
+    // The notification's tap, on a cold start or into the open app
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        fun take(intent: Intent?) {
+            if (intent?.getBooleanExtra(DownloadLocation.EXTRA_PICK, false) != true) return
+            intent.removeExtra(DownloadLocation.EXTRA_PICK)
+            if (!DownloadLocation.granted()) DownloadLocation.ask()
+        }
+        take(activity?.intent)
+        val listener = Consumer<Intent> { take(it) }
+        activity?.addOnNewIntentListener(listener)
+        onDispose { activity?.removeOnNewIntentListener(listener) }
+    }
+
+    fun cancel() {
+        DownloadLocation.cancelled()
+        context.toast(MR.strings.download_notifier_download_paused)
+    }
+
+    // Chapters queued while the queue waits for a folder (Mihon starts only an empty queue): ask again
+    LaunchedEffect(Unit) {
+        val downloads = DownloadLocation.graph().downloadManager
+        var queued = downloads.queueState.value.size
+        downloads.queueState.collect { queue ->
+            if (queue.size > queued && !downloads.isDownloaderRunning.first() && !DownloadLocation.granted()) {
+                DownloadLocation.ask()
+            }
+            queued = queue.size
+        }
+    }
+
+    // Back from the picker without a folder: its result comes before the screen is in front again
+    LaunchedEffect(picking) {
+        if (!picking) return@LaunchedEffect
+        lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+        picking = false
+        if (DownloadLocation.asking.value) cancel()
+    }
+
+    if (!asking || picking) return
+    AlertDialog(
+        onDismissRequest = ::cancel,
+        title = { Text(stringResource(MR.strings.no_location_set)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    try {
+                        picker.launch(null)
+                        picking = true
+                    } catch (_: ActivityNotFoundException) {
+                        context.toast(MR.strings.file_picker_error)
+                        DownloadLocation.cancelled()
+                    }
+                },
+            ) {
+                Text(stringResource(MR.strings.onboarding_storage_action_select))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = ::cancel) {
+                Text(stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
+}
