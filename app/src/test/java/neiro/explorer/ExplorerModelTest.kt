@@ -113,6 +113,23 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a status filter whose chip has gone no longer applies`() {
+        val a = series("A", 5)
+        val b = series("B", 5, ExplorerStatus.UNKNOWN_SOURCE)
+        val c = series("C", 5, ExplorerStatus.NOT_IN_LIBRARY)
+        ExplorerModel.chips(listOf(a, b, c)) shouldBe
+            setOf(ExplorerStatus.UNKNOWN_SOURCE, ExplorerStatus.NOT_IN_LIBRARY)
+        val picked = setOf(ExplorerStatus.UNKNOWN_SOURCE)
+        ExplorerModel.activeStatuses(picked, listOf(a, b, c)) shouldBe picked
+        // The last unknown-source folder moved away: its chip goes, and so does its filter
+        val after = listOf(a, c)
+        ExplorerModel.activeStatuses(picked, after) shouldBe emptySet()
+        ExplorerModel.filtered(after, ExplorerModel.activeStatuses(picked, after)) shouldBe after
+        ExplorerModel.activeStatuses(picked + ExplorerStatus.NOT_IN_LIBRARY, after) shouldBe
+            setOf(ExplorerStatus.NOT_IN_LIBRARY)
+    }
+
+    @Test
     fun `a size not known yet counts as nothing and marks the series`() {
         val s = series("X", 5).let { it.copy(chapters = it.chapters + item(bytes = -1)) }
         s.bytes shouldBe 5

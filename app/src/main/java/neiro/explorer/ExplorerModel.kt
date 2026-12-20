@@ -125,6 +125,14 @@ object ExplorerModel {
         }
     }
 
+    /** The status chips [series] shows: every status present but [ExplorerStatus.NONE]. */
+    fun chips(series: List<ExplorerSeries>): Set<ExplorerStatus> =
+        series.mapTo(HashSet()) { it.status } - ExplorerStatus.NONE
+
+    /** Of the picked [statuses], those whose chip [series] still shows: a filter whose chip is gone is cleared. */
+    fun activeStatuses(statuses: Set<ExplorerStatus>, series: List<ExplorerSeries>): Set<ExplorerStatus> =
+        statuses intersect chips(series)
+
     /** [series] with one of [statuses] (all when empty), and only [only] when set. */
     fun filtered(series: List<ExplorerSeries>, statuses: Set<ExplorerStatus>, only: FolderRef? = null) =
         series.filter { (statuses.isEmpty() || it.status in statuses) && (only == null || it.ref == only) }

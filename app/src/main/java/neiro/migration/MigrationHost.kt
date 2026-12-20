@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -41,9 +44,20 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.core.navigation.LocalNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import neiro.downloads.DownloadFolderHost
 import neiro.match.MatchSheetHost
 import tachiyomi.i18n.MR
@@ -67,14 +81,12 @@ fun MigrationHost() {
 /** Room under the pill for the bottom bar or a screen's floating button (the series page's Start). */
 private val PillLift = 80.dp
 
-/** How long a line shows, unless the user's accessibility settings ask for longer; one with an action, as a snackbar's. */
-private const val SHOWN_MILLIS = 4_000L
-private const val SHOWN_WITH_ACTION_MILLIS = 10_000L
-
 /**
  * The lines migrations end with ("148 downloads moved"), one after another, in a pill above the bottom bar and
- * floating buttons; while a migration moves files, its progress instead ("Moving downloads · 120/400"). A line's time
- * only runs while the screen is in front, and one cut short by the screen going away shows again on the next.
+ * floating buttons; while a migration moves files, its progress instead ("Moving downloads · 120/400"). A line without
+ * an action shows for [PillTiming.SHOWN_MILLIS] (or the user's accessibility timeout), its time running only while the
+ * screen is in front; one with an action stays until it's tapped, closed or its screen is left. A line cut short by
+ * the activity going away shows again on the next.
  */
 @Composable
 private fun ResultPill(requests: MigrationMessages) {
@@ -84,24 +96,25 @@ private fun ResultPill(requests: MigrationMessages) {
     val moving = progress?.let { progressText(it) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accessibility = LocalAccessibilityManager.current
+    val navigator = LocalNavigator.current
+    val dismissed = remember { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(requests, lifecycle) {
+        val resumed = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.RESUMED) }
         suspend fun show(message: MigrationMessage) {
-            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            resumed.first { it }
             requests.interrupted = message
+            dismissed.tryReceive()
             shown = message
             visible = true
-            val shownFor = if (message.action != null) SHOWN_WITH_ACTION_MILLIS else SHOWN_MILLIS
-            var left = accessibility?.calculateRecommendedTimeoutMillis(
-                originalTimeoutMillis = shownFor,
-                containsText = true,
-                containsControls = message.action != null,
-            ) ?: shownFor
-            while (left > 0) {
-                lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-                val began = SystemClock.uptimeMillis()
-                withTimeoutOrNull(left) { lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) } }
-                left -= SystemClock.uptimeMillis() - began
-            }
+            PillTiming.await(
+                timeout = PillTiming.timeout(message.action != null) {
+                    accessibility?.calculateRecommendedTimeoutMillis(it, containsText = true) ?: it
+                },
+                resumed = resumed,
+                route = snapshotFlow { navigator.current },
+                dismissed = dismissed.receiveAsFlow(),
+                now = SystemClock::uptimeMillis,
+            )
             requests.interrupted = null
             visible = false
             delay(300)
@@ -120,9 +133,54 @@ private fun ResultPill(requests: MigrationMessages) {
                 .padding(start = 16.dp, end = 16.dp, bottom = PillLift),
         ) {
             val message = moving ?: shown ?: return@AnimatedVisibility
-            Pill(message, onAction = { visible = false })
+            Pill(message, onDismiss = { dismissed.trySend(Unit) })
         }
     }
+}
+
+/** How a shown line ends. */
+internal enum class PillEnd { TIMEOUT, DISMISSED, NAVIGATED }
+
+/** When the pill's result lines go. */
+internal object PillTiming {
+
+    /** How long a line without an action shows, as a short snackbar, unless accessibility settings ask for longer. */
+    const val SHOWN_MILLIS = 4_000L
+
+    /**
+     * A line's time: [SHOWN_MILLIS] as [recommended] stretches it, or null for one with an action, which has none: it
+     * stays until it's tapped, closed or its screen is left.
+     */
+    fun timeout(hasAction: Boolean, recommended: (Long) -> Long): Long? =
+        if (hasAction) null else recommended(SHOWN_MILLIS)
+
+    /**
+     * Waits until a shown line ends: [dismissed] emits (its action or close was tapped), or its [timeout] ran out,
+     * counted only while [resumed]; with no timeout, also when the [route] in front changes from the one it showed on.
+     */
+    suspend fun await(
+        timeout: Long?,
+        resumed: Flow<Boolean>,
+        route: Flow<Any>,
+        dismissed: Flow<Unit>,
+        now: () -> Long,
+    ): PillEnd = merge(
+        dismissed.map { PillEnd.DISMISSED },
+        if (timeout == null) {
+            route.distinctUntilChanged().drop(1).map { PillEnd.NAVIGATED }
+        } else {
+            flow {
+                var left = timeout
+                while (left > 0) {
+                    resumed.first { it }
+                    val began = now()
+                    withTimeoutOrNull(left) { resumed.first { !it } }
+                    left -= now() - began
+                }
+                emit(PillEnd.TIMEOUT)
+            }
+        },
+    ).first()
 }
 
 @Composable
@@ -139,7 +197,7 @@ private fun progressText(progress: MoveProgress): MigrationMessage {
 }
 
 @Composable
-private fun Pill(message: MigrationMessage, onAction: () -> Unit) {
+private fun Pill(message: MigrationMessage, onDismiss: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
@@ -155,7 +213,7 @@ private fun Pill(message: MigrationMessage, onAction: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(start = 20.dp, end = if (message.action != null) 4.dp else 20.dp, top = 6.dp, bottom = 6.dp),
         ) {
             val parts = message.text.split(" · ")
             Text(
@@ -163,7 +221,7 @@ private fun Pill(message: MigrationMessage, onAction: () -> Unit) {
                     withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(parts.first()) }
                     parts.drop(1).forEach { part ->
                         withStyle(SpanStyle(color = colours.inverseOnSurface.copy(alpha = 0.75f))) {
-                            append("   ")
+                            append(" · ")
                             append(part)
                         }
                     }
@@ -177,12 +235,18 @@ private fun Pill(message: MigrationMessage, onAction: () -> Unit) {
             TextButton(
                 onClick = {
                     action.onClick()
-                    onAction()
+                    onDismiss()
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = colours.inversePrimary),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(text = action.label, style = MaterialTheme.typography.labelLarge)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Close,
+                    contentDescription = stringResource(MR.strings.action_close),
+                )
             }
         }
     }

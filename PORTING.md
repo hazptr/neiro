@@ -502,13 +502,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`MenuDefaults`), 112 to 280 dp wide, in Material's `DropdownMenuPopup` so it keeps Material's 8 dp margin from the
   screen's sides; `DropdownMenuItem` takes a required `icon`; `RadioMenuItem`
   (`SelectableDropdownMenuItem`) highlights the selected option, with its `icon` or a check; `CheckMenuItem`
-  (`CheckableDropdownMenuItem`); `NestedMenuItem` takes an `icon`. presentation-core's `SettingsItems.SelectItem` styles
-  its `ExposedDropdownMenu` the same way, lists options as `SelectableDropdownMenuItem`s and pads the `ExposedDropdownMenuBox`
+  (`CheckableDropdownMenuItem`), both in `neiro.ui.selectedMenuItemColors` (secondary container: Material's tertiary
+  is the default theme's Downloaded green); `NestedMenuItem` takes an `icon`. presentation-core's `SettingsItems.SelectItem` styles
+  its `ExposedDropdownMenu` the same way, lists options as `SelectableDropdownMenuItem`s (same colours) and pads the `ExposedDropdownMenuBox`
   instead of the field, so the menu lines up with the field instead of the screen's edges. `DownloadDropdownMenu`'s
-  Bookmarked row uses the bookmark icon. A new Mihon menu item
+  Bookmarked row uses the bookmark icon; `DownloadQueueList`'s item menu gives the series moves double arrows and
+  Cancel all for series `playlist_remove`. A new Mihon menu item
   needs an icon to compile. Icons added for it: `shuffle`, `drive_file_move`, `library_books`, `extension`,
   `checklist`, `check_box`, `toggle_on`, `toggle_off`, `cookie`, `saved_search`, `vertical_align_top`,
-  `vertical_align_bottom`, `restart_alt`.
+  `vertical_align_bottom`, `restart_alt`, `keyboard_double_arrow_up`, `keyboard_double_arrow_down`, `playlist_remove`.
 - **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may
   write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
   all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the

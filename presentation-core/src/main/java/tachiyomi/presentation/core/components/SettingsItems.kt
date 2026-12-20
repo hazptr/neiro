@@ -329,6 +329,7 @@ fun SelectItem(
                             modifier = Modifier.size(MenuDefaults.LeadingIconSize),
                         )
                     },
+                    colors = neiro.ui.selectedMenuItemColors(),
                 )
             }
         }

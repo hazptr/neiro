@@ -117,7 +117,8 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     val list = all
     val shown = list?.let { series ->
         ExplorerModel.sorted(
-            ExplorerModel.filtered(series, statuses).filter { only == null || it.manga?.id == only },
+            ExplorerModel.filtered(series, ExplorerModel.activeStatuses(statuses, series))
+                .filter { only == null || it.manga?.id == only },
             sort,
         )
     }
@@ -127,6 +128,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     LaunchedEffect(list) {
         val present = list.orEmpty().mapTo(HashSet()) { it.ref }
         selected = selected.filterTo(HashSet()) { it in present }
+        if (list != null) statuses = ExplorerModel.activeStatuses(statuses, list)
         list.orEmpty().firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
     }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
@@ -185,7 +187,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                 Chips(
                     sort = sort,
                     onSort = { sort = it },
-                    present = list.orEmpty().map { it.status }.filter { it != ExplorerStatus.NONE }.toSet(),
+                    present = ExplorerModel.chips(list.orEmpty()),
                     statuses = statuses,
                     onStatuses = { statuses = it },
                     only = only?.let { onlyTitle },

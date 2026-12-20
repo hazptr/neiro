@@ -32,6 +32,7 @@ import androidx.compose.ui.window.PopupProperties
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.Check
+import neiro.ui.selectedMenuItemColors
 import androidx.compose.material3.DropdownMenuItem as ComposeDropdownMenuItem
 
 // Material 3 menu width limits
@@ -127,6 +128,7 @@ fun RadioMenuItem(
         modifier = modifier,
         leadingIcon = { if (icon != null) MenuIcon(icon) else Spacer(Modifier.size(MenuDefaults.LeadingIconSize)) },
         selectedLeadingIcon = { MenuIcon(icon ?: MaterialSymbols.Rounded.Check) },
+        colors = selectedMenuItemColors(),
     )
 }
 
@@ -150,6 +152,7 @@ fun CheckMenuItem(
         leadingIcon = leadingIcon,
         checkedLeadingIcon = leadingIcon,
         trailingContent = { if (checked) MenuIcon(MaterialSymbols.Rounded.Check) },
+        colors = selectedMenuItemColors(),
     )
 }
 

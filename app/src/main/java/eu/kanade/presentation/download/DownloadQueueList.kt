@@ -53,7 +53,10 @@ import kotlinx.coroutines.flow.flowOf
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.DragHandle
+import mihon.icons.materialsymbols.rounded.KeyboardDoubleArrowDown
+import mihon.icons.materialsymbols.rounded.KeyboardDoubleArrowUp
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.PlaylistRemove
 import mihon.icons.materialsymbols.rounded.VerticalAlignBottom
 import mihon.icons.materialsymbols.rounded.VerticalAlignTop
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -420,7 +423,7 @@ private fun DownloadQueueItemMenu(
             }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_move_to_top_all_for_series)) },
-                icon = MaterialSymbols.Rounded.VerticalAlignTop,
+                icon = MaterialSymbols.Rounded.KeyboardDoubleArrowUp,
                 onClick = {
                     closeMenu()
                     onMoveSeries(true)
@@ -438,7 +441,7 @@ private fun DownloadQueueItemMenu(
             }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_move_to_bottom_all_for_series)) },
-                icon = MaterialSymbols.Rounded.VerticalAlignBottom,
+                icon = MaterialSymbols.Rounded.KeyboardDoubleArrowDown,
                 onClick = {
                     closeMenu()
                     onMoveSeries(false)
@@ -454,7 +457,7 @@ private fun DownloadQueueItemMenu(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.cancel_all_for_series)) },
-                icon = MaterialSymbols.Rounded.Close,
+                icon = MaterialSymbols.Rounded.PlaylistRemove,
                 onClick = {
                     closeMenu()
                     onCancelSeries()
