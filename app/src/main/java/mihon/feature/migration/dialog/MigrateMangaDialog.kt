@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.ViewModel
@@ -52,11 +53,11 @@ internal fun MigrateMangaDialog(
     onDismissRequest: () -> Unit,
     onComplete: () -> Unit = onDismissRequest,
 ) {
-    val (scope, onComplete) = neiro.migration.rememberMigrationScope(current, target, onComplete, onDismissRequest)
+    val scope = rememberCoroutineScope()
 
     val viewModel = metroViewModel<MigrateDialogViewModel>()
     LaunchedEffect(current, target) {
-        if (!scope.isMigrating) viewModel.init(current, target)
+        viewModel.init(current, target)
     }
     val state by viewModel.state.collectAsState()
 

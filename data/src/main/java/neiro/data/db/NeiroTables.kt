@@ -105,8 +105,26 @@ object NeiroTables {
         onNewVersion = NewVersion.Migrate { },
     )
 
+    /**
+     * The download moves whose journal may still be in a download folder, by journal [id]: [entry], the folders and
+     * the progress of the rows (JSON). Written before the journal file, so a recovery knows its journals.
+     */
+    val OpenJournal = NeiroTable(
+        name = "neiro_open_journal",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_open_journal(
+                id TEXT NOT NULL PRIMARY KEY,
+                entry TEXT NOT NULL
+            ) WITHOUT ROWID
+        """.trimIndent(),
+        // Moves still to finish, which nothing else records
+        onNewVersion = NewVersion.Migrate { },
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
-    val all: List<NeiroTable> = listOf(SourceMigrator, SeriesSetting, RelatedSection, RelatedTitle, KeptChapter)
+    val all: List<NeiroTable> =
+        listOf(SourceMigrator, SeriesSetting, RelatedSection, RelatedTitle, KeptChapter, OpenJournal)
 
     /** Tables of older builds, dropped at setup. */
     val legacy: List<String> = listOf(

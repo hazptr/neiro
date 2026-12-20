@@ -30,17 +30,17 @@ import eu.kanade.presentation.library.DeleteLibraryMangaDialog as MihonDeleteLib
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog as MihonDeleteChaptersDialog
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog as MihonUpdatesDeleteConfirmationDialog
 
-/** The URLs of [manga]'s chapters kept though the source no longer lists them, updated as they change. */
+/** [manga]'s kept rows in its chapter list by URL, updated as they change. */
 @Composable
-fun rememberNotOnSource(manga: Manga): Set<String> {
+fun rememberNotOnSource(manga: Manga): Map<String, KeptRow> {
     val changes = remember(manga.source, manga.url) { NotOnSource.store.shownChanges(manga) }
     val rows by changes.collectAsState(initial = remember(manga.source, manga.url) { NotOnSource.kept(manga) })
-    return remember(rows) { rows.keys }
+    return rows
 }
 
 /**
- * The series page's delete confirmation: Mihon's, unless some of [chapters] are no longer on the source, which then
- * leave the list. "Delete Ch. 12.5? It's no longer on the source and will leave the list."
+ * The series page's delete confirmation: Mihon's, unless some of [chapters] are kept rows, which then leave the list.
+ * "Delete Ch. 12.5? It will leave the list."
  */
 @Composable
 fun DeleteChaptersDialog(
@@ -50,7 +50,7 @@ fun DeleteChaptersDialog(
     onConfirm: () -> Unit,
 ) {
     val marked = rememberNotOnSource(manga)
-    val deleting = remember(chapters, marked) { NotOnSource.deleting(manga, chapters, marked) }
+    val deleting = remember(chapters, marked) { NotOnSource.deleting(manga, chapters, marked.keys) }
     val markedCount = deleting.count { (_, isMarked) -> isMarked }
     if (markedCount == 0) {
         MihonDeleteChaptersDialog(onDismissRequest = onDismissRequest, onConfirm = onConfirm)
@@ -91,8 +91,8 @@ fun UpdatesDeleteConfirmationDialog(
 }
 
 /**
- * The library's Remove dialog: Mihon's, unless some of [manga]'s chapters are no longer on the source; ticking
- * "Downloaded chapters" then says they leave the list.
+ * The library's Remove dialog: Mihon's, unless some of [manga]'s chapters are kept rows; ticking "Downloaded
+ * chapters" then says they leave the list.
  */
 @Composable
 fun DeleteLibraryMangaDialog(
@@ -152,9 +152,9 @@ fun DeleteLibraryMangaDialog(
     )
 }
 
-/** Whether a row's download button does anything: a chapter not on the source can't be downloaded again. */
+/** Whether a row's download button does anything: a kept row's source can't download it again. */
 fun downloadIndicatorEnabled(row: ChapterRow, state: Download.State): Boolean =
-    !(row.notOnSource && state == Download.State.NOT_DOWNLOADED)
+    !(row.kept != null && state == Download.State.NOT_DOWNLOADED)
 
 /** [chapter]'s title as its row on the series page shows it. */
 @Composable

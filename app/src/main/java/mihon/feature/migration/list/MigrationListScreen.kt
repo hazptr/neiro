@@ -78,7 +78,7 @@ fun MigrationListScreen(
                 },
             )
         }
-        is MigrationListViewModel.Dialog.Progress -> if (!neiro.migration.reviewPending()) {
+        is MigrationListViewModel.Dialog.Progress -> {
             MigrationProgressDialog(
                 progress = dialog.progress,
                 exitMigration = viewModel::cancelMigrate,

@@ -651,7 +651,7 @@ fun MangaScreenLargeImpl(
 
 @Composable
 private fun SharedMangaBottomActionMenu(
-    notOnSource: Set<String>,
+    notOnSource: Map<String, neiro.downloads.KeptRow>,
     selected: List<ChapterList.Item>,
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
@@ -706,7 +706,7 @@ private fun LazyListScope.sharedChapterItems(
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
     thumbnailRatio: Float,
     thumbnailsShown: Boolean,
-    notOnSource: Set<String>,
+    notOnSource: Map<String, neiro.downloads.KeptRow>,
 ) {
     items(
         items = chapters,
@@ -725,7 +725,7 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                val preview = neiro.preview.rememberChapterRow(item.chapter, chapters, item.chapter.url in notOnSource)
+                val preview = neiro.preview.rememberChapterRow(item.chapter, chapters, notOnSource[item.chapter.url])
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(

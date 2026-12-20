@@ -264,7 +264,7 @@ class DownloadManager(
      * @param source the source of the chapters.
      */
     suspend fun deleteChapters(chapters: List<Chapter>, manga: Manga, source: Source) {
-        withContext(Dispatchers.IO) {
+        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) withContext@{
             val filteredChapters = getChaptersToDelete(chapters, manga)
                 .let { neiro.downloads.NotOnSource.withMarked(manga, chapters, it) }
             if (filteredChapters.isEmpty()) {
@@ -294,7 +294,7 @@ class DownloadManager(
      * @param removeQueued whether to also remove queued downloads.
      */
     suspend fun deleteManga(manga: Manga, source: Source, removeQueued: Boolean = true) {
-        withContext(Dispatchers.IO) {
+        neiro.migration.DownloadFolders.seriesIf(removeQueued, provider, source, manga.title, Dispatchers.IO) {
             if (removeQueued) {
                 downloader.removeFromQueue(manga)
             }
@@ -340,7 +340,12 @@ class DownloadManager(
      * @param oldSource the old source.
      * @param newSource the new source.
      */
-    suspend fun renameSource(oldSource: Source, newSource: Source) = withContext(Dispatchers.IO) {
+    suspend fun renameSource(oldSource: Source, newSource: Source) = neiro.migration.DownloadFolders.renamingSource(
+        provider,
+        oldSource,
+        newSource,
+        Dispatchers.IO,
+    ) withContext@{
         val oldFolder = provider.findSourceDir(oldSource) ?: return@withContext
         val newName = provider.getSourceDirName(newSource)
 
@@ -366,7 +371,13 @@ class DownloadManager(
      * @param manga the manga
      * @param newTitle the new manga title.
      */
-    suspend fun renameManga(manga: Manga, newTitle: String) = withContext(Dispatchers.IO) {
+    suspend fun renameManga(manga: Manga, newTitle: String) = neiro.migration.DownloadFolders.renamingSeries(
+        provider,
+        sourceManager.getOrStub(manga.source),
+        manga.title,
+        newTitle,
+        Dispatchers.IO,
+    ) withContext@{
         val source = sourceManager.getOrStub(manga.source)
         val oldFolder = provider.findMangaDir(manga.title, source) ?: return@withContext
         val newName = provider.getMangaDirName(newTitle)

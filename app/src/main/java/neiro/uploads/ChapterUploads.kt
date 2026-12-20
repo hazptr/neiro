@@ -55,6 +55,23 @@ object ChapterUploads {
         .distinctBy(::normalized)
 
     /**
+     * A title's group order seeded from its downloaded chapters [downloaded]: their groups, the one with the most
+     * chapters first (a joint credit counts for each of its groups; ties in list order), then [preferred]'s other
+     * groups. Empty when nothing downloaded credits a group and [preferred] is empty.
+     */
+    fun orderFromDownloads(downloaded: List<Chapter>, preferred: List<String>): List<String> {
+        val counts = LinkedHashMap<String, Pair<String, Int>>()
+        downloaded.sortedBy { it.sourceOrder }.forEach { chapter ->
+            distinctGroups(groupsOf(chapter)).forEach { group ->
+                val key = normalized(group)
+                counts[key] = (counts[key]?.first ?: group) to ((counts[key]?.second ?: 0) + 1)
+            }
+        }
+        val fromDownloads = counts.values.sortedByDescending { it.second }.map { it.first }
+        return distinctGroups(fromDownloads + preferred)
+    }
+
+    /**
      * 0 for an upload by the first of [preferred], and so on; [preferred]'s size when none of its groups is. A joint
      * upload ranks by its most preferred group.
      */

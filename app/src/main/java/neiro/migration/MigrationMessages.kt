@@ -1,0 +1,46 @@
+package neiro.migration
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/** A line for the migration result pill. */
+class MigrationMessage(val text: String)
+
+/** How far a migration's file work is: [done] of [total] downloads, [copy]: copied rather than moved. */
+data class MoveProgress(val done: Int, val total: Int, val copy: Boolean)
+
+/** The result lines migrations end with, and the progress of the one running, shown by [MigrationHost]'s pill. */
+@Inject
+@SingleIn(AppScope::class)
+class MigrationMessages {
+
+    /** The lines migrations end with, in order; the pill takes them one at a time. */
+    val messages = Channel<MigrationMessage>(Channel.BUFFERED)
+
+    /** The line the pill was showing when its screen went away; shown again, in full, by the next one. */
+    @Volatile
+    internal var interrupted: MigrationMessage? = null
+
+    private val _progress = MutableStateFlow<MoveProgress?>(null)
+
+    /** The running migration's file work, null when none runs. */
+    val progress: StateFlow<MoveProgress?> = _progress.asStateFlow()
+
+    internal fun progress(value: MoveProgress?) {
+        _progress.value = value
+    }
+}
+
+/** Marks a bulk migration run in its coroutine context: what the run did with the downloads, said once when it ends. */
+class MigrationRun : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<MigrationRun>
+
+    internal val summary = DownloadsAnnouncer.Summary()
+}

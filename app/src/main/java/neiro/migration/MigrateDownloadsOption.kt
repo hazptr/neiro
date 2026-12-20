@@ -31,7 +31,6 @@ import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.core.common.preference.PreferenceStore
-import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -50,15 +49,12 @@ class MigrateDownloadsPreferences(preferenceStore: PreferenceStore) {
      * the old entry.
      */
     val downloads = preferenceStore.getBoolean("pref_neiro_migration_downloads", true)
-
-    /** The not-moved choice a review starts from: the last one made. */
-    val notMoved = preferenceStore.getEnum("pref_neiro_migration_not_moved", NotMovedAction.KEEP)
 }
 
 @ContributesTo(AppScope::class)
 interface NeiroMigrationGraph {
     val migrateDownloadsPreferences: MigrateDownloadsPreferences
-    val downloadReviewRequests: DownloadReviewRequests
+    val migrationMessages: MigrationMessages
     val downloadFiles: DownloadFiles
     val downloadManager: DownloadManager
     val getChaptersByMangaId: GetChaptersByMangaId
@@ -68,7 +64,7 @@ internal fun migrationGraph() = Injekt.get<Application>().metroGraph<NeiroMigrat
 
 /**
  * The migrate dialog's Downloads checkbox, in place of Mihon's delete-downloads one, with the count of [current]'s
- * downloaded chapters (what the review lists; files no chapter names aren't counted).
+ * downloaded chapters (files no chapter names aren't counted).
  */
 @Composable
 fun DownloadsDialogRow(current: Manga) {

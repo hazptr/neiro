@@ -174,18 +174,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series at once is `SeriesSettings.update { db -> ... }` (queued after the pending writes; returns once committed, then
   the copy is read again, or dropped for the next read to load when that read fails), never a bare `NeiroDb.execute`:
   plain statements don't move the table's generation, so the copy wouldn't see them.
-- **Downloads the source dropped:** a downloaded chapter the source no longer lists keeps its row, marked "Not on
-  source" (`neiro.downloads`; the rules are in the KDoc of `NotOnSource.refresh`, `KeptFiles` and `KeptChapters`). The
-  records are rows of `neiro_kept_chapter` (`NeiroTables.KeptChapter`), keyed by Mihon's `(source_id, remote_url)` and
-  the chapter URL (a hidden record has no chapter row), so they go with their series and follow a source migrator's
-  move; every change to them is written in one transaction with the chapter rows it goes with. Synchronous readers use
-  `KeptChapters.shown`, a copy read again after each commit. Backups carry them per series in
-  `BackupManga.neiroKeptChapters` (proto 9200, only with the chapters option): `MangaBackupCreator.backupMangas`'
-  result gains `.also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }`, and
-  `MangaRestorer.restore` gains `val neiroKept = neiro.downloads.KeptChapterBackup.restoring(backupMangas)` after its
-  `LegacyPreviewBackup` line (before Mihon's restore: the chapter URLs each series has now) and `neiroKept.restore()` as
-  its last line (after the series and their chapters; only for chapters the restore brought, a current record wins, a
-  hidden one isn't added where a chapter has its URL). Touch points:
+- **Downloads the source dropped, and migrated ones:** a downloaded chapter the source no longer lists keeps its row,
+  marked "Not on source", and a migration brings the downloads that aren't exactly one of the new series' chapters as
+  such rows, marked "From <old source>" (`neiro.downloads`; the rules are in the KDoc of `NotOnSource.refresh`,
+  `KeptFiles`, `KeptChapters`, `MigratedRows` and `ChapterIdentity`). A kept row whose exact chapter the source lists
+  without a download is renamed onto it on a refresh, and the row goes. The records are rows of `neiro_kept_chapter`
+  (`NeiroTables.KeptChapter`), keyed by Mihon's `(source_id, remote_url)` and the chapter URL (a hidden record has no
+  chapter row), so they go with their series and follow a source migrator's move; every change to them is written in
+  one transaction with the chapter rows it goes with. Synchronous readers use `KeptChapters.shown`, a copy read again
+  after each commit. Backups carry them per series in `BackupManga.neiroKeptChapters` (proto 9200, only with the
+  chapters option): `MangaBackupCreator.backupMangas`' result gains
+  `.also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }`, and `MangaRestorer.restore`
+  gains `val neiroKept = neiro.downloads.KeptChapterBackup.restoring(backupMangas)` after its `LegacyPreviewBackup`
+  line (before Mihon's restore: the chapter URLs each series has now) and `neiroKept.restore()` as its last line (after
+  the series and their chapters; only for chapters the restore brought, a current record wins, a hidden one isn't added
+  where a chapter has its URL). Touch points:
   - `SyncChaptersWithSource`: `val neiroKept = neiro.downloads.NotOnSource.refresh(...)` right after the chapter
     numbers are recognised (before the uploads seeder, the loop and any database write); the loop's
     `if (shouldRenameChapter)` gains `&& !neiroKept.holdsBack(dbChapter, chapter)`; the `removedChapters` line is
@@ -223,10 +226,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
     rows) and `sharedChapterItems` (`rememberChapterRow`'s third argument; the row's `downloadIndicatorEnabled` adds
     `&& neiro.downloads.downloadIndicatorEnabled(...)`); `neiro.downloads.hiddenDownloadsNote(this, ...)` right after
     the chapter header item ("N downloads hidden", `neiro.downloads.HiddenDownloads`).
-  - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `MoveDownloadsToTarget` (a kept
-    chapter's files through `NotOnSource.files`), `neiro.preview.ChapterNote` (the label).
-  - Strings `neiro_not_on_source*`; plurals `neiro_not_on_source_*` and
-    `neiro_downloads_hidden`.
+  - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `ChapterListCounts` (unread migrated
+    rows don't count), `MoveDownloadsToTarget` (a kept chapter's files through `NotOnSource.files`),
+    `neiro.preview.ChapterNote` (the label).
+  - Strings `neiro_not_on_source*`, `neiro_kept_from`; plurals `neiro_not_on_source_*` and `neiro_downloads_hidden`.
 - **Chapter thumbnails:** on by default for every title, library or not; a chapter without one shows none and keeps the
   plain row (no cover fallback). `neiro.thumbnails.ChapterThumbnailPreferences` holds the default
   (`pref_neiro_chapter_thumbnails`, on, a switch on the Neiro settings screen) and each title's own choice (a series
@@ -313,51 +316,57 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SmartSourceSearchEngine` has a `neiroDefaults` property used in `makeSearchAction`; `MigrationListViewModel` copies
   its `appliedName` into `MigratingManga.SearchResult.Success.filteredBy` (one field), which `MigrationListItem` shows
   through `FilteredTitle`.
-- **Migration, downloads:** `neiro.migration` takes the old entry's downloads along. One "Downloads" checkbox
-  (`MigrateDownloadsPreferences.downloads`): selected, Migrate moves them onto the new entry's matching chapters and
-  Copy copies them; not selected, nothing happens to them. `MigrateMangaDialog`'s flag loop draws
-  `neiro.migration.DownloadsDialogRow(current)` for `REMOVE_DOWNLOAD` instead of its checkbox (Mihon's delete flag is no
-  longer shown, and its stored value is ignored); `MigrationConfigScreenSheet`'s remove-downloads switch is gone and one
-  `neiro.migration.DownloadsSheetItem()` line sits at the end of its data `FlowRow` (a chip next to Mihon's).
-  `MigrateMangaUseCase` takes `MoveDownloadsToLocal` and `MoveDownloadsToTarget` as constructor parameters and has four
-  lines: `val downloadMoves = moveDownloadsToTarget.review(current, target, replace)` right after the target's chapters
-  are fetched (plans every download, shows the review screen when something needs a decision; may throw
-  `MigrationStopped`, a `CancellationException`), `moveDownloadsToTarget(downloadMoves)` right before `// Delete
-  downloaded` (a blank line between), Mihon's delete condition changed to `if (downloadMoves.deleteOld && currentSource
-  != null)` (`deleteOld` is always false: Mihon's delete takes the whole folder, files the review never listed and,
-  in a shared folder, the new entry's downloads too; a Delete is done by `moveDownloadsToTarget(downloadMoves)`, which
-  deletes only the listed downloads that don't move and then the folder if it is empty), and
-  `moveDownloadsToLocal(downloadMoves)` right after its last `updateManga.awaitAll` (To Local: only the listed
-  downloads that don't move, with the review's choices for names Local already has). Delete and To Local never touch a
-  file a planned move's old chapter also names (two downloads can share a name). What happened to the downloads is said
-  in one toast when the migration's coroutine ends (a bulk run: the run's outermost coroutine, found through
-  `Job.parent`), so a later step of Mihon's failing can't swallow it. After the files, `MoveDownloadsToTarget.invoke` also writes the `favoriteAt` half of
-  Mihon's `currentMangaUpdate` / `targetMangaUpdate` itself, so a cancel landing at Mihon's `updateManga.awaitAll`
-  can't leave the moved files with an entry outside the library; if Mihon changes how a migration sets `favoriteAt`,
-  change `MoveDownloadsToTarget.invoke` with it. The same early write means a migration that fails after the moves (in
-  Mihon's cover, flags or notes steps) leaves the files and the library flags with the new entry while those steps stay
-  undone. Bulk runs are marked by `+ neiro.migration.MigrationRun(items.map { it.manga.id })` on the `launch` in
-  `MigrationListViewModel.migrateMangas` (Stop, "3 of 12", and the group settings and not-moved choice carried to the
-  rest of the run); `migrateNow` (a single row's Migrate now) isn't marked and behaves as a single migration. Stop
-  relies on Mihon's catch blocks rethrowing `CancellationException` (`MigrateMangaUseCase.invoke` and the per-entry
-  catch in `migrateMangas`); if one starts swallowing it, Stop only skips that entry. A migration of an entry to itself
-  (Mihon's manual search allows picking it) is refused by the review before anything changes, with a toast: a single
-  migration goes back to its screen (`MigrationStopped`), a bulk run skips the entry through Mihon's catch-all in
-  `MigrateMangaUseCase.invoke` (a plain exception). `MigrateMangaDialog` gets two lines so a single migration waiting on
-  the review survives a rotation: `val (scope, onComplete) = neiro.migration.rememberMigrationScope(current, target,
-  onComplete, onDismissRequest)` in place of `val scope = rememberCoroutineScope()` (its import goes): a scope kept on
-  the screen's `MigrateDialogViewModel` (`addCloseable`, so it survives recreation and is cancelled with the screen, or
-  when the dialog goes away outside a configuration change, as Mihon's composition scope), and an `onComplete` shadowing
-  the parameter that calls the `onComplete` of the dialog shown when the migration ends (the recreated one after a
-  rotation); the review's Back calls `onDismissRequest`; and `if (!scope.isMigrating)` before `viewModel.init(current,
-  target)` in the `LaunchedEffect`, so the recreated dialog keeps showing Mihon's progress instead of its options. One
-  `neiro.migration.DownloadConflictsHost(navigator)` line in `MainActivity`'s `Navigator` block shows the review screen
-  over any screen and runs the recovery sweep on every app start (`DownloadFiles.sweepOnce`, once per process: manga
-  folders of the downloads and Local folders holding `.neiro-` leftovers, folders it empties removed). `MigrationListScreen` shows Mihon's progress dialog only while no review waits:
-  `is MigrationListViewModel.Dialog.Progress -> if (!neiro.migration.reviewPending()) {` (one line), so the review is the
-  only dialog, also in an activity recreated mid-run, where the screens' dialogs would show above it. Strings:
-  `neiro_migration_*` and `neiro_download_review_*` (plus four `neiro_migration_*` plurals); icons `archive.svg`,
-  `compare.svg`, `link.svg`, `open_in_new.svg` and `stop.svg` (Material Icons, in `rounded/`).
+- **Migration, downloads:** `neiro.migration` takes the old entry's downloads along, without a question. One
+  "Downloads" checkbox (`MigrateDownloadsPreferences.downloads`): selected, Migrate moves them and Copy copies them;
+  not selected, nothing happens to them. Each download that is exactly one of the new entry's chapters
+  (`neiro.downloads.ChapterIdentity`, the rule the chapter refresh's re-upload rename uses too) and has no download
+  there goes onto it; every other one goes into the new entry's folder under the name only its own row gives and
+  becomes a kept row there, labelled "From <old source>" (`neiro.downloads.MigratedRows`, `MigrationPlan`). The new
+  series' group order is seeded from its downloads' groups when it has none (`ChapterUploads.orderFromDownloads`).
+  `MigrateMangaDialog`'s flag loop draws `neiro.migration.DownloadsDialogRow(current)` for `REMOVE_DOWNLOAD` instead
+  of its checkbox (Mihon's delete flag is no longer shown, and its stored value is ignored);
+  `MigrationConfigScreenSheet`'s remove-downloads switch is gone and one `neiro.migration.DownloadsSheetItem()` line
+  sits at the end of its data `FlowRow` (a chip next to Mihon's). `MigrateMangaUseCase` takes `MoveDownloadsToTarget`
+  as a constructor parameter and has four lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
+  replace)` right after the target's chapters are fetched (no file work; it refuses a migration of an entry to itself,
+  which Mihon's manual search allows, with a plain exception Mihon's catch-all swallows: "Same series, skipped"),
+  `moveDownloadsToTarget(downloadMoves)` right before `// Delete downloaded` (a blank line between), and Mihon's
+  delete condition changed to `if (downloadMoves.deleteOld && currentSource != null)` (`deleteOld` is always false:
+  a file that can't move stays with the old entry), and Mihon's `currentMangaUpdate` taken only
+  `.takeIf { replace && !downloadMoves.keepsOld }` (an old entry with downloads that couldn't move stays in the
+  library, so they stay in sight). A Local source target gets no downloads (Local reads its own folder). Rows take
+  read state, bookmark and progress only with Mihon's Chapters option (`MigrationFlag.CHAPTER`), and use the old URL
+  with a `#<old source id>` suffix, a URL no source lists. While files move, the pill shows "Moving downloads ·
+  120/400". What happened is said in one result pill ("148 downloads moved")
+  when the migration's coroutine ends (a bulk run: one for the run, from its outermost coroutine, found through
+  `Job.parent`; the run is marked by `+ neiro.migration.MigrationRun()` on the `launch` in
+  `MigrationListViewModel.migrateMangas`), so a later step of Mihon's failing can't swallow it. Migrating also cancels
+  the old entry's queued downloads. Two entries sharing one download folder rename the files in place. After the files,
+  the move itself makes what Mihon's migration writes after them (`neiro.downloads.MigrationEnd`, made by
+  `neiro.migration.MigrationEnds`: Mihon's `currentMangaUpdate` / `targetMangaUpdate` with the flags and notes, and the
+  custom cover), carried in the batch's open-journal index entry and made in the transaction that clears it, so a
+  cancel at Mihon's `updateManga.awaitAll` or the app stopping mid-move never leaves the moved files with an entry
+  outside the library: the recovery after a restart finishes the migration and says "Finished moving N downloads".
+  Mihon's own steps still run after it in the process. If Mihon changes what a migration writes after the downloads,
+  change `MoveDownloadsToTarget.plan` (which fills `MigrationEnd`) and `MigrationEnds` with it. Every download file move
+  goes through one journal per batch (`neiro.downloads.DownloadMoves`, storage in `neiro.migration.SafStorage`; the
+  states and their recovery are in its KDoc); what 0.21.3.36 and older left (`.neiro-batch-`, `.neiro-moved-`,
+  holders) is settled by `neiro.migration.LegacyLeftovers`. A move holds the folder locks of both series
+  (`neiro.migration.DownloadFolders`), which Mihon's writers of a series folder take too: `Downloader.downloadChapter`
+  wraps its `provider.getMangaDir(...)` call and its archive-or-rename plus `cache.addChapter` block in
+  `DownloadFolders.series`; in `DownloadManager`, the `withContext(Dispatchers.IO)` that opens `deleteChapters`
+  (`series`), `deleteManga` (`seriesIf(removeQueued, ...)`: `deleteChapters` calls it holding the lock),
+  `renameSource` (`renamingSource`) and `renameManga` (`renamingSeries`: an open journal of the folder is settled first,
+  and the index follows the rename) is replaced by that call, given `Dispatchers.IO` and labelled `withContext@`, so
+  the bodies and their `return@withContext` stay Mihon's. One
+  `neiro.migration.MigrationHost()` line in `MainActivity`'s `Navigator` block
+  shows the result pill (lifted above bottom bars and floating buttons) over any screen and runs the recovery sweep
+  on every app start (`DownloadFiles.sweepOnce`, once per process; a move waits for it: open journals first, then
+  manga folders of the downloads and Local folders holding `.neiro-` leftovers, folders it empties removed). A
+  migrated row is added once its file is placed, with its record, in the transaction that records it added in the open
+  journals' index (`neiro_open_journal`, `NeiroTables.OpenJournal`, written before the journal file). The range-bar sheet, its
+  matcher and the migration tour steps for the Merge tool are in the history of branch `migrate-simple`.
+  Strings: `neiro_migration_*` (plus `neiro_migration_*` plurals).
 - **Mihon PRs carried ahead of Mihon:** the operator's PRs 4353 (an extension stays listed when its store's listing
   fails) and 4352 (an orphaned extension is untrusted, so disabled, until trusted again; stacked on 4353) are
   cherry-picked as their own commits ("Don't mark extensions obsolete when their store fails to load", "Disable
@@ -422,8 +431,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   number unless the name has the number); `MangaChapterListItem` takes `preview`, dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
-  strings and plurals and the `star`, `star_half`, `lock`, `translate` icons, and `keyboard_arrow_right.svg` in
-  `autoMirroredRounded`.
+  strings and plurals and the `star`, `star_half`, `lock`, `translate`, `link`, `open_in_new` icons (`link` and
+  `open_in_new` for the About sheet's links), and `keyboard_arrow_right.svg` in `autoMirroredRounded`.
 - **Source migrators:** tachiyomix 1.7's `SourceMigrator` and `SourceMigrators` in `source-api` (copied verbatim, keep
   rules appended to `source-api/consumer-proguard.pro`). One line in `ExtensionLoader.loadExtension` before it returns
   `Extension.Loaded`: `neiro.migrators.SourceMigratorRunner.loaded(pkgName, versionCode, metaData, classLoader)`. It
@@ -461,4 +470,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook). It
   points at elements marked with `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse), each
   step once, the first time its element is on screen (`__APP_STATE_neiro_tour_seen`). A new feature is a new
-  `TourStep` and target. Strings `neiro_tour_*`.
+  `TourStep` and target. Steps belong to a `TourScope`: the range-bar sheet (kept for the Merge tool, not shown by
+  anything yet) wraps its dialog window in its own `FeatureTour(scope = TourScope.Migration)` (strip, groups and
+  Finish on a sheet with a strip, Pick on the first Which chapter? card). Strings `neiro_tour_*`.

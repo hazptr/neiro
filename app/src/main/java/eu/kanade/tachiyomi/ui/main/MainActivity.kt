@@ -357,7 +357,7 @@ class MainActivity : BaseActivity() {
                     navigator = navigator,
                     resultEventBus = resultEventBus,
                 )
-                neiro.migration.DownloadConflictsHost(navigator)
+                neiro.migration.MigrationHost()
 
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()

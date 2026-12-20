@@ -3,6 +3,8 @@ package neiro.downloads
 import android.content.ContentResolver
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadProvider
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import java.util.TreeMap
 
@@ -18,7 +20,7 @@ import java.util.TreeMap
  * - under its own name: only an own name ([ownNames]), so a file a later chapter of the same name downloads is never
  *   taken;
  * - rename pending: as just dropped, else the file under a shared name, unless a listed chapter finding it is the same
- *   chapter again ([NotOnSourcePlan.sameChapter]); a listed chapter can't have downloaded under a name that was taken.
+ *   chapter again ([ChapterIdentity.same]); a listed chapter can't have downloaded under a name that was taken.
  *
  * Two kept rows on one file: it is the one whose names fit it best ([owns]), else the lower id; the other has none.
  */
@@ -89,7 +91,7 @@ internal class KeptFiles(
         row == null -> unclaimed(chapter)
         !row.pending -> provider.ownNames(chapter).firstNotNullOfOrNull(find)
         else -> unclaimed(chapter) ?: provider.ownNamesFirst(chapter).firstNotNullOfOrNull(find)
-            ?.takeIf { file -> listedFinding(file).none { NotOnSourcePlan.sameChapter(chapter, it) } }
+            ?.takeIf { file -> listedFinding(file).none { ChapterIdentity.same(chapter, it) } }
     }
 
     /** [chapter]'s first file by [ownNamesFirst] that no listed chapter finds. */
@@ -134,6 +136,20 @@ internal class SeriesFolder private constructor(val dir: UniFile, private val en
             return SeriesFolder(dir, entries)
         }
     }
+}
+
+/**
+ * Renames this file in its folder to [name], the one rename of a download in place (chapter refresh, migration). False
+ * when it couldn't, also when the storage gave it another name (a storage provider renames onto a taken name as
+ * "name (1)"), which is undone.
+ */
+internal fun UniFile.renameExactly(name: String): Boolean {
+    val before = this.name
+    if (renameTo(name) && this.name == name) return true
+    if (before != null && this.name != before && !renameTo(before)) {
+        logcat(LogPriority.ERROR) { "Download renamed to ${this.name}, not $name" }
+    }
+    return false
 }
 
 /** [names] as a [KeptFiles] lookup: the entry of a name in any case. */

@@ -42,7 +42,6 @@ class MigrateMangaUseCase(
     private val upsertTrack: UpsertTrack,
     private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
-    private val moveDownloadsToLocal: neiro.migration.MoveDownloadsToLocal,
     private val moveDownloadsToTarget: neiro.migration.MoveDownloadsToTarget,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
@@ -54,7 +53,7 @@ class MigrateMangaUseCase(
 
         try {
             val _ = updateMangaFromRemote(target, updateChapters = true).getOrThrow()
-            val downloadMoves = moveDownloadsToTarget.review(current, target, replace)
+            val downloadMoves = moveDownloadsToTarget.plan(current, target, replace)
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
@@ -125,7 +124,7 @@ class MigrateMangaUseCase(
             val currentMangaUpdate = MangaUpdate(current.id) {
                 favoriteAt = null
             }
-                .takeIf { replace }
+                .takeIf { replace && !downloadMoves.keepsOld }
             val targetMangaUpdate = MangaUpdate(target.id) {
                 favoriteAt = current.favoriteAt?.takeIf { replace } ?: Clock.System.now()
                 chapterFlags = current.chapterFlags
@@ -134,7 +133,6 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
-            moveDownloadsToLocal(downloadMoves)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

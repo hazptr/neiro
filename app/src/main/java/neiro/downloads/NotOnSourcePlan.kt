@@ -1,6 +1,5 @@
 package neiro.downloads
 
-import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
 import kotlin.math.abs
 
@@ -9,49 +8,6 @@ import kotlin.math.abs
  * Pure, so they are tested apart from both.
  */
 internal object NotOnSourcePlan {
-
-    /**
-     * Each downloaded removed chapter paired with its re-upload: the one added chapter with the same number, volume,
-     * language and groups and the same name (see [sameName]), when that chapter is also the only removed one it would
-     * pair with. Anything else (no number, a renamed or placeholder chapter, several candidates on either side) stays
-     * unpaired.
-     */
-    fun reuploads(downloaded: List<Chapter>, added: List<Chapter>): Map<Chapter, Chapter> {
-        if (downloaded.isEmpty() || added.isEmpty()) return emptyMap()
-        val addedByKey = added.filter { it.isRecognizedNumber }.groupBy(::key)
-        val downloadedByKey = downloaded.filter { it.isRecognizedNumber }.groupBy(::key)
-        return buildMap {
-            for ((key, olds) in downloadedByKey) {
-                val news = addedByKey[key] ?: continue
-                val old = olds.singleOrNull() ?: continue
-                val new = news.singleOrNull() ?: continue
-                if (sameName(old.name, new.name)) put(old, new)
-            }
-        }
-    }
-
-    /** Whether [new] is [old] again as [reuploads] pairs them, leaving the candidates on either side aside. */
-    fun sameChapter(old: Chapter, new: Chapter): Boolean =
-        old.isRecognizedNumber && new.isRecognizedNumber && key(old) == key(new) && sameName(old.name, new.name)
-
-    /**
-     * Whether two chapter names say the same once the chapter and volume words, punctuation, case and leading zeros
-     * are set aside: "Chapter 012: Home" and "Ch. 12 - home" do, "Ch. 12 (removed)" and "Chapter 12" don't.
-     */
-    fun sameName(a: String, b: String): Boolean = nameWords(a) == nameWords(b)
-
-    private fun nameWords(name: String): List<String> {
-        val text = VOLUME.replace(name.lowercase(), " ").let { CHAPTER_WORD.replace(it, " ") }
-        return WORD.findAll(text).map { match ->
-            val word = match.value
-            if (word.first().isDigit()) word.toBigDecimal().stripTrailingZeros().toPlainString() else word
-        }.toList()
-    }
-
-    private const val CHAPTER_WORDS = "chapter|chap|ch|episode|ep|cap|capítulo|capitulo|chapitre|kapitel|bölüm|глава"
-    private val CHAPTER_WORD = Regex("(?<!\\p{L})(?:$CHAPTER_WORDS)(?!\\p{L})")
-    private val VOLUME = Regex("(?<!\\p{L})(?:volume|vol|tome|tomo|том)\\.?\\s*\\d+(?:\\.\\d+)?")
-    private val WORD = Regex("\\p{L}+|\\d+(?:\\.\\d+)?")
 
     /**
      * The renames that may go ahead: [newNames] maps each pair's old chapter to the folder name its download would get,
@@ -96,16 +52,5 @@ internal object NotOnSourcePlan {
         return orders.minByOrNull { (old, _) -> old }?.let { (_, new) -> new - 1 }
     }
 
-    private data class Key(val number: Double, val volume: String?, val language: String?, val groups: Set<String>)
-
-    private fun volumeOf(chapter: Chapter) = chapter.volume?.trim()?.takeUnless { it.isEmpty() || it == Chapter.NAN }
-
-    private fun key(chapter: Chapter) = Key(
-        number = chapter.chapterNumber,
-        volume = volumeOf(chapter),
-        language = chapter.language?.lowercase(),
-        groups = ChapterUploads.groupsOf(chapter).mapNotNullTo(HashSet()) { group ->
-            group.trim().lowercase().takeIf(String::isNotEmpty)
-        },
-    )
+    private fun volumeOf(chapter: Chapter) = ChapterIdentity.volumeOf(chapter)
 }

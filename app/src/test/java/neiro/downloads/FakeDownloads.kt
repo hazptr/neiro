@@ -12,7 +12,11 @@ import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.series.SeriesKey
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.history.model.History
+import tachiyomi.domain.history.model.HistoryUpdate
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -270,10 +274,45 @@ class FakeDownloads {
                 .map { it.copy(id = nextId++) }
             val updates = thirdArg<List<tachiyomi.domain.chapter.model.ChapterRemoteUpdate>>().associateBy { it.id }
             removedIds += removed
+            history.removeAll { it.chapterId in removed }
             db = db.filterNot { it.id in removed }.map { chapter ->
-                updates[chapter.id]?.let { chapter.copy(name = it.name, sourceOrder = it.sourceOrder) } ?: chapter
+                updates[chapter.id]?.let {
+                    chapter.copy(name = it.name, scanlators = it.scanlators, sourceOrder = it.sourceOrder)
+                } ?: chapter
             } + added
             added
+        }
+        coEvery { update(any()) } answers {
+            val update = firstArg<ChapterUpdate>()
+            db = db.map { chapter ->
+                if (chapter.id != update.id) return@map chapter
+                chapter.copy(
+                    read = update.read ?: chapter.read,
+                    bookmark = update.bookmark ?: chapter.bookmark,
+                    lastPageRead = update.lastPageRead ?: chapter.lastPageRead,
+                )
+            }
+        }
+    }
+
+    /** The reading history, as the database keeps it: one per chapter, gone with its chapter. */
+    val history = mutableListOf<History>()
+
+    val historyRepository = mockk<HistoryRepository> {
+        coEvery { getHistoryByMangaId(any()) } answers {
+            val ids = db.filter { it.mangaId == firstArg<Long>() }.mapTo(HashSet()) { it.id }
+            history.filter { it.chapterId in ids }
+        }
+        coEvery { upsertHistory(any()) } answers {
+            val update = firstArg<HistoryUpdate>()
+            val existing = history.firstOrNull { it.chapterId == update.chapterId }
+            history.removeAll { it.chapterId == update.chapterId }
+            history += History(
+                id = existing?.id ?: (history.maxOfOrNull { it.id } ?: 0) + 1,
+                chapterId = update.chapterId,
+                readAt = update.readAt,
+                readDuration = (existing?.readDuration ?: 0) + update.sessionReadDuration,
+            )
         }
     }
 
@@ -329,5 +368,7 @@ class FakeDownloads {
         override val libraryPreferences = mockk<LibraryPreferences> {
             every { disallowNonAsciiFilenames } returns mockk { every { get() } returns false }
         }
+        override val sourceManager = mockk<tachiyomi.domain.source.service.SourceManager>(relaxed = true)
+        override val historyRepository = this@FakeDownloads.historyRepository
     }
 }

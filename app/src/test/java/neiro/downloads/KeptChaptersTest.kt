@@ -13,6 +13,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.db.TestDatabase
+import neiro.migration.DbOpenJournals
 import neiro.series.SeriesKey
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -207,4 +208,37 @@ class KeptChaptersTest {
             w.records(manga) shouldBe mapOf("/d" to KeptRow(origin = "Northwind"))
             w.store.shown(manga).keys shouldBe setOf("/d")
         }
+
+    @Test
+    fun `the open journals' index keeps the rows and their progress together`() = runBlocking<Unit> {
+        val w = World(open())
+        val manga = w.series(1)
+        val index = DbOpenJournals(w.t.db)
+        val entry = OpenJournal("j", FolderRef("Src", "Old"), FolderRef("Src", "New"))
+        index.put(entry) shouldBe true
+        index.all() shouldBe listOf(entry)
+        val progressed = entry.copy(rowsAdded = setOf(0, 1))
+        fun addRow() = suspend {
+            w.store.update(SeriesKey.of(manga)) { it + ("/r" to KeptRow(origin = "Old")) }
+            w.chapter(manga, "/r")
+        }
+        // The rows' sink gave up: neither the rows nor the progress stay
+        index.putAfter(progressed) {
+            addRow()()
+            false
+        } shouldBe false
+        index.all() shouldBe listOf(entry)
+        w.records(manga).shouldBeEmpty()
+        w.urls(manga) shouldBe emptySet()
+
+        index.putAfter(progressed) {
+            addRow()()
+            true
+        } shouldBe true
+        index.all() shouldBe listOf(progressed)
+        w.records(manga) shouldBe mapOf("/r" to KeptRow(origin = "Old"))
+        w.urls(manga) shouldBe setOf("/r")
+        index.remove("j") shouldBe true
+        index.all() shouldBe emptyList()
+    }
 }

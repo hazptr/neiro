@@ -22,11 +22,15 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterRemoteUpdate
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.history.model.HistoryUpdate
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
@@ -45,6 +49,8 @@ interface NotOnSourceGraph {
     val storageManager: StorageManager
     val downloadCache: DownloadCache
     val libraryPreferences: LibraryPreferences
+    val sourceManager: SourceManager
+    val historyRepository: HistoryRepository
 }
 
 /** What a delete the user asked for does with a title's kept rows, worked out before anything is deleted. */
@@ -104,6 +110,11 @@ class KeptRefresh internal constructor(
      * which removed rows have a download: none leaves the database, and the next refresh decides.
      */
     private val deferred: Boolean = false,
+    /**
+     * Kept rows whose download was renamed onto a chapter new to the list, by that chapter's URL: the chapter takes
+     * the row's state when it is inserted ([writing]).
+     */
+    private val merged: Map<String, Chapter> = emptyMap(),
 ) {
     /**
      * Whether Mihon's rename of [old]'s download to [new]'s name waits: it would move a pending kept row's file, or
@@ -165,7 +176,9 @@ class KeptRefresh internal constructor(
 
     /**
      * [repository], whose [ChapterRepository.updateFromRemote] (the refresh's one database write) writes the records
-     * [removed] worked out in the same transaction.
+     * [removed] worked out in the same transaction. A chapter new to the list that a kept row's download was renamed
+     * onto takes, as it is inserted, what a listed chapter keeps of the row leaving the database: read state, bookmark,
+     * progress, fetch date and history.
      */
     fun writing(repository: ChapterRepository): ChapterRepository = object : ChapterRepository by repository {
         override suspend fun updateFromRemote(
@@ -173,14 +186,45 @@ class KeptRefresh internal constructor(
             added: List<Chapter>,
             updated: List<ChapterRemoteUpdate>,
         ): List<Chapter> {
-            val change = records ?: return repository.updateFromRemote(removedIds, added, updated)
-            val store = NotOnSource.graph().keptChapters
+            val change = records
+            val removing = removedIds.toHashSet()
+            val carried = merged.filterValues { it.id in removing }
+            if (change == null && carried.isEmpty()) return repository.updateFromRemote(removedIds, added, updated)
+            val graph = NotOnSource.graph()
+            val store = graph.keptChapters
             return store.transaction {
-                store.update(SeriesKey.of(manga), change)
-                repository.updateFromRemote(removedIds, added, updated)
+                if (change != null) store.update(SeriesKey.of(manga), change)
+                // Read before the delete takes it along
+                val history = if (carried.isEmpty()) {
+                    emptyList()
+                } else {
+                    graph.historyRepository.getHistoryByMangaId(
+                        manga.id,
+                    )
+                }
+                val inserted = repository.updateFromRemote(
+                    removedIds,
+                    added.map { new -> carried[new.url]?.let { new.carrying(it) } ?: new },
+                    updated,
+                )
+                inserted.forEach { new ->
+                    val row = carried[new.url] ?: return@forEach
+                    val moved = history.firstOrNull { it.chapterId == row.id } ?: return@forEach
+                    val readAt = moved.readAt ?: return@forEach
+                    graph.historyRepository.upsertHistory(HistoryUpdate(new.id, readAt, moved.readDuration))
+                }
+                inserted
             }.also { records = null }
         }
     }
+
+    /** This new chapter with [row]'s state on top of what Mihon's carry-over gave it. */
+    private fun Chapter.carrying(row: Chapter) = copy(
+        read = read || row.read,
+        bookmark = bookmark || row.bookmark,
+        lastPageRead = maxOf(lastPageRead, row.lastPageRead),
+        dateFetch = row.dateFetch,
+    )
 
     /**
      * The source order changes of the kept rows: a numbered one sits next to its nearest listed chapter by number, any
@@ -246,8 +290,11 @@ object NotOnSource {
      *
      * A row kept before stays: only an index rebuild hides it. A row the source drops now stays when the index has a
      * download for it, as [KeptFiles] gives it; a listed chapter's file is its own, and the old row goes as in Mihon. A
-     * download whose chapter was re-uploaded under a new URL (see [NotOnSourcePlan.reuploads]) is renamed onto the new
-     * chapter when nothing else has or takes that name, and its old row goes. Every other kept download takes the name
+     * kept download whose exact chapter ([ChapterIdentity.pairs]) the source lists without a download (re-uploaded
+     * under a new URL, or listed again after a migration brought the row) is renamed onto that chapter when nothing
+     * else has or takes that name, and its row goes: a queued download of that chapter is cancelled first, and the
+     * chapter takes the row's read state, bookmark, progress and history (one listed before by [carry], one new to the
+     * list as it is inserted, [KeptRefresh.writing]). Every other kept download takes the name
      * only its own URL gives ([ownName]), by one lookup of that file, so no later chapter of the same name can share,
      * take or overwrite it; a rename that can't happen now (storage unreadable, name taken) is pending, and tried again
      * on each refresh. A kept row the source lists again is a listed chapter, its download handed back to Mihon's
@@ -281,19 +328,30 @@ object NotOnSource {
         val files = index.keptFiles(named, removed.associateWith { previous[it.url] })
         val downloaded = removed.mapNotNull { chapter -> files.fileOf(chapter)?.let { chapter to it } }.toMap()
 
-        val added = listed.filter { it.url !in rows }
-        val pairs = NotOnSourcePlan.reuploads(downloaded.keys.toList(), added)
-            .filterValues { new -> files.mihonFile(new) == null }
+        // Any listed chapter without a download takes its exact match, so a chapter listed again merges
+        val pairs = ChapterIdentity.pairs(downloaded.keys.toList(), listed)
+            .filterValues { new -> files.mihonFile(new) == null && rows[new.url]?.let(files::mihonFile) == null }
             // Mihon's rename takes the first file it finds by name, which may be a listed chapter's
             .filterKeys { old -> files.mihonFile(old).equals(downloaded.getValue(old), ignoreCase = true) }
         val newNames = pairs.mapValues { (_, new) -> provider.fileName(new, cbz = false) }
         val renamed = HashSet<Chapter>()
+        val merged = HashMap<String, Chapter>()
         // Nor onto a name Mihon's loop renames a listed chapter's download to
         for (old in NotOnSourcePlan.withoutCollisions(newNames, index.names + mihonNames)) {
             val oldName = downloaded.getValue(old)
+            val listedRow = rows[pairs.getValue(old).url]
+            // Its download would land on the file, or fail on it
+            listedRow?.let { graph.downloadManager.getQueuedDownloadOrNull(it.id) }
+                ?.let { graph.downloadManager.cancelQueuedDownloads(listOf(it)) }
             index.keeping(oldName) { graph.downloadManager.renameChapter(source, manga, old, pairs.getValue(old)) }
             // Mihon's rename takes the old name out of the index only when it worked
-            if (index.find(oldName) == null) renamed += old
+            if (index.find(oldName) != null) continue
+            renamed += old
+            if (listedRow != null) {
+                guarded(Unit) { carry(manga, old, listedRow, graph) }
+            } else {
+                merged[pairs.getValue(old).url] = old
+            }
         }
 
         val kept = HashMap<Chapter, KeptRow>()
@@ -316,7 +374,33 @@ object NotOnSource {
             provider,
             held = held,
             deferred = deferred,
+            merged = merged,
         )
+    }
+
+    /**
+     * [row]'s read state, bookmark, progress and history onto [onto], an already listed chapter its download merged onto,
+     * before the row leaves the database: read or bookmarked if either is, the further page, the later read time and
+     * both read times added up.
+     */
+    private suspend fun carry(manga: Manga, row: Chapter, onto: Chapter, graph: NotOnSourceGraph) {
+        val read = row.read && !onto.read
+        val bookmark = row.bookmark && !onto.bookmark
+        val page = row.lastPageRead > onto.lastPageRead
+        if (read || bookmark || page) {
+            graph.chapterRepository.update(
+                ChapterUpdate(onto.id) {
+                    if (read) this.read = true
+                    if (bookmark) this.bookmark = true
+                    if (page) lastPageRead = row.lastPageRead
+                },
+            )
+        }
+        val history = graph.historyRepository.getHistoryByMangaId(manga.id)
+        val moved = history.firstOrNull { it.chapterId == row.id } ?: return
+        val readAt = listOfNotNull(moved.readAt, history.firstOrNull { it.chapterId == onto.id }?.readAt).maxOrNull()
+            ?: return
+        graph.historyRepository.upsertHistory(HistoryUpdate(onto.id, readAt, moved.readDuration))
     }
 
     /** The names Mihon's loop renames listed chapters' downloads to, without `.cbz`, [rows] being the database's. */
@@ -430,14 +514,8 @@ object NotOnSource {
             val name = to(original.isCbz)
             // Looked up on the storage too: a storage provider renames onto a taken name as "name (1)"
             if (find(name) != null || dir.findFile(name) != null) return@guarded false
-            if (!found.renameTo(name)) return@guarded false
-            if (dir.findFile(name) == null) {
-                // Landed under another name, which no chapter finds
-                if (!found.renameTo(original) || dir.findFile(original) == null) {
-                    logcat(LogPriority.ERROR) { "Kept download renamed to ${found.name}, not $name" }
-                }
-                return@guarded false
-            }
+            // Landed under another name, which no chapter finds: undone
+            if (!found.renameExactly(name)) return@guarded false
             keeping(file) {
                 graph.downloadCache.removeChapter(chapter, manga)
                 graph.downloadCache.addChapter(name, dir, manga)
@@ -679,7 +757,7 @@ object NotOnSource {
         )
     }
 
-    private fun downloadsRootReadable(): Boolean {
+    internal fun downloadsRootReadable(): Boolean {
         val root = graph().storageManager.getDownloadsDirectory() ?: return false
         return root.exists() && root.canRead() && root.listFiles() != null
     }

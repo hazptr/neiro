@@ -32,6 +32,7 @@ import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Translate
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.icons.materialsymbols.roundedfilled.Visibility
+import neiro.downloads.KeptRow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.i18n.MR
@@ -56,8 +57,8 @@ data class ChapterRow(
     val likes: Long?,
     /** The chapter has background music. */
     val hasMusic: Boolean,
-    /** Downloaded, and the source no longer lists it. */
-    val notOnSource: Boolean = false,
+    /** A kept row: downloaded, and its source doesn't list it (gone from it, or a migration brought it). */
+    val kept: KeptRow? = null,
 ) {
     /**
      * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
@@ -108,16 +109,16 @@ private fun String.containsNumber(value: String): Boolean {
     return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of [chapter], one of the series' [chapters] as listed; [notOnSource]: a kept row. */
+/** The row facts of [chapter], one of the series' [chapters] as listed; [kept]: its record, when it is a kept row. */
 @Composable
-fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, notOnSource: Boolean): ChapterRow {
+fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, kept: KeptRow?): ChapterRow {
     val mixedLanguages = remember(chapters) { MixedLanguages.of(chapters) }
     val locale = appLocale()
-    return remember(chapter, mixedLanguages, locale, notOnSource) {
+    return remember(chapter, mixedLanguages, locale, kept) {
         chapterRow(chapter, System.currentTimeMillis()) { tag ->
             languageName(tag, locale).takeIf { mixedLanguages }
         }
-            .copy(notOnSource = notOnSource)
+            .copy(kept = kept)
     }
 }
 
@@ -191,7 +192,7 @@ fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
 }
 
 /**
- * The end of the row's second line: "Not on source" for a kept download, "Unlocks in 2 days" for a scheduled
+ * The end of the row's second line: "Not on source" or "From <source>" for a kept row, "Unlocks in 2 days" for a scheduled
  * chapter, then the source's note, e.g. "Premium", then the chapter's views and likes.
  */
 @Composable
@@ -201,11 +202,14 @@ fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
         val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
         stringResource(MR.strings.preview_unlocks, time.toString())
     }
-    val notOnSource = if (row.notOnSource) stringResource(MR.strings.neiro_not_on_source) else null
-    if (notOnSource != null) {
+    val keptLabel = row.kept?.let { kept ->
+        kept.origin?.let { stringResource(MR.strings.neiro_kept_from, it) }
+            ?: stringResource(MR.strings.neiro_not_on_source)
+    }
+    if (keptLabel != null) {
         if (leadingDot) DotSeparatorText()
         Text(
-            text = notOnSource,
+            text = keptLabel,
             color = MaterialTheme.colorScheme.tertiary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -213,11 +217,11 @@ fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
     }
     val text = listOfNotNull(unlocks, row.note)
     text.forEachIndexed { index, part ->
-        if (leadingDot || notOnSource != null || index > 0) DotSeparatorText()
+        if (leadingDot || keptLabel != null || index > 0) DotSeparatorText()
         Text(text = part, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (row.views == null && row.likes == null) return
-    if (leadingDot || notOnSource != null || text.isNotEmpty()) DotSeparatorText()
+    if (leadingDot || keptLabel != null || text.isNotEmpty()) DotSeparatorText()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         row.views?.let { ChapterCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
         row.likes?.let { ChapterCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }

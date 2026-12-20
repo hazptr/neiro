@@ -92,6 +92,7 @@ class NeiroSchemaTest {
             "neiro_related_section",
             "neiro_related_title",
             "neiro_kept_chapter",
+            "neiro_open_journal",
         )
     }
 
@@ -278,6 +279,7 @@ class NeiroSchemaTest {
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
             listOf(
                 "neiro_kept_chapter",
+                "neiro_open_journal",
                 "neiro_related_section",
                 "neiro_related_title",
                 "neiro_series_setting",
