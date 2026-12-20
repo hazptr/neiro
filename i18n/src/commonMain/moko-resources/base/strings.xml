@@ -494,6 +494,7 @@
     <string name="neiro_not_on_source_delete_title">Delete %1$s?</string>
     <string name="neiro_not_on_source_delete_one">It will leave the list.</string>
     <string name="neiro_not_on_source_not_downloaded">Download not found</string>
+    <string name="neiro_storage_failed_to_create_file">Failed to create file: %s</string>
     <string name="neiro_kept_from">From %1$s</string>
     <string name="neiro_match_title">Match downloads from %1$s</string>
     <string name="neiro_match_button">Match %1$d</string>

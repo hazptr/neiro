@@ -26,6 +26,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
+import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderRef
 import neiro.downloads.Listing
 import neiro.downloads.NotOnSource
@@ -244,7 +245,7 @@ class DownloadsExplorer(
     /** Reads the whole downloads folder for the size index: after each download index rebuild. */
     suspend fun scan() = withContext(Dispatchers.IO) {
         working.withLock {
-            val root = storageManager.getDownloadsDirectory()?.uri?.toString() ?: return@withLock
+            val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return@withLock
             val scanned = SizeIndex.scan(files.fs, root, index.read()) ?: return@withLock
             index.write(scanned)
         }

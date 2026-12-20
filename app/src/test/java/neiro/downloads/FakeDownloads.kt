@@ -29,6 +29,11 @@ import tachiyomi.domain.storage.service.StorageManager
  */
 class FakeDownloads {
 
+    init {
+        // The storage location is a granted folder
+        DownloadLocation.granted = { true }
+    }
+
     /** Chapter folders by name; the value is the folder's identity. */
     val folders = mutableMapOf<String, Uri>()
 

@@ -20,6 +20,7 @@ import mihon.core.metro.AppCoroutineScope
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.downloads.CheckedMoveFs
+import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
 import neiro.downloads.FolderAt
 import neiro.downloads.FolderKey
@@ -73,7 +74,7 @@ class DownloadFiles(
         CheckedMoveFs(
             SafStorage(
                 context,
-                root = { storageManager.getDownloadsDirectory()?.uri?.toString() },
+                root = { DownloadLocation.root(storageManager)?.uri?.toString() },
                 localRoot = { storageManager.getLocalSourceDirectory()?.uri?.toString() },
             ),
         )
@@ -207,7 +208,7 @@ class DownloadFiles(
 
     /** The series folders in the source folder [source] that hold a `.neiro-` entry. */
     private fun seriesFolders(source: String): List<Place> {
-        val root = storageManager.getDownloadsDirectory()?.uri?.toString() ?: return emptyList()
+        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return emptyList()
         val sourceUri = (fs.list(root) as? Listing.Listed)?.nodes
             ?.firstOrNull { it.isDirectory && it.name.equals(source, ignoreCase = true) }
             ?.let { fs.child(root, it.name) }
@@ -249,7 +250,7 @@ class DownloadFiles(
                 recoverIndexed(entry, *places)
             }
         }
-        val root = storageManager.getDownloadsDirectory()?.uri?.toString()
+        val root = DownloadLocation.root(storageManager)?.uri?.toString()
         val sources = root?.let { (fs.list(it) as? Listing.Listed)?.nodes }.orEmpty().filter { it.isDirectory }
         sources.forEach { sourceDir ->
             if (sourceDir.name.startsWith(PREFIX)) return@forEach
@@ -265,7 +266,7 @@ class DownloadFiles(
             }
             if (removed) {
                 locks.withFolders(listOf(FolderKey(sourceDir.name, null))) {
-                    val uri = fs.child(root!!, sourceDir.name) ?: return@withFolders
+                    val uri = root?.let { fs.child(it, sourceDir.name) } ?: return@withFolders
                     if (!queued(sourceDir.name, null)) removeIfEmptyFolder(uri)
                 }
             }
@@ -365,7 +366,7 @@ class DownloadFiles(
         val at = place(ref)
         if (at != null && !removeIfEmptyFolder(at.uri)) return
         resyncFolder(ref)
-        val root = storageManager.getDownloadsDirectory()?.uri?.toString() ?: return
+        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return
         val sourceUri = fs.child(root, ref.source) ?: return
         if (!queued(ref.source, null) && removeIfEmptyFolder(sourceUri)) {
             sourcesOf(ref.source).forEach { downloadCache.removeSource(it) }

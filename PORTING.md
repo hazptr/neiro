@@ -509,3 +509,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   needs an icon to compile. Icons added for it: `shuffle`, `drive_file_move`, `library_books`, `extension`,
   `checklist`, `check_box`, `toggle_on`, `toggle_off`, `cookie`, `saved_search`, `vertical_align_top`,
   `vertical_align_bottom`, `restart_alt`.
+- **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may
+  write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
+  all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the
+  explorer's size index, migration moves, kept rows) reads the downloads folder through `DownloadLocation.root`, so it
+  does nothing without one. `Downloader`'s four
+  `createDirectory(...)!!`/`createFile(...)!!` (the chapter's temporary folder, a page's `.tmp` file in
+  `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
+  which throw an `IOException` naming the path instead of a bare null check. String
+  `neiro_storage_failed_to_create_file`.

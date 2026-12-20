@@ -799,7 +799,7 @@ object NotOnSource {
     }
 
     internal fun downloadsRootReadable(): Boolean {
-        val root = graph().storageManager.getDownloadsDirectory() ?: return false
+        val root = DownloadLocation.root(graph().storageManager) ?: return false
         return root.exists() && root.canRead() && root.listFiles() != null
     }
 

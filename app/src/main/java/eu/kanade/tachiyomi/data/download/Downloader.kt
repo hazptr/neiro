@@ -449,7 +449,7 @@ class Downloader(
             return
         }
 
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = neiro.downloads.StorageWrites.directory(context, mangaDir, chapterDirname + TMP_DIR_SUFFIX)
 
         try {
             // If the page list already exists, start from the file
@@ -586,7 +586,7 @@ class Downloader(
         page.progress = 0
         return flow {
             val file = tmpDir.findFile("$filename.tmp")
-                ?: tmpDir.createFile("$filename.tmp")!!
+                ?: neiro.downloads.StorageWrites.file(context, tmpDir, "$filename.tmp")
 
             try {
                 source.getImage(page, file.length()).use {
@@ -630,7 +630,7 @@ class Downloader(
         val tmpFile = chapterCache.openImage(imageUrl)?.use { input ->
             // Delete temp file if it exists
             tmpDir.findFile("$filename.tmp")?.delete()
-            tmpDir.createFile("$filename.tmp")!!.also { tmpFile ->
+            neiro.downloads.StorageWrites.file(context, tmpDir, "$filename.tmp").also { tmpFile ->
                 tmpFile.openOutputStream().use { output ->
                     input.copyTo(output)
                 }
@@ -745,7 +745,7 @@ class Downloader(
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
-        dir.createFile(COMIC_INFO_FILE)!!.openOutputStream().use {
+        neiro.downloads.StorageWrites.file(context, dir, COMIC_INFO_FILE).openOutputStream().use {
             val comicInfoString = xml.encodeToString(ComicInfo.serializer(), comicInfo)
             it.write(comicInfoString.toByteArray())
         }
