@@ -11,6 +11,9 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.core.navigation.LocalNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.LibraryBooks
+import mihon.icons.materialsymbols.rounded.Storage
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.reflect.KClass
@@ -34,10 +37,12 @@ fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
     return listOfNotNull(
         AppBar.OverflowAction(
             title = stringResource(MR.strings.action_related_titles),
+            icon = MaterialSymbols.Rounded.LibraryBooks,
             onClick = sheet::open,
         ).takeIf { RelatedTitlesSupport.capabilities(success.source).any },
         AppBar.OverflowAction(
             title = stringResource(MR.strings.neiro_explorer_manage),
+            icon = MaterialSymbols.Rounded.Storage,
             onClick = { navigator.push(neiro.explorer.DownloadsExplorerRoute(success.manga.id)) },
         ).takeIf { success.manga.favorite },
     )

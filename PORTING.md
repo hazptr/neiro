@@ -491,3 +491,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `TourStep` and target. Steps belong to a `TourScope`: the range-bar sheet (kept for the Match tool, not shown by
   anything yet) wraps its dialog window in its own `FeatureTour(scope = TourScope.Migration)` (strip, groups and
   Finish on a sheet with a strip, Pick on the first Which chapter? card). Strings `neiro_tour_*`.
+- **Menu icons:** one icon line per menu item (`icon = MaterialSymbols...`, plus its imports) in `AppBar.kt`
+  (`OverflowAction` takes a required `icon`, drawn in the overflow menu), `DownloadDropdownMenu`, `LibraryToolbar`,
+  `MangaToolbar`, `ReaderTopBar`, `WebViewScreenContent`, `ExtensionDetailsScreen`, `BrowseSourceToolbar`,
+  `ExtensionsTab`, `DownloadQueueScreen`, `DownloadQueueList`, `MigrationConfigScreen`, `MigrationListScreenContent`,
+  `TrackInfoDialogHome`, `TrackerSearch`, `MangaBottomActionMenu`, `ChapterDownloadIndicator`, `MangaInfoHeader`,
+  `MangaCoverDialog` and `ChapterSettingsDialog`. Files that called Material's `DropdownMenuItem` (and
+  `MigrationListScreenContent` its `DropdownMenu`) import the wrapper's instead. The wrapper,
+  `presentation/components/DropdownMenu.kt`, is Neiro's: Material 3's rounded menu container and item shapes
+  (`MenuDefaults`), 112 to 280 dp wide, in Material's `DropdownMenuPopup` so it keeps Material's 8 dp margin from the
+  screen's sides; `DropdownMenuItem` takes a required `icon`; `RadioMenuItem`
+  (`SelectableDropdownMenuItem`) highlights the selected option, with its `icon` or a check; `CheckMenuItem`
+  (`CheckableDropdownMenuItem`); `NestedMenuItem` takes an `icon`. presentation-core's `SettingsItems.SelectItem` styles
+  its `ExposedDropdownMenu` the same way, lists options as `SelectableDropdownMenuItem`s and pads the `ExposedDropdownMenuBox`
+  instead of the field, so the menu lines up with the field instead of the screen's edges. `DownloadDropdownMenu`'s
+  Bookmarked row uses the bookmark icon. A new Mihon menu item
+  needs an icon to compile. Icons added for it: `shuffle`, `drive_file_move`, `library_books`, `extension`,
+  `checklist`, `check_box`, `toggle_on`, `toggle_off`, `cookie`, `saved_search`, `vertical_align_top`,
+  `vertical_align_bottom`, `restart_alt`.

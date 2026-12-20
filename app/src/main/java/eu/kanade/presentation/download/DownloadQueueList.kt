@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.download.DownloadQueueSection
@@ -51,8 +51,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.VerticalAlignBottom
+import mihon.icons.materialsymbols.rounded.VerticalAlignTop
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -408,6 +411,7 @@ private fun DownloadQueueItemMenu(
             if (canMoveToTop) {
                 DropdownMenuItem(
                     text = { Text(stringResource(MR.strings.action_move_to_top)) },
+                    icon = MaterialSymbols.Rounded.VerticalAlignTop,
                     onClick = {
                         closeMenu()
                         onMove(true)
@@ -416,6 +420,7 @@ private fun DownloadQueueItemMenu(
             }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_move_to_top_all_for_series)) },
+                icon = MaterialSymbols.Rounded.VerticalAlignTop,
                 onClick = {
                     closeMenu()
                     onMoveSeries(true)
@@ -424,6 +429,7 @@ private fun DownloadQueueItemMenu(
             if (canMoveToBottom) {
                 DropdownMenuItem(
                     text = { Text(stringResource(MR.strings.action_move_to_bottom)) },
+                    icon = MaterialSymbols.Rounded.VerticalAlignBottom,
                     onClick = {
                         closeMenu()
                         onMove(false)
@@ -432,6 +438,7 @@ private fun DownloadQueueItemMenu(
             }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_move_to_bottom_all_for_series)) },
+                icon = MaterialSymbols.Rounded.VerticalAlignBottom,
                 onClick = {
                     closeMenu()
                     onMoveSeries(false)
@@ -439,6 +446,7 @@ private fun DownloadQueueItemMenu(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_cancel)) },
+                icon = MaterialSymbols.Rounded.Close,
                 onClick = {
                     closeMenu()
                     onCancel()
@@ -446,6 +454,7 @@ private fun DownloadQueueItemMenu(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.cancel_all_for_series)) },
+                icon = MaterialSymbols.Rounded.Close,
                 onClick = {
                     closeMenu()
                     onCancelSeries()

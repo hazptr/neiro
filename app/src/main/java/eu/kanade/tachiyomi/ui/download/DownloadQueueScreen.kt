@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -33,11 +32,17 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.presentation.components.NestedMenuItem
 import eu.kanade.presentation.download.DownloadQueueList
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Sort
+import mihon.icons.materialsymbols.rounded.ArrowDownward
+import mihon.icons.materialsymbols.rounded.ArrowUpward
+import mihon.icons.materialsymbols.rounded.CalendarMonth
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.FormatListNumbered
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -113,9 +118,11 @@ fun DownloadQueueScreen() {
                         ) {
                             NestedMenuItem(
                                 text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
+                                icon = MaterialSymbols.Rounded.CalendarMonth,
                                 children = { closeMenu ->
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_newest)) },
+                                        icon = MaterialSymbols.Rounded.ArrowDownward,
                                         onClick = {
                                             viewModel.reorderQueue(
                                                 { it.chapter.dateUpload },
@@ -126,6 +133,7 @@ fun DownloadQueueScreen() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_oldest)) },
+                                        icon = MaterialSymbols.Rounded.ArrowUpward,
                                         onClick = {
                                             viewModel.reorderQueue(
                                                 { it.chapter.dateUpload },
@@ -138,9 +146,11 @@ fun DownloadQueueScreen() {
                             )
                             NestedMenuItem(
                                 text = { Text(text = stringResource(MR.strings.action_order_by_chapter_number)) },
+                                icon = MaterialSymbols.Rounded.FormatListNumbered,
                                 children = { closeMenu ->
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_asc)) },
+                                        icon = MaterialSymbols.Rounded.ArrowUpward,
                                         onClick = {
                                             viewModel.reorderQueue(
                                                 { it.chapter.chapterNumber },
@@ -151,6 +161,7 @@ fun DownloadQueueScreen() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_desc)) },
+                                        icon = MaterialSymbols.Rounded.ArrowDownward,
                                         onClick = {
                                             viewModel.reorderQueue(
                                                 { it.chapter.chapterNumber },
@@ -172,6 +183,7 @@ fun DownloadQueueScreen() {
                                 ),
                                 AppBar.OverflowAction(
                                     title = stringResource(MR.strings.action_cancel_all),
+                                    icon = MaterialSymbols.Rounded.Close,
                                     onClick = { viewModel.clearQueue() },
                                 ),
                             ),

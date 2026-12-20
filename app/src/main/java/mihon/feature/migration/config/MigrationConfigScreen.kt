@@ -55,8 +55,10 @@ import mihon.core.navigation.MigrateSearchRoute
 import mihon.core.navigation.MigrationListRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.Checklist
 import mihon.icons.materialsymbols.rounded.Deselect
 import mihon.icons.materialsymbols.rounded.DragHandle
+import mihon.icons.materialsymbols.rounded.Keep
 import mihon.icons.materialsymbols.rounded.SelectAll
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -131,12 +133,14 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.migrationConfigScreen_selectEnabledLabel),
+                                icon = MaterialSymbols.Rounded.Checklist,
                                 onClick = {
                                     viewModel.toggleSelection(MigrationConfigViewModel.SelectionConfig.Enabled)
                                 },
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.migrationConfigScreen_selectPinnedLabel),
+                                icon = MaterialSymbols.Rounded.Keep,
                                 onClick = {
                                     viewModel.toggleSelection(MigrationConfigViewModel.SelectionConfig.Pinned)
                                 },

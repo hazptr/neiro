@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +40,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
@@ -55,6 +55,9 @@ import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.CopyAll
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.SkipNext
+import mihon.icons.materialsymbols.rounded.SwapCalls
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
@@ -344,6 +347,7 @@ private fun MigrationListItemAction(
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(MR.strings.migrationListScreen_searchManuallyActionLabel)) },
+                        icon = MaterialSymbols.Rounded.Search,
                         onClick = {
                             closeMenu()
                             onSearchManually()
@@ -351,6 +355,7 @@ private fun MigrationListItemAction(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(MR.strings.migrationListScreen_skipActionLabel)) },
+                        icon = MaterialSymbols.Rounded.SkipNext,
                         onClick = {
                             closeMenu()
                             onSkip()
@@ -359,6 +364,7 @@ private fun MigrationListItemAction(
                     if (result is MigratingManga.SearchResult.Success) {
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.migrationListScreen_migrateNowActionLabel)) },
+                            icon = MaterialSymbols.Rounded.SwapCalls,
                             onClick = {
                                 closeMenu()
                                 onMigrate()
@@ -366,6 +372,7 @@ private fun MigrationListItemAction(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.migrationListScreen_copyNowActionLabel)) },
+                            icon = MaterialSymbols.Rounded.ContentCopy,
                             onClick = {
                                 closeMenu()
                                 onCopy()

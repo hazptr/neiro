@@ -16,6 +16,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Shuffle
 import neiro.home.HomePreferences
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
@@ -56,14 +58,17 @@ fun librarySearchBar(
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_update_library),
+                icon = MaterialSymbols.Rounded.Refresh,
                 onClick = onClickGlobalUpdate,
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_update_category),
+                icon = MaterialSymbols.Rounded.Refresh,
                 onClick = onClickRefresh,
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_open_random_manga),
+                icon = MaterialSymbols.Rounded.Shuffle,
                 onClick = onClickOpenRandomManga,
             ),
         ),

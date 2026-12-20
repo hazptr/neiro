@@ -21,6 +21,9 @@ import mihon.core.navigation.ExtensionFilterRoute
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.WebViewRoute
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Extension
+import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -49,10 +52,12 @@ fun extensionsTab(
         actions = listOf(
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_filter),
+                icon = MaterialSymbols.Rounded.FilterList,
                 onClick = { navigator.push(ExtensionFilterRoute) },
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.extensionStores),
+                icon = MaterialSymbols.Rounded.Extension,
                 onClick = { navigator.push(ExtensionStoresRoute) },
             ),
         ),

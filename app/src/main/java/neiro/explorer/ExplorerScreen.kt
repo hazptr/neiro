@@ -49,6 +49,14 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.serialization.Serializable
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.Autorenew
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.DriveFileMove
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Link
+import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.match.MatchRequest
@@ -140,7 +148,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                     if (selected.isEmpty()) {
                         AppBarActions(
                             persistentListOf(
-                                AppBar.OverflowAction(stringResource(MR.strings.pref_invalidate_download_cache)) {
+                                AppBar.OverflowAction(
+                                    stringResource(MR.strings.pref_invalidate_download_cache),
+                                    MaterialSymbols.Rounded.Autorenew,
+                                ) {
                                     explorer.reindex()
                                 },
                             ),
@@ -148,7 +159,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                     } else {
                         AppBarActions(
                             persistentListOf(
-                                AppBar.OverflowAction(stringResource(MR.strings.action_select_all)) {
+                                AppBar.OverflowAction(
+                                    stringResource(MR.strings.action_select_all),
+                                    MaterialSymbols.Rounded.SelectAll,
+                                ) {
                                     selected = shown.orEmpty().mapTo(HashSet()) { it.ref }
                                 },
                             ),
@@ -262,7 +276,10 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                         selected.isEmpty() -> AppBarActions(verbs.actions(listOf(ExplorerSelection(series))))
                         else -> AppBarActions(
                             persistentListOf(
-                                AppBar.OverflowAction(stringResource(MR.strings.action_select_all)) {
+                                AppBar.OverflowAction(
+                                    stringResource(MR.strings.action_select_all),
+                                    MaterialSymbols.Rounded.SelectAll,
+                                ) {
                                     selected = chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
                                 },
                             ),
@@ -422,14 +439,49 @@ private class Verbs(
     @Composable
     fun actions(selections: List<ExplorerSelection>) = persistentListOf<AppBar.AppBarAction>().builder().apply {
         if (opens(selections)) {
-            add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_open)) { open(selections.single()) })
+            add(
+                AppBar.OverflowAction(
+                    title = stringResource(MR.strings.neiro_explorer_open),
+                    icon = MaterialSymbols.AutoMirroredRounded.ArrowForward,
+                ) {
+                    open(selections.single())
+                },
+            )
         }
         if (matches(selections)) {
-            add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_match)) { match(selections.single()) })
+            add(
+                AppBar.OverflowAction(
+                    title = stringResource(MR.strings.neiro_explorer_match),
+                    icon = MaterialSymbols.Rounded.Link,
+                ) {
+                    match(selections.single())
+                },
+            )
         }
-        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_move_to)) { showPicker(selections) })
-        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_to_local)) { toLocal(selections) })
-        add(AppBar.OverflowAction(stringResource(MR.strings.action_delete)) { showDelete(selections) })
+        add(
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.neiro_explorer_move_to),
+                icon = MaterialSymbols.Rounded.DriveFileMove,
+            ) {
+                showPicker(selections)
+            },
+        )
+        add(
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.neiro_explorer_to_local),
+                icon = MaterialSymbols.Rounded.Folder,
+            ) {
+                toLocal(selections)
+            },
+        )
+        add(
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_delete),
+                icon = MaterialSymbols.Rounded.Delete,
+            ) {
+                showDelete(selections)
+            },
+        )
     }.build()
 
     @Composable

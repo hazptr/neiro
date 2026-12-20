@@ -16,7 +16,11 @@ import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.automirroredroundedfilled.ViewList
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.SavedSearch
+import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.roundedfilled.ViewCompact
 import mihon.icons.materialsymbols.roundedfilled.ViewModule
 import tachiyomi.domain.library.model.LibraryDisplayMode
@@ -73,6 +77,7 @@ fun BrowseSourceToolbar(
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.label_help),
+                                icon = MaterialSymbols.AutoMirroredRounded.Help,
                                 onClick = onHelpClick,
                             ),
                         )
@@ -80,17 +85,25 @@ fun BrowseSourceToolbar(
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_open_in_web_view),
+                                icon = MaterialSymbols.Rounded.Public,
                                 onClick = onWebViewClick,
                             ),
                         )
                     }
                     if (onSavedFiltersClick != null) {
-                        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_filters_label), onSavedFiltersClick))
+                        add(
+                            AppBar.OverflowAction(
+                                stringResource(MR.strings.neiro_filters_label),
+                                MaterialSymbols.Rounded.SavedSearch,
+                                onSavedFiltersClick,
+                            ),
+                        )
                     }
                     if (isConfigurableSource) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_settings),
+                                icon = MaterialSymbols.Rounded.Settings,
                                 onClick = onSettingsClick,
                             ),
                         )
@@ -104,6 +117,7 @@ fun BrowseSourceToolbar(
             ) {
                 RadioMenuItem(
                     text = { Text(text = stringResource(MR.strings.action_display_comfortable_grid)) },
+                    icon = MaterialSymbols.RoundedFilled.ViewModule,
                     isChecked = displayMode == LibraryDisplayMode.ComfortableGrid,
                 ) {
                     selectingDisplayMode = false
@@ -111,6 +125,7 @@ fun BrowseSourceToolbar(
                 }
                 RadioMenuItem(
                     text = { Text(text = stringResource(MR.strings.action_display_grid)) },
+                    icon = MaterialSymbols.RoundedFilled.ViewCompact,
                     isChecked = displayMode == LibraryDisplayMode.CompactGrid,
                 ) {
                     selectingDisplayMode = false
@@ -118,6 +133,7 @@ fun BrowseSourceToolbar(
                 }
                 RadioMenuItem(
                     text = { Text(text = stringResource(MR.strings.action_display_list)) },
+                    icon = MaterialSymbols.AutoMirroredRoundedFilled.ViewList,
                     isChecked = displayMode == LibraryDisplayMode.List,
                 ) {
                     selectingDisplayMode = false

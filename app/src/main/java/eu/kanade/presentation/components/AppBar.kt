@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -256,6 +255,7 @@ fun AppBarActions(
                         showMenu = false
                     },
                     text = { Text(it.title, fontWeight = FontWeight.Normal) },
+                    icon = it.icon,
                 )
             }
         }
@@ -449,6 +449,7 @@ sealed interface AppBar {
 
     data class OverflowAction(
         val title: String,
+        val icon: ImageVector,
         val onClick: () -> Unit,
     ) : AppBarAction
 }

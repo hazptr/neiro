@@ -42,6 +42,9 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Extension
+import mihon.icons.materialsymbols.rounded.SwapCalls
 import neiro.extension.ExtensionAutoUpdates
 import neiro.home.HomePreferences
 import neiro.tour.TourTarget
@@ -172,10 +175,12 @@ private fun BrowseHome() {
         val menu = listOf(
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.label_migration),
+                icon = MaterialSymbols.Rounded.SwapCalls,
                 onClick = { navigator.push(MigrateSourcesRoute) },
             ),
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.extensionStores),
+                icon = MaterialSymbols.Rounded.Extension,
                 onClick = { navigator.push(ExtensionStoresRoute) },
             ),
         )

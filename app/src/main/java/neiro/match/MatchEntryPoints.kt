@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,11 +25,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.CheckBox
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Link
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
 import tachiyomi.i18n.MR
@@ -107,6 +109,7 @@ fun rowLongClick(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.neiro_match_to_chapter)) },
+                icon = MaterialSymbols.Rounded.Link,
                 onClick = {
                     open = false
                     matchGraph().matchRequests.open(MatchRequest.Row(item.chapter.mangaId, item.id))
@@ -114,6 +117,7 @@ fun rowLongClick(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.neiro_match_select)) },
+                icon = MaterialSymbols.Rounded.CheckBox,
                 onClick = {
                     open = false
                     select()

@@ -57,8 +57,11 @@ import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Cookie
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.ToggleOff
+import mihon.icons.materialsymbols.rounded.ToggleOn
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -90,14 +93,17 @@ fun ExtensionDetailsScreen(
                         actions = listOf(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_enable_all),
+                                icon = MaterialSymbols.Rounded.ToggleOn,
                                 onClick = onClickEnableAll,
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_disable_all),
+                                icon = MaterialSymbols.Rounded.ToggleOff,
                                 onClick = onClickDisableAll,
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.pref_clear_cookies),
+                                icon = MaterialSymbols.Rounded.Cookie,
                                 onClick = onClickClearCookies,
                             ),
                         ),

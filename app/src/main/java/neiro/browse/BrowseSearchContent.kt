@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +45,8 @@ import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
+import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
@@ -150,6 +150,8 @@ internal fun BrowseSearchContent(
                                 ?: stringResource(MR.strings.neiro_browse_your_languages)
                         },
                         languages = offerLanguages,
+                        allLanguages = allLanguages,
+                        storeLanguage = storeLanguage,
                         onDefault = {
                             allLanguages = false
                             storeLanguage = null
@@ -348,6 +350,8 @@ private fun DisabledTile(item: DisabledItem, onClick: () -> Unit) {
 private fun StoreLanguageMenu(
     label: String,
     languages: List<String>,
+    allLanguages: Boolean,
+    storeLanguage: String?,
     onDefault: () -> Unit,
     onSelect: (String?) -> Unit,
 ) {
@@ -359,28 +363,28 @@ private fun StoreLanguageMenu(
             Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
+            RadioMenuItem(
                 text = { Text(text = stringResource(MR.strings.neiro_browse_your_languages)) },
-                onClick = {
-                    onDefault()
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
+                isChecked = !allLanguages && storeLanguage == null,
+            ) {
+                onDefault()
+                expanded = false
+            }
+            RadioMenuItem(
                 text = { Text(text = stringResource(MR.strings.neiro_browse_all_languages)) },
-                onClick = {
-                    onSelect(null)
-                    expanded = false
-                },
-            )
+                isChecked = allLanguages,
+            ) {
+                onSelect(null)
+                expanded = false
+            }
             languages.forEach { language ->
-                DropdownMenuItem(
+                RadioMenuItem(
                     text = { Text(text = LocaleHelper.getSourceDisplayName(language, context)) },
-                    onClick = {
-                        onSelect(language)
-                        expanded = false
-                    },
-                )
+                    isChecked = storeLanguage == language,
+                ) {
+                    onSelect(language)
+                    expanded = false
+                }
             }
         }
     }

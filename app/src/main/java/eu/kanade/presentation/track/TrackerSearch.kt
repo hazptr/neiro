@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +65,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -73,7 +73,9 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
@@ -378,6 +380,7 @@ private fun SearchResultItemDropDownMenu(
     ) {
         DropdownMenuItem(
             text = { Text(stringResource(MR.strings.action_copy_to_clipboard)) },
+            icon = MaterialSymbols.Rounded.ContentCopy,
             onClick = {
                 onCopyName()
                 onCollapseMenu()
@@ -385,6 +388,7 @@ private fun SearchResultItemDropDownMenu(
         )
         DropdownMenuItem(
             text = { Text(stringResource(MR.strings.action_open_in_browser)) },
+            icon = MaterialSymbols.AutoMirroredRounded.OpenInNew,
             onClick = {
                 onOpenInBrowser()
             },

@@ -8,14 +8,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.CheckMenuItem
+import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
@@ -38,6 +39,7 @@ import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import neiro.extension.StoreIcon
 import tachiyomi.i18n.MR
@@ -249,11 +251,19 @@ private fun StoreMenu(stores: List<ExtensionStore>, hidden: Set<String>, onToggl
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             stores.sortedBy { it.name.lowercase() }.forEach { store ->
-                DropdownMenuItem(
+                CheckMenuItem(
                     text = { Text(text = store.name) },
-                    leadingIcon = { StoreIcon(store) },
-                    trailingIcon = { Checkbox(checked = store.indexUrl !in hidden, onCheckedChange = null) },
-                    onClick = { onToggle(store) },
+                    checked = store.indexUrl !in hidden,
+                    onCheckedChange = { onToggle(store) },
+                    leadingIcon = {
+                        StoreIcon(store, size = MenuDefaults.LeadingIconSize) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Extension,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        }
+                    },
                 )
             }
         }

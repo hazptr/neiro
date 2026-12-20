@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -43,14 +42,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
+import mihon.icons.materialsymbols.rounded.Search
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.ExternalLink
@@ -143,6 +145,7 @@ private fun TagMenuHost(
         DropdownMenu(expanded = selected != null, onDismissRequest = { selected = null }) {
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_search)) },
+                icon = MaterialSymbols.Rounded.Search,
                 onClick = {
                     selected?.let(onTagSearch)
                     selected = null
@@ -150,6 +153,7 @@ private fun TagMenuHost(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_copy_to_clipboard)) },
+                icon = MaterialSymbols.Rounded.ContentCopy,
                 onClick = {
                     selected?.let(onCopyTag)
                     selected = null
