@@ -65,7 +65,17 @@ internal class CheckedMoveFs private constructor(
 
     override fun folder(ref: FolderRef) = raw.folder(ref)
 
-    override fun list(folder: String): Listing = raw.list(folder).also { known?.listed(folder, it) }
+    override fun list(folder: String): Listing {
+        if (known == null) return raw.list(folder)
+        val since = known.listing()
+        var listing: Listing = Listing.Failed
+        try {
+            listing = raw.list(folder)
+        } finally {
+            known.listed(folder, listing, since)
+        }
+        return listing
+    }
 
     override fun child(folder: String, name: String) = raw.child(folder, name)
 
@@ -307,11 +317,19 @@ internal class CheckedMoveFs private constructor(
  * A batch's names of each folder it listed, as listed and then changed by the batch itself, compared ignoring case.
  * Only sound while the batch holds the folder locks of those folders: then nothing in the app changes them but the
  * batch. A folder named by two uris is one folder ([RawStorage.sameFolder]). Safe to use from several threads (a
- * batch's renames in one folder run together).
+ * batch's entries run side by side): a listing taken while the batch's other entries changed the folder keeps the
+ * names they added during it, which it may have missed (a name they removed may stay: a held name is listed again
+ * before it counts).
  */
 internal class KnownNames(private val raw: RawStorage) {
     /** Per folder (its first uri seen), each case-folded name with how many entries have it. */
     private val folders = LinkedHashMap<String, HashMap<String, Int>>()
+
+    /** Listings under way. */
+    private var listings = 0
+
+    /** While a listing is under way, each name added (folder uri, case-folded name), in order. */
+    private val addedSince = ArrayList<Pair<String, String>>()
 
     private fun key(folder: String): String =
         folders.keys.firstOrNull { it == folder } ?: folders.keys.firstOrNull { raw.sameFolder(it, folder) } ?: folder
@@ -320,18 +338,33 @@ internal class KnownNames(private val raw: RawStorage) {
     @Synchronized
     fun has(folder: String, name: String): Boolean? = folders[key(folder)]?.let { fold(name) in it }
 
+    /** A listing starts; pass what this returns to [listed] once it is read, or has failed. */
     @Synchronized
-    fun listed(folder: String, listing: Listing) {
+    fun listing(): Int {
+        listings++
+        return addedSince.size
+    }
+
+    /** [folder]'s [listing] read, started at [since] ([listing]). */
+    @Synchronized
+    fun listed(folder: String, listing: Listing, since: Int) {
         val key = key(folder)
-        if (listing !is Listing.Listed) {
+        if (listing is Listing.Listed) {
+            val names = listing.nodes.groupingBy { fold(it.name) }.eachCountTo(HashMap())
+            // Added while it was read: the listing may predate them
+            addedSince.subList(since, addedSince.size).forEach { (at, name) ->
+                if (at == folder || raw.sameFolder(at, folder)) names.putIfAbsent(name, 1)
+            }
+            folders[key] = names
+        } else {
             folders.remove(key)
-            return
         }
-        folders[key] = listing.nodes.groupingBy { fold(it.name) }.eachCountTo(HashMap())
+        if (--listings == 0) addedSince.clear()
     }
 
     @Synchronized
     fun added(folder: String, name: String) {
+        if (listings > 0) addedSince += folder to fold(name)
         folders[key(folder)]?.merge(fold(name), 1, Int::plus)
     }
 

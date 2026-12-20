@@ -1,11 +1,18 @@
 package neiro.downloads
 
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.util.Collections
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -36,6 +43,8 @@ class DownloadMovesTest {
         val downloads: List<Download> = standard,
         // Every row as soon as its file is placed, unless a test asks for a window
         val rowsEvery: Duration = Duration.ZERO,
+        // Entries one after another on the test's thread, unless a test gives threads
+        val parallel: CoroutineContext = EmptyCoroutineContext,
     ) {
         val raw = FakeStorage()
         val fs = CheckedMoveFs(raw)
@@ -67,7 +76,7 @@ class DownloadMovesTest {
 
         fun engine() = DownloadMoves(fs, journals, rows, ends, merges, newId = {
             (++ids).toString(16).padStart(16, '0')
-        }, rowsEvery = rowsEvery, renames = EmptyCoroutineContext)
+        }, rowsEvery = rowsEvery, parallel = parallel)
 
         val files = downloads.mapIndexed { i, d ->
             MoveFile(
@@ -87,6 +96,13 @@ class DownloadMovesTest {
             SeriesRef(1, "series"),
             migration,
         )
+
+        /** The entry (= download, all planned) an op on [name] in [folder] belongs to; null for the journal's own. */
+        fun entryOf(folder: String, name: String): Int? {
+            downloads.indexOfFirst { it.original == name }.takeIf { it >= 0 }?.let { return it }
+            val token = Regex("""^(?: \(\d+\))?\.neiro-in-[0-9a-f]+-(\d+)""")
+            return (token.find(name) ?: token.find(folder.substringAfterLast('/')))?.groupValues?.get(1)?.toInt()
+        }
 
         suspend fun recover() {
             engine().recover(listOf(Place(origin, o), Place(target, t)).distinct())
@@ -777,6 +793,9 @@ class DownloadMovesTest {
     }
 
     private companion object {
+        /** Entries side by side, as [DownloadMoves] runs them. */
+        const val AT_ONCE = 4
+
         /** The first journal id the worlds hand out. */
         val firstId = 1L.toString(16).padStart(16, '0')
 
@@ -917,5 +936,134 @@ class DownloadMovesTest {
         outcomes shouldBe listOf(Outcome.PLACED)
         world.raw.names(world.o) shouldBe listOf("Ch 1 copy.cbz")
         world.contentOf(world.o, "Ch 1 copy.cbz") shouldBe downloads[0].content(0)
+    }
+
+    /** Runs [block] with four threads for the entries. */
+    private fun withThreads(block: (CoroutineContext) -> Unit) {
+        Executors.newFixedThreadPool(AT_ONCE).asCoroutineDispatcher().use(block)
+    }
+
+    /** Eight downloads, files and folders, rows and not. */
+    private val eight = (1..8).map {
+        Download("Ch $it${if (it % 2 == 0) "" else ".cbz"}", "Row $it", row = it % 3 != 0, folder = it % 2 == 0)
+    }
+
+    @Test
+    fun `entries in other folders run four at a time, each one's steps in order`() = withThreads { threads ->
+        val worlds = listOf(
+            "move" to World(downloads = eight, parallel = threads),
+            "copy" to World(downloads = eight, crossVolume = true, parallel = threads),
+            "keep" to World(downloads = eight, keep = true, parallel = threads),
+        )
+        worlds.forEach { (mode, world) ->
+            val steps = (0 until 8).map { Collections.synchronizedList(ArrayList<String>()) }
+            // The first four entries each wait at their first step until all four are there: they run at once
+            val together = CyclicBarrier(AT_ONCE)
+            world.raw.beforeOp = { op, folder, name, _ ->
+                val k = world.entryOf(folder, name)
+                if (k != null && (folder == world.o || folder == world.t)) {
+                    val create = op.startsWith("create")
+                    val first = steps[k].isEmpty()
+                    steps[k] += if (create) "copy" else op
+                    if (k < AT_ONCE && first) together.await(5, TimeUnit.SECONDS)
+                }
+            }
+            withClue(mode) {
+                runBlocking { world.move() } shouldBe List(8) { Outcome.PLACED }
+                world.verify(mode)
+                val expected = when (mode) {
+                    "move" -> listOf("rename", "moveInto", "rename")
+                    "copy" -> listOf("rename", "copy", "rename")
+                    else -> listOf("copy", "rename")
+                }
+                steps.forEachIndexed { k, done -> withClue("entry $k") { done.toList() shouldBe expected } }
+            }
+        }
+    }
+
+    /**
+     * Holds the first entries at chosen steps ([stops]: entry to the number of its steps done) until all four workers
+     * are held, then stops the app there; [check] sees the disk before the recovery.
+     */
+    private fun stopMidRoute(world: World, stops: Map<Int, Int>, check: World.() -> Unit) {
+        val done = IntArray(world.downloads.size)
+        val held = CyclicBarrier(AT_ONCE)
+        world.raw.beforeOp = { op, folder, name, newName ->
+            val k = world.entryOf(folder, name) ?: newName?.let { world.entryOf(folder, it) }
+            if (k != null && (folder == world.o || folder == world.t) && op != "delete") {
+                if (stops[k] == done[k]) {
+                    held.await(5, TimeUnit.SECONDS)
+                    // The process dies: every call from now on, by any entry, throws
+                    synchronized(world.raw) { world.raw.crashAt = 0 }
+                    throw Crash()
+                }
+                done[k]++
+            }
+        }
+        try {
+            runBlocking { world.move() }
+            error("the move wasn't stopped")
+        } catch (_: Crash) {
+        }
+        world.raw.beforeOp = { _, _, _, _ -> }
+        world.raw.crashAt = Int.MAX_VALUE
+        world.check()
+        runBlocking { world.recover() }
+        world.verify("after the recovery")
+        val snapshot = world.raw.snapshot()
+        runBlocking { world.recover() }
+        withClue("a second recovery changes nothing") { world.raw.snapshot() shouldBe snapshot }
+    }
+
+    @Test
+    fun `a force stop with several entries part way between folders loses nothing`() = withThreads { threads ->
+        // 0 not started, 1 hidden in the origin, 2 in the target under its hidden name, 3 done, 4 (3's worker) held
+        val stops = mapOf(0 to 0, 1 to 1, 2 to 2, 4 to 0)
+        val h = { k: Int -> inFlightName(firstId, k) }
+        stopMidRoute(World(downloads = eight, parallel = threads), stops) {
+            raw.names(o) shouldContainAll listOf(downloads[0].original, h(1), downloads[4].original)
+            raw.names(t) shouldContainAll listOf(h(2), downloads[3].final)
+        }
+        // Copying: 1 hidden in the origin, 2 copied but not named, 3 named with its hidden original still there
+        stopMidRoute(World(downloads = eight, crossVolume = true, parallel = threads), stops) {
+            raw.names(o) shouldContainAll listOf(downloads[0].original, h(1), h(2), h(3), downloads[4].original)
+            raw.names(t) shouldContainAll listOf(h(2), downloads[3].final)
+        }
+        // Copy: 1 copied, not named; 2 named; 3 named
+        stopMidRoute(World(downloads = eight, keep = true, parallel = threads), mapOf(0 to 0, 1 to 1, 4 to 0, 5 to 0)) {
+            raw.names(t) shouldContainAll listOf(h(1), downloads[2].final, downloads[3].final)
+        }
+    }
+
+    @Test
+    fun `a provider's deduped name on one of the entries running together is undone, or found after a stop`() =
+        withThreads { threads ->
+            // Undone at once: entry 2 goes back to its hidden name. Moving, the settle names it; copying, the copy goes
+            // and the whole original stays (C2), as one entry at a time
+            listOf(false, true).forEach { crossVolume ->
+                val world = World(downloads = eight, crossVolume = crossVolume, parallel = threads)
+                world.raw.landAsVariant += world.downloads[2].final
+                val second = if (crossVolume) Outcome.ORIGIN else Outcome.PLACED
+                runBlocking { world.move() } shouldBe List(8) { if (it == 2) second else Outcome.PLACED }
+                world.verify("deduped, crossVolume $crossVolume")
+            }
+            // Stopped before the undo, while the other entries are held part way: the recovery takes it back
+            val world = World(downloads = eight, parallel = threads)
+            world.raw.landAsVariant += world.downloads[2].final
+            // Entry 2's steps: hide, move, name (lands deduped), then the undo, where it stops
+            stopMidRoute(world, mapOf(0 to 0, 1 to 1, 2 to 3, 4 to 0)) {
+                raw.names(t) shouldContain "Row 3 (1)"
+            }
+            world.contentOf(world.t, world.downloads[2].final) shouldBe world.downloads[2].content(2)
+        }
+
+    @Test
+    fun `entries running together stopped at any step end with every download whole once`() = withThreads { threads ->
+        crashEverywhere { World(downloads = eight, parallel = threads) }
+        crashEverywhere { World(downloads = eight, crossVolume = true, parallel = threads) }
+        crashEverywhere { World(downloads = eight, keep = true, parallel = threads) }
+        crashEverywhere(recoveries = 2, configure = { raw.landAsVariant += downloads.map { it.final } }) {
+            World(downloads = eight, parallel = threads)
+        }
     }
 }

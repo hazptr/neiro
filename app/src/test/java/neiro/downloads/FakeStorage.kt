@@ -70,6 +70,13 @@ internal class FakeStorage : RawStorage {
     /** Every entry deleted, as folder and name. */
     val deleted = ArrayList<Pair<String, String>>()
 
+    /**
+     * Called before a rename, move or create (op, folder, name, new name), outside the lock: a test holds entries at
+     * chosen steps here. Every call is synchronized otherwise, as entries run side by side.
+     */
+    @Volatile
+    var beforeOp: (op: String, folder: String, name: String, newName: String?) -> Unit = { _, _, _, _ -> }
+
     private fun tick(): Int {
         val op = ops++
         if (op >= crashAt) throw Crash()
@@ -164,12 +171,14 @@ internal class FakeStorage : RawStorage {
         }
     }
 
+    @Synchronized
     override fun folder(ref: FolderRef): FolderAt {
         val path = "/${ref.source}/${ref.series}"
         if (failList.containsKey(path)) return FolderAt.Failed
         return if (dir(path) != null) FolderAt.At(path) else FolderAt.Missing
     }
 
+    @Synchronized
     override fun list(folder: String): Listing {
         failList[folder]?.let { left ->
             if (left > 0) {
@@ -190,15 +199,18 @@ internal class FakeStorage : RawStorage {
         return Listing.Listed(nodes)
     }
 
+    @Synchronized
     override fun child(folder: String, name: String): String? =
         if (dir(folder)?.children?.get(name) is Entry.Dir) "$folder/$name" else null
 
+    @Synchronized
     override fun probe(folder: String, name: String): Boolean? {
         if (probeNull) return null
         val dir = dir(folder) ?: return false
         return if (probeExactCase) name in dir.children else taken(dir, name)
     }
 
+    @Synchronized
     override fun stat(folder: String, name: String): Node? {
         if (probeNull) return null
         return when (val entry = dir(folder)?.children?.get(name)) {
@@ -220,6 +232,11 @@ internal class FakeStorage : RawStorage {
     var renames = 0
 
     override fun rename(folder: String, name: String, newName: String): String? {
+        beforeOp("rename", folder, name, newName)
+        return synchronized(this) { renameNow(folder, name, newName) }
+    }
+
+    private fun renameNow(folder: String, name: String, newName: String): String? {
         renames++
         val op = tick()
         val dir = dir(folder) ?: return null
@@ -231,6 +248,11 @@ internal class FakeStorage : RawStorage {
     }
 
     override fun moveInto(from: String, name: String, to: String): String? {
+        beforeOp("moveInto", from, name, null)
+        return synchronized(this) { moveNow(from, name, to) }
+    }
+
+    private fun moveNow(from: String, name: String, to: String): String? {
         val op = tick()
         val source = dir(from) ?: return null
         val target = dir(to) ?: return null
@@ -242,6 +264,11 @@ internal class FakeStorage : RawStorage {
     }
 
     override fun createDirectory(folder: String, name: String): String? {
+        beforeOp("createDirectory", folder, name, null)
+        return synchronized(this) { createDirectoryNow(folder, name) }
+    }
+
+    private fun createDirectoryNow(folder: String, name: String): String? {
         tick()
         val dir = dir(folder) ?: return null
         val landed = landing(dir, name) ?: return null
@@ -250,6 +277,11 @@ internal class FakeStorage : RawStorage {
     }
 
     override fun createFile(folder: String, name: String): String? {
+        beforeOp("createFile", folder, name, null)
+        return synchronized(this) { createFileNow(folder, name) }
+    }
+
+    private fun createFileNow(folder: String, name: String): String? {
         tick()
         val dir = dir(folder) ?: return null
         val landed = landing(dir, name) ?: return null
@@ -257,6 +289,7 @@ internal class FakeStorage : RawStorage {
         return landed
     }
 
+    @Synchronized
     override fun writeSynced(folder: String, name: String, data: InputStream) {
         tick()
         val file = dir(folder)?.children?.get(name) as? Entry.File ?: throw IOException("no $name")
@@ -265,11 +298,13 @@ internal class FakeStorage : RawStorage {
         if (!syncLies(name)) file.durable = file.data.copyOf()
     }
 
+    @Synchronized
     override fun open(folder: String, name: String): InputStream? {
         val file = dir(folder)?.children?.get(name) as? Entry.File ?: return null
         return ByteArrayInputStream(file.data)
     }
 
+    @Synchronized
     override fun delete(folder: String, name: String): Boolean {
         val dir = dir(folder) ?: return false
         val entry = dir.children[name] ?: return false

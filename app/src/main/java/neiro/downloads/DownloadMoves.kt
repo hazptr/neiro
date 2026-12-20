@@ -5,8 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -102,8 +105,8 @@ internal class DownloadMoves(
     private val matches: MatchSink = MatchSink { _, _, _, _ -> true },
     private val newId: () -> String = ::randomId,
     private val rowsEvery: Duration = 250.milliseconds,
-    /** Where the renames of [renameInPlace] run together. */
-    private val renames: CoroutineContext = Dispatchers.IO,
+    /** Where the entries' steps run, [AT_ONCE] entries side by side ([run]). */
+    private val parallel: CoroutineContext = Dispatchers.IO,
 ) {
 
     /**
@@ -314,48 +317,71 @@ internal class DownloadMoves(
 
     /**
      * Does each entry's steps, stopping an entry at its first failure; [onEach] with how many entries are done. In one
-     * folder see [renameInPlace]; elsewhere one entry after another.
+     * folder see [renameInPlace]. Elsewhere (§18) [AT_ONCE] entries go side by side, each through its steps in order:
+     * every provider call makes the storage rescan its media index, which it does for several calls at once about as
+     * fast as for one. Entries never share a name: each has its own hidden name and a final name the plan gave no other
+     * entry and no file.
      */
     suspend fun run(open: Open, onEach: (Int) -> Unit = {}) {
-        val fs = open.fs
         val journal = open.journal
         val mode = checkNotNull(journal.moveMode)
+        if (mode == MoveMode.MOVE && open.fs.sameFolder(checkNotNull(open.origin), open.target)) {
+            return renameInPlace(open, onEach)
+        }
+        val began = TimeSource.Monotonic.markNow()
+        val next = AtomicInteger()
+        val done = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(AT_ONCE, journal.entries.size)) {
+                launch(parallel) {
+                    // Only a sibling's failure stops the others (a move runs to its end); a step is never cut short
+                    while (isActive) {
+                        val k = next.getAndIncrement()
+                        if (k >= journal.entries.size) break
+                        moveOne(open, mode, k)
+                        synchronized(done) { onEach(done.incrementAndGet()) }
+                    }
+                }
+            }
+        }
+        logcat(LogPriority.INFO) {
+            "Journal ${journal.id}: ${journal.entries.size} entries run in ${began.elapsedNow()}"
+        }
+    }
+
+    /** Entry [k]'s steps, in order, up to the first that fails ([run]). */
+    private fun moveOne(open: Open, mode: MoveMode, k: Int) {
+        val fs = open.fs
+        val entry = open.journal.entries[k]
         val target = open.target
         val origin = checkNotNull(open.origin)
-        if (mode == MoveMode.MOVE && fs.sameFolder(origin, target)) return renameInPlace(open, onEach)
-        journal.entries.forEachIndexed { k, entry ->
-            val hidden = inFlightName(journal.id, k)
-            try {
-                // Its copy is in the target already: hidden, then deleted by the settle once compared (C3)
-                if (entry.copied) {
-                    fs.rename(origin, entry.original, hidden)
-                    onEach(k + 1)
-                    return@forEachIndexed
+        val hidden = inFlightName(open.journal.id, k)
+        try {
+            // Its copy is in the target already: hidden, then deleted by the settle once compared (C3)
+            if (entry.copied) {
+                fs.rename(origin, entry.original, hidden)
+                return
+            }
+            when (mode) {
+                MoveMode.MOVE -> if (fs.rename(origin, entry.original, hidden) && fs.moveInto(origin, hidden, target)) {
+                    fs.rename(target, hidden, entry.final)
                 }
-                when (mode) {
-                    MoveMode.MOVE -> if (fs.rename(origin, entry.original, hidden) &&
-                        fs.moveInto(origin, hidden, target)
-                    ) {
+                MoveMode.COPY -> {
+                    if (fs.rename(origin, entry.original, hidden) && fs.copy(origin, hidden, target, hidden)) {
                         fs.rename(target, hidden, entry.final)
                     }
-                    MoveMode.COPY -> {
-                        if (fs.rename(origin, entry.original, hidden) && fs.copy(origin, hidden, target, hidden)) {
-                            fs.rename(target, hidden, entry.final)
-                        }
-                    }
-                    MoveMode.COPY_KEEP -> {
-                        if (fs.copy(origin, entry.original, target, hidden)) fs.rename(target, hidden, entry.final)
-                    }
                 }
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) { "Moving ${entry.original} stopped" }
+                MoveMode.COPY_KEEP -> {
+                    if (fs.copy(origin, entry.original, target, hidden)) fs.rename(target, hidden, entry.final)
+                }
             }
-            onEach(k + 1)
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Moving ${entry.original} stopped" }
         }
     }
 
     /**
-     * One folder (§17): each entry is one rename to its final name, [RENAMES_AT_ONCE] of them at a time (the storage
+     * One folder (§17): each entry is one rename to its final name, [AT_ONCE] of them at a time (the storage
      * rescans its media index on every rename, and does several at once about as fast as one; the plan gave every
      * entry a final name no file or other entry has, so they never touch each other's names). The rows of the entries
      * renamed so far are added (or merged) every [rowsEvery], in the transaction that marks them done: the database
@@ -374,10 +400,10 @@ internal class DownloadMoves(
             adding += start.elapsedNow()
             added = TimeSource.Monotonic.markNow()
         }
-        journal.entries.indices.chunked(RENAMES_AT_ONCE).forEach { chunk ->
+        journal.entries.indices.chunked(AT_ONCE).forEach { chunk ->
             val placed = coroutineScope {
                 chunk.map { k ->
-                    async(renames) { k.takeIf { renameOne(open, k) } }
+                    async(parallel) { k.takeIf { renameOne(open, k) } }
                 }.awaitAll()
             }
             // The rename's resulting name was checked: those entries are placed
@@ -661,7 +687,6 @@ internal class DownloadMoves(
 
         /** Second listings, taken only to confirm an absence where the provider can't be asked for one name. */
         private val relisted = HashMap<String, Set<String>?>()
-
         fun settle(): Settled {
             val pending = HashSet<Int>()
             val outcomes = journal.entries.mapIndexed { k, entry ->
@@ -962,8 +987,8 @@ internal class DownloadMoves(
 
         private const val TMP_SUFFIX = "_tmp"
 
-        /** Renames in one folder made at once ([renameInPlace]). */
-        private const val RENAMES_AT_ONCE = 4
+        /** Entries whose steps run side by side ([run], [renameInPlace]). */
+        private const val AT_ONCE = 4
 
         /** The journal id in a journal file's name, committed or not. */
         fun journalId(name: String): String? = when {

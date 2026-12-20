@@ -92,4 +92,21 @@ class CheckedMoveFsTest {
         raw.lists[dir] shouldBe 1
         raw.lists["/Card/New"] shouldBe 1
     }
+
+    @Test
+    fun `a listing read while other entries of the batch add names keeps those names`() {
+        val known = KnownNames(raw)
+        // Another entry's rename lands while the listing is read, which may predate it
+        val since = known.listing()
+        known.added(dir, "Row 1")
+        known.listed(dir, Listing.Listed(listOf(Node("a", false, 1))), since)
+        known.has(dir, "ROW 1") shouldBe true
+        known.has(dir, "A") shouldBe true
+        // Once no listing is under way, a later one is taken as it is
+        known.listed(dir, Listing.Listed(emptyList()), known.listing())
+        known.has(dir, "row 1") shouldBe false
+        // A listing that fails forgets the folder
+        known.listed(dir, Listing.Failed, known.listing())
+        known.has(dir, "a") shouldBe null
+    }
 }
