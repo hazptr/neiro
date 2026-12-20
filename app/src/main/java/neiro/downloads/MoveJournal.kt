@@ -8,7 +8,18 @@ import kotlinx.serialization.json.Json
  * Names rather than uris, so a rename of either only has to update the open journals' index.
  */
 @Serializable
-data class FolderRef(val source: String, val series: String)
+data class FolderRef(val source: String, val series: String) {
+    /** Whether this is the series folder [series] of Local source's folder instead ([local]). */
+    val isLocal: Boolean get() = source == LOCAL_SOURCE
+
+    companion object {
+        /** The [source] standing for Local source's folder: no download source folder starts with a dot. */
+        const val LOCAL_SOURCE = ".local"
+
+        /** Local source's series folder [series]. */
+        fun local(series: String) = FolderRef(LOCAL_SOURCE, series)
+    }
+}
 
 /** A series by its source id and url, which a backup restore keeps (its database id it doesn't). */
 @Serializable
@@ -80,7 +91,7 @@ data class MoveJournal(
  * added or merged ([rowsAdded], written in the rows' transaction), so a settle run again never does either twice. [restored]:
  * indexed again from a journal found on disk (the index was lost), when rows are only added where neither a row nor its
  * record exists. [migration]: the library change still to make once the files are settled, cleared in the transaction
- * that makes it.
+ * that makes it. [local]: the Local source entry still to make once a To Local batch's files are settled.
  */
 @Serializable
 data class OpenJournal(
@@ -90,6 +101,7 @@ data class OpenJournal(
     val rowsAdded: Set<Int> = emptySet(),
     val restored: Boolean = false,
     val migration: MigrationEnd? = null,
+    val local: LocalEnd? = null,
 ) {
     fun encode(): String = journalJson.encodeToString(serializer(), this)
 
@@ -124,6 +136,19 @@ data class MigrationEnd(
     val notPlanned: Int = 0,
     val planned: Int = 0,
 )
+
+/**
+ * What ends a To Local batch once its files are settled: Local source's entry for the folder [folder] is made (or the
+ * one there is reused), refreshed from the folder and put in the library, and each placed file named in [states] hands
+ * its Local chapter the state its download had. Every step can run again, so a recovery after the app stopped part way
+ * makes it as the move would have.
+ */
+@Serializable
+data class LocalEnd(val folder: String, val states: List<LocalChapterState> = emptyList())
+
+/** The read state, bookmark and progress the download now named [file] had on its old chapter. */
+@Serializable
+data class LocalChapterState(val file: String, val read: Boolean, val bookmark: Boolean, val lastPageRead: Int)
 
 /** How a batch's files go: by a rename inside the provider, by copy then delete, or by copy, keeping the original. */
 enum class MoveMode(val value: String) {

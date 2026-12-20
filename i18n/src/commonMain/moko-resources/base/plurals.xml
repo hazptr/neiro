@@ -285,4 +285,20 @@
         <item quantity="one">Uninstall %1$d extension?</item>
         <item quantity="other">Uninstall %1$d extensions?</item>
     </plurals>
+    <plurals name="neiro_explorer_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
+    <plurals name="neiro_explorer_selected">
+        <item quantity="one">%1$s selected</item>
+        <item quantity="other">%1$s selected</item>
+    </plurals>
+    <plurals name="neiro_explorer_to_local_done">
+        <item quantity="one">%1$s download moved to Local</item>
+        <item quantity="other">%1$s downloads moved to Local</item>
+    </plurals>
+    <plurals name="neiro_explorer_deleted">
+        <item quantity="one">%1$s download deleted</item>
+        <item quantity="other">%1$s downloads deleted</item>
+    </plurals>
 </resources>

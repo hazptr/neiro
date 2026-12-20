@@ -31,9 +31,14 @@ private const val ANY_TYPE = "application/octet-stream"
 
 /**
  * [RawStorage] over the storage access framework's tree uris and file:// folders, as the downloads folder may be
- * either. [root]: the downloads folder's uri, null when it isn't set or can't be read.
+ * either. [root]: the downloads folder's uri, null when it isn't set or can't be read; [localRoot]: Local source's folder,
+ * where [FolderRef.isLocal] refs are.
  */
-internal class SafStorage(private val context: Context, private val root: () -> String?) : RawStorage {
+internal class SafStorage(
+    private val context: Context,
+    private val root: () -> String?,
+    private val localRoot: () -> String? = { null },
+) : RawStorage {
 
     private val resolver get() = context.contentResolver
 
@@ -42,6 +47,7 @@ internal class SafStorage(private val context: Context, private val root: () -> 
     private fun path(folder: String) = Uri.parse(folder).path
 
     override fun folder(ref: FolderRef): FolderAt {
+        if (ref.isLocal) return childFolder(localRoot() ?: return FolderAt.Failed, ref.series)
         val root = root() ?: return FolderAt.Failed
         val source = when (val at = childFolder(root, ref.source)) {
             is FolderAt.At -> at.uri

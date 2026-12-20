@@ -13,6 +13,7 @@ import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
+import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.presentation.core.util.isTabletUi
@@ -39,6 +40,7 @@ data object NeiroSettingsScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
+        val navigator = LocalNavigator.current
         val home = remember { context.metroGraph<HomeGraph>().homePreferences }
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
@@ -130,6 +132,15 @@ data object NeiroSettingsScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_uploads_title),
                 preferenceItems = neiro.uploads.chapterUploadsPreferenceItems().toList(),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.pref_category_downloads),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_explorer_manage),
+                        onClick = { navigator.push(neiro.explorer.DownloadsExplorerRoute()) },
+                    ),
+                ),
             ),
         )
     }

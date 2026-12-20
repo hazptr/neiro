@@ -1,0 +1,591 @@
+package neiro.explorer
+
+import android.text.format.Formatter
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.AppBarTitle
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.serialization.Serializable
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
+import neiro.downloads.FolderRef
+import neiro.downloads.collisionKey
+import neiro.match.MatchRequest
+import neiro.match.matchGraph
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.LoadingScreen
+
+/** The downloads explorer's series list; [mangaId]: only that library series' folder. */
+@Serializable
+data class DownloadsExplorerRoute(val mangaId: Long? = null) : NavKey
+
+/** The downloaded chapters of the series folder [series] in the source folder [source]. */
+@Serializable
+data class ExplorerSeriesRoute(val source: String, val series: String) : NavKey
+
+/** Every series folder with downloads, loaded again after each change, sizes filled in once known. */
+@Composable
+private fun rememberExplorerSeries(explorer: DownloadsExplorer): State<List<ExplorerSeries>?> {
+    val changes by explorer.changes.collectAsState()
+    return produceState<List<ExplorerSeries>?>(null, changes) {
+        val list = explorer.load()
+        value = list
+        if (explorer.measureMissing(list)) value = explorer.load()
+    }
+}
+
+@Composable
+private fun statusLabel(status: ExplorerStatus): String? = when (status) {
+    ExplorerStatus.UNKNOWN_SOURCE -> stringResource(MR.strings.neiro_explorer_unknown_source)
+    ExplorerStatus.SOURCE_REMOVED -> stringResource(MR.strings.neiro_explorer_source_removed)
+    ExplorerStatus.NOT_IN_LIBRARY -> stringResource(MR.strings.neiro_explorer_not_in_library)
+    ExplorerStatus.UNMATCHED -> stringResource(MR.strings.neiro_explorer_unmatched)
+    ExplorerStatus.NOT_ON_SOURCE -> stringResource(MR.strings.neiro_not_on_source)
+    ExplorerStatus.NONE -> null
+}
+
+@Composable
+private fun size(bytes: Long, known: Boolean): String {
+    val context = LocalContext.current
+    return if (known) Formatter.formatShortFileSize(context, bytes) else "…"
+}
+
+/** The series list: sort, status filters, selection and the verbs. */
+@Composable
+fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
+    val navigator = LocalNavigator.current
+    val explorer = remember { explorerGraph().downloadsExplorer }
+    val all by rememberExplorerSeries(explorer)
+    var sort by rememberSaveable { mutableStateOf(ExplorerSort.SIZE) }
+    var statuses by remember { mutableStateOf(emptySet<ExplorerStatus>()) }
+    var only by rememberSaveable { mutableStateOf(route.mangaId) }
+    var selected by remember { mutableStateOf(emptySet<FolderRef>()) }
+    val list = all
+    val shown = list?.let { series ->
+        ExplorerModel.sorted(
+            ExplorerModel.filtered(series, statuses).filter { only == null || it.manga?.id == only },
+            sort,
+        )
+    }
+    val selections = shown.orEmpty().filter { it.ref in selected }.map { ExplorerSelection(it) }
+    // The filter chip keeps the series' name once its downloads have gone
+    var onlyTitle by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(list) {
+        val present = list.orEmpty().mapTo(HashSet()) { it.ref }
+        selected = selected.filterTo(HashSet()) { it in present }
+        list.orEmpty().firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
+    }
+    val verbs = rememberVerbs(explorer) { selected = emptySet() }
+
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(
+                titleContent = {
+                    AppBarTitle(
+                        if (selected.isEmpty()) {
+                            stringResource(MR.strings.neiro_explorer_manage)
+                        } else {
+                            pluralStringResource(MR.plurals.neiro_explorer_selected, selected.size, selected.size)
+                        },
+                    )
+                },
+                navigateUp = navigator::pop,
+                actions = {
+                    if (selected.isEmpty()) {
+                        AppBarActions(
+                            persistentListOf(
+                                AppBar.OverflowAction(stringResource(MR.strings.pref_invalidate_download_cache)) {
+                                    explorer.reindex()
+                                },
+                            ),
+                        )
+                    } else {
+                        AppBarActions(
+                            persistentListOf(
+                                AppBar.OverflowAction(stringResource(MR.strings.action_select_all)) {
+                                    selected = shown.orEmpty().mapTo(HashSet()) { it.ref }
+                                },
+                            ),
+                        )
+                    }
+                },
+                isActionMode = selected.isNotEmpty(),
+                onCancelActionMode = { selected = emptySet() },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = { if (selections.isNotEmpty()) verbs.Bar(selections) },
+    ) { padding ->
+        if (shown == null) {
+            LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
+            item(key = "chips") {
+                Chips(
+                    sort = sort,
+                    onSort = { sort = it },
+                    present = list.orEmpty().map { it.status }.filter { it != ExplorerStatus.NONE }.toSet(),
+                    statuses = statuses,
+                    onStatuses = { statuses = it },
+                    only = only?.let { onlyTitle },
+                    onClearOnly = { only = null },
+                )
+            }
+            if (shown.isEmpty()) {
+                item(key = "empty") {
+                    EmptyScreen(
+                        stringRes = MR.strings.neiro_explorer_empty,
+                        modifier = Modifier.fillParentMaxHeight(0.7f),
+                    )
+                }
+            }
+            items(shown, key = { "${it.ref.source}/${it.ref.series}" }) { series ->
+                val isSelected = series.ref in selected
+                Row(
+                    modifier = Modifier.selectable(
+                        onClick = {
+                            if (selected.isNotEmpty()) {
+                                selected = if (isSelected) selected - series.ref else selected + series.ref
+                            } else {
+                                navigator.push(ExplorerSeriesRoute(series.ref.source, series.ref.series))
+                            }
+                        },
+                        onLongClick = { selected = if (isSelected) selected - series.ref else selected + series.ref },
+                    ),
+                ) {
+                    ExplorerRow(
+                        title = series.title,
+                        supporting = listOf(
+                            series.sourceName,
+                            pluralStringResource(
+                                MR.plurals.neiro_explorer_chapters,
+                                series.chapters.size,
+                                series.chapters.size,
+                            ),
+                            size(series.bytes, series.sizeKnown),
+                        ).joinToString(" · "),
+                        status = statusLabel(series.status),
+                        selected = isSelected,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A series folder's downloaded chapters, with the same selection and verbs; without a selection, verbs for all. */
+@Composable
+fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
+    val navigator = LocalNavigator.current
+    val explorer = remember { explorerGraph().downloadsExplorer }
+    val all by rememberExplorerSeries(explorer)
+    var sort by rememberSaveable { mutableStateOf(ExplorerSort.NAME) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    val series = all?.firstOrNull {
+        it.ref.source.equals(route.source, ignoreCase = true) && it.ref.series.equals(route.series, ignoreCase = true)
+    }
+    val chapters = series?.let { ExplorerModel.sortedChapters(it.chapters, sort) }
+    val chosen = chapters.orEmpty().filter { collisionKey(it.file) in selected }
+    val verbs = rememberVerbs(explorer) { selected = emptySet() }
+    LaunchedEffect(series) {
+        val present = series?.chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
+        selected = selected.filterTo(HashSet()) { it in present }
+    }
+
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(
+                titleContent = {
+                    AppBarTitle(
+                        if (selected.isEmpty()) {
+                            series?.title ?: route.series
+                        } else {
+                            pluralStringResource(MR.plurals.neiro_explorer_selected, selected.size, selected.size)
+                        },
+                        subtitle = series?.takeIf { selected.isEmpty() }?.let {
+                            listOfNotNull(it.sourceName, statusLabel(it.status), size(it.bytes, it.sizeKnown))
+                                .joinToString(" · ")
+                        },
+                    )
+                },
+                navigateUp = navigator::pop,
+                actions = {
+                    when {
+                        series == null -> Unit
+                        selected.isEmpty() -> AppBarActions(verbs.actions(listOf(ExplorerSelection(series))))
+                        else -> AppBarActions(
+                            persistentListOf(
+                                AppBar.OverflowAction(stringResource(MR.strings.action_select_all)) {
+                                    selected = chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
+                                },
+                            ),
+                        )
+                    }
+                },
+                isActionMode = selected.isNotEmpty(),
+                onCancelActionMode = { selected = emptySet() },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = {
+            if (series != null && chosen.isNotEmpty()) verbs.Bar(listOf(ExplorerSelection(series, chosen)))
+        },
+    ) { padding ->
+        if (all == null) {
+            LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (series == null || chapters.isNullOrEmpty()) {
+            EmptyScreen(stringRes = MR.strings.neiro_explorer_empty, modifier = Modifier.padding(padding))
+            return@Scaffold
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
+            item(key = "chips") {
+                Chips(sort = sort, onSort = { sort = it })
+            }
+            items(chapters, key = { it.file }) { chapter ->
+                val key = collisionKey(chapter.file)
+                val isSelected = key in selected
+                Row(
+                    modifier = Modifier.selectable(
+                        onClick = {
+                            if (selected.isNotEmpty()) selected = if (isSelected) selected - key else selected + key
+                        },
+                        onLongClick = { selected = if (isSelected) selected - key else selected + key },
+                    ),
+                ) {
+                    ExplorerRow(
+                        title = chapter.title,
+                        supporting = size(chapter.bytes, chapter.bytes >= 0),
+                        status = statusLabel(chapter.status),
+                        selected = isSelected,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.selectable(onClick: () -> Unit, onLongClick: () -> Unit) =
+    fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+@Composable
+private fun ExplorerRow(title: String, supporting: String, status: String?, selected: Boolean) {
+    ListItem(
+        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingContent = status?.let {
+            {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        colors = if (selected) {
+            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        } else {
+            ListItemDefaults.colors()
+        },
+    )
+}
+
+/** Sort (Size, Name), and the status filters present. */
+@Composable
+private fun Chips(
+    sort: ExplorerSort,
+    onSort: (ExplorerSort) -> Unit,
+    present: Set<ExplorerStatus> = emptySet(),
+    statuses: Set<ExplorerStatus> = emptySet(),
+    onStatuses: (Set<ExplorerStatus>) -> Unit = {},
+    only: String? = null,
+    onClearOnly: () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (only != null) {
+            FilterChip(selected = true, onClick = onClearOnly, label = { Text(only, maxLines = 1) })
+        }
+        FilterChip(
+            selected = sort == ExplorerSort.SIZE,
+            onClick = { onSort(ExplorerSort.SIZE) },
+            label = { Text(stringResource(MR.strings.neiro_explorer_size)) },
+        )
+        FilterChip(
+            selected = sort == ExplorerSort.NAME,
+            onClick = { onSort(ExplorerSort.NAME) },
+            label = { Text(stringResource(MR.strings.neiro_explorer_name)) },
+        )
+        ExplorerStatus.entries.filter { it in present }.forEach { status ->
+            FilterChip(
+                selected = status in statuses,
+                onClick = { onStatuses(if (status in statuses) statuses - status else statuses + status) },
+                label = { Text(statusLabel(status).orEmpty()) },
+            )
+        }
+    }
+}
+
+/** The verbs on a selection, and the dialogs they open (Move to…'s picker, Delete's confirmation). */
+private class Verbs(
+    private val explorer: DownloadsExplorer,
+    private val onStarted: () -> Unit,
+    private val open: (ExplorerSelection) -> Unit,
+    private val showPicker: (List<ExplorerSelection>) -> Unit,
+    private val showDelete: (List<ExplorerSelection>) -> Unit,
+) {
+    /** Open: one series that reads in the app, or one of its chapters of the database. */
+    fun opens(selections: List<ExplorerSelection>): Boolean {
+        val one = selections.singleOrNull() ?: return false
+        if (!one.series.opens) return false
+        return one.whole || one.chapters?.singleOrNull()?.chapter != null
+    }
+
+    /** Match: one series with unmatched rows, or one unmatched chapter. */
+    fun matches(selections: List<ExplorerSelection>): Boolean {
+        val one = selections.singleOrNull() ?: return false
+        if (one.series.manga?.favorite != true) return false
+        return if (one.whole) {
+            one.series.status == ExplorerStatus.UNMATCHED
+        } else {
+            one.chapters?.singleOrNull()?.status == ExplorerStatus.UNMATCHED
+        }
+    }
+
+    fun match(selection: ExplorerSelection) {
+        val mangaId = selection.series.manga?.id ?: return
+        val request = selection.chapters?.singleOrNull()?.chapter?.let { MatchRequest.Row(mangaId, it.id) }
+            ?: MatchRequest.Sheet(mangaId)
+        matchGraph().matchRequests.open(request)
+    }
+
+    fun toLocal(selections: List<ExplorerSelection>) {
+        explorer.start { toLocal(selections) }
+        onStarted()
+    }
+
+    @Composable
+    fun actions(selections: List<ExplorerSelection>) = persistentListOf<AppBar.AppBarAction>().builder().apply {
+        if (opens(selections)) {
+            add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_open)) { open(selections.single()) })
+        }
+        if (matches(selections)) {
+            add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_match)) { match(selections.single()) })
+        }
+        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_move_to)) { showPicker(selections) })
+        add(AppBar.OverflowAction(stringResource(MR.strings.neiro_explorer_to_local)) { toLocal(selections) })
+        add(AppBar.OverflowAction(stringResource(MR.strings.action_delete)) { showDelete(selections) })
+    }.build()
+
+    @Composable
+    fun Bar(selections: List<ExplorerSelection>) {
+        Surface(tonalElevation = 3.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                if (opens(selections)) {
+                    TextButton(onClick = { open(selections.single()) }) {
+                        Text(stringResource(MR.strings.neiro_explorer_open))
+                    }
+                }
+                if (matches(selections)) {
+                    TextButton(onClick = { match(selections.single()) }) {
+                        Text(stringResource(MR.strings.neiro_explorer_match))
+                    }
+                }
+                TextButton(onClick = { showPicker(selections) }) {
+                    Text(stringResource(MR.strings.neiro_explorer_move_to))
+                }
+                TextButton(onClick = { toLocal(selections) }) {
+                    Text(stringResource(MR.strings.neiro_explorer_to_local))
+                }
+                TextButton(onClick = { showDelete(selections) }) {
+                    Text(stringResource(MR.strings.action_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberVerbs(explorer: DownloadsExplorer, onStarted: () -> Unit): Verbs {
+    val navigator = LocalNavigator.current
+    val context = LocalContext.current
+    var picking by remember { mutableStateOf<List<ExplorerSelection>?>(null) }
+    var deleting by remember { mutableStateOf<List<ExplorerSelection>?>(null) }
+
+    picking?.let { selections ->
+        MoveToDialog(
+            explorer = explorer,
+            exclude = selections.mapNotNull { it.series.manga?.id }.toSet(),
+            onDismiss = { picking = null },
+            onPick = { target ->
+                picking = null
+                explorer.start { moveTo(selections, target) }
+                onStarted()
+            },
+        )
+    }
+    deleting?.let { selections ->
+        val size = Formatter.formatShortFileSize(context, selections.sumOf { it.bytes })
+        val question = stringResource(
+            if (selections.all { it.sizeKnown }) {
+                MR.strings.neiro_explorer_delete_size
+            } else {
+                MR.strings.neiro_explorer_delete_at_least
+            },
+            size,
+        )
+        val leaving = selections.sumOf { it.leaving }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            text = {
+                Text(
+                    if (leaving == 0) {
+                        question
+                    } else {
+                        "$question ${pluralStringResource(MR.plurals.neiro_not_on_source_leave, leaving, leaving)}"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleting = null
+                        explorer.start { delete(selections) }
+                        onStarted()
+                    },
+                ) { Text(stringResource(MR.strings.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text(stringResource(MR.strings.action_cancel)) }
+            },
+        )
+    }
+    return remember(explorer) {
+        Verbs(
+            explorer = explorer,
+            onStarted = onStarted,
+            open = open@{ selection ->
+                val manga = selection.series.manga ?: return@open
+                val chapter = selection.chapters?.singleOrNull()?.chapter
+                if (chapter == null) {
+                    navigator.push(MangaRoute(manga.id))
+                } else {
+                    context.startActivity(ReaderActivity.newIntent(context, manga.id, chapter.id))
+                }
+            },
+            showPicker = { picking = it },
+            showDelete = { deleting = it },
+        )
+    }
+}
+
+/** Move to…'s picker: the library's series, searched by title. */
+@Composable
+private fun MoveToDialog(
+    explorer: DownloadsExplorer,
+    exclude: Set<Long>,
+    onDismiss: () -> Unit,
+    onPick: (Manga) -> Unit,
+) {
+    val library by produceState<List<Pair<Manga, String>>?>(null) { value = explorer.library() }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = library.orEmpty()
+        .filter { (manga, _) ->
+            manga.id !in exclude && (query.isBlank() || manga.title.contains(query.trim(), ignoreCase = true))
+        }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.title })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(MR.strings.neiro_explorer_move_to_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(MR.strings.neiro_explorer_search)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    contentPadding = PaddingValues(top = 8.dp),
+                ) {
+                    items(shown, key = { it.first.id }) { (manga, sourceName) ->
+                        ListItem(
+                            headlineContent = { Text(manga.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(sourceName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.selectable(
+                                onClick = { onPick(manga) },
+                                onLongClick = { onPick(manga) },
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) } },
+    )
+}

@@ -63,15 +63,22 @@ class DownloadFiles(
     private val chapterRepository: ChapterRepository,
     private val db: NeiroDb,
     ends: MigrationEnds,
+    locals: neiro.explorer.LocalEnds,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
     internal val locks: FolderLocks get() = DownloadFolders.locks
 
     internal val fs: MoveFs =
-        CheckedMoveFs(SafStorage(context) { storageManager.getDownloadsDirectory()?.uri?.toString() })
+        CheckedMoveFs(
+            SafStorage(
+                context,
+                root = { storageManager.getDownloadsDirectory()?.uri?.toString() },
+                localRoot = { storageManager.getLocalSourceDirectory()?.uri?.toString() },
+            ),
+        )
 
-    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends, MatchedRows::match)
+    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends, MatchedRows::match, locals)
 
     /** The refs of the folders the running recoveries look at, by uri, for [chapterNames]. */
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, FolderRef>()
@@ -263,7 +270,7 @@ class DownloadFiles(
                 }
             }
         }
-        // Local source's folders: only what 0.21.3.36 left there (moves to Local), never removed
+        // Local source's folders: To Local's journals and what 0.21.3.36 left there (moves to Local), never removed
         val localRoot = storageManager.getLocalSourceDirectory()?.uri?.toString()
         if (localRoot != null) {
             (fs.list(localRoot) as? Listing.Listed)?.nodes.orEmpty()
@@ -272,7 +279,8 @@ class DownloadFiles(
                     val uri = fs.child(localRoot, series.name) ?: return@forEach
                     val listed = (fs.list(uri) as? Listing.Listed)?.nodes ?: return@forEach
                     if (listed.none { it.name.startsWith(PREFIX) }) return@forEach
-                    locks.withFolders(listOf(FolderKey(LOCAL_KEY, series.name))) { legacy.recover(uri) }
+                    val place = Place(FolderRef.local(series.name), uri)
+                    withFolders(listOf(place.ref)) { recover(place) }
                 }
         }
     }
@@ -326,6 +334,44 @@ class DownloadFiles(
         folders.forEach { (dir, manga) -> if (dir != null && manga != null) resync(manga, dir) }
     }
 
+    /** The installed and stub sources whose download folder is named [sourceDirName]. */
+    internal suspend fun sourcesOf(sourceDirName: String): List<Source> =
+        (sourceManager.getOnlineSources() + sourceManager.getStubSources())
+            .filter { provider.getSourceDirName(it).equals(sourceDirName, ignoreCase = true) }
+
+    /**
+     * Makes the cache's entry for the folder [ref] match the disk, for a folder no series of the database may name:
+     * read again from disk, or dropped when it's gone. A folder of a source the app doesn't know isn't in the cache.
+     */
+    internal suspend fun resyncFolder(ref: FolderRef) {
+        if (ref.isLocal) return
+        val sources = sourcesOf(ref.source)
+        if (sources.isEmpty()) return
+        // The cache keys a folder by the name a title gives; a folder name that isn't one is renewed with the rest
+        if (provider.getMangaDirName(ref.series) != ref.series) return downloadCache.invalidateCache()
+        val dir = place(ref)?.let { UniFile.fromUri(context, android.net.Uri.parse(it.uri)) }
+        sources.forEach { source ->
+            val manga = Manga.create().copy(source = source.id, title = ref.series)
+            if (dir == null) downloadCache.removeManga(manga) else resync(manga, dir)
+        }
+    }
+
+    /**
+     * Deletes the folder [ref] once it's empty (or gone), and its source folder after it when that is left empty too,
+     * as [removeIfEmpty] does; none the download queue is about to download into. Call holding the folder's lock.
+     */
+    internal suspend fun removeIfEmpty(ref: FolderRef) {
+        if (ref.isLocal || queued(ref.source, ref.series)) return
+        val at = place(ref)
+        if (at != null && !removeIfEmptyFolder(at.uri)) return
+        resyncFolder(ref)
+        val root = storageManager.getDownloadsDirectory()?.uri?.toString() ?: return
+        val sourceUri = fs.child(root, ref.source) ?: return
+        if (!queued(ref.source, null) && removeIfEmptyFolder(sourceUri)) {
+            sourcesOf(ref.source).forEach { downloadCache.removeSource(it) }
+        }
+    }
+
     /** The cache knows an archive by its name without `.cbz`. */
     private fun cacheName(fileName: String) =
         if (fileName.endsWith(".cbz", ignoreCase = true)) fileName.dropLast(4) else fileName
@@ -344,11 +390,6 @@ class DownloadFiles(
         if (!queued(sourceDirName, null) && removeIfEmptyFolder(sourceDir.uri.toString())) {
             downloadCache.removeSource(source)
         }
-    }
-
-    private companion object {
-        /** The lock key standing for Local source's folder. */
-        const val LOCAL_KEY = ".local"
     }
 }
 

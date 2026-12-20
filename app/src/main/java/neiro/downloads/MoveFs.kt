@@ -138,3 +138,12 @@ internal fun interface MigrationSink {
      */
     suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean
 }
+
+/** Makes the Local source entry ending a To Local batch ([LocalEnd]). */
+internal fun interface LocalSink {
+    /**
+     * Makes [end]'s entry, the files [placed] (final names) now in its folder; [recovered]: by a recovery after the app
+     * stopped. False to try again later.
+     */
+    suspend fun end(end: LocalEnd, placed: List<String>, recovered: Boolean): Boolean
+}

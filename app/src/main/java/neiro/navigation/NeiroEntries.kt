@@ -6,6 +6,10 @@ import neiro.browse.MigrateSourcesRoute
 import neiro.browse.MigrateSourcesScreen
 import neiro.browse.SearchAllRoute
 import neiro.browse.SearchAllScreen
+import neiro.explorer.DownloadsExplorerRoute
+import neiro.explorer.DownloadsExplorerScreen
+import neiro.explorer.ExplorerSeriesRoute
+import neiro.explorer.ExplorerSeriesScreen
 import neiro.settings.NeiroSettingsScreen
 import neiro.uploads.GroupListRoute
 import neiro.uploads.GroupListScreen
@@ -23,5 +27,11 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<GroupListRoute> { route ->
         GroupListScreen(route.list)
+    }
+    entry<DownloadsExplorerRoute> { route ->
+        DownloadsExplorerScreen(route)
+    }
+    entry<ExplorerSeriesRoute> { route ->
+        ExplorerSeriesScreen(route)
     }
 }

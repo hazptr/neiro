@@ -24,6 +24,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterRemoteUpdate
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.history.model.History
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -213,12 +214,11 @@ class KeptRefresh internal constructor(
                     added.map { new -> carried[new.url]?.let { new.carrying(it) } ?: new },
                     updated,
                 )
-                inserted.forEach { new ->
-                    val row = carried[new.url] ?: return@forEach
-                    val moved = history.firstOrNull { it.chapterId == row.id } ?: return@forEach
-                    val readAt = moved.readAt ?: return@forEach
-                    graph.historyRepository.upsertHistory(HistoryUpdate(new.id, readAt, moved.readDuration))
-                }
+                NotOnSource.carryHistory(
+                    inserted.mapNotNull { new -> carried[new.url]?.let { it.id to new.id } }.toMap(),
+                    history,
+                    graph,
+                )
                 inserted
             }.also { records = null }
         }
@@ -414,11 +414,21 @@ object NotOnSource {
                 },
             )
         }
-        val history = graph.historyRepository.getHistoryByMangaId(manga.id)
-        val moved = history.firstOrNull { it.chapterId == row.id } ?: return
-        val readAt = listOfNotNull(moved.readAt, history.firstOrNull { it.chapterId == onto.id }?.readAt).maxOrNull()
-            ?: return
-        graph.historyRepository.upsertHistory(HistoryUpdate(onto.id, readAt, moved.readDuration))
+        carryHistory(mapOf(row.id to onto.id), graph.historyRepository.getHistoryByMangaId(manga.id), graph)
+    }
+
+    /**
+     * Each row's history onto the chapter it became ([rows]: row id to chapter id), out of [history] (the rows' and the
+     * chapters' entries, read before the rows leave the database, which takes their history along): the later read
+     * time, both read times added up.
+     */
+    internal suspend fun carryHistory(rows: Map<Long, Long>, history: List<History>, graph: NotOnSourceGraph) {
+        rows.forEach { (rowId, ontoId) ->
+            val moved = history.firstOrNull { it.chapterId == rowId } ?: return@forEach
+            val readAt = listOfNotNull(moved.readAt, history.firstOrNull { it.chapterId == ontoId }?.readAt)
+                .maxOrNull() ?: return@forEach
+            graph.historyRepository.upsertHistory(HistoryUpdate(ontoId, readAt, moved.readDuration))
+        }
     }
 
     /** The names Mihon's loop renames listed chapters' downloads to, without `.cbz`, [rows] being the database's. */
@@ -582,7 +592,11 @@ object NotOnSource {
                 }
             }
         }
+        guarded(Unit) { afterRebuild() }
     }
+
+    /** Runs after each rebuild's comparison: the downloads explorer reads the folder's sizes again. */
+    internal var afterRebuild: suspend () -> Unit = { neiro.explorer.explorerGraph().downloadsExplorer.scan() }
 
     /**
      * [onIndexRebuilt] for one title, [records] being its kept rows, [chapters] its rows and [names] its indexed files.
@@ -794,12 +808,14 @@ object NotOnSource {
      * storage could be read, have nothing left to show, so their rows and records go too, and with all of the series'
      * downloads gone the hidden rows' records as well. A file that is still there (a failed delete) keeps its row and
      * goes back into the download cache through [restore], so the row still shows as downloaded, as do other chapters'
-     * files of the same name.
+     * files of the same name. A row whose file moved hands its history to the chapter it [became] (row id to chapter,
+     * of any series) as it goes.
      */
     suspend fun onDownloadsDeleted(
         manga: Manga,
         deletes: KeptDeletes,
         restore: suspend (name: String, seriesDir: UniFile, manga: Manga) -> Unit,
+        became: Map<Long, Chapter> = emptyMap(),
     ) {
         if (deletes.kept.isEmpty() && deletes.sameNamed.isEmpty() && !deletes.wholeSeries) return
         guarded(Unit) {
@@ -817,6 +833,12 @@ object NotOnSource {
             store.transaction {
                 store.update(SeriesKey.of(manga)) { stored ->
                     stored.filter { (url, row) -> url !in urls && !(seriesGone && row.hidden != null) }
+                }
+                val carried = gone.keys.mapNotNull { row -> became[row.id]?.let { row.id to it } }.toMap()
+                if (carried.isNotEmpty()) {
+                    val history = (carried.values.map { it.mangaId } + manga.id).distinct()
+                        .flatMap { graph().historyRepository.getHistoryByMangaId(it) }
+                    carryHistory(carried.mapValues { it.value.id }, history, graph())
                 }
                 // The repository has no other call that deletes rows
                 if (gone.isNotEmpty()) {

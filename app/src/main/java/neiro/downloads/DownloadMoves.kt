@@ -103,6 +103,7 @@ internal class DownloadMoves(
     private val rows: RowSink,
     private val ends: MigrationSink = MigrationSink { _, _, _, _ -> true },
     private val matches: MatchSink = MatchSink { _, _, _, _ -> true },
+    private val locals: LocalSink = LocalSink { _, _, _ -> true },
     private val newId: () -> String = ::randomId,
     private val rowsEvery: Duration = 250.milliseconds,
     /** Where the entries' steps run, [AT_ONCE] entries side by side ([run]). */
@@ -126,7 +127,8 @@ internal class DownloadMoves(
      * Moves (or, [keep], copies) [files] from [origin] into [target], the rows for [series]. Per file: its outcome, or
      * null when it couldn't go (nothing touched). [onEach] after each entry's steps, with how many are done of how many;
      * [resync] once the files are settled and the rows added, before the journal goes. [migration]: the library change
-     * ending the migration, made once the files are settled (by the recovery when the app stops first).
+     * ending the migration, made once the files are settled (by the recovery when the app stops first). [local]: the
+     * Local source entry ending a To Local batch, made the same way; nothing when no file went.
      */
     suspend fun move(
         origin: Place,
@@ -136,6 +138,7 @@ internal class DownloadMoves(
         reserved: Collection<String>,
         series: SeriesRef?,
         migration: MigrationEnd? = null,
+        local: LocalEnd? = null,
         onEach: (Int, Int) -> Unit = { _, _ -> },
         resync: suspend () -> Unit = {},
     ): List<Outcome?> {
@@ -150,7 +153,7 @@ internal class DownloadMoves(
             notPlanned = plan.entryOf.count { it == null },
             planned = plan.entries.size,
         )
-        val open = if (plan.entries.isEmpty()) null else start(plan, series, end)
+        val open = if (plan.entries.isEmpty()) null else start(plan, series, end, local)
         if (open == null) {
             end?.let { end(it, placed = it.inPlace, failed = files.size - it.inPlace, recovered = false) }
             return result
@@ -282,10 +285,15 @@ internal class DownloadMoves(
      * Indexes [plan]'s journal, writes it synced, reads it back and commits it by a rename; null when any of that
      * failed, with nothing moved.
      */
-    suspend fun start(plan: Plan, series: SeriesRef?, migration: MigrationEnd? = null): Open? {
+    suspend fun start(
+        plan: Plan,
+        series: SeriesRef?,
+        migration: MigrationEnd? = null,
+        local: LocalEnd? = null,
+    ): Open? {
         val fs = plan.fs
         val id = newId()
-        val entry = OpenJournal(id, plan.origin.ref, plan.target.ref, migration = migration)
+        val entry = OpenJournal(id, plan.origin.ref, plan.target.ref, migration = migration, local = local)
         if (!index.put(entry)) return null
         val journal = MoveJournal(id, plan.mode.value, plan.origin.ref, plan.target.ref, series, plan.entries)
         val target = plan.target.uri
@@ -308,8 +316,8 @@ internal class DownloadMoves(
         // The caller makes the library change: a recovery of what is left must not make it again
         if (cleared) {
             index.remove(id)
-        } else if (migration != null) {
-            index.put(entry.copy(migration = null))
+        } else if (migration != null || local != null) {
+            index.put(entry.copy(migration = null, local = null))
         }
         logcat(LogPriority.WARN) { "Couldn't commit the journal $id in ${plan.target.ref}: nothing moved" }
         return null
@@ -442,13 +450,13 @@ internal class DownloadMoves(
         val settled = settle(open)
         val rowsAdded = addRows(open, settled.outcomes.indices.filter { settled.outcomes[it] == Outcome.PLACED })
         resync()
-        val ended = endMigration(open, settled)
+        val ended = endMigration(open, settled) && endLocal(open, settled)
         val done = rowsAdded && ended && settled.pending.isEmpty() && Outcome.UNKNOWN !in settled.outcomes
         if (!done) {
             logcat(LogPriority.WARN) {
                 "Journal ${open.journal.id} stays open: ${settled.outcomes.count { it == Outcome.UNKNOWN }} unknown, " +
                     "${settled.pending.size} to clean up, rows ${if (rowsAdded) "added" else "not added"}" +
-                    if (ended) "" else ", migration not ended"
+                    if (ended) "" else ", migration or Local entry not ended"
             }
             return settled
         }
@@ -478,6 +486,29 @@ internal class DownloadMoves(
         val failed = end.notPlanned + settled.outcomes.count { it != Outcome.PLACED }
         val updated = open.index.copy(migration = null)
         if (!endIndexed(updated, end, placed, failed, open.recovered)) return false
+        open.index = updated
+        return true
+    }
+
+    /**
+     * Makes the Local source entry of [open]'s To Local batch once its files are settled, then clears it from the index
+     * entry; it can be made again, so the two needn't be one transaction. True when done or when there is none.
+     */
+    private suspend fun endLocal(open: Open, settled: Settled): Boolean {
+        val end = open.index.local ?: return true
+        val placed = settled.outcomes.indices.filter { settled.outcomes[it] == Outcome.PLACED }
+            .map { open.journal.entries[it].final }
+        val made = try {
+            locals.end(end, placed, open.recovered)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Couldn't make the Local entry of journal ${open.journal.id}" }
+            false
+        }
+        if (!made) return false
+        val updated = open.index.copy(local = null)
+        if (!index.put(updated)) return false
         open.index = updated
         return true
     }

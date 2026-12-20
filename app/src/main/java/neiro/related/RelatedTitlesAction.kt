@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import mihon.core.navigation.LocalNavigator
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.reflect.KClass
@@ -28,12 +29,17 @@ fun neiroMangaOverflowActions(): List<AppBar.OverflowAction> {
     val state by mangaViewModel.state.collectAsStateWithLifecycle()
     val success = state as? MangaViewModel.State.Success ?: return emptyList()
     val sheet = rememberRelatedTitlesSheet(success.manga.id)
+    val navigator = LocalNavigator.current
 
     return listOfNotNull(
         AppBar.OverflowAction(
             title = stringResource(MR.strings.action_related_titles),
             onClick = sheet::open,
         ).takeIf { RelatedTitlesSupport.capabilities(success.source).any },
+        AppBar.OverflowAction(
+            title = stringResource(MR.strings.neiro_explorer_manage),
+            onClick = { navigator.push(neiro.explorer.DownloadsExplorerRoute(success.manga.id)) },
+        ).takeIf { success.manga.favorite },
     )
 }
 

@@ -51,3 +51,22 @@ internal class MigrationPlan(
         }
     }
 }
+
+/**
+ * What [MoveDownloadsToTarget.moveDownloads] did with the old entry's downloads: its [plan], and the URL each old
+ * chapter takes when it comes as a row ([rowUrls], by old chapter id; a merge whose name was taken comes as one too).
+ */
+internal class MovedDownloads(val plan: MigrationPlan, val rowUrls: Map<Long, String>) {
+
+    /**
+     * The chapter of the new entry's [targetChapters] (read after the move) each old chapter became, by old chapter id:
+     * its row when it came as one, else the chapter it merged onto. One not moved has none.
+     */
+    fun became(targetChapters: List<Chapter>): Map<Long, Chapter> {
+        val byUrl = targetChapters.associateBy { it.url }
+        return (plan.rows + plan.merges.keys).mapNotNull { old ->
+            val chapter = rowUrls[old.id]?.let(byUrl::get) ?: plan.merges[old] ?: return@mapNotNull null
+            old.id to chapter
+        }.toMap()
+    }
+}

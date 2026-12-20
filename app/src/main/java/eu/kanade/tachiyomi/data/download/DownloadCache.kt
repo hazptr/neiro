@@ -193,6 +193,10 @@ class DownloadCache(
     fun chapterDirNames(mangaTitle: String, sourceId: Long): Set<String>? =
         rootDownloadsDir.sourceDirs[sourceId]?.mangaDirs?.get(provider.getMangaDirName(mangaTitle))?.chapterDirs
 
+    /** Every indexed series folder's chapter names, by source id and folder name (Neiro). */
+    fun folders(): Map<Long, Map<String, Set<String>>> =
+        rootDownloadsDir.sourceDirs.mapValues { (_, dir) -> dir.mangaDirs.mapValues { it.value.chapterDirs } }
+
     /** Whether the index was built from a listing of the downloads folder (Neiro). */
     val rootListed: Boolean
         get() = rootDownloadsDir.listed

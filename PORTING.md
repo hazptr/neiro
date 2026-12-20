@@ -195,8 +195,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     followed by `.let { neiroKept.removed(it, updatedChapters) }`; the `updateFromRemote` call is
     `neiroKept.writing(chapterRepository).updateFromRemote(` (the records in its transaction) and takes
     `removedIds = removedChapters.deletedIds`.
-  - `DownloadCache`: `chapterDirNames` (a title's indexed names, null without its folder), `rootListed` and
-    `awaitIndex` (the index read or built), added before `getTotalDownloadCount`'s KDoc; `RootDirectory` gains
+  - `DownloadCache`: `chapterDirNames` (a title's indexed names, null without its folder), `folders` (every indexed
+    series folder's names, for the downloads explorer), `rootListed` and `awaitIndex` (the index read or built), added
+    before `getTotalDownloadCount`'s KDoc; `RootDirectory` gains
     `listed` (last field), set by the renewal job's root `listFiles()` (`.also { updatedRootDir.listed = it != null }`);
     the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache)` after `_isInitializing.emit(false)` (the one
     comparison with disk: kept rows whose file is gone are hidden, hidden ones whose file is back return). A refresh
