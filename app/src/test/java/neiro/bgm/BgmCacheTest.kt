@@ -13,6 +13,8 @@ import androidx.media3.datasource.cache.SimpleCache
 import eu.kanade.tachiyomi.data.cache.BgmCache
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.justRun
@@ -21,9 +23,15 @@ import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -34,6 +42,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Collections
@@ -155,6 +164,27 @@ class BgmCacheTest {
         source.ranges.toList() shouldBe listOf("bytes=0-1048575", "bytes=1048576-")
         played.size() shouldBe bytes.size
         played.toByteArray().contentEquals(bytes) shouldBe true
+    }
+
+    @Test
+    fun `a page's preload hands its track to the loader scope instead of holding the page`() = runBlocking<Unit> {
+        val bytes = ByteArray(1_455_174) { it.toByte() }
+        val source = RangeSource(bytes)
+        val cache = BgmCache(lazyOf(simpleCache))
+        val audio = ChapterAudioSupport(mockk(), cache, ReaderPreferences(InMemoryPreferenceStore()), mockk(), Json)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        audio.preload(scope, ReaderPage(0, musicKey = "theme"), source)
+
+        // Returned with the fetch still held, so the page's job and the pages after it don't wait for the track
+        source.firstFetchStarted.await(10, TimeUnit.SECONDS) shouldBe true
+        scope.coroutineContext.job.children.count { it.isActive } shouldBe 1
+        source.release.countDown()
+        scope.coroutineContext.job.children.toList().joinAll()
+
+        source.ranges.toList() shouldBe listOf("bytes=0-1048575")
+        simpleCache.isCached(cache.keyOf("theme"), 0, 1_048_576) shouldBe true
+        scope.cancel()
     }
 
     /**

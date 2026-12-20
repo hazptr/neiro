@@ -18,6 +18,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.archive.ArchiveReader
@@ -44,17 +46,17 @@ class ChapterAudioSupport(
 ) {
 
     /**
-     * Fetches the start of the track covering [page], if the reader is going to play it; the rest
-     * streams once it plays.
+     * Starts fetching the start of the track covering [page] in [scope], if the reader is going to play it; the rest
+     * streams once it plays. Returns at once: the page loader moves on to the next pages while the track loads.
      *
-     * Hung off page loading rather than scheduled separately so it inherits the preload window,
-     * priority and cancellation the reader already applies to images: by the time a cue is
-     * scrolled into, its track's start was fetched alongside the pages around it.
+     * Hung off page loading rather than scheduled separately so it follows the preload window the reader already
+     * applies to images and stops with the loader's [scope]: by the time a cue is scrolled into, its track's start was
+     * fetched alongside the pages around it.
      */
-    suspend fun preload(page: ReaderPage, source: HttpSource) {
+    fun preload(scope: CoroutineScope, page: ReaderPage, source: HttpSource) {
         if (!readerPreferences.bgmEnabled.get()) return
         val track = BgmTrack.online(page) ?: return
-        bgmCache.warm(track, source)
+        scope.launch { bgmCache.warm(track, source) }
     }
 
     /** Pages of a downloaded chapter, with the music its sidecar recorded attached again. */

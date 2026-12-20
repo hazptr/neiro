@@ -302,8 +302,8 @@ internal class HttpPageLoader(
                 }
             }
             page.status = Page.State.Ready
-            // After the image, so a track never delays the page it belongs to
-            chapterAudio.preload(page, source)
+            // After the image and beside the next pages, so a track never delays a page
+            chapterAudio.preload(scope, page, source)
         } catch (e: Throwable) {
             page.downloadStream = null
             // Also when not a CancellationException, as cancelling the call fails its read with an IOException
