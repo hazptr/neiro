@@ -5,6 +5,27 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.37
+### Added
+- Manage downloads: every download with its size, to match, move, send to Local or delete.
+- Downloaded chapters the source removes stay in the chapter list.
+- Match downloads a migration couldn't place onto the right chapters.
+- Asks for a download folder when none is set.
+- Anime-Planet tracker.
+- A setting to turn off title search while typing in Browse.
+- Tapping the series page's top bar scrolls the chapter list to the top.
+### Changed
+- Migrating with downloads no longer asks questions: unmatched downloads come across as their own chapters.
+- Moving downloads during migration is faster.
+- Rounded menus with icons.
+- Chapter music loads alongside the pages.
+### Fixed
+- Downloads failing when no storage location was set.
+- Installed extensions with no sources missing from Browse.
+- Chapter music from some extensions sent without its request headers.
+- The first music track of a chapter downloading twice.
+- Restore now says why a backup file can't be read.
+
 ## 0.21.3.36
 ### Added
 - Neiro has a Discord server, linked in About.
