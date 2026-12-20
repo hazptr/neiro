@@ -73,7 +73,14 @@ internal fun BrowseHomeContent(
 ) {
     val navigator = LocalNavigator.current
     val languageOrder = state.languageOrder
-    val groups = remember(state.sources, state.extensionOf, state.enabledLanguages, state.hiddenSources, selected) {
+    val groups = remember(
+        state.sources,
+        state.extensionOf,
+        state.sourceless,
+        state.enabledLanguages,
+        state.hiddenSources,
+        selected,
+    ) {
         groupSources(
             sources = state.sources,
             extensionOf = state.extensionOf,
@@ -81,6 +88,7 @@ internal fun BrowseHomeContent(
             hiddenSources = state.hiddenSources,
             selected = selected,
             languageOrder = languageOrder,
+            sourceless = state.sourceless,
         )
     }
     val offerCount = remember(state.browsableOffers, state.enabledLanguages) {
@@ -333,7 +341,10 @@ internal fun SourceTile(
     }
 }
 
-/** A row of the list or of search: one source, or an extension with its language codes. */
+/**
+ * A row of the list or of search: one source, an extension with its language codes, or an extension without sources,
+ * which opens its sheet.
+ */
 @Composable
 internal fun EntryRow(
     entry: SourceEntry,
@@ -346,17 +357,22 @@ internal fun EntryRow(
 ) {
     val pkgName = entry.pkgName
     val extension = pkgName?.let { state.loaded[it] }
-    val first = entry.sources.firstOrNull { it.lang == highlight } ?: entry.sources.first()
+    val first = entry.sources.firstOrNull { it.lang == highlight } ?: entry.sources.firstOrNull()
     val step = state.step(pkgName)
     val needsUpdate = state.needsUpdate(extension)
+    val openSheet = { actions.openSheet(first?.let { SheetTarget.Entry(it.id) } ?: SheetTarget.Package(pkgName!!)) }
     BrowseListRow(
         title = title,
         modifier = modifier,
         enabled = enabled,
-        onClick = { actions.openSource(first) },
-        onLongClick = { actions.openSheet(SheetTarget.Entry(first.id)) },
+        onClick = { if (first != null) actions.openSource(first) else openSheet() },
+        onLongClick = openSheet,
         icon = {
-            SourceRowIcon(source = first, extension = extension, step = step, showUpdate = needsUpdate)
+            when {
+                first != null ->
+                    SourceRowIcon(source = first, extension = extension, step = step, showUpdate = needsUpdate)
+                extension != null -> ExtensionRowIcon(extension = extension, step = step, showUpdate = needsUpdate)
+            }
         },
         subtitle = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,9 +380,9 @@ internal fun EntryRow(
                     // The store it came from, as its icon only; none for Local or an extension no store signed
                     val store = extension?.store
                     if (store != null) {
-                        StoreLabel(store) { EntrySubtitle(entry, first, actions) }
+                        StoreLabel(store) { EntrySubtitle(entry, first, actions, openSheet) }
                     } else {
-                        EntrySubtitle(entry, first, actions)
+                        EntrySubtitle(entry, first, actions, openSheet)
                     }
                 }
                 extension?.let { ContentWarningPill(it.contentWarning, Modifier.padding(start = 6.dp)) }
@@ -381,7 +397,7 @@ internal fun EntryRow(
 }
 
 @Composable
-private fun EntrySubtitle(entry: SourceEntry, first: Source, actions: BrowseActions) {
+private fun EntrySubtitle(entry: SourceEntry, first: Source?, actions: BrowseActions, onMore: () -> Unit) {
     when (entry) {
         is SourceEntry.Single -> SubtitleText(
             if (entry.source.isLocal()) {
@@ -392,10 +408,11 @@ private fun EntrySubtitle(entry: SourceEntry, first: Source, actions: BrowseActi
         )
         is SourceEntry.Multi -> LanguageCodes(
             languages = entry.languages,
-            highlighted = first.lang,
+            highlighted = first?.lang,
             onClick = { actions.openSource(entry.sourceFor(it)) },
-            onMore = { actions.openSheet(SheetTarget.Entry(first.id)) },
+            onMore = onMore,
         )
+        is SourceEntry.NoSources -> SubtitleText(stringResource(MR.strings.neiro_browse_no_sources))
     }
 }
 

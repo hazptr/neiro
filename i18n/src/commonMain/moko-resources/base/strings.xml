@@ -517,6 +517,7 @@
     <string name="neiro_browse_more_pinned">More pinned · %1$d</string>
     <string name="neiro_browse_get_sources">Get sources</string>
     <string name="neiro_browse_local_summary">Files on this device</string>
+    <string name="neiro_browse_no_sources">No sources</string>
     <string name="neiro_browse_your_sources">Your sources</string>
     <string name="neiro_browse_in_your_stores">In your stores</string>
     <string name="neiro_browse_titles">Titles</string>

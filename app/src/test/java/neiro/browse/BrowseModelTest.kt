@@ -306,23 +306,23 @@ class BrowseModelTest {
             inLibrary = mapOf(30L to 2, 31L to 0, 10L to 1),
             remembered = mapOf("ext.seen" to setOf(30L, 31L)),
         )
-        base.sheetModel(SheetTarget.Disabled("ext.seen"))!!.let {
+        base.sheetModel(SheetTarget.Package("ext.seen"))!!.let {
             it.disabled shouldBe DisabledReason.OutsideStores
             it.inLibrary shouldBe 2
             it.libraryIds shouldBe listOf(30L)
         }
-        base.sheetModel(SheetTarget.Disabled("ext.unseen"))!!.inLibrary shouldBe null
-        base.sheetModel(SheetTarget.Disabled("ext.gone")) shouldBe null
+        base.sheetModel(SheetTarget.Package("ext.unseen"))!!.inLibrary shouldBe null
+        base.sheetModel(SheetTarget.Package("ext.gone")) shouldBe null
 
         // Trusted: loaded before its sources are registered, then its sources' sheet
         val omni = loaded("ext.omni", "Omni", 10L, 11L, 12L)
         val trusted = base.copy(loaded = mapOf("ext.omni" to omni), installed = listOf(omni))
-        trusted.copy(entryOf = emptyMap()).sheetModel(SheetTarget.Disabled("ext.omni"))!!.let {
+        trusted.copy(entryOf = emptyMap()).sheetModel(SheetTarget.Package("ext.omni"))!!.let {
             it.entry shouldBe null
             it.extension shouldBe omni
             it.disabled shouldBe null
         }
-        trusted.sheetModel(SheetTarget.Disabled("ext.omni"))!!.let {
+        trusted.sheetModel(SheetTarget.Package("ext.omni"))!!.let {
             it.first shouldBe omniEn
             it.inLibrary shouldBe 1
         }
@@ -330,8 +330,39 @@ class BrowseModelTest {
     }
 
     @Test
+    fun `a loaded extension without sources gets a row in Other that opens its sheet, with update and uninstall`() {
+        val empty = loaded("ext.empty", "Empty").copy(lang = "", hasUpdate = true)
+        val sourceless = mapOf("ext.empty" to "Empty")
+        val row = SourceEntry.NoSources("ext.empty", "Empty")
+        groupSources(sources, extensionOf, setOf("en"), emptySet(), null, order, sourceless).last().let {
+            it.language shouldBe OTHER
+            it.entries shouldBe listOf(row, SourceEntry.Single(local, null))
+        }
+        groupSources(sources, extensionOf, setOf("en", "ja"), emptySet(), "ja", order, sourceless)
+            .single { it.language == OTHER }.entries shouldBe listOf(row, SourceEntry.Single(local, null))
+
+        val state = BrowseHomeState(
+            entryOf = entriesBySource(group()),
+            loaded = mapOf("ext.empty" to empty),
+            installed = listOf(empty),
+            sourceless = sourceless,
+        )
+        rankByName("emp", state.entries, state::searchNames) shouldBe listOf(row)
+        pinnedFirst(state.entries, pinned = listOf(3L)).first().key shouldBe "source-3"
+        state.disabled shouldBe emptyList()
+        state.sheetModel(SheetTarget.Package("ext.empty"))!!.let {
+            it.entry shouldBe null
+            it.first shouldBe null
+            it.extension shouldBe empty
+            it.disabled shouldBe null
+            it.inLibrary shouldBe 0
+            state.needsUpdate(it.extension) shouldBe true
+        }
+    }
+
+    @Test
     fun `sheet targets survive saving`() {
-        listOf(SheetTarget.Entry(12L), SheetTarget.Disabled("ext.a"), null).forEach {
+        listOf(SheetTarget.Entry(12L), SheetTarget.Package("ext.a"), null).forEach {
             SheetTarget.restore(SheetTarget.save(it)) shouldBe it
         }
     }

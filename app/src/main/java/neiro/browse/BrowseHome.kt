@@ -258,7 +258,7 @@ private fun BrowseHome() {
             state = state,
             onOpen = {
                 showDisabled = false
-                sheetTarget = SheetTarget.save(SheetTarget.Disabled(it.pkgName))
+                sheetTarget = SheetTarget.save(SheetTarget.Package(it.pkgName))
             },
             onRemove = { it.forEach(viewModel::uninstall) },
             onDismissRequest = { showDisabled = false },

@@ -124,17 +124,27 @@ internal fun BrowseSearchContent(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(yours, key = { it.key }) { entry ->
-                        SourceTile(
-                            source = entry.sources.first(),
-                            state = state,
-                            onClick = { actions.openSource(entry.sources.first()) },
-                            onLongClick = { actions.openSheet(SheetTarget.Entry(entry.sources.first().id)) },
-                            modifier = Modifier.width(SEARCH_TILE_WIDTH),
-                            size = 44.dp,
-                        )
+                        val first = entry.sources.firstOrNull()
+                        val extension = entry.pkgName?.let { state.loaded[it] }
+                        when {
+                            first != null -> SourceTile(
+                                source = first,
+                                state = state,
+                                onClick = { actions.openSource(first) },
+                                onLongClick = { actions.openSheet(SheetTarget.Entry(first.id)) },
+                                modifier = Modifier.width(SEARCH_TILE_WIDTH),
+                                size = 44.dp,
+                            )
+                            // Without sources: nothing to open but its sheet
+                            extension != null -> ExtensionTile(extension, dimmed = false) {
+                                actions.openSheet(SheetTarget.Package(extension.pkgName))
+                            }
+                        }
                     }
                     items(disabled, key = { "disabled-${it.extension.pkgName}" }) { item ->
-                        DisabledTile(item) { actions.openSheet(SheetTarget.Disabled(item.extension.pkgName)) }
+                        ExtensionTile(item.extension, dimmed = true) {
+                            actions.openSheet(SheetTarget.Package(item.extension.pkgName))
+                        }
                     }
                 }
             }
@@ -322,22 +332,22 @@ private const val SKELETON_COVERS = 5
 
 private val SEARCH_TILE_WIDTH = 72.dp
 
-/** A disabled extension among the matches: its icon dimmed, opening its sheet. */
+/** An extension among the matches, opening its sheet: one without sources, or a disabled one, [dimmed]. */
 @Composable
-private fun DisabledTile(item: DisabledItem, onClick: () -> Unit) {
+private fun ExtensionTile(extension: Extension.Installed, dimmed: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(SEARCH_TILE_WIDTH)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp)
-            .alpha(0.5f),
+            .alpha(if (dimmed) 0.5f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        InstalledIcon(item.extension, size = 44.dp)
+        InstalledIcon(extension, size = 44.dp)
         Text(
-            text = item.extension.name,
+            text = extension.name,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontSize = 12.sp,

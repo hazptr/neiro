@@ -40,6 +40,12 @@ internal sealed interface SourceEntry {
 
         fun sourceFor(language: String): Source = sources.first { it.lang == language }
     }
+
+    /** A loaded extension that made no sources: nothing to open, but still there to update or uninstall. */
+    data class NoSources(override val pkgName: String, override val name: String) : SourceEntry {
+        override val key = "extension-$pkgName"
+        override val sources get() = emptyList<Source>()
+    }
 }
 
 /** A section of the main list: [language] is a source language code, [MULTI] or [OTHER]. */
@@ -49,7 +55,8 @@ internal data class SourceGroup(val language: String, val entries: List<SourceEn
 /**
  * The installed sources by language. An extension whose sources span several languages is one [SourceEntry.Multi]
  * row in the [MULTI] group, shown when one of its languages is enabled; its other sources are still offered by its
- * chips, after the enabled ones. The Local source ([localId]) is always in [OTHER].
+ * chips, after the enabled ones. The Local source ([localId]) is always in [OTHER], and so is each loaded extension
+ * without sources ([sourceless], package to name), having no language either.
  *
  * [extensionOf] maps a source id to its extension's package and name. [selected] narrows the list to one language
  * chip (null: all): that language's group and the multi-language rows covering it, or just [MULTI].
@@ -62,6 +69,7 @@ internal fun groupSources(
     hiddenSources: Set<Long>,
     selected: String?,
     languageOrder: List<String>,
+    sourceless: Map<String, String> = emptyMap(),
     localId: Long = 0L,
 ): List<SourceGroup> {
     val groups = LinkedHashMap<String, MutableList<SourceEntry>>()
@@ -89,6 +97,7 @@ internal fun groupSources(
             }
         }
     sources.find { it.id == localId }?.let { add(OTHER, SourceEntry.Single(it, null)) }
+    sourceless.forEach { (pkgName, name) -> add(OTHER, SourceEntry.NoSources(pkgName, name)) }
 
     return groups.entries
         .sortedWith(
@@ -110,8 +119,8 @@ internal fun entriesBySource(groups: List<SourceGroup>): Map<Long, SourceEntry> 
 
 /** [this] row opening [sourceId] first, for a multi-language row reached through one of its sources. */
 internal fun SourceEntry.startingWith(sourceId: Long): SourceEntry = when (this) {
-    is SourceEntry.Single -> this
     is SourceEntry.Multi -> copy(sources = sources.sortedBy { it.id != sourceId })
+    is SourceEntry.Single, is SourceEntry.NoSources -> this
 }
 
 /** The chips' order: the enabled languages by [displayName], [MULTI] after them. */
@@ -323,22 +332,25 @@ internal fun pinnedFirst(entries: List<SourceEntry>, pinned: List<Long>): List<S
     return entries.sortedBy(::pinIndex)
 }
 
-/** What a source sheet is about: a source (its row opening it first) or a disabled extension. */
+/**
+ * What a source sheet is about: a source (its row opening it first) or an extension by package, for one that is
+ * disabled or has no sources.
+ */
 internal sealed interface SheetTarget {
     data class Entry(val sourceId: Long) : SheetTarget
-    data class Disabled(val pkgName: String) : SheetTarget
+    data class Package(val pkgName: String) : SheetTarget
 
     companion object {
         fun save(target: SheetTarget?): String? = when (target) {
             is Entry -> "s:${target.sourceId}"
-            is Disabled -> "d:${target.pkgName}"
+            is Package -> "p:${target.pkgName}"
             null -> null
         }
 
         fun restore(saved: String?): SheetTarget? = when {
             saved == null -> null
             saved.startsWith("s:") -> saved.removePrefix("s:").toLongOrNull()?.let(::Entry)
-            else -> Disabled(saved.removePrefix("d:"))
+            else -> Package(saved.removePrefix("p:"))
         }
     }
 }
@@ -347,7 +359,7 @@ internal sealed interface SheetTarget {
 @Immutable
 internal data class SheetModel(
     val name: String,
-    /** The row, opening the source the sheet is for; null for a disabled extension. */
+    /** The row, opening the source the sheet is for; null for an extension without sources loaded. */
     val entry: SourceEntry?,
     val extension: Extension.Installed?,
     /** Set for a disabled extension: it leads with why, then Migrate and Trust. */
@@ -367,11 +379,11 @@ internal data class SheetModel(
 internal fun BrowseHomeState.sheetModel(target: SheetTarget): SheetModel? {
     val entry = when (target) {
         is SheetTarget.Entry -> entryOf[target.sourceId]?.startingWith(target.sourceId)
-        is SheetTarget.Disabled -> loaded[target.pkgName]?.sources?.firstNotNullOfOrNull { source ->
+        is SheetTarget.Package -> loaded[target.pkgName]?.sources?.firstNotNullOfOrNull { source ->
             entryOf[source.id]?.startingWith(source.id)
         }
     }
-    val pkgName = entry?.pkgName ?: (target as? SheetTarget.Disabled)?.pkgName
+    val pkgName = entry?.pkgName ?: (target as? SheetTarget.Package)?.pkgName
     val extension = pkgName?.let { pkg -> loaded[pkg] ?: installed.find { it.pkgName == pkg } }
     if (entry == null && extension == null) return null
     // The Local source has no extension; a disabled extension's ids may not be known

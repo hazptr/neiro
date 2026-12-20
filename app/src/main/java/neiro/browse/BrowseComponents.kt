@@ -202,6 +202,22 @@ internal fun SourceRowIcon(
     }
 }
 
+/** An extension's row icon, for one without a source to show: its own icon, install progress and update dot. */
+@Composable
+internal fun ExtensionRowIcon(
+    extension: Extension.Installed,
+    step: InstallStep,
+    showUpdate: Boolean,
+    size: Dp = 40.dp,
+) {
+    ProgressRing(step, size) { modifier ->
+        Box(modifier) {
+            InstalledIcon(extension, size = size)
+            if (showUpdate) UpdateDot(Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
 /** An installed extension's own icon, also for one that isn't loaded. */
 @Composable
 internal fun InstalledIcon(extension: Extension.Installed, modifier: Modifier = Modifier, size: Dp = 40.dp) {
