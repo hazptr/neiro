@@ -213,7 +213,7 @@ class RestoreBackupViewModel(
             backupFileValidator.validate(uri)
         } catch (e: Exception) {
             setError(
-                error = InvalidRestore(uri, e.message.toString()),
+                error = InvalidRestore(uri, neiro.backup.BackupErrors.reported(e, uri)),
                 canRestore = false,
             )
             return

@@ -524,3 +524,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String
   `neiro_storage_failed_to_create_file`.
+- **Invalid backup reason:** `RestoreBackupViewModel.validate` builds its `InvalidRestore` message with
+  `neiro.backup.BackupErrors.reported(e, uri)` instead of `e.message`, so the restore screen shows the reader's reason
+  under "Backup file is corrupted" and the error is logged with its causes.
