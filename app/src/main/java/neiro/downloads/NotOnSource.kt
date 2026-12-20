@@ -155,7 +155,13 @@ class KeptRefresh internal constructor(
             stored.filter { (url, row) -> url !in urls && (row.hidden != null || url !in rows) } +
                 kept.entries.mapNotNull { (chapter, row) ->
                     val record = stored[chapter.url] ?: return@mapNotNull chapter.url to row
-                    if (record.hidden != null) null else chapter.url to record.copy(pending = row.pending)
+                    if (record.hidden !=
+                        null
+                    ) {
+                        null
+                    } else {
+                        chapter.url to record.copy(pending = row.pending, file = row.file)
+                    }
                 }
         }
         updated += orders()
@@ -268,6 +274,14 @@ object NotOnSource {
     /** Replaced by tests. */
     internal var graph: () -> NotOnSourceGraph = { appGraph }
 
+    /**
+     * Runs a reconcile of a title's folder holding its lock when nothing works in it now (no lock held, no open
+     * journal); false when busy ([neiro.migration.DownloadFiles.ifIdle]).
+     */
+    internal var ifIdle: suspend (Manga, suspend () -> Unit) -> Boolean = { manga, block ->
+        neiro.migration.migrationGraph().downloadFiles.ifIdle(manga, block)
+    }
+
     /** The store of the kept rows. */
     val store: KeptChapters
         get() = graph().keptChapters
@@ -360,7 +374,11 @@ object NotOnSource {
             val file = downloaded[chapter]
             // Kept before but not in the index: as it was, until an index rebuild
             val pending = if (file == null) record?.pending == true else !ownName(manga, chapter, file, index, graph)
-            kept[chapter] = (record ?: KeptRow()).copy(pending = pending)
+            // A file under a name not its own ([KeptRow.file]) has its own name once renamed
+            kept[chapter] = (record ?: KeptRow()).copy(
+                pending = pending,
+                file = record?.file?.takeIf { file == null || pending },
+            )
         }
         val after = if (kept.values.any { it.pending }) index.keptFiles(named, kept) else null
         return KeptRefresh(
@@ -383,7 +401,7 @@ object NotOnSource {
      * before the row leaves the database: read or bookmarked if either is, the further page, the later read time and
      * both read times added up.
      */
-    private suspend fun carry(manga: Manga, row: Chapter, onto: Chapter, graph: NotOnSourceGraph) {
+    internal suspend fun carry(manga: Manga, row: Chapter, onto: Chapter, graph: NotOnSourceGraph) {
         val read = row.read && !onto.read
         val bookmark = row.bookmark && !onto.bookmark
         val page = row.lastPageRead > onto.lastPageRead
@@ -543,16 +561,25 @@ object NotOnSource {
      * Called once the download index has been rebuilt from the storage, the one place kept rows are compared with it:
      * a kept row whose file the index doesn't have leaves its chapter list, its record kept hidden (read, bookmark,
      * progress), and a hidden row whose file the index has comes back as it was. Titles whose series folder the index
-     * doesn't have (storage unreadable, sources not loaded yet, a title whose folder has another name) are left alone.
+     * doesn't have (storage unreadable, sources not loaded yet, a title whose folder has another name) are left alone,
+     * and so are titles whose folder something works in now ([ifIdle]: a match or migration renaming its files, a
+     * recovery, a download finishing): the index may have listed it half way, and the next rebuild looks again. Each
+     * title's records and rows are read under its folder lock, after any such work ended.
      */
     suspend fun onIndexRebuilt(cache: DownloadCache) = guarded(Unit) {
         val graph = graph()
-        graph.keptChapters.all().forEach { (title, records) ->
+        graph.keptChapters.all().keys.forEach { title ->
             guarded(Unit) {
                 // Records go with their title (the table's triggers), so one without it is a restore still running
                 val manga = graph.mangaRepository.getMangaByUrlAndSourceId(title.url, title.source) ?: return@guarded
-                val chapters = graph.chapterRepository.getChapterByMangaId(manga.id)
-                reconcile(manga, records, chapters, cache.chapterDirNames(manga.title, manga.source), graph)
+                val idle = ifIdle(manga) {
+                    val records = graph.keptChapters.of(title)
+                    val chapters = graph.chapterRepository.getChapterByMangaId(manga.id)
+                    reconcile(manga, records, chapters, cache.chapterDirNames(manga.title, manga.source), graph)
+                }
+                if (!idle) {
+                    logcat(LogPriority.INFO) { "Kept chapters of ${manga.title} not compared: its folder is busy" }
+                }
             }
         }
     }

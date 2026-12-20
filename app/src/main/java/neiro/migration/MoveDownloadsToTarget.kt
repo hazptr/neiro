@@ -102,26 +102,49 @@ internal class DownloadCounts(val copy: Boolean) {
 
     @Volatile var failed = 0
 
+    /** Of [placed], those that became unmatched rows, by the series (id) they went to. */
+    val unmatched = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
     operator fun plusAssign(other: DownloadCounts) {
         placed += other.placed
         failed += other.failed
+        other.unmatched.forEach { (id, count) -> unmatched.merge(id, count, Int::plus) }
     }
+
+    /** The series Review opens: the one with the most unmatched rows, null when there are none. */
+    val review: Long? get() = unmatched.entries.filter { it.value > 0 }.maxByOrNull { it.value }?.key
 }
 
 /** The parts of a closing message. */
-internal enum class MessagePart { MOVED, COPIED, NOT_MOVED, NOT_COPIED }
+internal enum class MessagePart { MOVED, COPIED, NOT_MOVED, NOT_COPIED, MOVED_SHORT, COPIED_SHORT, UNMATCHED }
 
 /**
  * The closing message for [counts] ("148 downloads moved", "148 downloads copied · 2 downloads not copied"), each part
- * [format]ted with its count, a part of zero left out. Null when nothing happened.
+ * [format]ted with its count, a part of zero left out; with unmatched rows "136 moved · 12 unmatched". Null when
+ * nothing happened.
  */
 internal fun downloadsMessage(counts: DownloadCounts, format: (MessagePart, Int) -> String): String? {
     if (counts.placed == 0 && counts.failed == 0) return null
-    return listOfNotNull(
-        counts.placed.takeIf { it > 0 }?.let { format(if (counts.copy) MessagePart.COPIED else MessagePart.MOVED, it) },
-        counts.failed.takeIf { it > 0 }
-            ?.let { format(if (counts.copy) MessagePart.NOT_COPIED else MessagePart.NOT_MOVED, it) },
-    ).joinToString(" · ")
+    val unmatched = counts.unmatched.values.sum()
+    val placed = if (unmatched > 0) {
+        listOfNotNull(
+            (counts.placed - unmatched).takeIf { it > 0 }
+                ?.let { format(if (counts.copy) MessagePart.COPIED_SHORT else MessagePart.MOVED_SHORT, it) },
+            format(MessagePart.UNMATCHED, unmatched),
+        )
+    } else {
+        listOfNotNull(
+            counts.placed.takeIf {
+                it > 0
+            }?.let { format(if (counts.copy) MessagePart.COPIED else MessagePart.MOVED, it) },
+        )
+    }
+    return (
+        placed + listOfNotNull(
+            counts.failed.takeIf { it > 0 }
+                ?.let { format(if (counts.copy) MessagePart.NOT_COPIED else MessagePart.NOT_MOVED, it) },
+        )
+        ).joinToString(" · ")
 }
 
 /** [downloadsMessage] in the app's words, numbers formatted for the locale. */
@@ -133,6 +156,9 @@ internal fun downloadsMessage(context: Context, counts: DownloadCounts): String?
             MessagePart.COPIED -> MR.plurals.neiro_migration_downloads_copied
             MessagePart.NOT_MOVED -> MR.plurals.neiro_migration_downloads_not_moved
             MessagePart.NOT_COPIED -> MR.plurals.neiro_migration_downloads_not_copied
+            MessagePart.MOVED_SHORT -> MR.plurals.neiro_match_moved
+            MessagePart.COPIED_SHORT -> MR.plurals.neiro_match_copied
+            MessagePart.UNMATCHED -> MR.plurals.neiro_match_unmatched
         }
         context.pluralStringResource(plural, count, numbers.format(count))
     }
@@ -167,8 +193,15 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     /** Says what [summary]'s migrations did, once. */
     private fun say(summary: Summary) {
         if (!summary.markSaid()) return
-        val message = downloadsMessage(context, summary.total()) ?: return
-        messages.messages.trySend(MigrationMessage(message))
+        val total = summary.total()
+        val message = downloadsMessage(context, total) ?: return
+        // Review: the series with the most unmatched rows; the others show their chip
+        val review = total.review?.let { mangaId ->
+            MigrationMessage.Action(context.stringResource(MR.strings.neiro_match_review)) {
+                neiro.match.matchGraph().matchRequests.open(neiro.match.MatchRequest.Sheet(mangaId))
+            }
+        }
+        messages.messages.trySend(MigrationMessage(message, review))
     }
 
     /** The outermost coroutine of the bulk run [run] that [job] belongs to: it ends with the run. */
@@ -439,7 +472,7 @@ class MoveDownloadsToTarget(
         val reserved = listedTargets.flatMap { provider.validNames(it) }
 
         val mark = TimeSource.Monotonic.markNow()
-        messages.progress(MoveProgress(0, moves.size, copy))
+        messages.progress(MoveProgress(0, moves.size, if (copy) MoveKind.COPY else MoveKind.MOVE))
         try {
             val merging = plan.merges.values.mapTo(HashSet()) { it.id }
             downloadManager.getQueuedDownloadsByChapterId()
@@ -456,10 +489,15 @@ class MoveDownloadsToTarget(
                 reserved = reserved,
                 series = SeriesRef(target.source, target.url),
                 migration = planned.end,
-                onEach = { done, total -> messages.progress(MoveProgress(done, total, copy)) },
+                onEach = { done, total ->
+                    messages.progress(MoveProgress(done, total, if (copy) MoveKind.COPY else MoveKind.MOVE))
+                },
                 resync = { files.refresh(oldDir to current, targetDir to target) },
             )
             outcomes.forEach { if (it == Outcome.PLACED) counts.placed++ else counts.failed++ }
+            // The rows this run made (a match whose name was taken included) are its unmatched downloads
+            val made = NotOnSource.keptNow(target).keys.count { it in rowUrls.values }
+            if (made > 0) counts.unmatched[target.id] = made
         } finally {
             messages.progress(null)
             logcat(LogPriority.INFO) {

@@ -216,7 +216,11 @@ internal class FakeStorage : RawStorage {
 
     override fun canCreate(folder: String) = createAllowed
 
+    /** Renames asked for, done or not. */
+    var renames = 0
+
     override fun rename(folder: String, name: String, newName: String): String? {
+        renames++
         val op = tick()
         val dir = dir(folder) ?: return null
         val entry = dir.children[name] ?: return null
@@ -325,6 +329,25 @@ internal class FakeEnds : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
         made += Triple(placed, failed, recovered)
+        return true
+    }
+}
+
+/** [MatchSink] that counts how often each row was merged; [onMatch] sees each call. */
+internal class FakeMerges : MatchSink {
+    val merged = LinkedHashMap<String, Int>()
+    var fail = false
+    var onMatch: (List<MatchedFile>) -> Unit = {}
+
+    override suspend fun match(
+        series: SeriesRef,
+        folder: String,
+        matches: List<MatchedFile>,
+        restored: Boolean,
+    ): Boolean {
+        if (fail) return false
+        onMatch(matches)
+        matches.forEach { merged[it.match.row] = (merged[it.match.row] ?: 0) + 1 }
         return true
     }
 }

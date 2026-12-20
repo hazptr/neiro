@@ -213,6 +213,34 @@
         <item quantity="one">%d download hidden</item>
         <item quantity="other">%d downloads hidden</item>
     </plurals>
+    <plurals name="neiro_match_unmatched_from">
+        <item quantity="one">%1$s unmatched from %2$s</item>
+        <item quantity="other">%1$s unmatched from %2$s</item>
+    </plurals>
+    <plurals name="neiro_match_unmatched">
+        <item quantity="one">%1$s unmatched</item>
+        <item quantity="other">%1$s unmatched</item>
+    </plurals>
+    <plurals name="neiro_match_moved">
+        <item quantity="one">%1$s moved</item>
+        <item quantity="other">%1$s moved</item>
+    </plurals>
+    <plurals name="neiro_match_copied">
+        <item quantity="one">%1$s copied</item>
+        <item quantity="other">%1$s copied</item>
+    </plurals>
+    <plurals name="neiro_match_downloads">
+        <item quantity="one">%d download</item>
+        <item quantity="other">%d downloads</item>
+    </plurals>
+    <plurals name="neiro_match_matched">
+        <item quantity="one">%1$s matched</item>
+        <item quantity="other">%1$s matched</item>
+    </plurals>
+    <plurals name="neiro_match_not_matched">
+        <item quantity="one">%1$s not matched</item>
+        <item quantity="other">%1$s not matched</item>
+    </plurals>
     <plurals name="neiro_not_on_source_leave">
         <item quantity="one">%d chapter will leave the list.</item>
         <item quantity="other">%d chapters will leave the list.</item>

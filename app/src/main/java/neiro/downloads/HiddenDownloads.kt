@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.match.UnmatchedChips
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -46,9 +47,10 @@ suspend fun excludedDownloads(manga: Manga, shown: Set<Long>): Int = NotOnSource
 
 /**
  * Under the chapter list header: how many downloaded chapters (kept ones the source no longer lists included) the
- * active chapter filters and the series' excluded groups hide; [onClick] opens the filters.
+ * active chapter filters and the series' excluded groups hide ([onClick] opens the filters), and the unmatched
+ * downloads a migration brought ([UnmatchedChips], open the Match sheet). [enabled]: not while selecting.
  */
-fun hiddenDownloadsNote(
+fun downloadNotes(
     list: LazyListScope,
     state: MangaViewModel.State.Success,
     enabled: Boolean,
@@ -56,6 +58,9 @@ fun hiddenDownloadsNote(
 ) {
     list.item(key = "neiro-hidden-downloads", contentType = "neiro-hidden-downloads") {
         HiddenDownloads(state, enabled, onClick)
+    }
+    list.item(key = "neiro-unmatched", contentType = "neiro-unmatched") {
+        UnmatchedChips(state, enabled)
     }
 }
 

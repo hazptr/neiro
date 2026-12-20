@@ -10,13 +10,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
-/** A line for the migration result pill. */
-class MigrationMessage(val text: String)
+/** A line for the result pill; [action]: a button at its end ([label]) that runs [onClick], which the pill then hides. */
+class MigrationMessage(val text: String, val action: Action? = null) {
+    class Action(val label: String, val onClick: () -> Unit)
+}
 
-/** How far a migration's file work is: [done] of [total] downloads, [copy]: copied rather than moved. */
-data class MoveProgress(val done: Int, val total: Int, val copy: Boolean)
+/** What file work moves downloads for. */
+enum class MoveKind { MOVE, COPY, MATCH }
 
-/** The result lines migrations end with, and the progress of the one running, shown by [MigrationHost]'s pill. */
+/** How far a migration's or a match's file work is: [done] of [total] downloads. */
+data class MoveProgress(val done: Int, val total: Int, val kind: MoveKind)
+
+/**
+ * The result lines migrations and matches end with, and the progress of the one running, shown by [MigrationHost]'s
+ * pill.
+ */
 @Inject
 @SingleIn(AppScope::class)
 class MigrationMessages {

@@ -57,6 +57,10 @@ class NotOnSourceSyncTest {
     @BeforeEach
     fun setUp() {
         NotOnSource.graph = { fake.graph(downloadManager) }
+        NotOnSource.ifIdle = { _, block ->
+            block()
+            true
+        }
     }
 
     @AfterEach

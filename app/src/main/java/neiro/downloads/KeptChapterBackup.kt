@@ -28,10 +28,12 @@ class BackupKeptChapter(
     @ProtoNumber(14) var dateFetch: Long = 0,
     @ProtoNumber(15) var dateUpload: Long? = null,
     @ProtoNumber(16) var hasMusic: Boolean = false,
+    @ProtoNumber(17) var file: String? = null,
 ) {
     fun row() = KeptRow(
         origin = origin,
         pending = pending,
+        file = file,
         hidden = if (!hidden) {
             null
         } else {
@@ -54,7 +56,7 @@ class BackupKeptChapter(
 
     companion object {
         fun of(url: String, row: KeptRow): BackupKeptChapter {
-            val hidden = row.hidden ?: return BackupKeptChapter(url, row.origin, row.pending)
+            val hidden = row.hidden ?: return BackupKeptChapter(url, row.origin, row.pending, file = row.file)
             return BackupKeptChapter(
                 url = url,
                 origin = row.origin,
@@ -72,6 +74,7 @@ class BackupKeptChapter(
                 dateFetch = hidden.dateFetch,
                 dateUpload = hidden.dateUpload,
                 hasMusic = hidden.hasMusic,
+                file = row.file,
             )
         }
     }

@@ -405,7 +405,7 @@ private fun MangaScreenSmallImpl(
                             onClick = onFilterClicked,
                         )
                     }
-                    neiro.downloads.hiddenDownloadsNote(this, state, !isAnySelected, onFilterClicked)
+                    neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterClicked)
 
                     sharedChapterItems(
                         manga = state.manga,
@@ -624,7 +624,7 @@ fun MangaScreenLargeImpl(
                                     onClick = onFilterButtonClicked,
                                 )
                             }
-                            neiro.downloads.hiddenDownloadsNote(this, state, !isAnySelected, onFilterButtonClicked)
+                            neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterButtonClicked)
 
                             sharedChapterItems(
                                 manga = state.manga,
@@ -757,7 +757,7 @@ private fun LazyListScope.sharedChapterItems(
                     downloadProgressProvider = { downloadProgressProvider(item.id) },
                     chapterSwipeStartAction = chapterSwipeStartAction,
                     chapterSwipeEndAction = chapterSwipeEndAction,
-                    onLongClick = {
+                    onLongClick = neiro.match.rowLongClick(item, notOnSource, isAnyChapterSelected) {
                         onChapterSelected(item, !item.selected, true)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     },

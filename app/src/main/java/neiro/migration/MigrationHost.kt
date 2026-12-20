@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,26 +44,30 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import neiro.match.MatchSheetHost
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
 
 /**
- * The pill over whatever screen is open with the progress of a migration's file work and the result it ends with,
- * and the one recovery sweep after app start ([DownloadFiles.sweepOnce]). Composed by MainActivity.
+ * The pill over whatever screen is open with the progress of a migration's or a match's file work and the result it
+ * ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
+ * ([DownloadFiles.sweepOnce]). Composed by MainActivity.
  */
 @Composable
 fun MigrationHost() {
     val messages = remember { migrationGraph().migrationMessages }
     ResultPill(messages)
+    MatchSheetHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }
 }
 
 /** Room under the pill for the bottom bar or a screen's floating button (the series page's Start). */
 private val PillLift = 80.dp
 
-/** How long a line shows, unless the user's accessibility settings ask for longer. */
+/** How long a line shows, unless the user's accessibility settings ask for longer; one with an action, as a snackbar's. */
 private const val SHOWN_MILLIS = 4_000L
+private const val SHOWN_WITH_ACTION_MILLIS = 10_000L
 
 /**
  * The lines migrations end with ("148 downloads moved"), one after another, in a pill above the bottom bar and
@@ -82,11 +88,12 @@ private fun ResultPill(requests: MigrationMessages) {
             requests.interrupted = message
             shown = message
             visible = true
+            val shownFor = if (message.action != null) SHOWN_WITH_ACTION_MILLIS else SHOWN_MILLIS
             var left = accessibility?.calculateRecommendedTimeoutMillis(
-                originalTimeoutMillis = SHOWN_MILLIS,
+                originalTimeoutMillis = shownFor,
                 containsText = true,
-                containsControls = false,
-            ) ?: SHOWN_MILLIS
+                containsControls = message.action != null,
+            ) ?: shownFor
             while (left > 0) {
                 lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
                 val began = SystemClock.uptimeMillis()
@@ -111,21 +118,26 @@ private fun ResultPill(requests: MigrationMessages) {
                 .padding(start = 16.dp, end = 16.dp, bottom = PillLift),
         ) {
             val message = moving ?: shown ?: return@AnimatedVisibility
-            Pill(message)
+            Pill(message, onAction = { visible = false })
         }
     }
 }
 
 @Composable
 private fun progressText(progress: MoveProgress): MigrationMessage {
-    val label =
-        stringResource(if (progress.copy) MR.strings.neiro_migration_copying else MR.strings.neiro_migration_moving)
+    val label = stringResource(
+        when (progress.kind) {
+            MoveKind.MOVE -> MR.strings.neiro_migration_moving
+            MoveKind.COPY -> MR.strings.neiro_migration_copying
+            MoveKind.MATCH -> MR.strings.neiro_match_matching
+        },
+    )
     val numbers = remember { NumberFormat.getIntegerInstance() }
     return MigrationMessage("$label · ${numbers.format(progress.done)}/${numbers.format(progress.total)}")
 }
 
 @Composable
-private fun Pill(message: MigrationMessage) {
+private fun Pill(message: MigrationMessage, onAction: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
@@ -159,6 +171,17 @@ private fun Pill(message: MigrationMessage) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val action = message.action ?: return@Row
+            TextButton(
+                onClick = {
+                    action.onClick()
+                    onAction()
+                },
+                colors = ButtonDefaults.textButtonColors(contentColor = colours.inversePrimary),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = action.label, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

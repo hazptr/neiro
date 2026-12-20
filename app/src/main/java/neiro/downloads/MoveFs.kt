@@ -117,6 +117,19 @@ internal fun interface RowSink {
     suspend fun add(series: SeriesRef, folder: String, rows: List<MovedRow>, restored: Boolean): Boolean
 }
 
+/** A matched row's download, placed under its chapter's name [file]. */
+data class MatchedFile(val match: MatchedRow, val file: String)
+
+/** Merges matched rows whose downloads were placed onto their listed chapters. */
+internal fun interface MatchSink {
+    /**
+     * Merges [matches] in [series], whose download folder [folder] the journal lies in: each row's state onto its
+     * chapter, then the row goes. [restored]: only when [folder] is the series' download folder. False to try again
+     * later.
+     */
+    suspend fun match(series: SeriesRef, folder: String, matches: List<MatchedFile>, restored: Boolean): Boolean
+}
+
 /** Makes the library change that ends a migration ([MigrationEnd]). */
 internal fun interface MigrationSink {
     /**

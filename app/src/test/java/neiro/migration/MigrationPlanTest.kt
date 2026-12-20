@@ -119,10 +119,16 @@ class MigrationPlanTest {
         MigrationPlan.rowOrder(bare[0], bare, targets) shouldBe 3
     }
 
-    private fun message(placed: Int = 0, failed: Int = 0, copy: Boolean = false): String? {
+    private fun message(
+        placed: Int = 0,
+        failed: Int = 0,
+        copy: Boolean = false,
+        unmatched: Map<Long, Int> = emptyMap(),
+    ): String? {
         val counts = DownloadCounts(copy).also {
             it.placed = placed
             it.failed = failed
+            it.unmatched += unmatched
         }
         return downloadsMessage(counts) { part, count ->
             when (part) {
@@ -130,6 +136,9 @@ class MigrationPlanTest {
                 MessagePart.COPIED -> "$count downloads copied"
                 MessagePart.NOT_MOVED -> "$count downloads not moved"
                 MessagePart.NOT_COPIED -> "$count downloads not copied"
+                MessagePart.MOVED_SHORT -> "$count moved"
+                MessagePart.COPIED_SHORT -> "$count copied"
+                MessagePart.UNMATCHED -> "$count unmatched"
             }
         }
     }
@@ -142,5 +151,18 @@ class MigrationPlanTest {
         message(placed = 10, copy = true) shouldBe "10 downloads copied"
         message(failed = 1, copy = true) shouldBe "1 downloads not copied"
         message() shouldBe null
+    }
+
+    @Test
+    fun `unmatched rows are said apart, and Review opens the series with the most of them`() {
+        message(placed = 148, unmatched = mapOf(1L to 12)) shouldBe "136 moved · 12 unmatched"
+        message(placed = 12, failed = 1, unmatched = mapOf(1L to 12)) shouldBe "12 unmatched · 1 downloads not moved"
+        message(placed = 20, copy = true, unmatched = mapOf(1L to 5)) shouldBe "15 copied · 5 unmatched"
+        val bulk = DownloadCounts(copy = false)
+        bulk += DownloadCounts(copy = false).also { it.unmatched[1L] = 3 }
+        bulk += DownloadCounts(copy = false).also { it.unmatched[2L] = 9 }
+        bulk += DownloadCounts(copy = false)
+        bulk.review shouldBe 2L
+        DownloadCounts(copy = false).review shouldBe null
     }
 }

@@ -26,6 +26,7 @@ import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
 import neiro.downloads.FolderRef
 import neiro.downloads.Listing
+import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.MoveFs
 import neiro.downloads.OpenJournal
@@ -70,7 +71,7 @@ class DownloadFiles(
     internal val fs: MoveFs =
         CheckedMoveFs(SafStorage(context) { storageManager.getDownloadsDirectory()?.uri?.toString() })
 
-    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends)
+    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends, MatchedRows::match)
 
     /** The refs of the folders the running recoveries look at, by uri, for [chapterNames]. */
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, FolderRef>()
@@ -96,6 +97,26 @@ class DownloadFiles(
     internal suspend fun <T> withFolders(refs: Collection<FolderRef>, block: suspend () -> T): T {
         val all = refs.toSet() + moves.partners(refs)
         return locks.withFolders(all.map(::key), block)
+    }
+
+    /**
+     * Runs [block] holding the lock of [manga]'s download folder when nothing works in it now: its lock is free and no
+     * open journal uses it (files may be in flight there). False, without running it, otherwise.
+     */
+    internal suspend fun ifIdle(manga: Manga, block: suspend () -> Unit): Boolean {
+        val ref = ref(sourceManager.getOrStub(manga.source), manga.title)
+        val key = key(ref)
+        return locks.tryWithFolders(listOf(key)) {
+            val journals = moves.openJournalsOrNull() ?: return@tryWithFolders false
+            if (journals.any {
+                    key.conflicts(key(it.target)) || key.conflicts(key(it.origin))
+                }
+            ) {
+                return@tryWithFolders false
+            }
+            block()
+            true
+        } == true
     }
 
     /** Waits for the sweep after the app started, starting it if it hasn't. */

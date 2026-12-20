@@ -1,9 +1,17 @@
 package neiro.downloads
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /** Where a download of a journal is once its entry is settled. */
 internal enum class Outcome {
@@ -30,6 +38,7 @@ internal data class Place(val ref: FolderRef, val uri: String)
  * A download to move: [original] in the origin folder, [final] in the target one, becoming [row] (null: a listed
  * chapter's download). [asRow]: what it becomes instead when [final] is taken there. [copies]: names in the target
  * that may hold this download already (an earlier run's copy); one with the same bytes makes it done, in place.
+ * [match]: a migrated row's download going onto its listed chapter, matched once placed.
  */
 internal class MoveFile(
     val original: String,
@@ -37,6 +46,7 @@ internal class MoveFile(
     val row: MovedRow?,
     val asRow: MoveFile? = null,
     val copies: List<String> = emptyList(),
+    val match: MatchedRow? = null,
 )
 
 /** Each entry's outcome, and the entries placed whose original is still to delete ([pending]). */
@@ -89,7 +99,11 @@ internal class DownloadMoves(
     private val index: OpenJournals,
     private val rows: RowSink,
     private val ends: MigrationSink = MigrationSink { _, _, _, _ -> true },
+    private val matches: MatchSink = MatchSink { _, _, _, _ -> true },
     private val newId: () -> String = ::randomId,
+    private val rowsEvery: Duration = 250.milliseconds,
+    /** Where the renames of [renameInPlace] run together. */
+    private val renames: CoroutineContext = Dispatchers.IO,
 ) {
 
     /**
@@ -196,7 +210,15 @@ internal class DownloadMoves(
                 else -> fs.identity(origin.uri, file.original) ?: return null
             }
             takenInTarget += key
-            return MoveEntry(file.original, file.final, identity.size, identity.files, identity.bytes, file.row)
+            return MoveEntry(
+                file.original,
+                file.final,
+                identity.size,
+                identity.files,
+                identity.bytes,
+                file.row,
+                match = file.match,
+            )
         }
 
         val targetByKey = targetNodes.associateBy { collisionKey(it.name) }
@@ -290,14 +312,17 @@ internal class DownloadMoves(
         return null
     }
 
-    /** Does each entry's steps in order, stopping an entry at its first failure; [onEach] after each entry. */
-    fun run(open: Open, onEach: (Int) -> Unit = {}) {
+    /**
+     * Does each entry's steps, stopping an entry at its first failure; [onEach] with how many entries are done. In one
+     * folder see [renameInPlace]; elsewhere one entry after another.
+     */
+    suspend fun run(open: Open, onEach: (Int) -> Unit = {}) {
         val fs = open.fs
         val journal = open.journal
         val mode = checkNotNull(journal.moveMode)
         val target = open.target
         val origin = checkNotNull(open.origin)
-        val same = fs.sameFolder(origin, target)
+        if (mode == MoveMode.MOVE && fs.sameFolder(origin, target)) return renameInPlace(open, onEach)
         journal.entries.forEachIndexed { k, entry ->
             val hidden = inFlightName(journal.id, k)
             try {
@@ -308,12 +333,10 @@ internal class DownloadMoves(
                     return@forEachIndexed
                 }
                 when (mode) {
-                    MoveMode.MOVE -> {
-                        if (fs.rename(origin, entry.original, hidden) &&
-                            (same || fs.moveInto(origin, hidden, target))
-                        ) {
-                            fs.rename(target, hidden, entry.final)
-                        }
+                    MoveMode.MOVE -> if (fs.rename(origin, entry.original, hidden) &&
+                        fs.moveInto(origin, hidden, target)
+                    ) {
+                        fs.rename(target, hidden, entry.final)
                     }
                     MoveMode.COPY -> {
                         if (fs.rename(origin, entry.original, hidden) && fs.copy(origin, hidden, target, hidden)) {
@@ -332,12 +355,66 @@ internal class DownloadMoves(
     }
 
     /**
+     * One folder (§17): each entry is one rename to its final name, [RENAMES_AT_ONCE] of them at a time (the storage
+     * rescans its media index on every rename, and does several at once about as fast as one; the plan gave every
+     * entry a final name no file or other entry has, so they never touch each other's names). The rows of the entries
+     * renamed so far are added (or merged) every [rowsEvery], in the transaction that marks them done: the database
+     * lags the folder by at most that much, and a stop in between is the recovery's.
+     */
+    private suspend fun renameInPlace(open: Open, onEach: (Int) -> Unit) {
+        val journal = open.journal
+        val began = TimeSource.Monotonic.markNow()
+        var adding = Duration.ZERO
+        val renamed = ArrayList<Int>()
+        var added = TimeSource.Monotonic.markNow()
+        suspend fun addRenamed() {
+            val start = TimeSource.Monotonic.markNow()
+            addRows(open, renamed.toList())
+            renamed.clear()
+            adding += start.elapsedNow()
+            added = TimeSource.Monotonic.markNow()
+        }
+        journal.entries.indices.chunked(RENAMES_AT_ONCE).forEach { chunk ->
+            val placed = coroutineScope {
+                chunk.map { k ->
+                    async(renames) { k.takeIf { renameOne(open, k) } }
+                }.awaitAll()
+            }
+            // The rename's resulting name was checked: those entries are placed
+            renamed += placed.filterNotNull()
+            if (renamed.isNotEmpty() && added.elapsedNow() >= rowsEvery) addRenamed()
+            onEach(chunk.last() + 1)
+        }
+        if (renamed.isNotEmpty()) addRenamed()
+        logcat(LogPriority.INFO) {
+            "Journal ${journal.id}: ${journal.entries.size} renamed in place in ${began.elapsedNow()}, rows $adding"
+        }
+    }
+
+    /** Entry [k] of a move in one folder, renamed to its final name ([renameInPlace]); whether it is there now. */
+    private fun renameOne(open: Open, k: Int): Boolean {
+        val entry = open.journal.entries[k]
+        return try {
+            // Its copy is in the folder already: hidden, then deleted by the settle once compared (C3)
+            if (entry.copied) {
+                open.fs.rename(open.target, entry.original, inFlightName(open.journal.id, k))
+                false
+            } else {
+                open.fs.rename(open.target, entry.original, entry.final)
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Moving ${entry.original} stopped" }
+            false
+        }
+    }
+
+    /**
      * Settles [open]'s entries, adds the rows of the placed ones, calls [resync], then deletes the journal and its
      * index entry once every entry is settled with nothing left to clean up.
      */
     suspend fun finish(open: Open, resync: suspend () -> Unit = {}): Settled {
         val settled = settle(open)
-        val rowsAdded = addRows(open, settled)
+        val rowsAdded = addRows(open, settled.outcomes.indices.filter { settled.outcomes[it] == Outcome.PLACED })
         resync()
         val ended = endMigration(open, settled)
         val done = rowsAdded && ended && settled.pending.isEmpty() && Outcome.UNKNOWN !in settled.outcomes
@@ -419,25 +496,26 @@ internal class DownloadMoves(
         index.remove(entry.id)
     }
 
-    private suspend fun addRows(open: Open, settled: Settled): Boolean {
+    /** Adds the rows of [open]'s entries [placed] and merges their matches, each once. */
+    private suspend fun addRows(open: Open, placed: List<Int>): Boolean {
         val series = open.journal.series ?: return true
-        val due = open.journal.entries.indices.filter { k ->
-            settled.outcomes[k] == Outcome.PLACED && open.journal.entries[k].row != null && k !in open.index.rowsAdded
+        val entries = open.journal.entries
+        val due = placed.filter { k ->
+            (entries[k].row != null || entries[k].match != null) && k !in open.index.rowsAdded
         }
         if (due.isEmpty()) return true
         val updated = open.index.copy(rowsAdded = open.index.rowsAdded + due)
-        // The rows and the entries that say they are added, together: a settle run again never adds a row twice
+        val restored = open.index.restored
+        // The rows and the entries that say they are done, together: a settle run again never does one twice
         val added = try {
             index.putAfter(updated) {
-                rows.add(
-                    series,
-                    open.target,
-                    due.map {
-                        checkNotNull(open.journal.entries[it].row)
-                    },
-                    open.index.restored,
-                )
+                val newRows = due.mapNotNull { entries[it].row }
+                val matched = due.mapNotNull { k -> entries[k].match?.let { MatchedFile(it, entries[k].final) } }
+                (newRows.isEmpty() || rows.add(series, open.target, newRows, restored)) &&
+                    (matched.isEmpty() || matches.match(series, open.target, matched, restored))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Couldn't add the rows of journal ${open.journal.id}" }
             false
@@ -503,6 +581,9 @@ internal class DownloadMoves(
 
     /** The open journals, for a startup sweep. */
     suspend fun openJournals(): List<OpenJournal> = index.all().orEmpty()
+
+    /** The open journals; null when the index can't be read. */
+    suspend fun openJournalsOrNull(): List<OpenJournal>? = index.all()
 
     /** After a rename of a folder: the index follows it. */
     suspend fun renamed(rename: (FolderRef) -> FolderRef) {
@@ -880,6 +961,9 @@ internal class DownloadMoves(
         const val IN_PLACE = -1
 
         private const val TMP_SUFFIX = "_tmp"
+
+        /** Renames in one folder made at once ([renameInPlace]). */
+        private const val RENAMES_AT_ONCE = 4
 
         /** The journal id in a journal file's name, committed or not. */
         fun journalId(name: String): String? = when {

@@ -224,8 +224,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `presentation/manga/MangaScreen.kt`: both layouts read `val notOnSource = neiro.downloads.rememberNotOnSource(...)`
     next to `thumbnailsShown` and pass it to `SharedMangaBottomActionMenu` (Download hides and Delete shows for kept
     rows) and `sharedChapterItems` (`rememberChapterRow`'s third argument; the row's `downloadIndicatorEnabled` adds
-    `&& neiro.downloads.downloadIndicatorEnabled(...)`); `neiro.downloads.hiddenDownloadsNote(this, ...)` right after
-    the chapter header item ("N downloads hidden", `neiro.downloads.HiddenDownloads`).
+    `&& neiro.downloads.downloadIndicatorEnabled(...)`); `neiro.downloads.downloadNotes(this, ...)` right after
+    the chapter header item ("N downloads hidden", `neiro.downloads.HiddenDownloads`, and the unmatched chips).
   - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `ChapterListCounts` (unread migrated
     rows don't count), `MoveDownloadsToTarget` (a kept chapter's files through `NotOnSource.files`),
     `neiro.preview.ChapterNote` (the label).
@@ -364,9 +364,26 @@ The changes inside Mihon's files, so a conflict is quick to place:
   on every app start (`DownloadFiles.sweepOnce`, once per process; a move waits for it: open journals first, then
   manga folders of the downloads and Local folders holding `.neiro-` leftovers, folders it empties removed). A
   migrated row is added once its file is placed, with its record, in the transaction that records it added in the open
-  journals' index (`neiro_open_journal`, `NeiroTables.OpenJournal`, written before the journal file). The range-bar sheet, its
-  matcher and the migration tour steps for the Merge tool are in the history of branch `migrate-simple`.
+  journals' index (`neiro_open_journal`, `NeiroTables.OpenJournal`, written before the journal file).
   Strings: `neiro_migration_*` (plus `neiro_migration_*` plurals).
+- **Match tool:** `neiro.match` matches the downloads a migration brought as rows (unmatched: `isUnmatched`, a row
+  with an origin and a download) to the chapters their series lists, on demand. Entry points: the migration pill's
+  Review ("136 moved · 12 unmatched · Review", the series with the most unmatched rows of a bulk run); the series page's
+  chip per old source, "12 unmatched from X", under the chapter header (in `neiro.downloads.downloadNotes`, the notes
+  hook above), closable per series (`MatchDismissals`, series setting `unmatched_dismissed`: the newest row id when
+  closed); a long press on an unmatched row while nothing is selected, a menu with Match to chapter… (a picker,
+  likeliest first, `DownloadMatcher.ranked`) and Select. The sheet (`MatchSheet`, hosted by `MigrationHost`): a strip
+  per old group, groups that fill gaps, Which chapter? cards (`DownloadMatcher`, `SeriesSheet`), Match N and Match all
+  (`SeriesSheet.acceptAll`). A match renames each file onto its chapter's name through the move journal, one rename
+  per file in one folder (`MoveFile.match` / `MoveEntry.match`, design §17), and merges each row right after its own
+  rename (`neiro.downloads.MatchedRows`, a `MatchSink` beside the `RowSink`, in the transaction that marks the entry
+  done): read state, bookmark, progress and history onto the chapter (`NotOnSource.carry`), then the row and its
+  record go. A row whose chapter left the database first stays and owns the file (`KeptRow.file`, column `file` of
+  `neiro_kept_chapter` since its version 2, backup field 17). The index rebuild's reconcile skips a series whose
+  folder is locked or has an open journal (`DownloadFiles.ifIdle`, `FolderLocks.tryWithFolders`). Hook:
+  `presentation/manga/MangaScreen.kt`'s `sharedChapterItems` passes `onLongClick = neiro.match.rowLongClick(item,
+  notOnSource, isAnyChapterSelected) { ... }` around Mihon's own lambda (it draws the row's menu). Strings
+  `neiro_match*`, plurals `neiro_match_*`.
 - **Mihon PRs carried ahead of Mihon:** the operator's PRs 4353 (an extension stays listed when its store's listing
   fails) and 4352 (an orphaned extension is untrusted, so disabled, until trusted again; stacked on 4353) are
   cherry-picked as their own commits ("Don't mark extensions obsolete when their store fails to load", "Disable
@@ -470,6 +487,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook). It
   points at elements marked with `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse), each
   step once, the first time its element is on screen (`__APP_STATE_neiro_tour_seen`). A new feature is a new
-  `TourStep` and target. Steps belong to a `TourScope`: the range-bar sheet (kept for the Merge tool, not shown by
+  `TourStep` and target. Steps belong to a `TourScope`: the range-bar sheet (kept for the Match tool, not shown by
   anything yet) wraps its dialog window in its own `FeatureTour(scope = TourScope.Migration)` (strip, groups and
   Finish on a sheet with a strip, Pick on the first Which chapter? card). Strings `neiro_tour_*`.

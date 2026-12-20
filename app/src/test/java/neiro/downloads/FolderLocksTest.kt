@@ -69,4 +69,32 @@ class FolderLocksTest {
         after.await() shouldBe "free"
         locks.isHeld(listOf(a)) shouldBe false
     }
+
+    @Test
+    fun `a try runs only while nobody holds or waits for the folder`() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val holder = launch { locks.withFolders(listOf(a)) { release.await() } }
+        yield()
+        locks.tryWithFolders(listOf(FolderKey("src", "a"))) { "ran" } shouldBe null
+        locks.tryWithFolders(listOf(b)) { "ran" } shouldBe "ran"
+        release.complete(Unit)
+        holder.join()
+        locks.tryWithFolders(listOf(a)) { "ran" } shouldBe "ran"
+        // Held by a try: a waiter gets it after
+        val entered = CompletableDeferred<Unit>()
+        val leave = CompletableDeferred<Unit>()
+        val tryHolder = launch {
+            locks.tryWithFolders(listOf(a)) {
+                entered.complete(Unit)
+                leave.await()
+            }
+        }
+        entered.await()
+        val waiter = async { locks.withFolders(listOf(a)) { "after" } }
+        yield()
+        waiter.isCompleted shouldBe false
+        leave.complete(Unit)
+        tryHolder.join()
+        waiter.await() shouldBe "after"
+    }
 }

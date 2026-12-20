@@ -3,13 +3,23 @@ package neiro.downloads
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 class DownloadMovesTest {
 
     /** A download in the origin folder: a file (an archive) or a folder of pages. */
-    private class Download(val original: String, val final: String, val row: Boolean, val folder: Boolean) {
+    private class Download(
+        val original: String,
+        val final: String,
+        val row: Boolean,
+        val folder: Boolean,
+        val merge: Boolean = false,
+    ) {
         fun content(i: Int): Map<String, String> =
             if (folder) {
                 mapOf("001.jpg" to "$original-a-$i", "002.jpg" to "$original-b-$i")
@@ -24,12 +34,15 @@ class DownloadMovesTest {
         val crossVolume: Boolean = false,
         val sameFolder: Boolean = false,
         val downloads: List<Download> = standard,
+        // Every row as soon as its file is placed, unless a test asks for a window
+        val rowsEvery: Duration = Duration.ZERO,
     ) {
         val raw = FakeStorage()
         val fs = CheckedMoveFs(raw)
         val journals = FakeJournals()
         val rows = FakeRows()
         val ends = FakeEnds()
+        val merges = FakeMerges()
         var migration: MigrationEnd? = null
         private var ids = 0L
 
@@ -52,10 +65,17 @@ class DownloadMovesTest {
             }
         }
 
-        fun engine() = DownloadMoves(fs, journals, rows, ends) { (++ids).toString(16).padStart(16, '0') }
+        fun engine() = DownloadMoves(fs, journals, rows, ends, merges, newId = {
+            (++ids).toString(16).padStart(16, '0')
+        }, rowsEvery = rowsEvery, renames = EmptyCoroutineContext)
 
         val files = downloads.mapIndexed { i, d ->
-            MoveFile(d.original, d.final, if (d.row) MovedRow("u$i", "Old", HiddenRow(d.original)) else null)
+            MoveFile(
+                d.original,
+                d.final,
+                if (d.row) MovedRow("u$i", "Old", HiddenRow(d.original)) else null,
+                match = if (d.merge) MatchedRow("u$i", "c$i") else null,
+            )
         }
 
         suspend fun move(): List<Outcome?> = engine().move(
@@ -111,6 +131,10 @@ class DownloadMovesTest {
                     val expected = if (placed == content && !(sameFolder && d.original == d.final)) 1 else null
                     withClue("row of ${d.original}") { rows.added["u$i"] shouldBe expected }
                 }
+                if (d.merge) {
+                    val expected = if (placed == content) 1 else null
+                    withClue("merge of ${d.original}") { merges.merged["u$i"] shouldBe expected }
+                }
             }
             if (!allowStray) {
                 withClue("leftovers") {
@@ -152,10 +176,12 @@ class DownloadMovesTest {
             world.verify("crash at op $n of $total")
             val snapshot = world.raw.snapshot()
             val added = world.rows.added.toMap()
+            val merged = world.merges.merged.toMap()
             runBlocking { world.recover() }
             withClue("second recovery after a crash at op $n") {
                 world.raw.snapshot() shouldBe snapshot
                 world.rows.added shouldBe added
+                world.merges.merged shouldBe merged
             }
         }
     }
@@ -170,6 +196,107 @@ class DownloadMovesTest {
         crashEverywhere {
             World(sameFolder = true, downloads = standard + Download("Ch 9.cbz", "Ch 9.cbz", false, false))
         }
+    }
+
+    @Test
+    fun `a merge in a series' folder stopped at any step merges each placed row once`() {
+        crashEverywhere {
+            World(
+                sameFolder = true,
+                downloads = listOf(
+                    Download("Ch 1 abc.cbz", "Beta_Ch 1.cbz", row = false, folder = false, merge = true),
+                    Download("Ch 2 def", "Beta_Ch 2", row = false, folder = true, merge = true),
+                    Download("Ch 3 ghi.cbz", "Beta_Ch 3.cbz", row = false, folder = false, merge = true),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `a match in one folder renames each file once, and merges the rows of each group of renames right after it`() {
+        val downloads = (1..5).map {
+            Download("Ch $it abc.cbz", "Beta_Ch $it.cbz", row = false, folder = it == 3, merge = true)
+        }
+        val world = World(sameFolder = true, downloads = downloads)
+        val placedAtEachMerge = mutableListOf<List<String>>()
+        val batches = mutableListOf<List<String>>()
+        world.merges.onMatch = { matches ->
+            batches += matches.map { it.match.row }
+            placedAtEachMerge += downloads.filter { world.contentOf(world.t, it.final) != null }.map { it.original }
+        }
+        runBlocking { world.move() } shouldBe List(5) { Outcome.PLACED }
+        // Renamed four at a time; the database never lags the folder by more than the group in hand
+        batches shouldBe listOf(listOf("u0", "u1", "u2", "u3"), listOf("u4"))
+        placedAtEachMerge shouldBe listOf(downloads.take(4), downloads).map { group -> group.map { it.original } }
+        // One rename per file, plus the journal's commit (the hidden-name route took two per file)
+        world.raw.renames shouldBe 6
+        world.verify("one rename each")
+    }
+
+    @Test
+    fun `a match in one folder merges the rows renamed within a window together, the last ones at the end`() {
+        val downloads = (1..5).map {
+            Download("Ch $it abc.cbz", "Beta_Ch $it.cbz", row = false, folder = false, merge = true)
+        }
+        val world = World(sameFolder = true, downloads = downloads, rowsEvery = 1.hours)
+        val batches = mutableListOf<List<String>>()
+        world.merges.onMatch = { matches ->
+            // Each file is placed before its row merges
+            matches.forEach { world.contentOf(world.t, it.file) shouldNotBe null }
+            batches += matches.map { it.match.row }
+        }
+        runBlocking { world.move() } shouldBe List(5) { Outcome.PLACED }
+        batches shouldBe listOf((0..4).map { "u$it" })
+        world.verify("one batch")
+    }
+
+    @Test
+    fun `a match stopped after its renames and before their merge merges those rows in the recovery`() {
+        val world = World(
+            sameFolder = true,
+            downloads = (1..6).map {
+                Download("Ch $it abc.cbz", "Beta_Ch $it.cbz", row = false, folder = false, merge = true)
+            },
+        )
+        world.merges.onMatch = { matches -> if (matches.any { it.match.row == "u4" }) throw Crash() }
+        try {
+            runBlocking { world.move() }
+        } catch (_: Crash) {
+        }
+        world.merges.merged shouldBe (0..3).associate { "u$it" to 1 }
+        world.merges.onMatch = {}
+        runBlocking { world.recover() }
+        world.merges.merged shouldBe (0..5).associate { "u$it" to 1 }
+        world.verify("recovered")
+    }
+
+    @Test
+    fun `a merge onto a name that is taken leaves the row, and the file, as they are`() {
+        val world = World(
+            sameFolder = true,
+            downloads = listOf(Download("Ch 1 abc.cbz", "Beta_Ch 1.cbz", row = false, folder = false, merge = true)),
+        )
+        world.raw.putFile(world.t, "beta_ch 1.cbz", "other".encodeToByteArray())
+        runBlocking { world.move() } shouldBe listOf(null)
+        world.merges.merged shouldBe emptyMap()
+        world.contentOf(world.o, "Ch 1 abc.cbz") shouldBe mapOf("" to "Ch 1 abc.cbz-0")
+        world.contentOf(world.t, "beta_ch 1.cbz") shouldBe mapOf("" to "other")
+    }
+
+    @Test
+    fun `a merge that can't be made now keeps the journal open, and is made once later`() {
+        val world = World(
+            sameFolder = true,
+            downloads = listOf(Download("Ch 2 abc.cbz", "Beta_Ch 2.cbz", row = false, folder = false, merge = true)),
+        )
+        world.merges.fail = true
+        runBlocking { world.move() } shouldBe listOf(Outcome.PLACED)
+        world.journals.entries.size shouldBe 1
+        world.merges.fail = false
+        runBlocking { world.recover() }
+        runBlocking { world.recover() }
+        world.merges.merged shouldBe mapOf("u0" to 1)
+        world.verify("after the retry")
     }
 
     @Test
@@ -293,7 +420,7 @@ class DownloadMovesTest {
         }!!
         val open = runBlocking { engine.start(plan, SeriesRef(1, "series")) }!!
         world.raw.putFile(world.t, "Ch 1 abc.cbz", "foreign".encodeToByteArray())
-        engine.run(open)
+        runBlocking { engine.run(open) }
         val settled = runBlocking { engine.finish(open) }
         settled.outcomes[0] shouldBe Outcome.STRAY
         world.contentOf(world.t, "Ch 1 abc.cbz") shouldBe mapOf("" to "foreign")
@@ -636,7 +763,7 @@ class DownloadMovesTest {
             val open = runBlocking { engine.start(plan, SeriesRef(1, "series")) }!!
             // Another app writes the first row's final name, in other case, after the batch listed the target
             world.raw.putFile(world.t, "CH 1 ABC.cbz", "foreign".encodeToByteArray())
-            engine.run(open)
+            runBlocking { engine.run(open) }
             val settled = runBlocking { engine.finish(open) }
             withClue("probe null $probeNull") {
                 settled.outcomes[0] shouldBe Outcome.STRAY

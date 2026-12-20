@@ -144,7 +144,7 @@ class ChapterUploadsTest {
     }
 
     @Test
-    fun `unread migrated rows count only when the source lists no chapter of their number`() {
+    fun `unread migrated rows, still to match, don't count`() {
         val chapters = listOf(
             chapter(1, 1.0, "Alpha").copy(url = "/new/1"),
             chapter(2, 2.0, "Alpha").copy(url = "/new/2"),
@@ -161,8 +161,8 @@ class ChapterUploadsTest {
             // Not on source: always counted
             "/gone/3" to KeptRow(),
         )
-        // The unread row of chapter 2 is still to merge; the side story 40.5 has nothing to merge with
-        ChapterListCounts.counted(chapters, setOf("Hidden"), kept).map { it.id } shouldBe listOf(1L, 2L, 13L, 14L, 15L)
+        // The side story 40.5 too, though nothing listed has its number
+        ChapterListCounts.counted(chapters, setOf("Hidden"), kept).map { it.id } shouldBe listOf(1L, 2L, 13L, 15L)
         ChapterListCounts.counted(chapters, emptySet(), emptyMap()).size shouldBe 7
     }
 }

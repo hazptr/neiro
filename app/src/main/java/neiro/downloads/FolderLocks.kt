@@ -56,6 +56,26 @@ class FolderLocks {
         }
     }
 
+    /**
+     * Runs [block] holding [keys] when they are free now, no holder or waiter wanting any of them; null without running
+     * it otherwise.
+     */
+    suspend fun <T> tryWithFolders(keys: Collection<FolderKey>, block: suspend () -> T): T? {
+        val holder = Holder(keys.toList())
+        synchronized(this) {
+            if (held.any { it.conflicts(holder) } || waiting.any { it.conflicts(holder) }) return null
+            held += holder
+        }
+        try {
+            return block()
+        } finally {
+            synchronized(this) {
+                held.remove(holder)
+                grant()
+            }
+        }
+    }
+
     /** In order: a waiter gets its folders once no holder and no earlier waiter wants any of them. */
     private fun grant() {
         val ahead = ArrayList<Holder>()

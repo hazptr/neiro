@@ -83,6 +83,10 @@ class NotOnSourceHooksTest {
     @BeforeEach
     fun setUp() {
         NotOnSource.graph = { fake.graph(downloadManager) }
+        NotOnSource.ifIdle = { _, block ->
+            block()
+            true
+        }
         fake.db = listOf(c1, c2, c3, c4)
         listOf(c1, c2, c3, c4).forEach { chapters[it.id] = it }
         listOf(c1, c2, c3).forEach(fake::download)

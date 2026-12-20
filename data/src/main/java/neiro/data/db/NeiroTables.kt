@@ -84,11 +84,12 @@ object NeiroTables {
      * A downloaded chapter kept in its series' chapter list though its source doesn't list it, by Mihon's key for the
      * series and the chapter's URL (the chapter's row goes while the record is [hidden]): [origin], the source a
      * migration brought it from; [pending], its download still has a name other chapters may share; [hidden], the
-     * chapter as it was when it left the list (JSON), null while it is in the list.
+     * chapter as it was when it left the list (JSON), null while it is in the list; [file], the name its download has
+     * when none of its own (a match whose chapter left the list before the row went).
      */
     val KeptChapter = NeiroTable(
         name = "neiro_kept_chapter",
-        version = 1,
+        version = 2,
         create = """
             CREATE TABLE IF NOT EXISTS neiro_kept_chapter(
                 source_id INTEGER NOT NULL,
@@ -97,12 +98,15 @@ object NeiroTables {
                 origin TEXT,
                 pending INTEGER NOT NULL,
                 hidden TEXT,
+                file TEXT,
                 PRIMARY KEY(source_id, url, chapter_url)
             ) WITHOUT ROWID
         """.trimIndent(),
         refs = listOf(Ref.MangaKey("source_id", "url")),
         // Records of downloads that nothing can fetch again
-        onNewVersion = NewVersion.Migrate { },
+        onNewVersion = NewVersion.Migrate { from ->
+            if (from < 2) execute("ALTER TABLE neiro_kept_chapter ADD COLUMN file TEXT")
+        },
     )
 
     /**

@@ -19,8 +19,8 @@ import uy.kohesive.injekt.api.get
 /**
  * Library counts (unread, read, bookmarked) of the chapters the series screen shows, for titles in "One per
  * chapter" (the database counts every upload, as Mihon's excluded scanlators are the only filter it knows), and
- * without the unread rows a migration brought ([KeptRow.origin]) whose number the source lists too, so a migration
- * never doubles a series' unread count.
+ * without the unread rows a migration brought ([KeptRow.origin]): those are still to match, so a migration never
+ * doubles a series' unread count.
  */
 object ChapterListCounts {
 
@@ -75,21 +75,12 @@ object ChapterListCounts {
 
     /**
      * The chapters of [all] the library counts: not hidden by the [excluded] scanlators, and not an unread row a
-     * migration brought (in [kept], the title's kept rows by URL) whose number one of the listed chapters has: those
-     * are still to merge. A row without such a chapter counts.
+     * migration brought (in [kept], the title's kept rows by URL): those are still to match.
      */
-    internal fun counted(all: List<Chapter>, excluded: Set<String>, kept: Map<String, KeptRow>): List<Chapter> {
-        val listedNumbers = all.filter {
-            it.url !in kept && it.isRecognizedNumber
-        }.mapTo(HashSet()) { it.chapterNumber }
-        return all.filterNot { chapter ->
-            ChapterUploads.isExcluded(chapter, excluded) ||
-                (
-                    !chapter.read && kept[chapter.url]?.origin != null && chapter.isRecognizedNumber &&
-                        chapter.chapterNumber in listedNumbers
-                    )
+    internal fun counted(all: List<Chapter>, excluded: Set<String>, kept: Map<String, KeptRow>): List<Chapter> =
+        all.filterNot { chapter ->
+            ChapterUploads.isExcluded(chapter, excluded) || (!chapter.read && kept[chapter.url]?.origin != null)
         }
-    }
 
     /** The shown kept rows of [library]'s titles that have rows a migration brought, by title id. */
     private suspend fun keptRows(library: List<LibraryManga>): Map<Long, Map<String, KeptRow>> {

@@ -18,12 +18,17 @@ data class SeriesRef(val sourceId: Long, val url: String)
 @Serializable
 data class MovedRow(val url: String, val origin: String? = null, val chapter: HiddenRow)
 
+/** A migrated row ([row], its URL) whose download moved onto the listed chapter [chapter] (its URL): the row goes. */
+@Serializable
+data class MatchedRow(val row: String, val chapter: String)
+
 /**
  * One download of a [MoveJournal]: [original] in the origin folder, [final] in the target one. Identity, to tell the
  * file from another under its names: [size] for a file; [files] and [bytes] (all levels) for a folder in the copy modes
  * and for [copied]; -1 where not known. [row]: the row it becomes once placed, null when it becomes a listed chapter's
  * download or is [copied]. [copied]: an earlier Copy put the same bytes under [final] already, so only the original
  * goes, by the copy route's last steps whatever the batch's mode: hidden, then deleted once compared with [final].
+ * [match]: a migrated row's download going onto its listed chapter, the row leaving once it is placed.
  */
 @Serializable
 data class MoveEntry(
@@ -34,6 +39,7 @@ data class MoveEntry(
     val bytes: Long = -1,
     val row: MovedRow? = null,
     val copied: Boolean = false,
+    val match: MatchedRow? = null,
 ) {
     internal val identity: Identity?
         get() = when {
@@ -71,7 +77,7 @@ data class MoveJournal(
 
 /**
  * An open journal in the app's own index: its folders (updated when one is renamed), and the entries whose rows were
- * added ([rowsAdded], written in the rows' transaction), so a settle run again never adds a row twice. [restored]:
+ * added or merged ([rowsAdded], written in the rows' transaction), so a settle run again never does either twice. [restored]:
  * indexed again from a journal found on disk (the index was lost), when rows are only added where neither a row nor its
  * record exists. [migration]: the library change still to make once the files are settled, cleared in the transaction
  * that makes it.

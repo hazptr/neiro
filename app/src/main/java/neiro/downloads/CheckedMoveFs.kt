@@ -306,7 +306,8 @@ internal class CheckedMoveFs private constructor(
 /**
  * A batch's names of each folder it listed, as listed and then changed by the batch itself, compared ignoring case.
  * Only sound while the batch holds the folder locks of those folders: then nothing in the app changes them but the
- * batch. A folder named by two uris is one folder ([RawStorage.sameFolder]).
+ * batch. A folder named by two uris is one folder ([RawStorage.sameFolder]). Safe to use from several threads (a
+ * batch's renames in one folder run together).
  */
 internal class KnownNames(private val raw: RawStorage) {
     /** Per folder (its first uri seen), each case-folded name with how many entries have it. */
@@ -316,8 +317,10 @@ internal class KnownNames(private val raw: RawStorage) {
         folders.keys.firstOrNull { it == folder } ?: folders.keys.firstOrNull { raw.sameFolder(it, folder) } ?: folder
 
     /** Whether [folder] has [name] ignoring case; null when the folder isn't known. */
+    @Synchronized
     fun has(folder: String, name: String): Boolean? = folders[key(folder)]?.let { fold(name) in it }
 
+    @Synchronized
     fun listed(folder: String, listing: Listing) {
         val key = key(folder)
         if (listing !is Listing.Listed) {
@@ -327,10 +330,12 @@ internal class KnownNames(private val raw: RawStorage) {
         folders[key] = listing.nodes.groupingBy { fold(it.name) }.eachCountTo(HashMap())
     }
 
+    @Synchronized
     fun added(folder: String, name: String) {
         folders[key(folder)]?.merge(fold(name), 1, Int::plus)
     }
 
+    @Synchronized
     fun removed(folder: String, name: String) {
         val names = folders[key(folder)] ?: return
         val key = fold(name)
@@ -338,12 +343,14 @@ internal class KnownNames(private val raw: RawStorage) {
         if (left > 0) names[key] = left else names.remove(key)
     }
 
+    @Synchronized
     fun renamed(from: String, name: String, to: String, newName: String) {
         removed(from, name)
         added(to, newName)
     }
 
     /** Something unexpected happened in [folder]: its names are listed again when next needed. */
+    @Synchronized
     fun forget(folder: String) {
         folders.remove(key(folder))
     }

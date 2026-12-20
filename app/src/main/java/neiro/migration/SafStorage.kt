@@ -267,7 +267,12 @@ internal class SafStorage(private val context: Context, private val root: () -> 
             val file = File(from.path ?: return null)
             return newName.takeIf { file.renameTo(File(file.parentFile, newName)) }
         }
-        val renamed = DocumentsContract.renameDocument(resolver, from, newName) ?: from
+        val renamed = DocumentsContract.renameDocument(resolver, from, newName) ?: return nameOf(from)
+        // The external storage provider's document id is the path: the name it gave is in it, no query needed
+        if (renamed.authority == EXTERNAL_STORAGE) {
+            val id = DocumentsContract.getDocumentId(renamed)
+            return if ('/' in id) id.substringAfterLast('/') else id.substringAfter(':')
+        }
         return nameOf(renamed)
     }
 

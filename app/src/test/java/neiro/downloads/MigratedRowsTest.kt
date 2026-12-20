@@ -57,6 +57,10 @@ class MigratedRowsTest {
     @BeforeEach
     fun setUp() {
         NotOnSource.graph = { fake.graph(downloadManager) }
+        NotOnSource.ifIdle = { _, block ->
+            block()
+            true
+        }
         fake.mangas += manga
     }
 
@@ -382,5 +386,173 @@ class MigratedRowsTest {
             1002L to "/old/2#7",
             1003L to "/old/2#7#7",
         )
+    }
+
+    /** The Match tool's journal matching the row of old chapter [number] onto the listed chapter at [onto]. */
+    private fun mergeTool(
+        number: Int,
+        onto: String,
+        folder: String = "folder",
+        restored: Boolean = false,
+        file: String = "placed",
+    ) = runBlocking {
+        MatchedRows.match(series, folder, listOf(MatchedFile(MatchedRow(rowUrl(number), onto), file)), restored)
+    }
+
+    /** The name the migration gave the row of old chapter [number]'s download. */
+    private fun rowFile(number: Int) = fake.dirName("Chapter $number", "Alpha", rowUrl(number), hash = true)
+
+    /** What a match's rename does: the row of old chapter [number]'s download now under [chapter]'s name. */
+    private fun renameOnto(number: Int, chapter: Chapter): String {
+        val name = fake.provider.fileName(chapter, cbz = false)
+        fake.folders[name] = fake.folders.remove(rowFile(number))!!
+        return name
+    }
+
+    @Test
+    fun `an index rebuild while a match works in the folder leaves its rows, so each carries its state`() {
+        refresh(*listing())
+        migrate(old(21).copy(read = true, bookmark = true, lastPageRead = 7), old(22, read = true))
+        // Mid-match: 21's file is under its chapter's name, its row not merged yet; 22 not renamed yet
+        val placed = renameOnto(21, row("/c21"))
+        fake.index = null
+        var asked = 0
+        NotOnSource.ifIdle = { _, _ ->
+            asked++
+            false
+        }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        asked shouldBe 1
+        fake.kept(manga).keys shouldBe setOf(rowUrl(21), rowUrl(22))
+        fake.hidden(manga) shouldBe emptyMap()
+        // The match goes on: the row merges with its state
+        mergeTool(21, "/c21", file = placed) shouldBe true
+        row("/c21").read shouldBe true
+        row("/c21").lastPageRead shouldBe 7
+        // A rebuild once the folder is idle: nothing lost, 22 still a row with its file
+        NotOnSource.ifIdle = { _, block ->
+            block()
+            true
+        }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        fake.kept(manga).keys shouldBe setOf(rowUrl(22))
+        row(rowUrl(22)).read shouldBe true
+        row("/c21").read shouldBe true
+    }
+
+    @Test
+    fun `without the guard the same rebuild would drop the row mid-match`() {
+        refresh(*listing())
+        migrate(old(21, read = true))
+        renameOnto(21, row("/c21"))
+        fake.index = null
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        // What the guard prevents: the row hidden, its state out of the list
+        fake.hidden(manga).keys shouldBe setOf(rowUrl(21))
+    }
+
+    @Test
+    fun `a row whose chapter left the database before its merge owns the file, and is unmatched again`() {
+        refresh(*listing())
+        migrate(old(21, read = true))
+        val target = row("/c21")
+        val placed = renameOnto(21, target)
+        // The source stopped listing chapter 21 before the row merged, with no download indexed: it went
+        fake.db = fake.db - target
+        mergeTool(21, "/c21", file = placed) shouldBe true
+        fake.kept(manga).getValue(rowUrl(21)).file shouldBe placed
+        // The next rebuild keeps the row: it owns that file
+        fake.index = null
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        fake.hidden(manga) shouldBe emptyMap()
+        val kept = row(rowUrl(21))
+        kept.read shouldBe true
+        val files = runBlocking { NotOnSource.files(manga, fake.db, fake.folders.keys) }
+        files.fileOf(kept) shouldBe placed
+        files.isKept(placed) shouldBe true
+        // A refresh gives it the name only its own URL gives, and the record no longer names a file
+        refresh(*listing().filterNot { it.url == "/c21" }.toTypedArray())
+        fake.kept(manga).getValue(rowUrl(21)).file shouldBe null
+        fake.folders.keys shouldContain rowFile(21)
+    }
+
+    @Test
+    fun `a chapter the source stopped listing but kept as a row still takes the matched row`() {
+        refresh(*listing())
+        migrate(old(21, read = true))
+        val placed = renameOnto(21, row("/c21"))
+        // A refresh dropped /c21 while its download was indexed: a kept row (no origin) with the file
+        fake.update(manga) { it + ("/c21" to KeptRow()) }
+        mergeTool(21, "/c21", file = placed) shouldBe true
+        fake.kept(manga).keys shouldBe setOf("/c21")
+        row("/c21").read shouldBe true
+        fake.db.none { it.url == rowUrl(21) } shouldBe true
+    }
+
+    @Test
+    fun `a merged row hands its chapter read state, bookmark, progress and history, then goes with its record`() {
+        refresh(*listing())
+        migrate(old(21).copy(read = true, bookmark = true, lastPageRead = 7), old(22))
+        val rowId = row(rowUrl(21)).id
+        val listedId = row("/c21").id
+        fake.history +=
+            History(id = 1, chapterId = rowId, readAt = Instant.fromEpochMilliseconds(2_000), readDuration = 60)
+        fake.history +=
+            History(id = 2, chapterId = listedId, readAt = Instant.fromEpochMilliseconds(1_000), readDuration = 5)
+        mergeTool(21, "/c21") shouldBe true
+        fake.db.none { it.url == rowUrl(21) } shouldBe true
+        fake.kept(manga).keys shouldBe setOf(rowUrl(22))
+        val listed = row("/c21")
+        listed.read shouldBe true
+        listed.bookmark shouldBe true
+        listed.lastPageRead shouldBe 7
+        fake.history.single { it.chapterId == listedId }.let {
+            it.readAt shouldBe Instant.fromEpochMilliseconds(2_000)
+            it.readDuration shouldBe 65
+        }
+        fake.history.none { it.chapterId == rowId } shouldBe true
+        // Made again (a recovery after the journal entry was marked): nothing changes
+        mergeTool(21, "/c21") shouldBe true
+        fake.history.single { it.chapterId == listedId }.readDuration shouldBe 65
+    }
+
+    @Test
+    fun `a merge never takes read state or progress away from the chapter`() {
+        refresh(*listing())
+        fake.db = fake.db.map { if (it.url == "/c21") it.copy(read = true, lastPageRead = 9) else it }
+        migrate(old(21).copy(read = false, bookmark = false, lastPageRead = 3))
+        mergeTool(21, "/c21")
+        row("/c21").read shouldBe true
+        row("/c21").lastPageRead shouldBe 9
+        fake.db.none { it.url == rowUrl(21) } shouldBe true
+    }
+
+    @Test
+    fun `a row whose chapter isn't listed any more stays a row`() {
+        refresh(*listing())
+        migrate(old(21, read = true))
+        mergeTool(21, "/c99") shouldBe true
+        mergeTool(21, rowUrl(21)) shouldBe true
+        row(rowUrl(21)).read shouldBe true
+        fake.kept(manga).keys shouldBe setOf(rowUrl(21))
+    }
+
+    @Test
+    fun `only a migrated row merges`() {
+        refresh(*listing())
+        val match = MatchedFile(MatchedRow("/c22", "/c21"), "placed")
+        runBlocking { MatchedRows.match(series, "folder", listOf(match), restored = false) }
+        fake.db.count { it.url == "/c22" } shouldBe 1
+    }
+
+    @Test
+    fun `a merge found without its journal's index merges only in the series' folder`() {
+        refresh(*listing())
+        migrate(old(21, read = true))
+        mergeTool(21, "/c21", folder = "elsewhere", restored = true) shouldBe true
+        fake.kept(manga).keys shouldBe setOf(rowUrl(21))
+        mergeTool(21, "/c21", folder = fake.seriesDir.uri.toString(), restored = true) shouldBe true
+        fake.kept(manga) shouldBe emptyMap()
+        row("/c21").read shouldBe true
     }
 }

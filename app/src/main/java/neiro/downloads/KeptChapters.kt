@@ -46,6 +46,11 @@ data class KeptRow(
      * which [NotOnSource.onIndexRebuilt] does once the download index has the row's file again.
      */
     val hidden: HiddenRow? = null,
+    /**
+     * The name its download has when it is none of its own: a match placed it under its chapter's name and that
+     * chapter left the list before the row could go. The row owns that file, and shows as unmatched again.
+     */
+    val file: String? = null,
 )
 
 /** A hidden kept row's chapter, as it was when it left the list. */
@@ -163,16 +168,17 @@ class KeptChapters internal constructor(
 
     /** [key]'s records by chapter URL, hidden ones included. */
     suspend fun of(key: SeriesKey): Map<String, KeptRow> = db.query(
-        "SELECT chapter_url, origin, pending, hidden FROM neiro_kept_chapter WHERE source_id = ? AND url = ?",
+        "SELECT chapter_url, origin, pending, hidden, file FROM neiro_kept_chapter WHERE source_id = ? AND url = ?",
         key.source,
         key.url,
-    ) { getString(0)!! to row(getString(1), getLong(2)!!, getString(3)) }.toMap()
+    ) { getString(0)!! to row(getString(1), getLong(2)!!, getString(3), getString(4)) }.toMap()
 
     /** Every series' records. */
     suspend fun all(): Map<SeriesKey, Map<String, KeptRow>> = db.query(
-        "SELECT source_id, url, chapter_url, origin, pending, hidden FROM neiro_kept_chapter",
+        "SELECT source_id, url, chapter_url, origin, pending, hidden, file FROM neiro_kept_chapter",
     ) {
-        SeriesKey(getLong(0)!!, getString(1)!!) to (getString(2)!! to row(getString(3), getLong(4)!!, getString(5)))
+        SeriesKey(getLong(0)!!, getString(1)!!) to
+            (getString(2)!! to row(getString(3), getLong(4)!!, getString(5), getString(6)))
     }.groupBy({ it.first }, { it.second }).mapValues { (_, rows) -> rows.toMap() }
 
     /** Runs [block] in a transaction of Mihon's database, joining the caller's: records and chapter rows together. */
@@ -210,8 +216,8 @@ class KeptChapters internal constructor(
             rows.forEach { (url, row) ->
                 db.execute(
                     """
-                    INSERT INTO neiro_kept_chapter(source_id, url, chapter_url, origin, pending, hidden)
-                    SELECT ?1, ?2, ?3, ?4, ?5, ?6
+                    INSERT INTO neiro_kept_chapter(source_id, url, chapter_url, origin, pending, hidden, file)
+                    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
                     WHERE EXISTS (SELECT 1 FROM manga WHERE source_id = ?1 AND remote_url = ?2)
                         AND (?6 IS NULL OR NOT EXISTS (
                             SELECT 1 FROM chapter JOIN manga ON manga.id = chapter.manga_id
@@ -225,6 +231,7 @@ class KeptChapters internal constructor(
                     row.origin,
                     row.pending,
                     row.hidden?.let(::encode),
+                    row.file,
                 )
             }
             db.changed(NeiroTables.KeptChapter)
@@ -244,10 +251,11 @@ class KeptChapters internal constructor(
     private suspend fun upsert(key: SeriesKey, url: String, row: KeptRow) {
         db.execute(
             """
-            INSERT INTO neiro_kept_chapter(source_id, url, chapter_url, origin, pending, hidden)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO neiro_kept_chapter(source_id, url, chapter_url, origin, pending, hidden, file)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_id, url, chapter_url)
-            DO UPDATE SET origin = excluded.origin, pending = excluded.pending, hidden = excluded.hidden
+            DO UPDATE SET origin = excluded.origin, pending = excluded.pending, hidden = excluded.hidden,
+                file = excluded.file
             """.trimIndent(),
             key.source,
             key.url,
@@ -255,6 +263,7 @@ class KeptChapters internal constructor(
             row.origin,
             row.pending,
             row.hidden?.let(::encode),
+            row.file,
         )
     }
 
@@ -314,10 +323,11 @@ class KeptChapters internal constructor(
 
         fun encode(hidden: HiddenRow) = json.encodeToString(HiddenRow.serializer(), hidden)
 
-        fun row(origin: String?, pending: Long, hidden: String?) = KeptRow(
+        fun row(origin: String?, pending: Long, hidden: String?, file: String?) = KeptRow(
             origin = origin,
             pending = pending != 0L,
             hidden = hidden?.let { json.decodeFromString(HiddenRow.serializer(), it) },
+            file = file,
         )
     }
 }

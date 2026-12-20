@@ -137,7 +137,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
         /** `neiro_schema`'s rows for [neiro.data.db.NeiroTables], by name. */
         val APP_VERSIONS = listOf(
-            listOf("neiro_kept_chapter", "1"),
+            listOf("neiro_kept_chapter", "2"),
             listOf("neiro_open_journal", "1"),
             listOf("neiro_related_section", "2"),
             listOf("neiro_related_title", "2"),
