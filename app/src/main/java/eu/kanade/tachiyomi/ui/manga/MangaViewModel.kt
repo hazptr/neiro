@@ -1202,9 +1202,12 @@ class MangaViewModel(
                     neiro.uploads.ChapterListFilter.hidesUploads(chapters, manga) { it.chapter }
             }
 
+            private val languageFilterActive: Boolean by lazy {
+                neiro.preview.ChapterLanguageFilter.active(chapters, manga) { it.chapter }
+            }
+
             val filterActive: Boolean
-                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) ||
-                    neiro.preview.ChapterLanguageFilter.active(chapters, manga) { it.chapter }
+                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) || languageFilterActive
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.
