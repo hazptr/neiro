@@ -23,15 +23,20 @@ Browse screen that gets out of the way.
 - Background music for sources that support it
 - Redesigned series page, with more details from sources that have them
 - Related titles from the source
-- Chapter deduplication filter
+- Chapter thumbnails
+- Chapter deduplication filter, with preferred groups
+- Reading mode suggested by the source
 - Redesigned Browse, with sources and extensions in one list
 - Saved filters
 - Filter search
 - Automatic extension updates
+- Extensions filtered by store
 - A content rating limit
 - A floating tab bar you can reorder
 - Library search with category chips
 - Migration that keeps your downloads
+- Downloads that stay when the source removes the chapter
+- A downloads manager with sizes, to clean up what isnt in your library anymore
 - Anime-Planet tracking
 - No analytics or crash reporting
 
