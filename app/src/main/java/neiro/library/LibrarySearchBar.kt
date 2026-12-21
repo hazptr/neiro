@@ -3,6 +3,7 @@ package neiro.library
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalContentColor
@@ -11,7 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -28,7 +34,8 @@ import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * The library's top bar outside selection mode: Browse's full-width search field, with the filter and the overflow
- * menu inside it. Draws it and returns true, or returns false, drawing nothing, for the classic library.
+ * menu inside it, raised over the library scrolling under it ([FloatingLibraryBars]). Draws it and returns true, or
+ * returns false, drawing nothing, for the classic library.
  */
 @Composable
 fun librarySearchBar(
@@ -45,6 +52,9 @@ fun librarySearchBar(
     if (classic) return false
     val focusRequester = remember { FocusRequester() }
     val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
+    // The library scrolls under the field; a scrim under the status bar keeps its icons readable over covers
+    val scrim = MaterialTheme.colorScheme.background
+    val statusBars = WindowInsets.statusBars
     neiro.ui.SearchField(
         query = searchQuery.orEmpty(),
         placeholder = stringResource(MR.strings.neiro_library_search_hint, title.text),
@@ -74,8 +84,22 @@ fun librarySearchBar(
         ),
         focusRequester = focusRequester,
         modifier = Modifier
+            .drawBehind {
+                val top = statusBars.getTop(this).toFloat()
+                val height = top + 24.dp.toPx()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to scrim.copy(alpha = 0.92f),
+                        top / height to scrim.copy(alpha = 0.85f),
+                        1f to Color.Transparent,
+                        endY = height,
+                    ),
+                    size = Size(size.width, height),
+                )
+            }
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .tourTarget(TourTarget.LibrarySearch),
+        shadowElevation = 3.dp,
     )
     return true
 }

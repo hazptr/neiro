@@ -88,10 +88,12 @@ fun LibraryContent(
                     isRefreshing = false
                 }
             },
+            modifier = neiro.library.FloatingLibraryBars.underBars(contentPadding),
+            indicatorPadding = neiro.library.FloatingLibraryBars.indicatorPadding(contentPadding),
         ) {
             LibraryPager(
                 state = pagerState,
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                contentPadding = neiro.library.FloatingLibraryBars.listPadding(contentPadding),
                 hasActiveFilters = hasActiveFilters,
                 selection = selection,
                 searchQuery = searchQuery,

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AppBar
@@ -44,7 +46,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** The full-width rounded search field at the top of Browse and the library, with the screen's actions inside. */
+/**
+ * The full-width rounded search field at the top of Browse and the library, with the screen's actions inside. A
+ * [shadowElevation] raises it, for a field drawn over content.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchField(
@@ -55,6 +60,7 @@ fun SearchField(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     onSearch: () -> Unit = {},
+    shadowElevation: Dp = 0.dp,
 ) {
     val focusManager = LocalFocusManager.current
     // Back with the keyboard up only closes the keyboard; the field lets go of focus then too, so no cursor stays
@@ -70,6 +76,7 @@ fun SearchField(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
+            .then(if (shadowElevation > 0.dp) Modifier.shadow(shadowElevation, FieldShape) else Modifier)
             .heightIn(min = 56.dp)
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused },
@@ -113,7 +120,7 @@ fun SearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(26.dp),
+        shape = FieldShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
             onSearch = {
@@ -129,3 +136,5 @@ fun SearchField(
         ),
     )
 }
+
+private val FieldShape = RoundedCornerShape(26.dp)

@@ -516,7 +516,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   with `neiro.library.libraryCategoryChips(...)` the same way. Both draw nothing with Classic library on. `LibraryTab`
   passes `LibraryContent` its categories, page and page callback through `neiro.library.SearchCategories.view` (one
   line plus three arguments), which leaves out categories without results while searching and maps pages back to the
-  view model's full list. String `neiro_library_search_hint`.
+  view model's full list. The field and the chip row float over the library (`neiro.library.FloatingLibraryBars`):
+  Material's `Scaffold` already draws the top bar over the content, and `LibraryContent`'s `PullRefresh` takes
+  `modifier = FloatingLibraryBars.underBars(contentPadding)` (its area reaches up under the bar and the chips) and
+  `indicatorPadding = FloatingLibraryBars.indicatorPadding(contentPadding)` (two lines), and `LibraryPager`'s
+  `contentPadding` is `FloatingLibraryBars.listPadding(contentPadding)` (one changed line, Mihon's bottom-only padding
+  with Classic library on). The chips draw on top of the list (`floatingChipRow`), Browse's chip and field with a
+  raised surface (`BrowseChip(floating = true)`, `SearchField(shadowElevation)`). String `neiro_library_search_hint`.
 - **Classic Browse:** see Browse above.
 - **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook) and
   over the series page by `AppNavGraph`'s `MangaRoute` entry (one line wraps its `MangaScreen` call), each with its

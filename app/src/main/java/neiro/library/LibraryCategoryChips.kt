@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import neiro.browse.BrowseChip
 import neiro.home.HomePreferences
+import neiro.library.FloatingLibraryBars.floatingChipRow
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
 import neiro.ui.keepHorizontalSwipes
@@ -70,8 +71,10 @@ fun libraryCategoryChips(
         val chipSize = chip?.size ?: layout.visibleItemsInfo.map { it.size }.average().toInt()
         listState.animateScrollToItem(currentPageIndex, scrollOffset = -(viewport - chipSize) / 2)
     }
+    FloatingLibraryBars.ChipRowShown()
     LazyRow(
         modifier = Modifier
+            .floatingChipRow()
             .tourTarget(TourTarget.CategoryChips)
             .keepHorizontalSwipes(),
         state = listState,
@@ -82,6 +85,7 @@ fun libraryCategoryChips(
             val selected = index == currentPageIndex
             BrowseChip(
                 text = category.visualName,
+                floating = true,
                 onClick = { onTabItemClick(index) },
                 modifier = Modifier.semantics {
                     role = Role.Tab
