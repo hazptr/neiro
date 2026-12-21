@@ -31,13 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,79 +57,9 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
 
-/**
- * One line of the series' tags, as many as fit, then `+N` for the rest, which opens the About sheet. A tag offers
- * Mihon's search and copy.
- */
-@Composable
-internal fun SeriesTagLine(
-    tags: List<String>,
-    onTagSearch: (String) -> Unit,
-    onCopyTag: (String) -> Unit,
-    onOpenAbout: () -> Unit,
-    chipModifier: (index: Int) -> Modifier = { Modifier },
-) {
-    TagMenuHost(onTagSearch, onCopyTag, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) { onTag ->
-        SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
-            val loose = constraints.copy(minWidth = 0, minHeight = 0)
-            val gap = 8.dp.roundToPx()
-            val max = constraints.maxWidth
-            // Room for the widest +N this line can need, unless every tag turns out to fit
-            val reserve = subcompose("reserve") { MoreChip(tags.size, onOpenAbout) }.single().measure(loose).width
-            // One tag at a time, stopping at the first that doesn't fit
-            val chips = mutableListOf<Placeable>()
-            var used = 0
-            for ((index, tag) in tags.withIndex()) {
-                val chip = subcompose(index) { TagChip(tag, modifier = chipModifier(index)) { onTag(tag) } }
-                    .single()
-                    .measure(loose)
-                val last = index == tags.lastIndex
-                val needed = used + chip.width + if (last) 0 else gap + reserve
-                if (needed > max) break
-                chips += chip
-                used += chip.width + gap
-            }
-            if (chips.isEmpty()) {
-                // Not even the first fits: that one, cut short, beside the +N
-                val more = (tags.size - 1).takeIf { it > 0 }
-                    ?.let { subcompose("more") { MoreChip(it, onOpenAbout, chipModifier(1)) }.single().measure(loose) }
-                val room = (max - (more?.width?.plus(gap) ?: 0)).coerceAtLeast(0)
-                val first = subcompose("first") {
-                    TagChip(tags.first(), ellipsize = true, modifier = chipModifier(0)) { onTag(tags.first()) }
-                }
-                    .single()
-                    .measure(loose.copy(maxWidth = room))
-                chips += first
-                return@SubcomposeLayout placeTagLine(max, chips, more, gap)
-            }
-            val shown = chips.size
-            val more = (tags.size - shown).takeIf { it > 0 }
-                ?.let { subcompose("more") { MoreChip(it, onOpenAbout, chipModifier(shown)) }.single().measure(loose) }
-            placeTagLine(max, chips, more, gap)
-        }
-    }
-}
-
-private fun SubcomposeMeasureScope.placeTagLine(
-    width: Int,
-    chips: List<Placeable>,
-    more: Placeable?,
-    gap: Int,
-): MeasureResult {
-    val height = (chips.maxOfOrNull { it.height } ?: 0).coerceAtLeast(more?.height ?: 0)
-    return layout(width, height) {
-        var x = 0
-        chips.forEach {
-            it.placeRelative(x, (height - it.height) / 2)
-            x += it.width + gap
-        }
-        more?.placeRelative(x, (height - more.height) / 2)
-    }
-}
-
 /** Mihon's tag menu (search, copy) around [content], which gets the function that opens it for a tag. */
 @Composable
-private fun TagMenuHost(
+internal fun TagMenuHost(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     modifier: Modifier,
@@ -165,45 +90,18 @@ private fun TagMenuHost(
 }
 
 @Composable
-private fun TagChip(
-    text: String,
-    ellipsize: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
+private fun TagChip(text: String, onClick: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         SuggestionChip(
             onClick = onClick,
-            modifier = modifier,
             label = {
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
-                    overflow = if (ellipsize) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             },
         )
-    }
-}
-
-@Composable
-private fun MoreChip(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.heightIn(min = 32.dp),
-    ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(MR.strings.preview_more_count, count),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-        }
     }
 }
 

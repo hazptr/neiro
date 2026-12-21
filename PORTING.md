@@ -226,8 +226,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `presentation/manga/MangaScreen.kt`: both layouts read `val notOnSource = neiro.downloads.rememberNotOnSource(...)`
     next to `thumbnailsShown` and pass it to `SharedMangaBottomActionMenu` (Download hides and Delete shows for kept
     rows) and `sharedChapterItems` (`rememberChapterRow`'s third argument; the row's `downloadIndicatorEnabled` adds
-    `&& neiro.downloads.downloadIndicatorEnabled(...)`); `neiro.downloads.downloadNotes(this, ...)` right after
-    the chapter header item ("N downloads hidden", `neiro.downloads.HiddenDownloads`, and the unmatched chips).
+    `&& neiro.downloads.downloadIndicatorEnabled(...)`). "N downloads hidden" (`neiro.downloads.rememberHiddenDownloads`)
+    and the unmatched chips are part of `neiro.chapters.ChapterListHeader` (see Quick chips).
   - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `ChapterListCounts` (unread migrated
     rows don't count), `MoveDownloadsToTarget` (a kept chapter's files through `NotOnSource.files`),
     `neiro.preview.ChapterNote` (the label).
@@ -274,13 +274,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `showScanlatorsDialog` and its `ScanlatorFilterDialog` stay as they are, never opened); `ChapterSettingsDialog`'s
   `SetAsDefaultDialog` is `internal` instead of `private`, for the footer. The `neiro_chapters_*`, `neiro_show_only`
   and `neiro_done` strings.
-- **Quick chips:** a row of chips under the chapter list's header (`neiro.chapters.QuickChips`): Groups, Sort and
+- **Quick chips:** a row of chips at the top of the chapter list (`neiro.chapters.QuickChips`): Groups, Sort and
   Language open their section of the chapter sheet, the Show filters cycle in place. Which show, in what order, is
   app-wide (`HomePreferences.quickChips`), chosen in `QuickChipsSheet` from the sheet's Display section or Settings,
   Neiro, Layout. Hooks: presentation's `MangaScreen` takes a `chapterChips` slot (one parameter on `MangaScreen`,
-  `MangaScreenSmallImpl` and `MangaScreenLargeImpl`, passed through twice), and each impl calls
-  `neiro.chapters.quickChipsItem(this, chapterChips)` after its `ChapterHeader` item; `ui/manga/MangaScreen` passes
-  `chapterChips = { neiro.chapters.QuickChips(viewModel, successState) }`. The `neiro_quick_chips*` strings.
+  `MangaScreenSmallImpl` and `MangaScreenLargeImpl`, passed through twice), and each impl's `CHAPTER_HEADER` item calls
+  `neiro.chapters.ChapterListHeader(state, chapters.size, chapterChips, !isAnySelected, <filter click>)` instead of
+  Mihon's `ChapterHeader` (its import goes; `ChapterHeader.kt` stays, unused): the chips, then one count line (chapters,
+  missing ones, hidden downloads; taps open the sheet as Mihon's header did), then the unmatched chips.
+  `ui/manga/MangaScreen` passes `chapterChips = { neiro.chapters.QuickChips(viewModel, successState) }`. The
+  `neiro_quick_chips*` strings and the `neiro_chapters_missing` plural.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's
@@ -400,8 +403,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Match tool:** `neiro.match` matches the downloads a migration brought as rows (unmatched: `isUnmatched`, a row
   with an origin and a download) to the chapters their series lists, on demand. Entry points: the migration pill's
   Review ("136 moved · 12 unmatched · Review", the series with the most unmatched rows of a bulk run); the series page's
-  chip per old source, "12 unmatched from X", under the chapter header (in `neiro.downloads.downloadNotes`, the notes
-  hook above), closable per series (`MatchDismissals`, series setting `unmatched_dismissed`: the newest row id when
+  chip per old source, "12 unmatched from X", under the chapter count line (in `neiro.chapters.ChapterListHeader`, the
+  quick chips hook), closable per series (`MatchDismissals`, series setting `unmatched_dismissed`: the newest row id when
   closed); a long press on an unmatched row while nothing is selected, a menu with Match to chapter… (a picker,
   likeliest first, `DownloadMatcher.ranked`) and Select. The sheet (`MatchSheet`, hosted by `MigrationHost`): a strip
   per old group, groups that fill gaps, Which chapter? cards (`DownloadMatcher`, `SeriesSheet`), Match N and Match all
@@ -479,7 +482,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   number unless the name has the number); `MangaChapterListItem` takes `preview`, dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
-  strings and plurals and the `star`, `star_half`, `lock`, `translate`, `link`, `open_in_new` icons (`link` and
+  strings and plurals, the `neiro_genres_more` plural and the `star`, `star_half`, `lock`, `translate`, `link`, `open_in_new` icons (`link` and
   `open_in_new` for the About sheet's links), and `keyboard_arrow_right.svg` in `autoMirroredRounded`.
 - **Source migrators:** tachiyomix 1.7's `SourceMigrator` and `SourceMigrators` in `source-api` (copied verbatim, keep
   rules appended to `source-api/consumer-proguard.pro`). One line in `ExtensionLoader.loadExtension` before it returns

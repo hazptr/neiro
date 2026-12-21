@@ -33,7 +33,7 @@ class SeriesFillTest {
         fill.revealsNew shouldBe true
         fill.delayFor(SeriesFill.SLOT_AUTHOR) shouldBe SeriesFill.STAGGER_MS
         now = 2_100L
-        fill.delayFor(SeriesFill.SLOT_DESCRIPTION) shouldBe 4 * SeriesFill.STAGGER_MS - 100
+        fill.delayFor(SeriesFill.SLOT_DESCRIPTION) shouldBe 5 * SeriesFill.STAGGER_MS - 100
         fill.delayFor(SeriesFill.SLOT_AUTHOR) shouldBe 0L
         fill.refreshOver shouldBe false
         fill.update(initialized = true, refreshing = false)
@@ -48,7 +48,7 @@ class SeriesFillTest {
         fill.phase shouldBe SeriesFill.Phase.Filling
         fill.failed shouldBe true
         fill.lineMs shouldBe SeriesFill.FAIL_MS
-        fill.delayFor(SeriesFill.SLOT_TAGS) shouldBe 0L
+        fill.delayFor(SeriesFill.SLOT_GENRES) shouldBe 0L
     }
 
     @Test

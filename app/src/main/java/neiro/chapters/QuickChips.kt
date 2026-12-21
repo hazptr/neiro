@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
@@ -67,11 +66,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
-
-/** Adds the quick chip row, drawn by [chips], to the series page's chapter list under its header. */
-fun quickChipsItem(list: LazyListScope, chips: @Composable () -> Unit) {
-    list.item(key = QUICK_CHIPS_KEY, contentType = QUICK_CHIPS_KEY) { chips() }
-}
 
 /** Marks the series top bar's filter icon, which opens the chapter sheet, for the feature tour. */
 val ChapterFilterTarget: Modifier = Modifier.tourTarget(TourTarget.ChapterFilter)
@@ -383,8 +377,6 @@ private val QuickChip.icon: ImageVector
         QuickChip.DOWNLOADED -> MaterialSymbols.Rounded.Download
         QuickChip.BOOKMARKED -> MaterialSymbols.Rounded.Bookmark
     }
-
-private const val QUICK_CHIPS_KEY = "neiro_quick_chips"
 
 /** A title with nothing filtered, sorted by number from the newest, for the chooser's preview. */
 private val PreviewState = ChapterSheetState(

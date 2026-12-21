@@ -47,7 +47,6 @@ import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
-import eu.kanade.presentation.manga.components.ChapterHeader
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
 import eu.kanade.presentation.manga.components.MangaChapterListItem
 import eu.kanade.presentation.manga.components.MangaToolbar
@@ -402,15 +401,14 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.CHAPTER_HEADER,
                         contentType = MangaScreenItem.CHAPTER_HEADER,
                     ) {
-                        ChapterHeader(
-                            enabled = !isAnySelected,
-                            chapterCount = chapters.size,
-                            missingChapterCount = state.missingChapterCount,
-                            onClick = onFilterClicked,
+                        neiro.chapters.ChapterListHeader(
+                            state,
+                            chapters.size,
+                            chapterChips,
+                            !isAnySelected,
+                            onFilterClicked,
                         )
                     }
-                    neiro.chapters.quickChipsItem(this, chapterChips)
-                    neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterClicked)
 
                     sharedChapterItems(
                         manga = state.manga,
@@ -623,15 +621,14 @@ fun MangaScreenLargeImpl(
                                 key = MangaScreenItem.CHAPTER_HEADER,
                                 contentType = MangaScreenItem.CHAPTER_HEADER,
                             ) {
-                                ChapterHeader(
-                                    enabled = !isAnySelected,
-                                    chapterCount = chapters.size,
-                                    missingChapterCount = state.missingChapterCount,
-                                    onClick = onFilterButtonClicked,
+                                neiro.chapters.ChapterListHeader(
+                                    state,
+                                    chapters.size,
+                                    chapterChips,
+                                    !isAnySelected,
+                                    onFilterButtonClicked,
                                 )
                             }
-                            neiro.chapters.quickChipsItem(this, chapterChips)
-                            neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterButtonClicked)
 
                             sharedChapterItems(
                                 manga = state.manga,

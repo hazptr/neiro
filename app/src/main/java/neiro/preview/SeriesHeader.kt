@@ -114,7 +114,7 @@ import kotlin.time.Instant
 
 /**
  * The phone's series header as list items: the overview (cover, title, other titles, author · status · source,
- * content rating · language, numbers), Mihon's four actions as tiles, the description, one line of tags and the row
+ * content rating · language, numbers), Mihon's four actions as tiles, the description and the row
  * that opens the About sheet. The cover itself is drawn by [SeriesHeaderOverlay], which moves it into the top bar.
  * [list] is the receiver (a plain parameter, so Mihon's screen can call it by its full name).
  */
@@ -142,7 +142,10 @@ fun seriesHeaderItems(
     val showFacts = !fill.loading
     val openAbout = { header.aboutOpen = true }
     item(key = "neiro-series-overview", contentType = "neiro-series-overview") {
-        SeriesOverview(header, fill, manga, showFacts, state.source, appBarPadding, onCoverClick, doSearch, openAbout)
+        SeriesOverview(
+            header, fill, manga, showFacts, state.source, appBarPadding, onCoverClick, doSearch, openAbout, onTagSearch,
+            onCopyTag,
+        )
     }
     item(key = "neiro-series-actions", contentType = "neiro-series-actions") {
         SeriesActionTiles(
@@ -163,11 +166,6 @@ fun seriesHeaderItems(
             DescriptionSlot(fill, manga, state.isFromSource, onEditNotes)
         }
     }
-    if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
-        item(key = "neiro-series-tags", contentType = "neiro-series-tags") {
-            TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
-        }
-    }
     if (showFacts && hasDetails(manga)) {
         item(key = "neiro-series-details", contentType = "neiro-series-details") {
             Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(manga, openAbout) }
@@ -179,10 +177,6 @@ fun seriesHeaderItems(
         item(key = "neiro-series-related", contentType = "neiro-series-related") {
             neiro.related.SeriesRelatedRow(manga.id, related, Modifier.animateItem())
         }
-    }
-    item(key = "neiro-series-end", contentType = "neiro-series-end") {
-        // Room above Mihon's chapter header, whichever of the rows above are shown
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -220,6 +214,7 @@ fun SeriesInfoPane(
             Box(Modifier.onSizeChanged { heroBottom = it.height }) {
                 SeriesOverview(
                     null, fill, manga, showFacts, state.source, appBarPadding, onCoverClick, doSearch, openAbout,
+                    onTagSearch, onCopyTag,
                 )
             }
             SeriesActionTiles(
@@ -236,9 +231,6 @@ fun SeriesInfoPane(
             if (hasDescription(manga) || fill.holdsSlots) {
                 // The pane has the room: open, as Mihon's tablet layout does
                 DescriptionSlot(fill, manga, defaultExpanded = true, onEditNotes)
-            }
-            if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
-                TagsSlot(fill, manga.genre.orEmpty(), onTagSearch, onCopyTag, openAbout)
             }
             if (showFacts && hasDetails(manga)) {
                 Box(Modifier.fillIn(fill, SeriesFill.SLOT_DETAILS, grow = true)) { SeriesDetailsRow(manga, openAbout) }
@@ -268,6 +260,8 @@ private fun SeriesOverview(
     onCoverClick: () -> Unit,
     doSearch: (query: String, global: Boolean) -> Unit,
     onOpenAbout: () -> Unit,
+    onTagSearch: (String) -> Unit,
+    onCopyTag: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val barPx = with(LocalDensity.current) { appBarPadding.toPx() }
@@ -357,7 +351,7 @@ private fun SeriesOverview(
                 FillSlot(
                     fill = fill,
                     slot = SeriesFill.SLOT_AUTHOR,
-                    skeleton = { AuthorSkeleton(fill, it) },
+                    skeleton = { LineSkeleton(fill, it, AUTHOR_SKELETON_WIDTH) },
                     modifier = Modifier.fadeUnderBar(header).dimWhileRefreshing(fill),
                     alignment = Alignment.TopCenter,
                 ) {
@@ -378,6 +372,15 @@ private fun SeriesOverview(
                             .fillIn(fill, SeriesFill.SLOT_RATING_LANGUAGE)
                             .fadeUnderBar(header)
                             .dimWhileRefreshing(fill),
+                    )
+                }
+                if (!manga.genre.isNullOrEmpty() || fill.holdsSlots) {
+                    GenresSlot(
+                        fill = fill,
+                        genres = manga.genre.orEmpty(),
+                        onTagSearch = onTagSearch,
+                        onCopyTag = onCopyTag,
+                        modifier = Modifier.fadeUnderBar(header).dimWhileRefreshing(fill),
                     )
                 }
                 if (showFacts) {
@@ -960,19 +963,19 @@ private fun DescriptionSlot(fill: SeriesFill, manga: Manga, defaultExpanded: Boo
     )
 }
 
-/** The tag line with its skeleton; the chips pop in one after another, and the line crossfades when it changes. */
+/** The genre line with its skeleton; the genres pop in one after another, and the line crossfades when it changes. */
 @Composable
-private fun TagsSlot(
+private fun GenresSlot(
     fill: SeriesFill,
-    tags: List<String>,
+    genres: List<String>,
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
-    onOpenAbout: () -> Unit,
+    modifier: Modifier,
 ) {
-    val content: (@Composable (() -> Float) -> Unit)? = if (tags.isNotEmpty()) {
+    val content: (@Composable (() -> Float) -> Unit)? = if (genres.isNotEmpty()) {
         { elapsed ->
-            Crossfade(targetState = tags, animationSpec = fill.crossfadeSpec(), label = "tags") { shown ->
-                SeriesTagLine(shown, onTagSearch, onCopyTag, onOpenAbout) { Modifier.chipPop(fill, it, elapsed) }
+            Crossfade(targetState = genres, animationSpec = fill.crossfadeSpec(), label = "genres") { shown ->
+                GenreLine(shown, onTagSearch, onCopyTag) { Modifier.chipPop(fill, it, elapsed) }
             }
         }
     } else {
@@ -980,12 +983,16 @@ private fun TagsSlot(
     }
     FillSlot(
         fill = fill,
-        slot = SeriesFill.SLOT_TAGS,
-        skeleton = { TagsSkeleton(fill, it) },
+        slot = SeriesFill.SLOT_GENRES,
+        skeleton = { LineSkeleton(fill, it, GENRES_SKELETON_WIDTH) },
+        modifier = modifier,
         motion = SlotMotion.Chips,
+        alignment = Alignment.TopCenter,
         content = content,
     )
 }
+
+private val GENRES_SKELETON_WIDTH = 136.dp
 
 /** Whether the About sheet holds more than the summary and tags, so the Details row is worth showing. */
 private fun hasDetails(manga: Manga): Boolean = manga.rating != null || manga.hasStats ||
@@ -1059,3 +1066,4 @@ internal fun TonalRow(
 }
 
 private val TABLET_COVER_WIDTH = 220.dp
+private val AUTHOR_SKELETON_WIDTH = 184.dp

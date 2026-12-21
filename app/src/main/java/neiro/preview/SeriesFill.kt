@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -68,8 +69,8 @@ import kotlin.math.roundToLong
 
 /**
  * The header's loading and fill motion for one visit of a series page. A series opened without its details shows
- * skeletons where the author line, description and tags will go while the screen's first refresh runs; when the
- * details land, the lines fade in and rise one after another, numbers count up and tags pop in. A refresh that ends
+ * skeletons where the author line, genres and description will go while the screen's first refresh runs; when the
+ * details land, the lines fade in and rise one after another, numbers count up and genres pop in. A refresh that ends
  * without details fades the skeletons out quickly. A series that already has its details shows everything at once,
  * and so does every later change. A refresh of a series whose details are shown runs a progress line along the
  * header and dims its facts; when it ends, numbers count on from their old value and changed text crossfades.
@@ -102,7 +103,7 @@ class SeriesFill internal constructor(
     internal var failed by mutableStateOf(false)
         private set
 
-    /** Whether the description and tag slots stay in place without content, so their skeletons can fade out. */
+    /** Whether the description and genre slots stay in place without content, so their skeletons can fade out. */
     internal var holdsSlots by mutableStateOf(startsLoading)
 
     /** Whether the screen's first refresh has finished. */
@@ -181,9 +182,9 @@ class SeriesFill internal constructor(
         const val SLOT_ALT_TITLES = 0
         const val SLOT_AUTHOR = 1
         const val SLOT_RATING_LANGUAGE = 2
-        const val SLOT_NUMBERS = 3
-        const val SLOT_DESCRIPTION = 4
-        const val SLOT_TAGS = 5
+        const val SLOT_GENRES = 3
+        const val SLOT_NUMBERS = 4
+        const val SLOT_DESCRIPTION = 5
         const val SLOT_DETAILS = 6
 
         const val STAGGER_MS = 40L
@@ -377,7 +378,7 @@ internal fun FillSlot(
 
 private val WIPE_EDGE = 48.dp
 
-/** The pop of tag chip [index] when its slot has been coming in for [elapsed] ms. */
+/** The pop of genre [index] when its slot has been coming in for [elapsed] ms. */
 internal fun Modifier.chipPop(fill: SeriesFill, index: Int, elapsed: () -> Float): Modifier = graphicsLayer {
     val start = index.coerceAtMost(SeriesFill.CHIP_STEPS) * SeriesFill.CHIP_STAGGER_MS
     val progress = ease((elapsed() - start) / fill.lineMs)
@@ -491,12 +492,12 @@ private val SKELETON_SHAPE = RoundedCornerShape(6.dp)
 private val BAR_HEIGHT = 12.dp
 private const val SHINE_ALPHA = 0.08f
 
-/** One bar where the author · status · source line goes, centred on its line height. */
+/** One [width] bar where a centred header line (author · status · source, genres) goes, on its line height. */
 @Composable
-internal fun AuthorSkeleton(fill: SeriesFill, modifier: Modifier) {
+internal fun LineSkeleton(fill: SeriesFill, modifier: Modifier, width: Dp) {
     val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
     Box(modifier.fillMaxWidth().height(line), contentAlignment = Alignment.Center) {
-        SkeletonBar(fill, Modifier.width(184.dp).height(BAR_HEIGHT))
+        SkeletonBar(fill, Modifier.width(width).height(BAR_HEIGHT))
     }
 }
 
@@ -516,19 +517,3 @@ internal fun DescriptionSkeleton(fill: SeriesFill, modifier: Modifier) {
         SkeletonBar(fill, Modifier.fillMaxWidth(0.6f).height(BAR_HEIGHT))
     }
 }
-
-/** Three pills where the tags go. */
-@Composable
-internal fun TagsSkeleton(fill: SeriesFill, modifier: Modifier) {
-    Row(
-        modifier = modifier
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val shape = MaterialTheme.shapes.small
-        TAG_WIDTHS.forEach { SkeletonBar(fill, Modifier.width(it).height(32.dp), shape) }
-    }
-}
-
-private val TAG_WIDTHS = listOf(72.dp, 96.dp, 60.dp)
