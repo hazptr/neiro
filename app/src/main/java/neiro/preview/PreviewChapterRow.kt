@@ -49,7 +49,7 @@ data class ChapterRow(
     /** When a scheduled chapter unlocks, epoch milliseconds. */
     val unlocksAt: Long?,
     val note: String?,
-    /** The chapter's language, only when the series mixes languages. */
+    /** The chapter's language, only when it tells the row apart ([ChapterLanguages]). */
     val languageName: String?,
     val volume: String?,
     val number: String?,
@@ -109,16 +109,17 @@ private fun String.containsNumber(value: String): Boolean {
     return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of [chapter], one of the series' [chapters] as listed; [kept]: its record, when it is a kept row. */
+/** The row facts of [chapter], one of the series' [chapters] as listed; [kept]: the series' kept rows by URL. */
 @Composable
-fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, kept: KeptRow?): ChapterRow {
-    val mixedLanguages = remember(chapters) { MixedLanguages.of(chapters) }
+fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, kept: Map<String, KeptRow>): ChapterRow {
+    val languages = remember(chapters, kept) { ChapterLanguages.of(chapters, kept) }
     val locale = appLocale()
-    return remember(chapter, mixedLanguages, locale, kept) {
+    val keptRow = kept[chapter.url]
+    return remember(chapter, languages, locale, keptRow) {
         chapterRow(chapter, System.currentTimeMillis()) { tag ->
-            languageName(tag, locale).takeIf { mixedLanguages }
+            languageName(tag, locale).takeIf { languages.shows(tag, keptRow != null) }
         }
-            .copy(kept = kept)
+            .copy(kept = keptRow)
     }
 }
 
@@ -130,7 +131,7 @@ internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> S
         locked = access == ContentAccess.Locked || (unlockAt != null && unlockAt > now),
         unlocksAt = unlockAt?.takeIf { it > now },
         note = chapter.note?.trim()?.takeIf(String::isNotEmpty),
-        languageName = chapter.language?.takeIf(LANGUAGE_TAG::matches)?.let(languageName),
+        languageName = languageTag(chapter.language)?.let(languageName),
         volume = knownNumber(chapter.volume),
         number = knownNumber(chapter.number),
         views = chapter.stats.views,
@@ -139,29 +140,42 @@ internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> S
     )
 }
 
-/** Whether the listed chapters come in more than one language; worked out once per list for all its rows. */
-internal object MixedLanguages {
-    private var last: List<ChapterList>? = null
-    private var mixed = false
+/**
+ * The languages of a series' chapters, from its source's chapters (its kept rows when it has no others): each row
+ * shows its language when those come in more than one, and a kept row also when its own is none of them.
+ */
+@Immutable
+internal class ChapterLanguages private constructor(private val listed: Set<String>) {
+    private val mixed = listed.size > 1
 
-    @Synchronized
-    fun of(chapters: List<ChapterList>): Boolean {
-        if (chapters !== last) {
-            mixed = chapters.asSequence()
-                .mapNotNull { (it as? ChapterList.Item)?.chapter?.language }
-                .distinct()
-                .take(2)
-                .count() > 1
-            last = chapters
+    /** Whether a row in language [tag] shows it; [kept]: the row is a kept row. */
+    fun shows(tag: String, kept: Boolean): Boolean = mixed || (kept && key(tag) !in listed)
+
+    companion object {
+        private var last: Pair<List<ChapterList>, Map<String, KeptRow>>? = null
+        private var languages = ChapterLanguages(emptySet())
+
+        /** Worked out once per list for all its rows. */
+        @Synchronized
+        fun of(chapters: List<ChapterList>, kept: Map<String, KeptRow>): ChapterLanguages {
+            val (lastChapters, lastKept) = last ?: (null to null)
+            if (chapters !== lastChapters || kept !== lastKept) {
+                val items = chapters.mapNotNull { (it as? ChapterList.Item)?.chapter }
+                val listed = items.filter { it.url !in kept }.ifEmpty { items }
+                languages = ChapterLanguages(listed.mapNotNullTo(HashSet()) { languageTag(it.language)?.let(::key) })
+                last = chapters to kept
+            }
+            return languages
         }
-        return mixed
+
+        private fun key(tag: String) = tag.lowercase().replace('_', '-')
     }
 }
 
 /** Whether the row is dimmed like a read one: read, or locked. */
 fun dimChapterRow(read: Boolean, row: ChapterRow?): Boolean = read || row?.locked == true
 
-/** The language chip at the start of the row's second line, when the series mixes languages. */
+/** The language chip at the start of the row's second line, when it tells the row apart ([ChapterLanguages]). */
 @Composable
 fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
     val name = row?.languageName ?: return

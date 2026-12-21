@@ -1,5 +1,6 @@
 package neiro.downloads
 
+import neiro.preview.NO_LANGUAGE
 import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.toChapterNumber
@@ -86,11 +87,8 @@ object ChapterIdentity {
      */
     fun sameVolume(a: Chapter, b: Chapter): Boolean = volumeOf(a) == volumeOf(b)
 
-    /** Language values that name no language. */
-    private val noLanguage = setOf("", "all", "mul", "und", "other")
-
     private fun normalizedLanguage(language: String?): String? =
-        language?.trim()?.lowercase()?.replace('_', '-')?.takeIf { it !in noLanguage }
+        language?.trim()?.lowercase()?.replace('_', '-')?.takeIf { it.isNotEmpty() && it !in NO_LANGUAGE }
 
     /**
      * [chapter]'s language: its group's language tag ("[es] Alpha"; the app fills a chapter's own language from its

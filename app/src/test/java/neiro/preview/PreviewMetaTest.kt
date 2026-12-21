@@ -3,6 +3,7 @@ package neiro.preview
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import neiro.downloads.KeptRow
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
@@ -148,13 +149,47 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `mixed languages over the listed chapters`() {
-        fun item(id: Long, language: String?) =
-            ChapterList.Item(Chapter.create().copy(id = id, language = language), Download.State.NOT_DOWNLOADED)
+    fun `rows show their language when the source's chapters mix languages`() {
+        fun item(id: Long, language: String?) = ChapterList.Item(
+            Chapter.create().copy(id = id, url = "/c/$id", language = language),
+            Download.State.NOT_DOWNLOADED,
+        )
         val missing = ChapterList.MissingCount("m", 2)
-        MixedLanguages.of(listOf(item(1, "en"), missing, item(2, "en"))) shouldBe false
-        MixedLanguages.of(listOf(item(1, "en"), item(2, "es-419"))) shouldBe true
-        MixedLanguages.of(listOf(item(1, "en"), item(2, null))) shouldBe false
+        val none = emptyMap<String, KeptRow>()
+        ChapterLanguages.of(listOf(item(1, "en"), missing, item(2, "en")), none).shows("en", kept = false) shouldBe
+            false
+        ChapterLanguages.of(listOf(item(1, "en"), item(2, "es-419")), none).shows("en", kept = false) shouldBe true
+        ChapterLanguages.of(listOf(item(1, "en"), item(2, null)), none).shows("en", kept = false) shouldBe false
+        // "all" and the like name no language
+        ChapterLanguages.of(listOf(item(1, "en"), item(2, "all"), item(3, "mul")), none)
+            .shows("en", kept = false) shouldBe false
+    }
+
+    @Test
+    fun `a kept row shows its language only when the source's chapters are in another`() {
+        fun item(id: Long, language: String?) = ChapterList.Item(
+            Chapter.create().copy(id = id, url = "/c/$id", language = language),
+            Download.State.NOT_DOWNLOADED,
+        )
+        val kept = mapOf("/c/3" to KeptRow(origin = "Northwind"))
+        // A Japanese row among English chapters: only the row says so
+        ChapterLanguages.of(listOf(item(1, "en"), item(2, "en"), item(3, "ja")), kept).let {
+            it.shows("en", kept = false) shouldBe false
+            it.shows("ja", kept = true) shouldBe true
+        }
+        // An English row among English chapters says nothing
+        ChapterLanguages.of(listOf(item(1, "en"), item(2, "en"), item(3, "EN")), kept)
+            .shows("EN", kept = true) shouldBe false
+        // Only kept rows: their own languages decide
+        ChapterLanguages.of(listOf(item(3, "ja")), kept).shows("ja", kept = true) shouldBe false
+    }
+
+    @Test
+    fun `a row of "all" or "und" names no language`() {
+        chapterRow(Chapter.create().copy(language = "all"), 0) { "x" }.languageName shouldBe null
+        chapterRow(Chapter.create().copy(language = "und"), 0) { "x" }.languageName shouldBe null
+        languageTag(" pt-BR ") shouldBe "pt-BR"
+        languageTag("mul") shouldBe null
     }
 
     @Test

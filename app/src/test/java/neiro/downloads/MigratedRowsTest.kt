@@ -167,6 +167,16 @@ class MigratedRowsTest {
     }
 
     @Test
+    fun `a row from a multi-language source names no language`() {
+        fun language(own: String?, source: String?) =
+            MigratedRows.row(Chapter.create().copy(language = own), manga.id, "/r", 0, source, true).language
+        language(null, "all") shouldBe null
+        language("all", "mul") shouldBe null
+        language("all", "ja") shouldBe "ja"
+        language("es-419", "all") shouldBe "es-419"
+    }
+
+    @Test
     fun `without the Chapters option a row comes unread, its dates kept`() {
         refresh(*listing())
         migrate(old(21, read = true), old(22), chapterState = false)

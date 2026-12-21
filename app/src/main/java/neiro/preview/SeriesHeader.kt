@@ -689,9 +689,6 @@ internal fun shownLanguage(manga: Manga, source: Source, locale: Locale): String
         ?.takeIf { it.isNotBlank() && it !in NO_LANGUAGE }
         ?.let { languageName(it, locale) }
 
-/** Tags that name no single language. */
-internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
-
 internal fun contentRatingLabel(rating: ContentRating): StringResource = when (rating) {
     ContentRating.Everyone -> MR.strings.preview_content_everyone
     ContentRating.Teen -> MR.strings.preview_content_teen

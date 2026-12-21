@@ -1,6 +1,7 @@
 package neiro.downloads
 
 import logcat.LogPriority
+import neiro.preview.languageTag
 import neiro.series.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -56,8 +57,8 @@ object MigratedRows {
 
     /**
      * [old], a download of another entry, as a row of [mangaId]: its name, groups, number, volume and dates, its read
-     * state, bookmark and progress when the migration takes them ([chapterState], the Chapters option), the language
-     * [oldLanguage] when it names none, at [url] and [sourceOrder].
+     * state, bookmark and progress when the migration takes them ([chapterState], the Chapters option), its language, else
+     * [oldLanguage] (none when neither names one language), at [url] and [sourceOrder].
      */
     fun row(
         old: Chapter,
@@ -68,7 +69,13 @@ object MigratedRows {
         chapterState: Boolean,
     ): Chapter {
         val state = if (chapterState) old else old.copy(read = false, bookmark = false, lastPageRead = 0)
-        return HiddenRow.of(state.copy(sourceOrder = sourceOrder, language = old.language ?: oldLanguage))
+        return HiddenRow.of(
+            state.copy(
+                sourceOrder = sourceOrder,
+                language =
+                languageTag(old.language) ?: languageTag(oldLanguage),
+            ),
+        )
             .chapter(mangaId, url)
     }
 

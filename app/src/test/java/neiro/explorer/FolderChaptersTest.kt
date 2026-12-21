@@ -30,6 +30,12 @@ class FolderChaptersTest {
     }
 
     @Test
+    fun `a folder of a multi-language source gives chapters no language`() {
+        FolderChapters.chapters("Ember Peak", listOf("Alpha_Chapter 1.cbz"), language = "all")
+            .keys.single().language shouldBe null
+    }
+
+    @Test
     fun `a folder's names become chapters, numbered from all names, newest first`() {
         val chapters = FolderChapters.chapters(
             "Ember Peak",

@@ -60,6 +60,13 @@ internal fun knownNumber(value: String?): String? =
 
 internal val LANGUAGE_TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 
+/** Tags that name no single language. */
+internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
+
+/** [value] trimmed when it is a tag that names one language (not "all" or "und"), else null. */
+internal fun languageTag(value: String?): String? =
+    value?.trim()?.takeIf { LANGUAGE_TAG.matches(it) && it.lowercase() !in NO_LANGUAGE }
+
 internal fun isWebUrl(url: String): Boolean = webHost(url) != null
 
 /** Host of an http(s) [url] without a leading `www.`, or null for anything else. */
