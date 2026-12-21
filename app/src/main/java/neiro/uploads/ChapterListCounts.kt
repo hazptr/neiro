@@ -9,6 +9,7 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.downloads.KeptRow
 import neiro.downloads.NotOnSource
+import neiro.preview.ChapterLanguagePreferences
 import neiro.series.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -18,9 +19,9 @@ import uy.kohesive.injekt.api.get
 
 /**
  * Library counts (unread, read, bookmarked) of the chapters the series screen shows, for titles in "One per
- * chapter" (the database counts every upload, as Mihon's excluded scanlators are the only filter it knows), and
- * without the unread rows a migration brought ([KeptRow.origin]): those are still to match, so a migration never
- * doubles a series' unread count.
+ * chapter" or hiding languages (the database counts every upload, as Mihon's excluded scanlators are the only filter
+ * it knows), and without the unread rows a migration brought ([KeptRow.origin]): those are still to match, so a
+ * migration never doubles a series' unread count.
  */
 object ChapterListCounts {
 
@@ -38,11 +39,15 @@ object ChapterListCounts {
     suspend fun visible(library: List<LibraryManga>): List<LibraryManga> {
         return try {
             val preferences = ChapterUploadsPreferences.instance
-            val onePerChapter = library
-                .filter { preferences.effectiveMode(it.manga) == ChapterUploads.Mode.ONE_PER_CHAPTER }
+            val languages = ChapterLanguagePreferences.instance
+            val filtered = library
+                .filter {
+                    preferences.effectiveMode(it.manga) == ChapterUploads.Mode.ONE_PER_CHAPTER ||
+                        languages.hidden(it.manga).get().isNotEmpty()
+                }
                 .mapTo(HashSet()) { it.id }
             val kept = keptRows(library)
-            val ids = (onePerChapter + kept.keys).toList()
+            val ids = (filtered + kept.keys).toList()
             if (ids.isEmpty()) return library
             val graph = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>()
             val chapters = graph.chapterRepository.getChaptersByMangaIds(ids)
@@ -51,13 +56,7 @@ object ChapterListCounts {
                 val all = chapters[item.id] ?: return@map item
                 val excludedScanlators = excluded[item.id].orEmpty().toHashSet()
                 val counted = counted(all, excludedScanlators, kept[item.id].orEmpty())
-                val shown = if (item.id in
-                    onePerChapter
-                ) {
-                    ChapterListFilter.apply(counted, item.manga) { it }
-                } else {
-                    counted
-                }
+                val shown = if (item.id in filtered) ChapterListFilter.apply(counted, item.manga) { it } else counted
                 item.copy(
                     totalChapters = shown.size.toLong(),
                     readCount = shown.count { it.read }.toLong(),

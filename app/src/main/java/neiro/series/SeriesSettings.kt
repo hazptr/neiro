@@ -425,6 +425,8 @@ class SeriesSettings internal constructor(
         const val UPLOADS_GROUP_ORDER = "uploads_group_order"
         const val UPLOADS_SEEDED = "uploads_seeded"
         const val CHAPTER_THUMBNAILS = "chapter_thumbnails"
+        const val CHAPTER_LANGUAGE_DISPLAY = "chapter_language_display"
+        const val CHAPTER_LANGUAGES_HIDDEN = "chapter_languages_hidden"
         const val UNMATCHED_DISMISSED = "unmatched_dismissed"
 
         /** How long [allForBackup] waits for the queued writes. */

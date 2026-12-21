@@ -110,6 +110,7 @@ fun ChapterSettingsDialog(
                         scanlatorFilterActive = scanlatorFilterActive,
                         onScanlatorFilterClicked = onScanlatorFilterClicked,
                     )
+                    neiro.preview.ChapterLanguageFilterItem(manga)
                 }
                 1 -> {
                     SortPage(
@@ -125,6 +126,7 @@ fun ChapterSettingsDialog(
                         showChapterThumbnail = neiro.thumbnails.rememberChapterThumbnailsShown(manga),
                         onChapterThumbnailChanged = onChapterThumbnailChanged,
                     )
+                    neiro.preview.ChapterLanguageDisplayItems(manga)
                 }
             }
         }

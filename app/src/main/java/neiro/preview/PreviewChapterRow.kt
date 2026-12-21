@@ -35,6 +35,7 @@ import mihon.icons.materialsymbols.roundedfilled.Visibility
 import neiro.downloads.KeptRow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.IconButtonTokens
@@ -109,15 +110,24 @@ private fun String.containsNumber(value: String): Boolean {
     return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
 }
 
-/** The row facts of [chapter], one of the series' [chapters] as listed; [kept]: the series' kept rows by URL. */
+/**
+ * The row facts of [chapter], one of [manga]'s [chapters] as listed; [kept]: the series' kept rows by URL. The
+ * language is named as [manga]'s [ChapterLanguageDisplay] says.
+ */
 @Composable
-fun rememberChapterRow(chapter: Chapter, chapters: List<ChapterList>, kept: Map<String, KeptRow>): ChapterRow {
+fun rememberChapterRow(
+    manga: Manga,
+    chapter: Chapter,
+    chapters: List<ChapterList>,
+    kept: Map<String, KeptRow>,
+): ChapterRow {
     val languages = remember(chapters, kept) { ChapterLanguages.of(chapters, kept) }
+    val display = rememberChapterLanguageDisplay(manga)
     val locale = appLocale()
     val keptRow = kept[chapter.url]
-    return remember(chapter, languages, locale, keptRow) {
+    return remember(chapter, languages, display, locale, keptRow) {
         chapterRow(chapter, System.currentTimeMillis()) { tag ->
-            languageName(tag, locale).takeIf { languages.shows(tag, keptRow != null) }
+            display.label(tag) { languageName(it, locale) }?.takeIf { languages.shows(tag, keptRow != null) }
         }
             .copy(kept = keptRow)
     }
@@ -149,7 +159,7 @@ internal class ChapterLanguages private constructor(private val listed: Set<Stri
     private val mixed = listed.size > 1
 
     /** Whether a row in language [tag] shows it; [kept]: the row is a kept row. */
-    fun shows(tag: String, kept: Boolean): Boolean = mixed || (kept && key(tag) !in listed)
+    fun shows(tag: String, kept: Boolean): Boolean = mixed || (kept && languageKey(tag) !in listed)
 
     companion object {
         private var last: Pair<List<ChapterList>, Map<String, KeptRow>>? = null
@@ -162,13 +172,12 @@ internal class ChapterLanguages private constructor(private val listed: Set<Stri
             if (chapters !== lastChapters || kept !== lastKept) {
                 val items = chapters.mapNotNull { (it as? ChapterList.Item)?.chapter }
                 val listed = items.filter { it.url !in kept }.ifEmpty { items }
-                languages = ChapterLanguages(listed.mapNotNullTo(HashSet()) { languageTag(it.language)?.let(::key) })
+                languages =
+                    ChapterLanguages(listed.mapNotNullTo(HashSet()) { languageTag(it.language)?.let(::languageKey) })
                 last = chapters to kept
             }
             return languages
         }
-
-        private fun key(tag: String) = tag.lowercase().replace('_', '-')
     }
 }
 

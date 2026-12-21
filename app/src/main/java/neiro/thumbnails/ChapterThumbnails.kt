@@ -13,14 +13,13 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
 import neiro.series.SeriesKey
 import neiro.series.SeriesSettings
+import neiro.series.setChoiceAsDefault
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -80,39 +79,21 @@ class ChapterThumbnailPreferences internal constructor(
 
     /**
      * The chapter settings' "Set as default": the title's state becomes the default. With [applyToExisting] every
-     * library title follows it (their choices go); without, library titles keep what they show now. The choices and
-     * the default change together, in one transaction, even when the caller is cancelled meanwhile: the default is
-     * committed to disk as the transaction's last step, and a failed commit rolls the transaction back. When that
-     * fails (logged by [SeriesSettings]), neither changes.
+     * library title follows it (their choices go); without, library titles keep what they show now. Both change
+     * together or neither ([setChoiceAsDefault]).
      */
     suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean) {
         val oldDefault = shownByDefault.get()
         val newDefault = isShown(manga)
-        val (source, url) = SeriesKey.of(manga)
-        val name = SeriesSettings.CHAPTER_THUMBNAILS
-        var defaultSet = false
-        withContext(NonCancellable) {
-            try {
-                seriesSettings.update { db ->
-                    db.execute(DELETE_TITLE, name, source, url)
-                    if (applyToExisting) {
-                        db.execute(DELETE_LIBRARY, name)
-                    } else if (oldDefault != newDefault) {
-                        db.execute(PIN_LIBRARY, name, ChapterThumbnails.choiceFor(oldDefault, newDefault), source, url)
-                    }
-                    // Choices that now equal the default go, so those titles follow it
-                    db.execute(DELETE_FOLLOWING, name, ChapterThumbnails.choiceFor(!newDefault, newDefault))
-                    // Last and on disk before the commit, so a kill can't keep one without the other
-                    defaultSet = true
-                    check(preferences.edit().putBoolean(DEFAULT_KEY, newDefault).commit()) {
-                        "Chapter thumbnails: the default wasn't written"
-                    }
-                }
-            } catch (_: Exception) {
-                // The transaction rolled back; a failed commit still changed the value in memory
-                if (defaultSet) shownByDefault.set(oldDefault)
-            }
-        }
+        seriesSettings.setChoiceAsDefault(
+            manga,
+            SeriesSettings.CHAPTER_THUMBNAILS,
+            applyToExisting,
+            pin = ChapterThumbnails.choiceFor(oldDefault, newDefault).ifEmpty { null },
+            newDefault = ChapterThumbnails.choiceFor(newDefault, !newDefault),
+            commitDefault = { preferences.edit().putBoolean(DEFAULT_KEY, newDefault).commit() },
+            restoreDefault = { shownByDefault.set(oldDefault) },
+        )
     }
 
     companion object {
@@ -120,26 +101,6 @@ class ChapterThumbnailPreferences internal constructor(
 
         /** A title's choice as older builds kept it in the app preferences, followed by `<source>_<url>`. */
         const val TITLE_PREFIX = "neiro_chapter_thumbnails_"
-
-        private const val DELETE_TITLE =
-            "DELETE FROM neiro_series_setting WHERE name = ? AND source_id = ? AND url = ?"
-        private const val DELETE_LIBRARY = """
-            DELETE FROM neiro_series_setting WHERE name = ? AND EXISTS (
-                SELECT 1 FROM manga
-                WHERE manga.source_id = neiro_series_setting.source_id AND manga.remote_url = neiro_series_setting.url
-                    AND manga.user_favorite_at IS NOT NULL
-            )
-        """
-
-        /** Library titles without a choice, other than the one given, get the choice given. */
-        private const val PIN_LIBRARY = """
-            INSERT OR IGNORE INTO neiro_series_setting(source_id, url, name, value)
-            SELECT source_id, remote_url, ?, ? FROM manga
-            WHERE user_favorite_at IS NOT NULL AND NOT (source_id = ? AND remote_url = ?)
-        """
-
-        /** Every choice but the one that differs from the default. */
-        private const val DELETE_FOLLOWING = "DELETE FROM neiro_series_setting WHERE name = ? AND value <> ?"
 
         /** For Mihon code without a context (the series view model, the screen's callbacks). */
         val instance: ChapterThumbnailPreferences by lazy {

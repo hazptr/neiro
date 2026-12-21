@@ -982,7 +982,7 @@ class MangaViewModel(
         viewModelScope.launch {
             appScope.launch {
                 libraryPreferences.setChapterSettingsDefault(manga)
-                neiro.thumbnails.ChapterThumbnailPreferences.instance.setAsDefault(manga, applyToExisting)
+                neiro.series.setChapterSettingsAsDefault(manga, applyToExisting)
                 if (applyToExisting) {
                     setMangaDefaultChapterFlags.awaitAll()
                 }
@@ -993,7 +993,7 @@ class MangaViewModel(
 
     fun resetToDefaultSettings() {
         val manga = successState?.manga ?: return
-        neiro.thumbnails.ChapterThumbnailPreferences.instance.reset(manga)
+        neiro.series.resetChapterSettings(manga)
         viewModelScope.launch {
             setMangaDefaultChapterFlags.await(manga)
         }
@@ -1203,7 +1203,8 @@ class MangaViewModel(
             }
 
             val filterActive: Boolean
-                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly)
+                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) ||
+                    neiro.preview.ChapterLanguageFilter.active(chapters, manga) { it.chapter }
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.

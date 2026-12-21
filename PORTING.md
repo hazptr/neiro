@@ -155,8 +155,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   comma/line separated values of older builds (and older backups) as part of the series settings import (below).
   Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
   Also the `neiro_uploads_*` strings.
-- **Series settings:** a series' own Neiro settings (its chapter upload mode, group order and seeded groups, and its
-  chapter thumbnails choice) are rows of `neiro_series_setting` (`NeiroTables.SeriesSetting`), keyed by Mihon's
+- **Series settings:** a series' own Neiro settings (its chapter upload mode, group order and seeded groups, its
+  chapter thumbnails choice, and its chapter language display and hidden languages) are rows of `neiro_series_setting`
+  (`NeiroTables.SeriesSetting`), keyed by Mihon's
   `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and
   stay behind on a Mihon migration to another entry. `neiro.series.SeriesSettings` keeps them in memory for synchronous
   reads (loaded eagerly in the background from `NeiroStartup.onCreate`) and writes through in the background, flushed
@@ -242,7 +243,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block, its
   `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
   `rememberChapterThumbnailsShown(manga)`; `ui/manga/MangaScreen` sends the check box to `setChapterThumbnailsShown`;
-  `MangaViewModel.setCurrentSettingsAsDefault` also calls `setAsDefault` and `resetToDefaultSettings` calls `reset`.
+  `MangaViewModel.setCurrentSettingsAsDefault` also calls `neiro.series.setChapterSettingsAsDefault` and
+  `resetToDefaultSettings` calls `neiro.series.resetChapterSettings` (thumbnails and chapter languages, below).
   "Set as default" keeps Mihon's meaning: the title's state becomes the default; unticked "apply to existing", library
   titles keep what they show (those without a choice get one pinning the old default), ticked, library titles' choices
   go; titles outside the library keep their choices either way; choices equal to the new default go. It is one
@@ -251,6 +253,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   failed commit throws and rolls the table back, and the default goes back when the transaction fails; a cancelled
   caller still waits for the outcome. Mihon's `chapterThumbnailRatio` (median of the chapters that have one) still sizes
   the image.
+- **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
+  languages' chapters (`neiro.preview.ChapterLanguagePreferences`: series settings `chapter_language_display` and
+  `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",
+  which works as for thumbnails through the shared `neiro.series.setChoiceAsDefault`). Hooks: `ChapterSettingsDialog`
+  calls `neiro.preview.ChapterLanguageFilterItem(manga)` after `FilterPage` (the Language row and its dialog, shown when
+  the chapters come in more than one language) and `ChapterLanguageDisplayItems(manga)` after `DisplayPage` (one line
+  each); `rememberChapterRow` takes `manga` for the display; `MangaViewModel`'s `filterActive` getter is also true when
+  `neiro.preview.ChapterLanguageFilter.active`. The filter runs inside `neiro.uploads.ChapterListFilter` (before One per
+  chapter), so it holds wherever that does, library counts included. The `neiro_chapter_language*` strings.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's
@@ -445,7 +456,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
   (`neiro.related.SeriesRelatedRow`). The header and About sheet read Mihon's `Manga` (the `shown*` helpers in
   `PreviewMeta.kt` leave out values that break the lib's contract). `MangaScreen` reads
-  `rememberChapterRow(item.chapter, chapters)` for each chapter (its `displayName` leads the name with the volume and
+  `rememberChapterRow(manga, item.chapter, chapters, notOnSource)` for each chapter (its `displayName` leads the name with the volume and
   number unless the name has the number); `MangaChapterListItem` takes `preview`, dims locked rows like read ones
   (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
   scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`

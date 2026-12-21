@@ -490,6 +490,10 @@
     <string name="neiro_move_up">Move up</string>
     <string name="neiro_move_down">Move down</string>
     <string name="neiro_uploads_use_defaults">Use defaults</string>
+    <string name="neiro_chapter_language">Language</string>
+    <string name="neiro_chapter_language_name">Name</string>
+    <string name="neiro_chapter_language_code">Code</string>
+    <string name="neiro_chapter_language_hidden">Hidden</string>
     <string name="neiro_not_on_source">Not on source</string>
     <string name="neiro_not_on_source_delete_title">Delete %1$s?</string>
     <string name="neiro_not_on_source_delete_one">It will leave the list.</string>

@@ -1,5 +1,6 @@
 package neiro.series
 
+import neiro.preview.ChapterLanguageDisplay
 import neiro.thumbnails.ChapterThumbnailPreferences
 import neiro.thumbnails.ChapterThumbnails
 import neiro.uploads.ChapterUploadsLegacyPreferences
@@ -44,15 +45,21 @@ internal object SeriesSettingsImport {
         ),
     )
 
-    private val BY_NAME = SHAPES.values.associateBy { it.name }
+    /** How each setting's value reads from the table's text form, null when it can't be read. */
+    private val STORED: Map<String, (String) -> String?> = SHAPES.values.associate { it.name to it.stored } + mapOf(
+        SeriesSettings.CHAPTER_LANGUAGE_DISPLAY to { value ->
+            value.takeIf { ChapterLanguageDisplay.entries.any { it.value == value } }
+        },
+        SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
+    )
 
     /**
      * [value] of the setting [name] in the table's form, as a backup carries it; null when it can't be read. A name this
      * build doesn't know is kept as it is.
      */
     fun readStored(name: String, value: String): String? {
-        val shape = BY_NAME[name] ?: return value
-        return shape.stored(value)
+        val stored = STORED[name] ?: return value
+        return stored(value)
     }
 
     data class Row(val key: SeriesKey, val name: String, val value: String)

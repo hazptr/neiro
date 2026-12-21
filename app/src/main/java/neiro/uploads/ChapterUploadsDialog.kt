@@ -317,7 +317,7 @@ private fun ReorderableCollectionItemScope.ScanlatorRow(
  * The series screen filters its chapter list once per state, so settings saved here only show on its next
  * update. Writing the title's chapter flags back unchanged makes the database announce one.
  */
-private fun refreshChapterList(graph: ChapterUploadsGraph, manga: Manga) {
+internal fun refreshChapterList(graph: ChapterUploadsGraph, manga: Manga) {
     CoroutineScope(Dispatchers.IO).launch {
         runCatching { graph.mangaRepository.update(MangaUpdate(manga.id) { chapterFlags = manga.chapterFlags }) }
     }

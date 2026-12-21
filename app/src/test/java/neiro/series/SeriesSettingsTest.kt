@@ -26,6 +26,8 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
 import neiro.migrators.MigratorStore
+import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGES_HIDDEN
+import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGE_DISPLAY
 import neiro.series.SeriesSettings.Companion.CHAPTER_THUMBNAILS
 import neiro.series.SeriesSettings.Companion.UPLOADS_GROUP_ORDER
 import neiro.series.SeriesSettings.Companion.UPLOADS_MODE
@@ -288,19 +290,23 @@ class SeriesSettingsTest {
         t.manga(2)
         val value = """{"format":1,"series":[
             {"source":1,"url":"/m/1","settings":{"chapter_thumbnails":"junk","uploads_mode":"ALL_UPLOADS",
-                "uploads_group_order":"[\"A\"]","uploads_seeded":"[\"D\"]","later_setting":"x"}},
+                "uploads_group_order":"[\"A\"]","uploads_seeded":"[\"D\"]","later_setting":"x",
+                "chapter_language_display":"code","chapter_languages_hidden":"[\"es\"]"}},
             {"source":1,"url":"/m/2","settings":{"chapter_thumbnails":"","uploads_mode":"",
-                "uploads_group_order":"not json","uploads_seeded":"[]"}}
+                "uploads_group_order":"not json","uploads_seeded":"[]",
+                "chapter_language_display":"junk","chapter_languages_hidden":"not json"}}
         ]}"""
         val preferences = FakeSharedPreferences(mapOf(SeriesSettingsBackup.KEY to value))
         t.settings(preferences).all() shouldBe mapOf(
             Slot(a, UPLOADS_MODE) to "ALL_UPLOADS",
             Slot(a, UPLOADS_GROUP_ORDER) to "[\"A\"]",
             Slot(a, UPLOADS_SEEDED) to "[\"D\"]",
+            Slot(a, CHAPTER_LANGUAGE_DISPLAY) to "code",
+            Slot(a, CHAPTER_LANGUAGES_HIDDEN) to "[\"es\"]",
             // A setting of a later build is kept for it
             Slot(a, "later_setting") to "x",
         )
-        t.table().size shouldBe 4
+        t.table().size shouldBe 6
         preferences.all.shouldBeEmpty()
     }
 
@@ -352,6 +358,8 @@ class SeriesSettingsTest {
         settings.set(a, CHAPTER_THUMBNAILS, "hidden")
         settings.set(a, UPLOADS_GROUP_ORDER, "[\"B\",\"A\"]")
         settings.set(b, UPLOADS_SEEDED, "[\"C\"]")
+        settings.set(a, CHAPTER_LANGUAGE_DISPLAY, "code")
+        settings.set(b, CHAPTER_LANGUAGES_HIDDEN, "[\"es\",\"ja\"]")
         settings.flush()
         val expected = settings.all()
 
@@ -376,6 +384,7 @@ class SeriesSettingsTest {
         restored.flush()
 
         expected[Slot(b, CHAPTER_THUMBNAILS)] shouldBe "shown"
+        expected[Slot(b, CHAPTER_LANGUAGES_HIDDEN)] shouldBe "[\"es\",\"ja\"]"
         restored.all() shouldBe expected
         freshPreferences.all shouldBe
             mapOf("pref_neiro_uploads_mode" to "ONE_PER_CHAPTER", "pref_neiro_chapter_thumbnails" to false)

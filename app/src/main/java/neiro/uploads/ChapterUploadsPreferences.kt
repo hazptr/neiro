@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.downloads.NotOnSource
+import neiro.preview.ChapterLanguageFilter
 import neiro.series.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
@@ -109,17 +110,18 @@ interface ChapterUploadsGraph {
 }
 
 /**
- * Mihon's chapter filters, plus Neiro's: one upload per chapter in that mode. Reads the settings once per call.
- * [keepId] (a chapter being opened) is always kept.
+ * Mihon's chapter filters, plus Neiro's: the title's hidden languages ([ChapterLanguageFilter]), then one upload per
+ * chapter in that mode. Reads the settings once per call. [keepId] (a chapter being opened) is always kept.
  */
 object ChapterListFilter {
 
     fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
+        val shown = ChapterLanguageFilter.apply(items, manga, keepId, chapterOf)
         val uploads = ChapterUploadsPreferences.instance
-        if (uploads.effectiveMode(manga) != ChapterUploads.Mode.ONE_PER_CHAPTER) return items
+        if (uploads.effectiveMode(manga) != ChapterUploads.Mode.ONE_PER_CHAPTER) return shown
         val notOnSource = NotOnSource.kept(manga)
         return ChapterUploads.onePerChapter(
-            items,
+            shown,
             chapterOf,
             uploads.effectiveOrder(manga),
             keepId = keepId,
