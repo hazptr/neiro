@@ -22,7 +22,6 @@ import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
-import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
@@ -233,20 +232,21 @@ fun MangaScreen(
                 onDismissRequest = onDismissRequest,
             )
         }
-        MangaViewModel.Dialog.SettingsSheet -> ChapterSettingsDialog(
+        MangaViewModel.Dialog.SettingsSheet -> neiro.chapters.ChapterSettingsSheet(
             onDismissRequest = onDismissRequest,
             manga = successState.manga,
+            chapters = successState.chapters,
             downloadedOnly = successState.downloadedOnly,
+            availableScanlators = successState.availableScanlators,
+            excludedScanlators = successState.excludedScanlators,
             onDownloadFilterChanged = viewModel::setDownloadedFilter,
             onUnreadFilterChanged = viewModel::setUnreadFilter,
             onBookmarkedFilterChanged = viewModel::setBookmarkedFilter,
+            onExcludedScanlatorsChanged = viewModel::setExcludedScanlators,
             onSortModeChanged = viewModel::setSorting,
             onDisplayModeChanged = viewModel::setDisplayMode,
-            onChapterThumbnailChanged = { neiro.thumbnails.setChapterThumbnailsShown(successState.manga, it) },
             onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
             onResetToDefault = viewModel::resetToDefaultSettings,
-            scanlatorFilterActive = successState.scanlatorFilterActive,
-            onScanlatorFilterClicked = { showScanlatorsDialog = true },
         )
         MangaViewModel.Dialog.FullCover -> {
             val vm =
@@ -304,8 +304,7 @@ fun MangaScreen(
     }
 
     if (showScanlatorsDialog) {
-        neiro.uploads.ChapterUploadsDialog(
-            manga = successState.manga,
+        ScanlatorFilterDialog(
             availableScanlators = successState.availableScanlators,
             excludedScanlators = successState.excludedScanlators,
             onDismissRequest = { showScanlatorsDialog = false },

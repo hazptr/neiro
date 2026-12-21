@@ -143,9 +143,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's `filter` call to the next line), and in `ReaderViewModel.loadChapterList` (keeps the opened chapter).
   `SyncChaptersWithSource` calls `neiro.uploads.ChapterUploadsSeeder.seed` once the chapter numbers are recognised,
   which adds blocked groups (single names, as `Chapter.scanlators` lists them) to Mihon's per-title excluded scanlators
-  the first time a title lists them; Mihon then hides an upload once every group it credits is excluded. `MangaScreen`
-  (ui) opens `neiro.uploads.ChapterUploadsDialog` instead of `ScanlatorFilterDialog` (same arguments plus `manga`).
-  `MangaViewModel`'s `scanlatorFilterActive` (a lazy, warmed in `state`'s `onEach`) is also true when
+  the first time a title lists them; Mihon then hides an upload once every group it credits is excluded. The title's groups
+  (mode, order, visibility) are set in the chapter sheet (below), which writes Mihon's excluded scanlators through
+  `MangaViewModel.setExcludedScanlators`. `MangaViewModel`'s `scanlatorFilterActive` (a lazy, warmed in `state`'s `onEach`) is also true when
   `neiro.uploads.ChapterListFilter.hidesUploads`, and the library's counts go through `neiro.uploads.ChapterListCounts`
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
   so the unread badge counts only the uploads the series screen shows. The settings
@@ -241,8 +241,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Small and Large impls read `val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)` once
   and pass it to `sharedChapterItems` (a `thumbnailsShown` parameter), whose chapter row passes `thumbnail =
   neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block, its
-  `ChapterThumbnailImage` and `asMangaCover` imports go); `ChapterSettingsDialog`'s Display page checks
-  `rememberChapterThumbnailsShown(manga)`; `ui/manga/MangaScreen` sends the check box to `setChapterThumbnailsShown`;
+  `ChapterThumbnailImage` and `asMangaCover` imports go); the chapter sheet (below) reads and sets the title's choice;
   `MangaViewModel.setCurrentSettingsAsDefault` also calls `neiro.series.setChapterSettingsAsDefault` and
   `resetToDefaultSettings` calls `neiro.series.resetChapterSettings` (thumbnails and chapter languages, below).
   "Set as default" keeps Mihon's meaning: the title's state becomes the default; unticked "apply to existing", library
@@ -256,12 +255,20 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
   languages' chapters (`neiro.preview.ChapterLanguagePreferences`: series settings `chapter_language_display` and
   `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",
-  which works as for thumbnails through the shared `neiro.series.setChoiceAsDefault`). Hooks: `ChapterSettingsDialog`
-  calls `neiro.preview.ChapterLanguageFilterItem(manga)` after `FilterPage` (the Language row and its dialog, shown when
-  the chapters come in more than one language) and `ChapterLanguageDisplayItems(manga)` after `DisplayPage` (one line
-  each); `rememberChapterRow` takes `manga` for the display; `MangaViewModel`'s `filterActive` getter is also true when
+  which works as for thumbnails through the shared `neiro.series.setChoiceAsDefault`). The chapter sheet (below) sets
+  both. Hooks: `rememberChapterRow` takes `manga` for the display; `MangaViewModel`'s `filterActive` getter is also true when
   `neiro.preview.ChapterLanguageFilter.active`. The filter runs inside `neiro.uploads.ChapterListFilter` (before One per
-  chapter), so it holds wherever that does, library counts included. The `neiro_chapter_language*` strings.
+  chapter), so it holds wherever that does, library counts included. The `neiro_chapter_language` string.
+- **Chapter sheet:** the series page's chapter settings are one bottom sheet, `neiro.chapters.ChapterSettingsSheet`, in
+  place of Mihon's tabbed `ChapterSettingsDialog` (unused; only its menu icons and the line below differ from Mihon):
+  Groups, Show chips (Mihon's three filters), Languages, Sort, Display, and a footer with Reset and "Use for all
+  series". Its Groups row opens the same sheet with only the Groups section (One per chapter, the group list with
+  visibility and drag order), which replaces Mihon's `ScanlatorFilterDialog`. Changes apply at once. Each section is its
+  own composable over `ChapterSheetState` and `ChapterSheetActions`; `ChapterSheet` takes the sections to show. Hooks:
+  `ui/manga/MangaScreen`'s `Dialog.SettingsSheet` branch calls `ChapterSettingsSheet` with Mihon's callbacks (its
+  `ChapterSettingsDialog` import goes; Mihon's `showScanlatorsDialog` and its `ScanlatorFilterDialog` stay as they are,
+  never opened); `ChapterSettingsDialog`'s `SetAsDefaultDialog` is `internal` instead of `private`, for the footer.
+  The `neiro_chapters_*`, `neiro_show_only` and `neiro_done` strings.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's

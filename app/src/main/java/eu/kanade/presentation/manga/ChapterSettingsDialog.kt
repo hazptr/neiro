@@ -110,7 +110,6 @@ fun ChapterSettingsDialog(
                         scanlatorFilterActive = scanlatorFilterActive,
                         onScanlatorFilterClicked = onScanlatorFilterClicked,
                     )
-                    neiro.preview.ChapterLanguageFilterItem(manga)
                 }
                 1 -> {
                     SortPage(
@@ -123,10 +122,9 @@ fun ChapterSettingsDialog(
                     DisplayPage(
                         displayMode = manga?.displayMode ?: 0,
                         onItemSelected = onDisplayModeChanged,
-                        showChapterThumbnail = neiro.thumbnails.rememberChapterThumbnailsShown(manga),
+                        showChapterThumbnail = manga?.showChapterThumbnail == true,
                         onChapterThumbnailChanged = onChapterThumbnailChanged,
                     )
-                    neiro.preview.ChapterLanguageDisplayItems(manga)
                 }
             }
         }
@@ -240,7 +238,7 @@ private fun ColumnScope.DisplayPage(
 }
 
 @Composable
-private fun SetAsDefaultDialog(
+internal fun SetAsDefaultDialog(
     onDismissRequest: () -> Unit,
     onConfirmed: (optionalChecked: Boolean) -> Unit,
 ) {

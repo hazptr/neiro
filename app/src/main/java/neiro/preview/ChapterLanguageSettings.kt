@@ -75,7 +75,7 @@ class ChapterLanguagePreferences internal constructor(
             ChapterLanguageDisplay.of(choice, default)
         }
 
-    /** The Display tab's choice. A choice equal to the default is not kept, so the title follows it. */
+    /** Sets the title's display. A choice equal to the default is not kept, so the title follows it. */
     fun setDisplay(manga: Manga, display: ChapterLanguageDisplay) {
         title(manga).set(ChapterLanguageDisplay.choiceFor(display, ChapterLanguageDisplay.of(defaultDisplay.get())))
     }
