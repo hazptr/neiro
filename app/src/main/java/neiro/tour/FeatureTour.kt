@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.delay
@@ -62,7 +63,12 @@ import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.min
 
 /** One stop of the tour: a part of the screen and what to say about it. Each is shown once, the first time it's seen. */
-private enum class TourStep(val target: TourTarget, val title: StringResource, val body: StringResource) {
+internal enum class TourStep(
+    val target: TourTarget,
+    val title: StringResource,
+    val body: StringResource,
+    val scope: TourScope = TourScope.Home,
+) {
     Search(TourTarget.LibrarySearch, MR.strings.neiro_tour_search_title, MR.strings.neiro_tour_search),
     Chips(TourTarget.CategoryChips, MR.strings.categories, MR.strings.neiro_tour_chips),
     TabBar(TourTarget.TabBar, MR.strings.neiro_floating_nav_bar, MR.strings.neiro_tour_tab_bar),
@@ -76,17 +82,57 @@ private enum class TourStep(val target: TourTarget, val title: StringResource, v
     Dock(TourTarget.PinnedDock, MR.strings.neiro_tour_dock_title, MR.strings.neiro_tour_dock),
     Source(TourTarget.BrowseSource, MR.strings.label_sources, MR.strings.neiro_tour_source),
     GetSources(TourTarget.GetSources, MR.strings.neiro_browse_get_sources, MR.strings.neiro_tour_get_sources),
+    QuickChips(
+        TourTarget.QuickChips,
+        MR.strings.neiro_quick_chips,
+        MR.strings.neiro_tour_quick_chips,
+        TourScope.Series,
+    ),
+    ShowOnly(
+        TourTarget.SoloChip,
+        MR.strings.neiro_tour_show_only_title,
+        MR.strings.neiro_tour_show_only,
+        TourScope.Series,
+    ),
+    AllSettings(
+        TourTarget.ChapterFilter,
+        MR.strings.neiro_tour_all_settings_title,
+        MR.strings.neiro_tour_all_settings,
+        TourScope.Series,
+    ),
+}
+
+/** Whether [rect] lies fully inside a window of [window]'s size. */
+internal fun fitsWindow(rect: Rect, window: IntSize): Boolean =
+    rect.left >= 0f && rect.right <= window.width && rect.top >= 0f && rect.bottom <= window.height
+
+/**
+ * The steps of [scope] to play now: those not [seen] whose target is fully on screen ([bounds] in a window of
+ * [window]'s size), top to bottom or in declared order as the scope plays them.
+ */
+internal fun pendingSteps(
+    scope: TourScope,
+    seen: Set<String>,
+    bounds: Map<TourTarget, Rect>,
+    window: IntSize,
+): List<TourStep> {
+    val steps = TourStep.entries.filter { step ->
+        step.scope == scope && step.name !in seen && bounds[step.target]?.let { fitsWindow(it, window) } == true
+    }
+    return if (scope.inPlaceOrder) steps.sortedBy { bounds[it.target]?.top } else steps
 }
 
 /**
- * Draws [content] and points out Neiro's features over it, each the first time it is fully on screen: the library's,
- * the tab bar's and Browse's parts as the user reaches them, and the category chips once there are categories. The
- * steps on screen together play as one tour, top to bottom; they count as seen on Done, Skip or back. A new feature is
- * a new [TourStep].
+ * Draws [content] and points out [scope]'s Neiro features over it, each the first time it is fully on screen: on the
+ * home screen the library's, the tab bar's and Browse's parts as the user reaches them, and the category chips once
+ * there are categories; on the series page the quick chips and the chapter settings. The steps on screen together play
+ * as one tour ([pendingSteps]); they count as seen on Done, Skip or back. A new feature is a new [TourStep].
+ *
+ * @param swipe whether the home tabs swipe, for the tab bar's step.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FeatureTour(swipe: Boolean, content: @Composable () -> Unit) {
+fun FeatureTour(scope: TourScope, swipe: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val window = LocalWindowInfo.current.containerSize
@@ -94,11 +140,14 @@ fun FeatureTour(swipe: Boolean, content: @Composable () -> Unit) {
     var steps by remember { mutableStateOf<List<TourStep>>(emptyList()) }
     var index by remember { mutableIntStateOf(0) }
 
-    fun onScreen(step: TourStep): Boolean {
-        val rect = TourTargets.bounds[step.target] ?: return false
-        return rect.left >= 0f && rect.right <= window.width && rect.top >= 0f && rect.bottom <= window.height
+    val showing by remember(window) {
+        derivedStateOf {
+            TourStep.entries.filter { step ->
+                step.scope == scope && TourTargets.bounds[step.target]?.let { fitsWindow(it, window) } == true
+            }
+                .toSet()
+        }
     }
-    val showing by remember(window) { derivedStateOf { TourStep.entries.filter(::onScreen).toSet() } }
 
     LaunchedEffect(showing, steps.isEmpty(), imeVisible) {
         // Not while the user types in a search field
@@ -109,9 +158,7 @@ fun FeatureTour(swipe: Boolean, content: @Composable () -> Unit) {
         // home screen within this wait and cancels it; the tour starts again when the home screen is back.
         delay(1200)
         index = 0
-        steps = TourStep.entries
-            .filter { it.name !in seen && onScreen(it) }
-            .sortedBy { TourTargets.bounds[it.target]?.top }
+        steps = pendingSteps(scope, seen, TourTargets.bounds.toMap(), window)
     }
 
     val step = steps.getOrNull(index)

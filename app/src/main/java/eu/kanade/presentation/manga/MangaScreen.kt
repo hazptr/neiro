@@ -93,6 +93,7 @@ fun MangaScreen(
     onTagSearch: (String) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
+    chapterChips: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -147,6 +148,7 @@ fun MangaScreen(
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterClicked = onFilterButtonClicked,
+            chapterChips = chapterChips,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
@@ -184,6 +186,7 @@ fun MangaScreen(
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterButtonClicked = onFilterButtonClicked,
+            chapterChips = chapterChips,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
@@ -227,6 +230,7 @@ private fun MangaScreenSmallImpl(
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterClicked: () -> Unit,
+    chapterChips: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -405,6 +409,7 @@ private fun MangaScreenSmallImpl(
                             onClick = onFilterClicked,
                         )
                     }
+                    neiro.chapters.quickChipsItem(this, chapterChips)
                     neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterClicked)
 
                     sharedChapterItems(
@@ -449,6 +454,7 @@ fun MangaScreenLargeImpl(
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
+    chapterChips: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -624,6 +630,7 @@ fun MangaScreenLargeImpl(
                                     onClick = onFilterButtonClicked,
                                 )
                             }
+                            neiro.chapters.quickChipsItem(this, chapterChips)
                             neiro.downloads.downloadNotes(this, state, !isAnySelected, onFilterButtonClicked)
 
                             sharedChapterItems(

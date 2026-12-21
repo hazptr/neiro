@@ -22,6 +22,18 @@ enum class TourTarget {
     PinnedDock,
     BrowseSource,
     GetSources,
+    QuickChips,
+    SoloChip,
+    ChapterFilter,
+}
+
+/** Where a [FeatureTour] runs; each shows only its own steps. */
+enum class TourScope(internal val inPlaceOrder: Boolean) {
+    /** The home screen's tabs; steps play top to bottom. */
+    Home(inPlaceOrder = true),
+
+    /** The series page; steps play in the order they are declared. */
+    Series(inPlaceOrder = false),
 }
 
 /** Where each tour target is drawn, in window coordinates, while it is fully on screen (not clipped by a parent). */

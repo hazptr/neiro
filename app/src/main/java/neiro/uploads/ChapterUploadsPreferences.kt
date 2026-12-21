@@ -1,10 +1,15 @@
 package neiro.uploads
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -13,6 +18,7 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.downloads.NotOnSource
 import neiro.preview.ChapterLanguageFilter
+import neiro.preview.ChapterLanguagePreferences
 import neiro.series.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
@@ -81,13 +87,20 @@ class ChapterUploadsPreferences(
         groups.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
     )
 
-    fun effectiveMode(manga: Manga): ChapterUploads.Mode =
-        ChapterUploads.Mode.entries.firstOrNull { it.name == titleMode(manga).get() } ?: mode.get()
+    fun effectiveMode(manga: Manga): ChapterUploads.Mode = effectiveMode(titleMode(manga).get(), mode.get())
 
     /** The title's own order when it has one, else the global preferred groups. */
-    fun effectiveOrder(manga: Manga): List<String> = titleOrder(manga).get().ifEmpty { preferredGroups.get() }
+    fun effectiveOrder(manga: Manga): List<String> = effectiveOrder(titleOrder(manga).get(), preferredGroups.get())
 
     companion object {
+        /** The mode named [titleMode], or [default] for a title without its own. */
+        fun effectiveMode(titleMode: String, default: ChapterUploads.Mode): ChapterUploads.Mode =
+            ChapterUploads.Mode.entries.firstOrNull { it.name == titleMode } ?: default
+
+        /** [titleOrder], or the [preferred] groups for a title without its own. */
+        fun effectiveOrder(titleOrder: List<String>, preferred: List<String>): List<String> =
+            titleOrder.ifEmpty { preferred }
+
         const val PREFERRED_KEY = "pref_neiro_uploads_preferred"
         const val BLOCKED_KEY = "pref_neiro_uploads_blocked"
         const val TITLE_ORDER_PREFIX = "neiro_uploads_group_order_"
@@ -111,38 +124,113 @@ interface ChapterUploadsGraph {
 
 /**
  * Mihon's chapter filters, plus Neiro's: the title's hidden languages ([ChapterLanguageFilter]), then one upload per
- * chapter in that mode. Reads the settings once per call. [keepId] (a chapter being opened) is always kept.
+ * chapter in that mode, by a [Settings] snapshot. [keepId] (a chapter being opened) is always kept.
  */
 object ChapterListFilter {
 
-    fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
-        val shown = ChapterLanguageFilter.apply(items, manga, keepId, chapterOf)
-        val uploads = ChapterUploadsPreferences.instance
-        if (uploads.effectiveMode(manga) != ChapterUploads.Mode.ONE_PER_CHAPTER) return shown
-        val notOnSource = NotOnSource.kept(manga)
+    /**
+     * What the filter reads for one title: its [hiddenLanguages], its uploads [mode] and group [order] (its own or the
+     * defaults), and the URLs of its rows kept after the source dropped them ([keptUrls], read only for One per
+     * chapter). Equal settings filter alike, so a state holding them changes when they do.
+     */
+    @Immutable
+    data class Settings(
+        val hiddenLanguages: Set<String>,
+        val mode: ChapterUploads.Mode,
+        val order: List<String>,
+        val keptUrls: Set<String>,
+    ) {
+        /** Whether the settings can hide any chapter. */
+        val filters: Boolean
+            get() = hiddenLanguages.isNotEmpty() || mode == ChapterUploads.Mode.ONE_PER_CHAPTER
+
+        companion object {
+            /** [manga]'s settings as they read now. */
+            fun of(manga: Manga): Settings {
+                val uploads = ChapterUploadsPreferences.instance
+                return from(
+                    hiddenLanguages = ChapterLanguagePreferences.instance.hidden(manga).get(),
+                    mode = uploads.effectiveMode(manga),
+                    order = uploads.effectiveOrder(manga),
+                    kept = { NotOnSource.kept(manga).keys },
+                )
+            }
+
+            /** The settings of a title in [mode]; [kept] is read only for One per chapter. */
+            fun from(
+                hiddenLanguages: Set<String>,
+                mode: ChapterUploads.Mode,
+                order: List<String>,
+                kept: () -> Set<String>,
+            ): Settings = Settings(
+                hiddenLanguages = hiddenLanguages,
+                mode = mode,
+                order = order,
+                keptUrls = if (mode == ChapterUploads.Mode.ONE_PER_CHAPTER) kept() else emptySet(),
+            )
+        }
+    }
+
+    fun <T> apply(items: List<T>, settings: Settings, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
+        val shown = ChapterLanguageFilter.shown(items, settings.hiddenLanguages, keepId, chapterOf)
+        if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return shown
         return ChapterUploads.onePerChapter(
             shown,
             chapterOf,
-            uploads.effectiveOrder(manga),
+            settings.order,
             keepId = keepId,
-            notOnSource = { it.url in notOnSource },
+            notOnSource = { it.url in settings.keptUrls },
         )
     }
 
+    fun <T> apply(items: Sequence<T>, settings: Settings, chapterOf: (T) -> Chapter): Sequence<T> =
+        apply(items.toList(), settings, chapterOf = chapterOf).asSequence()
+
+    /** [apply] by [manga]'s settings as they read now ([Settings.of]), for callers without a snapshot. */
+    fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> =
+        apply(items, Settings.of(manga), keepId, chapterOf)
+
     fun <T> apply(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> =
-        apply(items.toList(), manga, chapterOf = chapterOf).asSequence()
+        apply(items, Settings.of(manga), chapterOf)
+
+    /**
+     * The series [mangaId]'s [Settings], at once and again whenever one changes (its languages, mode and group order,
+     * the default mode and preferred groups), for the series screen's state.
+     */
+    fun settings(mangaId: Long): Flow<Settings> = flow {
+        val manga = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().mangaRepository.getMangaById(mangaId)
+        val uploads = ChapterUploadsPreferences.instance
+        emitAll(
+            combine(
+                ChapterLanguagePreferences.instance.hidden(manga).changes(),
+                uploads.titleMode(manga).changes(),
+                uploads.titleOrder(manga).changes(),
+                uploads.mode.changes(),
+                uploads.preferredGroups.changes(),
+            ) { hidden, titleMode, titleOrder, defaultMode, preferred ->
+                Settings.from(
+                    hiddenLanguages = hidden,
+                    mode = ChapterUploadsPreferences.effectiveMode(titleMode, defaultMode),
+                    order = ChapterUploadsPreferences.effectiveOrder(titleOrder, preferred),
+                    kept = { NotOnSource.kept(manga).keys },
+                )
+            },
+        )
+    }
 
     /** Whether "One per chapter" hides any of [items], so the series screen marks its filter active. */
-    fun <T> hidesUploads(items: List<T>, manga: Manga, chapterOf: (T) -> Chapter): Boolean {
-        if (ChapterUploadsPreferences.instance.effectiveMode(manga) != ChapterUploads.Mode.ONE_PER_CHAPTER) {
-            return false
-        }
+    fun <T> hidesUploads(items: List<T>, settings: Settings, chapterOf: (T) -> Chapter): Boolean {
+        if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return false
         val numbers = HashSet<Double>()
         return items.any { item ->
             val chapter = chapterOf(item)
             chapter.isRecognizedNumber && !numbers.add(chapter.chapterNumber)
         }
     }
+
+    /** Whether the hidden languages hide any of [items], so the series screen marks its filter active. */
+    fun <T> hidesLanguages(items: List<T>, settings: Settings, chapterOf: (T) -> Chapter): Boolean =
+        ChapterLanguageFilter.active(items, settings.hiddenLanguages, chapterOf)
 }
 
 /** Excludes, per title, blocked groups the first time the title lists them. */

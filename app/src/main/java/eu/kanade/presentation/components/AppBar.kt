@@ -211,6 +211,7 @@ fun AppBarActions(
         ) {
             IconButton(
                 onClick = it.onClick,
+                modifier = it.modifier,
                 enabled = it.enabled,
             ) {
                 Icon(
@@ -445,6 +446,7 @@ sealed interface AppBar {
         val iconTint: Color? = null,
         val onClick: () -> Unit,
         val enabled: Boolean = true,
+        val modifier: Modifier = Modifier,
     ) : AppBarAction
 
     data class OverflowAction(

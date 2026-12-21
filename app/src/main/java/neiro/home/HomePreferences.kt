@@ -12,7 +12,7 @@ import tachiyomi.core.common.preference.getEnum
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** How the home screen, the library and Browse are laid out. */
+/** How the home screen, the library, Browse and the series page are laid out. */
 @Inject
 @SingleIn(AppScope::class)
 class HomePreferences(preferenceStore: PreferenceStore) {
@@ -40,6 +40,9 @@ class HomePreferences(preferenceStore: PreferenceStore) {
 
     /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
     val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
+
+    /** The series page's quick chips, in order and which are on ([neiro.chapters.QuickChipChoice.encode]). */
+    val quickChips = preferenceStore.getString("pref_neiro_quick_chips", "")
 
     /** The feature tour's steps already shown, by name. App state, so a restore into a new install shows them again. */
     val tourSeen = preferenceStore.getStringSet(Preference.appStateKey("neiro_tour_seen"), emptySet())

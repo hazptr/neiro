@@ -63,12 +63,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.manga.SetAsDefaultDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.ArrowDownward
+import mihon.icons.materialsymbols.rounded.ArrowDropDown
 import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Group
@@ -94,19 +96,26 @@ fun ChapterSheet(
 ) {
     var showSetAsDefault by rememberSaveable { mutableStateOf(false) }
     var showGroups by rememberSaveable { mutableStateOf(false) }
+    var showQuickChips by rememberSaveable { mutableStateOf(false) }
     if (isSingleSection(sections)) {
         val section = sections.single()
         StopsSheet(
             onDismissRequest = onDismissRequest,
             collapsedBody = null,
-            header = { TitleRow(title = stringResource(section.title), activeCount = 0) },
+            header = {
+                TitleRow(
+                    title = stringResource(section.title),
+                    activeCount = 0,
+                    action = { SectionAction(section, state, actions) },
+                )
+            },
             body = {
                 if (section == ChapterSheetSection.GROUPS) {
                     GroupListSection(state, actions)
                 } else if (section in state.sections(sections)) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         CompositionLocalProvider(LocalSectionHeading provides false) {
-                            SectionContent(section, state, actions, onOpenGroups = {})
+                            SectionContent(section, state, actions, onOpenGroups = {}, onOpenQuickChips = {})
                         }
                     }
                 }
@@ -138,7 +147,13 @@ fun ChapterSheet(
                                 }
                             },
                         ) {
-                            SectionContent(section, state, actions, onOpenGroups = { showGroups = true })
+                            SectionContent(
+                                section,
+                                state,
+                                actions,
+                                onOpenGroups = { showGroups = true },
+                                onOpenQuickChips = { showQuickChips = true },
+                            )
                         }
                     }
                 }
@@ -156,6 +171,9 @@ fun ChapterSheet(
             sections = setOf(ChapterSheetSection.GROUPS),
         )
     }
+    if (showQuickChips) {
+        QuickChipsSheet(onDismissRequest = { showQuickChips = false })
+    }
     if (showSetAsDefault) {
         SetAsDefaultDialog(
             onDismissRequest = { showSetAsDefault = false },
@@ -164,24 +182,31 @@ fun ChapterSheet(
     }
 }
 
-/** [section]'s content in the full sheet, where Groups is the row that opens [onOpenGroups]. */
+/**
+ * [section]'s content in the full sheet, where Groups is the row that opens [onOpenGroups] and Display ends with the
+ * row that opens [onOpenQuickChips].
+ */
 @Composable
 private fun SectionContent(
     section: ChapterSheetSection,
     state: ChapterSheetState,
     actions: ChapterSheetActions,
     onOpenGroups: () -> Unit,
+    onOpenQuickChips: () -> Unit,
 ) {
     when (section) {
         ChapterSheetSection.SHOW -> ShowSection(state, actions)
         ChapterSheetSection.LANGUAGES -> LanguagesSection(state, actions)
         ChapterSheetSection.GROUPS -> GroupsRow(state, onClick = onOpenGroups)
         ChapterSheetSection.SORT -> SortSection(state, actions)
-        ChapterSheetSection.DISPLAY -> DisplaySection(state, actions)
+        ChapterSheetSection.DISPLAY -> {
+            DisplaySection(state, actions)
+            QuickChipsRow(onClick = onOpenQuickChips)
+        }
     }
 }
 
-private val ChapterSheetSection.title: StringResource
+internal val ChapterSheetSection.title: StringResource
     get() = when (this) {
         ChapterSheetSection.SHOW -> MR.strings.neiro_chapters_show
         ChapterSheetSection.LANGUAGES -> MR.strings.neiro_chapters_languages
@@ -195,16 +220,31 @@ private val ChapterSheetSection.title: StringResource
 fun ShowSection(state: ChapterSheetState, actions: ChapterSheetActions) {
     Section(ChapterSheetSection.SHOW) {
         ScrollingChipRow {
-            ShowChip(MR.strings.action_filter_unread, state.unread, onClick = actions.onUnread)
-            ShowChip(
-                MR.strings.label_downloaded,
-                state.downloaded,
-                onClick = actions.onDownloaded,
-                enabled = !state.downloadedLocked,
-            )
-            ShowChip(MR.strings.action_filter_bookmarked, state.bookmarked, onClick = actions.onBookmarked)
+            UnreadChip(state, actions)
+            DownloadedChip(state, actions)
+            BookmarkedChip(state, actions)
         }
     }
+}
+
+@Composable
+internal fun UnreadChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
+    ShowChip(MR.strings.action_filter_unread, state.unread, onClick = actions.onUnread, enabled = enabled)
+}
+
+@Composable
+internal fun DownloadedChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
+    ShowChip(
+        MR.strings.label_downloaded,
+        state.downloaded,
+        onClick = actions.onDownloaded,
+        enabled = enabled && !state.downloadedLocked,
+    )
+}
+
+@Composable
+internal fun BookmarkedChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
+    ShowChip(MR.strings.action_filter_bookmarked, state.bookmarked, onClick = actions.onBookmarked, enabled = enabled)
 }
 
 /** One chip per language of the title, checked while its chapters show; a long press shows only that language. */
@@ -252,6 +292,28 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
         all = { stringResource(MR.strings.neiro_chapters_groups_all_shown, it) },
         some = { shown, total -> stringResource(MR.strings.neiro_chapters_groups_shown, shown, total) },
     )
+    LinkRow(
+        icon = MaterialSymbols.Rounded.Group,
+        title = stringResource(MR.strings.neiro_chapters_groups),
+        subtitle = listOfNotNull(mode, count).joinToString(" · "),
+        onClick = onClick,
+    )
+}
+
+/** The Display section's last row: the quick chips shown, opening [QuickChipsSheet]. */
+@Composable
+private fun QuickChipsRow(onClick: () -> Unit) {
+    LinkRow(
+        icon = null,
+        title = stringResource(MR.strings.neiro_quick_chips),
+        subtitle = quickChipsSummary(rememberQuickChipChoice()),
+        onClick = onClick,
+    )
+}
+
+/** A row with [title] and [subtitle] that opens more with [onClick]. */
+@Composable
+private fun LinkRow(icon: ImageVector?, title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -261,15 +323,13 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Group,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(MR.strings.neiro_chapters_groups), style = MaterialTheme.typography.bodyLarge)
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = listOfNotNull(mode, count).joinToString(" · "),
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -285,28 +345,7 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
 /** Mihon's sort modes as chips on one line, and the direction on the heading's line. */
 @Composable
 fun SortSection(state: ChapterSheetState, actions: ChapterSheetActions) {
-    Section(
-        ChapterSheetSection.SORT,
-        action = {
-            FilledTonalIconButton(onClick = { actions.onSort(state.sorting) }, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = if (state.sortDescending) {
-                        MaterialSymbols.Rounded.ArrowDownward
-                    } else {
-                        MaterialSymbols.Rounded.ArrowUpward
-                    },
-                    contentDescription = stringResource(
-                        if (state.sortDescending) {
-                            MR.strings.neiro_filters_sort_descending
-                        } else {
-                            MR.strings.neiro_filters_sort_ascending
-                        },
-                    ),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        },
-    ) {
+    Section(ChapterSheetSection.SORT, action = { SectionAction(ChapterSheetSection.SORT, state, actions) }) {
         ScrollingChipRow {
             SortModes.forEach { (label, mode) ->
                 val selected = state.sorting == mode
@@ -357,7 +396,23 @@ fun DisplaySection(state: ChapterSheetState, actions: ChapterSheetActions) {
     }
 }
 
-/** [section]'s heading, with [action] at its end, over [content]. */
+/**
+ * The control at the end of [section]'s heading: Sort's direction. In a sheet of its own the section has no heading,
+ * and the sheet's title line carries it.
+ */
+@Composable
+private fun SectionAction(section: ChapterSheetSection, state: ChapterSheetState, actions: ChapterSheetActions) {
+    if (section != ChapterSheetSection.SORT) return
+    FilledTonalIconButton(onClick = { actions.onSort(state.sorting) }, modifier = Modifier.size(32.dp)) {
+        Icon(
+            imageVector = sortDirectionIcon(state.sortDescending),
+            contentDescription = stringResource(sortDirectionLabel(state.sortDescending)),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** [section]'s heading, with [action] at its end, over [content]; no heading in a sheet of its own. */
 @Composable
 private fun Section(
     section: ChapterSheetSection,
@@ -365,11 +420,10 @@ private fun Section(
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.padding(start = SheetInset, end = SheetInset, top = 16.dp, bottom = 4.dp)) {
-        val heading = LocalSectionHeading.current
-        if (heading || action != null) {
+        if (LocalSectionHeading.current) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (heading) stringResource(section.title) else "",
+                    text = stringResource(section.title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
@@ -393,10 +447,14 @@ private fun ChipRow(content: @Composable () -> Unit) {
 
 /** Chips on one line. Where they don't fit (large text), they scroll sideways, the cut edge fading out. */
 @Composable
-private fun ScrollingChipRow(content: @Composable () -> Unit) {
+internal fun ScrollingChipRow(
+    modifier: Modifier = Modifier,
+    contentPadding: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
     val scroll = rememberScrollState()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
@@ -418,7 +476,8 @@ private fun ScrollingChipRow(content: @Composable () -> Unit) {
                     )
                 }
             }
-            .horizontalScroll(scroll),
+            .horizontalScroll(scroll)
+            .padding(horizontal = contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         content()
@@ -428,7 +487,7 @@ private fun ScrollingChipRow(content: @Composable () -> Unit) {
 private val FADE_WIDTH = 24.dp
 
 @Composable
-private fun ShowChip(label: StringResource, state: TriState, onClick: (TriState) -> Unit, enabled: Boolean = true) {
+internal fun ShowChip(label: StringResource, state: TriState, onClick: (TriState) -> Unit, enabled: Boolean = true) {
     val look = ShowChipState.of(state)
     val description = stringResource(
         when (look) {
@@ -478,7 +537,7 @@ private fun <T> Segmented(
 }
 
 @Composable
-private fun TitleRow(title: String, activeCount: Int) {
+internal fun TitleRow(title: String, activeCount: Int, action: @Composable () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -498,6 +557,7 @@ private fun TitleRow(title: String, activeCount: Int) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+        action()
     }
 }
 
@@ -529,11 +589,12 @@ private fun Footer(onReset: () -> Unit, onUseForAll: () -> Unit) {
 }
 
 /**
- * A filter chip. With an [icon], shown while [selected], the chip keeps its width either way: the icon's room becomes
- * padding while it's off. Without one, [selected] shows by fill alone. Takes a long press when [onLongClick] is given.
+ * A filter chip. With an [icon], shown while [selected] (always with [alwaysShowIcon]), the chip keeps its width either
+ * way: the icon's room becomes padding while it's off. Without one, [selected] shows by fill alone. A [dropdown] chip
+ * ends with an arrow. Takes a long press when [onLongClick] is given.
  */
 @Composable
-private fun SheetChip(
+internal fun SheetChip(
     label: String,
     selected: Boolean,
     role: Role,
@@ -541,6 +602,8 @@ private fun SheetChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    alwaysShowIcon: Boolean = false,
+    dropdown: Boolean = false,
     struckThrough: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -567,25 +630,27 @@ private fun SheetChip(
             .then(modifier),
     ) {
         // With the icon: 8 + 18 + 8 before the label and 16 after; while it's off, the same 50 split evenly
+        val showIcon = icon != null && (selected || alwaysShowIcon)
         val (start, end) = when {
             icon == null -> 16.dp to 16.dp
-            selected -> 8.dp to 16.dp
+            showIcon -> 8.dp to 16.dp
             else -> 25.dp to 25.dp
         }
         Row(
             modifier = Modifier
                 .height(FilterChipDefaults.Height)
-                .padding(start = start, end = end),
+                .padding(start = start, end = if (dropdown) 8.dp else end),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (icon != null && selected) Icon(icon, null, Modifier.size(FilterChipDefaults.IconSize))
+            if (showIcon) Icon(icon, null, Modifier.size(FilterChipDefaults.IconSize))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 textDecoration = if (struckThrough) TextDecoration.LineThrough else null,
                 maxLines = 1,
             )
+            if (dropdown) Icon(MaterialSymbols.Rounded.ArrowDropDown, null, Modifier.size(FilterChipDefaults.IconSize))
         }
     }
 }
@@ -635,6 +700,16 @@ private val CollapsedSections =
 
 /** Sections the full sheet sets apart with a divider. */
 private val DividedSections = setOf(ChapterSheetSection.SORT, ChapterSheetSection.DISPLAY)
+
+/** The name of Mihon's sort [sorting] mode; Source for one it doesn't know. */
+internal fun sortModeLabel(sorting: Long): StringResource =
+    SortModes.firstOrNull { it.second == sorting }?.first ?: MR.strings.neiro_chapters_source
+
+internal fun sortDirectionIcon(descending: Boolean): ImageVector =
+    if (descending) MaterialSymbols.Rounded.ArrowDownward else MaterialSymbols.Rounded.ArrowUpward
+
+internal fun sortDirectionLabel(descending: Boolean): StringResource =
+    if (descending) MR.strings.neiro_filters_sort_descending else MR.strings.neiro_filters_sort_ascending
 
 private val SortModes = listOf(
     MR.strings.neiro_chapters_source to Manga.CHAPTER_SORTING_SOURCE,

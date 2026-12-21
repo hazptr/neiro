@@ -116,6 +116,7 @@ fun MangaToolbar(
                             icon = MaterialSymbols.Rounded.FilterList,
                             iconTint = filterTint,
                             onClick = onClickFilter,
+                            modifier = neiro.chapters.ChapterFilterTarget,
                         ),
                     )
                     add(

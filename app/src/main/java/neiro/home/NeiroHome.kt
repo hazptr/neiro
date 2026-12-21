@@ -271,7 +271,7 @@ private fun HomeLayout(
         }
     }
 
-    neiro.tour.FeatureTour(swipe) {
+    neiro.tour.FeatureTour(neiro.tour.TourScope.Home, swipe) {
         NavigationSuiteScaffold(
             navigationSuiteType = suiteType,
             state = suiteState,

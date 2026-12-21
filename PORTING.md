@@ -257,7 +257,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",
   which works as for thumbnails through the shared `neiro.series.setChoiceAsDefault`). The chapter sheet (below) sets
   both. Hooks: `rememberChapterRow` takes `manga` for the display; `MangaViewModel`'s `filterActive` getter is also true when
-  `neiro.preview.ChapterLanguageFilter.active`. The filter runs inside `neiro.uploads.ChapterListFilter` (before One per
+  `neiro.uploads.ChapterListFilter.hidesLanguages`. The filter runs inside `neiro.uploads.ChapterListFilter` (before One per
   chapter), so it holds wherever that does, library counts included. The `neiro_chapter_language` string.
 - **Chapter sheet:** the series page's chapter settings are one bottom sheet, `neiro.chapters.ChapterSettingsSheet`, in
   place of Mihon's tabbed `ChapterSettingsDialog` (unused; only its menu icons and the line below differ from Mihon):
@@ -265,10 +265,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series". Its Groups row opens the same sheet with only the Groups section (One per chapter, the group list with
   visibility and drag order), which replaces Mihon's `ScanlatorFilterDialog`. Changes apply at once. Each section is its
   own composable over `ChapterSheetState` and `ChapterSheetActions`; `ChapterSheet` takes the sections to show. Hooks:
-  `ui/manga/MangaScreen`'s `Dialog.SettingsSheet` branch calls `ChapterSettingsSheet` with Mihon's callbacks (its
-  `ChapterSettingsDialog` import goes; Mihon's `showScanlatorsDialog` and its `ScanlatorFilterDialog` stay as they are,
-  never opened); `ChapterSettingsDialog`'s `SetAsDefaultDialog` is `internal` instead of `private`, for the footer.
-  The `neiro_chapters_*`, `neiro_show_only` and `neiro_done` strings.
+  `ui/manga/MangaScreen`'s `Dialog.SettingsSheet` branch calls `ChapterSettingsSheet(viewModel, successState,
+  onDismissRequest)`, which sets through `MangaViewModel`'s setters. `MangaViewModel`'s `mangaAndChapters` combines
+  `neiro.uploads.ChapterListFilter.settings(mangaId)` too (one flow, one lambda parameter) and carries the snapshot as
+  `listFilter`, a field of `MangaAndChapters` and `State.Success` (two lines each); `processedChapters`,
+  `scanlatorFilterActive` and `languageFilterActive` filter by it, so a change to the title's languages, uploads mode
+  or group order makes a new, unequal state (its `ChapterSettingsDialog` import goes; Mihon's
+  `showScanlatorsDialog` and its `ScanlatorFilterDialog` stay as they are, never opened); `ChapterSettingsDialog`'s
+  `SetAsDefaultDialog` is `internal` instead of `private`, for the footer. The `neiro_chapters_*`, `neiro_show_only`
+  and `neiro_done` strings.
+- **Quick chips:** a row of chips under the chapter list's header (`neiro.chapters.QuickChips`): Groups, Sort and
+  Language open their section of the chapter sheet, the Show filters cycle in place. Which show, in what order, is
+  app-wide (`HomePreferences.quickChips`), chosen in `QuickChipsSheet` from the sheet's Display section or Settings,
+  Neiro, Layout. Hooks: presentation's `MangaScreen` takes a `chapterChips` slot (one parameter on `MangaScreen`,
+  `MangaScreenSmallImpl` and `MangaScreenLargeImpl`, passed through twice), and each impl calls
+  `neiro.chapters.quickChipsItem(this, chapterChips)` after its `ChapterHeader` item; `ui/manga/MangaScreen` passes
+  `chapterChips = { neiro.chapters.QuickChips(viewModel, successState) }`. The `neiro_quick_chips*` strings.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's
@@ -503,12 +515,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   line plus three arguments), which leaves out categories without results while searching and maps pages back to the
   view model's full list. String `neiro_library_search_hint`.
 - **Classic Browse:** see Browse above.
-- **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook). It
-  points at elements marked with `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse), each
-  step once, the first time its element is on screen (`__APP_STATE_neiro_tour_seen`). A new feature is a new
-  `TourStep` and target. Steps belong to a `TourScope`: the range-bar sheet (kept for the Match tool, not shown by
-  anything yet) wraps its dialog window in its own `FeatureTour(scope = TourScope.Migration)` (strip, groups and
-  Finish on a sheet with a strip, Pick on the first Which chapter? card). Strings `neiro_tour_*`.
+- **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook) and
+  over the series page by `AppNavGraph`'s `MangaRoute` entry (one line wraps its `MangaScreen` call), each with its
+  `TourScope`'s steps (home top to bottom, the series page in declared order). It points at elements marked with
+  `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse, quick chips), each step once, the
+  first time its element is on screen (`__APP_STATE_neiro_tour_seen`). The series page's last step points at the top
+  bar's filter icon: `AppBar.Action` gains a `modifier` (one property, passed to its `IconButton` in `AppBarActions`),
+  and `MangaToolbar`'s filter action sets it to `neiro.chapters.ChapterFilterTarget`. A new feature is a new
+  `TourStep` and target. Strings `neiro_tour_*`.
 - **Menu icons:** one icon line per menu item (`icon = MaterialSymbols...`, plus its imports) in `AppBar.kt`
   (`OverflowAction` takes a required `icon`, drawn in the overflow menu), `DownloadDropdownMenu`, `LibraryToolbar`,
   `MangaToolbar`, `ReaderTopBar`, `WebViewScreenContent`, `ExtensionDetailsScreen`, `BrowseSourceToolbar`,
@@ -526,7 +540,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   instead of the field, so the menu lines up with the field instead of the screen's edges. `DownloadDropdownMenu`'s
   Bookmarked row uses the bookmark icon; `DownloadQueueList`'s item menu gives the series moves double arrows and
   Cancel all for series `playlist_remove`. A new Mihon menu item
-  needs an icon to compile. Icons added for it: `shuffle`, `drive_file_move`, `library_books`, `extension`,
+  needs an icon to compile. Icons added for it (and for the quick chips' `arrow_drop_down`): `shuffle`, `drive_file_move`, `library_books`, `extension`,
   `checklist`, `check_box`, `toggle_on`, `toggle_off`, `cookie`, `saved_search`, `vertical_align_top`,
   `vertical_align_bottom`, `restart_alt`, `keyboard_double_arrow_up`, `keyboard_double_arrow_down`, `playlist_remove`.
 - **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may

@@ -510,6 +510,15 @@
     <string name="neiro_chapters_use_for_all">Use for all series</string>
     <string name="neiro_show_only">Show only this</string>
     <string name="neiro_done">Done</string>
+    <string name="neiro_quick_chips">Quick chips</string>
+    <string name="neiro_quick_chips_preview">Preview</string>
+    <string name="neiro_quick_chips_hide_all">Hide all</string>
+    <string name="neiro_quick_chips_groups_shown">%1$d of %2$d</string>
+    <string name="neiro_tour_quick_chips">Sort and filter in one tap. Choose chips or hide them in Quick chips.</string>
+    <string name="neiro_tour_show_only_title">Show only one</string>
+    <string name="neiro_tour_show_only">Hold a group or language in its sheet to show only it.</string>
+    <string name="neiro_tour_all_settings_title">All settings</string>
+    <string name="neiro_tour_all_settings">Everything else, and Quick chips, is here.</string>
     <string name="neiro_sheet_handle">Drag handle</string>
     <string name="neiro_sheet_expand">Expand</string>
     <string name="neiro_sheet_collapse">Collapse</string>

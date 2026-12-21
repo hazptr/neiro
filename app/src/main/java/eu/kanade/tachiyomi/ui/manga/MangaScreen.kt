@@ -153,6 +153,7 @@ fun MangaScreen(
         },
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,
+        chapterChips = { neiro.chapters.QuickChips(viewModel, successState) },
         onRefresh = viewModel::fetchAllFromSource,
         onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
@@ -233,20 +234,9 @@ fun MangaScreen(
             )
         }
         MangaViewModel.Dialog.SettingsSheet -> neiro.chapters.ChapterSettingsSheet(
-            onDismissRequest = onDismissRequest,
-            manga = successState.manga,
-            chapters = successState.chapters,
-            downloadedOnly = successState.downloadedOnly,
-            availableScanlators = successState.availableScanlators,
-            excludedScanlators = successState.excludedScanlators,
-            onDownloadFilterChanged = viewModel::setDownloadedFilter,
-            onUnreadFilterChanged = viewModel::setUnreadFilter,
-            onBookmarkedFilterChanged = viewModel::setBookmarkedFilter,
-            onExcludedScanlatorsChanged = viewModel::setExcludedScanlators,
-            onSortModeChanged = viewModel::setSorting,
-            onDisplayModeChanged = viewModel::setDisplayMode,
-            onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
-            onResetToDefault = viewModel::resetToDefaultSettings,
+            viewModel,
+            successState,
+            onDismissRequest,
         )
         MangaViewModel.Dialog.FullCover -> {
             val vm =

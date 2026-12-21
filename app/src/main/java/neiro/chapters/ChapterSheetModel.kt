@@ -43,9 +43,12 @@ enum class ShowChipState {
     }
 }
 
-/** The groups row's summary: the title's uploads [mode], and how many of its [total] groups are [shown]. */
+/**
+ * The groups row's summary: the title's uploads [mode], how many of its [total] groups are [shown], and the [only] one
+ * shown when a single group of several is.
+ */
 @Immutable
-data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val total: Int) {
+data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val total: Int, val only: String? = null) {
 
     /** The count part of the row: [some] when groups are hidden, [all] when none are, null without groups. */
     inline fun <T> count(all: (total: Int) -> T, some: (shown: Int, total: Int) -> T): T? = when {
@@ -56,8 +59,15 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
 
     companion object {
         /** The summary of [available] groups, those in [excluded] hidden. */
-        fun of(mode: ChapterUploads.Mode, available: Set<String>, excluded: Set<String>): GroupsSummary =
-            GroupsSummary(mode, shown = available.count { it !in excluded }, total = available.size)
+        fun of(mode: ChapterUploads.Mode, available: Set<String>, excluded: Set<String>): GroupsSummary {
+            val shown = available.filter { it !in excluded }
+            return GroupsSummary(
+                mode,
+                shown = shown.size,
+                total = available.size,
+                only = shown.singleOrNull().takeIf { available.size > 1 },
+            )
+        }
     }
 }
 
@@ -101,13 +111,21 @@ data class ChapterSheetState(
             unread != TriState.DISABLED,
             !downloadedLocked && downloaded != TriState.DISABLED,
             bookmarked != TriState.DISABLED,
-            languages.any { (language) -> language.key in hiddenLanguages },
+            languagesFiltered,
             groups.shown < groups.total,
         ).count { it }
+
+    /** Whether some of the title's languages are hidden. */
+    val languagesFiltered: Boolean
+        get() = languages.any { (language) -> language.key in hiddenLanguages }
 
     /** Whether the Languages section applies ([ChapterLanguageFilter.offered]). */
     val languagesOffered: Boolean
         get() = ChapterLanguageFilter.offered(languages.map { it.first }, hiddenLanguages)
+
+    /** Whether the title has groups to choose between. */
+    val groupsOffered: Boolean
+        get() = groups.total > 1
 
     val onePerChapter: Boolean
         get() = groups.mode == ChapterUploads.Mode.ONE_PER_CHAPTER

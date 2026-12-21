@@ -191,21 +191,15 @@ object ChapterLanguageFilter {
     fun hides(chapter: Chapter, hidden: Set<String>): Boolean =
         hidden.isNotEmpty() && languageTag(chapter.language)?.let(::languageKey) in hidden
 
-    /** [items] without the chapters of [manga]'s hidden languages; [keepId] (a chapter being opened) stays. */
-    fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> =
-        shown(items, ChapterLanguagePreferences.instance.hidden(manga).get(), keepId, chapterOf)
-
-    /** [items] without the chapters of the [hidden] languages; [keepId] stays. */
-    internal fun <T> shown(items: List<T>, hidden: Set<String>, keepId: Long?, chapterOf: (T) -> Chapter): List<T> {
+    /** [items] without the chapters of the [hidden] languages; [keepId] (a chapter being opened) stays. */
+    fun <T> shown(items: List<T>, hidden: Set<String>, keepId: Long?, chapterOf: (T) -> Chapter): List<T> {
         if (hidden.isEmpty()) return items
         return items.filter { item -> chapterOf(item).let { it.id == keepId || !hides(it, hidden) } }
     }
 
-    /** Whether [manga]'s hidden languages hide any of [items], so the series screen marks its filter active. */
-    fun <T> active(items: List<T>, manga: Manga, chapterOf: (T) -> Chapter): Boolean {
-        val hidden = ChapterLanguagePreferences.instance.hidden(manga).get()
-        return hidden.isNotEmpty() && items.any { hides(chapterOf(it), hidden) }
-    }
+    /** Whether the [hidden] languages hide any of [items]. */
+    fun <T> active(items: List<T>, hidden: Set<String>, chapterOf: (T) -> Chapter): Boolean =
+        hidden.isNotEmpty() && items.any { hides(chapterOf(it), hidden) }
 }
 
 /** How [manga]'s chapter rows name their language, following its choice and the default. */

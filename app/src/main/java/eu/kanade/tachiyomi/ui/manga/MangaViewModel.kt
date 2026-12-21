@@ -224,13 +224,15 @@ class MangaViewModel(
             .distinctUntilChanged(),
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
-    ) { (manga, chapters), _, _ ->
+        neiro.uploads.ChapterListFilter.settings(mangaId),
+    ) { (manga, chapters), _, _, listFilter ->
         val source = sourceManager.getOrStub(manga.source)
         MangaAndChapters(
             manga = manga,
             source = source,
             sourceName = source.getNameForMangaInfo(sourcePreferences),
             chapters = chapters.toChapterListItems(manga),
+            listFilter = listFilter,
         )
     }
 
@@ -291,6 +293,7 @@ class MangaViewModel(
             dialog = dialog,
             hideMissingChapters = hideMissingChapters,
             downloadedOnly = downloadedOnly,
+            listFilter = mangaAndChapters.listFilter,
         )
     }
         // Composition would otherwise build these on first read, on the main thread, for every new state
@@ -1114,6 +1117,7 @@ class MangaViewModel(
         val source: Source,
         val sourceName: String,
         val chapters: List<ChapterList.Item>,
+        val listFilter: neiro.uploads.ChapterListFilter.Settings,
     )
 
     sealed interface State {
@@ -1135,6 +1139,7 @@ class MangaViewModel(
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
             val downloadedOnly: Boolean = false,
+            val listFilter: neiro.uploads.ChapterListFilter.Settings,
         ) : State {
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
@@ -1199,11 +1204,11 @@ class MangaViewModel(
 
             val scanlatorFilterActive: Boolean by lazy {
                 excludedScanlators.intersect(availableScanlators).isNotEmpty() ||
-                    neiro.uploads.ChapterListFilter.hidesUploads(chapters, manga) { it.chapter }
+                    neiro.uploads.ChapterListFilter.hidesUploads(chapters, listFilter) { it.chapter }
             }
 
             private val languageFilterActive: Boolean by lazy {
-                neiro.preview.ChapterLanguageFilter.active(chapters, manga) { it.chapter }
+                neiro.uploads.ChapterListFilter.hidesLanguages(chapters, listFilter) { it.chapter }
             }
 
             val filterActive: Boolean
@@ -1220,7 +1225,7 @@ class MangaViewModel(
                 val bookmarkedFilter = manga.bookmarkedFilter
                 val chapterSort = getChapterSort(manga)
                 return asSequence()
-                    .let { neiro.uploads.ChapterListFilter.apply(it, manga) { item -> item.chapter } }
+                    .let { neiro.uploads.ChapterListFilter.apply(it, listFilter) { item -> item.chapter } }
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }

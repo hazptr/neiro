@@ -17,6 +17,9 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.presentation.core.util.isTabletUi
+import neiro.chapters.QuickChipsSheet
+import neiro.chapters.quickChipsSummary
+import neiro.chapters.rememberQuickChipChoice
 import neiro.home.HomeGraph
 import neiro.home.HomeTabs
 import neiro.home.TabBarSize
@@ -54,6 +57,9 @@ data object NeiroSettingsScreen : SearchableSettings {
         val classicBrowse by home.classicBrowse.collectAsState()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
+        var showQuickChips by remember { mutableStateOf(false) }
+        if (showQuickChips) QuickChipsSheet { showQuickChips = false }
+        val quickChips = quickChipsSummary(rememberQuickChipChoice())
         val shownTabs = HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, null)
             .map { stringResource(HomeTabs.title(it)) }
         return listOf(
@@ -87,6 +93,11 @@ data object NeiroSettingsScreen : SearchableSettings {
                         subtitle = shownTabs.joinToString(),
                         visible = floating || swipe,
                         onClick = { showTabs = true },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_quick_chips),
+                        subtitle = quickChips,
+                        onClick = { showQuickChips = true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = thumbnails.shownByDefault,

@@ -9,7 +9,6 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.downloads.KeptRow
 import neiro.downloads.NotOnSource
-import neiro.preview.ChapterLanguagePreferences
 import neiro.series.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -38,14 +37,8 @@ object ChapterListCounts {
 
     suspend fun visible(library: List<LibraryManga>): List<LibraryManga> {
         return try {
-            val preferences = ChapterUploadsPreferences.instance
-            val languages = ChapterLanguagePreferences.instance
-            val filtered = library
-                .filter {
-                    preferences.effectiveMode(it.manga) == ChapterUploads.Mode.ONE_PER_CHAPTER ||
-                        languages.hidden(it.manga).get().isNotEmpty()
-                }
-                .mapTo(HashSet()) { it.id }
+            val settings = library.associate { it.id to ChapterListFilter.Settings.of(it.manga) }
+            val filtered = settings.filterValues { it.filters }.keys
             val kept = keptRows(library)
             val ids = (filtered + kept.keys).toList()
             if (ids.isEmpty()) return library
@@ -56,7 +49,11 @@ object ChapterListCounts {
                 val all = chapters[item.id] ?: return@map item
                 val excludedScanlators = excluded[item.id].orEmpty().toHashSet()
                 val counted = counted(all, excludedScanlators, kept[item.id].orEmpty())
-                val shown = if (item.id in filtered) ChapterListFilter.apply(counted, item.manga) { it } else counted
+                val shown = if (item.id in filtered) {
+                    ChapterListFilter.apply(counted, settings.getValue(item.id)) { it }
+                } else {
+                    counted
+                }
                 item.copy(
                     totalChapters = shown.size.toLong(),
                     readCount = shown.count { it.read }.toLong(),

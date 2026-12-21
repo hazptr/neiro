@@ -7,10 +7,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.manga.model.downloadedFilter
-import eu.kanade.tachiyomi.ui.manga.ChapterList
-import kotlinx.coroutines.CoroutineScope
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
 import neiro.preview.ChapterLanguageFilter
@@ -23,35 +21,32 @@ import neiro.thumbnails.rememberChapterThumbnailsShown
 import neiro.thumbnails.setChapterThumbnailsShown
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsGraph
-import tachiyomi.core.common.preference.TriState
-import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaUpdate
 
-/**
- * The series page's chapter settings: [ChapterSheet] over [manga] and its [chapters]. The language, thumbnail and
- * uploads settings are Neiro's and set here; the rest go through Mihon's callbacks.
- *
- * @param onSortModeChanged Mihon's: selects a mode, or flips the direction of the current one.
- * @param onExcludedScanlatorsChanged Mihon's: sets the title's excluded scanlators.
- */
+/** The series page's chapter settings: [ChapterSheet] of [sections] over [series], set through [viewModel]. */
 @Composable
 fun ChapterSettingsSheet(
+    viewModel: MangaViewModel,
+    series: MangaViewModel.State.Success,
     onDismissRequest: () -> Unit,
-    manga: Manga,
-    chapters: List<ChapterList.Item>,
-    downloadedOnly: Boolean,
-    availableScanlators: Set<String>,
-    excludedScanlators: Set<String>,
-    onDownloadFilterChanged: (TriState) -> Unit,
-    onUnreadFilterChanged: (TriState) -> Unit,
-    onBookmarkedFilterChanged: (TriState) -> Unit,
-    onExcludedScanlatorsChanged: (Set<String>) -> Unit,
-    onSortModeChanged: (Long) -> Unit,
-    onDisplayModeChanged: (Long) -> Unit,
-    onSetAsDefault: (applyToExisting: Boolean) -> Unit,
-    onResetToDefault: () -> Unit,
     sections: Set<ChapterSheetSection> = ChapterSheetSection.all,
 ) {
+    val (state, actions) = rememberChapterSheetModel(viewModel, series)
+    ChapterSheet(state = state, actions = actions, onDismissRequest = onDismissRequest, sections = sections)
+}
+
+/**
+ * The chapter sheet's state and actions for [series]. The language, thumbnail and uploads settings are Neiro's and set
+ * here; the rest go through [viewModel], Mihon's.
+ */
+@Composable
+internal fun rememberChapterSheetModel(
+    viewModel: MangaViewModel,
+    series: MangaViewModel.State.Success,
+): Pair<ChapterSheetState, ChapterSheetActions> {
+    val manga = series.manga
+    val availableScanlators = series.availableScanlators
+    val excludedScanlators = series.excludedScanlators
+    val downloadedOnly = series.downloadedOnly
     val context = LocalContext.current
     val uploadsGraph = remember { context.metroGraph<ChapterUploadsGraph>() }
     val languagePreferences = remember { context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences }
@@ -61,8 +56,8 @@ fun ChapterSettingsSheet(
     val hiddenPreference = remember(key) { languagePreferences.hidden(manga) }
     val hidden by remember(key) { hiddenPreference.changes() }.collectAsState(hiddenPreference.get())
     val locale = appLocale()
-    val languages = remember(chapters, locale) {
-        ChapterLanguageFilter.labels(ChapterLanguageFilter.languages(chapters.map { it.chapter })) {
+    val languages = remember(series.chapters, locale) {
+        ChapterLanguageFilter.labels(ChapterLanguageFilter.languages(series.chapters.map { it.chapter })) {
             languageName(it, locale)
         }
     }
@@ -110,50 +105,27 @@ fun ChapterSettingsSheet(
         languageDisplay = rememberChapterLanguageDisplay(manga),
         thumbnails = rememberChapterThumbnailsShown(manga),
     )
-    val refresh = { refreshChapterList(uploadsGraph, manga) }
     val actions = ChapterSheetActions(
-        onUnread = onUnreadFilterChanged,
-        onDownloaded = onDownloadFilterChanged,
-        onBookmarked = onBookmarkedFilterChanged,
-        onLanguagesHidden = {
-            hiddenPreference.set(it)
-            refresh()
-        },
+        onUnread = viewModel::setUnreadFilter,
+        onDownloaded = viewModel::setDownloadedFilter,
+        onBookmarked = viewModel::setBookmarkedFilter,
+        onLanguagesHidden = hiddenPreference::set,
         onOnePerChapter = { onePerChapter ->
             val newMode = if (onePerChapter) ChapterUploads.Mode.ONE_PER_CHAPTER else ChapterUploads.Mode.ALL_UPLOADS
             titleModePreference.set(newMode.name)
-            refresh()
         },
-        onGroupsHidden = onExcludedScanlatorsChanged,
-        onGroupOrder = {
-            titleOrderPreference.set(it)
-            refresh()
-        },
+        onGroupsHidden = viewModel::setExcludedScanlators,
+        onGroupOrder = titleOrderPreference::set,
         onGroupsUseDefaults = {
             titleModePreference.delete()
             titleOrderPreference.delete()
-            refresh()
         },
-        onSort = onSortModeChanged,
-        onDisplayMode = onDisplayModeChanged,
+        onSort = viewModel::setSorting,
+        onDisplayMode = viewModel::setDisplayMode,
         onLanguageDisplay = { languagePreferences.setDisplay(manga, it) },
         onThumbnails = { setChapterThumbnailsShown(manga, it) },
-        onReset = onResetToDefault,
-        onSetAsDefault = onSetAsDefault,
+        onReset = viewModel::resetToDefaultSettings,
+        onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
     )
-    ChapterSheet(state = state, actions = actions, onDismissRequest = onDismissRequest, sections = sections)
-}
-
-/**
- * The series screen filters its chapter list once per state, so settings saved here only show on its next update.
- * Writing the title's chapter flags back unchanged makes the database announce one.
- */
-private fun refreshChapterList(graph: ChapterUploadsGraph, manga: Manga) {
-    CoroutineScope(Dispatchers.IO).launch {
-        val _ = runCatching {
-            // Read again, so a sort or filter set since the screen's copy isn't written back over
-            val flags = graph.mangaRepository.getMangaById(manga.id).chapterFlags
-            graph.mangaRepository.update(MangaUpdate(manga.id) { chapterFlags = flags })
-        }
-    }
+    return state to actions
 }
