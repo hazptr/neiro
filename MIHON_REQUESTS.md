@@ -1,7 +1,6 @@
 # Mihon requests in Neiro
 
-Mihon feature requests that Neiro has. When a Neiro commit adds one, name the issue in the commit
-body as `mihonapp/mihon#N` so it shows up on the issue, and add it here.
+Mihon feature requests that Neiro has.
 
 | Feature | Mihon issues |
 |---|---|
