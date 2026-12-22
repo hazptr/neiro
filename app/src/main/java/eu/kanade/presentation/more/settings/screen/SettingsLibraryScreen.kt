@@ -177,6 +177,7 @@ data object SettingsLibraryScreen : SearchableSettings {
                         true
                     },
                 ),
+                neiro.updates.libraryUpdatesPreference(),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.categories),
                     subtitle = getCategoriesLabel(

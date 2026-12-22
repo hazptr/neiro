@@ -100,6 +100,7 @@ class LibraryUpdateNotifier(
      */
     @Synchronized
     fun showProgressNotification(manga: List<Manga>, current: Int, total: Int) {
+        neiro.updates.UpdateRuns.instance.progress(manga, current)
         val now = SystemClock.elapsedRealtime()
         if (current < total && now - lastProgressNotificationTime < NOTIF_PROGRESS_INTERVAL_MS) return
         lastProgressNotificationTime = now
@@ -138,6 +139,7 @@ class LibraryUpdateNotifier(
         if (maxUpdatesFromSource <= MANGA_PER_SOURCE_QUEUE_WARNING_THRESHOLD) {
             return
         }
+        neiro.updates.UpdateRuns.instance.large()
 
         context.notify(
             Notifications.ID_LIBRARY_SIZE_WARNING,
@@ -172,7 +174,7 @@ class LibraryUpdateNotifier(
             setContentText(context.stringResource(MR.strings.action_show_errors))
             setSmallIcon(R.drawable.ic_mihon)
 
-            setContentIntent(NotificationReceiver.openErrorLogPendingActivity(context, uri))
+            setContentIntent(neiro.updates.UpdateNotices.failuresIntent(context))
         }
     }
 

@@ -132,7 +132,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         return withContext(Dispatchers.IO) {
             try {
-                neiro.library.LibraryUpdateProgress.track(mangaToUpdate) { updateChapterList() }
+                neiro.updates.UpdateRuns.instance.track(this@LibraryUpdateWorker, mangaToUpdate) { updateChapterList() }
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
@@ -167,6 +167,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      */
     private suspend fun addMangaToQueue(categoryId: Long) {
         val libraryManga = neiro.uploads.ChapterListCounts.visible(getLibraryManga.await())
+        neiro.updates.UpdateRuns.instance.resumed(this, libraryManga)?.let {
+            mangaToUpdate = it
+            return
+        }
 
         val listToUpdate = if (categoryId != -1L) {
             libraryManga.filter(neiro.library.LibraryViewUpdate.inCategories(inputData, categoryId))
@@ -229,6 +233,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
 
+        neiro.updates.UpdateRuns.instance.started(this, categoryId, mangaToUpdate, skippedUpdates)
+
         if (skippedUpdates.isNotEmpty()) {
             // TODO: surface skipped reasons to user?
             logcat {
@@ -282,6 +288,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     try {
                                         val newChapters = updateManga(manga, updateDetails, fetchWindow)
                                             .sortedByDescending { it.sourceOrder }
+                                        neiro.updates.UpdateRuns.instance.checked(manga, newChapters.size)
 
                                         if (newChapters.isNotEmpty()) {
                                             val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
@@ -313,6 +320,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                             else -> e.message
                                         }
                                         failedUpdates.add(manga to errorMessage)
+                                        neiro.updates.UpdateRuns.instance.failed(manga, e)
                                     }
                                 }
                             }
@@ -332,12 +340,10 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(neiro.library.HiddenSeries.notifiable(failedUpdates) { it.first.id })
-            notifier.showUpdateErrorNotification(
-                failedUpdates.size,
-                errorFile.getUriCompat(context),
-            )
+        val failures = neiro.updates.UpdateRuns.instance.failures(failedUpdates)
+        if (failures > 0) {
+            // Opens Neiro's screen instead of Mihon's error file
+            notifier.showUpdateErrorNotification(failures, android.net.Uri.EMPTY)
         }
     }
 
@@ -432,9 +438,9 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     }
 
     companion object {
-        private const val TAG = "LibraryUpdate"
-        private const val WORK_NAME_AUTO = "LibraryUpdate-auto"
-        private const val WORK_NAME_MANUAL = "LibraryUpdate-manual"
+        internal const val TAG = "LibraryUpdate"
+        internal const val WORK_NAME_AUTO = "LibraryUpdate-auto"
+        internal const val WORK_NAME_MANUAL = "LibraryUpdate-manual"
 
         private const val ERROR_LOG_HELP_URL = "https://mihon.app/docs/guides/troubleshooting/"
 
@@ -500,6 +506,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         suspend fun startNow(
             workManager: WorkManager,
             category: Category? = null,
+            run: Long? = null,
         ): Boolean {
             if (workManager.isRunning(TAG)) {
                 // Already running either as a scheduled or manual job
@@ -509,6 +516,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
                 neiro.library.LibraryViewUpdate.KEY to neiro.library.LibraryViewUpdate.ids(category),
+                neiro.updates.UpdateRuns.KEY to run,
             )
             val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
                 .addTag(TAG)
@@ -521,6 +529,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
 
         suspend fun stop(context: Context) {
+            neiro.updates.UpdateRuns.instance.cancelling()
             val workManager = context.workManager
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
                 .addStates(listOf(WorkInfo.State.RUNNING))

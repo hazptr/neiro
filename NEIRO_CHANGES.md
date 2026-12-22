@@ -5,6 +5,19 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Unreleased
+### Added
+- Library updates screen: failed and skipped series with the reason, retry for one, a source or all.
+- See the running library update in the app, and cancel it there.
+- Continue an update that stopped, without checking everything again.
+- A series that failed or was skipped says so on its page, with Retry.
+- Migrate the series that keep failing, together.
+- Library filters for failed and skipped updates.
+- The last 10 updates and their results.
+- When the next automatic update is, and what it waits for.
+### Changed
+- The update error notification opens the new screen instead of a text file.
+
 ## 0.21.3.40
 ### Added
 - A dot marks new settings until you have opened Neiro settings.

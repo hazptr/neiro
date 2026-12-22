@@ -637,11 +637,32 @@ The changes inside Mihon's files, so a conflict is quick to place:
   inheritance from its parent. Tiles and pills show the
   view's unread sum (Mihon's unread badge setting, 999+), a ring while the library update has the view's series queued
   and a pause sign when Mihon's `updateCategories` / `updateCategoriesExclude` leave the view out (excluded, or others
-  included and not it; `neiro.library.LibraryMosaics.looks`). Hooks in `LibraryUpdateWorker`: `doWork` calls
-  `neiro.library.LibraryUpdateProgress.track(mangaToUpdate) { updateChapterList() }`,
+  included and not it; `neiro.library.LibraryMosaics.looks`). Hooks in `LibraryUpdateWorker`: `doWork`'s
+  `UpdateRuns.track` (Library updates below) runs `neiro.library.LibraryUpdateProgress.track`,
   `withUpdateNotification` ends with `neiro.library.LibraryUpdateProgress.done(manga.id)` after `completed += 1`, and
   `updateChapterList`'s "not in library" skip is `return@forEach neiro.library.LibraryUpdateProgress.done(manga.id)`.
   Strings `neiro_view_*`.
+- **Library updates:** `neiro.updates` keeps what each library update did with each series: `neiro_update_run` (the
+  last 10), `neiro_update_result` (a run's series) and `neiro_update_last` (each series' latest result and how often in
+  a row it failed), written by `UpdateStore`, none of it in backups. `UpdateRuns` follows Mihon's job, publishes the
+  running update and starts one for a retry or the rest of a stopped one (`neiro_run` in the job's input; such an
+  update ignores the smart update restrictions). A job Android stopped goes on where it was when it runs again within
+  12 hours, the series whose connection failed first put back in its queue. Failures offline and from a retry don't
+  count towards "keeps failing". The two library filter settings (`pref_neiro_filter_update_*`) do go in backups.
+  Screens: `LibraryUpdatesRoute`, `UpdateHistoryRoute`, `UpdateRunRoute` (`NeiroEntries`).
+  Hooks in `LibraryUpdateWorker`, all on `UpdateRuns.instance`: `doWork` runs `updateChapterList()` inside `track`;
+  `addMangaToQueue` starts with `resumed(...)`, returning with its queue, and calls `started(...)` after the queue size
+  warning; `updateChapterList` calls `checked(...)` after `updateManga` and `failed(...)` after `failedUpdates.add`, and
+  its error notification counts `failures(...)`, without Mihon's error file (`writeErrorFile` stays, unused); `stop` starts
+  with `cancelling()`; `startNow` gains `run: Long? = null` and its `workDataOf` entry; `TAG` and the `WORK_NAME_*`
+  are `internal`. `LibraryUpdateNotifier`: `progress(...)` first in `showProgressNotification`, `large()` before the
+  size warning, and the error notification's intent is `UpdateNotices.failuresIntent`, which `MainActivity`'s
+  `handleIntentAction` opens. `UpdatesScreen`'s list starts with `UpdatesHeader` for Mihon's last updated line;
+  `LibraryTab`'s "Updating library" message goes through `UpdateNotices`, with View; `SettingsLibraryScreen` gains
+  `libraryUpdatesPreference()`; the library filter gains `UpdateFilterItems()` (`LibrarySettingsDialog`) and
+  `updateFilter` (`LibraryViewModel`). The series page's notice is in Neiro's header; `PreviewSourceHooks` ends it when
+  the page's own refresh works (`UpdateMangaFromRemote` passes it whether chapters were fetched). `SkipReason` matches Mihon's skip messages by their strings: check them when Mihon
+  changes the worker's `when`. Strings `neiro_updates_*`.
 - **Locked and hidden views:** a user category's lock is a row of `neiro_category_lock` (`NeiroTables.CategoryLock`,
   `Ref.Category`), set from the view menu's Lock and Hide (`neiro.library.ViewLocks`; Hide is a lock that also takes
   the view's tile away). A subcategory is closed while its own lock or its parent's is. Tapping or holding a locked
@@ -694,7 +715,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `HiddenSeries.awaitNotifiable(getFavorites.await())`. `DownloadNotifier.onProgressChange` blanks the title for a
   locked series (`|| HiddenSeries.isLocked(...)` on the hide-content check) and `onError` starts with a line that drops
   title, chapter and the Show action for one. `LibraryUpdateWorker`: the Updates badge adds
-  `HiddenSeries.counted(manga.id, newChapters.size)` and `writeErrorFile` gets `HiddenSeries.notifiable(failedUpdates)`.
+  `HiddenSeries.counted(manga.id, newChapters.size)`.
   `AppNavGraph`'s `MangaRoute` entry wraps `MangaScreen` in `neiro.library.LockedSeries.Gate` (a hidden series opened
   directly, from a link, shortcut or search result, asks to unlock the views holding it); `MainActivity` composes
   `LockedSeries.PopOnRelock(navigator)` after `MigrationHost()` (a relock over a series some open page shows goes back

@@ -21,3 +21,5 @@ Mihon feature requests that Neiro has.
 | An All view of the whole library | [#2689](https://github.com/mihonapp/mihon/issues/2689) |
 | Category menu on long-press | [#4141](https://github.com/mihonapp/mihon/issues/4141) |
 | Continue reading from the library | [#3386](https://github.com/mihonapp/mihon/issues/3386) |
+| Failed library updates in the app | [#132](https://github.com/mihonapp/mihon/issues/132), [#2158](https://github.com/mihonapp/mihon/issues/2158) |
+| Cancelling a library update in the app | [#2388](https://github.com/mihonapp/mihon/issues/2388) |

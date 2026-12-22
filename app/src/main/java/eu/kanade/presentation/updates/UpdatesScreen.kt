@@ -120,7 +120,7 @@ fun UpdateScreen(
                                 .padding(contentPadding)
                                 .fillMaxSize(),
                         ) {
-                            UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
+                            neiro.updates.UpdatesHeader(lastUpdated = lastUpdated)
                             EmptyScreen(
                                 stringRes = if (hasActiveFilters) {
                                     MR.strings.error_no_match

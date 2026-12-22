@@ -75,7 +75,7 @@ fun LibraryTab() {
                 category != null -> MR.strings.updating_category
                 else -> MR.strings.updating_library
             }
-            snackbarHostState.showSnackbar(context.stringResource(msgRes))
+            neiro.updates.UpdateNotices.started(snackbarHostState, context, msgRes, navigator)
         }
         started
     }

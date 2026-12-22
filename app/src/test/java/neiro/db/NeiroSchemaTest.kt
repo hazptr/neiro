@@ -96,6 +96,9 @@ class NeiroSchemaTest {
             "neiro_category_parent",
             "neiro_category_image",
             "neiro_category_lock",
+            "neiro_update_run",
+            "neiro_update_result",
+            "neiro_update_last",
         )
     }
 
@@ -206,7 +209,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 40
+        bodies.size shouldBe 46
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -233,8 +236,8 @@ class NeiroSchemaTest {
             "INSERT INTO neiro_t_parent VALUES (1, 'a') ON CONFLICT(manga_id) DO UPDATE SET v = excluded.v",
         )
         schema.requireNoReplace("INSERT OR REPLACE INTO neiro_t_kid VALUES (1)")
-        // Neiro's own tables: the related titles' sections are a parent
-        NeiroSchema.app.parents shouldBe setOf("neiro_related_section")
+        // Neiro's own tables: the related titles' sections and the library updates are parents
+        NeiroSchema.app.parents shouldBe setOf("neiro_related_section", "neiro_update_run")
         assertThrows<IllegalArgumentException> {
             NeiroSchema.app.requireNoReplace("INSERT OR REPLACE INTO neiro_related_section VALUES (1, '', 0, 0)")
         }
@@ -271,13 +274,15 @@ class NeiroSchemaTest {
         val t = open()
         t.exec("CREATE TABLE neiro_t_chapter(other INTEGER)")
         schemaOf(listOf(series, chapter, child, keyed)).setup(t.driver)
-        t.triggers() shouldBe APP_TRIGGERS + listOf(
-            "neiro_t_child__ref0",
-            "neiro_t_child__ref1",
-            "neiro_t_keyed__ref0_delete",
-            "neiro_t_keyed__ref0_move",
-            "neiro_t_series__ref0",
-        )
+        t.triggers() shouldBe (
+            APP_TRIGGERS + listOf(
+                "neiro_t_child__ref0",
+                "neiro_t_child__ref1",
+                "neiro_t_keyed__ref0_delete",
+                "neiro_t_keyed__ref0_move",
+                "neiro_t_series__ref0",
+            )
+            ).sorted()
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
             listOf(
@@ -293,6 +298,9 @@ class NeiroSchemaTest {
                 "neiro_t_child",
                 "neiro_t_keyed",
                 "neiro_t_series",
+                "neiro_update_last",
+                "neiro_update_result",
+                "neiro_update_run",
             )
         // The skipped table stays as it was
         t.column("SELECT name FROM pragma_table_info('neiro_t_chapter')") shouldBe listOf("other")
@@ -471,6 +479,7 @@ class NeiroSchemaTest {
             "neiro_category_parent__ref1",
             "neiro_related_title__ref0",
             "neiro_t_child__ref1",
+            "neiro_update_result__ref0",
         )
         // A migration deleting series leaves their rows, and the driver's check stays clean
         t.exec("DELETE FROM manga WHERE id = 2")
@@ -620,7 +629,7 @@ class NeiroSchemaTest {
         schemaOf(listOf(kept)).setup(t.driver)
         migrated shouldBe false
         t.column("SELECT version FROM neiro_schema WHERE name = 'neiro_t_kept'") shouldBe listOf("2")
-        t.triggers() shouldBe APP_TRIGGERS + "neiro_t_kept__ref0"
+        t.triggers() shouldBe (APP_TRIGGERS + "neiro_t_kept__ref0").sorted()
     }
 
     @Test
@@ -653,7 +662,7 @@ class NeiroSchemaTest {
 
         t.rows("SELECT manga_id, w FROM neiro_t_kept ORDER BY manga_id", 2) shouldBe
             listOf(listOf("1", "a"), listOf("2", "b"))
-        t.triggers() shouldBe APP_TRIGGERS + listOf("neiro_t_kept__ref0", "neiro_t_series__ref0")
+        t.triggers() shouldBe (APP_TRIGGERS + listOf("neiro_t_kept__ref0", "neiro_t_series__ref0")).sorted()
         t.exec("DELETE FROM manga WHERE id = 1")
         t.column("SELECT manga_id FROM neiro_t_kept") shouldBe listOf("2")
     }
@@ -733,6 +742,9 @@ class NeiroSchemaTest {
             "neiro_t_child__ref0",
             "neiro_t_child__ref1",
             "neiro_t_series__ref0",
+            "neiro_update_last__ref0",
+            "neiro_update_result__ref0",
+            "neiro_update_result__ref1",
         )
         t.exec("UPDATE manga SET source_id = 2")
         t.exec("DELETE FROM manga WHERE id = 1")

@@ -657,6 +657,11 @@ class MainActivity : BaseActivity() {
             )
         }
 
+        if (neiro.updates.UpdateNotices.open(this, intent, navigator)) {
+            ready = true
+            return true
+        }
+
         val tabToOpen = when (intent.action) {
             Constants.SHORTCUT_LIBRARY -> TabEvent.Library()
             Constants.SHORTCUT_MANGA -> {

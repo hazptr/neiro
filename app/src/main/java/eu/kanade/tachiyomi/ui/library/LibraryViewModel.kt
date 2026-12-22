@@ -100,6 +100,7 @@ class LibraryViewModel(
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
     private val views: neiro.library.LibraryViews,
+    private val updateFilter: neiro.updates.UpdateFilter,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -134,6 +135,7 @@ class LibraryViewModel(
         )
             .any { it != TriState.DISABLED }
     }
+        .let(updateFilter::orActive)
         .distinctUntilChanged()
 
     // Tracks are only used by tracker filters and the tracker score sort, and loading every track is slow on
@@ -152,11 +154,12 @@ class LibraryViewModel(
         views.of(getCategories),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
-        getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+        updateFilter.with(getLibraryItemPreferencesFlow()),
+    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), (itemPreferences, updates) ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
+            .let(updates::apply)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
                     libraryItems

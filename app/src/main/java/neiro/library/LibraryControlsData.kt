@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import neiro.downloads.NotOnSource
 import neiro.home.HomePreferences
+import neiro.updates.UpdateFilter
 import neiro.uploads.ChapterListCounts
 import neiro.uploads.ChapterListFilter
 import tachiyomi.core.common.preference.Preference
@@ -115,6 +116,7 @@ sealed interface FilterLabel {
 class LibraryFilters(
     private val preferences: LibraryPreferences,
     private val trackerManager: TrackerManager,
+    private val updateFilter: UpdateFilter,
 ) {
     private fun fixed(): List<Pair<FilterLabel, Preference<TriState>>> = listOf(
         FilterLabel.Res(MR.strings.label_downloaded) to preferences.filterDownloaded,
@@ -122,6 +124,8 @@ class LibraryFilters(
         FilterLabel.Res(MR.strings.label_started) to preferences.filterStarted,
         FilterLabel.Res(MR.strings.action_filter_bookmarked) to preferences.filterBookmarked,
         FilterLabel.Res(MR.strings.completed) to preferences.filterCompleted,
+        FilterLabel.Res(MR.strings.neiro_updates_filter_failed) to updateFilter.failed,
+        FilterLabel.Res(MR.strings.neiro_updates_filter_skipped) to updateFilter.skipped,
         FilterLabel.Res(MR.strings.action_filter_interval_custom) to preferences.filterIntervalCustom,
     )
 

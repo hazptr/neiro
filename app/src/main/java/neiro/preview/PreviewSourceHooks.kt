@@ -10,14 +10,17 @@ import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
+import neiro.updates.UpdateStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.PreferredReadingMode
 import tachiyomi.domain.manga.repository.MangaRepository
+import kotlin.time.Clock
 
 /**
  * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
- * the update's related titles callback, and gives the series the source's reading mode the first time it names one.
+ * the update's related titles callback, ends the series' failed or skipped library update, and gives the series the
+ * source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -25,16 +28,24 @@ class PreviewSourceHooks(
     private val mangaRepository: MangaRepository,
     private val setMangaViewerFlags: SetMangaViewerFlags,
     private val relatedTitles: RelatedTitlesStore,
+    private val updates: UpdateStore,
 ) {
 
     /**
      * [manga] is the series as it was before the update. Mihon stores the source's reading mode but doesn't use it: the
-     * first time the source names one, it becomes the series' reader mode unless the user already picked one.
+     * first time the source names one, it becomes the series' reader mode unless the user already picked one. Only an
+     * update with [chapters] ends a failed library update.
      */
-    suspend fun onUpdate(manga: Manga, update: SMangaUpdate) {
+    suspend fun onUpdate(manga: Manga, update: SMangaUpdate, chapters: Boolean) {
         update.related?.let {
             relatedTitles.offer(manga, it)
             RelatedTitlesSupport.offeredRelated(manga.source)
+        }
+        try {
+            if (chapters) updates.succeeded(manga.id, Clock.System.now().toEpochMilliseconds())
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "Couldn't clear the series' failed update" }
         }
         if (manga.preferredReadingMode != null) return
         if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return

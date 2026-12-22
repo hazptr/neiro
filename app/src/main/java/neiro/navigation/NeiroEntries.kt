@@ -12,6 +12,12 @@ import neiro.explorer.ExplorerSeriesRoute
 import neiro.explorer.ExplorerSeriesScreen
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.NeiroSettingsScreen
+import neiro.updates.LibraryUpdatesRoute
+import neiro.updates.LibraryUpdatesScreen
+import neiro.updates.UpdateHistoryRoute
+import neiro.updates.UpdateHistoryScreen
+import neiro.updates.UpdateRunRoute
+import neiro.updates.UpdateRunScreen
 import neiro.uploads.GroupListRoute
 import neiro.uploads.GroupListScreen
 
@@ -35,5 +41,14 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<ExplorerSeriesRoute> { route ->
         ExplorerSeriesScreen(route)
+    }
+    entry<LibraryUpdatesRoute> {
+        LibraryUpdatesScreen()
+    }
+    entry<UpdateHistoryRoute> {
+        UpdateHistoryScreen()
+    }
+    entry<UpdateRunRoute> { route ->
+        UpdateRunScreen(route)
     }
 }

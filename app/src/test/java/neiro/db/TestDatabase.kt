@@ -148,6 +148,9 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             "neiro_series_setting__ref0_delete",
             "neiro_series_setting__ref0_move",
             "neiro_source_migrator__ref0",
+            "neiro_update_last__ref0",
+            "neiro_update_result__ref0",
+            "neiro_update_result__ref1",
         )
 
         /** `neiro_schema`'s rows for [neiro.data.db.NeiroTables], by name. */
@@ -161,11 +164,15 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             listOf("neiro_related_title", "2"),
             listOf("neiro_series_setting", "1"),
             listOf("neiro_source_migrator", "1"),
+            listOf("neiro_update_last", "1"),
+            listOf("neiro_update_result", "1"),
+            listOf("neiro_update_run", "1"),
         )
 
         /** The ones of [APP_TRIGGERS] on `manga`; the others are on `category` and Neiro's parent tables. */
         val APP_MANGA_TRIGGERS = APP_TRIGGERS.filter { !it.startsWith("neiro_category_parent") } -
-            "neiro_category_image__ref0" - "neiro_category_lock__ref0" - "neiro_related_title__ref0"
+            "neiro_category_image__ref0" - "neiro_category_lock__ref0" - "neiro_related_title__ref0" -
+            "neiro_update_result__ref0"
 
         private fun driver(
             file: File?,

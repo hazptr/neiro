@@ -189,6 +189,65 @@ object NeiroTables {
         onNewVersion = NewVersion.Migrate { },
     )
 
+    /**
+     * A library update, `neiro.updates.UpdateStore`: what started it (`cause`), its WorkManager id (`work`), its
+     * `state`, why the system stopped it (`reason`), and the time it ran for up to `resumed_at` (`active_ms`). The
+     * parent of [UpdateResult]. State of this device, so a new version starts empty.
+     */
+    val UpdateRun = NeiroTable(
+        name = "neiro_update_run",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_update_run(
+                run_id INTEGER NOT NULL PRIMARY KEY,
+                cause INTEGER NOT NULL,
+                work TEXT NOT NULL,
+                state INTEGER NOT NULL,
+                reason INTEGER,
+                started_at INTEGER NOT NULL,
+                resumed_at INTEGER NOT NULL,
+                active_ms INTEGER NOT NULL
+            )
+        """.trimIndent(),
+    )
+
+    /**
+     * What a library update did with a series: still to check, updated, failed or skipped (`status`), the error or skip
+     * reason (`detail`) and its new chapters. Every queued series has a row from the start of the update.
+     */
+    val UpdateResult = NeiroTable(
+        name = "neiro_update_result",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_update_result(
+                run_id INTEGER NOT NULL,
+                manga_id INTEGER NOT NULL,
+                status INTEGER NOT NULL,
+                detail TEXT,
+                new_chapters INTEGER NOT NULL,
+                PRIMARY KEY(run_id, manga_id)
+            ) WITHOUT ROWID
+        """.trimIndent(),
+        indexes = listOf("CREATE INDEX IF NOT EXISTS neiro_update_result_manga ON neiro_update_result(manga_id)"),
+        refs = listOf(Ref.Parent(UpdateRun, listOf("run_id")), Ref.Manga("manga_id")),
+    )
+
+    /** A series' latest result over all library updates, its failed updates in a row and when it was. */
+    val UpdateLast = NeiroTable(
+        name = "neiro_update_last",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_update_last(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                status INTEGER NOT NULL,
+                detail TEXT,
+                failures INTEGER NOT NULL,
+                at INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
     val all: List<NeiroTable> = listOf(
         SourceMigrator,
@@ -200,6 +259,9 @@ object NeiroTables {
         CategoryParent,
         CategoryImage,
         CategoryLock,
+        UpdateRun,
+        UpdateResult,
+        UpdateLast,
     )
 
     /** Tables of older builds, dropped at setup. */

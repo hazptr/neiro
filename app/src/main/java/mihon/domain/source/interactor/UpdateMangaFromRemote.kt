@@ -93,7 +93,7 @@ class UpdateMangaFromRemote(
                     fetchWindow = fetchWindow,
                 )
             }
-            previewHooks.onUpdate(manga, update)
+            previewHooks.onUpdate(manga, update, updateChapters)
             val updatedManga = mangaRepository.getMangaById(manga.id)
 
             Result.success(RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters))

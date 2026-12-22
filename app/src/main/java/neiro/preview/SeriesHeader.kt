@@ -160,6 +160,9 @@ fun seriesHeaderItems(
             onWebViewLongClicked = onWebViewLongClicked,
         )
     }
+    item(key = "neiro-series-update", contentType = "neiro-series-update") {
+        neiro.updates.SeriesUpdateNotice(manga)
+    }
     // Also while loading, for the skeletons, and a moment after, so the ones left without content can fade out
     if (hasDescription(manga) || fill.holdsSlots) {
         item(key = "neiro-series-description", contentType = "neiro-series-description") {
@@ -228,6 +231,7 @@ fun SeriesInfoPane(
                 onWebViewClicked = onWebViewClicked,
                 onWebViewLongClicked = onWebViewLongClicked,
             )
+            neiro.updates.SeriesUpdateNotice(manga)
             if (hasDescription(manga) || fill.holdsSlots) {
                 // The pane has the room: open, as Mihon's tablet layout does
                 DescriptionSlot(fill, manga, defaultExpanded = true, onEditNotes)
