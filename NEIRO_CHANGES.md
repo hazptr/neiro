@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Unreleased
 ### Changed
 - Swiping between categories slides them side by side.
+- Subcategories ease in and out as you change category.
 
 ## 0.21.3.39
 ### Added

@@ -1,5 +1,14 @@
 package neiro.library
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -65,7 +74,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 /**
  * The top of the library's list: a tile per top-level view (its image and marks, its name under it), the shown view's
  * subviews as pills when it has any, and the filters that are on as one chip. [count] gives a view's title count when
- * the library shows counts; [places] is where the rows start. Holding a tile or pill opens its menu ([ViewMenu]).
+ * the library shows counts; [places] is where the rows start. A swipe moves the
+ * strip ([stripModifier]) and what's under it ([pillsModifier]) apart; the rows centre their view once the header [leads]. Holding a tile or pill opens its menu ([ViewMenu]).
  */
 @Composable
 internal fun LibraryViewHeader(
@@ -74,6 +84,9 @@ internal fun LibraryViewHeader(
     count: (Category) -> Int?,
     places: StripPlaces,
     modifier: Modifier = Modifier,
+    stripModifier: Modifier = Modifier,
+    pillsModifier: Modifier = Modifier,
+    leads: () -> Boolean = { true },
 ) {
     val libraryViews = remember { LibraryViews.instance }
     val look = rememberViewLooks()
@@ -85,9 +98,9 @@ internal fun LibraryViewHeader(
     val node = tree.getOrNull(nodeIndex)
     Column(modifier.padding(bottom = 4.dp)) {
         val stripState = remember(places) { places.strip() }
-        CenterSelected(stripState, nodeIndex)
+        CenterSelected(stripState, nodeIndex, leads)
         LazyRow(
-            modifier = Modifier
+            modifier = stripModifier
                 .tourTarget(TourTarget.LibraryViews)
                 .keepHorizontalSwipes(),
             state = stripState,
@@ -104,14 +117,17 @@ internal fun LibraryViewHeader(
                 ) { ViewMenu(menu, item.view, ViewMenuPlace.Tile) }
             }
         }
-        if (node != null) SubviewPills(node, shown, look, count, menu, unlocker, places = places)
-        ActiveFiltersChip()
+        Column(pillsModifier) {
+            if (node != null) SubviewPills(node, shown, look, count, menu, unlocker, places = places, leads = leads)
+            ActiveFiltersChip()
+        }
     }
 }
 
 /**
  * [node]'s views as pills, All (the view itself) first, when it has subviews; nothing when it has none. Holding a pill
- * opens its view's menu in [menu].
+ * opens its view's menu in [menu]. Another view's pills drop in as the old ones fade; the row's height changes at once,
+ * as the series glide to their places on their own.
  */
 @Composable
 internal fun SubviewPills(
@@ -124,6 +140,32 @@ internal fun SubviewPills(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     places: StripPlaces? = null,
+    leads: () -> Boolean = { true },
+) {
+    AnimatedContent(
+        targetState = node,
+        modifier = modifier,
+        transitionSpec = {
+            val enter = fadeIn(tween(PILLS_IN_MS, PILLS_DELAY_MS)) +
+                slideInVertically(tween(PILLS_IN_MS, PILLS_DELAY_MS, FastOutSlowInEasing)) { -it / 2 }
+            enter togetherWith fadeOut(tween(PILLS_OUT_MS)) using SizeTransform(clip = false) { _, _ -> snap() }
+        },
+        contentKey = { if (it.children.isEmpty()) null else it.view.id },
+        label = "subviewPills",
+    ) { PillRow(it, shown, look, count, menu, unlocker, contentPadding, places, leads) }
+}
+
+@Composable
+private fun PillRow(
+    node: ViewNode,
+    shown: Category,
+    look: (Category) -> ViewLook,
+    count: (Category) -> Int?,
+    menu: ViewMenuHost,
+    unlocker: ViewUnlocker,
+    contentPadding: PaddingValues,
+    places: StripPlaces?,
+    leads: () -> Boolean,
 ) {
     if (node.children.isEmpty()) return
     val libraryViews = remember { LibraryViews.instance }
@@ -133,9 +175,10 @@ internal fun SubviewPills(
     } else {
         remember(places, node.view.id) { places.pills(node.view.id) }
     }
-    CenterSelected(pillState, views.indexOfFirst { it.id == shown.id }.coerceAtLeast(0))
+    CenterSelected(pillState, views.indexOfFirst { it.id == shown.id }.coerceAtLeast(0), leads)
     LazyRow(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
             .tourTarget(TourTarget.LibrarySubviews)
             .keepHorizontalSwipes(),
         state = pillState,
@@ -160,11 +203,12 @@ internal fun SubviewPills(
 
 /**
  * Scrolls [state] to bring item [index] into view, centred, when it isn't fully in view (clear of the row's padding at
- * either end), once the row has been laid out.
+ * either end), once the row has been laid out and [ready].
  */
 @Composable
-internal fun CenterSelected(state: LazyListState, index: Int) {
+internal fun CenterSelected(state: LazyListState, index: Int, ready: () -> Boolean = { true }) {
     LaunchedEffect(index) {
+        snapshotFlow(ready).first { it }
         val layout = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
         val end = layout.viewportEndOffset - layout.afterContentPadding
         val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
@@ -468,3 +512,6 @@ private val TILE_SIZE = 64.dp
 private val TILE_CORNER = 12.dp
 private val RING_GAP = 4.dp
 private val PILL_MAX_WIDTH = 240.dp
+private const val PILLS_IN_MS = 180
+private const val PILLS_DELAY_MS = 40
+private const val PILLS_OUT_MS = 90

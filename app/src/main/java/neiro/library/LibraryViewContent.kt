@@ -187,6 +187,12 @@ fun libraryViewContent(
                     stripInSight = {
                         if (isList) !listState.canScrollBackward else !gridState.canScrollBackward
                     },
+                    samePills = { id ->
+                        tree.any { node ->
+                            val ids = node.children.map { it.id } + node.view.id
+                            id in ids && view.id in ids
+                        }
+                    },
                     neighbour = { LibraryViews.neighbour(tree, view.id, it, viewLocks.current::isClosed) },
                     onSelect = libraryViews::select,
                 )
@@ -215,7 +221,10 @@ fun libraryViewContent(
                                             shown = pageView,
                                             count = count,
                                             places = pages.strips,
-                                            modifier = modifier.graphicsLayer { pages.placeStrip(this, page) },
+                                            modifier = modifier,
+                                            stripModifier = Modifier.graphicsLayer { pages.placeStrip(this, page) },
+                                            pillsModifier = Modifier.graphicsLayer { pages.placePills(this, page) },
+                                            leads = { pages.leads(page) },
                                         )
                                     }
                                 },

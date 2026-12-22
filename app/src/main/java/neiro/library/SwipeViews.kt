@@ -54,8 +54,8 @@ internal class ViewPage(val id: Int, val gridState: LazyGridState, val listState
 
 /**
  * The library's pages: the one shown and, while a swipe is under way, the one coming in beside it. The series move with
- * the finger, edge to edge; the strip at the top of the list stays where it is and turns to the new view's
- * halfway, unless the list is scrolled, when it comes in with its page.
+ * the finger, edge to edge, and so do a view's pills; the strip at the top of the list, and pills both views have, stay
+ * where they are and turn to the new view's halfway, unless the list is scrolled, when all comes in with its page.
  */
 @Stable
 internal class SwipePages(page: ViewPage) {
@@ -77,16 +77,21 @@ internal class SwipePages(page: ViewPage) {
     /** 1 when the incoming page comes from the right, -1 from the left. */
     private var side = 1
     private var stripStays = true
+    private var pillsStay = true
     private var settling: Job? = null
 
     /** The view to show once the incoming page has settled, null while the finger is down or the page goes back. */
     private var landing: ((Long) -> Unit)? = null
 
-    /** Starts bringing [view] in from [side] of a page [width] wide; [stripStays] while the strip is in full sight. */
-    fun start(view: Long, side: Int, width: Int, stripStays: Boolean) {
+    /**
+     * Starts bringing [view] in from [side] of a page [width] wide; [stripStays] while the strip is in full sight,
+     * [pillsStay] when both views have the same pills.
+     */
+    fun start(view: Long, side: Int, width: Int, stripStays: Boolean, pillsStay: Boolean) {
         this.side = side
         this.width = width.toFloat().coerceAtLeast(1f)
         this.stripStays = stripStays
+        this.pillsStay = stripStays && pillsStay
         offset = 0f
         incomingView = view
         incoming = ViewPage(page.id + 1, LazyGridState(), LazyListState())
@@ -131,16 +136,23 @@ internal class SwipePages(page: ViewPage) {
     /** How far to the side [of]'s series are, read when drawing. */
     fun shift(of: ViewPage): Float = if (of === incoming) offset + side * width else offset
 
+    /** Whether [of] is the page whose strip and pills show while they stay in place: the incoming one from halfway. */
+    fun leads(of: ViewPage): Boolean = incoming == null || (of === incoming) == (abs(offset) > width / 2)
+
     /** Places [of]'s strip as the series move. */
-    fun placeStrip(layer: GraphicsLayerScope, of: ViewPage) {
+    fun placeStrip(layer: GraphicsLayerScope, of: ViewPage) = place(layer, of, stripStays)
+
+    /** Places [of]'s pills as the series move: with them, unless both views have the same pills. */
+    fun placePills(layer: GraphicsLayerScope, of: ViewPage) = place(layer, of, pillsStay)
+
+    private fun place(layer: GraphicsLayerScope, of: ViewPage, stays: Boolean) {
         if (incoming == null) return
-        if (!stripStays) {
+        if (stays) {
+            // One or the other: fading between the two washes out what they share
+            layer.alpha = if (leads(of)) 1f else 0f
+        } else {
             layer.translationX = shift(of)
-            return
         }
-        // One or the other: fading between the two washes out the tiles they share
-        val turned = abs(offset) > width / 2
-        layer.alpha = if ((of === incoming) == turned) 1f else 0f
     }
 
     companion object {
@@ -186,17 +198,19 @@ internal class StripPlaces {
 /**
  * A horizontal swipe brings in the view [neighbour] gives for its direction (1 the next, -1 the previous) on [pages],
  * then [onSelect]s it. A swipe towards no view is left alone, so the home screen's tabs take it. [stripInSight] is
- * whether the strip is in full sight.
+ * whether the strip is in full sight, [samePills] whether a view has the same pills as the one shown.
  */
 @Composable
 internal fun Modifier.swipeViews(
     enabled: Boolean,
     pages: SwipePages,
     stripInSight: () -> Boolean,
+    samePills: (Long) -> Boolean,
     neighbour: (Int) -> Long?,
     onSelect: (Long) -> Unit,
 ): Modifier {
     val latestInSight by rememberUpdatedState(stripInSight)
+    val latestSamePills by rememberUpdatedState(samePills)
     val latestNeighbour by rememberUpdatedState(neighbour)
     val latestSelect by rememberUpdatedState(onSelect)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -214,7 +228,7 @@ internal fun Modifier.swipeViews(
                 if (view != null) {
                     change.consume()
                     dragged = over
-                    pages.start(view, if (over < 0) 1 else -1, size.width, latestInSight())
+                    pages.start(view, if (over < 0) 1 else -1, size.width, latestInSight(), latestSamePills(view))
                 }
             } ?: return@awaitEachGesture
             val forward = dragged < 0
