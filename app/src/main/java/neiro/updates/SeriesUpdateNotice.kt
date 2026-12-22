@@ -1,29 +1,37 @@
 package neiro.updates
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -33,6 +41,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MigrationConfigRoute
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Error
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.SwapCalls
+import mihon.icons.materialsymbols.rounded.UpdateDisabled
 import neiro.related.ExistingOnly
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -85,54 +98,93 @@ fun SeriesUpdateNotice(manga: Manga) {
 @Composable
 private fun Failed(result: SeriesResult, enabled: Boolean, onRetry: () -> Unit) {
     val navigator = LocalNavigator.current
-    val keepsFailing = result.failures >= UpdateModel.KEEPS_FAILING
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
+    val times = result.failures
+    Notice(
+        icon = MaterialSymbols.Rounded.Error,
+        tint = MaterialTheme.colorScheme.error,
+        label = if (times > 1) {
+            pluralStringResource(MR.plurals.neiro_updates_failed_times, times, times)
+        } else {
+            stringResource(MR.strings.neiro_updates_filter_failed)
+        },
+        count = times.takeIf { it > 1 },
+        text = errorText(result.detail),
     ) {
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
-            Text(
-                text = if (keepsFailing) {
-                    pluralStringResource(MR.plurals.neiro_updates_failed_times, result.failures, result.failures)
-                } else {
-                    stringResource(MR.strings.neiro_updates_filter_failed)
-                },
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = errorText(result.detail),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            FlowRow(Modifier.align(Alignment.End)) {
-                if (keepsFailing) {
-                    TextButton(onClick = { navigator.push(MigrationConfigRoute(listOf(result.mangaId))) }) {
-                        Text(stringResource(MR.strings.action_migrate))
-                    }
-                }
-                TextButton(onClick = onRetry, enabled = enabled) { Text(stringResource(MR.strings.action_retry)) }
+        if (times >= UpdateModel.KEEPS_FAILING) {
+            NoticeButton(MaterialSymbols.Rounded.SwapCalls, stringResource(MR.strings.action_migrate)) {
+                navigator.push(MigrationConfigRoute(listOf(result.mangaId)))
             }
         }
+        NoticeButton(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.action_retry), enabled, onRetry)
     }
 }
 
 @Composable
 private fun Skipped(result: SeriesResult, enabled: Boolean, onUpdate: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Notice(
+        icon = MaterialSymbols.Rounded.UpdateDisabled,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        label = stringResource(MR.strings.neiro_updates_filter_skipped),
+        count = null,
+        text = stringResource(MR.strings.neiro_updates_skipped_because, skipText(result.detail)),
     ) {
-        Text(
-            text = stringResource(MR.strings.neiro_updates_skipped_because, skipText(result.detail)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+        NoticeButton(
+            MaterialSymbols.Rounded.Refresh,
+            stringResource(MR.strings.neiro_updates_update_anyway),
+            enabled,
+            onUpdate,
         )
-        TextButton(onClick = onUpdate, enabled = enabled) {
-            Text(stringResource(MR.strings.neiro_updates_update_anyway))
+    }
+}
+
+/** One line: [icon], how many times ([count]), and [text], which a tap opens when it is longer. */
+@Composable
+private fun Notice(
+    icon: ImageVector,
+    tint: Color,
+    label: String,
+    count: Int?,
+    text: String,
+    buttons: @Composable RowScope.() -> Unit,
+) {
+    var open by rememberSaveable(text) { mutableStateOf(false) }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides BUTTON) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { open = !open }
+                .heightIn(min = BUTTON)
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+            if (count != null) {
+                Text(
+                    text = "×$count",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tint,
+                    // The icon's label says it
+                    modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {},
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (open) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).animateContentSize().padding(horizontal = 8.dp),
+            )
+            buttons()
         }
     }
 }
+
+@Composable
+private fun NoticeButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(BUTTON)) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+    }
+}
+
+private val BUTTON = 40.dp
