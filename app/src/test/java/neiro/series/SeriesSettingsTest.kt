@@ -532,9 +532,22 @@ class SeriesSettingsTest {
             "CREATE TEMP TRIGGER test_refuse BEFORE INSERT ON main.neiro_series_setting WHEN NEW.value = 'bad' " +
                 "BEGIN SELECT RAISE(ABORT, 'refused'); END",
         )
+        settings.get(a, UPLOADS_MODE) shouldBe null
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        // The writer held, so the refusal can't come before the value is read
+        val holder = launch(Dispatchers.IO) {
+            t.database.transaction {
+                held.complete(Unit)
+                runBlocking { release.await() }
+            }
+        }
+        held.await()
         settings.set(a, UPLOADS_MODE, "bad")
         settings.set(b, UPLOADS_MODE, "ALL_UPLOADS")
         settings.get(a, UPLOADS_MODE) shouldBe "bad"
+        release.complete(Unit)
+        holder.join()
         settings.flush()
 
         settings.get(a, UPLOADS_MODE) shouldBe null
