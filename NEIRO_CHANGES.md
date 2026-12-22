@@ -5,7 +5,7 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
-## Unreleased
+## 0.21.3.38
 ### Added
 - The library shows one view at a time: All, a category or a subcategory, picked from a strip of tiles.
 - Subcategories: drag a category to the right in Categories to nest it.
@@ -15,10 +15,16 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Views show new chapter badges and a ring while the library updates.
 - A Continue reading button in the library, which you can turn off in Neiro settings.
 - A setting to put the library's search bar at the top.
+- Quick chips above the chapter list.
+- A chapter language filter, and rows can show their language.
 ### Changed
 - Library search sits next to the tab bar; tap Library again for filters, sort and display.
 - On tablets the side rail holds Search, your views and Continue reading.
 - Tablets with swiping between tabs off now get Neiro's layout too.
+- The chapter settings sheet is one page, with groups in it. Hold a group or language to show only it.
+- Genres sit in the series header, and the chapter count under the filters.
+- Chapter languages only show where they tell rows apart.
+- Deleting downloads shows its progress.
 
 ## 0.21.3.37
 ### Added
