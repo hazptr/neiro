@@ -58,6 +58,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val hidden by home.hiddenTabs.collectAsState()
         val classicBrowse by home.classicBrowse.collectAsState()
         val classicLibrary by home.classicLibrary.collectAsState()
+        val music by reader.bgmEnabled.collectAsState()
         val unlocker = rememberViewUnlocker()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
@@ -68,8 +69,18 @@ data object NeiroSettingsScreen : SearchableSettings {
             .map { stringResource(HomeTabs.title(it)) }
         return listOf(
             Preference.PreferenceGroup(
-                title = stringResource(MR.strings.neiro_settings_layout),
+                title = stringResource(MR.strings.neiro_tabs),
                 preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_tabs_shown),
+                        subtitle = shownTabs.joinToString(),
+                        visible = floating || swipe,
+                        onClick = { showTabs = true },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.swipeTabs,
+                        title = stringResource(MR.strings.neiro_swipe_tabs),
+                    ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.floatingNavBar,
                         title = stringResource(MR.strings.neiro_floating_nav_bar),
@@ -88,25 +99,11 @@ data object NeiroSettingsScreen : SearchableSettings {
                         title = stringResource(MR.strings.neiro_tab_bar_labels),
                         visible = floating,
                     ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = home.swipeTabs,
-                        title = stringResource(MR.strings.neiro_swipe_tabs),
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(MR.strings.neiro_tabs),
-                        subtitle = shownTabs.joinToString(),
-                        visible = floating || swipe,
-                        onClick = { showTabs = true },
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(MR.strings.neiro_quick_chips),
-                        subtitle = quickChips,
-                        onClick = { showQuickChips = true },
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = thumbnails.shownByDefault,
-                        title = stringResource(MR.strings.show_chapter_thumbnail),
-                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.label_library),
+                preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicLibrary,
                         title = stringResource(MR.strings.neiro_classic_library),
@@ -153,10 +150,32 @@ data object NeiroSettingsScreen : SearchableSettings {
                         visible = !classicLibrary,
                         onClick = unlocker::revealFromSettings,
                     ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.neiro_settings_chapters),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_quick_chips),
+                        subtitle = quickChips,
+                        onClick = { showQuickChips = true },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = thumbnails.shownByDefault,
+                        title = stringResource(MR.strings.show_chapter_thumbnail),
+                    ),
+                ) + neiro.uploads.chapterUploadsPreferenceItems(),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.browse),
+                preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicBrowse,
                         title = stringResource(MR.strings.neiro_classic_browse),
                     ),
+                    // Classic Browse has no search box of Neiro's
+                    neiro.browse.liveTitleSearchPreference(visible = !classicBrowse),
+                    neiro.extension.autoUpdatePreference(),
                 ),
             ),
             Preference.PreferenceGroup(
@@ -170,6 +189,7 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = reader.bgmLoop,
                         title = stringResource(MR.strings.pref_bgm_loop),
+                        visible = music,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = downloads.downloadBgm,
@@ -177,18 +197,6 @@ data object NeiroSettingsScreen : SearchableSettings {
                         subtitle = stringResource(MR.strings.pref_download_bgm_summary),
                     ),
                 ),
-            ),
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.browse),
-                preferenceItems = listOf(
-                    neiro.extension.autoUpdatePreference(),
-                    // Classic Browse has no search box of Neiro's
-                    neiro.browse.liveTitleSearchPreference(visible = !classicBrowse),
-                ),
-            ),
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.neiro_uploads_title),
-                preferenceItems = neiro.uploads.chapterUploadsPreferenceItems().toList(),
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_category_downloads),

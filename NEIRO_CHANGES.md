@@ -10,6 +10,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Hide the All and Default categories.
 - A setting to swipe between categories.
 - Show hidden categories from Neiro settings.
+### Changed
+- Neiro settings are grouped by tabs, library, chapter list, Browse, music and downloads.
 ### Fixed
 - Continue reading no longer offers a series you have finished.
 
