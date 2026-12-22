@@ -498,6 +498,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SettingsMainScreen`'s list and one line in `SettingsSearchScreen`'s screen list; its route entry is in
   `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
+  New settings get a dot until the screen has been opened (`neiro.settings.NewSettings`; none on a fresh install), and so
+  do the More tab, Settings and Neiro on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
+  with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A release that adds a
+  setting adds it to `NewSetting` with its version code.
 - **Home tabs:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s root, so Back
   returns to it), then calls `neiro.home.neiroHome(tabNavigator, TABS, item) { tabBadge(it) }` and returns when it
   draws (floating tab bar on phones, swiping between tabs, on tablets the library views' rail unless the library is

@@ -72,7 +72,7 @@ internal fun BasePreferenceWidget(
         ) {
             if (!title.isNullOrBlank()) {
                 Text(
-                    modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
+                    modifier = neiro.settings.newSettingDot(title).padding(horizontal = PrefsHorizontalPadding),
                     text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,

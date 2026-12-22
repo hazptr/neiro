@@ -6,6 +6,8 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Unreleased
+### Added
+- A dot marks new settings until you have opened Neiro settings.
 ### Changed
 - Swiping between categories slides them side by side.
 - Subcategories ease in and out as you change category.

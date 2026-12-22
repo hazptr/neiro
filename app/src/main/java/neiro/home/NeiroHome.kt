@@ -112,6 +112,7 @@ import neiro.library.LibraryChrome
 import neiro.library.LibraryRail
 import neiro.library.LocalLibraryControlsHosted
 import neiro.library.LocalLibraryRail
+import neiro.settings.newSettingsBadge
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
 import neiro.ui.LocalFloatingBarInsets
@@ -158,7 +159,7 @@ fun neiroHome(
             tabNavigator,
             shown,
             item,
-            badge,
+            badge = { tab -> badge(tab) ?: newSettingsBadge(tab) },
             tabletUi = tabletUi,
             floating = floating,
             // Tablets: the library's views take the rail's Library item, unless the library is hidden (opening it

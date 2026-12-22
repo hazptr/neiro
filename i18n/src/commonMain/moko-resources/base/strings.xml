@@ -446,6 +446,7 @@
     <string name="related_titles_more_like_this_count">More like this · %1$d</string>
     <string name="neiro_settings">Neiro</string>
     <string name="neiro_settings_summary">Tabs, library, chapters, Browse, music</string>
+    <string name="neiro_setting_new">New</string>
     <string name="neiro_settings_chapters">Chapter list</string>
     <string name="neiro_settings_music">Background music</string>
     <string name="neiro_classic_library">Classic library</string>

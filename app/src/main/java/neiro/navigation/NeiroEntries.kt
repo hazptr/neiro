@@ -10,6 +10,7 @@ import neiro.explorer.DownloadsExplorerRoute
 import neiro.explorer.DownloadsExplorerScreen
 import neiro.explorer.ExplorerSeriesRoute
 import neiro.explorer.ExplorerSeriesScreen
+import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.NeiroSettingsScreen
 import neiro.uploads.GroupListRoute
 import neiro.uploads.GroupListScreen
@@ -23,6 +24,7 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
         SearchAllScreen(route.query)
     }
     entry<NeiroSettingsScreen> {
+        MarkNewSettingsSeen()
         NeiroSettingsScreen.Content()
     }
     entry<GroupListRoute> { route ->
