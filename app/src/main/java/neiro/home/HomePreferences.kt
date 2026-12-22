@@ -44,6 +44,18 @@ class HomePreferences(preferenceStore: PreferenceStore) {
     /** The library offers to continue with the next chapter of the series read last. */
     val libraryContinue = preferenceStore.getBoolean("pref_neiro_library_continue", true)
 
+    /** The library's views have an All tile; without it All still shows when opened from a search. */
+    val libraryAllTile = preferenceStore.getBoolean("pref_neiro_library_all_tile", true)
+
+    /** The library's views have a tile for the default category, while it has series. */
+    val libraryDefaultTile = preferenceStore.getBoolean("pref_neiro_library_default_tile", true)
+
+    /** A horizontal swipe on Neiro's library moves to the next or previous view before the next tab. */
+    val librarySwipeViews = preferenceStore.getBoolean("pref_neiro_library_swipe_views", false)
+
+    /** A horizontal swipe on the classic library moves between its category pages, as Mihon's does. */
+    val classicSwipeCategories = preferenceStore.getBoolean("pref_neiro_classic_swipe_categories", true)
+
     /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
     val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
 

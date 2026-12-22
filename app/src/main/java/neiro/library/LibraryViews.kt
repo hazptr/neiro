@@ -45,11 +45,11 @@ class LibraryViews(
         LibrarySort.Serializer::deserialize,
     )
 
-    private val selectedId = MutableStateFlow(ALL_ID)
+    private val selectedId = MutableStateFlow(HOME_ID)
     private val nestingState = MutableStateFlow(emptyMap<Long, Long>())
     private val viewsState = MutableStateFlow(emptyList<Category>())
 
-    /** The view shown: [ALL_ID] or a category's id. */
+    /** The view shown: [ALL_ID] or a category's id; [HOME_ID] until the library has built its views. */
     val selected: StateFlow<Long> = selectedId.asStateFlow()
 
     /** Parent id by child id, as the library's views were last built. */
@@ -74,16 +74,37 @@ class LibraryViews(
         current(published, categories.filterNot { locks.isHidden(it.id) }) to parents
     }
 
-    /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows All. */
+    /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows the first ([home]). */
     fun select(id: Long) {
         selectedId.value = id
+    }
+
+    /** The views without a tile, now and after each change. */
+    val withoutTile: Flow<Set<Long>> = combine(
+        HomePreferences.instance.libraryAllTile.changes(),
+        HomePreferences.instance.libraryDefaultTile.changes(),
+        ::withoutTile,
+    )
+
+    /** The views without a tile now. */
+    val withoutTileNow: Set<Long>
+        get() = withoutTile(
+            HomePreferences.instance.libraryAllTile.get(),
+            HomePreferences.instance.libraryDefaultTile.get(),
+        )
+
+    /** Gives All ([ALL_ID]) or the default category (0) its tile or takes it; the view shown goes with its tile. */
+    fun setTile(id: Long, shown: Boolean) {
+        val preferences = HomePreferences.instance
+        (if (id == ALL_ID) preferences.libraryAllTile else preferences.libraryDefaultTile).set(shown)
+        if (!shown && selectedId.value == id) selectedId.value = HOME_ID
     }
 
     /**
      * The library view model's categories: in Neiro's layout All first, and with them the nesting
      * ([ViewCategories]), so the library rebuilds its views when either changes. Hidden views ([ViewLocks]) aren't
      * among them; with Classic library, which has no way to unlock, no locked one is. A locked view shown goes back to
-     * All.
+     * the first ([home]).
      */
     fun of(getCategories: GetCategories): Flow<List<Category>> = combine(
         getCategories.subscribe(),
@@ -95,7 +116,7 @@ class LibraryViews(
         if (classic) {
             list.filterNot { locks.isClosed(it.id) }
         } else {
-            if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = ALL_ID
+            if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = HOME_ID
             ViewCategories(listOf(all(sort)) + list.filterNot { locks.isHidden(it.id) }, parents)
         }
     }
@@ -122,10 +143,11 @@ class LibraryViews(
     /** The current category's index in the library's [views]: the view shown in Neiro's layout, else [mihonIndex]. */
     fun index(mihonIndex: Int, views: Collection<Category>?): Int {
         if (views == null || views.firstOrNull()?.id != ALL_ID) return mihonIndex
-        val index = indexOf(views, selectedId.value)
-        // A deleted category's view (its id may come back with another category) goes back to All
-        if (index == 0) selectedId.value = ALL_ID
-        return index
+        // A deleted category's view (its id may come back with another category) goes back to the first
+        if (views.none { it.id == selectedId.value }) {
+            selectedId.value = home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed)
+        }
+        return indexOf(views, selectedId.value)
     }
 
     /** [index], also each time the view shown changes. */
@@ -134,6 +156,42 @@ class LibraryViews(
     companion object {
         /** All's id, a category id no category has. */
         const val ALL_ID = -2L
+
+        /** Stands for the first view ([home]) until the library's views are known. */
+        const val HOME_ID = -3L
+
+        private fun withoutTile(all: Boolean, default: Boolean): Set<Long> =
+            setOfNotNull(ALL_ID.takeUnless { all }, 0L.takeUnless { default })
+
+        /**
+         * The view the library starts on and goes back to: the first of [views] with a tile (not in [withoutTile])
+         * that isn't locked ([isClosed]), All when there is none.
+         */
+        fun home(
+            views: List<Category>,
+            parents: Map<Long, Long>,
+            withoutTile: Set<Long>,
+            isClosed: (Long) -> Boolean,
+        ): Long = tree(views, parents).firstOrNull { it.view.id !in withoutTile && !isClosed(it.view.id) }?.view?.id
+            ?: ALL_ID
+
+        /** [tree] as tiles: without the views in [withoutTile], but with the one [shown]; all of them if none is left. */
+        fun tiles(tree: List<ViewNode>, withoutTile: Set<Long>, shown: Long): List<ViewNode> =
+            tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
+
+        /**
+         * The view a swipe from [shown] goes to in [tiles], [step] 1 for the next and -1 for the previous, a view's
+         * subviews after it; past the locked ones ([isClosed]), null at the end.
+         */
+        fun neighbour(tiles: List<ViewNode>, shown: Long, step: Int, isClosed: (Long) -> Boolean): Long? {
+            val ids = tiles.flatMap { node -> listOf(node.view.id) + node.children.map { it.id } }
+            val index = ids.indexOf(shown)
+            if (index < 0) return null
+            return generateSequence(index + step) { it + step }
+                .map { ids.getOrNull(it) }
+                .takeWhile { it != null }
+                .firstOrNull { !isClosed(it!!) }
+        }
 
         val instance: LibraryViews by lazy {
             Injekt.get<Application>().metroGraph<LibraryViewsGraph>().libraryViews

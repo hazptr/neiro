@@ -523,12 +523,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   them, `ViewCategories`; plain categories with Classic library on); `applyGrouping(...)` is followed by
   `.let { views.build(it, data.categories) }` (merges a parent's children into its list, fills All); the state's
   `activeCategoryIndex` argument is `views.index(activeCategoryIndex, library?.groupedFavorites?.keys)` (the view shown,
-  by id, All when it went) and the `combine` feeding it takes `views.watch(activeCategoryIndex)`; the change-category
+  by id, the first view with a tile when it went, `LibraryViews.home`) and the `combine` feeding it takes `views.watch(activeCategoryIndex)`; the change-category
   dialog's filter is `it.id > 0L` (was `!= 0L`, keeps All out). `LibraryContent` starts with
   `if (neiro.library.libraryViewContent(...)) { return }`: one grid or list keyed by series (`LibraryViewList`, the
   shuffle between views) under `PullRefresh`, its first row the view strip (`LibraryViewHeader`: a cover-mosaic tile per
   top-level view, the shown view's subviews as pills, the active filters as one chip), a pill at the top with the view
   once the strip has scrolled away, a status-bar scrim; it returns false for Classic library's categories (no All), leaving Mihon's pager and tabs.
+  All and the default category can go without a tile (`pref_neiro_library_all_tile`, `_default_tile`; a view without
+  one still shows while it is open). Swiping between categories: `pref_neiro_library_swipe_views` (off;
+  `Modifier.swipeViews`, a swipe past the last view goes on to the tabs) and, for Classic library,
+  `pref_neiro_classic_swipe_categories` (on): `LibraryPager`'s `HorizontalPager` gains
+  `userScrollEnabled = neiro.library.classicSwipe()`. Neiro settings shows the one for the layout in use, and
+  "Show hidden categories", the way to them without the All tile.
   `LibraryTab`'s refresh lambda maps the view to the category to update (`LibraryViews.updateCategory`: All = the
   whole library; two lines). `LibrarySettingsViewModel.setSort` starts with
   `if (neiro.library.LibraryViews.setSort(...)) return` (All's sort with per-category sort on goes to Neiro's preference; `sortingMode`, which new categories start with,
@@ -538,7 +544,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `libraryManga.filter(LibraryViewUpdate.inCategories(inputData, categoryId))`. Search, Continue reading and the
   filter sheet: `neiro.library.LibraryBottomControls`, a round Search button (opens into the search field, a bar on
   the keyboard while it is up, with the filter sheet and the ⋮ inside) under a round Continue reading button of the
-  same size (History's resume, `GetNextChapters`, for the library series read last), drawn by `neiro.home`'s floating tab bar next to the bar while Library is the tab
+  same size (the next unread chapter the series page lists, `ContinueChapter`, for the library series read last that has one), drawn by `neiro.home`'s floating tab bar next to the bar while Library is the tab
   shown (`LocalLibraryControlsHosted`), else by the library's content. With `pref_neiro_library_search_top` (phones)
   the field sits at the top of the library instead (`LibraryTopSearch`, no Search button; no extra hook). The filter sheet is Mihon's
   `LibrarySettingsDialog`, opened by tapping Library again (Mihon's reselect) or the field's filter icon; its

@@ -230,7 +230,20 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
                 }
             }
         }
-        if (!view.isSystemCategory && view.id != LibraryViews.ALL_ID) {
+        if (view.isSystemCategory || view.id == LibraryViews.ALL_ID) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            val hidden = view.id in LibraryViews.instance.withoutTileNow
+            CheckMenuItem(
+                text = { Text(stringResource(MR.strings.neiro_view_hide)) },
+                checked = hidden,
+                onCheckedChange = {
+                    close()
+                    LibraryViews.instance.setTile(view.id, shown = hidden)
+                    if (!hidden) context.toast(MR.strings.neiro_view_hidden_where)
+                },
+                leadingIcon = { MenuIcon(MaterialSymbols.RoundedFilled.VisibilityOff) },
+            )
+        } else {
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             LockItems(view, close, host.changeLock)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))

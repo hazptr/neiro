@@ -79,12 +79,16 @@ fun <T> LibraryRail(
     val context = LocalContext.current
     val activeFilters by remember { context.metroGraph<LibraryControlsGraph>().libraryFilters.active() }
         .collectAsStateWithLifecycle(emptyList())
-    val tree = remember(views, nesting) { LibraryViews.tree(views, nesting) }
-    // A view the library no longer has shows All, as the library does
+    val withoutTile by remember { libraryViews.withoutTile }
+        .collectAsStateWithLifecycle(remember { libraryViews.withoutTileNow })
+    val tree = remember(views, nesting, withoutTile, selectedId) {
+        LibraryViews.tiles(LibraryViews.tree(views, nesting), withoutTile, selectedId)
+    }
+    // A view the library no longer has shows the first, as the library does
     val shownIndex = tree.indexOfFirst { node ->
         node.view.id == selectedId || node.children.any { it.id == selectedId }
     }.coerceAtLeast(0)
-    val shownId = if (views.any { it.id == selectedId }) selectedId else LibraryViews.ALL_ID
+    val shownId = if (views.any { it.id == selectedId }) selectedId else tree.firstOrNull()?.view?.id
     // The library list narrowed by a search or filter: no unread badges on the tiles
     val look = rememberViewLooks(narrowed = actions != null && (!actions.query.isNullOrEmpty() || actions.hasFilters))
     val menu = rememberViewMenu()

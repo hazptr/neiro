@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -50,6 +51,8 @@ import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mihon.core.metro.metroGraph
+import neiro.home.HomePreferences
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -57,6 +60,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -91,7 +95,14 @@ fun libraryViewContent(
     val top = contentPadding.calculateTopPadding()
     val libraryViews = remember { LibraryViews.instance }
     val nesting by libraryViews.nesting.collectAsStateWithLifecycle()
-    val tree = remember(categories, nesting) { LibraryViews.tree(categories, nesting) }
+    val withoutTile by remember { libraryViews.withoutTile }
+        .collectAsStateWithLifecycle(remember { libraryViews.withoutTileNow })
+    val tree = remember(categories, nesting, withoutTile, view.id) {
+        LibraryViews.tiles(LibraryViews.tree(categories, nesting), withoutTile, view.id)
+    }
+    val swipe by remember { HomePreferences.instance.librarySwipeViews }.collectAsState()
+    val context = LocalContext.current
+    val viewLocks = remember { context.metroGraph<ViewLocksGraph>().viewLocks }
     val hosted = LocalLibraryControlsHosted.current
     // With the rail, the views, Search and Continue reading are in the rail; a fixed header tops the list
     val rail = LocalLibraryRail.current
@@ -166,35 +177,42 @@ fun libraryViewContent(
                 val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
                 val items = getItemsForCategory(view)
                 val bottom = contentPadding.calculateBottomPadding() + with(density) { ownControlsHeight.toDp() }
-                LibraryViewList(
-                    viewId = view.id,
-                    items = items,
-                    displayMode = displayMode,
-                    columns = columns,
-                    contentPadding = PaddingValues(top = listTop, bottom = bottom),
-                    selection = selection,
-                    searchQuery = searchQuery,
-                    gridState = gridState,
-                    listState = listState,
-                    header = { modifier ->
-                        if (!rail) LibraryViewHeader(tree, view, count, modifier)
-                    },
-                    empty = {
-                        // Matches in other views while this one has none: a way over to All
-                        val inAll = if (searchQuery.isNullOrEmpty() || view.id == LibraryViews.ALL_ID) {
-                            0
-                        } else {
-                            getItemsForCategory(categories.first()).size
-                        }
-                        EmptyView(searchQuery, hasActiveFilters, inAll)
-                    },
-                    onClick = { manga ->
-                        if (selection.isNotEmpty()) onToggleSelection(view, manga) else onClickManga(manga.manga.id)
-                    },
-                    onLongClick = { onToggleRangeSelection(view, it) },
-                    onClickContinueReading = onContinueReadingClicked,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
+                val swipeModifier = Modifier.swipeViews(
+                    enabled = swipe && selection.isEmpty(),
+                    neighbour = { LibraryViews.neighbour(tree, view.id, it, viewLocks.current::isClosed) },
+                    onSelect = libraryViews::select,
                 )
+                Box(swipeModifier) {
+                    LibraryViewList(
+                        viewId = view.id,
+                        items = items,
+                        displayMode = displayMode,
+                        columns = columns,
+                        contentPadding = PaddingValues(top = listTop, bottom = bottom),
+                        selection = selection,
+                        searchQuery = searchQuery,
+                        gridState = gridState,
+                        listState = listState,
+                        header = { modifier ->
+                            if (!rail) LibraryViewHeader(tree, view, count, modifier)
+                        },
+                        empty = {
+                            // Matches in other views while this one has none: a way over to All
+                            val inAll = if (searchQuery.isNullOrEmpty() || view.id == LibraryViews.ALL_ID) {
+                                0
+                            } else {
+                                getItemsForCategory(categories.first()).size
+                            }
+                            EmptyView(searchQuery, hasActiveFilters, inAll)
+                        },
+                        onClick = { manga ->
+                            if (selection.isNotEmpty()) onToggleSelection(view, manga) else onClickManga(manga.manga.id)
+                        },
+                        onLongClick = { onToggleRangeSelection(view, it) },
+                        onClickContinueReading = onContinueReadingClicked,
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                    )
+                }
                 // Under the refresh indicator, which comes after the content
                 if (!rail) StatusBarScrim(top)
             }

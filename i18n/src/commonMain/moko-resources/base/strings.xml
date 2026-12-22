@@ -452,6 +452,9 @@
     <string name="neiro_classic_browse">Classic Browse</string>
     <string name="neiro_library_search_bar">Search bar</string>
     <string name="neiro_library_continue_button">Continue reading button</string>
+    <string name="neiro_library_show_all">Show All</string>
+    <string name="neiro_library_show_default">Show Default</string>
+    <string name="neiro_swipe_categories">Swipe between categories</string>
     <string name="neiro_position_bottom">Bottom</string>
     <string name="neiro_position_top">Top</string>
     <string name="neiro_settings_title">Neiro settings</string>
@@ -571,7 +574,10 @@
     <string name="neiro_view_hide">Hide</string>
     <string name="neiro_view_locked">Locked</string>
     <string name="neiro_view_hidden">Hidden</string>
-    <string name="neiro_view_reveal">Show hidden views</string>
+    <string name="neiro_view_reveal">Show hidden categories</string>
+    <string name="neiro_view_hidden_where">Show it again in Neiro settings</string>
+    <string name="neiro_views_revealed">Shown until you leave the app</string>
+    <string name="neiro_views_none_hidden">No hidden categories</string>
     <string name="neiro_view_lock_unavailable">Set a screen lock first</string>
     <string name="neiro_series_unlock">Unlock series</string>
     <string name="neiro_browse_search_hint">Search titles or sources</string>

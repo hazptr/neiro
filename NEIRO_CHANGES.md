@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Unreleased
+### Added
+- Hide the All and Default categories.
+- A setting to swipe between categories.
+- Show hidden categories from Neiro settings.
+### Fixed
+- Continue reading no longer offers a series you have finished.
+
 ## 0.21.3.38
 ### Added
 - The library shows one view at a time: All, a category or a subcategory, picked from a strip of tiles.

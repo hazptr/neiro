@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.fragment.app.FragmentActivity
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
@@ -67,6 +68,17 @@ internal class ViewUnlocker(
         }
     }
 
+    /** Neiro settings' way to the hidden views: shows them after the device's lock is passed, and says so. */
+    fun revealFromSettings() {
+        val activity = context.fragmentActivity() ?: return
+        scope.launch {
+            // Whether there are any is said only once the lock is passed
+            val any = locks.current.hasClosedHidden
+            if (!locks.reveal(activity, context.stringResource(MR.strings.neiro_view_reveal))) return@launch
+            context.toast(if (any) MR.strings.neiro_views_revealed else MR.strings.neiro_views_none_hidden)
+        }
+    }
+
     /**
      * Sets [view]'s own lock to [lock] ([ViewLocks.change]): taking it off or weakening it asks for the device's lock
      * first, locking needs one.
@@ -74,7 +86,13 @@ internal class ViewUnlocker(
     fun change(view: Category, name: String, lock: ViewLock?) {
         val activity = context.fragmentActivity() ?: return
         scope.launch {
-            locks.change(activity, view.id, lock, context.stringResource(MR.strings.unlock_app_title, name))
+            val changed = locks.change(
+                activity,
+                view.id,
+                lock,
+                context.stringResource(MR.strings.unlock_app_title, name),
+            )
+            if (changed && lock == ViewLock.Hidden) context.toast(MR.strings.neiro_view_hidden_where)
         }
     }
 }

@@ -24,6 +24,8 @@ import neiro.home.HomeGraph
 import neiro.home.HomeTabs
 import neiro.home.TabBarSize
 import neiro.home.TabsDialog
+import neiro.library.LibraryViews
+import neiro.library.rememberViewUnlocker
 import neiro.thumbnails.ChapterThumbnailsGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -56,6 +58,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val hidden by home.hiddenTabs.collectAsState()
         val classicBrowse by home.classicBrowse.collectAsState()
         val classicLibrary by home.classicLibrary.collectAsState()
+        val unlocker = rememberViewUnlocker()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
         var showQuickChips by remember { mutableStateOf(false) }
@@ -122,6 +125,33 @@ data object NeiroSettingsScreen : SearchableSettings {
                         preference = home.libraryContinue,
                         title = stringResource(MR.strings.neiro_library_continue_button),
                         visible = !classicLibrary,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = if (classicLibrary) home.classicSwipeCategories else home.librarySwipeViews,
+                        title = stringResource(MR.strings.neiro_swipe_categories),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.libraryAllTile,
+                        title = stringResource(MR.strings.neiro_library_show_all),
+                        visible = !classicLibrary,
+                        onValueChanged = {
+                            LibraryViews.instance.setTile(LibraryViews.ALL_ID, it)
+                            true
+                        },
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.libraryDefaultTile,
+                        title = stringResource(MR.strings.neiro_library_show_default),
+                        visible = !classicLibrary,
+                        onValueChanged = {
+                            LibraryViews.instance.setTile(0L, it)
+                            true
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_view_reveal),
+                        visible = !classicLibrary,
+                        onClick = unlocker::revealFromSettings,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicBrowse,

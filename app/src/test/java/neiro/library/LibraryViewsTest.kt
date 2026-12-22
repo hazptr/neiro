@@ -145,4 +145,35 @@ class LibraryViewsTest {
         // Classic library (no All): as published
         LibraryViews.current(listOf(a), listOf(default, a, b)) shouldBe listOf(a)
     }
+
+    @Test
+    fun `the library starts on the first view with a tile that isn't locked`() {
+        val list = views.keys.toList()
+        LibraryViews.home(list, parents, emptySet()) { false } shouldBe LibraryViews.ALL_ID
+        LibraryViews.home(list, parents, setOf(LibraryViews.ALL_ID)) { false } shouldBe 0L
+        LibraryViews.home(list, parents, setOf(LibraryViews.ALL_ID, 0L)) { false } shouldBe 1L
+        LibraryViews.home(list, parents, setOf(LibraryViews.ALL_ID, 0L)) { it == 1L } shouldBe 4L
+        LibraryViews.home(list, parents, setOf(LibraryViews.ALL_ID, 0L)) { true } shouldBe LibraryViews.ALL_ID
+    }
+
+    @Test
+    fun `a view without a tile has one while shown, or when no other is left`() {
+        val tree = LibraryViews.tree(views.keys.toList(), parents)
+        val hidden = setOf(LibraryViews.ALL_ID, 0L)
+        LibraryViews.tiles(tree, hidden, 1L).map { it.view.id } shouldBe listOf(1L, 4L)
+        LibraryViews.tiles(tree, hidden, LibraryViews.ALL_ID).map { it.view.id } shouldBe
+            listOf(LibraryViews.ALL_ID, 1L, 4L)
+        val only = listOf(ViewNode(all, emptyList()))
+        LibraryViews.tiles(only, hidden, LibraryViews.HOME_ID) shouldBe only
+    }
+
+    @Test
+    fun `a swipe goes through views and subviews, past locked ones, and ends at the ends`() {
+        val tree = LibraryViews.tree(views.keys.toList(), parents)
+        LibraryViews.neighbour(tree, 1L, 1) { false } shouldBe 2L
+        LibraryViews.neighbour(tree, 3L, 1) { false } shouldBe 4L
+        LibraryViews.neighbour(tree, 4L, -1) { it == 3L } shouldBe 2L
+        LibraryViews.neighbour(tree, 4L, 1) { false } shouldBe null
+        LibraryViews.neighbour(tree, LibraryViews.ALL_ID, -1) { false } shouldBe null
+    }
 }
