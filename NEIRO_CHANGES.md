@@ -5,7 +5,7 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
-## Unreleased
+## 0.21.3.40
 ### Added
 - A dot marks new settings until you have opened Neiro settings.
 ### Changed
