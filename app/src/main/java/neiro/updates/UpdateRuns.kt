@@ -40,6 +40,7 @@ import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.SourceNotInstalledException
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -373,6 +374,8 @@ interface NeiroUpdatesGraph {
     val updateStore: UpdateStore
     val updateFilter: UpdateFilter
     val updateSchedule: UpdateSchedule
+    val updateGrouping: UpdateGrouping
+    val updatesPreferences: UpdatesPreferences
 }
 
 internal fun updatesGraph() = Injekt.get<Application>().metroGraph<NeiroUpdatesGraph>()

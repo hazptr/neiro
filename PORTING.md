@@ -657,7 +657,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   with `cancelling()`; `startNow` gains `run: Long? = null` and its `workDataOf` entry; `TAG` and the `WORK_NAME_*`
   are `internal`. `LibraryUpdateNotifier`: `progress(...)` first in `showProgressNotification`, `large()` before the
   size warning, and the error notification's intent is `UpdateNotices.failuresIntent`, which `MainActivity`'s
-  `handleIntentAction` opens. `UpdatesScreen`'s list starts with `UpdatesHeader` for Mihon's last updated line;
+  `handleIntentAction` opens. The Updates tab's list is `neiro.updates.updatesFeed`
+  (chips for grouping and Mihon's filters, `UpdatesHeader`, a card per series and day): `UpdateScreen`'s `PullRefresh`
+  content starts with it and returns, so Mihon's list after it (`UpdatesUiItem.kt`) goes unused;
+  `UpdatesViewModel`'s `updateItems` goes through `UpdateGrouping.ordered`, so a range selects what is between on screen;
   `LibraryTab`'s "Updating library" message goes through `UpdateNotices`, with View; `SettingsLibraryScreen` gains
   `libraryUpdatesPreference()`; the library filter gains `UpdateFilterItems()` (`LibrarySettingsDialog`) and
   `updateFilter` (`LibraryViewModel`). The series page's notice is in Neiro's header; `PreviewSourceHooks` ends it when

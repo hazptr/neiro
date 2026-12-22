@@ -1,0 +1,67 @@
+package neiro.updates
+
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.updates.UpdatesItem
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.domain.updates.model.UpdatesWithRelations
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+class UpdateGroupingTest {
+
+    private val noon = Instant.fromEpochMilliseconds(1_797_940_800_000)
+
+    private fun item(chapter: Long, manga: Long, minutesAgo: Int, read: Boolean = false) = UpdatesItem(
+        update = mockk<UpdatesWithRelations> {
+            every { chapterId } returns chapter
+            every { mangaId } returns manga
+            every { dateFetch } returns noon - minutesAgo.minutes
+            every { this@mockk.read } returns read
+        },
+        downloadStateProvider = { Download.State.NOT_DOWNLOADED },
+        downloadProgressProvider = { 0 },
+    )
+
+    private val day = 1.days.inWholeMinutes.toInt()
+
+    /** Two series mixed on one day, one of them the day before too. */
+    private val items = listOf(
+        item(1, manga = 10, minutesAgo = 0, read = true),
+        item(2, manga = 20, minutesAgo = 1),
+        item(3, manga = 10, minutesAgo = 2),
+        item(4, manga = 10, minutesAgo = day),
+    )
+
+    private fun chapters(days: List<UpdateDay>) =
+        days.map { day -> day.cards.map { card -> card.items.map { it.update.chapterId } } }
+
+    @Test
+    fun `a series' chapters of one day share a card, where its newest is`() {
+        val days = UpdateDay.of(items, bySeries = true)
+        chapters(days) shouldBe listOf(listOf(listOf(1L, 3L), listOf(2L)), listOf(listOf(4L)))
+        days.first().cards.map { it.unread } shouldBe listOf(true, true)
+        days.flatMap { it.cards }.map { it.key }.distinct().size shouldBe 3
+    }
+
+    @Test
+    fun `without grouping each chapter has its card, in Mihon's order`() {
+        chapters(UpdateDay.of(items, bySeries = false)) shouldBe
+            listOf(listOf(listOf(1L), listOf(2L), listOf(3L)), listOf(listOf(4L)))
+    }
+
+    @Test
+    fun `the items a range selects from are in the order shown`() = runTest {
+        val grouping = UpdateGrouping(InMemoryPreferenceStore())
+        grouping.ordered(flowOf(items)).first().map { it.update.chapterId } shouldBe listOf(1L, 3L, 2L, 4L)
+        grouping.bySeries.set(false)
+        grouping.ordered(flowOf(items)).first().map { it.update.chapterId } shouldBe listOf(1L, 2L, 3L, 4L)
+    }
+}

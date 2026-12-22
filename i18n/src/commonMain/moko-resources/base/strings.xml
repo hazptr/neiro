@@ -729,6 +729,7 @@
     <string name="neiro_updates_cause_auto">Automatic</string>
     <string name="neiro_updates_cause_manual">Manual</string>
     <string name="neiro_updates_cause_category">Category</string>
+    <string name="neiro_updates_by_series">By series</string>
     <string name="neiro_updates_checked">%d checked</string>
     <string name="neiro_updates_new_count">%d new</string>
     <string name="neiro_updates_skipped_count">%d skipped</string>

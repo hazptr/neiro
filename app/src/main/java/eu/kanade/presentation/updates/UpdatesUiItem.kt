@@ -52,7 +52,7 @@ internal fun LazyListScope.updatesLastUpdatedItem(
     lastUpdated: Long,
 ) {
     item(key = "updates-lastUpdated") {
-        neiro.updates.UpdatesHeader(
+        UpdatesLastUpdatedHeader(
             lastUpdated = lastUpdated,
             modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
         )

@@ -16,6 +16,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - The last 10 updates and their results.
 - When the next automatic update is, and what it waits for.
 ### Changed
+- New Updates tab: a card per series that opens to its chapters, with filter chips on top. Grouping can be turned off.
 - The update error notification opens the new screen instead of a text file.
 
 ## 0.21.3.40

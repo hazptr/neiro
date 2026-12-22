@@ -114,13 +114,20 @@ fun UpdateScreen(
                     enabled = !state.selectionMode,
                     indicatorPadding = contentPadding,
                 ) {
+                    val feed = neiro.updates.UpdatesFeedActions(
+                        onClickCover,
+                        onOpenChapter,
+                        onDownloadChapter,
+                        onUpdateSelected,
+                    )
+                    if (neiro.updates.updatesFeed(state, lastUpdated, contentPadding, feed)) return@PullRefresh
                     if (state.items.isEmpty()) {
                         Column(
                             modifier = Modifier
                                 .padding(contentPadding)
                                 .fillMaxSize(),
                         ) {
-                            neiro.updates.UpdatesHeader(lastUpdated = lastUpdated)
+                            UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
                             EmptyScreen(
                                 stringRes = if (hasActiveFilters) {
                                     MR.strings.error_no_match
