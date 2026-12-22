@@ -346,7 +346,7 @@ data object SettingsDataScreen : SearchableSettings {
         val getFavorites = remember { context.appGraph.getFavorites }
         var favorites by remember { mutableStateOf<List<Manga>>(emptyList()) }
         LaunchedEffect(Unit) {
-            favorites = getFavorites.await()
+            favorites = neiro.library.HiddenSeries.awaitNotifiable(getFavorites.await()) { it.id }
         }
 
         val saveFileLauncher = rememberLauncherForActivityResult(

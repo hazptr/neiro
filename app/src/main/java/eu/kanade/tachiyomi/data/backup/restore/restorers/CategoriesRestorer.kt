@@ -12,6 +12,7 @@ class CategoriesRestorer(
     private val categoryRepository: CategoryRepository,
     private val getCategories: GetCategories,
     private val libraryPreferences: LibraryPreferences,
+    private val neiroCategories: neiro.category.CategoryBackup,
 ) {
 
     suspend operator fun invoke(backupCategories: List<BackupCategory>) {
@@ -30,5 +31,6 @@ class CategoriesRestorer(
             newCategories.mapTo(this) { it.flags }
         }
         libraryPreferences.categorizedDisplaySettings.set(flags.size > 1)
+        neiroCategories.restore(backupCategories)
     }
 }

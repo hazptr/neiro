@@ -46,14 +46,14 @@ fun CategoryScreen() {
             CategoryCreateDialog(
                 onDismissRequest = viewModel::dismissDialog,
                 onCreate = viewModel::createCategory,
-                categories = successState.categories.fastMap { it.name },
+                categories = neiro.library.takenCategoryNames(successState.categories.fastMap { it.name }),
             )
         }
         is CategoryDialog.Rename -> {
             CategoryRenameDialog(
                 onDismissRequest = viewModel::dismissDialog,
                 onRename = { viewModel.renameCategory(dialog.category, it) },
-                categories = successState.categories.fastMap { it.name },
+                categories = neiro.library.takenCategoryNames(successState.categories.fastMap { it.name }),
                 category = dialog.category.name,
             )
         }

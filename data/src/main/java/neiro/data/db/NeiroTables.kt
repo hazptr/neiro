@@ -126,9 +126,81 @@ object NeiroTables {
         onNewVersion = NewVersion.Migrate { },
     )
 
+    /**
+     * A category nested under another: one row per child, `parent_id` its parent. A row goes when either category
+     * does, so a deleted parent's children are top-level again.
+     */
+    val CategoryParent = NeiroTable(
+        name = "neiro_category_parent",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_category_parent(
+                category_id INTEGER NOT NULL PRIMARY KEY,
+                parent_id INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        indexes = listOf(
+            "CREATE INDEX IF NOT EXISTS neiro_category_parent_parent ON neiro_category_parent(parent_id)",
+        ),
+        refs = listOf(Ref.Category("category_id"), Ref.Category("parent_id")),
+        // The user's choices, which nothing can fetch again
+        onNewVersion = NewVersion.Migrate { },
+    )
+
+    /**
+     * A category's own image in the library: the cover of the series [source_id] and [url] (by Mihon's key for the
+     * series, so a choice restored before its series still finds it) or [file], a picture copied into the app's
+     * storage. A row goes with its category or its series.
+     */
+    val CategoryImage = NeiroTable(
+        name = "neiro_category_image",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_category_image(
+                category_id INTEGER NOT NULL PRIMARY KEY,
+                source_id INTEGER,
+                url TEXT,
+                file TEXT
+            )
+        """.trimIndent(),
+        indexes = listOf(
+            "CREATE INDEX IF NOT EXISTS neiro_category_image_series ON neiro_category_image(source_id, url)",
+        ),
+        refs = listOf(Ref.Category("category_id"), Ref.MangaKey("source_id", "url")),
+        // The user's choices, which nothing can fetch again
+        onNewVersion = NewVersion.Migrate { },
+    )
+
+    /**
+     * A library view's lock: [hidden] 0, locked (its tile shows a padlock until unlocked), or 1, hidden (no tile until
+     * revealed). A row goes with its category.
+     */
+    val CategoryLock = NeiroTable(
+        name = "neiro_category_lock",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_category_lock(
+                category_id INTEGER NOT NULL PRIMARY KEY,
+                hidden INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Category("category_id")),
+        // The user's choices, which nothing can fetch again
+        onNewVersion = NewVersion.Migrate { },
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
-    val all: List<NeiroTable> =
-        listOf(SourceMigrator, SeriesSetting, RelatedSection, RelatedTitle, KeptChapter, OpenJournal)
+    val all: List<NeiroTable> = listOf(
+        SourceMigrator,
+        SeriesSetting,
+        RelatedSection,
+        RelatedTitle,
+        KeptChapter,
+        OpenJournal,
+        CategoryParent,
+        CategoryImage,
+        CategoryLock,
+    )
 
     /** Tables of older builds, dropped at setup. */
     val legacy: List<String> = listOf(

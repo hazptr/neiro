@@ -9,11 +9,13 @@ import tachiyomi.domain.category.model.Category
 @Inject
 class CategoriesBackupCreator(
     private val getCategories: GetCategories,
+    private val neiroCategories: neiro.category.CategoryBackup,
 ) {
 
     suspend operator fun invoke(): List<BackupCategory> {
         return getCategories.await()
             .filterNot(Category::isSystemCategory)
             .map(backupCategoryMapper)
+            .also { neiroCategories.fill(it) }
     }
 }

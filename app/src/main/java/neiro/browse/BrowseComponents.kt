@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -329,10 +328,7 @@ private fun CodeChip(text: String, selected: Boolean, onClick: () -> Unit) {
 /** The short code of a source language: "EN", "PT-BR", "ZH-HANS". */
 internal fun languageCode(language: String): String = language.uppercase()
 
-/**
- * A chip of the language row: plain, selected, or the warning chip. Long press is optional. A [floating] chip sits on
- * its own raised surface, for rows drawn over content.
- */
+/** A chip of the language row: plain, selected, or the warning chip. Long press is optional. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseChip(
@@ -345,12 +341,10 @@ internal fun BrowseChip(
     onLongClick: (() -> Unit)? = null,
     contentDescription: String? = null,
     count: Int? = null,
-    floating: Boolean = false,
 ) {
     val container = when {
         warning -> MaterialTheme.colorScheme.errorContainer
         selected -> MaterialTheme.colorScheme.secondaryContainer
-        floating -> MaterialTheme.colorScheme.surfaceContainerHigh
         else -> Color.Transparent
     }
     val content = when {
@@ -361,13 +355,12 @@ internal fun BrowseChip(
     Surface(
         modifier = modifier
             .height(32.dp)
-            .then(if (floating) Modifier.shadow(3.dp, RoundedCornerShape(8.dp)) else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(8.dp),
         color = container,
         contentColor = content,
-        border = if (warning || selected || floating) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = if (warning || selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),

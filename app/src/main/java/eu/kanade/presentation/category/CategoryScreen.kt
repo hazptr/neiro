@@ -82,6 +82,7 @@ private fun CategoryContent(
     onClickDelete: (Category) -> Unit,
     onChangeOrder: (Category, Int) -> Unit,
 ) {
+    if (neiro.category.categoryList(categories, lazyListState, paddingValues, onClickRename, onClickDelete)) return
     val categoriesState = remember { categories.toMutableStateList() }
     val reorderableState = rememberReorderableLazyListState(lazyListState, paddingValues) { from, to ->
         val item = categoriesState.removeAt(from.index)

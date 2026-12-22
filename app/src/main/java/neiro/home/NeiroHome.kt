@@ -18,9 +18,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +32,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -100,6 +107,11 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import mihon.presentation.core.util.isTabletUi
+import neiro.library.LibraryBottomControls
+import neiro.library.LibraryChrome
+import neiro.library.LibraryRail
+import neiro.library.LocalLibraryControlsHosted
+import neiro.library.LocalLibraryRail
 import neiro.tour.TourTarget
 import neiro.tour.tourTarget
 import neiro.ui.LocalFloatingBarInsets
@@ -129,9 +141,10 @@ fun neiroHome(
     val tabBarLabels by preferences.tabBarLabels.collectAsState()
     val order by preferences.tabOrder.collectAsState()
     val hidden by preferences.hiddenTabs.collectAsState()
+    val classicLibrary by preferences.classicLibrary.collectAsState()
     val tabletUi = isTabletUi()
     val floating = floatingPreference && !tabletUi
-    if (!floating && !swipe) return false
+    if (!neiroLayout(floatingPreference, swipe, classicLibrary, tabletUi)) return false
     val current = tabNavigator.current as TopLevelRoute
     // The splash waits for the start tab to load; More, a start tab only here, loads nothing and never says so
     if (current == TopLevelRoute.More) LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
@@ -148,6 +161,9 @@ fun neiroHome(
             badge,
             tabletUi = tabletUi,
             floating = floating,
+            // Tablets: the library's views take the rail's Library item, unless the library is hidden (opening it
+            // from a tag or shortcut shows it for a while, which mustn't swap the rail and rebuild every tab)
+            viewRail = tabletUi && !classicLibrary && HomeTabs.id(TopLevelRoute.Library) !in hidden,
             swipe = swipe,
             barMetrics = TabBarMetrics.of(tabBarSize, labels = tabBarLabels),
         )
@@ -207,6 +223,7 @@ private fun HomeLayout(
     badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
     tabletUi: Boolean,
     floating: Boolean,
+    viewRail: Boolean,
     swipe: Boolean,
     barMetrics: TabBarMetrics,
 ) {
@@ -214,6 +231,7 @@ private fun HomeLayout(
     val stateHolder = rememberSaveableStateHolder()
 
     val suiteType = when {
+        viewRail -> NavigationSuiteType.None
         tabletUi -> NavigationSuiteType.NavigationRail
         floating -> NavigationSuiteType.None
         else -> NavigationSuiteType.NavigationBar
@@ -280,16 +298,53 @@ private fun HomeLayout(
             ),
             navigationItemVerticalArrangement = Arrangement.Center,
             navigationItems = {
-                if (!floating) tabs.fastForEach { item(it, suiteType) }
+                if (!floating && !viewRail) tabs.fastForEach { item(it, suiteType) }
             },
         ) {
+            if (viewRail) {
+                val selectedIndex = if (swipe) pagerState.currentPage else currentIndex
+                Row(Modifier.fillMaxSize()) {
+                    LibraryRail(
+                        tabs = tabs.filter { it != TopLevelRoute.Library },
+                        libraryShown = tabs.getOrNull(selectedIndex) == TopLevelRoute.Library,
+                        onOpenLibrary = {
+                            if (tabNavigator.current != TopLevelRoute.Library) {
+                                tabNavigator.replaceAll(TopLevelRoute.Library)
+                            }
+                        },
+                        tab = { tab ->
+                            RailTabItem(tab, selected = tab == tabs.getOrNull(selectedIndex), badge = badge(tab)) {
+                                if (tab != tabNavigator.current) {
+                                    tabNavigator.replaceAll(tab)
+                                } else {
+                                    resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit)
+                                }
+                            }
+                        },
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .consumeWindowInsets(
+                                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start),
+                            ),
+                    ) {
+                        CompositionLocalProvider(LocalLibraryRail provides true) { pages() }
+                    }
+                }
+                return@NavigationSuiteScaffold
+            }
             if (!floating) {
                 pages()
                 return@NavigationSuiteScaffold
             }
             // The tabs draw under the bar; their Scaffolds keep content clear of it through LocalFloatingBarInsets
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalFloatingBarInsets provides barInsets) {
+                CompositionLocalProvider(
+                    LocalFloatingBarInsets provides barInsets,
+                    LocalLibraryControlsHosted provides true,
+                ) {
                     pages()
                 }
                 AnimatedVisibility(
@@ -300,17 +355,31 @@ private fun HomeLayout(
                     enter = slideInVertically { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut(),
                 ) {
-                    FloatingTabBar(
-                        tabs = tabs,
-                        selectedIndex = if (swipe) pagerState.currentPage else currentIndex,
-                        badge = badge,
-                        metrics = barMetrics,
-                        onClick = { tab ->
-                            if (tab != tabNavigator.current) {
-                                tabNavigator.replaceAll(tab)
-                            } else {
-                                resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit)
-                            }
+                    val selectedIndex = if (swipe) pagerState.currentPage else currentIndex
+                    val label = tabLabel(tabs.getOrNull(selectedIndex), tabs.size, badge, barMetrics)
+                    // The library's Search button and Continue pill join the bar while the library is shown
+                    LibraryBottomControls(
+                        actions = LibraryChrome.actions.takeIf {
+                            tabs.getOrNull(selectedIndex) == TopLevelRoute.Library
+                        },
+                        buttonSize = barMetrics.barHeight,
+                        barFits = { width -> barMetrics.fits(width, tabs.size) },
+                        bar = { modifier ->
+                            FloatingTabBar(
+                                tabs = tabs,
+                                selectedIndex = selectedIndex,
+                                badge = badge,
+                                barMetrics = barMetrics,
+                                label = label,
+                                onClick = { tab ->
+                                    if (tab != tabNavigator.current) {
+                                        tabNavigator.replaceAll(tab)
+                                    } else {
+                                        resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit)
+                                    }
+                                },
+                                modifier = modifier,
+                            )
                         },
                     )
                 }
@@ -358,34 +427,66 @@ private fun TabFade(tabNavigator: Navigator, stateHolder: SaveableStateHolder) {
     }
 }
 
+/** A tab in the library views' rail: Mihon's rail item, shorter, so the views keep most of the rail. */
+@Composable
+private fun RailTabItem(
+    tab: TopLevelRoute,
+    selected: Boolean,
+    badge: (@Composable () -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val options = tab.options(selected)
+    val content = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .width(80.dp)
+            .then(if (tab == TopLevelRoute.More) Modifier.tourTarget(TourTarget.MoreTab) else Modifier)
+            .clip(MaterialTheme.shapes.medium)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 28.dp)
+                .background(if (selected) colors.secondaryContainer else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            BadgedBox(badge = { badge?.invoke() }) {
+                Icon(
+                    painter = options.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = content,
+                )
+            }
+        }
+        Text(
+            text = options.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun FloatingTabBar(
     tabs: List<TopLevelRoute>,
     selectedIndex: Int,
     badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
-    metrics: TabBarMetrics,
+    barMetrics: TabBarMetrics,
+    label: Dp?,
     onClick: (TopLevelRoute) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-            )
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        // The selected tab's label shows only when it fits in full next to the other tabs' icons
-        val selectedTab = tabs.getOrNull(selectedIndex)
-        val hasBadge = selectedTab != null && badge(selectedTab) != null
-        val labelRoom = maxWidth - BAR_PADDING * 2 - (metrics.itemSize + ITEM_SPACING) * (tabs.size - 1) -
-            (metrics.selectedPadding * 2 + metrics.iconSize) - if (hasBadge) 16.dp else 8.dp
-        val measurer = rememberTextMeasurer()
-        val labelStyle = metrics.labelStyle()
-        val density = LocalDensity.current
-        val showLabel = metrics.labels && selectedTab != null && with(density) {
-            measurer.measure(selectedTab.options(true).title, labelStyle, maxLines = 1).size.width.toDp() <= labelRoom
-        }
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val labelStyle = barMetrics.labelStyle()
+        // Narrow screens with the library's buttons beside the bar: the tabs give up width to fit
+        val metrics = barMetrics.fitting(maxWidth, tabs.size, label)
+        val showLabel = metrics.labels && label != null
         Surface(
             modifier = Modifier.tourTarget(TourTarget.TabBar),
             shape = CircleShape,
@@ -411,12 +512,39 @@ private fun FloatingTabBar(
                         onClick = { onClick(tab) },
                         modifier = Modifier
                             .then(if (selected) Modifier.weight(1f, fill = false) else Modifier)
-                            .then(if (tab == TopLevelRoute.More) Modifier.tourTarget(TourTarget.MoreTab) else Modifier),
+                            .then(
+                                when (tab) {
+                                    TopLevelRoute.More -> Modifier.tourTarget(TourTarget.MoreTab)
+                                    TopLevelRoute.Library -> Modifier.tourTarget(TourTarget.LibraryFilters)
+                                    else -> Modifier
+                                },
+                            ),
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * The width [selected]'s label takes next to its icon in the floating tab bar of [count] tabs, its gap and room for
+ * rounding included; null when labels are off.
+ */
+@Composable
+private fun tabLabel(
+    selected: TopLevelRoute?,
+    count: Int,
+    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
+    barMetrics: TabBarMetrics,
+): Dp? {
+    val measurer = rememberTextMeasurer()
+    val labelStyle = barMetrics.labelStyle()
+    if (selected == null || !barMetrics.labels) return null
+    val hasBadge = badge(selected) != null
+    val title = selected.options(true).title
+    val density = LocalDensity.current
+    val width = with(density) { measurer.measure(title, labelStyle, maxLines = 1).size.width.toDp() }
+    return width + (if (hasBadge) 16.dp else 8.dp) + TabBarMetrics.labelSlack(count, density.density)
 }
 
 @Composable
@@ -444,7 +572,7 @@ private fun FloatingTabItem(
     Box(
         modifier = modifier
             .height(metrics.itemSize)
-            .widthIn(min = metrics.itemSize)
+            .widthIn(min = metrics.itemWidth)
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
@@ -514,16 +642,60 @@ private fun FloatingTabContent(
 private const val TAB_FADE_DURATION = 200
 private val BAR_PADDING = 8.dp
 private val ITEM_SPACING = 2.dp
+private val MIN_ITEM_INSET = 4.dp
+private val MIN_LABEL_ITEM = 36.dp
 
 /** The floating tab bar's dimensions for one [TabBarSize]; [labels] off never shows the selected tab's name. */
-private data class TabBarMetrics(
+internal data class TabBarMetrics(
     val itemSize: Dp,
     val iconSize: Dp,
     val padding: Dp,
     val selectedPadding: Dp,
     val labels: Boolean,
     private val size: TabBarSize,
+    val itemWidth: Dp = itemSize,
 ) {
+    /** The bar's height: an item and the bar's padding around it. */
+    val barHeight: Dp get() = itemSize + BAR_PADDING * 2
+
+    /**
+     * These metrics fitted to [count] tabs in [width], the selected one with [label] (its width and gap, null for
+     * none) next to its icon: the other tabs narrow (down to [MIN_LABEL_ITEM]), then the selected one's ends (down to
+     * the others' [padding]), to keep the label, which goes only when that isn't enough; without it, all tabs narrow
+     * when they still don't fit.
+     */
+    fun fitting(width: Dp, count: Int, label: Dp?): TabBarMetrics {
+        if (count == 0) return this
+        if (label != null && labels) {
+            for (ends in listOf(selectedPadding, padding).distinct()) {
+                val room = width - BAR_PADDING * 2 - ITEM_SPACING * (count - 1) - ends * 2 - iconSize - label
+                if (count == 1) {
+                    if (room >= 0.dp) return copy(selectedPadding = ends)
+                    continue
+                }
+                val others = room / (count - 1)
+                if (others >= itemWidth) return copy(selectedPadding = ends)
+                if (others >= MIN_LABEL_ITEM) {
+                    return copy(
+                        itemWidth = others,
+                        padding = ((others - iconSize) / 2).coerceAtLeast(MIN_ITEM_INSET),
+                        selectedPadding = ends,
+                    )
+                }
+            }
+        }
+        val selected = selectedPadding * 2 + iconSize
+        val room = width - BAR_PADDING * 2 - ITEM_SPACING * (count - 1) - selected
+        if (itemWidth * (count - 1) <= room) return copy(labels = false)
+        val item = (width - BAR_PADDING * 2 - ITEM_SPACING * (count - 1)) / count
+        val inset = ((item - iconSize) / 2).coerceAtLeast(MIN_ITEM_INSET)
+        return copy(itemWidth = item, padding = inset, selectedPadding = inset, labels = false)
+    }
+
+    /** Whether [count] tabs fit in [width], narrowed down to [MIN_LABEL_ITEM] each with the label gone if need be. */
+    fun fits(width: Dp, count: Int): Boolean =
+        count == 0 || width >= BAR_PADDING * 2 + ITEM_SPACING * (count - 1) + MIN_LABEL_ITEM * count
+
     @Composable
     fun labelStyle(): TextStyle = when (size) {
         TabBarSize.DEFAULT -> MaterialTheme.typography.labelLarge
@@ -531,6 +703,12 @@ private data class TabBarMetrics(
     }
 
     companion object {
+        /**
+         * Room for pixel rounding next to the label of a bar of [count] tabs at [density], so a label that just fits
+         * isn't cut short: a pixel for each tab's rounding and one for the label's.
+         */
+        fun labelSlack(count: Int, density: Float): Dp = ((count + 1) / density).dp
+
         fun of(size: TabBarSize, labels: Boolean) = when (size) {
             TabBarSize.DEFAULT -> TabBarMetrics(
                 itemSize = 48.dp,
@@ -564,9 +742,17 @@ fun startTab(): TopLevelRoute {
     val swipe by preferences.swipeTabs.collectAsState()
     val order by preferences.tabOrder.collectAsState()
     val hidden by preferences.hiddenTabs.collectAsState()
-    if (!(floating && !isTabletUi()) && !swipe) return TopLevelRoute.Library
+    val classicLibrary by preferences.classicLibrary.collectAsState()
+    if (!neiroLayout(floating, swipe, classicLibrary, isTabletUi())) return TopLevelRoute.Library
     return HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, current = null).first()
 }
+
+/**
+ * Whether the home screen takes Neiro's layout: the floating tab bar on phones, swiping between tabs, or on tablets the
+ * rail with the library's views (any library but the classic one).
+ */
+private fun neiroLayout(floatingBar: Boolean, swipe: Boolean, classicLibrary: Boolean, tabletUi: Boolean): Boolean =
+    (floatingBar && !tabletUi) || swipe || (tabletUi && !classicLibrary)
 
 /**
  * Whether [tab] is the home screen's current tab, not a neighbour the pager shows during a swipe. Always true under

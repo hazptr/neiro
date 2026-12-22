@@ -60,6 +60,7 @@ import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
+import neiro.library.HiddenSeries
 import neiro.match.MatchRequest
 import neiro.match.matchGraph
 import tachiyomi.domain.manga.model.Manga
@@ -75,18 +76,23 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 @Serializable
 data class DownloadsExplorerRoute(val mangaId: Long? = null) : NavKey
 
-/** The downloaded chapters of the series folder [series] in the source folder [source]. */
+/** The downloaded chapters of the series folder [series] in the source folder [source], of library series [mangaId]. */
 @Serializable
-data class ExplorerSeriesRoute(val source: String, val series: String) : NavKey
+data class ExplorerSeriesRoute(val source: String, val series: String, val mangaId: Long? = null) : NavKey
 
-/** Every series folder with downloads, loaded again after each change, sizes filled in once known. */
+/**
+ * Every series folder with downloads but those of series locked views hide, loaded again after each change of either,
+ * sizes filled in once known.
+ */
 @Composable
 private fun rememberExplorerSeries(explorer: DownloadsExplorer): State<List<ExplorerSeries>?> {
     val changes by explorer.changes.collectAsState()
-    return produceState<List<ExplorerSeries>?>(null, changes) {
-        val list = explorer.load()
+    val hidden by remember { HiddenSeries.hidden }.collectAsState(initial = null)
+    return produceState<List<ExplorerSeries>?>(null, changes, hidden) {
+        val shownOnly = hidden ?: return@produceState
+        val list = explorer.load(shownOnly)
         value = list
-        if (explorer.measureMissing(list)) value = explorer.load()
+        if (explorer.measureMissing(list)) value = explorer.load(shownOnly)
     }
 }
 
@@ -216,7 +222,9 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                             if (selected.isNotEmpty()) {
                                 selected = if (isSelected) selected - series.ref else selected + series.ref
                             } else {
-                                navigator.push(ExplorerSeriesRoute(series.ref.source, series.ref.series))
+                                navigator.push(
+                                    ExplorerSeriesRoute(series.ref.source, series.ref.series, series.manga?.id),
+                                )
                             }
                         },
                         onLongClick = { selected = if (isSelected) selected - series.ref else selected + series.ref },

@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
 import neiro.downloads.NotOnSourceGraph
+import neiro.library.ViewLocksGraph
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import tachiyomi.core.common.preference.Preference
@@ -59,7 +60,7 @@ object NeiroStartup {
      * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
      * rating limit into [maxContentRating]. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
-     * there are any.
+     * there are any. Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
      * Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
     fun onCreate(
@@ -73,9 +74,13 @@ object NeiroStartup {
         val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
+        val viewLocks = app.metroGraph<ViewLocksGraph>().viewLocks
+        viewLocks.publish()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {
+                    // Locked views lock again when the app goes to the background, as Mihon's app lock does
+                    viewLocks.relock()
                     // Not created yet: nothing written
                     if (seriesSettings.isInitialized()) seriesSettings.value.flushBlocking(FLUSH_ON_STOP)
                 }

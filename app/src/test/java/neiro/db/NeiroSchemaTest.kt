@@ -93,6 +93,9 @@ class NeiroSchemaTest {
             "neiro_related_title",
             "neiro_kept_chapter",
             "neiro_open_journal",
+            "neiro_category_parent",
+            "neiro_category_image",
+            "neiro_category_lock",
         )
     }
 
@@ -203,7 +206,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 28
+        bodies.size shouldBe 40
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -278,6 +281,9 @@ class NeiroSchemaTest {
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
             listOf(
+                "neiro_category_image",
+                "neiro_category_lock",
+                "neiro_category_parent",
                 "neiro_kept_chapter",
                 "neiro_open_journal",
                 "neiro_related_section",
@@ -378,6 +384,40 @@ class NeiroSchemaTest {
     }
 
     @Test
+    fun `category rows go with either category, and a reused id inherits nothing`() = runTest {
+        val t = open()
+        schema.setup(t.driver)
+        listOf(1L, 2L, 3L, 4L, 5L).forEach { t.category(it) }
+        t.exec("INSERT INTO neiro_category_parent VALUES (2, 1), (3, 1), (5, 4)")
+
+        // A deleted parent's children are top-level again, a deleted child's row goes
+        t.exec("DELETE FROM category WHERE id = 1")
+        t.exec("DELETE FROM category WHERE id = 5")
+        t.rows("SELECT * FROM neiro_category_parent").shouldBeEmpty()
+
+        t.exec("INSERT INTO neiro_category_parent VALUES (3, 4)")
+        t.exec("DELETE FROM category WHERE id = 4")
+        t.category(null, name = "New")
+        t.column("SELECT id FROM category WHERE name = 'New'") shouldBe listOf("4")
+        t.rows("SELECT * FROM neiro_category_parent").shouldBeEmpty()
+        t.column("PRAGMA foreign_key_check").shouldBeEmpty()
+    }
+
+    @Test
+    fun `setup deletes category rows pointing at nothing`() = runTest {
+        val t = open()
+        schema.setup(t.driver)
+        t.category(1)
+        t.category(2)
+        t.exec("INSERT INTO neiro_category_parent VALUES (2, 1), (3, 1), (1, 9)")
+
+        t.uncover()
+        schema.setup(t.driver)
+
+        t.rows("SELECT category_id, parent_id FROM neiro_category_parent", 2) shouldBe listOf(listOf("2", "1"))
+    }
+
+    @Test
     fun `keyed rows follow their series to a new source and url`() = runTest {
         val t = open()
         schema.setup(t.driver)
@@ -423,8 +463,15 @@ class NeiroSchemaTest {
             t.exec("DROP TABLE ${name}_temp")
             t.exec("PRAGMA legacy_alter_table = 0")
         }
-        // Only the ones on Neiro's own tables are left
-        t.triggers() shouldBe listOf("neiro_related_title__ref0", "neiro_t_child__ref1")
+        // Only the ones on Neiro's own tables and on categories are left
+        t.triggers() shouldBe listOf(
+            "neiro_category_image__ref0",
+            "neiro_category_lock__ref0",
+            "neiro_category_parent__ref0",
+            "neiro_category_parent__ref1",
+            "neiro_related_title__ref0",
+            "neiro_t_child__ref1",
+        )
         // A migration deleting series leaves their rows, and the driver's check stays clean
         t.exec("DELETE FROM manga WHERE id = 2")
         t.exec("PRAGMA user_version = ${Database.Schema.version + 1}")
@@ -674,6 +721,10 @@ class NeiroSchemaTest {
         schema.setup(t.driver)
 
         t.triggers() shouldBe listOf(
+            "neiro_category_image__ref0",
+            "neiro_category_lock__ref0",
+            "neiro_category_parent__ref0",
+            "neiro_category_parent__ref1",
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",

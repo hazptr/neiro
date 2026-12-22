@@ -358,6 +358,7 @@ class MainActivity : BaseActivity() {
                     resultEventBus = resultEventBus,
                 )
                 neiro.migration.MigrationHost()
+                neiro.library.LockedSeries.PopOnRelock(navigator)
 
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()

@@ -33,6 +33,7 @@ import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import neiro.extension.ExtensionAutoUpdates
+import neiro.library.HiddenSeries
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
@@ -95,7 +96,8 @@ class BrowseHomeViewModel(
         sourceRepository.getSources(),
         extensions,
         settings,
-        sourceRepository.getSourcesWithFavoriteCount(),
+        // Series locked views hide don't count
+        HiddenSeries.sourceCounts(sourceRepository.getSourcesWithFavoriteCount()) { it.id },
         combine(
             steps,
             isRefreshing,

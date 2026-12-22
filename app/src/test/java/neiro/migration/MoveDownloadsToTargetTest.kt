@@ -1,7 +1,6 @@
 package neiro.migration
 
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -38,6 +37,7 @@ class MoveDownloadsToTargetTest {
         chapterRepository = mockk(relaxed = true),
         sourceManager = mockk(relaxed = true),
         sourcePreferences = mockk { every { migrationFlags } returns mockk { every { get() } answers { flags } } },
+        viewImages = mockk(relaxed = true),
     )
 
     private val current = Manga.create().copy(id = 1, source = 5, title = "Old")
@@ -46,7 +46,10 @@ class MoveDownloadsToTargetTest {
     @Test
     fun `a Local source series gets no downloads`() {
         val planned = runBlocking { move.plan(current, target.copy(source = LocalSource.ID), replace = true) }
-        planned shouldBeSameInstanceAs PlannedDownloads.NONE
+        planned.current shouldBe null
+        planned.target shouldBe null
+        // The series still moves on: what follows it to the new entry (its view images)
+        planned.replaced?.second?.source shouldBe LocalSource.ID
     }
 
     @Test

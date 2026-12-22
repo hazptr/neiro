@@ -26,7 +26,7 @@ import tachiyomi.core.common.util.system.logcat
  * or migrated rows are swept: a [NewVersion.Recreate] drops the parent without firing its children's delete triggers.
  *
  * Each table is set up on its own: one whose migration throws or that lacks a ref's column (its own, or the target's
- * in `manga`, `chapter` or the parent) is skipped with its [Ref.Parent] children and logged, left as it was with its
+ * in `manga`, `chapter`, `category` or the parent) is skipped with its [Ref.Parent] children and logged, left as it was with its
  * triggers. Last, setup compiles the deletes and updates that fire the triggers (`EXPLAIN`) and throws when one fails,
  * so a trigger naming something missing never stays to break Mihon's deletes.
  */
@@ -201,6 +201,7 @@ class NeiroSchema(
             "DELETE FROM manga WHERE 0",
             "UPDATE manga SET source_id = source_id WHERE 0",
             "DELETE FROM chapter WHERE 0",
+            "DELETE FROM category WHERE 0",
         ) + parents.distinct().map { "DELETE FROM $it WHERE 0" }
         statements.forEach { statement ->
             try {
@@ -291,6 +292,7 @@ class NeiroSchema(
                     when (ref) {
                         is Ref.Manga -> put(name, onDelete(name, "manga", t, "${ref.column} = OLD.id"))
                         is Ref.Chapter -> put(name, onDelete(name, "chapter", t, "${ref.column} = OLD.id"))
+                        is Ref.Category -> put(name, onDelete(name, "category", t, "${ref.column} = OLD.id"))
                         is Ref.Parent -> put(
                             name,
                             onDelete(name, ref.table.name, t, ref.columns.joinToString(" AND ") { "$it = OLD.$it" }),
@@ -315,6 +317,7 @@ class NeiroSchema(
         private fun target(ref: Ref): Pair<String, List<String>> = when (ref) {
             is Ref.Manga -> "manga" to listOf("id")
             is Ref.Chapter -> "chapter" to listOf("id")
+            is Ref.Category -> "category" to listOf("id")
             is Ref.MangaKey -> "manga" to listOf("source_id", "remote_url")
             is Ref.Parent -> ref.table.name to ref.columns
         }
@@ -334,6 +337,7 @@ class NeiroSchema(
             val (target, match) = when (ref) {
                 is Ref.Manga -> "manga" to "manga.id = $t.${ref.column}"
                 is Ref.Chapter -> "chapter" to "chapter.id = $t.${ref.column}"
+                is Ref.Category -> "category" to "category.id = $t.${ref.column}"
                 is Ref.MangaKey ->
                     "manga" to
                         "manga.source_id = $t.${ref.source} AND manga.remote_url = $t.${ref.url}"

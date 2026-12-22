@@ -56,6 +56,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.filters.BrowseSourceChip
+import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
 import neiro.related.RelatedTitlesSheetViewModel.Chip
 import neiro.related.RelatedTitlesSheetViewModel.Dialog
 import neiro.related.RelatedTitlesSheetViewModel.Result
@@ -163,6 +165,13 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
     }
 }
 
+/** [titles] without the series locked views hide; null until the locks are read. */
+@Composable
+private fun shownTitles(titles: List<Manga>): List<Manga>? {
+    val keys by remember { HiddenSeries.hiddenKeys }.collectAsStateWithLifecycle(null)
+    return remember(titles, keys) { keys?.let { HiddenSeries.listed(titles, it, ::SeriesKey) } }
+}
+
 /** Starts at half height and drags to full; the grid scrolls inside it. */
 @Composable
 private fun RelatedTitlesSheet(
@@ -208,10 +217,11 @@ private fun RelatedTitlesSheet(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
-                    if (result.titles.isEmpty()) {
-                        EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
-                    } else {
-                        TitleGrid(viewModel, result.titles, onTitleClick, onTitleLongClick)
+                    val titles = shownTitles(result.titles)
+                    when {
+                        titles == null -> LoadingScreen(Modifier.height(STATE_HEIGHT))
+                        titles.isEmpty() -> EmptyScreen(MR.strings.no_results_found, Modifier.height(STATE_HEIGHT))
+                        else -> TitleGrid(viewModel, titles, onTitleClick, onTitleLongClick)
                     }
                 }
             }

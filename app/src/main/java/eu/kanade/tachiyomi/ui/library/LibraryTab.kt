@@ -66,7 +66,8 @@ fun LibraryTab() {
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val onClickRefresh: suspend (Category?) -> Boolean = { category ->
+    val onClickRefresh: suspend (Category?) -> Boolean = { view ->
+        val category = neiro.library.LibraryViews.updateCategory(view)
         val started = LibraryUpdateWorker.startNow(context.workManager, category)
         scope.launch {
             val msgRes = when {
@@ -151,16 +152,15 @@ fun LibraryTab() {
                 )
             }
             else -> {
-                val shown = neiro.library.SearchCategories.view(state, viewModel::updateActiveCategoryIndex)
                 LibraryContent(
-                    categories = shown.categories,
+                    categories = state.displayedCategories,
                     searchQuery = state.searchQuery,
                     selection = state.selection,
                     contentPadding = contentPadding,
-                    currentPage = shown.page,
+                    currentPage = state.coercedActiveCategoryIndex,
                     hasActiveFilters = state.hasActiveFilters,
                     showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
-                    onChangeCurrentPage = shown.onChangePage,
+                    onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
                     onClickManga = { navigator.push(MangaRoute(it)) },
                     onContinueReadingClicked = { it: LibraryManga ->
                         scope.launch {

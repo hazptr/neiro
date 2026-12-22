@@ -169,6 +169,7 @@ class ExplorerVerbsTest {
             chapterRepository = chapterRepository,
             sourceManager = sourceManager,
             sourcePreferences = mockk(relaxed = true),
+            viewImages = mockk(relaxed = true),
         ),
     ) {
         coEvery { targetFolder(any(), any()) } answers {

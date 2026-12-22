@@ -49,7 +49,7 @@ class CategoryViewModel(
     private val dialog = MutableStateFlow<CategoryDialog?>(null)
 
     val state: StateFlow<CategoryScreenState> = combine(
-        getCategories.subscribe(),
+        neiro.library.ViewLocks.instance.openCategories(getCategories.subscribe()),
         dialog,
     ) { categories, dialog ->
         CategoryScreenState.Success(
@@ -70,6 +70,7 @@ class CategoryViewModel(
 
     fun deleteCategory(categoryId: Long) {
         viewModelScope.launch {
+            neiro.library.ViewLocks.instance.carryLock(categoryId)
             // The deletion finishes even if the screen is left while it runs
             when (appScope.async { deleteCategory.await(categoryId = categoryId) }.await()) {
                 is DeleteCategory.Result.InternalError -> _events.send(CategoryEvent.InternalError)

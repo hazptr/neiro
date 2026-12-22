@@ -101,6 +101,7 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
             secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
                 (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode)
         }
+            .let { neiro.library.ViewLockScreen.secure(activity, it) }
             .onEach(activity.window::setSecureScreen)
             .launchIn(activity.lifecycleScope)
     }

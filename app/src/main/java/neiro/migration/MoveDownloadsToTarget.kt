@@ -33,6 +33,7 @@ import neiro.downloads.fileName
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
 import neiro.downloads.validNames
+import neiro.library.ViewImages
 import neiro.series.SeriesKey
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
@@ -56,7 +57,7 @@ import kotlin.time.TimeSource
 
 /**
  * What [MoveDownloadsToTarget.plan] decided for one migration: take [current]'s downloads to [target] ([replace]:
- * Migrate, else Copy), or nothing ([NONE]). [current] and [target] are the entries as stored before the migration
+ * Migrate, else Copy), or nothing (no [current]). [current] and [target] are the entries as stored before the migration
  * changed them.
  */
 class PlannedDownloads internal constructor(
@@ -70,6 +71,8 @@ class PlannedDownloads internal constructor(
     internal val chapterState: Boolean = true,
     /** The library change ending the migration, once the downloads are settled. */
     internal val end: MigrationEnd? = null,
+    /** Migrating, the old entry and the new one, for what follows the series to its new entry. */
+    internal val replaced: Pair<Manga, Manga>? = null,
 ) {
     /** Counts for the closing message, in chapters. */
     internal val counts = DownloadCounts(copy = !replace)
@@ -90,11 +93,6 @@ class PlannedDownloads internal constructor(
      */
     val deleteOld: Boolean
         get() = false
-
-    internal companion object {
-        /** Nothing happens to the downloads. */
-        val NONE = PlannedDownloads(current = null, target = null)
-    }
 }
 
 /**
@@ -285,6 +283,7 @@ class MoveDownloadsToTarget(
     private val chapterRepository: ChapterRepository,
     private val sourceManager: SourceManager,
     private val sourcePreferences: SourcePreferences,
+    private val viewImages: ViewImages,
 ) {
 
     private val announcer = DownloadsAnnouncer(context, messages)
@@ -302,7 +301,10 @@ class MoveDownloadsToTarget(
             messages.messages.trySend(MigrationMessage(message))
             throw IllegalStateException(message)
         }
-        if (!preferences.downloads.get() || target.isLocal()) return PlannedDownloads.NONE
+        val replaced = (current to target).takeIf { replace }
+        if (!preferences.downloads.get() || target.isLocal()) {
+            return PlannedDownloads(current = null, target = null, replaced = replaced)
+        }
         val stored = getManga.await(target.id) ?: target
         val old = getManga.await(current.id) ?: current
         val flags = sourcePreferences.migrationFlags.get()
@@ -325,6 +327,7 @@ class MoveDownloadsToTarget(
                 notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
                 cover = MigrationFlag.CUSTOM_COVER in flags,
             ),
+            replaced = replaced,
         )
     }
 
@@ -338,6 +341,7 @@ class MoveDownloadsToTarget(
      * otherwise. What happened is said once the migration (or its bulk run) ends.
      */
     suspend operator fun invoke(planned: PlannedDownloads) {
+        planned.replaced?.let { (old, new) -> moveViewImages(old, new) }
         val current = planned.current ?: return
         val target = planned.target ?: return
         if (planned.replace) cancelQueued(current)
@@ -378,6 +382,17 @@ class MoveDownloadsToTarget(
                     logcat(LogPriority.ERROR, e) { "Failed to put ${target.title} in the library" }
                 }
             }
+        }
+    }
+
+    /** Library views that show [old]'s cover show [new]'s: [old] leaves the library. */
+    private suspend fun moveViewImages(old: Manga, new: Manga) {
+        try {
+            viewImages.moveSeries(old, new)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to move view images to ${new.title}" }
         }
     }
 

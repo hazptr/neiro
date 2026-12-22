@@ -55,6 +55,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val order by home.tabOrder.collectAsState()
         val hidden by home.hiddenTabs.collectAsState()
         val classicBrowse by home.classicBrowse.collectAsState()
+        val classicLibrary by home.classicLibrary.collectAsState()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
         var showQuickChips by remember { mutableStateOf(false) }
@@ -106,6 +107,21 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicLibrary,
                         title = stringResource(MR.strings.neiro_classic_library),
+                    ),
+                    // Tablets have the field at the top of the library already
+                    Preference.PreferenceItem.ListPreference(
+                        preference = home.librarySearchTop,
+                        entries = mapOf(
+                            false to stringResource(MR.strings.neiro_position_bottom),
+                            true to stringResource(MR.strings.neiro_position_top),
+                        ),
+                        title = stringResource(MR.strings.neiro_library_search_bar),
+                        visible = !classicLibrary && !isTabletUi(),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.libraryContinue,
+                        title = stringResource(MR.strings.neiro_library_continue_button),
+                        visible = !classicLibrary,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.classicBrowse,

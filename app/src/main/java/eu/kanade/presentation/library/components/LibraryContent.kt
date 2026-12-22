@@ -46,6 +46,14 @@ fun LibraryContent(
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
 ) {
+    if (neiro.library.libraryViewContent(
+            categories, searchQuery, selection, contentPadding, currentPage, hasActiveFilters, onClickManga,
+            onContinueReadingClicked, onToggleSelection, onToggleRangeSelection, onRefresh, onGlobalSearchClicked,
+            getItemCountForCategory, getDisplayMode, getColumnsForOrientation, getItemsForCategory,
+        )
+    ) {
+        return
+    }
     Column(
         modifier = Modifier.padding(
             top = contentPadding.calculateTopPadding(),
@@ -88,12 +96,10 @@ fun LibraryContent(
                     isRefreshing = false
                 }
             },
-            modifier = neiro.library.FloatingLibraryBars.underBars(contentPadding),
-            indicatorPadding = neiro.library.FloatingLibraryBars.indicatorPadding(contentPadding),
         ) {
             LibraryPager(
                 state = pagerState,
-                contentPadding = neiro.library.FloatingLibraryBars.listPadding(contentPadding),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                 hasActiveFilters = hasActiveFilters,
                 selection = selection,
                 searchQuery = searchQuery,

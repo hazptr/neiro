@@ -109,6 +109,11 @@ sealed interface Ref {
         override val columns get() = listOf(column)
     }
 
+    /** [column] holds a `category.id`. */
+    data class Category(val column: String) : Ref {
+        override val columns get() = listOf(column)
+    }
+
     /**
      * [source] and [url] hold a series' `manga.source_id` and `manga.remote_url`. When those change on the series, the
      * row's columns change with them; a row already holding the new key is replaced.

@@ -13,8 +13,10 @@ import kotlin.math.abs
 
 /** The parts of the screen the feature tour points at. */
 enum class TourTarget {
+    LibraryViews,
+    LibrarySubviews,
     LibrarySearch,
-    CategoryChips,
+    LibraryFilters,
     TabBar,
     MoreTab,
     BrowseSearch,

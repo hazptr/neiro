@@ -39,7 +39,7 @@ class MigrateSourceViewModel(
     val channel = _channel.receiveAsFlow()
 
     val state: StateFlow<State> = combine(
-        getSourcesWithFavoriteCount.subscribe()
+        getSourcesWithFavoriteCount.subscribe().let { neiro.library.HiddenSeries.sourceCounts(it) { s -> s.id } }
             .catch {
                 logcat(LogPriority.ERROR, it)
                 _channel.send(Event.FailedFetchingSourcesWithCount)

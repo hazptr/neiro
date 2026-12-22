@@ -145,7 +145,10 @@ class DatabaseBindingsTest {
         NeiroSchema.opened shouldBe true
         // The series settings and kept chapters name remote_url: skipped, rows kept, until their ref follows the rename
         t.triggers() shouldBe
-            APP_TRIGGERS.filter { !it.startsWith("neiro_series_setting") && !it.startsWith("neiro_kept_chapter") }
+            APP_TRIGGERS.filter {
+                !it.startsWith("neiro_series_setting") && !it.startsWith("neiro_kept_chapter") &&
+                    !it.startsWith("neiro_category_image")
+            }
         t.column("SELECT url FROM neiro_series_setting") shouldBe listOf("/m/1")
         // The series the migration deleted took its rows at the setup after it
         t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("1")

@@ -97,6 +97,7 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
             val flow = remember {
                 getUpdates
                     .subscribe(false, DateLimit)
+                    .let(neiro.library.HiddenSeries::widgetUpdates)
                     .map { rawData ->
                         rawData.prepareData(context, rowCount, columnCount)
                     }

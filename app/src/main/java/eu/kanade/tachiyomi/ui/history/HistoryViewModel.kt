@@ -86,6 +86,7 @@ class HistoryViewModel(
     private val history = searchQuery
         .flatMapLatest { query ->
             getHistory.subscribe(query ?: "")
+                .let(neiro.library.HiddenSeries::history)
                 .distinctUntilChanged()
                 .catch { error ->
                     logcat(LogPriority.ERROR, error)
@@ -120,6 +121,7 @@ class HistoryViewModel(
 
     suspend fun getNextChapter(): Chapter? {
         return getNextChapters.await(onlyUnread = false).firstOrNull()
+            ?.takeUnless { neiro.library.HiddenSeries.awaitIsHidden(it.mangaId) }
     }
 
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {

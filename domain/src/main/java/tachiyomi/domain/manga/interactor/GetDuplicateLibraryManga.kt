@@ -12,5 +12,6 @@ class GetDuplicateLibraryManga(
 
     suspend operator fun invoke(manga: Manga): List<MangaWithChapterCount> {
         return mangaRepository.getDuplicateLibraryManga(manga.id, manga.title.lowercase())
+            .let { neiro.library.HiddenSeries.awaitVisible(it) { duplicate -> duplicate.manga.id } }
     }
 }

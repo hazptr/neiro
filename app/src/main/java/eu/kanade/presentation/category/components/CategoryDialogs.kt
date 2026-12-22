@@ -213,7 +213,7 @@ fun ChangeCategoryDialog(
         )
         return
     }
-    var selection by remember { mutableStateOf(initialSelection) }
+    var selection by remember { mutableStateOf(neiro.library.ViewLocks.openChoices(initialSelection)) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {

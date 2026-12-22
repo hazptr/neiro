@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.delay
 import mihon.core.metro.metroGraph
+import mihon.presentation.core.util.isTabletUi
 import neiro.home.HomeGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -69,8 +70,11 @@ internal enum class TourStep(
     val body: StringResource,
     val scope: TourScope = TourScope.Home,
 ) {
-    Search(TourTarget.LibrarySearch, MR.strings.neiro_tour_search_title, MR.strings.neiro_tour_search),
-    Chips(TourTarget.CategoryChips, MR.strings.categories, MR.strings.neiro_tour_chips),
+    LibraryViews(TourTarget.LibraryViews, MR.strings.neiro_tour_views_title, MR.strings.neiro_tour_views),
+    ViewMenu(TourTarget.LibraryViews, MR.strings.neiro_tour_view_menu_title, MR.strings.neiro_tour_view_menu),
+    Subviews(TourTarget.LibrarySubviews, MR.strings.neiro_tour_subviews_title, MR.strings.neiro_tour_subviews),
+    LibrarySearch(TourTarget.LibrarySearch, MR.strings.action_search, MR.strings.neiro_tour_search),
+    LibraryFilters(TourTarget.LibraryFilters, MR.strings.action_filter, MR.strings.neiro_tour_filters),
     TabBar(TourTarget.TabBar, MR.strings.neiro_floating_nav_bar, MR.strings.neiro_tour_tab_bar),
     Settings(TourTarget.MoreTab, MR.strings.neiro_settings_title, MR.strings.neiro_tour_settings),
     BrowseSearch(
@@ -124,8 +128,8 @@ internal fun pendingSteps(
 
 /**
  * Draws [content] and points out [scope]'s Neiro features over it, each the first time it is fully on screen: on the
- * home screen the library's, the tab bar's and Browse's parts as the user reaches them, and the category chips once
- * there are categories; on the series page the quick chips and the chapter settings. The steps on screen together play
+ * home screen the library's views, subviews, search and filters, the tab bar and Browse's parts as the user reaches
+ * them; on the series page the quick chips and the chapter settings. The steps on screen together play
  * as one tour ([pendingSteps]); they count as seen on Done, Skip or back. A new feature is a new [TourStep].
  *
  * @param swipe whether the home tabs swipe, for the tab bar's step.
@@ -137,6 +141,7 @@ fun FeatureTour(scope: TourScope, swipe: Boolean = false, content: @Composable (
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val window = LocalWindowInfo.current.containerSize
     val imeVisible = WindowInsets.isImeVisible
+    val tablet = isTabletUi()
     var steps by remember { mutableStateOf<List<TourStep>>(emptyList()) }
     var index by remember { mutableIntStateOf(0) }
 
@@ -173,7 +178,12 @@ fun FeatureTour(scope: TourScope, swipe: Boolean = false, content: @Composable (
         BackHandler(onBack = finish)
         TourOverlay(
             step = step,
-            body = if (step == TourStep.TabBar && !swipe) MR.strings.neiro_tour_tab_bar_no_swipe else step.body,
+            body = when {
+                step == TourStep.TabBar && !swipe -> MR.strings.neiro_tour_tab_bar_no_swipe
+                // Tablets have no Library tab: the step points at the filter icon above the library
+                step == TourStep.LibraryFilters && tablet -> MR.strings.neiro_tour_filters_tablet
+                else -> step.body
+            },
             number = index + 1,
             count = steps.size,
             onNext = { if (index == steps.lastIndex) finish() else index++ },

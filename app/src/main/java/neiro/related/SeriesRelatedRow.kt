@@ -37,10 +37,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
 import neiro.preview.TonalRow
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -127,7 +131,11 @@ class SeriesRelatedViewModel(
     }
 
     private val mutableTitles = MutableStateFlow<List<Manga>>(emptyList())
-    val titles: StateFlow<List<Manga>> = mutableTitles.asStateFlow()
+
+    /** The titles shown: without the series locked views hide. */
+    val titles: StateFlow<List<Manga>> = combine(mutableTitles, HiddenSeries.hiddenKeys) { titles, keys ->
+        HiddenSeries.listed(titles, keys, ::SeriesKey)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var initialRefreshOver = false
     private var refreshing = false

@@ -78,7 +78,7 @@ class UpcomingViewModel(
             getUpcomingManga.subscribe(
                 excludedCategories = it.filterExcludedCategories,
                 includedCategories = it.filterIncludedCategories,
-            )
+            ).let(neiro.library.HiddenSeries::manga)
         }
         .distinctUntilChanged()
         .map { it.toUpcomingUIModels() }

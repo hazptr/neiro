@@ -67,7 +67,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<MangaRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
-            neiro.tour.FeatureTour(neiro.tour.TourScope.Series) { MangaScreen(route.mangaId, route.fromSource) }
+            neiro.tour.FeatureTour(neiro.tour.TourScope.Series) {
+                neiro.library.LockedSeries.Gate(route.mangaId) { MangaScreen(route.mangaId, route.fromSource) }
+            }
         }
     }
     entry<TrackInfoDialogRoute>(metadata = OverlaySheetScene.overlaySheet()) { route ->

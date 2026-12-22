@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import neiro.library.HiddenSeries
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -101,7 +102,7 @@ class TitleSearchViewModel(
             .take(MAX_PINNED)
         recentFlow.value = pins.isEmpty()
         val sources = pins.ifEmpty {
-            getHistory.subscribe("").first().map { it.coverData.sourceId }.distinct()
+            HiddenSeries.history(getHistory.subscribe("")).first().map { it.coverData.sourceId }.distinct()
                 .mapNotNull { sourceManager.get(it) }
                 .filter { it.searchable() }
                 .take(RECENT_SOURCES)

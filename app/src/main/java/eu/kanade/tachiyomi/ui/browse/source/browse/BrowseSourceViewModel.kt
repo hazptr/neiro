@@ -130,6 +130,7 @@ class BrowseSourceViewModel(
                     .filter { !hideInLibraryItems || !it.value.favorite }
             }
                 .cachedIn(viewModelScope)
+                .let(neiro.library.HiddenListings::paging)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyFlow())
 

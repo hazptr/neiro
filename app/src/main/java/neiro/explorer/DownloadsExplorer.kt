@@ -36,6 +36,7 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.collisionKey
+import neiro.library.HiddenSeries
 import neiro.migration.DownloadCounts
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
@@ -136,8 +137,8 @@ class DownloadsExplorer(
     /** Whether the downloads folder was ever read for sizes. */
     fun indexed(): Boolean = index.read() != null
 
-    /** Every series folder with downloads. */
-    suspend fun load(): List<ExplorerSeries> = withContext(Dispatchers.IO) {
+    /** Every series folder with downloads, but those of the series in [hidden] (locked views hide them). */
+    suspend fun load(hidden: Set<Long>): List<ExplorerSeries> = withContext(Dispatchers.IO) {
         downloadCache.awaitIndex()
         val cache = downloadCache.folders()
         val installed = sourceManager.getOnlineSources().associateBy { it.id }
@@ -172,7 +173,7 @@ class DownloadsExplorer(
         }
 
         val candidates = seriesByFolder(folders.values.flatMapTo(HashSet()) { it.ids })
-        folders.values.map { folder ->
+        folders.values.mapNotNull { folder ->
             val ref = folder.ref
             val sized = sizes?.of(ref)
             val state = ExplorerModel.sourceState(
@@ -182,6 +183,7 @@ class DownloadsExplorer(
             val pick = folder.ids
                 .flatMap { candidates[it to ref.series.lowercase()].orEmpty() }
                 .minWithOrNull(compareBy({ !it.second }, { it.first }))
+            if (pick != null && pick.first in hidden) return@mapNotNull null
             val manga = pick?.let { getManga.await(it.first) }
             val names = folder.names.map { sized.diskName(it) }
             val chapterOf = HashMap<String, Chapter>()
@@ -275,7 +277,9 @@ class DownloadsExplorer(
 
     /** The library's series, each with its source's name, for Move to…'s picker; Local's take no downloads. */
     suspend fun library(): List<Pair<Manga, String>> = withContext(Dispatchers.IO) {
-        mangaRepository.getFavorites().filterNot { it.isLocal() }.map { it to sourceManager.getOrStub(it.source).name }
+        HiddenSeries.awaitVisible(mangaRepository.getFavorites()) { it.id }
+            .filterNot { it.isLocal() }
+            .map { it to sourceManager.getOrStub(it.source).name }
     }
 
     /**

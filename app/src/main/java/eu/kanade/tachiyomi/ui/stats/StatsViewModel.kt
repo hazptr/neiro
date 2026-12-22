@@ -50,7 +50,7 @@ class StatsViewModel(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val libraryManga = getLibraryManga.await()
+            val libraryManga = neiro.library.HiddenSeries.awaitVisible(getLibraryManga.await()) { it.id }
 
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
 
@@ -64,7 +64,7 @@ class StatsViewModel(
                 completedMangaCount = distinctLibraryManga.count {
                     it.manga.status == MangaStatus.Completed && it.unreadCount == 0L
                 },
-                totalReadDuration = getTotalReadDuration.await(),
+                totalReadDuration = neiro.library.HiddenStats.readDuration(getTotalReadDuration.await()),
             )
 
             val titlesStatData = StatsData.Titles(
@@ -76,7 +76,7 @@ class StatsViewModel(
             val chaptersStatData = StatsData.Chapters(
                 totalChapterCount = distinctLibraryManga.sumOf { it.totalChapters }.toInt(),
                 readChapterCount = distinctLibraryManga.sumOf { it.readCount }.toInt(),
-                downloadCount = downloadManager.getDownloadCount(),
+                downloadCount = neiro.library.HiddenStats.downloadCount(downloadManager.getDownloadCount()),
             )
 
             val trackersStatData = StatsData.Trackers(

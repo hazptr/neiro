@@ -15,3 +15,9 @@ Mihon feature requests that Neiro has.
 | Automatic extension updates | [#18](https://github.com/mihonapp/mihon/issues/18), [#4089](https://github.com/mihonapp/mihon/issues/4089) |
 | Filtering extensions by store | [#786](https://github.com/mihonapp/mihon/issues/786) |
 | Reading mode suggested by the source | [#1544](https://github.com/mihonapp/mihon/issues/1544) |
+| Locked categories | [#3542](https://github.com/mihonapp/mihon/issues/3542), [#3905](https://github.com/mihonapp/mihon/issues/3905), [#2288](https://github.com/mihonapp/mihon/issues/2288) |
+| Hidden categories | [#2873](https://github.com/mihonapp/mihon/issues/2873), [#2273](https://github.com/mihonapp/mihon/issues/2273), [#3016](https://github.com/mihonapp/mihon/issues/3016) |
+| Subcategories | [#1152](https://github.com/mihonapp/mihon/issues/1152), [#2356](https://github.com/mihonapp/mihon/issues/2356) |
+| An All view of the whole library | [#2689](https://github.com/mihonapp/mihon/issues/2689) |
+| Category menu on long-press | [#4141](https://github.com/mihonapp/mihon/issues/4141) |
+| Continue reading from the library | [#3386](https://github.com/mihonapp/mihon/issues/3386) |

@@ -78,7 +78,7 @@ class MoreViewModel(
         viewModelScope.launch {
             combine(
                 downloadManager.isDownloaderRunning,
-                downloadManager.queueState,
+                neiro.library.LockedDownloads.queue(downloadManager.queueState),
             ) { isRunning, downloadQueue -> Pair(isRunning, downloadQueue.size) }
                 .collectLatest { (isDownloading, downloadQueueSize) ->
                     val pendingDownloadExists = downloadQueueSize != 0

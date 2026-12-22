@@ -258,7 +258,8 @@ class RelatedTitlesSheetViewModel(
     @Composable
     fun observe(initial: Manga): androidx.compose.runtime.State<Manga> {
         return produceState(initialValue = initial, initial.url, initial.source) {
-            getManga.subscribe(initial.url, initial.source).filterNotNull().collect { value = it }
+            getManga.subscribe(initial.url, initial.source).filterNotNull()
+                .collect { value = it }
         }
     }
 

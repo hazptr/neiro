@@ -107,7 +107,7 @@ class DownloadNotifier(
                 download.pages!!.size,
             )
 
-            if (preferences.hideNotificationContent.get()) {
+            if (preferences.hideNotificationContent.get() || neiro.library.HiddenSeries.isLocked(download.manga.id)) {
                 setContentTitle(downloadingProgressText)
                 setContentText(null)
             } else {
@@ -216,6 +216,7 @@ class DownloadNotifier(
      * @param mangaId the id of the entry that the error occurred on
      */
     fun onError(error: String? = null, chapter: String? = null, mangaTitle: String? = null, mangaId: Long? = null) {
+        if (mangaId != null && neiro.library.HiddenSeries.isLocked(mangaId)) return onError(error = error)
         // Create notification
         context.notify(
             Notifications.ID_DOWNLOAD_CHAPTER_ERROR,

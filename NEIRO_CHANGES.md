@@ -5,6 +5,21 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Unreleased
+### Added
+- The library shows one view at a time: All, a category or a subcategory, picked from a strip of tiles.
+- Subcategories: drag a category to the right in Categories to nest it.
+- Hold a view to set its cover, library updates, name, or to lock or hide it.
+- A view's cover can be a mosaic of its series, one series' cover or a picture from your device.
+- Locked and hidden views open with your screen lock, and their series stay out of sight everywhere until then.
+- Views show new chapter badges and a ring while the library updates.
+- A Continue reading button in the library, which you can turn off in Neiro settings.
+- A setting to put the library's search bar at the top.
+### Changed
+- Library search sits next to the tab bar; tap Library again for filters, sort and display.
+- On tablets the side rail holds Search, your views and Continue reading.
+- Tablets with swiping between tabs off now get Neiro's layout too.
+
 ## 0.21.3.37
 ### Added
 - Manage downloads: every download with its size, to match, move, send to Local or delete.

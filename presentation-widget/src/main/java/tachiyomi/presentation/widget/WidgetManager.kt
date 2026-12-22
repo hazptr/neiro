@@ -49,7 +49,7 @@ class WidgetManager(
                         getUpdates.subscribe(
                             read = false,
                             after = BaseUpdatesGridGlanceWidget.DateLimit,
-                        ),
+                        ).let(neiro.library.HiddenSeries::widgetUpdates),
                         securityPreferences.useAuthenticator.changes(),
                         transform = { a, b -> a to b },
                     )

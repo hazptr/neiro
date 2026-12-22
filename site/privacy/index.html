@@ -37,13 +37,15 @@
   <main class="wrap doc">
     <article class="card">
       <h1>Privacy</h1>
-      <p class="updated">Last updated 10 December 2026. Applies to every Neiro version; 0.21.2.9 and earlier linked to Mihon's policy by mistake.</p>
+      <p class="updated">Last updated 21 December 2026. Applies to every Neiro version; 0.21.2.9 and earlier linked to Mihon's policy by mistake.</p>
 
       <p>Neiro has no analytics, no crash reporting, no ads and no account. The app you download contains no analytics or crash-reporting code (no Firebase), and there is no Neiro server: nothing you do in the app is sent to the people who make it. GitHub, which hosts the downloads, shows download counts for each release.</p>
 
       <h2>What is stored on your device</h2>
       <ul>
         <li><strong>In Neiro's own storage:</strong> your library, reading history, categories, settings, saved source filters, tracker logins, and caches of pages, covers, background music and related titles. Site cookies and storage from WebView are kept here too, until you clear them in Settings, Advanced.</li>
+        <li><strong>Library view images:</strong> an image you pick from your device for a library view is copied into Neiro's storage, scaled down. It stays on your device, and goes into your backups with your categories (the pictures for All and the default category are left out).</li>
+        <li><strong>Locked and hidden library views:</strong> which views you lock or hide is stored with your categories and goes into your backups. Unlocking uses Android's own fingerprint, face or screen lock prompt; Neiro only learns whether it succeeded. A locked view's series still sync to the trackers you log in to, and their downloads sit in folders named after their titles, which other apps with access to your download folder can see.</li>
         <li><strong>In the folder you choose:</strong> downloaded chapters (with their background music, if that setting is on) and backups. Neiro makes an automatic backup there every 12 hours by default. If that folder syncs to a cloud service, your backups go there too.</li>
         <li><strong>Phone backups:</strong> Neiro opts out of Google cloud backup, but Android may still copy its data when you set up a new phone from an old one.</li>
       </ul>
@@ -71,7 +73,7 @@
         <li><strong>Notifications:</strong> for new chapters, library updates and errors, downloads, backups and restores, extension updates and incognito mode.</li>
         <li><strong>See installed apps:</strong> to find which extensions are installed. The list never leaves your device.</li>
         <li><strong>Install, update and uninstall apps:</strong> to manage extensions, and to update the ones Neiro installed without asking each time. Shizuku can be used for this if you set it up.</li>
-        <li><strong>Biometrics:</strong> for the optional app lock.</li>
+        <li><strong>Biometrics:</strong> for the optional app lock and for unlocking locked library views.</li>
         <li><strong>Storage:</strong> legacy storage permissions are declared for older Android versions, but Neiro only uses the folder you pick.</li>
         <li><strong>Background work:</strong> foreground services, wake locks and starting at boot, so downloads, library updates and backups finish and stay scheduled. Neiro can ask to be exempt from battery optimisation for the same reason; that is up to you.</li>
         <li><strong>App language:</strong> to use the language you pick for Neiro.</li>

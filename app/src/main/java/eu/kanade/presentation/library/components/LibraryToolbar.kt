@@ -73,8 +73,7 @@ private fun LibraryRegularToolbar(
     onClickOpenRandomManga: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
-    val neiroBar = neiro.library.librarySearchBar(
-        title,
+    val neiroBar = neiro.library.libraryChrome(
         hasFilters,
         searchQuery,
         onSearchQueryChange,

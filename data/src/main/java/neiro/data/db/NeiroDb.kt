@@ -95,9 +95,9 @@ class NeiroDb(
     }
 
     /**
-     * A number that moves whenever [table]'s triggers change its rows (a series or chapter deleted or moved, a parent
-     * row deleted) and stays put otherwise; Neiro's own statements on [table] don't move it. Compare values for
-     * equality only. Runs in a transaction, joining the caller's when there is one.
+     * A number that moves whenever [table]'s triggers change its rows (a series, chapter or category deleted, a
+     * series moved, a parent row deleted) and stays put otherwise; Neiro's own statements on [table] don't move it.
+     * Compare values for equality only. Runs in a transaction, joining the caller's when there is one.
      */
     suspend fun generation(table: NeiroTable): Long = transaction {
         // The counter is TEMP, so only the writer, which runs every transaction, sees it

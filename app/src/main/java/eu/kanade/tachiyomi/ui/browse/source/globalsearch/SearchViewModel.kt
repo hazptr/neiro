@@ -41,6 +41,7 @@ abstract class SearchViewModel(
 
     val state: StateFlow<State>
         field = MutableStateFlow<State>(initialState)
+    private val neiroHidden = neiro.library.HiddenSearchResults(viewModelScope, state)
 
     // Subclasses can't touch the backing field (Kotlin forbids a visibility modifier on one),
     // so state writes from them go through here.
@@ -179,6 +180,7 @@ abstract class SearchViewModel(
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
+                            .let { neiroHidden.visible(source.id, it) }
 
                         if (isActive) {
                             updateItem(source, SearchItemResult.Success(titles, defaults.appliedName(source.id)))

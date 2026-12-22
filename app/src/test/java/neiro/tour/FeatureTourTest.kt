@@ -44,10 +44,19 @@ class FeatureTourTest {
     fun `each scope plays only its own steps, the home screen's top to bottom`() {
         val bounds = mapOf(
             TourTarget.TabBar to Rect(0f, 2200f, 1080f, 2300f),
-            TourTarget.LibrarySearch to Rect(0f, 100f, 1080f, 200f),
+            TourTarget.LibraryViews to Rect(0f, 100f, 1080f, 200f),
             TourTarget.ChapterFilter to filter,
         )
-        pendingSteps(TourScope.Home, emptySet(), bounds, window) shouldBe listOf(TourStep.Search, TourStep.TabBar)
+        pendingSteps(TourScope.Home, emptySet(), bounds, window) shouldBe
+            listOf(TourStep.LibraryViews, TourStep.ViewMenu, TourStep.TabBar)
         pendingSteps(TourScope.Series, emptySet(), bounds, window) shouldBe listOf(TourStep.AllSettings)
+    }
+
+    @Test
+    fun `steps sharing a target play in declared order`() {
+        val bounds = mapOf(TourTarget.LibraryViews to Rect(0f, 100f, 1080f, 200f))
+        pendingSteps(TourScope.Home, setOf("LibraryViews"), bounds, window) shouldBe listOf(TourStep.ViewMenu)
+        pendingSteps(TourScope.Home, emptySet(), bounds, window) shouldBe
+            listOf(TourStep.LibraryViews, TourStep.ViewMenu)
     }
 }

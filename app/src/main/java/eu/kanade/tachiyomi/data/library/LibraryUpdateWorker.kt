@@ -132,7 +132,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         return withContext(Dispatchers.IO) {
             try {
-                updateChapterList()
+                neiro.library.LibraryUpdateProgress.track(mangaToUpdate) { updateChapterList() }
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
@@ -169,7 +169,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val libraryManga = neiro.uploads.ChapterListCounts.visible(getLibraryManga.await())
 
         val listToUpdate = if (categoryId != -1L) {
-            libraryManga.filter { categoryId in it.categories }
+            libraryManga.filter(neiro.library.LibraryViewUpdate.inCategories(inputData, categoryId))
         } else {
             val includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() }
             val excludedCategories = libraryPreferences.updateCategoriesExclude.get().map { it.toLong() }
@@ -271,7 +271,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                 // Don't continue to update if manga is not in library
                                 if (getManga.await(manga.id)?.favorite != true) {
-                                    return@forEach
+                                    return@forEach neiro.library.LibraryUpdateProgress.done(manga.id)
                                 }
 
                                 withUpdateNotification(
@@ -293,7 +293,9 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
                                             // Sources update concurrently, and getAndSet is a separate read and write
                                             synchronized(libraryPreferences.newUpdatesCount) {
-                                                libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
+                                                libraryPreferences.newUpdatesCount.getAndSet {
+                                                    it + neiro.library.HiddenSeries.counted(manga.id, newChapters.size)
+                                                }
                                             }
 
                                             // Convert to the manga that contains new chapters
@@ -323,14 +325,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         notifier.cancelProgressNotification()
 
         if (newUpdates.isNotEmpty()) {
-            notifier.showUpdateNotifications(newUpdates)
+            neiro.library.HiddenSeries.awaitNotifiable(newUpdates) { it.first.id }
+                .takeIf { it.isNotEmpty() }?.let { notifier.showUpdateNotifications(it) }
             if (hasDownloads.load()) {
                 downloadManager.startDownloads()
             }
         }
 
         if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+            val errorFile = writeErrorFile(neiro.library.HiddenSeries.notifiable(failedUpdates) { it.first.id })
             notifier.showUpdateErrorNotification(
                 failedUpdates.size,
                 errorFile.getUriCompat(context),
@@ -390,6 +393,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         updatingManga.remove(manga)
         completed += 1
+        neiro.library.LibraryUpdateProgress.done(manga.id)
         notifier.showProgressNotification(
             updatingManga,
             completed.load(),
@@ -504,6 +508,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
+                neiro.library.LibraryViewUpdate.KEY to neiro.library.LibraryViewUpdate.ids(category),
             )
             val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
                 .addTag(TAG)

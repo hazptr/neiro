@@ -38,6 +38,12 @@ class HomePreferences(preferenceStore: PreferenceStore) {
     /** The library keeps Mihon's title bar and category tabs instead of the search field and chips. */
     val classicLibrary = preferenceStore.getBoolean("pref_neiro_classic_library", false)
 
+    /** On phones, Neiro's library has its search field at the top instead of a Search button by the tab bar. */
+    val librarySearchTop = preferenceStore.getBoolean("pref_neiro_library_search_top", false)
+
+    /** The library offers to continue with the next chapter of the series read last. */
+    val libraryContinue = preferenceStore.getBoolean("pref_neiro_library_continue", true)
+
     /** Browse shows Mihon's Sources, Extensions and Migrate tabs instead of Neiro's one list. */
     val classicBrowse = preferenceStore.getBoolean("pref_neiro_classic_browse", false)
 

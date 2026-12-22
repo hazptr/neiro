@@ -99,6 +99,7 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
+    private val views: neiro.library.LibraryViews,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -137,7 +138,7 @@ class LibraryViewModel(
 
     // Tracks are only used by tracker filters and the tracker score sort, and loading every track is slow on
     // large libraries
-    private val tracks = combine(getCategories.subscribe(), getTrackingFiltersFlow()) { categories, trackingFilters ->
+    private val tracks = combine(views.of(getCategories), getTrackingFiltersFlow()) { categories, trackingFilters ->
         trackingFilters.values.any { it != TriState.DISABLED } ||
             categories.any { it.sort.type == LibrarySort.Type.TrackerMean }
     }
@@ -148,7 +149,7 @@ class LibraryViewModel(
     // first query result
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
-        getCategories.subscribe(),
+        views.of(getCategories),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
@@ -180,6 +181,7 @@ class LibraryViewModel(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
+                    .let { views.build(it, data.categories) }
                     .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
             )
         }
@@ -189,7 +191,7 @@ class LibraryViewModel(
     val state: StateFlow<State> = combine(
         library,
         combine(searchQuery, selection, dialog, ::Triple),
-        combine(activeCategoryIndex, displayPreferences, hasActiveFilters, ::Triple),
+        combine(views.watch(activeCategoryIndex), displayPreferences, hasActiveFilters, ::Triple),
     ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters) ->
         State(
             isLoading = library == null,
@@ -201,7 +203,7 @@ class LibraryViewModel(
             showMangaContinueButton = display.showMangaContinueButton,
             dialog = dialog,
             libraryData = library?.data ?: LibraryData(),
-            activeCategoryIndex = activeCategoryIndex,
+            activeCategoryIndex = views.index(activeCategoryIndex, library?.groupedFavorites?.keys),
             groupedFavorites = library?.groupedFavorites.orEmpty(),
         )
     }
@@ -417,7 +419,7 @@ class LibraryViewModel(
 
     private fun getFavoritesFlow(): Flow<List<LibraryItem>> {
         return combine(
-            neiro.uploads.ChapterListCounts.library(getLibraryManga.subscribe()),
+            neiro.uploads.ChapterListCounts.library(neiro.library.HiddenSeries.library(getLibraryManga.subscribe())),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes.pausedWhileUnsubscribed(),
         ) { libraryManga, preferences, _ ->
@@ -725,7 +727,7 @@ class LibraryViewModel(
             val mangaList = selectedManga
 
             // Hide the default category because it has a different behavior than the ones from db.
-            val categories = state.value.displayedCategories.filter { it.id != 0L }
+            val categories = state.value.displayedCategories.filter { it.id > 0L }
 
             val mangaCategoryIds = mangaList.map { getCategoryIds(it) }
             val common = mangaCategoryIds.reduceOrNull { set1, set2 -> set1 intersect set2 }.orEmpty()

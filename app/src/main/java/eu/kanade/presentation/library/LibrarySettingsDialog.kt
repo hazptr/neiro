@@ -51,6 +51,7 @@ fun LibrarySettingsDialog(
             stringResource(MR.strings.action_sort),
             stringResource(MR.strings.action_display),
         ),
+        tabOverflowMenuContent = neiro.library.librarySheetMenu(onDismissRequest),
     ) { page ->
         Column(
             modifier = Modifier

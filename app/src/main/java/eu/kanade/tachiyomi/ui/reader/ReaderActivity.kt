@@ -399,6 +399,7 @@ class ReaderActivity : BaseActivity() {
             .drop(1)
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
+        neiro.library.LockedSeries.guardReader(this, viewModel.mangaId)
 
         viewModel.state
             .map { it.initError }

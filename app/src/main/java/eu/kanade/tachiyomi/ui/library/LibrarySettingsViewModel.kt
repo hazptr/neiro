@@ -55,6 +55,7 @@ class LibrarySettingsViewModel(
     }
 
     fun setSort(category: Category?, mode: LibrarySort.Type, direction: LibrarySort.Direction) {
+        if (neiro.library.LibraryViews.setSort(category, mode, direction, libraryPreferences)) return
         viewModelScope.launch {
             setSortModeForCategory.await(category, mode, direction)
         }

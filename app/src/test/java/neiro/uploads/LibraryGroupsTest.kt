@@ -4,12 +4,20 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import neiro.db.TestDatabase
+import neiro.library.HiddenSeries
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class LibraryGroupsTest {
 
     private val t = TestDatabase()
+
+    @BeforeEach
+    fun setUp() {
+        // No locked views
+        HiddenSeries.publish(emptySet(), emptySet())
+    }
 
     @AfterEach
     fun tearDown() = t.close()

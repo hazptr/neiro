@@ -27,6 +27,7 @@ class DownloadQueueViewModel(
 ) : ViewModel() {
 
     val state: StateFlow<List<DownloadQueueSection>> = downloadManager.queueState
+        .let(neiro.library.LockedDownloads::queue)
         .map { downloads ->
             downloads
                 .groupBy { it.source.id }
@@ -47,11 +48,12 @@ class DownloadQueueViewModel(
     }
 
     fun clearQueue() {
+        if (neiro.library.LockedDownloads.cancelShown(viewModelScope)) return
         viewModelScope.launch { downloadManager.clearQueue() }
     }
 
     fun reorder(downloads: List<Download>) {
-        viewModelScope.launch { downloadManager.reorderQueue(downloads) }
+        viewModelScope.launch { downloadManager.reorderQueue(neiro.library.LockedDownloads.inQueue(downloads)) }
     }
 
     fun cancel(downloads: List<Download>) {
