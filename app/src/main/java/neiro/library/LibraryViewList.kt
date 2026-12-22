@@ -50,7 +50,8 @@ import tachiyomi.presentation.core.util.plus
 
 /**
  * One view's series in the library's display mode, keyed by series, so a change of view shuffles them ([ViewShuffle]):
- * series in both views glide to their new places, the others shrink away or grow in.
+ * series in both views glide to their new places, the others shrink away or grow in. [shift] moves everything but the
+ * header sideways, for a swipe between views.
  */
 @Composable
 internal fun LibraryViewList(
@@ -69,7 +70,9 @@ internal fun LibraryViewList(
     onLongClick: (LibraryManga) -> Unit,
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     onGlobalSearchClicked: () -> Unit,
+    shift: () -> Float,
 ) {
+    val slide = Modifier.graphicsLayer { translationX = shift() }
     val shuffle = remember { ViewShuffle() }
     val searching = !searchQuery.isNullOrEmpty()
     // The header comes first, then the global search row while searching: rows of their own before the series
@@ -105,16 +108,16 @@ internal fun LibraryViewList(
             if (searching) {
                 item(key = GLOBAL_SEARCH_KEY) {
                     GlobalSearchItem(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = slide.fillMaxWidth(),
                         searchQuery = searchQuery,
                         onClick = onGlobalSearchClicked,
                     )
                 }
             }
             itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "library_list_item" }) { i, it ->
-                cell(shuffled(shuffle, it.id, i).fillMaxWidth(), it)
+                cell(slide.then(shuffled(shuffle, it.id, i)).fillMaxWidth(), it)
             }
-            if (items.isEmpty()) item(key = EMPTY_KEY) { empty() }
+            if (items.isEmpty()) item(key = EMPTY_KEY) { Box(slide) { empty() } }
         }
     } else {
         FastScrollLazyVerticalGrid(
@@ -130,13 +133,13 @@ internal fun LibraryViewList(
             }
             if (searching) {
                 item(key = GLOBAL_SEARCH_KEY, span = { GridItemSpan(maxLineSpan) }) {
-                    GlobalSearchItem(searchQuery = searchQuery, onClick = onGlobalSearchClicked)
+                    GlobalSearchItem(modifier = slide, searchQuery = searchQuery, onClick = onGlobalSearchClicked)
                 }
             }
             itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "library_grid_item" }) { i, it ->
-                cell(shuffled(shuffle, it.id, i), it)
+                cell(slide.then(shuffled(shuffle, it.id, i)), it)
             }
-            if (items.isEmpty()) item(key = EMPTY_KEY, span = { GridItemSpan(maxLineSpan) }) { empty() }
+            if (items.isEmpty()) item(key = EMPTY_KEY, span = { GridItemSpan(maxLineSpan) }) { Box(slide) { empty() } }
         }
     }
 }

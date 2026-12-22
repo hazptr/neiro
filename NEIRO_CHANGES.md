@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Unreleased
+### Changed
+- Swiping between categories slides them side by side.
+
 ## 0.21.3.39
 ### Added
 - Hide the All and Default categories.

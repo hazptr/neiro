@@ -531,7 +531,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   once the strip has scrolled away, a status-bar scrim; it returns false for Classic library's categories (no All), leaving Mihon's pager and tabs.
   All and the default category can go without a tile (`pref_neiro_library_all_tile`, `_default_tile`; a view without
   one still shows while it is open). Swiping between categories: `pref_neiro_library_swipe_views` (off;
-  `Modifier.swipeViews`, a swipe past the last view goes on to the tabs) and, for Classic library,
+  `Modifier.swipeViews` and `SwipePages`: the next view slides in on a page of its own, a tile tap still shuffles; a swipe past the last view goes on to the tabs) and, for Classic library,
   `pref_neiro_classic_swipe_categories` (on): `LibraryPager`'s `HorizontalPager` gains
   `userScrollEnabled = neiro.library.classicSwipe()`. Neiro settings shows the one for the layout in use, and
   "Show hidden categories", the way to them without the All tile.

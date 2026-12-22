@@ -65,13 +65,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 /**
  * The top of the library's list: a tile per top-level view (its image and marks, its name under it), the shown view's
  * subviews as pills when it has any, and the filters that are on as one chip. [count] gives a view's title count when
- * the library shows counts. Holding a tile or pill opens its menu ([ViewMenu]).
+ * the library shows counts; [places] is where the rows start. Holding a tile or pill opens its menu ([ViewMenu]).
  */
 @Composable
 internal fun LibraryViewHeader(
     tree: List<ViewNode>,
     shown: Category,
     count: (Category) -> Int?,
+    places: StripPlaces,
     modifier: Modifier = Modifier,
 ) {
     val libraryViews = remember { LibraryViews.instance }
@@ -83,7 +84,7 @@ internal fun LibraryViewHeader(
     }.coerceAtLeast(0)
     val node = tree.getOrNull(nodeIndex)
     Column(modifier.padding(bottom = 4.dp)) {
-        val stripState = rememberLazyListState()
+        val stripState = remember(places) { places.strip() }
         CenterSelected(stripState, nodeIndex)
         LazyRow(
             modifier = Modifier
@@ -103,7 +104,7 @@ internal fun LibraryViewHeader(
                 ) { ViewMenu(menu, item.view, ViewMenuPlace.Tile) }
             }
         }
-        if (node != null) SubviewPills(node, shown, look, count, menu, unlocker)
+        if (node != null) SubviewPills(node, shown, look, count, menu, unlocker, places = places)
         ActiveFiltersChip()
     }
 }
@@ -122,11 +123,16 @@ internal fun SubviewPills(
     unlocker: ViewUnlocker,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
+    places: StripPlaces? = null,
 ) {
     if (node.children.isEmpty()) return
     val libraryViews = remember { LibraryViews.instance }
     val views = listOf(node.view) + node.children
-    val pillState = rememberLazyListState()
+    val pillState = if (places == null) {
+        rememberLazyListState()
+    } else {
+        remember(places, node.view.id) { places.pills(node.view.id) }
+    }
     CenterSelected(pillState, views.indexOfFirst { it.id == shown.id }.coerceAtLeast(0))
     LazyRow(
         modifier = modifier

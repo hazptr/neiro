@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +64,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The library in Neiro's layout: one list of the view shown ([categories] are the views, [currentPage] the one shown),
- * the view strip at its top ([LibraryViewHeader]), no pages to swipe through. Once the strip has scrolled away, a pill
+ * the view strip at its top ([LibraryViewHeader]); a swipe, when it is on, brings the next in ([SwipePages]). Once the strip has scrolled away, a pill
  * at the top shows the view and goes back to it. Draws it and returns true, or returns false, drawing nothing, for the
  * classic library's categories.
  */
@@ -89,11 +88,16 @@ fun libraryViewContent(
     getItemsForCategory: (Category) -> List<LibraryItem>,
 ): Boolean {
     if (categories.firstOrNull()?.id != LibraryViews.ALL_ID) return false
-    val view = categories.getOrElse(currentPage) { categories.first() }
+    val libraryViews = remember { LibraryViews.instance }
+    // The view picked, at once: [currentPage] follows it only when the library's state has been worked out again
+    val selected by libraryViews.selected.collectAsStateWithLifecycle()
+    val view = remember(categories, currentPage, selected, libraryViews.selected.value) {
+        categories.firstOrNull { it.id == libraryViews.selected.value }
+            ?: categories.getOrElse(currentPage) { categories.first() }
+    }
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
     val top = contentPadding.calculateTopPadding()
-    val libraryViews = remember { LibraryViews.instance }
     val nesting by libraryViews.nesting.collectAsStateWithLifecycle()
     val withoutTile by remember { libraryViews.withoutTile }
         .collectAsStateWithLifecycle(remember { libraryViews.withoutTileNow })
@@ -138,11 +142,12 @@ fun libraryViewContent(
                 )
                 .then(if (topSearch) Modifier.nestedScroll(topScroll.connection) else Modifier),
         ) {
-            val gridState = rememberLazyGridState()
-            val listState = rememberLazyListState()
+            val pages = rememberSwipePages()
+            val gridState = pages.page.gridState
+            val listState = pages.page.listState
             val displayMode by remember { getDisplayMode(currentPage) }
             val isList = displayMode == LibraryDisplayMode.List
-            val stripGone by remember(isList) {
+            val stripGone by remember(isList, pages.page) {
                 derivedStateOf {
                     (if (isList) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex) > 0
                 }
@@ -175,43 +180,69 @@ fun libraryViewContent(
             ) {
                 val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                 val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
-                val items = getItemsForCategory(view)
                 val bottom = contentPadding.calculateBottomPadding() + with(density) { ownControlsHeight.toDp() }
                 val swipeModifier = Modifier.swipeViews(
                     enabled = swipe && selection.isEmpty(),
+                    pages = pages,
+                    stripInSight = {
+                        if (isList) !listState.canScrollBackward else !gridState.canScrollBackward
+                    },
                     neighbour = { LibraryViews.neighbour(tree, view.id, it, viewLocks.current::isClosed) },
                     onSelect = libraryViews::select,
                 )
                 Box(swipeModifier) {
-                    LibraryViewList(
-                        viewId = view.id,
-                        items = items,
-                        displayMode = displayMode,
-                        columns = columns,
-                        contentPadding = PaddingValues(top = listTop, bottom = bottom),
-                        selection = selection,
-                        searchQuery = searchQuery,
-                        gridState = gridState,
-                        listState = listState,
-                        header = { modifier ->
-                            if (!rail) LibraryViewHeader(tree, view, count, modifier)
-                        },
-                        empty = {
-                            // Matches in other views while this one has none: a way over to All
-                            val inAll = if (searchQuery.isNullOrEmpty() || view.id == LibraryViews.ALL_ID) {
-                                0
+                    listOfNotNull(pages.page, pages.incoming).forEach { page ->
+                        key(page.id) {
+                            val pageView = if (page === pages.incoming) {
+                                categories.firstOrNull { it.id == pages.incomingView } ?: view
                             } else {
-                                getItemsForCategory(categories.first()).size
+                                view
                             }
-                            EmptyView(searchQuery, hasActiveFilters, inAll)
-                        },
-                        onClick = { manga ->
-                            if (selection.isNotEmpty()) onToggleSelection(view, manga) else onClickManga(manga.manga.id)
-                        },
-                        onLongClick = { onToggleRangeSelection(view, it) },
-                        onClickContinueReading = onContinueReadingClicked,
-                        onGlobalSearchClicked = onGlobalSearchClicked,
-                    )
+                            LibraryViewList(
+                                viewId = pageView.id,
+                                items = getItemsForCategory(pageView),
+                                displayMode = displayMode,
+                                columns = columns,
+                                contentPadding = PaddingValues(top = listTop, bottom = bottom),
+                                selection = selection,
+                                searchQuery = searchQuery,
+                                gridState = page.gridState,
+                                listState = page.listState,
+                                header = { modifier ->
+                                    if (!rail) {
+                                        LibraryViewHeader(
+                                            tree = tree,
+                                            shown = pageView,
+                                            count = count,
+                                            places = pages.strips,
+                                            modifier = modifier.graphicsLayer { pages.placeStrip(this, page) },
+                                        )
+                                    }
+                                },
+                                empty = {
+                                    // Matches in other views while this one has none: a way over to All
+                                    val inAll =
+                                        if (searchQuery.isNullOrEmpty() || pageView.id == LibraryViews.ALL_ID) {
+                                            0
+                                        } else {
+                                            getItemsForCategory(categories.first()).size
+                                        }
+                                    EmptyView(searchQuery, hasActiveFilters, inAll)
+                                },
+                                onClick = { manga ->
+                                    if (selection.isNotEmpty()) {
+                                        onToggleSelection(pageView, manga)
+                                    } else {
+                                        onClickManga(manga.manga.id)
+                                    }
+                                },
+                                onLongClick = { onToggleRangeSelection(pageView, it) },
+                                onClickContinueReading = onContinueReadingClicked,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                shift = { pages.shift(page) },
+                            )
+                        }
+                    }
                 }
                 // Under the refresh indicator, which comes after the content
                 if (!rail) StatusBarScrim(top)
@@ -247,7 +278,8 @@ fun libraryViewContent(
                 )
             }
             AnimatedVisibility(
-                visible = stripGone,
+                // Not over the strip a swipe brings in
+                visible = stripGone && pages.incoming == null,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     // Below the search field while it's at the top
