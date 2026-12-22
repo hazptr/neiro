@@ -21,12 +21,19 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import neiro.downloads.NotOnSource
 import neiro.home.HomePreferences
+import neiro.uploads.ChapterListCounts
+import neiro.uploads.ChapterListFilter
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.history.interactor.GetHistory
-import tachiyomi.domain.history.interactor.GetNextChapters
+import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
 
@@ -41,15 +48,16 @@ data class ContinueReading(
 )
 
 /**
- * The Continue reading pill's chapter, as History's resume picks it ([GetNextChapters] from the last chapter read), for
- * the library series read most recently that has one. History's list changes with every read and with chapters' read
+ * The Continue reading pill's chapter: the next unread one the series page lists, from the last chapter read on
+ * ([ContinueChapter]), for the library series read most recently that has one. History's list changes with every read and with chapters' read
  * state, so this follows; kept for the process, so the pill is there at once each time the library shows.
  */
 @Inject
 @SingleIn(AppScope::class)
 class LibraryContinue(
     private val getHistory: GetHistory,
-    private val getNextChapters: GetNextChapters,
+    private val getChapters: GetChaptersByMangaId,
+    private val getManga: GetManga,
     private val homePreferences: HomePreferences,
 ) {
     /** Null while the Continue reading button is off, without reading History. */
@@ -64,8 +72,7 @@ class LibraryContinue(
         .conflate()
         .mapLatest { recent ->
             recent.firstNotNullOfOrNull { last ->
-                val chapter = getNextChapters.await(last.mangaId, last.chapterId, onlyUnread = false).firstOrNull()
-                    ?: return@firstNotNullOfOrNull null
+                val chapter = nextChapter(last) ?: return@firstNotNullOfOrNull null
                 ContinueReading(
                     mangaId = last.mangaId,
                     chapterId = chapter.id,
@@ -77,6 +84,15 @@ class LibraryContinue(
             }
         }
         .flowOn(Dispatchers.IO)
+
+    private suspend fun nextChapter(last: HistoryWithRelations): Chapter? {
+        val manga = getManga.await(last.mangaId) ?: return null
+        val listed = getChapters.await(manga.id, applyScanlatorFilter = true)
+        val counted = ChapterListCounts.counted(listed, emptySet(), NotOnSource.kept(manga))
+        val shown = ChapterListFilter.apply(counted, manga, keepId = last.chapterId) { it }
+            .sortedWith(getChapterSort(manga, sortDescending = false))
+        return ContinueChapter.of(shown, getChapters.await(manga.id), last.chapterId, last.chapterNumber)
+    }
 
     private companion object {
         /** The recent library series looked at for a next chapter, newest first. */
