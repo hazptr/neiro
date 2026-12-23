@@ -19,8 +19,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.util.fastCoerceIn
 import ca.mpreg.webgpuviewer.viewer.ComposePageSize
 import ca.mpreg.webgpuviewer.viewer.ImagePage
@@ -115,6 +119,8 @@ class ErrorPage internal constructor(
 class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
     init {
         isPlaceholder = true
+        // Only the ring is captured out of the strip's viewport-sized slot, once it's laid out
+        if (viewer is WebGpuViewerContinuous) contentBounds = IntRect.Zero
     }
 
     /**
@@ -144,7 +150,10 @@ class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
                     .padding(top = maxHeight * STRIP_PROGRESS_TOP_FRACTION),
                 contentAlignment = Alignment.Center,
             ) {
-                CombinedCircularProgressIndicator(progress = { progress })
+                CombinedCircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.onGloballyPositioned { contentBounds = it.boundsInRoot().roundToIntRect() },
+                )
             }
         }
     }
