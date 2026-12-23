@@ -24,6 +24,7 @@ import eu.kanade.presentation.theme.colorscheme.TidalWaveColorScheme
 import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
+import eu.kanade.tachiyomi.util.system.isNightMode
 import mihon.app.di.appGraph
 
 @Composable
@@ -66,6 +67,17 @@ private fun BaseTachiyomiTheme(
             )
         },
         content = content,
+    )
+}
+
+/** The colours [TachiyomiTheme] has on [context], for a plain view. */
+fun themeColorScheme(context: Context): ColorScheme {
+    val uiPreferences = context.appGraph.uiPreferences
+    return getThemeColorScheme(
+        context = context,
+        appTheme = uiPreferences.appTheme.get(),
+        isDark = context.isNightMode(),
+        isAmoled = uiPreferences.themeDarkAmoled.get(),
     )
 }
 

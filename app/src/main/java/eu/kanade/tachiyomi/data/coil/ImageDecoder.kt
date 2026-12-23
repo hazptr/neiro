@@ -14,6 +14,7 @@ import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
+import coil3.request.bitmapConfig
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okio.BufferedSource
@@ -117,8 +118,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                 )
                 val budgetWidth = sqrt(MAX_PAGE_BYTES.toDouble() / bytesPerPixel * dec.width / dec.height).toInt()
                 val stripWidth = maxOf(viewWidth, min(dec.width / sampleSize, budgetWidth))
-                    // Older GPUs can't draw a texture wider than this
-                    .coerceAtMost(MAX_STRIP_WIDTH)
+                    .coerceAtMost(MAX_STRIP_SIDE)
                     .coerceIn(1, dec.width)
                 // ceil(width / decodeSample) >= stripWidth: strips only scale down
                 val decodeSample = (dec.width / stripWidth).coerceAtLeast(1)
@@ -133,7 +133,7 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
             val scale = stripWidth.toFloat() / frame.width
 
             // Strips of about the same size in bytes, so each takes about as long to upload
-            val stripRows = (STRIP_BYTES / (stripWidth * bytesPerPixel)).coerceAtLeast(1)
+            val stripRows = (STRIP_BYTES / (stripWidth * bytesPerPixel)).coerceIn(1, MAX_STRIP_SIDE)
             val bandRows = (stripRows / scale).toInt().coerceIn(1, frame.height)
             val matrix = Matrix().apply { setScale(scale, scale) }
             val band = createBitmap(frame.width, bandRows, config)
@@ -151,12 +151,22 @@ class ImageDecoder(private val resources: ImageSource, private val options: Opti
                 } else {
                     band
                 }
-                // createBitmap returns a mutable bitmap despite its docs, and copy is the only way to an immutable one
-                strip.copy(config, false).also { if (strip !== band) strip.recycle() }
+                strip.toStrip(config).also { if (strip !== band) strip.recycle() }
             }
             band.recycle()
             DecodeResult(image = StripsImage(strips), isSampled = stripWidth < pageWidth)
         }
+    }
+
+    /**
+     * A hardware bitmap uploads to the GPU here, off the threads that draw: a software one uploads in the middle of the
+     * first frame to show it, longer than a frame on a slow device, and stays in memory next to its texture.
+     */
+    private fun Bitmap.toStrip(config: Bitmap.Config): Bitmap {
+        // Coil asks for another config where hardware bitmaps are broken or file descriptors run low
+        val hardware = if (options.bitmapConfig == Bitmap.Config.HARDWARE) copy(Bitmap.Config.HARDWARE, false) else null
+        // createBitmap returns a mutable bitmap despite its docs, and copy is the only way to an immutable one
+        return hardware ?: copy(config, false)
     }
 
     class Factory : Decoder.Factory {
@@ -193,7 +203,8 @@ private const val STRIP_BYTES = 4 * 1024 * 1024
 
 private const val MAX_PAGE_BYTES = 128 * 1024 * 1024
 
-private const val MAX_STRIP_WIDTH = 4096
+// Older GPUs can't draw a texture with a longer side
+private const val MAX_STRIP_SIDE = 4096
 
 // Each decode holds the whole native frame until its strips are copied, and the reader loads pages ahead in parallel
 private val stripDecodes = Semaphore(1)
