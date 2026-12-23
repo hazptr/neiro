@@ -5,6 +5,13 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.42
+### Fixed
+- Stutter in long strip between pages, and when an animated page comes on screen.
+### Changed
+- Smoother scrolling and page turns in the high quality reader, most of all on Android 14 and later.
+- Download ahead no longer rechecks on every page.
+
 ## 0.21.3.41
 ### Added
 - Library updates screen: failed and skipped series with the reason, retry for one, a source or all.
