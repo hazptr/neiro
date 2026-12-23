@@ -468,6 +468,8 @@ android {
 
 dependencies {
     implementation(neiro.bundles.media3)
+    // Over Mihon's version of it
+    implementation(neiro.webgpuviewer)
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
     // neiro.db.TestDatabase: the app's driver over the bundled SQLite
