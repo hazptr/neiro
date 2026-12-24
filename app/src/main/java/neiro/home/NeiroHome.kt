@@ -1,13 +1,14 @@
 package neiro.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,11 +111,9 @@ import neiro.look.rememberLookChange
 import neiro.settings.newSettingsBadge
 import neiro.setup.Need
 import neiro.setup.NeedLine
-import neiro.setup.Restore
 import neiro.setup.Setup
 import neiro.setup.SetupFirst
 import neiro.setup.SetupGraph
-import neiro.setup.SetupPanel
 import neiro.setup.SetupStage
 import neiro.setup.currentNeeds
 import neiro.ui.LocalFloatingBarInsets
@@ -136,61 +135,68 @@ fun neiroHome(
 ): Boolean {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
-    val swipe by preferences.swipeTabs.collectAsState()
-    val tabBarSize by preferences.tabBarSize.collectAsState()
-    val tabBarLabels by preferences.tabBarLabels.collectAsState()
     val saved by preferences.tabs.collectAsState()
-    val tabletUi = isTabletUi()
     val current = tabNavigator.current as TopLevelRoute
     // The splash waits for the start tab to load; these load nothing and never say so
     if (current == TopLevelRoute.More || current == DownloadsRoute) {
         LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
     }
     val bar = remember(saved) { HomeTabs.parse(saved) }
-    val place = HomeTabs.placeOf(current, bar)
     val setup = remember { Setup.instance }
     val stage = setup.stage.collectAsStateWithLifecycle().value ?: return true
     val opensOn by preferences.opensOn.collectAsState()
+    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     if (stage == SetupStage.FIRST) {
         // A backup brings its own
         LaunchedEffect(opensOn, bar) { tabNavigator.replaceAll(HomeTabs.start(opensOn, bar)) }
-        val restoring by remember { Restore.instance.running }.collectAsStateWithLifecycle(false)
-        SetupFirst(
-            onStart = {
-                setup.enter(restoring)
-                // An empty Home has nothing for them
-                if (!restoring) tabNavigator.replaceAll(TopLevelRoute.Browse)
-            },
-        )
-        return true
     }
-    LaunchedEffect(Unit) {
-        context.metroGraph<DiscoverGraph>().discoverFill.start()
-        context.metroGraph<SetupGraph>().missingSources.goOn()
+    Box {
+        if (stage == SetupStage.DONE) SetUpHome(tabNavigator, bar, badge)
+        // Off the app, which is under it
+        AnimatedVisibility(
+            visible = stage == SetupStage.FIRST,
+            enter = EnterTransition.None,
+            exit = slideOutVertically(tween(420, easing = FastOutSlowInEasing)) { -it },
+        ) {
+            SetupFirst(
+                places = OpensOn.entries.filter { HomeTabs.placeOf(it.route, bar) in bar },
+                opensOn = opensOn,
+                onOpensOn = preferences.opensOn::set,
+                listsInBar = bar.containsAll(HomeTabs.lists),
+                onListsInBar = { preferences.tabs.set(HomeTabs.save(HomeTabs.withLists(bar, it))) },
+                onStart = { withSeries ->
+                    // An empty Home has nothing for them
+                    if (!withSeries) tabNavigator.replaceAll(TopLevelRoute.Browse)
+                    setup.finish()
+                },
+            )
+        }
     }
+    return true
+}
+
+/** The app itself, once it is set up. */
+@Composable
+private fun SetUpHome(
+    tabNavigator: Navigator,
+    bar: List<TopLevelRoute>,
+    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
+) {
+    val context = LocalContext.current
+    val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
+    val swipe by preferences.swipeTabs.collectAsState()
+    val tabBarSize by preferences.tabBarSize.collectAsState()
+    val tabBarLabels by preferences.tabBarLabels.collectAsState()
+    val tabletUi = isTabletUi()
+    val current = tabNavigator.current as TopLevelRoute
+    val place = HomeTabs.placeOf(current, bar)
+    LaunchedEffect(Unit) { context.metroGraph<DiscoverGraph>().discoverFill.start() }
     TabEvents(tabNavigator, bar)
     BackHandler(enabled = tabNavigator.canPop) {
         // From one of Home's lists to Reading first
         if (place != current) tabNavigator.replaceAll(HomeRoute) else tabNavigator.pop()
     }
     val needs = currentNeeds()
-    val panel: (@Composable () -> Unit)? = if (stage == SetupStage.PANEL) {
-        {
-            SetupPanel(
-                places = OpensOn.entries.filter { HomeTabs.placeOf(it.route, bar) in bar },
-                opensOn = opensOn,
-                onOpensOn = {
-                    preferences.opensOn.set(it)
-                    tabNavigator.replaceAll(it.route)
-                },
-                listsInBar = bar.containsAll(HomeTabs.lists),
-                onListsInBar = { preferences.tabs.set(HomeTabs.save(HomeTabs.withLists(bar, it))) },
-                onDone = setup::finish,
-            )
-        }
-    } else {
-        null
-    }
     CompositionLocalProvider(LocalHomeTabNavigator provides tabNavigator) {
         HomeLayout(
             tabNavigator,
@@ -217,11 +223,9 @@ fun neiroHome(
             swipe = swipe,
             barMetrics = barMetrics(tabBarSize),
             named = tabBarLabels,
-            panel = panel,
             need = needs.firstOrNull { it.isNow },
         )
     }
-    return true
 }
 
 /** The page of the series [id] a notification or shortcut names, or null when it is gone: the page can't open without. */
@@ -287,8 +291,6 @@ private fun HomeLayout(
     swipe: Boolean,
     barMetrics: BarMetrics,
     named: Boolean,
-    /** Setup's, in place of the bar. */
-    panel: (@Composable () -> Unit)?,
     /** What runs, over the bar. */
     need: Need?,
 ) {
@@ -354,11 +356,7 @@ private fun HomeLayout(
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            AnimatedContent(
-                targetState = panel != null,
-                transitionSpec = { slideInVertically { it } togetherWith slideOutVertically { it } },
-                label = "setup",
-            ) { settingUp -> if (settingUp) panel?.invoke() else bar() }
+            bar()
         }
     }
 

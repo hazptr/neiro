@@ -51,7 +51,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
-import neiro.setup.Setup
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -130,7 +129,6 @@ object HomeReader {
 
     /** From `ReaderActivity.onCreate`: [viewer] gives the viewer it shows. */
     fun attach(activity: ReaderActivity, viewer: () -> Viewer?) {
-        Setup.instance.finish()
         val session = Session(activity, viewer)
         activity.lifecycle.addObserver(session)
         val opened = opening?.takeIf {

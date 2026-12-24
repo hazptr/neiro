@@ -22,14 +22,20 @@ import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
@@ -43,6 +49,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.time.Duration.Companion.seconds
 
 /** What is wrong with a file picked as a backup, and the [reason] in full. */
 data class FileProblem(val kind: Kind, val reason: String) {
@@ -74,11 +81,18 @@ class Restore(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** One waits or runs, also right after the app was killed: Android starts it again. */
-    val running: Flow<Boolean> =
+    private val atWork: Flow<Boolean> =
         context.workManager.getWorkInfosByTagFlow(BackupRestoreWorker::class.java.name)
             .map { infos -> infos.any { !it.state.isFinished } }
-            .distinctUntilChanged()
+
+    /** From the file picked until its restore is under way: a large one takes a while to look through. */
+    private val checking = MutableStateFlow(false)
+
+    private var job: Job? = null
+
+    /** One waits or runs, also right after the app was killed: Android starts it again. */
+    val running: Flow<Boolean> =
+        combine(atWork, checking) { atWork, checking -> atWork || checking }.distinctUntilChanged()
 
     private val _share = MutableStateFlow(0f)
 
@@ -103,13 +117,25 @@ class Restore(
 
     /** Restores all of the backup [uri], or says what is wrong with it. */
     fun start(uri: Uri) {
-        scope.launch {
-            _problem.value = problemWith(uri)
-            if (_problem.value != null) return@launch
-            file.set(uri.toString())
-            stopped.set(false)
-            _share.value = 0f
-            BackupRestoreWorker.start(context.workManager, uri, RestoreOptions())
+        job?.cancel()
+        _share.value = 0f
+        _problem.value = null
+        checking.value = true
+        job = scope.launch {
+            try {
+                val problem = problemWith(uri)
+                ensureActive()
+                _problem.value = problem
+                if (problem != null) return@launch
+                file.set(uri.toString())
+                stopped.set(false)
+                BackupRestoreWorker.start(context.workManager, uri, RestoreOptions())
+                // One that is over before it was seen
+                val _ = withTimeoutOrNull(2.seconds) { atWork.first { it } }
+            } finally {
+                // Another file may have been picked meanwhile
+                if (isActive) checking.value = false
+            }
         }
     }
 
@@ -120,7 +146,15 @@ class Restore(
         return true
     }
 
-    fun cancel() = BackupRestoreWorker.stop(context.workManager)
+    fun cancel() {
+        job?.cancel()
+        checking.value = false
+        scope.launch {
+            // One that hasn't begun yet stops without a word
+            if (atWork.first()) stopped.set(true)
+            BackupRestoreWorker.stop(context.workManager)
+        }
+    }
 
     fun problemSeen() {
         _problem.value = null

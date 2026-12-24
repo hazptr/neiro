@@ -89,9 +89,8 @@ internal class StoryList private constructor(
     /** What stands under the row of the chapter with [id]. */
     fun after(id: Long): List<StoryLine> = lines[id].orEmpty()
 
-    /** Whether the row [key] left the page when reading went on: a chapter folded now, or a first page without [opening]. */
-    fun isLeftBehind(key: Any?, opening: Boolean): Boolean = when {
-        key is Int || key == "chapter" -> !opening
+    /** Whether the row [key] left the page when reading went on: a chapter folded now. */
+    fun isLeftBehind(key: Any?): Boolean = when {
         items.size == ordered.size -> false
         else -> folded.any { "chapter-${it.id}" == key }
     }

@@ -329,4 +329,8 @@
         <item quantity="one">%1$s not deleted</item>
         <item quantity="other">%1$s not deleted</item>
     </plurals>
+    <plurals name="neiro_story_votes">
+        <item quantity="one">%1$s vote</item>
+        <item quantity="other">%1$s votes</item>
+    </plurals>
 </resources>

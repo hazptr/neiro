@@ -3,11 +3,9 @@ package neiro.story
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
@@ -15,18 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceIn
-import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.ChapterSheetModel
 import neiro.home.SeriesStand
-import neiro.live.LiveSeries
 import neiro.related.rememberSeriesRelated
-import neiro.setup.Setup
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Instant
@@ -61,7 +53,6 @@ class Story internal constructor(
     internal val sheet: ChapterSheetModel,
     internal val list: StoryList,
     internal val model: StoryViewModel,
-    internal val openingState: LiveSeries.State?,
     internal val related: List<Manga>,
     internal val view: StoryView,
 ) {
@@ -71,11 +62,6 @@ class Story internal constructor(
     internal val stands: SeriesStand.Kind
         get() = model.stand?.kind
             ?: if (state.hasReadChapters) SeriesStand.Kind.MIDDLE else SeriesStand.Kind.NOT_STARTED
-
-    /** Whether the page starts with the page of a chapter, not with the cover and what the series is about. */
-    internal val startsWithPage: Boolean
-        get() = model.isPaged(manga) &&
-            (stands == SeriesStand.Kind.MIDDLE || stands == SeriesStand.Kind.UP_TO_DATE)
 
     /** Whether there is nothing more to read. */
     internal val isRead: Boolean
@@ -97,11 +83,6 @@ class Story internal constructor(
         view.foldOpen = !view.foldOpen
         val now = view.chaptersAt + if (view.foldOpen) list.rows else 0
         if (at != null) shown.requestScrollToItem(now, -at.offset)
-    }
-
-    /** Shows where the chapters begin, at once: nothing on the way there needs loading. */
-    internal fun goToChapters() {
-        view.list?.requestScrollToItem((view.chaptersAt - 1).coerceAtLeast(0), -view.barHeight)
     }
 
     /** Shows the chapter nearest to [number], opening the fold for one before your place. */
@@ -145,11 +126,8 @@ internal class StoryView(aboutOpen: MutableState<Boolean>, foldOpen: MutableStat
         val _ = if (isOpen(uploads)) opened.removeAll(ids.toSet()) else opened.addAll(ids)
     }
 
-    /** Where the picture is with the list at its top, in root pixels. */
+    /** Where the cover is with the list at its top, in root pixels. */
     var frame by mutableStateOf(Rect.Zero)
-
-    /** Where the picture is in the window now, which the reader opens from; null while it isn't in sight. */
-    var window: android.graphics.Rect? = null
 
     /** Where the first chapter is in the list. */
     var chaptersAt = 0
@@ -158,10 +136,10 @@ internal class StoryView(aboutOpen: MutableState<Boolean>, foldOpen: MutableStat
     var barHeight = 0
 
     /** Back to the top, where reading goes on, when [chapters] no longer has what the page was scrolled to. */
-    fun keepPlace(chapters: StoryList, opening: Boolean) {
+    fun keepPlace(chapters: StoryList) {
         val list = list ?: return
         val first = list.layoutInfo.visibleItemsInfo.firstOrNull() ?: return
-        if (first.index > 0 && chapters.isLeftBehind(first.key, opening)) list.requestScrollToItem(0)
+        if (first.index > 0 && chapters.isLeftBehind(first.key)) list.requestScrollToItem(0)
     }
 
     /** How far the top of the page has scrolled, in pixels; infinite once it has left the list. */
@@ -178,7 +156,6 @@ internal class GroupsAt(val group: String?)
 /** The series page's own state, before Mihon's is there, so both come at once. */
 @Composable
 fun storyOf(mangaId: Long): StoryViewModel {
-    LaunchedEffect(Unit) { Setup.instance.finish() }
     return metroViewModel<StoryViewModel>().also { it.start(mangaId) }
 }
 
@@ -194,7 +171,6 @@ fun rememberStory(
     val view = remember { StoryView(aboutOpen, foldOpen) }
     val related by rememberSeriesRelated(state)
     val model = storyOf(state.manga.id)
-    val opening = model.opening?.state?.collectAsState()?.value
     val fromPlace = sheet.first.fromPlace
     val facts = sheet.first.facts
     val hidden = sheet.first.hiddenGroups
@@ -211,19 +187,6 @@ fun rememberStory(
             sources = facts?.let { StoryList.Sources(it, hidden) },
         )
     }
-    SideEffect { view.keepPlace(list, opening = opening != null) }
-    return Story(state, nextUpdate, actions, sheet, list, model, opening, related, view)
+    SideEffect { view.keepPlace(list) }
+    return Story(state, nextUpdate, actions, sheet, list, model, related, view)
 }
-
-/**
- * How high the page's picture is on a screen of [height]: what the name, the facts and the first chapters leave of it.
- * Large text takes from the picture, never from them.
- */
-internal fun pictureHeight(height: Dp, fontScale: Float): Dp =
-    (height - BELOW_PICTURE * (0.4f + 0.6f * fontScale)).coerceIn(120.dp, 320.dp)
-
-/** Where a cover lands on the page of a series before that has said so. */
-internal fun Density.landing(width: Int, height: Int): Rect =
-    Rect(0f, 0f, width.toFloat(), pictureHeight(height.toDp(), fontScale).toPx())
-
-private val BELOW_PICTURE = 464.dp

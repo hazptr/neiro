@@ -88,7 +88,7 @@ fun StoryFoot(story: Story) {
 private fun storyButton(story: Story): MainButton? {
     val context = LocalContext.current
     val stand = story.model.stand ?: return null
-    return readButton(stand, story.manga.asMangaCover()) { story.model.read(context, story.view.window) }
+    return readButton(stand, story.manga.asMangaCover()) { story.model.read(context) }
 }
 
 /** The button that reads the series of [cover] on from where it [stand]s; null where there is nothing to read. */

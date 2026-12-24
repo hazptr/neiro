@@ -49,8 +49,6 @@ import mihon.icons.materialsymbols.rounded.Sync
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.home.ClockVeil
-import neiro.live.FollowPages
-import neiro.live.LiveSeries
 import neiro.look.CoverLands
 import neiro.look.appLook
 import neiro.look.lookColors
@@ -195,7 +193,7 @@ private fun menu(story: Story): List<AppBar.OverflowAction> {
     )
 }
 
-/** What stays while the bar changes: the page's sheets, and the place in the first chapter's pages. */
+/** What stays while the bar changes: the page's sheets. */
 @Composable
 private fun StorySheets(story: Story) {
     CoverLands(story.manga.id, story.view)
@@ -205,10 +203,6 @@ private fun StorySheets(story: Story) {
         ChapterSheet(state, actions, { story.view.groups = null }, setOf(ChapterSheetSection.GROUPS), at.group)
     }
     RelatedTitlesSheetHost(story.manga, story.state.source)
-    val opening = story.model.opening ?: return
-    val ready = story.openingState as? LiveSeries.State.Ready ?: return
-    story.view.list?.let { opening.listState = it }
-    FollowPages(opening, ready, headings = 0)
 }
 
 /** The bar's height under the status bar. */

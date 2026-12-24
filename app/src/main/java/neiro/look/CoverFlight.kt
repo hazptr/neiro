@@ -8,7 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +40,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -268,7 +273,10 @@ fun CoverFlightHost(navigator: Navigator) {
     val still = rememberStill()
     val tablet = isTabletUi()
     val window = LocalWindowInfo.current.containerSize
-    val landing = with(density) { landing(window.width, window.height) }.takeUnless { still || tablet }
+    val margin = appLook.margin
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val landing = with(density) { landing(margin, statusBar, window.width, isLtr) }.takeUnless { still || tablet }
     SideEffect { CoverFlights.landing = landing }
     LaunchedEffect(navigator.current, navigator.routes.size) { CoverFlights.moved(navigator) }
 

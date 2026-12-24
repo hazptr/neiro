@@ -45,15 +45,13 @@ class StoryListTest {
     }
 
     @Test
-    fun `chapters folded since and the first chapter's pages are left behind`() {
-        list().isLeftBehind("chapter-3", opening = false) shouldBe true
-        list(open = true).isLeftBehind("chapter-3", opening = false) shouldBe false
-        list().isLeftBehind("chapter-4", opening = false) shouldBe false
+    fun `chapters folded since are left behind`() {
+        list().isLeftBehind("chapter-3") shouldBe true
+        list(open = true).isLeftBehind("chapter-3") shouldBe false
+        list().isLeftBehind("chapter-4") shouldBe false
         // Another upload took its row
-        list().isLeftBehind("chapter-77", opening = false) shouldBe false
-        list().isLeftBehind(2, opening = false) shouldBe true
-        list().isLeftBehind(2, opening = true) shouldBe false
-        list().isLeftBehind("story-facts", opening = false) shouldBe false
+        list().isLeftBehind("chapter-77") shouldBe false
+        list().isLeftBehind("story-facts") shouldBe false
     }
 
     @Test

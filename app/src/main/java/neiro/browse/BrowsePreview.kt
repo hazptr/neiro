@@ -61,7 +61,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Favorite
-import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import neiro.live.LivePages
 import neiro.live.LiveSeries
@@ -70,13 +69,22 @@ import neiro.look.Look
 import neiro.look.LookIcon
 import neiro.look.LookLiveBar
 import neiro.look.appLook
+import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookMargin
+import neiro.preview.contentRatingLabel
+import neiro.preview.firstOf
+import neiro.preview.scoreText
+import neiro.preview.statusText
+import neiro.preview.translatedFrom
 import neiro.related.RelatedTitlesSheetHost
 import neiro.related.RelatedTitlesSupport
 import neiro.related.rememberRelatedTitlesSheet
+import neiro.story.Quiet
+import neiro.story.Word
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -182,7 +190,16 @@ private fun SeriesPreview(
                 active = active,
                 openWebView = navigator::push,
                 modifier = Modifier.fillMaxSize(),
-                header = { About(manga, openSeries, onRelated = { related = true }.takeIf { hasRelated }) },
+                header = {
+                    About(
+                        manga,
+                        series.source.legacyLang,
+                        openSeries,
+                        onRelated = {
+                            related = true
+                        }.takeIf { hasRelated },
+                    )
+                },
                 footer = if (hasRelated) {
                     {
                         val label = stringResource(MR.strings.related_titles_more_like_this)
@@ -241,25 +258,33 @@ private fun TopRow(title: String, source: String, onSeries: () -> Unit, onClose:
         navigateUp = onClose,
         navigationIcon = MaterialSymbols.Rounded.Close,
         actions = {
-            IconButton(onClick = onSeries) {
-                Icon(MaterialSymbols.Rounded.Info, stringResource(MR.strings.neiro_live_series_page))
-            }
+            Word(stringResource(MR.strings.chapters) + " ›", onSeries, color = lookColors.accent)
         },
     )
 }
 
 @Composable
-private fun About(manga: Manga, onSeries: () -> Unit, onRelated: (() -> Unit)?) {
+private fun About(manga: Manga, sourceLanguage: String, onSeries: () -> Unit, onRelated: (() -> Unit)?) {
     // A look's link is a row of its own, under the cover
     val linked = LocalLook.current != Look.MATERIAL
     Row(Modifier.fillMaxWidth().padding(horizontal = lookMargin(16.dp), vertical = 8.dp)) {
         MangaCover.Book(data = manga, modifier = Modifier.width(120.dp), onClick = onSeries)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
+            val facts = listOfNotNull(
+                scoreText(manga),
+                manga.author?.let(::firstOf),
+                statusText(manga.status),
+                translatedFrom(manga, sourceLanguage),
+                manga.contentRating?.let { stringResource(contentRatingLabel(it)) },
+            )
+            if (facts.isNotEmpty()) {
+                Quiet(facts.joinToString(" · "), Modifier.padding(bottom = 6.dp), maxLines = 2)
+            }
             Text(
                 text = remember(manga.description) { plainDescription(manga.description) },
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 7,
+                maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
             )
             if (onRelated != null && !linked) {

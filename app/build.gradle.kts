@@ -105,7 +105,7 @@ android {
             initWith(release)
 
             // The operator's test app: minified, over neiro-next-1's debug build
-            versionNameSuffix = "-next4b"
+            versionNameSuffix = "-next5"
             applicationIdSuffix = ".next"
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
@@ -130,7 +130,7 @@ android {
             isEnable = true
             isUniversalApk = false
             reset()
-            include("arm64-v8a", "x86_64")
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 

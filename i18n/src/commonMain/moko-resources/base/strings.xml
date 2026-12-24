@@ -448,7 +448,6 @@
     <string name="neiro_read_of">%1$d of %2$d read</string>
     <string name="neiro_setup">Setup</string>
     <string name="neiro_setup_start">Start</string>
-    <string name="neiro_setup_done">Done</string>
     <string name="neiro_setup_lists">Updates and History</string>
     <string name="neiro_setup_lists_home">On Home</string>
     <string name="neiro_setup_lists_bar">In the bar</string>

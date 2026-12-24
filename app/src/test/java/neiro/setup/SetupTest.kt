@@ -17,13 +17,13 @@ class SetupTest {
     @Test
     fun `every stage`() {
         fun stages(done: Boolean, inside: Boolean) = listOf(true, false).flatMap { empty ->
-            listOf(false, true).map { restoring -> setupStage(done, inside, empty, restoring) }
+            listOf(false, true).map { restoring -> setupStage(done, inside, SetupLibrary(empty, restoring)) }
         }
         // Empty, empty and restoring, a library, a library and restoring
         stages(done = false, inside = false) shouldBe
-            listOf(SetupStage.FIRST, SetupStage.FIRST, SetupStage.PANEL, SetupStage.FIRST)
+            List(4) { SetupStage.FIRST }
         stages(done = false, inside = true) shouldBe
-            listOf(SetupStage.DONE, SetupStage.PANEL, SetupStage.PANEL, SetupStage.PANEL)
+            listOf(SetupStage.DONE, SetupStage.FIRST, SetupStage.FIRST, SetupStage.FIRST)
         stages(done = true, inside = false) shouldBe List(4) { SetupStage.DONE }
         stages(done = true, inside = true) shouldBe List(4) { SetupStage.DONE }
     }

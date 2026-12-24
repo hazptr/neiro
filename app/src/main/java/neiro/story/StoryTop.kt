@@ -1,60 +1,53 @@
 package neiro.story
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import eu.kanade.tachiyomi.util.system.openInBrowser
+import neiro.browse.plainDescription
 import neiro.chapters.QuickChips
 import neiro.downloads.rememberHiddenDownloads
-import neiro.home.KeptPicture
-import neiro.home.LoadedPicture
 import neiro.home.SeriesStand
 import neiro.home.movingCoverColors
-import neiro.live.LiveSeries
-import neiro.live.PlacePage
-import neiro.live.chapterItems
-import neiro.live.isSold
 import neiro.look.CoverFlights
 import neiro.look.PictureEdge
 import neiro.look.appLook
@@ -62,17 +55,24 @@ import neiro.look.lookActive
 import neiro.look.lookColors
 import neiro.match.UnmatchedChips
 import neiro.preview.BannerPicture
-import neiro.preview.PlainCover
-import neiro.preview.UPPER_PART
 import neiro.preview.appLocale
+import neiro.preview.compactCount
+import neiro.preview.contentRatingLabel
 import neiro.preview.firstOf
+import neiro.preview.percent
 import neiro.preview.rememberBanner
-import neiro.preview.scoreText
+import neiro.preview.shownAltTitles
+import neiro.preview.shownExtraInfo
+import neiro.preview.shownLinks
+import neiro.preview.shownRating
+import neiro.preview.shownTrackers
+import neiro.preview.statItems
 import neiro.preview.statusText
 import neiro.preview.translatedFrom
 import neiro.related.SeriesRelatedRow
 import neiro.updates.SeriesUpdateNotice
 import neiro.uploads.ChapterUploads
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
@@ -84,13 +84,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
-import kotlin.time.Clock
-import android.graphics.Rect as WindowRect
 
 /**
- * The page above the chapters: the page the series was left at, its name and what is to come; or, for a series not
- * started or read as a long strip, what it is about, and of the first its first chapter. [bar] is the height of what stands over the top; null where all
- * that stands beside the chapters ([StoryPane]).
+ * What stands above the chapters: the series, and what is to come. [bar] is the height of what stands over the top; null
+ * where the series stands beside the chapters ([StoryPane]).
  */
 fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
     var count = 0
@@ -98,30 +95,11 @@ fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
         item(key = key, contentType = key) { content() }
         count++
     }
-    if (bar == null) {
-        // In the pane
-    } else if (story.startsWithPage) {
-        part("story-picture") { StoryPicture(story, bar) }
-        part("story-name") { StoryName(story) }
-    } else {
-        part("story-about") { Column { StoryIntro(story, bar) } }
-    }
-    val opening = story.model.opening.takeIf { story.stands == SeriesStand.Kind.NOT_STARTED }
-    if (opening != null || story.model.page == PlacePage.Ask) {
-        part("story-jump") { ChaptersJump(story) }
-    }
-    if (opening != null) {
-        val shown = story.openingState ?: LiveSeries.State.Loading
-        chapterItems(opening, shown, story.manga, openWebView = { story.actions.onWebView?.invoke() })
-        count += if (shown is LiveSeries.State.Ready) shown.pages.size + 1 else 1
-    }
+    if (bar != null) part("story-about") { Column { StoryIntro(story, bar, INTRO_LINES) } }
     part("story-facts") {
         Column {
             StoryFacts(story)
-            if (bar != null) {
-                PageTrouble(story)
-                SeriesUpdateNotice(story.manga)
-            }
+            if (bar != null) SeriesUpdateNotice(story.manga)
         }
     }
     if (story.sheet.first.groupsOffered) part("story-groups") { GroupLine(story) }
@@ -151,100 +129,13 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
     item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
 }
 
-/** The page's left side where the screen has room for two: the same top, and what the series is about under it. */
+/** The page's left side where the screen has room for two. */
 @Composable
 fun StoryPane(story: Story, bar: Dp) {
     Column {
-        if (story.startsWithPage) {
-            Spacer(Modifier.height(bar))
-            StoryPicture(story, bar = 0.dp, fixed = PANE_PICTURE)
-            StoryName(story)
-            Description(story, PANE_LINES)
-        } else {
-            StoryIntro(story, bar)
-        }
-        PageTrouble(story)
+        StoryIntro(story, bar, PANE_LINES)
         SeriesUpdateNotice(story.manga)
         LikeThis(story)
-    }
-}
-
-/**
- * The page the series is at, up to the top of the screen; its cover until that is there. A tap reads on. Without
- * either only the room of the [bar] over it.
- */
-@Composable
-private fun StoryPicture(story: Story, bar: Dp, fixed: Dp? = null) {
-    if (story.model.page is PlacePage.None && story.manga.thumbnailUrl.isNullOrBlank()) {
-        return Spacer(Modifier.height(bar))
-    }
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val window = LocalWindowInfo.current.containerSize
-    val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val height = fixed ?: when (story.stands) {
-        SeriesStand.Kind.UP_TO_DATE -> UP_TO_DATE_PICTURE
-        else -> pictureHeight(with(density) { window.height.toDp() } - under, density.fontScale)
-    }
-    val model = story.model
-    val view = story.view
-    val cover = movingCoverColors(story.manga.asMangaCover())
-    val page = model.page
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(height)
-            .onGloballyPositioned {
-                val scrolled = view.scrolled()
-                val at = it.positionInRoot()
-                if (scrolled != Float.MAX_VALUE) view.frame = Rect(at + Offset(0f, scrolled), it.size.toSize())
-                val seen = it.boundsInWindow()
-                view.window = WindowRect(seen.left.toInt(), seen.top.toInt(), seen.right.toInt(), seen.bottom.toInt())
-                    .takeIf { rect -> rect.height() >= it.size.height * 0.98f }
-            }
-            .drawWithContent { if (!CoverFlights.hidesPage(story.manga.id)) drawContent() }
-            .then(appLook.pictureEdge(PictureEdge.FOOT, model.share, cover.container))
-            .clickable(onClickLabel = stringResource(MR.strings.neiro_home_continue), role = Role.Button) {
-                model.read(context, view.window)
-            },
-    ) {
-        Crossfade(
-            page.takeIf {
-                it is PlacePage.Kept || it is PlacePage.Live
-            },
-            animationSpec = tween(220),
-            label = "page",
-        ) {
-            when (it) {
-                is PlacePage.Kept -> KeptPicture(it.image, it.crop, Modifier.fillMaxSize())
-                is PlacePage.Live -> LoadedPicture(it.image, Modifier.fillMaxSize())
-                else -> PlainCover(
-                    story.manga,
-                    Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alignment = UPPER_PART,
-                )
-            }
-        }
-        if (page == PlacePage.Ask) {
-            Button(onClick = { model.load(asked = true) }, modifier = Modifier.align(Alignment.Center)) {
-                Text(stringResource(MR.strings.neiro_story_show_page))
-            }
-        }
-    }
-}
-
-@Composable
-private fun StoryName(story: Story) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .aboutClick(story)
-            .padding(horizontal = appLook.margin)
-            .padding(top = 12.dp, bottom = 4.dp),
-    ) {
-        appLook.title(story.manga.title, Modifier)
-        Quiet(facts(story), Modifier.padding(top = 2.dp))
     }
 }
 
@@ -257,35 +148,35 @@ private fun Modifier.aboutClick(story: Story): Modifier = combinedClickable(
     onClick = { story.view.aboutOpen = true },
 )
 
-/** "Nila Harrow · Ongoing · 87% · Moon Press · From Korean ›"; the score while it helps choosing. */
+/** "Nila Harrow · Ongoing · Moon Press · From Korean · Teen ›" */
 @Composable
 private fun facts(story: Story): String = listOfNotNull(
     story.manga.author?.let(::firstOf),
     statusText(story.manga.status),
-    if (story.stands == SeriesStand.Kind.NOT_STARTED) scoreText(story.manga) else null,
     story.state.sourceName,
     translatedFrom(story.manga, story.state.source.legacyLang),
+    story.manga.contentRating?.let { stringResource(contentRatingLabel(it)) },
 ).joinToString(" · ") + " ›"
 
-/** The cover and what the series is about; its banner over that where no page is to come or it isn't there yet. */
+/** The series under its banner: its cover and names, how others like it, what it is about in [lines], and links. */
 @Composable
-private fun StoryIntro(story: Story, bar: Dp) {
+private fun StoryIntro(story: Story, bar: Dp, lines: Int) {
     val view = story.view
-    val hasNoPage = story.stands == SeriesStand.Kind.NOT_STARTED || !story.model.isPaged(story.manga)
-    val banner = if (hasNoPage) rememberBanner(story.manga) else null
+    val manga = story.manga
+    val banner = rememberBanner(manga)
     if (banner != null) {
-        val color = movingCoverColors(story.manga.asMangaCover()).container
+        val color = movingCoverColors(manga.asMangaCover()).container
         val edge = appLook.pictureEdge(PictureEdge.FOOT, story.model.share, color)
         BannerPicture(banner, Modifier.fillMaxWidth().height(bar + BANNER_UNDER_BAR).then(edge))
     }
-    Column(Modifier.padding(top = if (banner != null) 12.dp else bar + 4.dp)) {
+    Column(Modifier.padding(top = if (banner != null) 12.dp else bar + INTRO_TOP)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = appLook.margin),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             appLook.cover(
-                story.manga.asMangaCover(),
-                story.manga.title,
+                manga.asMangaCover(),
+                manga.title,
                 Modifier
                     .width(INTRO_COVER)
                     .onGloballyPositioned {
@@ -293,7 +184,7 @@ private fun StoryIntro(story: Story, bar: Dp) {
                         if (scrolled == Float.MAX_VALUE) return@onGloballyPositioned
                         view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
                     }
-                    .drawWithContent { if (!CoverFlights.hidesPage(story.manga.id)) drawContent() }
+                    .drawWithContent { if (!CoverFlights.hidesPage(manga.id)) drawContent() }
                     .clickable(
                         onClickLabel = stringResource(MR.strings.manga_cover),
                         role = Role.Button,
@@ -304,7 +195,8 @@ private fun StoryIntro(story: Story, bar: Dp) {
                 Modifier.weight(1f).heightIn(min = INTRO_COVER).aboutClick(story),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                appLook.title(story.manga.title, Modifier)
+                appLook.title(manga.title, Modifier)
+                remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() }?.let { Quiet(it) }
                 Quiet(facts(story), maxLines = 3)
                 if (story.stands == SeriesStand.Kind.MIDDLE) PlaceLine(story)
                 if (story.stands == SeriesStand.Kind.FINISHED) {
@@ -314,7 +206,68 @@ private fun StoryIntro(story: Story, bar: Dp) {
                 }
             }
         }
-        Description(story, INTRO_LINES)
+        Numbers(story)
+        Description(story, lines)
+        Links(manga)
+    }
+}
+
+/** How others like the series, in numbers: "87%" over "1.2K votes", and those who follow it. */
+@Composable
+private fun Numbers(story: Story) {
+    val manga = story.manga
+    val locale = appLocale()
+    val rating = manga.shownRating
+    val numbers = listOfNotNull(
+        rating?.let {
+            val votes = it.votes
+            val label = if (votes != null && votes > 0) {
+                val count = remember(votes, locale) { compactCount(votes.toLong(), locale) }
+                pluralStringResource(MR.plurals.neiro_story_votes, votes, count)
+            } else {
+                stringResource(MR.strings.preview_rating)
+            }
+            percent(it.score, locale) to label
+        },
+    ) + statItems(manga.stats).map { compactCount(it.count, locale) to stringResource(it.label) }
+    if (numbers.isEmpty()) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .aboutClick(story)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = appLook.margin)
+            .padding(top = 14.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        numbers.forEach { (number, label) ->
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(
+                    text = number,
+                    style = appLook.fitted(MaterialTheme.typography.titleLarge, number),
+                    maxLines = 1,
+                )
+                Quiet(label, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** Where else the series is: its trackers' pages and the links its source has. */
+@Composable
+private fun Links(manga: Manga) {
+    val context = LocalContext.current
+    val links = remember(manga.externalLinks, manga.trackers) {
+        (manga.shownLinks + manga.shownTrackers).filter { it.url.isNotEmpty() }.distinctBy { it.url }
+    }
+    if (links.isEmpty()) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = appLook.margin - 12.dp),
+    ) {
+        links.forEach { Word("${it.label} ↗", { context.openInBrowser(it.url) }) }
     }
 }
 
@@ -327,13 +280,14 @@ private fun PlaceLine(story: Story) {
     Quiet(listOfNotNull(chapter, percent?.let { "$it%" }).joinToString(" · "), color = lookColors.ink)
 }
 
-/** The first lines of what the series is about, and its tags; a tap opens the rest. */
+/** The first lines of what the series is about, its tags and what else its source says; a tap opens the rest. */
 @Composable
 private fun Description(story: Story, lines: Int) {
     val manga = story.manga
-    val text = manga.description?.trim().orEmpty()
+    val text = remember(manga.description) { plainDescription(manga.description) }
     val tags = manga.genre.orEmpty()
-    if (text.isEmpty() && tags.isEmpty()) return
+    val extra = manga.shownExtraInfo.take(EXTRA_LINES)
+    if (text.isEmpty() && tags.isEmpty() && extra.isEmpty()) return
     Column(
         Modifier
             .fillMaxWidth()
@@ -350,22 +304,16 @@ private fun Description(story: Story, lines: Int) {
             )
         }
         if (tags.isNotEmpty()) Quiet(tags.joinToString(" · "))
-    }
-}
-
-/** "41 chapters", over the first one, which leads past it. */
-@Composable
-private fun ChaptersJump(story: Story) {
-    val count = story.state.processedChapters.size
-    Row(Modifier.fillMaxWidth().padding(horizontal = appLook.margin - 12.dp)) {
-        TextButton(onClick = story::goToChapters) {
-            Text(pluralStringResource(MR.plurals.manga_num_chapters, count, count) + " ›")
-        }
-        if (story.model.page == PlacePage.Ask) {
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { story.model.load(asked = true) }) {
-                Text(stringResource(MR.strings.neiro_story_show_page))
-            }
+        extra.forEach { line ->
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(lookColors.mid)) { append("${line.label}  ") }
+                    append(line.value)
+                },
+                style = appLook.fitted(MaterialTheme.typography.bodyMedium, line.label + line.value),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -496,35 +444,6 @@ internal fun nextDay(at: Long): String? {
     return DateTimeFormatter.ofPattern(if (days < 7) "EEEE" else "d MMM", appLocale()).format(date)
 }
 
-/** One line where the page couldn't be loaded, with the way on. */
-@Composable
-private fun PageTrouble(story: Story) {
-    val page = story.model.page as? PlacePage.None ?: return
-    if (!story.startsWithPage || (page.error == null && !page.offline)) return
-    val locked = story.model.stand?.chapter?.isSold(Clock.System.now()) == true
-    val onWebView = story.actions.onWebView
-    Row(
-        Modifier.fillMaxWidth().padding(start = appLook.margin, end = appLook.margin - 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Quiet(
-            stringResource(
-                when {
-                    page.offline -> MR.strings.neiro_story_offline
-                    locked -> MR.strings.neiro_view_locked
-                    else -> MR.strings.neiro_live_failed
-                },
-            ),
-            Modifier.weight(1f),
-        )
-        if (locked && onWebView != null) {
-            Word(stringResource(MR.strings.action_open_in_web_view), onWebView)
-        } else {
-            Word(stringResource(MR.strings.action_retry), { story.model.load(asked = true) })
-        }
-    }
-}
-
 @Composable
 private fun LikeThis(story: Story) {
     if (story.related.isEmpty()) return
@@ -547,9 +466,16 @@ internal fun Quiet(
     overflow = TextOverflow.Ellipsis,
 )
 
-private val UP_TO_DATE_PICTURE = 210.dp
-private val PANE_PICTURE = 280.dp
 private val INTRO_COVER = 132.dp
+private val INTRO_TOP = 4.dp
 private val BANNER_UNDER_BAR = 96.dp
 private const val INTRO_LINES = 4
 private const val PANE_LINES = 8
+private const val EXTRA_LINES = 3
+
+/** Where a cover lands on the page of a series before that has said so: [start] from the side, under the bar. */
+internal fun Density.landing(start: Dp, statusBar: Dp, width: Int, isLtr: Boolean): Rect {
+    val size = Size(INTRO_COVER.toPx(), INTRO_COVER.toPx() * 1.5f)
+    val left = if (isLtr) start.toPx() else width - start.toPx() - size.width
+    return Rect(Offset(left, (statusBar + BAR + INTRO_TOP).toPx()), size)
+}

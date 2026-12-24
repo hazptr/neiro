@@ -616,9 +616,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`LocalLibraryRail`) `LibraryHeader` leaves the top-level views out. Without Library in the bar the rail has only the tabs.
 - **Setup:** `neiro.setup` takes the place of Mihon's onboarding, whose files stay and are never called
   (`ShowOnboarding` and `OnboardingRoute`; a merge must not bring a call back). `neiroHome` draws it: `SetupFirst`
-  instead of the app while the library is empty, `SetupPanel` instead of the bar once it isn't. `setupStage` decides
-  from `__APP_STATE_neiro_setup_done`, Mihon's `onboarding_complete` (set, so an update never sees the first screen),
-  the library and whether a restore runs. The first screen's picture is `SetupPage` alone. A new install starts on the
+  instead of the app until Start, with the choices about a library once there is one. `setupStage` decides from
+  `__APP_STATE_neiro_setup_done`, Mihon's `onboarding_complete` (an update with an empty library never sees the first
+  screen), the library and whether a restore runs. The picture is `SetupPage`, then `CoverWall`. A new install starts on the
   look Line, an update on Material (`Setup.onAppStart`); the installer is Mihon's default. `Restore` starts Mihon's
   worker with all options; `MissingSources` gets the library's sources from the stores, one Android question after the
   other; `InstallPermission` opens Android's page for installing apps the first time a source is got; `Needs` is what

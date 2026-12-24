@@ -146,8 +146,8 @@ class Needs(
     private val noFolder = combine(
         storagePreferences.baseStorageDirectory.changes(),
         backupPreferences.backupInterval.changes(),
-        setup.libraryEmpty,
-    ) { _, interval, empty -> interval > 0 && empty == false && !DownloadLocation.granted() }
+        setup.library,
+    ) { _, interval, library -> interval > 0 && library?.isEmpty == false && !DownloadLocation.granted() }
 
     private val loggedOut = combine(
         db.followed("manga_track").map {

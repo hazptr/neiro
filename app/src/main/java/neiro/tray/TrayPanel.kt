@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.relativeTimeSpanString
+import neiro.browse.plainDescription
 import neiro.home.HomeChoice
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
@@ -114,8 +115,8 @@ class TraySeries(
         get() = isPaged && isStarted
 
     /** What it is about, else its tags. */
-    internal val about: String?
-        get() = manga.description?.trim()?.ifEmpty { null } ?: manga.genre?.joinToString(" · ")?.ifEmpty { null }
+    internal val about: String? =
+        plainDescription(manga.description).ifEmpty { null } ?: manga.genre?.joinToString(" · ")?.ifEmpty { null }
 }
 
 /** What can be done from a tray besides reading; those left out aren't offered. */
@@ -189,13 +190,15 @@ internal fun TrayPanel(
             Name(name, actions.onOpenSeries)
             Column(Modifier.weight(1f)) {
                 if (series.hasPage) {
-                    Standing(series, kind, actions.onDownload)
+                    Standing(series, kind, actions)
                 } else {
-                    InShort(series, kind, details, actions.onDownload)
+                    InShort(series, kind, details, actions.onOpenSeries)
                 }
             }
+            val onDownload = actions.onDownload.takeIf { !series.hasPage && kind == SeriesStand.Kind.MIDDLE }
             if (!series.hasPage && button == null && actions.onAdd == null && !isAsking) return@Column
             Row(Modifier.heightIn(min = TRAY_BUTTON), verticalAlignment = Alignment.CenterVertically) {
+                onDownload?.let { Box(Modifier.offset(x = (-12).dp)) { DownloadWord(it) } }
                 actions.onAdd?.let { Word(stringResource(MR.strings.action_add), it, Modifier.offset(x = (-12).dp)) }
                 actions.onNotForMe?.let {
                     Word(stringResource(MR.strings.neiro_try_next_not_for_me), it, Modifier.offset(x = (-12).dp))
@@ -244,21 +247,25 @@ private fun Name(name: String, onClick: () -> Unit) {
 
 /** How far it is read, and what else to do with it. */
 @Composable
-private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, onDownload: ((DownloadAction) -> Unit)?) {
+private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, actions: TrayActions) {
     Quiet(stringResource(MR.strings.neiro_read_of, series.read, series.total), Modifier.padding(top = 2.dp))
     val isMiddle = kind == SeriesStand.Kind.MIDDLE
     if (isMiddle) {
         series.lastRead?.let { Quiet(stringResource(MR.strings.neiro_tray_last_read, relativeTimeSpanString(it))) }
         // Its text in line with what is over it
-        if (onDownload != null) Box(Modifier.offset(x = (-12).dp)) { DownloadWord(onDownload) }
+        Row(Modifier.offset(x = (-12).dp)) {
+            ChaptersWord(actions.onOpenSeries)
+            actions.onDownload?.let { DownloadWord(it) }
+        }
         return
     }
     val isFinished = kind == SeriesStand.Kind.FINISHED
     val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
     Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
-    if (isFinished) return
-    val next = series.manga.expectedNextUpdate?.let { nextDay(it.toEpochMilliseconds()) } ?: return
-    Quiet(stringResource(MR.strings.neiro_story_next_around, next))
+    series.manga.expectedNextUpdate?.takeIf { !isFinished }?.let { nextDay(it.toEpochMilliseconds()) }?.let {
+        Quiet(stringResource(MR.strings.neiro_story_next_around, it))
+    }
+    Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
 }
 
 /** Without a page: where it stands and what it is about, from edge to edge. */
@@ -267,19 +274,17 @@ private fun ColumnScope.InShort(
     series: TraySeries,
     kind: SeriesStand.Kind,
     details: TrayDetails?,
-    onDownload: ((DownloadAction) -> Unit)?,
+    onOpenSeries: () -> Unit,
 ) {
     val facts = if (series.isStarted) startedFacts(series, kind) else newFacts(series, kind, details)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Quiet(facts.joinToString(" · "), Modifier.weight(1f))
         // The line keeps its height; the word is as large to the touch as elsewhere
         Box(Modifier.height(0.dp).wrapContentHeight(unbounded = true).offset(x = 12.dp)) {
-            when {
-                details?.state is TrayDetails.State.Failed -> Word(
-                    stringResource(MR.strings.action_retry),
-                    details::load,
-                )
-                kind == SeriesStand.Kind.MIDDLE && onDownload != null -> DownloadWord(onDownload)
+            if (details?.state is TrayDetails.State.Failed) {
+                Word(stringResource(MR.strings.action_retry), details::load)
+            } else {
+                ChaptersWord(onOpenSeries)
             }
         }
     }
@@ -327,6 +332,11 @@ private fun newFacts(series: TraySeries, kind: SeriesStand.Kind, details: TrayDe
         manga.author?.let(::firstOf),
     )
 }
+
+/** To the series' page, where its chapters are. */
+@Composable
+private fun ChaptersWord(onClick: () -> Unit) =
+    Word(stringResource(MR.strings.chapters) + " ›", onClick, color = lookColors.accent)
 
 @Composable
 private fun DownloadWord(onDownload: (DownloadAction) -> Unit) {
