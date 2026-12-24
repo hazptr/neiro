@@ -143,8 +143,17 @@ internal class MainButton(
 @Immutable
 internal class TraySpots(val cover: Float, val button: Float?)
 
-/** [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. */
-internal class Foot(val start: FootSide, val button: MainButton?, val text: String, val end: FootSide?)
+/**
+ * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]
+ * is what the screen's round corners take of each side.
+ */
+internal class Foot(
+    val start: FootSide,
+    val button: MainButton?,
+    val text: String,
+    val end: FootSide?,
+    val corner: Dp = 0.dp,
+)
 
 /** [menu] opens at it. */
 internal class FootSide(

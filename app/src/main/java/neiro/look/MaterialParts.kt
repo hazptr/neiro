@@ -53,7 +53,8 @@ internal object MaterialParts : AppLookParts() {
         text = text,
         modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.titleLarge,
-        maxLines = 2,
+        autoSize = titleSize(MaterialTheme.typography.titleLarge),
+        maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
 
@@ -68,17 +69,17 @@ internal object MaterialParts : AppLookParts() {
     @Composable
     override fun foot(foot: Foot, modifier: Modifier) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            modifier.padding(top = 8.dp, end = if (foot.end == null) margin else 0.dp, bottom = 8.dp),
+            modifier.padding(top = 8.dp, end = if (foot.end == null) margin + foot.corner else 0.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FootAction(foot.start, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
+            FootAction(foot, false, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
             val button = foot.button
             if (button == null) {
                 FootText(foot.text, Modifier.weight(1f))
             } else {
                 MaterialButton(button, Modifier.weight(1f))
             }
-            FootAction(foot.end, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
+            FootAction(foot, true, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
         }
     }
 

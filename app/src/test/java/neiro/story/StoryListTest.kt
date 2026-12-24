@@ -139,10 +139,11 @@ class StoryListTest {
     }
 
     @Test
-    fun `with nothing left the last three stay in sight`() {
+    fun `with nothing left every chapter is listed in the series' own order`() {
         val read = (9 downTo 1).map { row(it, read = true) }
         val list = list(SeriesStand(Kind.UP_TO_DATE, chapter(9, read = true)), listed = read)
-        list.ids() shouldBe listOf(7L, 8L, 9L)
+        list.ids() shouldBe (9L downTo 1L).toList()
+        list.folded shouldBe emptyList()
         list.here shouldBe null
     }
 

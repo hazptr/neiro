@@ -120,8 +120,8 @@ internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> S
         languageName = languageTag(chapter.language)?.let(languageName),
         volume = knownNumber(chapter.volume),
         number = knownNumber(chapter.number),
-        views = chapter.stats.views,
-        likes = chapter.stats.likes,
+        views = chapter.stats.views?.takeIf { it > 0 },
+        likes = chapter.stats.likes?.takeIf { it > 0 },
         hasMusic = chapter.hasMusic,
     )
 }
@@ -174,7 +174,7 @@ internal fun rowFacts(row: ChapterRow, title: String, date: String?): List<Strin
     date,
     row.languageName,
     row.volume?.takeUnless { title.containsNumber(VOLUME_WORDS, it) }
-        ?.let { stringResource(MR.strings.preview_chapter_volume, it) },
+        ?.let { if (it.first().isDigit()) stringResource(MR.strings.preview_chapter_volume, it) else it },
 )
 
 /** The chapter's views and likes, where the source has them. */
@@ -190,7 +190,7 @@ private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsRes
     val text = remember(count, locale) { compactCount(count, locale) }
     val spoken = pluralStringResource(description, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), text)
     Row(
-        modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics { contentDescription = spoken },
+        modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics { contentDescription = spoken },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

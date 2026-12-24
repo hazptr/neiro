@@ -163,9 +163,15 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
         val isPicked = rail.mark == RailMark.PICKED
         val aside = cross + 24.dp.toPx()
         val branch = if (isPicked || rail.mark == RailMark.BRANCH) {
+            // As wide as the line where it leaves it
+            val half = if (isPicked) 1.5.dp.toPx() else thin
+            val turn = cross + (aside - cross) * 0.3f
             Path().apply {
-                moveTo(cross, 0f)
-                cubicTo(cross, middle, cross + (aside - cross) * 0.3f, middle, aside, middle)
+                moveTo(cross - own, 0f)
+                cubicTo(cross - own, middle + half, turn, middle + half, aside, middle + half)
+                lineTo(aside, middle - half)
+                cubicTo(turn, middle - half, cross + own, middle - half, cross + own, 0f)
+                close()
             }
         } else {
             null
@@ -192,14 +198,16 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
                     return@fromStart
                 }
                 val shown = if (isColoured) read else colors.rule
-                if (isColoured) drawPath(path, shown) else restLine(from, to, cross, shown, vertical = true)
                 if (branch != null) {
-                    // Off the line to the upload, which is a bead on it when it is the one listed
+                    // From under the line to the upload, which is a bead when it is the one listed. The line ends in the
+                    // last one
                     val color = if (isPicked) colors.ink else colors.rule
-                    drawPath(branch, color, style = Stroke(if (isPicked) 3.dp.toPx() else LineThin.toPx()))
+                    drawPath(branch, if (rail.below) color else shown)
                     drawCircle(color, (if (isPicked) 6.dp else 2.5.dp).toPx(), Offset(aside, middle))
-                    return@fromStart
+                    if (!rail.below) return@fromStart
                 }
+                if (isColoured) drawPath(path, shown) else restLine(from, to, cross, shown, vertical = true)
+                if (branch != null) return@fromStart
                 val end = maxOf(own, 2.5.dp.toPx())
                 if (!rail.above && rail.done) drawCircle(shown, end, Offset(cross, from))
                 if (!rail.below) drawCircle(shown, end, Offset(cross, to))

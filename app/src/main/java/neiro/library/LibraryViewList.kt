@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.presentation.core.util.isTabletUi
+import neiro.home.HomePreferences
 import neiro.look.appLook
 import neiro.tray.LibraryTray
 import neiro.tray.Tray
@@ -51,6 +52,7 @@ import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
 
 /**
@@ -123,12 +125,16 @@ internal fun LibraryViewList(
     // The trays to draw, in the order of the list, with the place of their series in it
     val open = tray?.placed(items).orEmpty()
     val focus = LocalFocusManager.current
+    val coverToPage by HomePreferences.instance.libraryCoverToPage.collectAsState()
     val cell: @Composable (Modifier, LibraryItem) -> Unit = { modifier, item ->
         val series = item.libraryManga
         val toggle = { onToggle(series) }
+        val page = { onOpenPage(series.manga.id) }
         val actions = CellActions(
             onOpen = if (selecting) {
                 toggle
+            } else if (coverToPage) {
+                page
             } else {
                 {
                     // The keyboard would be over it
@@ -136,8 +142,9 @@ internal fun LibraryViewList(
                     tray?.tap(series, items, rows, grid.after) ?: Unit
                 }
             },
-            onPage = if (selecting) toggle else ({ onOpenPage(series.manga.id) }),
+            onPage = if (selecting) toggle else page,
             onSelect = { onHold(series) },
+            opensPage = coverToPage,
             onRead = { tray?.read(series) },
             onContinue = { tray?.read(series) ?: Unit }.takeIf { hasContinue && item.unreadCount > 0 && !selecting },
         )

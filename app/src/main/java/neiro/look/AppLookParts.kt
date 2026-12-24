@@ -1,12 +1,17 @@
 package neiro.look
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import neiro.look.cut.AppCutParts
 import neiro.look.line.AppLineParts
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -22,15 +27,13 @@ internal abstract class AppLookParts : Parts() {
 
     // The series page, on phones
 
+    /** Of the picture in a chapter's row. */
+    open val thumbnailShape: Shape
+        @Composable get() = MaterialTheme.shapes.extraSmall
+
     /** A row that leads on from the header: the details, the related titles. */
     @Composable
     open fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean = false
-
-    // Looking inside a series from a source's list
-
-    /** What stands under its pages: reading on, the library and the next series. */
-    @Composable
-    open fun liveBar(bar: LookLiveBar): Boolean = false
 
     // Other screens
 
@@ -62,18 +65,6 @@ internal val LocalAppLookParts = staticCompositionLocalOf<AppLookParts> { Materi
 
 internal val appLook: AppLookParts
     @Composable get() = LocalAppLookParts.current
-
-/** [chapterNumber] is below 0 when it has none. A null [onRead] or [onNext]: there is nothing to read, or no other. */
-internal class LookLiveBar(
-    val cover: MangaCoverData,
-    /** He has read some of it. */
-    val continuing: Boolean,
-    val chapterNumber: Double,
-    val favorite: Boolean,
-    val onRead: (() -> Unit)?,
-    val onLibrary: () -> Unit,
-    val onNext: (() -> Unit)?,
-)
 
 internal class LookChip(
     val label: String,
@@ -131,3 +122,7 @@ internal class LookHistoryRow(
     val onClickDelete: () -> Unit,
     val onClickFavorite: () -> Unit,
 )
+
+/** A long name is set smaller before it is cut. */
+internal fun titleSize(style: TextStyle): TextAutoSize =
+    TextAutoSize.StepBased(style.fontSize * 0.75f, style.fontSize, 1.sp)

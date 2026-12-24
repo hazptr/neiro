@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -90,6 +91,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.DownloadQueueRoute
@@ -240,6 +242,8 @@ private fun TabEvents(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
+    // The effect starts over at its first event, which would drop a series still being looked up
+    val scope = rememberCoroutineScope()
     ResultEffect<TabEvent> {
         val route = when (it) {
             is TabEvent.Library -> {
@@ -254,8 +258,10 @@ private fun TabEvents(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
         tabNavigator.replaceAll(route)
 
         if (it is TabEvent.Library && it.mangaIdToOpen != null) {
-            val series = linkedSeries(it.mangaIdToOpen, context.metroGraph<HomeGraph>().getManga)
-            if (series != null) navigator.push(series) else context.toast(MR.strings.neiro_series_not_found)
+            scope.launch {
+                val series = linkedSeries(it.mangaIdToOpen, context.metroGraph<HomeGraph>().getManga)
+                if (series != null) navigator.push(series) else context.toast(MR.strings.neiro_series_not_found)
+            }
         }
         if (it is TabEvent.More && it.toDownloads && route == TopLevelRoute.More) {
             navigator.push(DownloadQueueRoute)

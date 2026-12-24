@@ -44,6 +44,9 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
     /** A horizontal swipe on the library moves to the next or previous view before the next tab. */
     val librarySwipeViews = preferenceStore.getBoolean("pref_neiro_library_swipe_views", false)
 
+    /** A tap on a cover in the library goes to the series page, instead of opening the series in place. */
+    val libraryCoverToPage = preferenceStore.getBoolean("pref_neiro_library_cover_to_page", false)
+
     /** The series page's quick chips, in order and which are on ([neiro.chapters.QuickChipChoice.encode]). */
     val quickChips = preferenceStore.getString("pref_neiro_quick_chips", "")
 

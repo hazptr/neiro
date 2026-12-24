@@ -95,6 +95,15 @@ class DiscoveryTest {
     }
 
     @Test
+    fun `series with long lists take turns`() = runBlocking<Unit> {
+        series(1, read = 5)
+        series(2, read = 40)
+        related[1] = listOf(title(101), title(102))
+        related[2] = listOf(title(201), title(202), title(203))
+        ids() shouldBe listOf(201L, 101L, 202L, 102L, 203L)
+    }
+
+    @Test
     fun `a series read on two sources has one vote, a title on two sources is one`() = runBlocking<Unit> {
         series(1, "Lantern Road", read = 10)
         series(2, "LANTERN ROAD (Official)", read = 5, source = 2)

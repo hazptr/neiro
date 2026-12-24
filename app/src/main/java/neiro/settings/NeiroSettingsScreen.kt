@@ -30,7 +30,12 @@ import neiro.home.TabsDialog
 import neiro.home.TakeBackDialog
 import neiro.library.LibraryViews
 import neiro.library.rememberViewUnlocker
+import neiro.look.Look
+import neiro.look.LookPreferences
+import neiro.look.rememberLookChange
+import neiro.look.title
 import neiro.series.SeriesKey
+import neiro.story.ChapterOrderPreferences
 import neiro.thumbnails.ChapterThumbnailsGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -90,8 +95,19 @@ data object NeiroSettingsScreen : SearchableSettings {
         var showQuickChips by remember { mutableStateOf(false) }
         if (showQuickChips) QuickChipsSheet { showQuickChips = false }
         val quickChips = quickChipsSummary(rememberQuickChipChoice())
+        val changeLook = rememberLookChange()
         val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
         return listOf(
+            Preference.PreferenceItem.ListPreference(
+                preference = LookPreferences.instance.look,
+                entries = Look.entries.associateWith { stringResource(it.title) },
+                title = stringResource(MR.strings.neiro_look),
+                onValueChanged = {
+                    changeLook(it)
+                    // Set once the old look can fade
+                    false
+                },
+            ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_tabs),
                 preferenceItems = listOf(
@@ -150,6 +166,14 @@ data object NeiroSettingsScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.label_library),
                 preferenceItems = listOf(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = home.libraryCoverToPage,
+                        entries = mapOf(
+                            false to stringResource(MR.strings.neiro_cover_in_place),
+                            true to stringResource(MR.strings.neiro_live_series_page),
+                        ),
+                        title = stringResource(MR.strings.neiro_cover_opens),
+                    ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.librarySwipeViews,
                         title = stringResource(MR.strings.neiro_swipe_categories),
@@ -185,6 +209,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                         onClick = { showQuickChips = true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = ChapterOrderPreferences.instance.foldRead,
+                        title = stringResource(MR.strings.neiro_story_fold_read),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = thumbnails.shownByDefault,
                         title = stringResource(MR.strings.show_chapter_thumbnail),
                     ),
@@ -194,7 +222,6 @@ data object NeiroSettingsScreen : SearchableSettings {
                 title = stringResource(MR.strings.browse),
                 preferenceItems = listOf(
                     neiro.browse.liveTitleSearchPreference(),
-                    neiro.browse.tapPreviewsPreference(),
                     neiro.extension.autoUpdatePreference(),
                 ),
             ),

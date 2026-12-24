@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -72,7 +71,7 @@ internal fun LineButton(
             .padding(horizontal = side)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 58.dp)
-            .padding(horizontal = minOf(24.dp, side / 2), vertical = 16.dp),
+            .padding(horizontal = run / 2, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         BeadText(text, onColor)
@@ -141,14 +140,6 @@ internal fun DrawScope.lineBead(
     val thin = LineThin.toPx()
     val start = left - run
     val end = right + run
-    if (start > 0f) {
-        drawPath(
-            Path().apply {
-                line(0f, start + 1f, cy, 3.dp.toPx()) { x -> (thin + (before.toPx() - thin) * (x / start)) / 2 }
-            },
-            beforeColor,
-        )
-    }
     if (end < size.width) restLine(end - 1f, size.width, cy, afterColor)
     val span = end - start
     drawPath(
@@ -163,15 +154,24 @@ internal fun DrawScope.lineBead(
             endX = end,
         ),
     )
+    // Over the bead's edge, so that no seam shows
+    if (start > 0f) {
+        drawPath(
+            Path().apply {
+                line(0f, start + 2f, cy, 3.dp.toPx()) { x -> (thin + (before.toPx() - thin) * (x / start)) / 2 }
+            },
+            beforeColor,
+        )
+    }
 }
 
-/** The bead of [LineButton] with an action at either side, where the line comes from and goes to. */
+/** [LineButton] from edge to edge, with an action at either side on its line. */
 @Composable
 internal fun LineFoot(foot: Foot, modifier: Modifier) {
     val colors = lookColors
     val button = foot.button
     val run = 20.dp
-    Row(
+    Box(
         modifier = Modifier
             .background(colors.bg)
             .drawBehind {
@@ -179,24 +179,34 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 fromStart { restLine(0f, size.width, LineThin.toPx() / 2, colors.rule) }
             }
             .then(modifier)
+            .fillMaxWidth()
             .padding(top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FootAction(foot.start, FOOT_SIDE, colors.accent, MaterialTheme.typography.labelMedium)
+        val side = FOOT_SIDE + foot.corner
         if (button == null) {
-            FootText(foot.text, Modifier.weight(1f))
+            FootText(foot.text, Modifier.align(Alignment.Center).padding(horizontal = side))
         } else {
             LineButton(
                 text = button.together,
                 color = button.container,
                 onColor = button.content,
                 onClick = button.onClick,
-                modifier = Modifier.weight(1f),
-                side = run,
+                // On a tablet the button is narrower than the screen, the line isn't
+                modifier = Modifier.drawBehind {
+                    restLine(-OFF_SCREEN.toPx(), 0f, center.y, colors.rule)
+                    restLine(size.width, size.width + OFF_SCREEN.toPx(), center.y, colors.rule)
+                },
+                side = side + run,
                 run = run,
                 enabled = button.enabled,
             )
         }
-        FootAction(foot.end, FOOT_SIDE, colors.accent, MaterialTheme.typography.labelMedium)
+        val ground = if (button == null) Color.Unspecified else colors.bg
+        val style = MaterialTheme.typography.labelMedium
+        FootAction(foot, false, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopStart), ground)
+        FootAction(foot, true, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopEnd), ground)
     }
 }
+
+/** Farther than a button is from the screen's side. */
+private val OFF_SCREEN = 2000.dp

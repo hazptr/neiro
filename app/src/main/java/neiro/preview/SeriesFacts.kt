@@ -64,7 +64,9 @@ internal fun translatedFrom(manga: Manga, sourceLanguage: String?): String? {
     val served = languageTag(manga.language) ?: languageTag(sourceLanguage)
     if (served != null && isSameLanguage(served, original)) return null
     // Not from which country: "Korean", not "Korean (South Korea)"
-    return stringResource(MR.strings.neiro_from_language, languageName(original.substringBefore('-'), appLocale()))
+    val tag = original.substringBefore('-')
+    val name = languageName(tag, appLocale())
+    return if (name == tag) null else stringResource(MR.strings.neiro_from_language, name)
 }
 
 internal fun contentRatingLabel(rating: ContentRating): StringResource = when (rating) {
@@ -81,9 +83,9 @@ internal class StatItem(
     val label: StringResource,
 )
 
-/** Views, likes and followers, those the source sets, in that order. */
+/** Views, likes and followers, those there are any of, in that order. */
 internal fun statItems(stats: MangaStats): List<StatItem> = listOfNotNull(
-    stats.views?.let {
+    stats.views?.takeIf { it > 0 }?.let {
         StatItem(
             MaterialSymbols.RoundedFilled.Visibility,
             it,
@@ -91,10 +93,10 @@ internal fun statItems(stats: MangaStats): List<StatItem> = listOfNotNull(
             MR.strings.preview_views,
         )
     },
-    stats.likes?.let {
+    stats.likes?.takeIf { it > 0 }?.let {
         StatItem(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes, MR.strings.preview_likes)
     },
-    stats.followers?.let {
+    stats.followers?.takeIf { it > 0 }?.let {
         StatItem(
             MaterialSymbols.Rounded.Group,
             it,

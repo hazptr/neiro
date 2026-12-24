@@ -41,9 +41,6 @@ class BrowsePreferences(preferenceStore: PreferenceStore) {
     /** Whether the search box searches titles once typing pauses; off, only the search key or a tap does. */
     val liveTitleSearch: Preference<Boolean> = preferenceStore.getBoolean("pref_neiro_browse_live_title_search", true)
 
-    /** Whether a tap on a series in a source's list opens its preview ([neiro.look]) instead of its page. */
-    val tapPreviews: Preference<Boolean> = preferenceStore.getBoolean("pref_neiro_browse_tap_previews", true)
-
     /** Whether Get sources lists 18+ extensions; off until the user turns its chip on. */
     val showAdultOffers: Preference<Boolean> = preferenceStore.getBoolean("pref_neiro_browse_show_adult_offers", false)
 
@@ -95,20 +92,5 @@ fun liveTitleSearchPreference(): PreferenceItem.SwitchPreference {
     return PreferenceItem.SwitchPreference(
         preference = preferences.liveTitleSearch,
         title = stringResource(MR.strings.neiro_browse_live_title_search),
-    )
-}
-
-/** The Neiro settings row for [BrowsePreferences.tapPreviews]. */
-@Composable
-fun tapPreviewsPreference(): PreferenceItem.ListPreference<Boolean> {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<BrowseGraph>().browsePreferences }
-    return PreferenceItem.ListPreference(
-        preference = preferences.tapPreviews,
-        entries = mapOf(
-            true to stringResource(MR.strings.neiro_quick_chips_preview),
-            false to stringResource(MR.strings.neiro_live_series_page),
-        ),
-        title = stringResource(MR.strings.neiro_live_tap),
     )
 }

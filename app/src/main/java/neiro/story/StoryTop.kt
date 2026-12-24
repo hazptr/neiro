@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
@@ -43,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import eu.kanade.tachiyomi.util.system.openInBrowser
-import neiro.browse.plainDescription
 import neiro.chapters.QuickChips
 import neiro.downloads.rememberHiddenDownloads
 import neiro.home.SeriesStand
@@ -267,7 +267,7 @@ private fun Links(manga: Manga) {
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = appLook.margin - 12.dp),
     ) {
-        links.forEach { Word("${it.label} ↗", { context.openInBrowser(it.url) }) }
+        links.forEach { Word("${it.label} ↗", { context.openInBrowser(it.url) }, Modifier.widthIn(max = 220.dp)) }
     }
 }
 
@@ -311,7 +311,7 @@ private fun Description(story: Story, lines: Int) {
                     append(line.value)
                 },
                 style = appLook.fitted(MaterialTheme.typography.bodyMedium, line.label + line.value),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -411,7 +411,13 @@ internal fun Word(
         .padding(horizontal = 12.dp),
     contentAlignment = Alignment.Center,
 ) {
-    Text(text, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    Text(
+        text,
+        color = color,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+    )
 }
 
 /** "Next 58", "Up to date · Next around Friday" or how many chapters there are. */

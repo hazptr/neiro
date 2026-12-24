@@ -528,13 +528,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `topBar` (Mihon's toolbar follows only while selecting), `StoryFoot` first in `bottomBar`, `FOOT_READS` first in
   `floatingActionButton`, and in the list `storyItems` (in place of the info box, action row, description and
   `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`. The
-  chapters: `sharedChapterItems` gets `story.list.items` (`StoryList`: from your place, those before it folded; for
+  chapters: `sharedChapterItems` gets `story.list.items` (`StoryList`: from your place, those before it folded while `foldRead` is on; for
   display only, so whatever counts, marks or downloads keeps going by Mihon's `processedChapters`), `MissingLine` first
   for a gap, `UnderRow` after each row (its uploads, and chapters only hidden groups have), and `ChapterLine` first in `MangaChapterListItem`'s `SwipeableActionsBox` (a parameter Mihon adds to the
   row goes there too). The order is a series setting (`ChapterOrderPreferences`); a series with a sort of its own keeps
   that until someone picks. `ui/manga/MangaScreen` calls
   `neiro.story.storyOf(mangaId)` before it knows the series, so both load at once. What Mihon adds to the toolbar's menu
-  goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu.
+  goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
+  `PullRefresh`'s `indicatorPadding` (the picture goes to the top), the tablet selection bar's half width.
 - **Home's Reading** (no hook): `HomeTab` shows the up to twelve series of `HomeData` (`HomeChoice.inSince` is their one
   order, last read or a new chapter), then `TryNextRow`. A tap there opens the series under the row (`TryNextTray`) with
   the library's `TrayPanel`; `CoverTaps` tells single and double taps in both. `TrayDetails` asks the source of a series
@@ -557,8 +558,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
   - `HistoryItem`, `ReaderAppBars` (all its parameters, in order; a parameter
     Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
-    `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`: the `LookRow` item,
-    and `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`. `ChapterDownloadIndicator`: `lookIcon` round the
+    `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`:
+    `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`. `ChapterDownloadIndicator`: `lookIcon` round the
     downloaded mark.
   - `MainActivity.kt`: a cover's flight from the library into its series page (`neiro.look.CoverFlight.kt`): the three
     transition specs of `NavigatorDisplay` (`flightTransition(...) ?:` before Mihon's, `flightLeftByGesture` first in
@@ -593,7 +594,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Browse's too), the views as words (`PlaceWords`), the shown view's subviews under them, the active filters as one chip.
   It goes and comes with the scrolling (`HeaderScroll`); while selecting Mihon's bar has the field's place. A series is
   one `LibraryCell` for every look and display mode: its cover opens the tray (`neiro.tray`, no hook: `TrayState` is the
-  one open series, an item after its row; `TrayPanel` draws it, on its `SeriesPlace`), its name goes to its page. Mihon's Continue button on
+  one open series, an item after its row; `TrayPanel` draws it, on its `SeriesPlace`), its name goes to its page (the cover too with
+  `pref_neiro_library_cover_to_page`). Mihon's Continue button on
   the covers reads on where the tray would, not by the `onContinueReadingClicked` it gets, which only says whether it shows. It
   always returns true: Mihon's pager and tabs after it are unused.
   All and the default category can go without a tile (`pref_neiro_library_all_tile`, `_default_tile`; a view without
@@ -626,7 +628,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `BackupNotifier.kt`: `Restore.onProgress`, `onStopped` and `onEnd` first in `showRestoreProgress`,
     `showRestoreError` and `showRestoreComplete`.
   - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out.
-  - `MoreScreen.kt`: `needLines()` after the `LookRow` item.
+  - `MoreScreen.kt`: `needLines()` first in the list.
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.

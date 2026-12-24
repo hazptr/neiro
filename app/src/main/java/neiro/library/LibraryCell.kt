@@ -61,6 +61,8 @@ internal class CellActions(
     val onOpen: () -> Unit,
     val onPage: () -> Unit,
     val onSelect: () -> Unit,
+    /** Whether [onOpen] goes there too. */
+    val opensPage: Boolean,
     val onRead: () -> Unit,
     /** Null without the button on the covers. */
     val onContinue: (() -> Unit)?,
@@ -86,7 +88,11 @@ internal fun LibraryCell(
     // The whole series to a screen reader: its name beside it says no more
     val cover = Modifier
         .combinedClickable(
-            onClickLabel = if (selecting) null else stringResource(MR.strings.neiro_tray_open),
+            onClickLabel = when {
+                selecting -> null
+                actions.opensPage -> page
+                else -> stringResource(MR.strings.neiro_tray_open)
+            },
             onLongClick = actions.onSelect,
             onClick = actions.onOpen,
         )

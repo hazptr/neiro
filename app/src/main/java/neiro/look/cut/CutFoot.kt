@@ -24,7 +24,8 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FootAction(
-            foot.start,
+            foot,
+            false,
             FOOT_SIDE + lean,
             colors.accent,
             CutType.small,
@@ -46,7 +47,8 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
             )
         }
         FootAction(
-            foot.end,
+            foot,
+            true,
             FOOT_SIDE + lean,
             colors.accent,
             CutType.small,

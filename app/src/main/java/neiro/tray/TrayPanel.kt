@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.relativeTimeSpanString
-import neiro.browse.plainDescription
 import neiro.home.HomeChoice
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
@@ -76,6 +75,7 @@ import neiro.preview.translatedFrom
 import neiro.story.Quiet
 import neiro.story.Word
 import neiro.story.nextDay
+import neiro.story.plainDescription
 import neiro.story.readButton
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover

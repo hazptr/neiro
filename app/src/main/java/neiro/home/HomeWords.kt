@@ -2,6 +2,7 @@ package neiro.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -276,6 +277,7 @@ private fun wordsHeader(covered: Boolean, actions: @Composable RowScope.() -> Un
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .background(lookColors.bg)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .height(HEADER),
         contentAlignment = Alignment.BottomEnd,

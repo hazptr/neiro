@@ -45,7 +45,6 @@ fun MoreScreen(
 
     Scaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
-            item { neiro.look.LookRow() }
             needLines()
             item {
                 LogoHeader(

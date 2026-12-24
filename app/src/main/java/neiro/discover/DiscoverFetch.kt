@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import neiro.home.HomeChoice
 import neiro.related.RelatedTitlesStore
+import neiro.related.RelatedTitlesSupport
 import neiro.updates.UpdateSchedule
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -34,6 +35,7 @@ import kotlin.time.TimeSource
  */
 @SingleIn(AppScope::class)
 class DiscoverFetch internal constructor(
+    /** The series read lately whose source gives related titles. */
     private val reading: suspend () -> List<ReadSeries>,
     internal val mayFetch: suspend (Manga) -> Boolean,
     /** Does nothing for a series that has its titles stored. */
@@ -52,7 +54,11 @@ class DiscoverFetch internal constructor(
         updateSchedule: UpdateSchedule,
         context: Context,
     ) : this(
-        reading = { discovery.reading() },
+        reading = {
+            discovery.reading().filter {
+                RelatedTitlesSupport.capabilities(sourceManager.getOrStub(it.manga.source)).fromSource
+            }
+        },
         mayFetch = { !incognito.await(it.source) && updateSchedule.held() == null },
         fetch = { val _ = relatedTitles.fetchIfMissing(sourceManager.getOrStub(it.source), it, keyword = null) },
         fetchCovers = {

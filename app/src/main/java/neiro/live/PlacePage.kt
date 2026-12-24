@@ -1,26 +1,39 @@
 package neiro.live
 
+import android.content.Context
 import android.graphics.Bitmap
+import coil3.imageLoader
+import coil3.request.CachePolicy
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.size.Dimension
+import coil3.size.Precision
+import coil3.size.Size
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.coil.ImageDecoder
-import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.data.coil.webtoonStrips
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.home.PageCrop
 import neiro.home.PageImages
 import neiro.home.SavedPage
 import neiro.home.SeriesStand
+import okio.Buffer
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
+import java.io.InputStream
 import kotlin.time.Duration
 
 /** The page a series is at, as far as it is there. */
@@ -73,22 +86,13 @@ class PlacePages(
         delay(wait)
         if (!asked && savesData(manga, chapter)) return show(PlacePage.Ask)
         show(PlacePage.Loading(asking = true))
-        val from = LiveSeries.Start(chapter.id, stand.page)
-        val series = LiveSeries(manga.id, sourceManager.getOrStub(manga.source), loaders, from)
+        val series = LiveSeries(manga.id, sourceManager.getOrStub(manga.source), loaders)
         try {
-            // The page list and this one image, no more
-            series.startEarly(scope)
-            when (val state = series.state.first { it != LiveSeries.State.Loading }) {
-                is LiveSeries.State.Ready -> {
-                    val page = state.pages.first()
-                    val end = page.statusFlow.first { it is Page.State.Ready || it is Page.State.Error }
-                    if (end is Page.State.Error) throw end.error
-                    val image = decodeStrips(loaders.context, page.stream!!, width)
-                    show(PlacePage.Live(image, page.index, page.index / (page.index + state.pages.size).toFloat()))
-                }
-                is LiveSeries.State.Failed -> throw state.error
-                else -> show(PlacePage.None(offline = false, error = null))
-            }
+            val (page, count) = series.page(scope, chapter.id, stand.page)
+            val image = decodeStrips(loaders.context, page.stream!!, width)
+            show(PlacePage.Live(image, page.index, page.index / count.toFloat()))
+        } catch (e: NoChaptersException) {
+            show(PlacePage.None(offline = false, error = null))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -97,5 +101,22 @@ class PlacePages(
         } finally {
             series.stop()
         }
+    }
+}
+
+/** The image in [stream] as strips [width] across, by the reader's strip decoder. */
+private suspend fun decodeStrips(context: Context, stream: () -> InputStream, width: Int): ImageDecoder.StripsImage {
+    val data = withContext(Dispatchers.IO) { stream().use { Buffer().readFrom(it) } }
+    val request = ImageRequest.Builder(context)
+        .data(data)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .diskCachePolicy(CachePolicy.DISABLED)
+        .size(Size(Dimension.Pixels(width), Dimension.Undefined))
+        .precision(Precision.INEXACT)
+        .webtoonStrips(true)
+        .build()
+    return when (val result = context.imageLoader.execute(request)) {
+        is SuccessResult -> result.image as ImageDecoder.StripsImage
+        is ErrorResult -> throw result.throwable
     }
 }

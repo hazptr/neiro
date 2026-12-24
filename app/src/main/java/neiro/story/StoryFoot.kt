@@ -1,5 +1,7 @@
 package neiro.story
 
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.util.formatChapterNumber
@@ -24,6 +30,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Favorite
+import mihon.presentation.core.util.isTabletUi
 import neiro.home.SeriesStand
 import neiro.home.movingCoverColors
 import neiro.look.Foot
@@ -35,6 +42,7 @@ import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.sqrt
 
 /** Mihon's own button for reading is never shown. */
 const val FOOT_READS = true
@@ -76,8 +84,10 @@ fun StoryFoot(story: Story) {
                     },
                 )
             },
+            corner = if (isTabletUi()) 0.dp else cornerRoom(),
         ),
-        Modifier.windowInsetsPadding(
+        // The chapters behind it take no taps through it
+        Modifier.pointerInput(Unit) {}.windowInsetsPadding(
             WindowInsets.navigationBars.union(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         ).fillMaxWidth().wrapContentWidth().widthIn(max = 600.dp),
@@ -89,6 +99,20 @@ private fun storyButton(story: Story): MainButton? {
     val context = LocalContext.current
     val stand = story.model.stand ?: return null
     return readButton(stand, story.manga.asMangaCover()) { story.model.read(context) }
+}
+
+/** What the round corners at the screen's foot take of each side, where the lowest words of the bar stand. */
+@Composable
+private fun cornerRoom(): Dp {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0.dp
+    val density = LocalDensity.current
+    // Only read again with other insets, as after a turn of the screen
+    val foot = WindowInsets.navigationBars.getBottom(density) + with(density) { 6.dp.roundToPx() }
+    val insets = LocalView.current.rootWindowInsets ?: return 0.dp
+    val radius = listOf(RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT)
+        .maxOf { insets.getRoundedCorner(it)?.radius ?: 0 }
+    val over = (radius - foot).coerceAtLeast(0).toFloat()
+    return with(density) { (radius - sqrt(radius * radius - over * over)).toDp() }
 }
 
 /** The button that reads the series of [cover] on from where it [stand]s; null where there is nothing to read. */

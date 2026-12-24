@@ -167,7 +167,7 @@ fun rememberStory(
     sheet: ChapterSheetModel,
 ): Story {
     val aboutOpen = rememberSaveable { mutableStateOf(false) }
-    val foldOpen = rememberSaveable { mutableStateOf(false) }
+    val foldOpen = rememberSaveable { mutableStateOf(!ChapterOrderPreferences.instance.foldRead.get()) }
     val view = remember { StoryView(aboutOpen, foldOpen) }
     val related by rememberSeriesRelated(state)
     val model = storyOf(state.manga.id)

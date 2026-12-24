@@ -88,7 +88,8 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
     val isCovered by remember { derivedStateOf { covered > 0.9f } }
     val ground = lookColors.bg
     if (!solid) ClockVeil(top, ground, view::scrolled) { view.frame.bottom }
-    Box(modifier.drawBehind { drawRect(ground, alpha = covered) }) {
+    // Whole before the name comes, which would stand on what goes under it
+    Box(modifier.drawBehind { drawRect(ground, alpha = (covered / 0.6f).coerceAtMost(1f)) }) {
         Row(
             modifier = Modifier
                 .then(if (isCovered) scrollToTopOnTap(list) else Modifier)
@@ -123,7 +124,11 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
             }
             Box(solidGround) { AppBarActions(menu(story)) }
         }
-        RefreshLine(story.state.isRefreshingData, Modifier.align(Alignment.BottomCenter))
+        // At the bar's foot, or the screen's top while the picture is there
+        RefreshLine(
+            story.state.isRefreshingData,
+            Modifier.align(if (isCovered) Alignment.BottomCenter else Alignment.TopCenter),
+        )
     }
     return true
 }

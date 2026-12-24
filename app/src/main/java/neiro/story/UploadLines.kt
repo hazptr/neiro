@@ -106,17 +106,22 @@ private fun Uploads(
         scope.launch(NonCancellable + Dispatchers.IO) { UploadPicks.set(uploads.manga, uploads.all, picked) }
     }
     val read = item.chapter.read
-    val rail = Rail(
+    val container = movingCoverColors(uploads.manga.asMangaCover()).container
+
+    // Under the last chapter the line goes as far as the last upload
+    fun rail(isLast: Boolean) = Rail(
         above = true,
-        below = row.readBelow != null,
+        below = row.readBelow != null || !isLast,
         done = read,
         doneAbove = read,
         doneBelow = read,
-        color = movingCoverColors(uploads.manga.asMangaCover()).container,
+        color = container,
     )
     if (row.isPicked) {
-        LineWord(rail, stringResource(MR.strings.neiro_uploads_automatic)) { pick(null) }
+        LineWord(rail(isLast = false), stringResource(MR.strings.neiro_uploads_automatic)) { pick(null) }
     }
+    val group = item.chapter.scanlators.firstOrNull()
+        ?.takeIf { row.isPicked && !(state.groupsOwnChoice && state.groupRows?.firstOrNull() == it) }
     // The same order whichever is picked
     val sorted = remember(uploads, state.facts) {
         uploads.all.sortedWith(
@@ -130,7 +135,7 @@ private fun Uploads(
             UploadLine(
                 upload = upload,
                 isShown = upload.id == item.id,
-                rail = rail,
+                rail = rail(isLast = upload == sorted.last() && group == null),
                 facts = listOfNotNull(
                     coverage?.let { stringResource(MR.strings.neiro_uploads_coverage, it.chapters, it.total) },
                 ),
@@ -152,10 +157,8 @@ private fun Uploads(
             UploadMenu(story, upload, isOpen) { isOpen = false }
         }
     }
-    val group = item.chapter.scanlators.firstOrNull() ?: return
-    val isFirst = state.groupsOwnChoice && state.groupRows?.firstOrNull() == group
-    if (row.isPicked && !isFirst) {
-        LineWord(rail, stringResource(MR.strings.neiro_uploads_whole_series, group)) {
+    if (group != null) {
+        LineWord(rail(isLast = true), stringResource(MR.strings.neiro_uploads_whole_series, group)) {
             actions.onGroupOrder(listOf(group) + state.groupRows.orEmpty().filterNot { it == group })
         }
     }

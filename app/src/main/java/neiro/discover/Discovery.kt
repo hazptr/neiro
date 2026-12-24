@@ -237,7 +237,8 @@ class Discovery internal constructor(
 
         /**
          * The titles of [lists] as series, without those with a key ([SeriesName.keys]) in [out] and spin-offs of the series read. The one that
-         * the most read series lead to is first, one vote each; then the one whose reasons were read more.
+         * the most read series lead to is first, one vote each. Among those with as many, the series read take turns,
+         * the one read more first: else one long list is all there is.
          */
         fun rank(lists: List<RelatedList>, out: Set<String>): List<Suggestion> = lists
             .sortedByDescending { it.read.chapters }
@@ -263,6 +264,12 @@ class Discovery internal constructor(
                     it.first.reasons.size
                 }.thenByDescending { it.second },
             )
+            .map { it.first }
+            .let { ranked ->
+                val turns = HashMap<Pair<Int, Long>, Int>()
+                ranked.map { it to turns.merge(it.reasons.size to it.reasons.first().id, 1, Int::plus)!! }
+            }
+            .sortedWith(compareByDescending<Pair<Suggestion, Int>> { it.first.reasons.size }.thenBy { it.second })
             .map { it.first }
     }
 }

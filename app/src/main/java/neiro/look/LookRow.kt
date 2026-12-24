@@ -25,7 +25,7 @@ fun LookRow(modifier: Modifier = Modifier) {
     )
 }
 
-private val Look.title: StringResource
+internal val Look.title: StringResource
     get() = when (this) {
         Look.MATERIAL -> MR.strings.neiro_look_material
         Look.LINE -> MR.strings.neiro_look_line

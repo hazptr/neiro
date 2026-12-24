@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,7 +18,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -199,13 +203,16 @@ fun ChapterLine(
                 listOfNotNull(who ?: scanlator.takeIf { row.isPicked }, picked, progress) +
                     rowFacts(row, title, shownDate.takeIf { name.isNotEmpty() })
             if (facts.isNotEmpty() || row.views != null || row.likes != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Quiet(
-                        text = facts.joinToString(" · "),
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    ChapterCounts(row, colors.mid)
+                // The counts under the facts where both don't fit
+                FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (facts.isNotEmpty()) {
+                        Quiet(
+                            text = facts.joinToString(" · "),
+                            modifier = Modifier.padding(end = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Row { ChapterCounts(row, colors.mid) }
                 }
             }
             row.note?.let {
@@ -236,10 +243,10 @@ private fun Modifier.storyRail(row: ChapterRow, read: Boolean, cover: CoverColor
     val look = appLook
     val rail = Rail(
         above = row.readAbove != null,
-        below = row.readBelow != null,
+        below = row.readBelow != null || row.isOpen,
         done = read,
         doneAbove = row.readAbove == true,
-        doneBelow = row.readBelow == true,
+        doneBelow = row.readBelow ?: read,
         mark = if (row.isHere) RailMark.HERE else RailMark.NONE,
         color = cover?.container ?: lookColors.mid,
     )
@@ -247,18 +254,24 @@ private fun Modifier.storyRail(row: ChapterRow, read: Boolean, cover: CoverColor
 }
 
 @Composable
-private fun Thumbnail(model: Any, ratio: Float, isQuiet: Boolean) = AsyncImage(
-    model = model,
-    placeholder = ColorPainter(lookColors.rule),
-    contentDescription = null,
-    contentScale = ContentScale.Crop,
-    modifier = Modifier
-        .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
-        .height(48.dp)
-        .aspectRatio(ratio.coerceIn(0.5f, 1.8f))
-        .clip(MaterialTheme.shapes.extraSmall)
-        .alpha(if (isQuiet) 0.5f else 1f),
-)
+private fun Thumbnail(model: Any, ratio: Float, isQuiet: Boolean) {
+    // A dead one leaves no hole
+    var isGone by remember(model) { mutableStateOf(false) }
+    if (isGone) return
+    AsyncImage(
+        model = model,
+        placeholder = ColorPainter(lookColors.rule),
+        onError = { isGone = true },
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
+            .height(48.dp)
+            .aspectRatio(ratio.coerceIn(0.5f, 1.8f))
+            .clip(appLook.thumbnailShape)
+            .alpha(if (isQuiet) 0.5f else 1f),
+    )
+}
 
 @Composable
 private fun Mark(icon: ImageVector, said: StringResource) = Icon(
@@ -331,7 +344,10 @@ private fun VolumeLine(story: Story, line: StoryLine.Volume) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            text = line.number?.let { stringResource(MR.strings.neiro_story_volume, it) }
+            text = line.number?.let {
+                // "Season 2" is a name already
+                if (it.first().isDigit()) stringResource(MR.strings.neiro_story_volume, it) else it
+            }
                 ?: stringResource(MR.strings.neiro_story_no_volume),
             modifier = Modifier.semantics { heading() },
             style = lookListHeading() ?: MaterialTheme.typography.titleSmall,
@@ -353,11 +369,14 @@ internal fun FoldLine(story: Story) {
     )
     val isOpen = story.view.foldOpen
     val cover = movingCoverColors(story.manga.asMangaCover())
+    val next = (story.list.items.firstOrNull() as? ChapterList.Item)?.chapter?.read ?: true
+    val action = stringResource(if (isOpen) MR.strings.neiro_story_fold else MR.strings.neiro_story_unfold)
     ListLine(
-        rail = Rail(above = false, below = true, done = true, doneBelow = true, color = cover.container),
+        rail = Rail(above = false, below = true, done = true, doneBelow = next, color = cover.container),
         number = null,
         text = said.joinToString(" · "),
-        onClickLabel = stringResource(if (isOpen) MR.strings.neiro_story_fold else MR.strings.neiro_story_unfold),
+        onClickLabel = action,
+        end = action,
         onClick = story::toggleFold,
     )
 }

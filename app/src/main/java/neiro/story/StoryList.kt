@@ -102,15 +102,12 @@ internal class StoryList private constructor(
     class Sources(val facts: GroupFacts, val hidden: Set<String>)
 
     companion object {
-        /** How many read chapters stay over the end when nothing is left to read. */
-        private const val KEPT = 3
-
         /** Where the lines over the first row are. */
         const val LEAD = "lead"
 
         /**
          * [listed] as the series sorts it, newest first when [descending]; the series stands at [stand]. [byNumber]
-         * when that order goes by the chapters' numbers. Without [sources] every gap is chapters nobody has.
+         * when that order goes by the chapters' numbers. With nothing left to read there is no place to go [fromPlace]. Without [sources] every gap is chapters nobody has.
          */
         fun of(
             listed: List<ChapterList>,
@@ -121,17 +118,17 @@ internal class StoryList private constructor(
             byNumber: Boolean = true,
             sources: Sources? = null,
         ): StoryList {
-            val turned = fromPlace && descending
+            val isLeft = stand == null || stand.kind == SeriesStand.Kind.MIDDLE ||
+                stand.kind == SeriesStand.Kind.NOT_STARTED
+            val turned = fromPlace && isLeft && descending
             val all = if (turned) listed.asReversed() else listed
             val gaps = lines(all, falling = descending && !turned, sources.takeIf { byNumber })
             // Where a filter hides the chapters nothing is missing
             val ordered = all.filterNot { it is ChapterList.MissingCount && gaps[it.id].isNullOrEmpty() }
             val volumes = if (byNumber) VolumeLines.of(ordered) else null
             val lines = volumes?.addTo(gaps, ordered) ?: gaps
-            val isLeft = stand == null || stand.kind == SeriesStand.Kind.MIDDLE ||
-                stand.kind == SeriesStand.Kind.NOT_STARTED
             val here = stand?.chapter?.id?.takeIf { isLeft }
-            val from = if (fromPlace) placeIn(ordered, here, isLeft) else 0
+            val from = if (fromPlace && isLeft) placeIn(ordered, here) else 0
             val folded = ordered.subList(0, from).mapNotNull { (it as? ChapterList.Item)?.chapter }
             return if (folded.isEmpty()) {
                 StoryList(ordered, ordered, emptyList(), 0, here, lines, volumes)
@@ -148,8 +145,7 @@ internal class StoryList private constructor(
             }
         }
 
-        private fun placeIn(ordered: List<ChapterList>, here: Long?, isLeft: Boolean): Int {
-            if (!isLeft) return (ordered.size - KEPT).coerceAtLeast(0)
+        private fun placeIn(ordered: List<ChapterList>, here: Long?): Int {
             val at = ordered.indexOfFirst { it is ChapterList.Item && it.id == here }
             if (at >= 0) return at
             // Filtered out: at the first of those left to read

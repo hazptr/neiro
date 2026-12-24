@@ -81,7 +81,6 @@ fun BrowseSourceScreen(
     val haptic = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val neiroPreview = neiro.browse.rememberBrowsePreview()
 
     val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
     val onWebViewClick = f@{
@@ -129,7 +128,7 @@ fun BrowseSourceScreen(
     ) { paddingValues ->
         BrowseSourceContent(
             source = source,
-            mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems().let(neiroPreview::bind),
+            mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
             columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
             displayMode = viewModel.displayMode,
             snackbarHostState = snackbarHostState,
@@ -137,7 +136,7 @@ fun BrowseSourceScreen(
             onWebViewClick = onWebViewClick,
             onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
             onLocalSourceHelpClick = onHelpClick,
-            onMangaClick = { if (!neiroPreview.open(it)) navigator.push(MangaRoute(it.id, true)) },
+            onMangaClick = { navigator.push(MangaRoute(it.id, true)) },
             onMangaLongClick = { manga ->
                 scope.launch(Dispatchers.IO) {
                     val duplicates = viewModel.getDuplicateLibraryManga(manga)
@@ -153,8 +152,6 @@ fun BrowseSourceScreen(
             },
         )
     }
-
-    neiro.browse.BrowsePreviewHost(neiroPreview, viewModel, source)
 
     val onDismissRequest = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {

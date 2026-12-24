@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +31,6 @@ import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.Foot
 import neiro.look.LookChip
-import neiro.look.LookLiveBar
 import neiro.look.LookReaderBars
 import neiro.look.LookWords
 import neiro.look.MainButton
@@ -41,6 +42,7 @@ import neiro.look.WordSpots
 import neiro.look.WordStyle
 import neiro.look.coverageBar
 import neiro.look.lookColors
+import neiro.look.titleSize
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
 internal object AppLineParts : AppLookParts() {
@@ -53,7 +55,8 @@ internal object AppLineParts : AppLookParts() {
         text = text,
         modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.headlineSmall,
-        maxLines = 2,
+        autoSize = titleSize(MaterialTheme.typography.headlineSmall),
+        maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
 
@@ -97,6 +100,9 @@ internal object AppLineParts : AppLookParts() {
     override fun rail(rail: Rail, x: Dp) = lineRail(rail, x)
 
     override val railRoom: Dp = 24.dp
+
+    override val thumbnailShape: Shape
+        @Composable get() = RoundedCornerShape(8.dp)
 
     @Composable
     override fun chapterNumber(number: ChapterNumber, modifier: Modifier) = NumberText(number, modifier)
@@ -150,12 +156,6 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean {
         LineSeriesLink(label, onClick, modifier)
-        return true
-    }
-
-    @Composable
-    override fun liveBar(bar: LookLiveBar): Boolean {
-        LineLiveBar(bar)
         return true
     }
 

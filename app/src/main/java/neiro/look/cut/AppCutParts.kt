@@ -35,7 +35,6 @@ import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.Foot
 import neiro.look.LookChip
-import neiro.look.LookLiveBar
 import neiro.look.LookReaderBars
 import neiro.look.LookWords
 import neiro.look.MainButton
@@ -245,12 +244,6 @@ internal object AppCutParts : AppLookParts() {
     @Composable
     override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean {
         CutLink(label, onClick, modifier)
-        return true
-    }
-
-    @Composable
-    override fun liveBar(bar: LookLiveBar): Boolean {
-        CutLiveBar(bar)
         return true
     }
 

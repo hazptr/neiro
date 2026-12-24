@@ -498,6 +498,8 @@
     <string name="neiro_settings_music">Background music</string>
     <string name="neiro_library_show_all">Show All category</string>
     <string name="neiro_library_show_default">Show Default category</string>
+    <string name="neiro_cover_opens">Tap a cover</string>
+    <string name="neiro_cover_in_place">Opens in place</string>
     <string name="neiro_swipe_categories">Swipe between categories</string>
     <string name="neiro_action_undo">Undo</string>
     <string name="neiro_tab_bar_size">Tab bar size</string>
@@ -526,6 +528,7 @@
     <string name="neiro_story_count_unread">%1$d unread</string>
     <string name="neiro_story_unfold">Show</string>
     <string name="neiro_story_fold">Hide</string>
+    <string name="neiro_story_fold_read">Fold read chapters</string>
     <string name="neiro_story_from">From %1$s</string>
     <string name="neiro_story_from_place">From your place</string>
     <string name="neiro_story_newest">Newest first</string>
@@ -793,10 +796,7 @@
     <string name="neiro_explorer_search">Search library</string>
     <string name="neiro_category_nest">Nest</string>
     <string name="neiro_category_unnest">Un-nest</string>
-    <string name="neiro_live_tap">Tap on a series</string>
     <string name="neiro_live_series_page">Series page</string>
-    <string name="neiro_live_start">Start reading</string>
-    <string name="neiro_live_next">Next series</string>
     <string name="neiro_live_no_chapters">No chapters</string>
     <string name="neiro_live_failed">Didn\'t load</string>
     <string name="preview_other_titles">Other titles</string>
