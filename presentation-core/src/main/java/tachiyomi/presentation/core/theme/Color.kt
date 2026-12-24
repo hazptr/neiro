@@ -8,5 +8,6 @@ import androidx.compose.ui.graphics.Color
 val ColorScheme.active: Color
     @Composable
     get() {
+        neiro.look.lookActive()?.let { return it }
         return if (isSystemInDarkTheme()) Color(255, 235, 59) else Color(255, 193, 7)
     }

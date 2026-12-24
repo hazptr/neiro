@@ -19,7 +19,6 @@ import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import neiro.preview.ChapterRow
-import neiro.preview.chapterRow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -162,8 +161,7 @@ private fun chapterTitle(manga: Manga, chapter: Chapter): String {
     if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
         return stringResource(MR.strings.display_mode_chapter, formatChapterNumber(chapter.chapterNumber))
     }
-    val row = remember(chapter) { chapterRow(chapter, System.currentTimeMillis()) { null } }
-    return row.displayName(chapter.name)
+    return chapter.name
 }
 
 @Composable

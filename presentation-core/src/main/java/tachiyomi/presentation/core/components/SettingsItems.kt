@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -26,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +57,8 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
 import mihon.icons.materialsymbols.roundedfilled.CheckBox
 import mihon.icons.materialsymbols.roundedfilled.DisabledByDefault
+import neiro.look.Checkbox
+import neiro.look.RadioButton
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.toggle
@@ -82,6 +82,7 @@ fun HeadingItem(labelRes: StringResource) {
 
 @Composable
 fun HeadingItem(text: String) {
+    if (neiro.look.lookSheetHeading(text)) return
     Text(
         text = text,
         style = MaterialTheme.typography.header,
@@ -364,6 +365,7 @@ fun TriStateItem(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.large),
     ) {
         val stateAlpha = if (enabled && onClick != null) 1f else DISABLED_ALPHA
+        if (neiro.look.lookFilter(label, state, enabled && onClick != null)) return@Row
 
         Icon(
             imageVector = when (state) {

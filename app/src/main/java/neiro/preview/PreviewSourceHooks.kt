@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import neiro.discover.DiscoverFetch
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
 import neiro.updates.UpdateStore
@@ -19,8 +20,8 @@ import kotlin.time.Clock
 
 /**
  * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
- * the update's related titles callback, ends the series' failed or skipped library update, and gives the series the
- * source's reading mode the first time it names one.
+ * the update's related titles callback, ends the series' failed or skipped library update, tells [DiscoverFetch], and gives the
+ * series the source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -29,6 +30,7 @@ class PreviewSourceHooks(
     private val setMangaViewerFlags: SetMangaViewerFlags,
     private val relatedTitles: RelatedTitlesStore,
     private val updates: UpdateStore,
+    private val discover: DiscoverFetch,
 ) {
 
     /**
@@ -41,6 +43,7 @@ class PreviewSourceHooks(
             relatedTitles.offer(manga, it)
             RelatedTitlesSupport.offeredRelated(manga.source)
         }
+        discover.onUpdated(manga)
         try {
             if (chapters) updates.succeeded(manga.id, Clock.System.now().toEpochMilliseconds())
         } catch (e: Exception) {

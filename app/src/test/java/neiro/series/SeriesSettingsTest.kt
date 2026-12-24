@@ -399,12 +399,12 @@ class SeriesSettingsTest {
         val settings = t.settings(preferences)
         val uploads = ChapterUploadsPreferences(AndroidPreferenceStore(preferences), settings)
         val manga = manga(a)
-        uploads.effectiveMode(manga) shouldBe ChapterUploads.Mode.ALL_UPLOADS
+        uploads.effectiveMode(manga) shouldBe ChapterUploads.Mode.ONE_PER_CHAPTER
 
-        uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
+        uploads.titleMode(manga).set(ChapterUploads.Mode.ALL_UPLOADS.name)
         uploads.titleOrder(manga).set(listOf("B", "A"))
         uploads.seeded(manga).set(setOf("D", "C"))
-        uploads.effectiveMode(manga) shouldBe ChapterUploads.Mode.ONE_PER_CHAPTER
+        uploads.effectiveMode(manga) shouldBe ChapterUploads.Mode.ALL_UPLOADS
         uploads.effectiveOrder(manga) shouldBe listOf("B", "A")
         uploads.seeded(manga).get() shouldBe setOf("C", "D")
         // The seeder's write is in the table when it returns
@@ -413,7 +413,7 @@ class SeriesSettingsTest {
         settings.flush()
         t.table() shouldBe listOf(
             listOf("1", "/m/1", UPLOADS_GROUP_ORDER, "[\"B\",\"A\"]"),
-            listOf("1", "/m/1", UPLOADS_MODE, "ONE_PER_CHAPTER"),
+            listOf("1", "/m/1", UPLOADS_MODE, "ALL_UPLOADS"),
             listOf("1", "/m/1", UPLOADS_SEEDED, "[\"C\",\"D\",\"E\"]"),
         )
 

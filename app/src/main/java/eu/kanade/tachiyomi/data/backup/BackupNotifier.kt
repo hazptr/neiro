@@ -97,6 +97,7 @@ class BackupNotifier(
         maxAmount: Int = 100,
         sync: Boolean = false,
     ): NotificationCompat.Builder {
+        neiro.setup.Restore.instance.onProgress(progress, maxAmount)
         val builder = with(progressNotificationBuilder) {
             val contentTitle = if (sync) {
                 context.stringResource(MR.strings.syncing_library)
@@ -126,6 +127,7 @@ class BackupNotifier(
     }
 
     fun showRestoreError(error: String?) {
+        neiro.setup.Restore.instance.onStopped()
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
 
         with(completeNotificationBuilder) {
@@ -143,6 +145,7 @@ class BackupNotifier(
         file: String?,
         sync: Boolean,
     ) {
+        neiro.setup.Restore.instance.onEnd(errorCount, "$path/$file")
         val contentTitle = if (sync) {
             context.stringResource(MR.strings.library_sync_complete)
         } else {

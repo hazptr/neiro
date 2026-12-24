@@ -65,7 +65,7 @@ private fun BaseTachiyomiTheme(
                 isAmoled = isAmoled,
             )
         },
-        content = content,
+        content = { neiro.look.PickedLook(appTheme, isAmoled, content) },
     )
 }
 

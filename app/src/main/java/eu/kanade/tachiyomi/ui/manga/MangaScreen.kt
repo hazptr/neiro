@@ -85,6 +85,7 @@ fun MangaScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    neiro.story.storyOf(mangaId)
     if (state is MangaViewModel.State.Loading) {
         LoadingScreen()
         return
@@ -153,7 +154,7 @@ fun MangaScreen(
         },
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,
-        chapterChips = { neiro.chapters.QuickChips(viewModel, successState) },
+        chapterSheet = neiro.chapters.rememberChapterSheetModel(viewModel, successState),
         onRefresh = viewModel::fetchAllFromSource,
         onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },

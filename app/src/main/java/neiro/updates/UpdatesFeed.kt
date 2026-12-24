@@ -1,21 +1,13 @@
 package neiro.updates
 
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,10 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -40,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadIndicator
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -52,10 +40,12 @@ import mihon.icons.materialsymbols.roundedfilled.Circle
 import neiro.chapters.ScrollingChipRow
 import neiro.chapters.SheetChip
 import neiro.chapters.ShowChip
+import neiro.look.CoverRow
+import neiro.look.UnderCoverRow
+import neiro.look.appLook
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -154,7 +144,8 @@ private fun FeedChips(enabled: Boolean) {
     val grouping = graph.updateGrouping.bySeries
     val filters = graph.updatesPreferences
     val bySeries by grouping.collectAsState()
-    ScrollingChipRow(modifier = Modifier.fillMaxWidth().keepHorizontalSwipes(), contentPadding = 16.dp) {
+    val row = Modifier.fillMaxWidth().then(appLook.chipRow()).keepHorizontalSwipes()
+    ScrollingChipRow(modifier = row, contentPadding = 16.dp) {
         SheetChip(
             label = stringResource(MR.strings.neiro_updates_by_series),
             selected = bySeries,
@@ -185,21 +176,19 @@ private fun SingleCard(
     actions: UpdatesFeedActions,
     modifier: Modifier = Modifier,
 ) {
-    CardRow(
-        item = item,
-        dimmed = item.update.read,
+    CoverRow(
+        cover = item.update.coverData,
+        title = item.update.mangaTitle,
+        read = item.update.read,
         selected = item.selected,
-        open = false,
         onClick = {
             if (selectionMode) actions.select(item, !item.selected, false) else actions.openChapter(item)
         },
-        onLongClick = { actions.select(item, !item.selected, true) },
+        onLongClick = withHaptic { actions.select(item, !item.selected, true) },
         onClickCover = { actions.openSeries(item) }.takeIf { !selectionMode },
         modifier = modifier,
-        line = { ChapterLine(item) },
-    ) {
-        DownloadButton(item, selectionMode, actions)
-    }
+        end = { DownloadButton(item, selectionMode, actions) },
+    ) { ChapterLine(item) }
 }
 
 /** A series' new chapters of the day: a tap opens the card to them, or selects them all. */
@@ -214,15 +203,16 @@ private fun SeriesCard(
 ) {
     val count = card.items.size
     val all = card.selected == count
-    CardRow(
-        item = card.newest,
-        dimmed = !card.unread,
+    CoverRow(
+        cover = card.newest.update.coverData,
+        title = card.newest.update.mangaTitle,
+        read = !card.unread,
         selected = all,
         open = open,
         onClick = {
             if (selectionMode) card.items.forEach { actions.select(it, !all, false) } else onToggle()
         },
-        onLongClick = {
+        onLongClick = withHaptic {
             if (all) {
                 card.items.forEach { actions.select(it, false, false) }
             } else {
@@ -239,74 +229,35 @@ private fun SeriesCard(
                 expand { onToggle().let { true } }
             }
         },
-        line = {
-            if (card.unread) UnreadDot()
-            Text(
-                text = if (card.selected > 0) {
-                    stringResource(MR.strings.neiro_updates_progress, card.selected, count)
-                } else {
-                    pluralStringResource(MR.plurals.manga_num_chapters, count, count)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+        end = {
+            IconButton(onClick = onToggle) {
+                Icon(
+                    imageVector = if (open) {
+                        MaterialSymbols.Rounded.KeyboardArrowUp
+                    } else {
+                        MaterialSymbols.Rounded.KeyboardArrowDown
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
     ) {
-        IconButton(onClick = onToggle) {
-            Icon(
-                imageVector = if (open) {
-                    MaterialSymbols.Rounded.KeyboardArrowUp
-                } else {
-                    MaterialSymbols.Rounded.KeyboardArrowDown
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/** The card's part with the series: its cover, title and [line], and [trailing] at the end. */
-@Composable
-private fun CardRow(
-    item: UpdatesItem,
-    dimmed: Boolean,
-    selected: Boolean,
-    open: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onClickCover: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    line: @Composable RowScope.() -> Unit,
-    trailing: @Composable () -> Unit,
-) {
-    CardPart(top = true, bottom = !open, selected = selected, onClick, onLongClick, modifier) {
-        MangaCover.Book(
-            data = item.update.coverData,
-            onClick = onClickCover,
-            modifier = Modifier.padding(8.dp).height(CoverHeight).alpha(if (dimmed) DISABLED_ALPHA else 1f),
+        if (card.unread) UnreadDot()
+        Text(
+            text = if (card.selected > 0) {
+                stringResource(MR.strings.neiro_updates_progress, card.selected, count)
+            } else {
+                pluralStringResource(MR.plurals.manga_num_chapters, count, count)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 4.dp)
-                .alpha(if (dimmed) DISABLED_ALPHA else 1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = item.update.mangaTitle,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) { line() }
-        }
-        trailing()
     }
 }
 
-/** A chapter of an open card, its text under the series' title. */
+/** A chapter of an open card. */
 @Composable
 private fun ChapterRow(
     item: UpdatesItem,
@@ -314,69 +265,22 @@ private fun ChapterRow(
     selectionMode: Boolean,
     actions: UpdatesFeedActions,
     modifier: Modifier = Modifier,
-) {
-    CardPart(
-        top = false,
-        bottom = last,
-        selected = item.selected,
-        onClick = { if (selectionMode) actions.select(item, !item.selected, false) else actions.openChapter(item) },
-        onLongClick = { actions.select(item, !item.selected, true) },
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = ChapterStart)
-                .alpha(if (item.update.read) DISABLED_ALPHA else 1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChapterLine(item)
-        }
-        DownloadButton(item, selectionMode, actions)
-    }
-}
+) = UnderCoverRow(
+    onClick = { if (selectionMode) actions.select(item, !item.selected, false) else actions.openChapter(item) },
+    onLongClick = withHaptic { actions.select(item, !item.selected, true) },
+    read = item.update.read,
+    selected = item.selected,
+    last = last,
+    modifier = modifier,
+    end = { DownloadButton(item, selectionMode, actions) },
+) { ChapterLine(item) }
 
-/** A part of a card, which the parts of an open one make up together; [top] and [bottom]: it has those corners. */
 @Composable
-private fun CardPart(
-    top: Boolean,
-    bottom: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
+private fun withHaptic(onLongClick: () -> Unit): () -> Unit {
     val haptic = LocalHapticFeedback.current
-    val topRadius = if (top) CardRadius else 0.dp
-    val bottomRadius = if (bottom) CardRadius else 0.dp
-    Surface(
-        shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius),
-        color = if (selected) {
-            // As Mihon's selected rows
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
-                .compositeOver(MaterialTheme.colorScheme.surfaceContainer)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = if (bottom) 8.dp else 0.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = {
-                        onLongClick()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                )
-                .heightIn(min = 48.dp)
-                .padding(end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+    return {
+        onLongClick()
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 }
 
@@ -430,10 +334,3 @@ private fun DownloadButton(item: UpdatesItem, selectionMode: Boolean, actions: U
         onClick = { actions.download(listOf(item), it) },
     )
 }
-
-private val CardRadius = 16.dp
-
-private val CoverHeight = 56.dp
-
-/** Under the title: the cover, two thirds as wide as high, with its padding. */
-private val ChapterStart = 8.dp + CoverHeight * 2 / 3 + 8.dp + 4.dp

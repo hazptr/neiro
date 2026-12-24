@@ -1,0 +1,189 @@
+package neiro.look.line
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.manga.components.MangaCover
+import neiro.look.AppLookParts
+import neiro.look.BarMetrics
+import neiro.look.BarSpots
+import neiro.look.BarStyle
+import neiro.look.ChapterNumber
+import neiro.look.Foot
+import neiro.look.LookChip
+import neiro.look.LookLiveBar
+import neiro.look.LookReaderBars
+import neiro.look.LookWords
+import neiro.look.MainButton
+import neiro.look.NumberText
+import neiro.look.PictureEdge
+import neiro.look.Rail
+import neiro.look.TraySpots
+import neiro.look.WordSpots
+import neiro.look.WordStyle
+import neiro.look.coverageBar
+import neiro.look.lookColors
+import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
+
+internal object AppLineParts : AppLookParts() {
+
+    override val margin: Dp = LineMargin
+    override val gap: Dp = 12.dp
+
+    @Composable
+    override fun title(text: String, modifier: Modifier) = Text(
+        text = text,
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+
+    @Composable
+    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
+        MangaCover.Book(data = cover, modifier = modifier, shape = LineCoverShape)
+
+    @Composable
+    override fun mainButton(button: MainButton, modifier: Modifier) = LineButton(
+        text = button.together,
+        color = button.container,
+        onColor = button.content,
+        onClick = button.onClick,
+        modifier = modifier,
+        enabled = button.enabled,
+    )
+
+    @Composable
+    override fun foot(foot: Foot, modifier: Modifier) = LineFoot(foot, modifier)
+
+    @Composable
+    override fun progress(share: Float, modifier: Modifier) = Way(share, modifier)
+
+    @Composable
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color) = linePictureEdge(edge, share, color)
+
+    @Composable
+    override fun stripMark(place: Density.() -> Rect) = lineStripMark(place)
+
+    override val stripFoot: Dp = 13.dp
+
+    @Composable
+    override fun trayEdge(spots: Density.() -> TraySpots) = lineTrayEdge(spots)
+
+    override val trayReach: Dp = 6.dp
+
+    @Composable
+    override fun trayButton(button: MainButton, modifier: Modifier) = LineTrayButton(button, modifier)
+
+    @Composable
+    override fun rail(rail: Rail, x: Dp) = lineRail(rail, x)
+
+    override val railRoom: Dp = 24.dp
+
+    @Composable
+    override fun chapterNumber(number: ChapterNumber, modifier: Modifier) = NumberText(number, modifier)
+
+    @Composable
+    override fun uploadStart(): Dp = margin + railRoom + 22.dp
+
+    @Composable
+    override fun upload(
+        isShown: Boolean,
+        rail: Rail,
+        x: Dp,
+        modifier: Modifier,
+        content: @Composable RowScope.() -> Unit,
+    ) = Row(
+        modifier.then(lineRail(rail, x)).heightIn(min = 52.dp).padding(start = uploadStart(), end = margin - 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+
+    /** The line, thick where there is something. */
+    @Composable
+    override fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier) =
+        Spacer(modifier.height(6.dp).coverageBar(runs, lookColors.ink, lookColors.rule, rest = LineThin))
+
+    @Composable
+    override fun wordStyle(minor: Boolean) = WordStyle(
+        text = if (minor) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+        picked = lookColors.ink,
+        other = lookColors.mid,
+        count = lookColors.accent,
+        beside = WordGap / 2,
+        start = LineMargin - WordGap / 2,
+        foot = if (minor) 0.dp else WordLine,
+    )
+
+    @Composable
+    override fun wordTrack(minor: Boolean, spots: Density.() -> WordSpots) = lineWordTrack(minor, spots)
+
+    @Composable
+    override fun barStyle(metrics: BarMetrics) = BarStyle(
+        height = metrics.icon + 40.dp,
+        beside = 56.dp,
+        picked = lookColors.bg,
+        other = lookColors.mid,
+    )
+
+    @Composable
+    override fun barTrack(spots: () -> BarSpots) = lineBarTrack(spots)
+
+    @Composable
+    override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean {
+        LineSeriesLink(label, onClick, modifier)
+        return true
+    }
+
+    @Composable
+    override fun liveBar(bar: LookLiveBar): Boolean {
+        LineLiveBar(bar)
+        return true
+    }
+
+    @Composable
+    override fun chip(chip: LookChip): Boolean {
+        LineChip(chip)
+        return true
+    }
+
+    @Composable
+    override fun words(words: LookWords, modifier: Modifier): Boolean {
+        LineWords(words, modifier)
+        return true
+    }
+
+    @Composable
+    override fun chipRow(): Modifier {
+        val rule = lookColors.rule
+        val line = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }
+        // Where the words of the chips have theirs
+        return Modifier.drawBehind {
+            restLine(0f, size.width, center.y + (line / 2 + 5.dp).toPx(), rule)
+        }
+    }
+
+    @Composable
+    override fun readerBars(bars: LookReaderBars): Boolean {
+        LineReaderBars(bars)
+        return true
+    }
+}

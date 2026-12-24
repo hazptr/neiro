@@ -58,6 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import neiro.look.lookSheetShape
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
@@ -115,7 +116,7 @@ internal fun StopsSheet(
             val fling = AnchoredDraggableDefaults.flingBehavior(state = state)
             val connection = remember(state, fling) { SheetScrollConnection(state, fling) }
             Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shape = lookSheetShape(or = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
                 color = containerColor,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -228,7 +229,6 @@ private fun DragHandle(state: AnchoredDraggableState<SheetStop>, onHide: () -> U
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 16.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
                 val canCollapse = state.anchors.hasPositionFor(SheetStop.COLLAPSED)
@@ -251,10 +251,11 @@ private fun DragHandle(state: AnchoredDraggableState<SheetStop>, onHide: () -> U
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (neiro.look.lookSheetTop(handle = true)) return@Box
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = HANDLE_ALPHA),
-            modifier = Modifier.size(width = 32.dp, height = 4.dp),
+            modifier = Modifier.padding(vertical = 16.dp).size(width = 32.dp, height = 4.dp),
         ) {}
     }
 }

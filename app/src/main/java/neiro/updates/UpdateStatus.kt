@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -46,7 +49,12 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Refresh
+import neiro.home.onHome
 import neiro.library.HiddenSeries
+import neiro.look.lookCard
+import neiro.look.lookMargin
+import neiro.look.lookProgress
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -110,13 +118,14 @@ internal fun rememberRunning(): State<RunningUpdate?> {
 @Composable
 fun UpdatesHeader(lastUpdated: Long, modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
     val running by rememberRunning()
     val updates by rememberUpdates()
     val open = { navigator.push(LibraryUpdatesRoute) }
     val now = running
     val stopped = updates?.stopped
     if (now != null || stopped != null) {
-        UpdateCard(now, stopped, modifier.padding(horizontal = 16.dp, vertical = 8.dp), onClick = open)
+        UpdateCard(now, stopped, modifier.padding(horizontal = lookMargin(16.dp), vertical = 8.dp), onClick = open)
         return
     }
     Row(
@@ -124,7 +133,7 @@ fun UpdatesHeader(lastUpdated: Long, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .clickable(onClick = open)
             .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = lookMargin(16.dp)),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -145,12 +154,20 @@ fun UpdatesHeader(lastUpdated: Long, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Icon(
-            MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
+        // Home has no bar for it
+        if (onHome()) {
+            val viewModel = metroViewModel<UpdatesViewModel>()
+            IconButton(onClick = { scope.launch { val _ = viewModel.updateLibrary() } }) {
+                Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.action_update_library))
+            }
+        } else {
+            Icon(
+                MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -165,97 +182,103 @@ internal fun UpdateCard(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val runs = remember { updatesGraph().updateRuns }
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (running != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(MR.strings.neiro_updates_running),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            stringResource(MR.strings.neiro_updates_progress, running.done, running.total),
+                            running.failed.takeIf { it > 0 }
+                                ?.let { stringResource(MR.strings.neiro_updates_failed_count, it) },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { scope.launch { runs.cancel() } }) {
+                    Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_cancel))
+                }
+            }
+            val progress by animateFloatAsState(
+                if (running.total > 0) running.done.toFloat() / running.total else 0f,
+                label = "update",
+            )
+            val bar = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp, bottom = 4.dp)
+            if (!lookProgress({ progress }, bar)) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = bar,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    drawStopIndicator = {},
+                )
+            }
+            // One line, even with nothing to name, so the card keeps its height through the update
+            Text(
+                text = running.current.joinToString { it.second },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            if (running.large) {
+                Text(
+                    text = stringResource(MR.strings.neiro_updates_large),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(end = 12.dp, top = 4.dp),
+                )
+            }
+        } else if (stopped != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(runStateText(stopped).orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = listOfNotNull(
+                            relativeTimeSpanString(stopped.startedAt),
+                            UpdateSchedule.stopLabel(stopped.reason)?.let { stringResource(it) },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                var starting by remember { mutableStateOf(false) }
+                TextButton(
+                    enabled = !starting,
+                    onClick = {
+                        starting = true
+                        scope.launch {
+                            if (runs.resume(stopped)) {
+                                withTimeoutOrNull(5.seconds) { runs.running.first { it != null } }
+                            } else {
+                                context.toast(MR.strings.update_already_running)
+                            }
+                            starting = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(MR.strings.neiro_updates_continue))
+                }
+            }
+        }
+    }
+    val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    if (lookCard(modifier.fillMaxWidth().then(click).animateContentSize(), content)) return
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            modifier = click
                 .animateContentSize()
                 .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        ) {
-            if (running != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(MR.strings.neiro_updates_running),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = listOfNotNull(
-                                stringResource(MR.strings.neiro_updates_progress, running.done, running.total),
-                                running.failed.takeIf { it > 0 }
-                                    ?.let { stringResource(MR.strings.neiro_updates_failed_count, it) },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { scope.launch { runs.cancel() } }) {
-                        Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_cancel))
-                    }
-                }
-                val progress by animateFloatAsState(
-                    if (running.total > 0) running.done.toFloat() / running.total else 0f,
-                    label = "update",
-                )
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
-                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                    drawStopIndicator = {},
-                )
-                // One line, even with nothing to name, so the card keeps its height through the update
-                Text(
-                    text = running.current.joinToString { it.second },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-                if (running.large) {
-                    Text(
-                        text = stringResource(MR.strings.neiro_updates_large),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(end = 12.dp, top = 4.dp),
-                    )
-                }
-            } else if (stopped != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(runStateText(stopped).orEmpty(), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = listOfNotNull(
-                                relativeTimeSpanString(stopped.startedAt),
-                                UpdateSchedule.stopLabel(stopped.reason)?.let { stringResource(it) },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    var starting by remember { mutableStateOf(false) }
-                    TextButton(
-                        enabled = !starting,
-                        onClick = {
-                            starting = true
-                            scope.launch {
-                                if (runs.resume(stopped)) {
-                                    withTimeoutOrNull(5.seconds) { runs.running.first { it != null } }
-                                } else {
-                                    context.toast(MR.strings.update_already_running)
-                                }
-                                starting = false
-                            }
-                        },
-                    ) {
-                        Text(stringResource(MR.strings.neiro_updates_continue))
-                    }
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 

@@ -70,8 +70,9 @@ android {
 
     buildTypes {
         val debug = getByName("debug") {
-            applicationIdSuffix = ".dev"
-            isPseudoLocalesEnabled = true
+            applicationIdSuffix = ".next"
+            isDebuggable = false
+            isPseudoLocalesEnabled = false
         }
         val release = getByName("release") {
             isMinifyEnabled = true
@@ -103,8 +104,9 @@ android {
         create("benchmark") {
             initWith(release)
 
-            versionNameSuffix = "-benchmark"
-            applicationIdSuffix = ".benchmark"
+            // The operator's test app: minified, over neiro-next-1's debug build
+            versionNameSuffix = "-next4b"
+            applicationIdSuffix = ".next"
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
@@ -126,9 +128,9 @@ android {
     splits {
         abi {
             isEnable = true
-            isUniversalApk = true
+            isUniversalApk = false
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include("arm64-v8a", "x86_64")
         }
     }
 
@@ -464,6 +466,10 @@ android {
         versionCode = versionCode!! * 100 + neiroRelease
         versionName = "$versionName.$neiroRelease"
     }
+}
+
+aboutLibraries {
+    collect.configPath = file("config")
 }
 
 dependencies {

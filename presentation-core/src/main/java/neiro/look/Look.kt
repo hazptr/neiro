@@ -1,0 +1,84 @@
+package neiro.look
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import neiro.look.cut.CutStyle
+import neiro.look.line.LineStyle
+
+/** How the app is drawn. In [MATERIAL] every hook leaves the part to Mihon's own code. */
+enum class Look(internal val style: LookStyle) {
+    LINE(LineStyle),
+    CUT(CutStyle),
+    MATERIAL(NoStyle),
+    ;
+
+    val next: Look get() = entries[(ordinal + 1) % entries.size]
+}
+
+/** The look the screens are drawn in. */
+val LocalLook = staticCompositionLocalOf { Look.MATERIAL }
+
+/** What the looks draw with; each also works with every theme's colours. */
+@Immutable
+data class LookColors(
+    val bg: Color,
+    val ink: Color,
+    /** Less important text. */
+    val mid: Color,
+    /** Sheets and menus. */
+    val panel: Color,
+    /** What is on or new. */
+    val accent: Color,
+    val onAccent: Color,
+) {
+    /** Thin lines. Too faint to carry a meaning alone: thickness, fill or a word does. */
+    val rule: Color = lerp(bg, ink, 0.38f)
+
+    companion object {
+        fun of(scheme: ColorScheme) = LookColors(
+            bg = scheme.background,
+            ink = scheme.onBackground,
+            mid = scheme.onSurfaceVariant,
+            panel = scheme.surfaceContainerHigh,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
+        )
+    }
+}
+
+internal val LocalLookColors = staticCompositionLocalOf<LookColors?> { null }
+
+/** The look's colours here. */
+val lookColors: LookColors
+    @Composable get() = LocalLookColors.current ?: LookColors.of(MaterialTheme.colorScheme)
+
+/** One look's theme and parts. */
+abstract class LookStyle {
+
+    /** The shared parts; those left out are drawn as without a look. */
+    abstract val parts: LookParts
+
+    /** Its colours in place of the default theme's, [black] for the pure black dark mode; null keeps the theme's. */
+    open fun colors(dark: Boolean, black: Boolean): LookColors? = null
+
+    /** The scheme Material's own parts use, from the [theme]'s one and the look's [colors]. */
+    open fun scheme(theme: ColorScheme, colors: LookColors): ColorScheme = theme
+
+    /** The same type at every call, or all text is laid out again. */
+    open fun typography(theme: Typography): Typography = theme
+
+    open fun shapes(theme: Shapes): Shapes = theme
+}
+
+private object NoStyle : LookStyle() {
+    override val parts = NoParts
+}
+
+private object NoParts : LookParts()

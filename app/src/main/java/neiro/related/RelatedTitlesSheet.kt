@@ -38,28 +38,27 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
-import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import eu.kanade.presentation.library.components.MangaCompactGridItem
-import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.filters.BrowseSourceChip
+import neiro.library.AddSeriesDialogs
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
+import neiro.look.LookWords
+import neiro.look.appLook
+import neiro.look.lookWord
 import neiro.related.RelatedTitlesSheetViewModel.Chip
-import neiro.related.RelatedTitlesSheetViewModel.Dialog
 import neiro.related.RelatedTitlesSheetViewModel.Result
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.Manga
@@ -73,7 +72,10 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 /** The series screen's "More like this" sheet, shared by everything in the screen that opens it. */
 @Composable
 internal fun rememberRelatedTitlesSheet(mangaId: Long): RelatedTitlesSheetViewModel =
-    assistedMetroViewModel<RelatedTitlesSheetViewModel, RelatedTitlesSheetViewModel.Factory> {
+    assistedMetroViewModel<RelatedTitlesSheetViewModel, RelatedTitlesSheetViewModel.Factory>(
+        // The preview in a source's list shows many series on one screen
+        key = "related-$mangaId",
+    ) {
         create(mangaId = mangaId)
     }
 
@@ -123,45 +125,13 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
         )
     }
 
-    val onDismissRequest = { viewModel.setDialog(null) }
-    when (val dialog = state.dialog) {
-        is Dialog.AddDuplicateManga -> DuplicateMangaDialog(
-            duplicates = dialog.duplicates,
-            onDismissRequest = onDismissRequest,
-            onConfirm = { viewModel.addFavorite(dialog.manga) },
-            onOpenManga = {
-                viewModel.close()
-                navigator.push(MangaRoute(it.id))
-            },
-            onMigrate = { viewModel.setDialog(Dialog.Migrate(dialog.manga, it)) },
+    AddSeriesDialogs(viewModel.add, onLeave = viewModel::close)
+    state.removing?.let {
+        RemoveMangaDialog(
+            onDismissRequest = viewModel::keep,
+            onConfirm = { viewModel.remove(it) },
+            mangaToRemove = it,
         )
-        is Dialog.Migrate -> MigrateMangaDialog(
-            current = dialog.current,
-            target = dialog.target,
-            onClickTitle = {
-                viewModel.close()
-                navigator.push(MangaRoute(dialog.current.id))
-            },
-            onDismissRequest = onDismissRequest,
-        )
-        is Dialog.RemoveManga -> RemoveMangaDialog(
-            onDismissRequest = onDismissRequest,
-            onConfirm = { viewModel.changeMangaFavorite(dialog.manga) },
-            mangaToRemove = dialog.manga,
-        )
-        is Dialog.ChangeMangaCategory -> ChangeCategoryDialog(
-            initialSelection = dialog.initialSelection,
-            onDismissRequest = onDismissRequest,
-            onEditCategories = {
-                viewModel.close()
-                navigator.push(CategoryRoute)
-            },
-            onConfirm = { include, _ ->
-                viewModel.changeMangaFavorite(dialog.manga)
-                viewModel.moveMangaToCategories(dialog.manga, include)
-            },
-        )
-        null -> {}
     }
 }
 
@@ -249,6 +219,20 @@ private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ChipRow(state: RelatedTitlesSheetViewModel.State, onSelect: (Chip) -> Unit) {
     val suggested = stringResource(MR.strings.related_titles_suggested)
+    val label = { chip: Chip ->
+        when (chip) {
+            Chip.Source -> state.sourceName.takeIf { it.isNotBlank() && it.length <= MAX_SOURCE_LABEL } ?: suggested
+            is Chip.Keyword -> chip.keyword
+        }
+    }
+    val words = LookWords(
+        words = state.chips.map { chip ->
+            lookWord(label(chip), chip == state.selected, maxWidth = MAX_CHIP_WIDTH) { onSelect(chip) }
+        },
+        selected = state.chips.indexOf(state.selected).takeIf { it >= 0 },
+        inSheet = true,
+    )
+    if (appLook.words(words, Modifier)) return
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -260,11 +244,7 @@ private fun ChipRow(state: RelatedTitlesSheetViewModel.State, onSelect: (Chip) -
                 selected = selected,
                 onClick = { onSelect(chip) },
                 icon = MaterialSymbols.Rounded.Check.takeIf { selected },
-                label = when (chip) {
-                    Chip.Source -> state.sourceName.takeIf { it.isNotBlank() && it.length <= MAX_SOURCE_LABEL }
-                        ?: suggested
-                    is Chip.Keyword -> chip.keyword
-                },
+                label = label(chip),
                 maxLabelWidth = MAX_CHIP_WIDTH,
             )
         }

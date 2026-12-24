@@ -157,7 +157,7 @@ object DownloadMatcher {
         return oldVolume == targetVolume
     }
 
-    /** The order the chapter list (One per chapter) shows uploads of one chapter in. */
+    /** Which of several uploads that fit comes first: the preferred group's, then the site's order. */
     private fun shownOrder(preferred: List<String>) = compareBy<Chapter> {
         ChapterUploads.preferenceRank(ChapterUploads.groupsOf(it), preferred)
     }.thenBy { it.sourceOrder }
@@ -196,7 +196,7 @@ object DownloadMatcher {
      * one's fallback: its own group's uploads of its chapter; for a row without a group, the only upload of its
      * chapter; then each of its group's [answers] fallbacks in order. Of a group's uploads of the chapter, one of
      * another language or volume is another chapter; one with the same name wins, else one that looks like it
-     * ([looksLike]), the one the chapter list shows first ([MatchInput.preferred]). It asks instead
+     * ([looksLike]), the preferred group's ([MatchInput.preferred]) or the site's first. It asks instead
      * ([StayReason.UNSURE]) when none looks like it, the uploads are in several languages and the row names none, or
      * (unnumbered, matched by name) more than one upload or row has the name. When one of the uploads it would take is
      * downloaded, or another row took them all, it stays; so does one no group of it or its fallbacks uploaded when

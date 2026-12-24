@@ -79,6 +79,7 @@ fun ReaderTransitionPage(
                 ) {
                     Text(stringResource(MR.strings.action_retry))
                 }
+                neiro.uploads.OtherUploadsButton(toChapter.chapter, Modifier.reportPress(onButtonPressChange))
             }
             is ReaderChapter.State.Wait, is ReaderChapter.State.Loaded -> {}
         }

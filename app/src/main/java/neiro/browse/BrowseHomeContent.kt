@@ -38,17 +38,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.tachiyomi.extension.model.Extension
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.extension.StoreLabel
-import neiro.tour.TourTarget
-import neiro.tour.tourTarget
+import neiro.look.LookWords
+import neiro.look.appLook
+import neiro.look.lookWord
+import neiro.setup.needLines
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
@@ -71,7 +70,6 @@ internal fun BrowseHomeContent(
     onGetSources: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val navigator = LocalNavigator.current
     val languageOrder = state.languageOrder
     val groups = remember(
         state.sources,
@@ -106,6 +104,7 @@ internal fun BrowseHomeContent(
         val columns = dockColumns(maxWidth.value.toInt())
         val (dock, overflow) = remember(state.pinned, columns) { splitDock(state.pinned, columns) }
         FastScrollLazyColumn(contentPadding = contentPadding) {
+            needLines { it.isAboutSources }
             item(key = "chips", contentType = "chips") {
                 LanguageChips(
                     disabledCount = state.disabled.size,
@@ -119,9 +118,7 @@ internal fun BrowseHomeContent(
             }
             if (dock.isNotEmpty()) {
                 item(key = "dock", contentType = "dock") {
-                    Box(Modifier.tourTarget(TourTarget.PinnedDock)) {
-                        Dock(sources = dock, columns = columns, state = state, actions = actions)
-                    }
+                    Dock(sources = dock, columns = columns, state = state, actions = actions)
                 }
             }
             if (overflow.isNotEmpty()) {
@@ -147,15 +144,12 @@ internal fun BrowseHomeContent(
                     SectionHeader(text = languageName(group.language), modifier = Modifier.animateItem())
                 }
                 items(group.entries, key = { "${group.language}-${it.key}" }, contentType = { "entry" }) { entry ->
-                    val first = group == groups.first() && entry == group.entries.first()
                     EntryRow(
                         entry = entry,
                         state = state,
                         actions = actions,
                         highlight = selected,
-                        modifier = Modifier
-                            .animateItem()
-                            .then(if (first) Modifier.tourTarget(TourTarget.BrowseSource) else Modifier),
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -178,13 +172,11 @@ internal fun BrowseHomeContent(
                     }
                 }
             }
-            item(key = "get-sources", contentType = "get-sources") {
-                if (state.stores.isEmpty()) {
-                    NoStoresCard(onAddStore = { navigator.push(ExtensionStoresRoute) })
-                } else {
-                    Box(Modifier.tourTarget(TourTarget.GetSources)) {
-                        GetSourcesRow(count = offerCount, onClick = onGetSources)
-                    }
+            if (state.stores.isEmpty()) {
+                storeRows()
+            } else {
+                item(key = "get-sources", contentType = "get-sources") {
+                    GetSourcesRow(count = offerCount, onClick = onGetSources)
                 }
             }
         }
@@ -228,10 +220,30 @@ private fun LanguageChips(
     onAdd: () -> Unit,
     onOpenDisabled: () -> Unit,
 ) {
+    val modifier = Modifier.keepHorizontalSwipes()
+    val words = LookWords(
+        words = listOf(lookWord(stringResource(MR.strings.all), selected == null) { onSelect(null) }) +
+            languages.map { language ->
+                lookWord(languageName(language), language == selected, onLongClick = { onHide(language) }) {
+                    onSelect(language.takeIf { it != selected })
+                }
+            },
+        selected = if (selected == null) 0 else (languages.indexOf(selected) + 1).takeIf { it > 0 },
+        lead = lookWord(
+            text = pluralStringResource(MR.plurals.neiro_browse_disabled_count, disabledCount, disabledCount),
+            icon = MaterialSymbols.RoundedFilled.Error,
+            warning = true,
+            onClick = onOpenDisabled,
+        ).takeIf { disabledCount > 0 },
+        add = lookWord(
+            icon = MaterialSymbols.Rounded.Add,
+            contentDescription = stringResource(MR.strings.neiro_browse_add_language),
+            onClick = onAdd,
+        ),
+    )
+    if (appLook.words(words, modifier)) return
     LazyRow(
-        modifier = Modifier
-            .tourTarget(TourTarget.LanguageChips)
-            .keepHorizontalSwipes(),
+        modifier = modifier,
         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
@@ -440,7 +452,7 @@ private fun GetSourcesRow(count: Int, onClick: () -> Unit) {
             }
         },
         subtitle = {
-            SubtitleText(pluralStringResource(MR.plurals.neiro_browse_more_in_stores, count, count))
+            if (count > 0) SubtitleText(pluralStringResource(MR.plurals.neiro_browse_more_in_stores, count, count))
         },
     )
 }

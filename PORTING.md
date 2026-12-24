@@ -47,7 +47,7 @@ After the merge:
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
-  BackupManga.neiroKeptChapters, 9300 BackupCategory.neiroParent (9301 neiroImage, 9302 neiroLock). Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
+  BackupManga.neiroKeptChapters, 9400 BackupManga.neiroUploadPicks, 9300 BackupCategory.neiroParent (9302 neiroLock; 9301 was the category's picture, not to be used again). Neiro's settings travel as ordinary preferences under `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
   compatibility**).
 - **Neiro's tables go through `neiro.data.db`.** Declare each one in `NeiroTables` and use it through `NeiroDb`. No
@@ -89,9 +89,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
   source each time the cache goes upstream (`neiro.bgm.MusicDataSource`); a downloaded chapter's pages carry the stored
   file in `musicKey` instead; the preferences and their settings rows; the `bgm_*`, `pref_bgm_*`, `action_bgm_*` and `extension_has_audio`
   strings in `i18n/src/commonMain/moko-resources/base/strings.xml`.
-- **Series page scroll to top:** both `MangaToolbar` calls in `MangaScreen` take `neiro.ui.scrollToTopOnTap(chapterListState)`
-  as their modifier (the tablet one after its `onSizeChanged`), so a tap on the top bar outside its buttons scrolls the
-  chapter list to the top.
 - **Music pane anchor:** one `.readerBgmBarAnchor()` on the top bar's modifier in `ReaderAppBars`, so the pane
   under it follows the bar's real position (`neiro.bgm.ReaderBgmBarAnchor`).
 - **Extension music badge:** `Extension.hasAudio`, read in `ExtensionLoader` and from the store index's
@@ -121,12 +118,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Startup:** `neiro.app.NeiroStartup`, called from `App` (`clearStalePageLists`, and `onCreate`: it moves Neiro's old
   1.7 store and content rating limit into Mihon's, see the preview API below, loads the series settings in the
   background and, when the app goes to the background, waits briefly for their queued writes if there are any).
-- **Related titles:** one `addAll(neiro.related.neiroMangaOverflowActions())` at the end of the overflow list in
-  `MangaToolbar`, and the `action_related_titles`, `related_titles_more_like_this` and `related_titles_suggested`
+- **Related titles:** an entry of the series page's menu (`neiro.related.neiroMangaOverflowActions()`), and the `action_related_titles`, `related_titles_more_like_this` and `related_titles_suggested`
   strings. The entry reads the series from the screen's existing `MangaViewModel` (androidx default key) and the
   extension's related titles API by reflection (`neiro.related.RelatedTitlesSupport`), so source-api stays Mihon's. If
   Mihon ever creates that view model with a key, the entry disappears without a build error: check it after each Mihon
-  merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`, inside the header hooks below) uses
+  merge. The series page's "More like this" row (`neiro.related.SeriesRelatedRow`) uses
   the same reflection and its own `SeriesRelatedViewModel`; `neiro.related.RelatedTitlesStore` keeps each series'
   related titles as links to `manga` rows in `NeiroTables.RelatedSection` and `RelatedTitle` (a section goes with
   its series, its links with it and with their entries; reads also match each link's source and url, so an entry moved
@@ -138,24 +134,49 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `MangaViewModel.fetchAllFromSource`, found like the overflow entry finds it), hosted by the header overlay and the tablet info pane. Its grid uses Mihon's `MangaComfortableGridItem`/`MangaCompactGridItem`
   and `InLibraryBadge`, and its long-press copies `BrowseSourceViewModel`'s add/remove (categories, duplicates): keep
   them in step when Mihon changes Browse's.
-- **Chapter uploads:** `neiro.uploads.ChapterListFilter` (one upload per chapter) runs first in each `applyFilters` of
-  `ChapterFilter.kt` and in `MangaViewModel`'s private `applyFilters` (one line each; the `List<Chapter>` one moves
-  Mihon's `filter` call to the next line), and in `ReaderViewModel.loadChapterList` (keeps the opened chapter).
+- **Tests:** one property in Mihon's `configureTest` (build-logic's `Project.kt`) makes JUnit's discovery warnings fail the
+  build, as for a `@Test` function that returns a value, which JUnit otherwise leaves out.
+- **Suggestions** (`neiro.discover`): no hook of their own. `DiscoverFill` asks for ten series once after a restore or the
+  first start with a library, started by `neiroHome`. `PreviewSourceHooks.onUpdate` tells `DiscoverFetch` of each
+  update; it stores the related titles of the ten series read last, when they have none, one request at a time and
+  under the automatic library update's restrictions. `Discovery` ranks what `RelatedTitlesStore` has, comparing series
+  by any of their names and their tracker ids (`SeriesName`), and sends nothing. `TryNext` mixes it with the library's own waiting series for Home and
+  keeps the day's order as app state. `DiscoverFetch` also stores the covers of the first twelve after an update, so
+  opening Home sends nothing. The titles the user doesn't want are an ordinary preference,
+  `pref_neiro_not_interested`, so they are in backups.
+- **Chapter uploads:** one upload per chapter by default (`ChapterUploads.Mode`). `SameChapter` says which uploads are one
+  chapter, `UploadChoice` which of them shows, `UploadPicks` holds the ones picked by hand (a series setting, in backups as
+  `BackupManga.neiroUploadPicks`, proto 9400, with the chapters option), `GroupFacts` what each group has.
+  `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
+  `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
+  Mihon's skip filters (keeps the opened chapter). In `MangaViewModel`, `State.Success.listed` holds the list's choice:
+  its private `applyFilters` starts with it and gives each `ChapterList.Item` its `others`, and `allChapters` leaves out
+  what it hides. The mark on a row, its uploads under it, the group line and hidden chapters are
+  `neiro.story`'s (below); `UploadsUi.kt` has the line of one upload and the reader's list of them.
+  What handles chapters outside the list asks `neiro.uploads.ShownUploads`, one call each: `SyncChaptersWithSource`'s
+  returned new chapters (notifications, automatic downloads), `SetReadStatus.await` (unread goes for every upload),
+  `LibraryViewModel`'s download of next chapters, `HistoryViewModel`'s two next chapters, `UpdatesViewModel`'s feed and
+  `ReaderViewModel`'s download ahead. `MangaBackupCreator` and `MangaRestorer` call `UploadPickBackup`.
+- **Switching uploads in the reader:** `neiro.uploads.ReaderUploads`. `ReaderTopBar` starts its actions with
+  `ReaderGroupButton`; `ReaderError` and `ReaderTransitionPage`'s error end with `OtherUploadsButton`; `ReaderActivity`
+  draws `ReaderUploadsHost` (the list), makes a new viewer in `setChapters` for `ReaderViewModel.openedUpload` (the old
+  one would keep its page), and `setInitialChapterError` first asks `ReaderUploads.offers`. `ReaderViewModel.openUpload`
+  loads the other upload before it lets go of the open one.
+- **Blocked groups and counts:**
   `SyncChaptersWithSource` calls `neiro.uploads.ChapterUploadsSeeder.seed` once the chapter numbers are recognised,
   which adds blocked groups (single names, as `Chapter.scanlators` lists them) to Mihon's per-title excluded scanlators
   the first time a title lists them; Mihon then hides an upload once every group it credits is excluded. The title's groups
   (mode, order, visibility) are set in the chapter sheet (below), which writes Mihon's excluded scanlators through
-  `MangaViewModel.setExcludedScanlators`. `MangaViewModel`'s `scanlatorFilterActive` (a lazy, warmed in `state`'s `onEach`) is also true when
-  `neiro.uploads.ChapterListFilter.hidesUploads`, and the library's counts go through `neiro.uploads.ChapterListCounts`
+  `MangaViewModel.setExcludedScanlators`. `MangaViewModel`'s `scanlatorFilterActive` is a lazy, warmed in `state`'s `onEach`. The library's counts go through `neiro.uploads.ChapterListCounts`
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
-  so the unread badge counts only the uploads the series screen shows. The settings
+  so the unread badge counts chapters as the series screen lists them; a series is counted again only when it changed. The settings
   (`neiro.uploads.ChapterUploadsPreferences`: group lists as JSON arrays, blocked groups a string set) are on the Neiro
   settings screen, each title's own mode, order and seeded groups are series settings (below); preferred and blocked
   groups each open `neiro.uploads.GroupListScreen` (a Neiro route). `ChapterUploadsLegacyPreferences` moves the
   comma/line separated values of older builds (and older backups) as part of the series settings import (below).
   Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
   Also the `neiro_uploads_*` strings.
-- **Series settings:** a series' own Neiro settings (its chapter upload mode, group order and seeded groups, its
+- **Series settings:** a series' own Neiro settings (its chapter upload mode, group order, seeded groups and picked uploads, its
   chapter thumbnails choice, and its chapter language display and hidden languages) are rows of `neiro_series_setting`
   (`NeiroTables.SeriesSetting`), keyed by Mihon's
   `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and
@@ -227,7 +248,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     next to `thumbnailsShown` and pass it to `SharedMangaBottomActionMenu` (Download hides and Delete shows for kept
     rows) and `sharedChapterItems` (`rememberChapterRow`'s third argument; the row's `downloadIndicatorEnabled` adds
     `&& neiro.downloads.downloadIndicatorEnabled(...)`). "N downloads hidden" (`neiro.downloads.rememberHiddenDownloads`)
-    and the unmatched chips are part of `neiro.chapters.ChapterListHeader` (see Quick chips).
+    and the unmatched chips stand over the chapters (`neiro.story`).
   - Neiro files: `ChapterListFilter` (One per chapter prefers a listed upload), `ChapterListCounts` (unread migrated
     rows don't count), `MoveDownloadsToTarget` (a kept chapter's files through `NotOnSource.files`),
     `neiro.preview.ChapterNote` (the label).
@@ -274,15 +295,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `showScanlatorsDialog` and its `ScanlatorFilterDialog` stay as they are, never opened); `ChapterSettingsDialog`'s
   `SetAsDefaultDialog` is `internal` instead of `private`, for the footer. The `neiro_chapters_*`, `neiro_show_only`
   and `neiro_done` strings.
-- **Quick chips:** a row of chips at the top of the chapter list (`neiro.chapters.QuickChips`): Groups, Sort and
-  Language open their section of the chapter sheet, the Show filters cycle in place. Which show, in what order, is
+- **Quick chips:** a row of chips at the top of the chapter list (`neiro.chapters.QuickChips`): Language
+  opens its section of the chapter sheet, the Show filters cycle in place. Which show, in what order, is
   app-wide (`HomePreferences.quickChips`), chosen in `QuickChipsSheet` from the sheet's Display section or Settings,
-  Neiro, Layout. Hooks: presentation's `MangaScreen` takes a `chapterChips` slot (one parameter on `MangaScreen`,
-  `MangaScreenSmallImpl` and `MangaScreenLargeImpl`, passed through twice), and each impl's `CHAPTER_HEADER` item calls
-  `neiro.chapters.ChapterListHeader(state, chapters.size, chapterChips, !isAnySelected, <filter click>)` instead of
-  Mihon's `ChapterHeader` (its import goes; `ChapterHeader.kt` stays, unused): the chips, then one count line (chapters,
-  missing ones, hidden downloads; taps open the sheet as Mihon's header did), then the unmatched chips.
-  `ui/manga/MangaScreen` passes `chapterChips = { neiro.chapters.QuickChips(viewModel, successState) }`. The
+  Neiro, Layout. Out of the box only Language shows: the series page has the rest itself. They are drawn by
+  `neiro.story` from the sheet's model. Hook: presentation's `MangaScreen` takes a `chapterSheet` (one parameter), which
+  `ui/manga/MangaScreen` fills with `neiro.chapters.rememberChapterSheetModel(viewModel, successState)`. The
   `neiro_quick_chips*` strings and the `neiro_chapters_missing` plural.
 - **Anime-Planet tracker:** `neiro.track.AnimePlanet` (id 1001, clear of Mihon's numbering) is one more constructor
   parameter and list item after Hikka's in `TrackerManager`, and one `TrackerPreference` after Hikka's in
@@ -290,13 +308,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `WebViewScreenContent`; declared in `AndroidManifest.xml` after `WebViewActivity`, with the same `configChanges`). Also
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
-  return` (one line); `browseHome()` draws Neiro's screen and is true unless Classic Browse is on (`neiro.home.HomePreferences`), when it
-  draws nothing and Mihon's tabbed content after it runs. So Mihon's `SourcesTab`, `ExtensionsTab`, `MigrateSourceTab`,
-  `SourcesScreen`, `ExtensionScreen` and the filter screens still ship, for Classic Browse: merge Mihon's changes to
-  them as they come, and port new actions of theirs into `neiro.browse` too. `BrowseShowExtensionsEvent` (the update notification)
-  lands on Browse; Neiro's screen doesn't read its event. Reselecting the Browse tab puts the cursor in Browse's
-  search box: `neiro.browse.BrowseHome` collects `TopLevelRoute.Browse.reselectEventKey` itself (no Mihon hook), and
-  only composes while Classic Browse is off, so Mihon's own reselect (global search) still runs for Classic Browse.
+  return` (one line); `browseHome()` draws Neiro's screen and is always true, so Mihon's tabbed content after it is unused
+  (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into
+  `neiro.browse`. `BrowseShowExtensionsEvent` isn't sent: the update notification only opens Browse. Reselecting the Browse tab puts the cursor in Browse's
+  search box: `neiro.browse.BrowseHome` collects `TopLevelRoute.Browse.reselectEventKey` itself (no Mihon hook).
   Neiro's screens are Navigation 3 routes (`MigrateSourcesRoute`, `SearchAllRoute` in `neiro.browse.BrowseScreens`,
   and `NeiroSettingsScreen`), registered by one `neiroEntries()` line after `appEntries()` in `MainActivity`'s
   `entryProvider` (`neiro.navigation.NeiroEntries`); a new Neiro screen adds its `entry` there. The screen reads Mihon's
@@ -324,7 +339,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Strings and plurals `neiro_browse_*`.
 - **Automatic extension updates:** `neiro.extension.ExtensionAutoUpdates` updates loaded extensions through Mihon's
   `ExtensionManager.updateExtension` after each store refresh, only where Android won't ask: private copies, the
-  private or Shizuku installer, or the package installer on Android 12+ for a package this app installed (Mihon's
+  private or Shizuku installer, or the package installer on Android 12+ for a package this app installed, while it may install apps (Mihon's
   `PackageInstallerInstaller` already sets `USER_ACTION_NOT_REQUIRED`). Each version is tried once per run, never one
   the installer already has. Hooks: `ExtensionManager.setAvailableExtensions` starts them (one line), `checkForUpdates`
   leaves the same packages out of the update notification (one changed filter line), `ExtensionManager.isInstalling`
@@ -403,8 +418,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Match tool:** `neiro.match` matches the downloads a migration brought as rows (unmatched: `isUnmatched`, a row
   with an origin and a download) to the chapters their series lists, on demand. Entry points: the migration pill's
   Review ("136 moved · 12 unmatched · Review", the series with the most unmatched rows of a bulk run); the series page's
-  chip per old source, "12 unmatched from X", under the chapter count line (in `neiro.chapters.ChapterListHeader`, the
-  quick chips hook), closable per series (`MatchDismissals`, series setting `unmatched_dismissed`: the newest row id when
+  chip per old source, "12 unmatched from X", over the chapters, closable per series (`MatchDismissals`, series setting `unmatched_dismissed`: the newest row id when
   closed); a long press on an unmatched row while nothing is selected, a menu with Match to chapter… (a picker,
   likeliest first, `DownloadMatcher.ranked`) and Select. The sheet (`MatchSheet`, hosted by `MigrationHost`): a strip
   per old group, groups that fill gaps, Which chapter? cards (`DownloadMatcher`, `SeriesSheet`), Match N and Match all
@@ -461,28 +475,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   unless the user picked a mode.
   `SManga.getGenres()` became the `genres` property, so its callers in `Manga.kt`, `SManga.kt` (domain) and
   `UpdateMangaFromRemote` read `genres.ifEmpty { null }`. The app module gets `sqldelight.coroutines` in Neiro's
-  dependency block for Neiro's own tables. UI: the series page header is Neiro's (`neiro.preview.Series*`; `MangaInfoHeader.kt` is Mihon's
-  file unchanged, and its `MangaInfoBox`, `MangaActionRow` and `ExpandableMangaDescription` go unused). Its loading
-  skeletons and fill (`neiro.preview.SeriesFill`) follow the state's `manga.initialized` and `isRefreshingData`, and read
-  the screen's `MangaViewModel` the same way as the related titles entry for its error snackbar, since a refresh that
-  fails at once never shows as refreshing; if that lookup breaks, a failed first open keeps its skeletons 4 s. `MangaToolbar`
-  takes `titleContent` (used instead of `AppBarTitle` when set). Phone layout in `MangaScreen`: `rememberSeriesHeader`
-  after the list state, the toolbar gets `backgroundAlphaProvider = { seriesHeader.barAlpha }` (Mihon's
-  `backgroundAlpha` stays declared, unused) and `titleContent = { SeriesBarTitle(...) }`; Mihon's `titleAlpha`
-  still goes to the toolbar but is dead on phones on purpose, since `titleContent` replaces the title it fades.
-  `SeriesHeaderOverlay` follows the toolbar in the top bar slot (the cover moving into the bar, the About sheet), and
-  one `seriesHeaderItems(...)` call replaces the info box, action row and description items. Both layouts call
-  `neiro.preview.SeriesPullRefresh` instead of Mihon's `PullRefresh` (same arguments, plus `header = seriesHeader` on
-  phones; Mihon's import goes): its indicator only follows the finger and leaves once the refresh starts, and on phones
-  `SeriesHeaderOverlay` draws it so it shows above the cover. Tablet layout: one
-  `SeriesInfoPane(...)` replaces the same three in the first column. Both include the related titles row
-  (`neiro.related.SeriesRelatedRow`). The header and About sheet read Mihon's `Manga` (the `shown*` helpers in
-  `PreviewMeta.kt` leave out values that break the lib's contract). `MangaScreen` reads
-  `rememberChapterRow(manga, item.chapter, chapters, notOnSource)` for each chapter (its `displayName` leads the name with the volume and
-  number unless the name has the number); `MangaChapterListItem` takes `preview`, dims locked rows like read ones
-  (`dim`), and draws `ChapterLanguageChip`, `ChapterNote` and `StatusIconsOr` (music note, lock) around the download button; its
-  scanlator `Text` takes `Modifier.weight(1f, fill = false)`, so it ellipsizes and `ChapterNote`'s counts keep their width. The `preview_*`
-  strings and plurals, the `neiro_genres_more` plural and the `star`, `star_half`, `lock`, `translate`, `link`, `open_in_new` icons (`link` and
+  dependency block for Neiro's own tables. UI: the series page is `neiro.story`'s, see below. Both layouts call
+  `neiro.preview.SeriesPullRefresh` instead of Mihon's `PullRefresh` (same arguments; Mihon's import goes): its
+  indicator only follows the finger and leaves once the refresh starts. The page and its About sheet read Mihon's `Manga` (the `shown*` helpers in
+  `PreviewMeta.kt` leave out values that break the lib's contract). Each chapter's row takes a
+  `preview` (`neiro.story.rememberRow`), which `neiro.story.ChapterLine` draws. The `preview_*`
+  strings and plurals and the `star`, `lock`, `translate`, `link`, `open_in_new` icons (`link` and
   `open_in_new` for the About sheet's links), and `keyboard_arrow_right.svg` in `autoMirroredRounded`.
 - **Source migrators:** tachiyomix 1.7's `SourceMigrator` and `SourceMigrators` in `source-api` (copied verbatim, keep
   rules appended to `source-api/consumer-proguard.pro`). One line in `ExtensionLoader.loadExtension` before it returns
@@ -502,42 +500,105 @@ The changes inside Mihon's files, so a conflict is quick to place:
   do the More tab, Settings and Neiro on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
   with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A release that adds a
   setting adds it to `NewSetting` with its version code.
-- **Home tabs:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s root, so Back
-  returns to it), then calls `neiro.home.neiroHome(tabNavigator, TABS, item) { tabBadge(it) }` and returns when it
-  draws (floating tab bar on phones, swiping between tabs, on tablets the library views' rail unless the library is
-  Classic; `neiro.home.HomePreferences`). Since Mihon's
-  `ResultEffect`s after that return don't run, `neiroHome` handles `TabEvent` and `ShowBottomNavEvent` itself (the
-  result bus has one channel per key, so only one collector may run). `neiro.home.HomeLayout` repeats Mihon's
-  `NavigationSuiteScaffold` setup, the bottom bar's show/hide events and the tab fade, so after each Mihon merge diff `HomeScreen.kt` and port its changes
-  into `neiro.home`. With swiping, the pager composes the neighbouring tab during a swipe, so effects that act on being
-  shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount` `DisposableEffect` in it (one
-  line), and `neiro.browse.BrowseHome` its snackbar effect. The floating bar draws over the tabs; presentation-core's `Scaffold` adds
-  `neiro.ui.LocalFloatingBarInsets` to its `contentWindowInsets` (one line) so lists, FABs and snackbars clear it. `neiro.home.HomeTabs` arranges the tabs Mihon passes by the user's order and hidden set; its `all` list mirrors
-  `HomeScreen.TABS` for the settings dialog, so when Mihon adds or removes a home tab, update `all`, `id` and `title`
-  (`title` copies each tab's title string). The library search event still goes to Library.
-  Strings `neiro_floating_nav_bar`, `neiro_swipe_tabs`, `neiro_tab*`, `neiro_classic_*`, `neiro_settings*`.
-- **Library:** `LibraryRegularToolbar` starts with a `neiro.library.libraryChrome(...)` call and returns when it is
-  Neiro's layout (false with Classic library on): it draws no bar and hands the search query and the filter, update and
-  random actions to `neiro.library.LibraryChrome`, which the library's own controls read. In Neiro's layout the library shows one view at a time (`neiro.library.LibraryViews`): All, a category
+- **Home, Library, Browse, More:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s
+  root, so Back ends there), then returns when `neiro.home.neiroHome(tabNavigator) { tabBadge(it) }` is true, which it
+  always is: Mihon's layout after it isn't used, nor its `TABS`. Since its `ResultEffect`s don't run either, `neiroHome`
+  handles `TabEvent` and `ShowBottomNavEvent` itself (the result bus has one channel per key, so only one collector may
+  run). After each Mihon merge diff `HomeScreen.kt` and port its changes into `neiro.home`.
+  `neiro.home.HomeTabs` has what can stand in the bar: when Mihon adds or removes a home tab, update `all`, `id` and
+  `title` (`title` copies each tab's title string). Updates and History are pages of Home under its words Reading, New
+  and History (`neiro.home.HomeWords`) unless the user puts them in the bar; the tab navigator holds Mihon's own routes
+  for them either way, so notifications, shortcuts and `isCurrentTab` need nothing special. All pages are in one pager,
+  so one swipe goes through the words and on to the tabs. It composes the neighbouring page during a swipe, so effects
+  that act on being shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount`
+  `DisposableEffect` in it (one line), and `neiro.browse.BrowseHome` its snackbar effect. Title bars: `UpdateScreen`'s and
+  `HistoryScreen`'s `topBar` start with `neiro.home.newHeader(...)` and `historyHeader(...)`, which draw the actions beside
+  the words on Home and return false in a tab, while selecting and while searching. An action Mihon adds to one of the
+  bars goes there too; New's refresh is in the list's heading (`UpdatesHeader`). `DownloadQueueScreen`'s `navigateUp`
+  goes through `neiro.home.upUnlessTab`. The bar draws over the tabs; presentation-core's `Scaffold` adds
+  `neiro.ui.LocalFloatingBarInsets` to its `contentWindowInsets` (one line) so lists, FABs and snackbars clear it. The
+  library search event still goes to Library. The saved bar is `pref_neiro_tabs`; `HomePreferences.carryOldTabs` (at
+  each start, for restored backups) turns the six tabs' `pref_neiro_tab_order` and `pref_neiro_hidden_tabs` into it.
+  Strings `neiro_home_*`, `neiro_opens_on`, `neiro_swipe_tabs`, `neiro_tab*`, `neiro_settings*`.
+- **Series page:** everything over and under the chapters is `neiro.story`'s, laid out once for phones, tablets and
+  every look: the page the series was left at (`neiro.live.SeriesPlace`, the library's tray's too), its
+  name, the facts, the foot with the main button, the About sheet. The scaffold, the lazy list, selection, swipes and
+  what a row can do are Mihon's. Hooks in presentation's `MangaScreen.kt`: `MangaScreen` builds one `Story` from its own parameters and
+  passes it to both layouts (one parameter each), which call `story.follow(chapterListState)`, `StoryBar` first in
+  `topBar` (Mihon's toolbar follows only while selecting), `StoryFoot` first in `bottomBar`, `FOOT_READS` first in
+  `floatingActionButton`, and in the list `storyItems` (in place of the info box, action row, description and
+  `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`. The
+  chapters: `sharedChapterItems` gets `story.list.items` (`StoryList`: from your place, those before it folded; for
+  display only, so whatever counts, marks or downloads keeps going by Mihon's `processedChapters`), `MissingLine` first
+  for a gap, `UnderRow` after each row (its uploads, and chapters only hidden groups have), and `ChapterLine` first in `MangaChapterListItem`'s `SwipeableActionsBox` (a parameter Mihon adds to the
+  row goes there too). The order is a series setting (`ChapterOrderPreferences`); a series with a sort of its own keeps
+  that until someone picks. `ui/manga/MangaScreen` calls
+  `neiro.story.storyOf(mangaId)` before it knows the series, so both load at once. What Mihon adds to the toolbar's menu
+  goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu.
+- **Home's Reading** (no hook): `HomeTab` shows the up to twelve series of `HomeData` (`HomeChoice.inSince` is their one
+  order, last read or a new chapter), then `TryNextRow`. A tap there opens the series under the row (`TryNextTray`) with
+  the library's `TrayPanel`; `CoverTaps` tells single and double taps in both. `TrayDetails` asks the source of a series
+  that isn't in the library, once its tray has been open for 0.3 s. Pulling down calls `LibraryUpdateWorker.startNow`.
+- **Adding a series** outside its page goes through `neiro.library.AddSeries` and `AddSeriesDialogs` (Home, related
+  titles). It does what `MangaViewModel.toggleFavorite` does: compare the two after a Mihon merge.
+- **Looks:** the app can be drawn in a look (`neiro.look.Look`; `LINE` is the default, `MATERIAL` for who
+  updates), picked in setup, in More's
+  first row or by holding More in the bar (`neiro.look.LookPreferences`, app state, so not in backups). The shared parts
+  are in presentation-core's `neiro.look` (`LookParts`, colours, type and shapes in `LookStyle`). Neiro's own screens are
+  laid out once with the parts in `app`'s `neiro.look.Parts` (`appLook`): Home, the bar (`TabBar`), words over pages
+  (`PlaceWords`), the library, the rows of Updates, History and the settings (`ListRows`). `AppLookParts` adds what each look still lays out itself, a screen at a time
+  until that is empty; `MaterialParts` is Material's. Each look is in its own package (`line`, `cut`). A hook in Mihon's files
+  draws its part and returns true, or returns false and Mihon's code goes on, so with Material every hook is false and the
+  code below it is Mihon's. Hooks, one call each unless said otherwise:
+  - `TachiyomiTheme`: `BaseTachiyomiTheme`'s `content` goes through `PickedLook` (always the same calls, so a change of
+    look keeps every screen's state).
+  - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
+    in `UpIcon`. `TabbedDialog` (in its `Row`, before the tab row, with the overflow menu repeated):
+    `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
+  - `HistoryItem`, `ReaderAppBars` (all its parameters, in order; a parameter
+    Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
+    `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`: the `LookRow` item,
+    and `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`. `ChapterDownloadIndicator`: `lookIcon` round the
+    downloaded mark.
+  - `MainActivity.kt`: a cover's flight from the library into its series page (`neiro.look.CoverFlight.kt`): the three
+    transition specs of `NavigatorDisplay` (`flightTransition(...) ?:` before Mihon's, `flightLeftByGesture` first in
+    the predictive one) and `CoverFlightHost` after it.
+  - presentation-core: `AdaptiveSheet` (`lookSheetTop` above the phone sheet's content), `HeadingItem` and
+    `TriStateItem` in `SettingsItems.kt`, `ListGroupHeader`, `Badges.kt` (both `Badge`s and `BadgeGroup`'s default shape),
+    `Pill`, `material/Slider.kt`, `PullRefresh` (after its content), `EmptyScreen`, `LoadingScreen`,
+    `Modifier.selectedBackground` and `ColorScheme.active`: first lines.
+  - `Switch`, `Checkbox`, `RadioButton`, `FilterChip`, `SuggestionChip`, `ElevatedCard`, `OutlinedCard`,
+    `LinearProgressIndicator` (known progress, not the WebView's) and `SmallExtendedFloatingActionButton` are imported
+    from `neiro.look` instead of `androidx.compose.material3`, in every file that uses them; a merge that brings a new
+    use only needs the import changed (grep for `material3.` and the name). They take the parameters used so far.
+  - `SectionCard` (presentation-core) and `ExtensionPill`: `lookSection`, `lookTag` first.
+    `AppThemeModePreferenceWidget`'s and `DownloadQueueScreen`'s title content: `lookSegments`, `lookTitle` first.
+  - The icons are SVGs in `icons/custom-material-symbols` (`line`, `cut`), two more nested packs in its build file, which
+    presentation-core now depends on. Strings `neiro_look_*`. The looks' fonts (presentation-core's `res/font`) have
+    their licences in `app/config`, which `aboutLibraries` in `app/build.gradle.kts` adds to the licences screen.
+- **Library:** `LibraryRegularToolbar` starts with a `neiro.library.libraryChrome(...)` call and returns when that is
+  true, which it always is: it draws no bar and hands the search query and the filter action to `neiro.library.LibraryChrome`, which the library's own controls read. The library shows one view at a time (`neiro.library.LibraryViews`): All, a category
   (its own series and its subcategories', each once) or a subcategory, no pages. The views are the view model's
   categories with All first as a category of its own (id `LibraryViews.ALL_ID`, sorted with the library's default sort
   `sortingMode`, or with per-category sort on its own `pref_neiro_library_all_sort` once set), so Mihon's "current category" code (select all, invert, range select, random, update) acts on the
   view. `LibraryViewModel` gains a `views: neiro.library.LibraryViews` constructor parameter; its two
   `getCategories.subscribe()` calls (`tracks`, `library`) are `views.of(getCategories)` (All and the nesting with
-  them, `ViewCategories`; plain categories with Classic library on); `applyGrouping(...)` is followed by
+  them, `ViewCategories`); `applyGrouping(...)` is followed by
   `.let { views.build(it, data.categories) }` (merges a parent's children into its list, fills All); the state's
   `activeCategoryIndex` argument is `views.index(activeCategoryIndex, library?.groupedFavorites?.keys)` (the view shown,
   by id, the first view with a tile when it went, `LibraryViews.home`) and the `combine` feeding it takes `views.watch(activeCategoryIndex)`; the change-category
   dialog's filter is `it.id > 0L` (was `!= 0L`, keeps All out). `LibraryContent` starts with
   `if (neiro.library.libraryViewContent(...)) { return }`: one grid or list keyed by series (`LibraryViewList`, the
-  shuffle between views) under `PullRefresh`, its first row the view strip (`LibraryViewHeader`: a cover-mosaic tile per
-  top-level view, the shown view's subviews as pills, the active filters as one chip), a pill at the top with the view
-  once the strip has scrolled away, a status-bar scrim; it returns false for Classic library's categories (no All), leaving Mihon's pager and tabs.
+  shuffle between views) under `PullRefresh`, with `LibraryHeader` over it: the search field with the filters (`neiro.ui.SearchField`,
+  Browse's too), the views as words (`PlaceWords`), the shown view's subviews under them, the active filters as one chip.
+  It goes and comes with the scrolling (`HeaderScroll`); while selecting Mihon's bar has the field's place. A series is
+  one `LibraryCell` for every look and display mode: its cover opens the tray (`neiro.tray`, no hook: `TrayState` is the
+  one open series, an item after its row; `TrayPanel` draws it, on its `SeriesPlace`), its name goes to its page. Mihon's Continue button on
+  the covers reads on where the tray would, not by the `onContinueReadingClicked` it gets, which only says whether it shows. It
+  always returns true: Mihon's pager and tabs after it are unused.
   All and the default category can go without a tile (`pref_neiro_library_all_tile`, `_default_tile`; a view without
   one still shows while it is open). Swiping between categories: `pref_neiro_library_swipe_views` (off;
-  `Modifier.swipeViews` and `SwipePages`: the next view slides in on a page of its own, a tile tap still shuffles; a swipe past the last view goes on to the tabs) and, for Classic library,
-  `pref_neiro_classic_swipe_categories` (on): `LibraryPager`'s `HorizontalPager` gains
-  `userScrollEnabled = neiro.library.classicSwipe()`. Neiro settings shows the one for the layout in use, and
+  `Modifier.swipeViews` and `SwipePages`: the next view slides in on a page of its own, a tap on a word still shuffles, the words' mark goes along; a swipe past the last view goes on to the tabs). Neiro settings also has
   "Show hidden categories", the way to them without the All tile.
   `LibraryTab`'s refresh lambda maps the view to the category to update (`LibraryViews.updateCategory`: All = the
   whole library; two lines). `LibrarySettingsViewModel.setSort` starts with
@@ -545,30 +606,32 @@ The changes inside Mihon's files, so a conflict is quick to place:
   stays).
   `LibraryUpdateWorker.startNow`'s `workDataOf` gets `LibraryViewUpdate.KEY to LibraryViewUpdate.ids(category)` (a
   parent's update covers its children in Neiro's layout) and `addMangaToQueue`'s one-category filter is
-  `libraryManga.filter(LibraryViewUpdate.inCategories(inputData, categoryId))`. Search, Continue reading and the
-  filter sheet: `neiro.library.LibraryBottomControls`, a round Search button (opens into the search field, a bar on
-  the keyboard while it is up, with the filter sheet and the ⋮ inside) under a round Continue reading button of the
-  same size (the next unread chapter the series page lists, `ContinueChapter`, for the library series read last that has one), drawn by `neiro.home`'s floating tab bar next to the bar while Library is the tab
-  shown (`LocalLibraryControlsHosted`), else by the library's content. With `pref_neiro_library_search_top` (phones)
-  the field sits at the top of the library instead (`LibraryTopSearch`, no Search button; no extra hook). The filter sheet is Mihon's
-  `LibrarySettingsDialog`, opened by tapping Library again (Mihon's reselect) or the field's filter icon; its
-  `TabbedDialog` call gains `tabOverflowMenuContent = neiro.library.librarySheetMenu(onDismissRequest)` (one line; null
-  with Classic library, Mihon's sheet unchanged): Update library, Update category (not on All), Open random. Strings
+  `libraryManga.filter(LibraryViewUpdate.inCategories(inputData, categoryId))`. The filter sheet is Mihon's
+  `LibrarySettingsDialog` without its "Show category tabs" row (four lines removed: the words are always there),
+  opened by tapping Library again (Mihon's reselect) or the field's filter icon. Strings
   `neiro_library_*`. Tablets (no hook): `neiro.home.HomeLayout` draws `neiro.library.LibraryRail` instead of Mihon's
-  rail items: Search, the top-level views as tiles (no Library item; a tile opens the library on its view, the shown
-  view's tile again opens the filter sheet), the other tabs, Continue reading. It reads the library's state from the same
+  rail items: the top-level views as words (no Library item; a word opens the library on its view, the shown
+  view's word again opens the filter sheet) and the other tabs. It reads the library's state from the same
   `LibraryViewModel` (`metroViewModel`, the home entry's store, shared with `LibraryTab`). Under it
-  (`LocalLibraryRail`) the library's content draws `LibraryRailHeader` above the list instead of the strip and bottom
-  controls: subview pills, filter and ⋮, the search field when open. A hidden Library gets Mihon's rail items.
-- **Classic Browse:** see Browse above.
-- **Feature tour:** `neiro.tour.FeatureTour`, drawn over the home layout by `neiro.home.neiroHome` (no Mihon hook) and
-  over the series page by `AppNavGraph`'s `MangaRoute` entry (one line wraps its `MangaScreen` call), each with its
-  `TourScope`'s steps (home top to bottom, the series page in declared order). It points at elements marked with
-  `Modifier.tourTarget(...)` in Neiro's own composables (library, tab bar, Browse, quick chips), each step once, the
-  first time its element is on screen (`__APP_STATE_neiro_tour_seen`). The series page's last step points at the top
-  bar's filter icon: `AppBar.Action` gains a `modifier` (one property, passed to its `IconButton` in `AppBarActions`),
-  and `MangaToolbar`'s filter action sets it to `neiro.chapters.ChapterFilterTarget`. A new feature is a new
-  `TourStep` and target. Strings `neiro_tour_*`.
+  (`LocalLibraryRail`) `LibraryHeader` leaves the top-level views out. Without Library in the bar the rail has only the tabs.
+- **Setup:** `neiro.setup` takes the place of Mihon's onboarding, whose files stay and are never called
+  (`ShowOnboarding` and `OnboardingRoute`; a merge must not bring a call back). `neiroHome` draws it: `SetupFirst`
+  instead of the app while the library is empty, `SetupPanel` instead of the bar once it isn't. `setupStage` decides
+  from `__APP_STATE_neiro_setup_done`, Mihon's `onboarding_complete` (set, so an update never sees the first screen),
+  the library and whether a restore runs. The first screen's picture is `SetupPage` alone. A new install starts on the
+  look Line, an update on Material (`Setup.onAppStart`); the installer is Mihon's default. `Restore` starts Mihon's
+  worker with all options; `MissingSources` gets the library's sources from the stores, one Android question after the
+  other; `InstallPermission` opens Android's page for installing apps the first time a source is got; `Needs` is what
+  is left to do, said by `NeedLine` over the bar and in More. Hooks:
+  - `BackupNotifier.kt`: `Restore.onProgress`, `onStopped` and `onEnd` first in `showRestoreProgress`,
+    `showRestoreError` and `showRestoreComplete`.
+  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out.
+  - `MoreScreen.kt`: `needLines()` after the `LookRow` item.
+  - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
+  - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
+    doesn't come up again in place of the new one.
+  - `LibraryTab.kt`: the empty library's actions are `emptyLibraryActions()`.
+  Strings `neiro_setup*`, `neiro_restore_*`, `neiro_sources_*`, `neiro_store*`.
 - **Menu icons:** one icon line per menu item (`icon = MaterialSymbols...`, plus its imports) in `AppBar.kt`
   (`OverflowAction` takes a required `icon`, drawn in the overflow menu), `DownloadDropdownMenu`, `LibraryToolbar`,
   `MangaToolbar`, `ReaderTopBar`, `WebViewScreenContent`, `ExtensionDetailsScreen`, `BrowseSourceToolbar`,
@@ -608,11 +671,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Subcategories:** a category nested under another is a row of `neiro_category_parent` (`NeiroTables.CategoryParent`,
   both columns `Ref.Category`, so a nesting goes with either category and a reused category id inherits nothing),
   read and written through `neiro.category.CategoryParents` (one level, never the default category). Backups carry the
-  parent's name in `BackupCategory.neiroParent` (proto 9300) and its image in `neiroImage` (9301, below):
+  parent's name in `BackupCategory.neiroParent` (proto 9300):
   `CategoriesBackupCreator` gains a `neiroCategories: neiro.category.CategoryBackup` constructor parameter and
   `.also { neiroCategories.fill(it) }` after its `map(backupCategoryMapper)`; `CategoriesRestorer` gains the same
   parameter and `neiroCategories.restore(backupCategories)` as its last line (after Mihon created or matched the
-  categories by name; a category that already has a parent or image keeps it). Categories settings: `CategoryScreen.kt`'s `CategoryContent` starts
+  categories by name; a category that already has a parent keeps it). Categories settings: `CategoryScreen.kt`'s `CategoryContent` starts
   with `if (neiro.category.categoryList(...)) return`: the list as the hierarchy (a parent and its children share one
   card, `neiro.category.NestedCategoryRow` in place of Mihon's `CategoryListItem`, so diff that file after a merge), the
   drag handle also dragging sideways to nest or un-nest, accessibility actions Nest / Un-nest. A drop is stored in one
@@ -620,24 +683,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   parent; `setParent`, `clearParent` and `restore` keep that order too, so Mihon's lists show the same order. Mihon's
   `onChangeOrder` goes unused. The drop rules are pure (`neiro.category.CategoryTree`, tested). Strings
   `neiro_category_nest`, `neiro_category_unnest`.
-- **Library view tiles:** long-pressing a view's tile (strip, tablet rail) or subview pill opens
-  `neiro.library.ViewMenu`: Cover (Automatic, Choose a series, Image from device), Library updates (Default, Include,
-  Exclude; not on All), Rename and Delete (Mihon's `RenameCategory`, `DeleteCategory` and their
-  `CategoryRenameDialog`/`CategoryDeleteDialog`). A view's image is a row of
-  `neiro_category_image` (`NeiroTables.CategoryImage`: `Ref.Category`, and `Ref.MangaKey` for a chosen series, so a
-  choice restored before its series finds it) or, for All and the default category, `pref_neiro_library_all_image` /
-  `pref_neiro_library_default_image`; a picture from the system photo picker is decoded by Coil and cropped to its
-  centre 256 px square, kept as a JPEG in `files/neiro_view_images`, swept (under the lock its writes take) when no view
-  uses it. Backups carry a series by source and url and a picture's bytes (`BackupViewImage` in
-  `BackupCategory.neiroImage`, 9301); All's and the default category's choices go with the app settings as their
-  preferences, without the picture. A migration that replaces a series points the views showing its cover at the new
-  one (`neiro.migration.MoveDownloadsToTarget`, no new hook).
+- **Library view menu:** long-pressing a view's word opens
+  `neiro.library.ViewMenu`: Update category (All: library), Open random, Library updates (Default, Include, Exclude; not on All), Rename and Delete (Mihon's `RenameCategory`, `DeleteCategory` and their
+  `CategoryRenameDialog`/`CategoryDeleteDialog`).
   Library updates writes Mihon's `updateCategories` / `updateCategoriesExclude`, the sets Mihon's Global update
   categories screen shows, and the worker reads them as Mihon does: a subcategory is a category like any other, no
-  inheritance from its parent. Tiles and pills show the
-  view's unread sum (Mihon's unread badge setting, 999+), a ring while the library update has the view's series queued
+  inheritance from its parent. The tablet rail shows the
+  view's unread sum (Mihon's unread badge setting); words show a ring while the library update has the view's series queued
   and a pause sign when Mihon's `updateCategories` / `updateCategoriesExclude` leave the view out (excluded, or others
-  included and not it; `neiro.library.LibraryMosaics.looks`). Hooks in `LibraryUpdateWorker`: `doWork`'s
+  included and not it; `neiro.library.LibraryLooks`). Hooks in `LibraryUpdateWorker`: `doWork`'s
   `UpdateRuns.track` (Library updates below) runs `neiro.library.LibraryUpdateProgress.track`,
   `withUpdateNotification` ends with `neiro.library.LibraryUpdateProgress.done(manga.id)` after `completed += 1`, and
   `updateChapterList`'s "not in library" skip is `return@forEach neiro.library.LibraryUpdateProgress.done(manga.id)`.
@@ -662,7 +716,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   content starts with it and returns, so Mihon's list after it (`UpdatesUiItem.kt`) goes unused;
   `UpdatesViewModel`'s `updateItems` goes through `UpdateGrouping.ordered`, so a range selects what is between on screen;
   `LibraryTab`'s "Updating library" message goes through `UpdateNotices`, with View; `SettingsLibraryScreen` gains
-  `libraryUpdatesPreference()`; the library filter gains `UpdateFilterItems()` (`LibrarySettingsDialog`) and
+  `libraryUpdatesPreference()`, `MoreScreen` an `item { neiro.updates.LibraryUpdatesRow() }`; the library filter gains `UpdateFilterItems()` (`LibrarySettingsDialog`) and
   `updateFilter` (`LibraryViewModel`). The series page's notice is in Neiro's header; `PreviewSourceHooks` ends it when
   the page's own refresh works (`UpdateMangaFromRemote` passes it whether chapters were fetched). `SkipReason` matches Mihon's skip messages by their strings: check them when Mihon
   changes the worker's `when`. Strings `neiro_updates_*`.
@@ -693,8 +747,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `LibraryUpdateNotifier.showProgressNotification` lists `HiddenSeries.notifiable(manga)`, and `LibraryUpdateWorker`
   hands `showUpdateNotifications` `HiddenSeries.awaitNotifiable(newUpdates)` (series of every locked view, open or
   not: notifications outlive the session). Neiro's own: views (`LibraryViews.of`: hidden ones dropped; a closed view
-  shown goes back to All; with Classic library, which has no unlock, every closed category's tab is dropped), the
-  rail, mosaics and badges, Continue reading. A closed tile draws a padlock and no image or marks; an open one a small
+  shown goes back to All), the
+  rail and its counts. A closed word has a padlock and no marks; an open one a small
   open padlock (an eye for a hidden one). Backups: `BackupCategory.neiroLock` (9302: 1 locked, 2 hidden), restored by
   name; a restore never takes a lock off. Strings `neiro_view_lock*`, `neiro_view_hide`, `neiro_view_hidden`,
   `neiro_view_reveal`; icon `lock_open` added.
@@ -727,5 +781,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `.let { neiro.library.ViewLockScreen.secure(activity, it) }` before its `onEach`: while a view is unlocked the recent
   apps screen gets no snapshot (`setRecentsScreenshotEnabled(false)`, Android 13 and later; the window is secure
   before). Unlocking refuses without a screen lock ("Set a screen lock first"); taking a lock off or weakening it asks
-  for the device's lock; every unlock locks again at ON_STOP, even with Android's prompt up, except while the view
-  menu's photo picker is (then when it returns with nothing picked). Strings `neiro_series_unlock`.
+  for the device's lock; every unlock locks again at ON_STOP, even with Android's prompt up. Strings `neiro_series_unlock`.
+- **Series by any name:** `neiro.names`. `SeriesName` compares and finds series by title, other names and tracker ids
+  (Try next's duplicates too, no hook); `SearchByName` searches by the other names when nothing found by the title has a
+  name of the series, three at most. Hooks: `QueryNodeExtensions`' `MangaField.TITLE` line gains
+  `|| SeriesName.hasOther(manga, value)`, and its field query one line before the `return` (`title:`);
+  `TrackerSearchViewModel` searches through `SearchByName.tracks(mangaId, query, tracker::search)`; `SearchViewModel`'s
+  `getSearchManga` call is wrapped in `SearchByName.page(state.value.from, query) { ... }` (`from` is only set when
+  migrating); `MigrationListViewModel.searchSource` picks its result in `SearchByName.one(manga) { name -> ... }`.
+- **Tracking the entry the source names:** `neiro.track.SourceLink`. One line: `TrackInfoDialogHomeScreen`'s `onNewSearch`
+  is `neiro.track.linkingFirst(mangaId) { ... }`. A tap on a tracker not linked yet looks the source's id up with the
+  tracker's own `id:` search and registers what it gives; where it gives nothing, and for a tracker that is linked,
+  Mihon's search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
+- **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
+  (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
+  lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and
+  three lines in `LibrarySettingsDialog`'s `SortPage`. If Mihon takes the flag, move it with a migration. The filters are
+  one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
+  `pref_neiro_filter_details`.

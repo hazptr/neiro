@@ -32,12 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +80,9 @@ import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Photo
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.look.Checkbox
+import neiro.look.RadioButton
+import neiro.look.lookSheetShape
 import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
@@ -182,7 +183,7 @@ private fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
             .statusBarsPadding()
             // Room above the sheet, except on a short (landscape) screen, where the cards need it
             .padding(top = if (tall) 48.dp else 0.dp),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = lookSheetShape(or = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(

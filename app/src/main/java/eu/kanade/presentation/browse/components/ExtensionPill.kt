@@ -17,6 +17,7 @@ internal fun ExtensionPill(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+    if (neiro.look.lookTag(text, color, modifier)) return
     Text(
         text = text,
         modifier = modifier

@@ -1,0 +1,274 @@
+package neiro.look.cut
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import neiro.look.AppLookParts
+import neiro.look.BarMetrics
+import neiro.look.BarSpots
+import neiro.look.BarStyle
+import neiro.look.ChapterNumber
+import neiro.look.Foot
+import neiro.look.LookChip
+import neiro.look.LookLiveBar
+import neiro.look.LookReaderBars
+import neiro.look.LookWords
+import neiro.look.MainButton
+import neiro.look.PictureEdge
+import neiro.look.Rail
+import neiro.look.TraySpots
+import neiro.look.WordSpots
+import neiro.look.WordStyle
+import neiro.look.coverageBar
+import neiro.look.lookColors
+import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
+
+internal object AppCutParts : AppLookParts() {
+
+    override val margin: Dp = PageMargin
+    override val gap: Dp = 8.dp
+
+    @Composable
+    override fun fitted(style: TextStyle, text: String) = style.fitted(text)
+
+    @Composable
+    override fun title(text: String, modifier: Modifier) = SeriesTitle(text, modifier)
+
+    @Composable
+    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) = CutCover(cover, title, modifier)
+
+    @Composable
+    override fun mainButton(button: MainButton, modifier: Modifier) = CutMainButton(
+        label = button.label,
+        number = button.number,
+        container = button.container,
+        content = button.content,
+        onClick = button.onClick,
+        modifier = modifier.padding(horizontal = PageMargin).fillMaxWidth(),
+        enabled = button.enabled,
+    )
+
+    @Composable
+    override fun foot(foot: Foot, modifier: Modifier) = CutFoot(foot, modifier)
+
+    @Composable
+    override fun line() =
+        Modifier.panel(lookColors.tone).heightIn(min = 30.dp).padding(horizontal = 16.dp, vertical = 4.dp)
+
+    @Composable
+    override fun progress(share: Float, modifier: Modifier) =
+        Spacer(modifier.height(6.dp).splitBar(share, lookColors.ink, lookColors.tone))
+
+    @Composable
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier =
+        Modifier.clip(if (edge == PictureEdge.FOOT) LongCutShape else remember { PanelShape(start = false) })
+
+    override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.FOOT) longCut(width) else 0.dp
+
+    /** Ink round the inside of the cover. */
+    @Composable
+    override fun stripMark(place: Density.() -> Rect): Modifier {
+        val colors = lookColors
+        return Modifier.drawWithContent {
+            drawContent()
+            leftToRight {
+                // A gutter inside it, or it can't be seen on a cover as light as itself
+                for ((color, width) in listOf(colors.bg to 6.dp, colors.ink to 4.dp)) {
+                    val at = place().deflate(width.toPx() / 2)
+                    drawRect(color, at.topLeft, at.size, style = Stroke(width.toPx()))
+                }
+            }
+        }
+    }
+
+    /** One panel; its upper edge has one leaning notch, up to the cover. */
+    @Composable
+    override fun trayEdge(spots: Density.() -> TraySpots): Modifier {
+        val ground = lookColors.panel
+        return Modifier.drawBehind {
+            leftToRight {
+                val at = spots().cover
+                val reach = trayReach.toPx()
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(at - reach * 1.6f, 0f)
+                    lineTo(at + reach, -reach)
+                    lineTo(at + reach * 0.7f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path, ground)
+            }
+        }
+    }
+
+    override val trayReach: Dp = 14.dp
+
+    @Composable
+    override fun trayButton(button: MainButton, modifier: Modifier) = CutMainButton(
+        label = button.label,
+        number = button.number,
+        container = button.container,
+        content = button.content,
+        onClick = button.onClick,
+        modifier = modifier.fillMaxWidth(),
+        enabled = button.enabled,
+    )
+
+    @Composable
+    override fun wordStyle(minor: Boolean) = WordStyle(
+        text = if (minor) CutType.label else CutType.rowSmall,
+        picked = lookColors.bg,
+        other = lookColors.ink,
+        count = lookColors.accent,
+        beside = 14.dp,
+        start = PageMargin,
+    )
+
+    @Composable
+    override fun wordTrack(minor: Boolean, spots: Density.() -> WordSpots): Modifier {
+        val colors = lookColors
+        val high = if (minor) 30.dp else TabHeight
+        return Modifier.drawBehind {
+            leftToRight {
+                val at = spots()
+                val top = (size.height - high.toPx()) / 2
+                val foot = size.height - top
+                val lean = leanOf(high).toPx()
+                val gap = Gutter.toPx()
+                val width = (at.to - at.from).coerceAtLeast(1f)
+                clipRect(at.first, top, at.last, foot) {
+                    drawRect(colors.tone)
+                    // As in the bar: at the ends its slant is outside
+                    val left = at.from - lean * (1 - (at.from - at.first) / width).coerceIn(0f, 1f)
+                    val right = at.to + lean * (1 - (at.last - at.to) / width).coerceIn(0f, 1f)
+                    drawPath(Path().apply { panel(left - gap, top, right + gap, foot, lean) }, colors.bg)
+                    drawPath(Path().apply { panel(left, top, right, foot, lean) }, colors.ink)
+                }
+            }
+        }
+    }
+
+    @Composable
+    override fun chapterNumber(number: ChapterNumber, modifier: Modifier) = CutNumber(number, modifier)
+
+    @Composable
+    override fun uploadStart(): Dp = margin + 74.dp
+
+    /** Panels stacked under the chapter's name, the one listed in ink. */
+    @Composable
+    override fun upload(
+        isShown: Boolean,
+        rail: Rail,
+        x: Dp,
+        modifier: Modifier,
+        content: @Composable RowScope.() -> Unit,
+    ) {
+        val colors = lookColors
+        CompositionLocalProvider(LocalContentColor provides if (isShown) colors.bg else colors.ink) {
+            Row(
+                Modifier
+                    .padding(start = uploadStart() - 20.dp, end = 8.dp, bottom = 4.dp)
+                    .panel(if (isShown) colors.ink else colors.tone)
+                    .then(modifier)
+                    .heightIn(min = 48.dp)
+                    .padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+
+    /** One panel, cut where something is missing; straight, or a long one would look like many. */
+    @Composable
+    override fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier) =
+        Spacer(modifier.height(8.dp).coverageBar(runs, lookColors.ink, lookColors.tone, rest = 8.dp))
+
+    @Composable
+    override fun barStyle(metrics: BarMetrics) = BarStyle(
+        height = metrics.touch + 8.dp,
+        beside = leanOf(metrics.touch + 8.dp) + 24.dp,
+        picked = lookColors.bg,
+        other = lookColors.ink,
+        margin = 8.dp,
+        padding = 5.dp,
+        maxWidth = 600.dp,
+    )
+
+    @Composable
+    override fun barTrack(spots: () -> BarSpots): Modifier {
+        val colors = lookColors
+        // Drawn once, not cut out again for every frame that scrolls behind it
+        return Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .background(colors.tone)
+            .drawBehind {
+                leftToRight {
+                    val at = spots()
+                    val lean = leanOf(size.height.toDp()).toPx()
+                    val gap = Gutter.toPx()
+                    // At the bar's ends its slant is outside: nothing to lean against there
+                    val left = at.from - lean * (1 - at.at).coerceIn(0f, 1f)
+                    val right = at.to + lean * (at.at - at.count + 2).coerceIn(0f, 1f)
+                    drawPath(Path().apply { panel(left - gap, 0f, right + gap, size.height, lean) }, colors.bg)
+                    drawPath(Path().apply { panel(left, 0f, right, size.height, lean) }, colors.ink)
+                }
+            }
+    }
+
+    @Composable
+    override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean {
+        CutLink(label, onClick, modifier)
+        return true
+    }
+
+    @Composable
+    override fun liveBar(bar: LookLiveBar): Boolean {
+        CutLiveBar(bar)
+        return true
+    }
+
+    @Composable
+    override fun chip(chip: LookChip): Boolean {
+        CutChip(chip)
+        return true
+    }
+
+    @Composable
+    override fun words(words: LookWords, modifier: Modifier): Boolean {
+        CutWords(words, modifier)
+        return true
+    }
+
+    @Composable
+    override fun readerBars(bars: LookReaderBars): Boolean {
+        CutReaderBars(bars)
+        return true
+    }
+}

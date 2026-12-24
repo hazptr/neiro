@@ -234,6 +234,7 @@ class ReaderViewModel(
                     filtered + getUnfilteredChapterList().filter { it.id == chapterId }
                 }
             }
+            .let { neiro.uploads.ChapterListFilter.apply(it, manga, keepId = chapterId) { chapter -> chapter } }
 
         val selectedChapter = chapters.find { it.id == chapterId }
             ?: error("Requested chapter of id $chapterId not found in chapter list")
@@ -283,7 +284,6 @@ class ReaderViewModel(
         }
 
         return chaptersForReader
-            .let { neiro.uploads.ChapterListFilter.apply(it, manga, keepId = chapterId) { chapter -> chapter } }
             .sortedWith(getChapterSort(manga, sortDescending = false))
             .run {
                 if (readerPreferences.skipDupe.get()) {
@@ -470,6 +470,51 @@ class ReaderViewModel(
         }
     }
 
+    /**
+     * Neiro: opens [chapterId], another upload of a chapter, in place of the current one, at the page [page] gives for
+     * its number of pages, or says why it can't. What is open stays then.
+     */
+    suspend fun openUpload(chapterId: Long, page: (pages: Int) -> Int): Throwable? {
+        val loader = loader ?: return state.value.initError ?: IllegalStateException()
+        val previousId = this.chapterId
+        var loading: ReaderChapter? = null
+        mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
+        return try {
+            withContext(Dispatchers.IO) {
+                updateHistory()
+                restartReadTimer()
+                progressWrites.withLock {}
+                this@ReaderViewModel.chapterId = chapterId
+                val list = loadChapterList()
+                val chapter = list.first { it.chapter.id == chapterId }
+                chapter.ref()
+                loading = chapter
+                loader.loadChapter(chapter)
+                val opensAt = page(chapter.pages!!.size)
+                chapter.requestedPage = opensAt
+                chapterList = list
+                withContext(Dispatchers.Main) {
+                    chapterPageIndex = opensAt
+                    openedUpload = chapterId
+                    mutableState.update { it.copy(initError = null) }
+                }
+                loadChapter(loader, chapter)
+            }
+            null
+        } catch (e: Throwable) {
+            this.chapterId = previousId
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
+            e
+        } finally {
+            loading?.unref()
+            mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
+        }
+    }
+
+    /** Neiro: the chapter [openUpload] opened, until a new viewer shows it: the old one would keep its own place. */
+    var openedUpload: Long? = null
+
     private var nextChapterPreloadJob: Job? = null
 
     /**
@@ -595,13 +640,14 @@ class ReaderViewModel(
             )
             if (!isNextChapterDownloaded) return@launch
 
-            val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id).run {
-                if (readerPreferences.skipDupe.get()) {
-                    removeDuplicates(nextChapter)
-                } else {
-                    this
-                }
-            }.take(downloadAheadAmount)
+            val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id)
+                .let { neiro.uploads.ShownUploads.only(manga.id, it, keepId = nextChapter.id) }.run {
+                    if (readerPreferences.skipDupe.get()) {
+                        removeDuplicates(nextChapter)
+                    } else {
+                        this
+                    }
+                }.take(downloadAheadAmount)
 
             downloadManager.downloadChapters(
                 manga,

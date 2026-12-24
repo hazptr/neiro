@@ -132,6 +132,11 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    val look = neiro.look.lookHeader(
+        titleContent, modifier, backgroundColor, navigateUp, navigationIcon, actions, isActionMode, onCancelActionMode,
+        scrollBehavior,
+    )
+    if (look) return
     Column(
         modifier = modifier,
     ) {
@@ -170,6 +175,7 @@ fun AppBarTitle(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
+    if (neiro.look.lookTitle(title, subtitle, modifier)) return
     Column(modifier = modifier) {
         title?.let {
             Text(
@@ -211,7 +217,6 @@ fun AppBarActions(
         ) {
             IconButton(
                 onClick = it.onClick,
-                modifier = it.modifier,
                 enabled = it.enabled,
             ) {
                 Icon(
@@ -429,7 +434,7 @@ fun UpIcon(
     navigationIcon: ImageVector? = null,
 ) {
     val icon = navigationIcon
-        ?: MaterialSymbols.AutoMirroredRounded.ArrowBack
+        ?: neiro.look.lookIcon(neiro.look.LookIcon.BACK, MaterialSymbols.AutoMirroredRounded.ArrowBack)
     Icon(
         imageVector = icon,
         contentDescription = stringResource(MR.strings.action_bar_up_description),
@@ -446,7 +451,6 @@ sealed interface AppBar {
         val iconTint: Color? = null,
         val onClick: () -> Unit,
         val enabled: Boolean = true,
-        val modifier: Modifier = Modifier,
     ) : AppBarAction
 
     data class OverflowAction(

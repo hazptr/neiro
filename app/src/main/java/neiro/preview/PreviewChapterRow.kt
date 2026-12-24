@@ -3,13 +3,10 @@ package neiro.preview
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,28 +14,24 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.PluralsResource
-import eu.kanade.presentation.manga.components.DotSeparatorText
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
-import mihon.icons.materialsymbols.rounded.Lock
-import mihon.icons.materialsymbols.rounded.Translate
-import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import neiro.downloads.KeptRow
+import neiro.uploads.ChapterCopies
+import neiro.uploads.SeriesUploads
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
-import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -60,39 +53,27 @@ data class ChapterRow(
     val hasMusic: Boolean,
     /** A kept row: downloaded, and its source doesn't list it (gone from it, or a migration brought it). */
     val kept: KeptRow? = null,
-) {
-    /**
-     * [name] led by "Vol.N Ch.M – " from the source's volume and number, unless the name already carries them
-     * (or the source set neither).
-     */
-    @Composable
-    fun displayName(name: String): String {
-        val volumeText = volume?.let { stringResource(MR.strings.preview_chapter_volume, it) }
-        val numberText = number?.let { stringResource(MR.strings.preview_chapter_number, it) }
-        return remember(name, volumeText, numberText) {
-            chapterDisplayName(name, volume, number, volumeText, numberText)
-        }
-    }
-}
+    /** The series' cover, for its colour; null where the row doesn't take it. */
+    val cover: MangaCover? = null,
+    /** The chapter that reading goes on with, and how much of it is read. */
+    val isHere: Boolean = false,
+    val share: Float = 0f,
+    /** Whether the chapters listed right above and below it are read; null where there is none, or some are missing. */
+    val readAbove: Boolean? = null,
+    val readBelow: Boolean? = null,
+    /** The other uploads of the chapter, which the row stands for. */
+    val uploads: SeriesUploads? = null,
+    /** Whether they are listed under it, and what turns that. */
+    val isOpen: Boolean = false,
+    val onUploads: () -> Unit = {},
+    /** Whether the upload shown is one the reader picked. */
+    val isPicked: Boolean = false,
+    val credit: GroupCredit = GroupCredit.NAMED,
+)
 
-/** See [ChapterRow.displayName]; [volumeText]/[numberText] are the localized "Vol.N"/"Ch.M". */
-internal fun chapterDisplayName(
-    name: String,
-    volume: String?,
-    number: String?,
-    volumeText: String?,
-    numberText: String?,
-): String {
-    if (number != null && (name.containsNumber(CHAPTER_WORDS, number) || name.containsNumber(number))) return name
-    val hasVolume = volume == null || name.containsNumber(VOLUME_WORDS, volume)
-    if (number == null && hasVolume) return name
-    val prefix = listOfNotNull(volumeText.takeUnless { hasVolume }, numberText).joinToString(" ")
-    if (prefix.isEmpty()) return name
-    val title = name.trim()
-    return if (title.isEmpty()) prefix else "$prefix – $title"
-}
+/** Whether a row names its groups: where they aren't the usual one, or as the [ONLY] ones that have the chapter. */
+enum class GroupCredit { NONE, NAMED, ONLY }
 
-private val CHAPTER_WORDS = "ch|chapter|chap|ep|episode|cap|capítulo|capitulo|chapitre|kapitel|bölüm|глава|#"
 private val VOLUME_WORDS = "vol|volume|v|tome|tomo|band|том"
 
 /** Whether [this] has [value] as a number after one of [words] (e.g. "Ch.48", "Chapter 048"). */
@@ -102,34 +83,29 @@ private fun String.containsNumber(words: String, value: String): Boolean {
 }
 
 /**
- * Whether [this] has [value] as a number of its own (e.g. the 48 in "第48話" or "Orbit 48"), where the number was
- * likely read from the name rather than given apart from it.
- */
-private fun String.containsNumber(value: String): Boolean {
-    val number = Regex.escape(value.trim())
-    return Regex("(?<![\\d.])0*$number(?!\\d)(?!\\.\\d)").containsMatchIn(this)
-}
-
-/**
- * The row facts of [chapter], one of [manga]'s [chapters] as listed; [kept]: the series' kept rows by URL. The
+ * The row facts of [item], one of [manga]'s [chapters] as listed; [kept]: the series' kept rows by URL. The
  * language is named as [manga]'s [ChapterLanguageDisplay] says.
  */
 @Composable
 fun rememberChapterRow(
     manga: Manga,
-    chapter: Chapter,
+    item: ChapterList.Item,
     chapters: List<ChapterList>,
     kept: Map<String, KeptRow>,
 ): ChapterRow {
+    val chapter = item.chapter
     val languages = remember(chapters, kept) { ChapterLanguages.of(chapters, kept) }
     val display = rememberChapterLanguageDisplay(manga)
     val locale = appLocale()
     val keptRow = kept[chapter.url]
-    return remember(chapter, languages, display, locale, keptRow) {
+    return remember(chapter, item.others, languages, display, locale, keptRow, manga) {
         chapterRow(chapter, System.currentTimeMillis()) { tag ->
             display.label(tag) { languageName(it, locale) }?.takeIf { languages.shows(tag, keptRow != null) }
         }
-            .copy(kept = keptRow)
+            .copy(
+                kept = keptRow,
+                uploads = item.others.ifEmpty { null }?.let { SeriesUploads(manga, ChapterCopies(chapter, it)) },
+            )
     }
 }
 
@@ -181,120 +157,44 @@ internal class ChapterLanguages private constructor(private val listed: Set<Stri
     }
 }
 
-/** Whether the row is dimmed like a read one: read, or locked. */
-fun dimChapterRow(read: Boolean, row: ChapterRow?): Boolean = read || row?.locked == true
-
-/** The language chip at the start of the row's second line, when it tells the row apart ([ChapterLanguages]). */
-@Composable
-fun ChapterLanguageChip(row: ChapterRow?, dimmed: Boolean) {
-    val name = row?.languageName ?: return
-    Row(
-        modifier = Modifier
-            .padding(end = 6.dp)
-            .alpha(if (dimmed) DISABLED_ALPHA else 1f)
-            .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 4.dp, vertical = 1.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val color = MaterialTheme.colorScheme.onSecondaryContainer
-        Icon(
-            MaterialSymbols.Rounded.Translate,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = name,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /**
- * The end of the row's second line: "Not on source" or "From <source>" for a kept row, "Unlocks in 2 days" for a scheduled
- * chapter, then the source's note, e.g. "Premium", then the chapter's views and likes.
+ * What [row]'s small line says, besides who uploaded it: where a kept row is from, when it unlocks, its [date], its
+ * language, and its volume where the [title] has none.
  */
 @Composable
-fun ChapterNote(row: ChapterRow?, leadingDot: Boolean) {
-    row ?: return
-    val unlocks = row.unlocksAt?.let {
-        val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-        stringResource(MR.strings.preview_unlocks, time.toString())
-    }
-    val keptLabel = row.kept?.let { kept ->
+internal fun rowFacts(row: ChapterRow, title: String, date: String?): List<String> = listOfNotNull(
+    row.kept?.let { kept ->
         kept.origin?.let { stringResource(MR.strings.neiro_kept_from, it) }
             ?: stringResource(MR.strings.neiro_not_on_source)
-    }
-    if (keptLabel != null) {
-        if (leadingDot) DotSeparatorText()
-        Text(
-            text = keptLabel,
-            color = MaterialTheme.colorScheme.tertiary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    val text = listOfNotNull(unlocks, row.note)
-    text.forEachIndexed { index, part ->
-        if (leadingDot || keptLabel != null || index > 0) DotSeparatorText()
-        Text(text = part, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    if (row.views == null && row.likes == null) return
-    if (leadingDot || keptLabel != null || text.isNotEmpty()) DotSeparatorText()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        row.views?.let { ChapterCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views) }
-        row.likes?.let { ChapterCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes) }
-    }
+    },
+    row.unlocksAt?.let {
+        val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+        stringResource(MR.strings.preview_unlocks, time.toString())
+    },
+    date,
+    row.languageName,
+    row.volume?.takeUnless { title.containsNumber(VOLUME_WORDS, it) }
+        ?.let { stringResource(MR.strings.preview_chapter_volume, it) },
+)
+
+/** The chapter's views and likes, where the source has them. */
+@Composable
+internal fun ChapterCounts(row: ChapterRow, color: Color) {
+    row.views?.let { ChapterCount(MaterialSymbols.RoundedFilled.Visibility, it, MR.plurals.preview_stats_views, color) }
+    row.likes?.let { ChapterCount(MaterialSymbols.Rounded.Favorite, it, MR.plurals.preview_stats_likes, color) }
 }
 
 @Composable
-private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsResource) {
+private fun ChapterCount(icon: ImageVector, count: Long, description: PluralsResource, color: Color) {
     val locale = appLocale()
     val text = remember(count, locale) { compactCount(count, locale) }
     val spoken = pluralStringResource(description, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), text)
     Row(
-        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+        modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics { contentDescription = spoken },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = LocalTextStyle.current.color, modifier = Modifier.size(12.dp))
-        Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/**
- * The row's status icons around the download button ([content]): a music note on a chapter with background music,
- * and a lock in place of the button on a locked chapter, which the source won't serve.
- */
-@Composable
-fun StatusIconsOr(row: ChapterRow?, modifier: Modifier, content: @Composable () -> Unit) {
-    if (row?.hasMusic != true) {
-        if (row?.locked == true) ChapterLockIndicator(modifier) else content()
-        return
-    }
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = MaterialSymbols.RoundedFilled.MusicNote,
-            contentDescription = stringResource(MR.strings.preview_music),
-            tint = LocalContentColor.current,
-            modifier = Modifier.size(20.dp),
-        )
-        if (row.locked) ChapterLockIndicator(modifier) else content()
-    }
-}
-
-@Composable
-private fun ChapterLockIndicator(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.size(IconButtonTokens.StateLayerSize), contentAlignment = Alignment.Center) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Lock,
-            contentDescription = stringResource(MR.strings.preview_locked),
-            tint = LocalContentColor.current,
-            modifier = Modifier.size(26.dp),
-        )
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        Text(text, color = color, style = MaterialTheme.typography.bodySmall, maxLines = 1)
     }
 }

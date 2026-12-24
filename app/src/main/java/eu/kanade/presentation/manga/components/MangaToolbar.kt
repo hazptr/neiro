@@ -52,15 +52,12 @@ fun MangaToolbar(
     titleAlphaProvider: () -> Float,
     backgroundAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
-    titleContent: (@Composable () -> Unit)? = null,
 ) {
     val isActionMode = actionModeCounter > 0
     AppBar(
         titleContent = {
             if (isActionMode) {
                 AppBarTitle(actionModeCounter.toString())
-            } else if (titleContent != null) {
-                titleContent()
             } else {
                 AppBarTitle(title, modifier = Modifier.alpha(titleAlphaProvider()))
             }
@@ -116,7 +113,6 @@ fun MangaToolbar(
                             icon = MaterialSymbols.Rounded.FilterList,
                             iconTint = filterTint,
                             onClick = onClickFilter,
-                            modifier = neiro.chapters.ChapterFilterTarget,
                         ),
                     )
                     add(
@@ -160,7 +156,6 @@ fun MangaToolbar(
                             onClick = onClickEditNotes,
                         ),
                     )
-                    addAll(neiro.related.neiroMangaOverflowActions())
                 },
             )
         },

@@ -22,6 +22,7 @@ fun Pill(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     style: TextStyle = LocalTextStyle.current,
 ) {
+    if (neiro.look.lookPill(text, style, modifier)) return
     Surface(
         modifier = modifier
             .padding(start = 4.dp),

@@ -304,9 +304,18 @@ class MainActivity : BaseActivity() {
                         NavigatorDisplay(
                             navigator = navigator,
                             sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
-                            transitionSpec = { materialSharedAxisX(forward = true, slideDistance = slideDistance) },
-                            popTransitionSpec = { materialSharedAxisX(forward = false, slideDistance = slideDistance) },
-                            predictivePopTransitionSpec = { predictiveBackPop() },
+                            transitionSpec = {
+                                neiro.look.flightTransition(navigator, forward = true)
+                                    ?: materialSharedAxisX(forward = true, slideDistance = slideDistance)
+                            },
+                            popTransitionSpec = {
+                                neiro.look.flightTransition(navigator, forward = false)
+                                    ?: materialSharedAxisX(forward = false, slideDistance = slideDistance)
+                            },
+                            predictivePopTransitionSpec = {
+                                neiro.look.flightLeftByGesture()
+                                predictiveBackPop()
+                            },
                             entryDecorators = listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
@@ -321,6 +330,7 @@ class MainActivity : BaseActivity() {
                                 .padding(contentPadding)
                                 .consumeWindowInsets(contentPadding),
                         )
+                        neiro.look.CoverFlightHost(navigator)
 
                         // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {
@@ -361,8 +371,7 @@ class MainActivity : BaseActivity() {
                 neiro.library.LockedSeries.PopOnRelock(navigator)
 
                 if (!isBenchmarkBuildType) {
-                    if (isLaunch) CheckForUpdates()
-                    ShowOnboarding()
+                    if (isLaunch && neiro.setup.isSetUp()) CheckForUpdates()
                 }
             }
         }

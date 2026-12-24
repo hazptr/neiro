@@ -36,6 +36,18 @@ valkyrie {
             sourceFolder = "rounded"
             autoMirror = false
         }
+
+        nested {
+            name = "Line"
+            sourceFolder = "line"
+            autoMirror = false
+        }
+
+        nested {
+            name = "Cut"
+            sourceFolder = "cut"
+            autoMirror = false
+        }
     }
 }
 

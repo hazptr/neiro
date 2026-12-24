@@ -41,6 +41,8 @@ enum class NewSetting(val title: StringResource, val since: Int) {
     ShowAll(MR.strings.neiro_library_show_all, 3939),
     ShowDefault(MR.strings.neiro_library_show_default, 3939),
     ShowHidden(MR.strings.neiro_view_reveal, 3939),
+    HomeAdult(MR.strings.neiro_home_adult, 3942),
+    OpensOn(MR.strings.neiro_opens_on, 3943),
     ;
 
     companion object {

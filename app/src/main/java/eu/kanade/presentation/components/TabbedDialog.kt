@@ -53,6 +53,12 @@ fun TabbedDialog(
 
         Column {
             Row {
+                val tabs = tabTitles.map { neiro.look.LookTab(it) }
+                val onSelect = { index: Int -> scope.launch { pagerState.animateScrollToPage(index) }.let {} }
+                if (neiro.look.lookTabs(tabs, pagerState, onSelect, Modifier.weight(1f))) {
+                    tabOverflowMenuContent?.let { MoreMenu(it) }
+                    return@Row
+                }
                 PrimaryTabRow(
                     modifier = Modifier.weight(1f),
                     selectedTabIndex = pagerState.currentPage,

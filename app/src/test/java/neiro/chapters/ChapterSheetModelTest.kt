@@ -39,6 +39,7 @@ class ChapterSheetModelTest {
         groupsOwnChoice = false,
         sorting = Manga.CHAPTER_SORTING_SOURCE,
         sortDescending = true,
+        fromPlace = false,
         displayMode = Manga.CHAPTER_DISPLAY_NAME,
         languageDisplay = ChapterLanguageDisplay.NAME,
         thumbnails = true,
@@ -142,5 +143,14 @@ class ChapterSheetModelTest {
         val siteOrder = mapOf("late" to 2, "early" to 0, "mid" to 1)
         sortGroupRows(setOf("late", "early", "mid", "Zed", "abe"), listOf("mid"), siteOrder) shouldBe
             listOf("mid", "early", "late", "abe", "Zed")
+    }
+
+    @Test
+    fun `the usual group is the one most listed chapters are by`() {
+        val shows = mapOf("a" to 3, "b" to 40)
+        val one = ChapterUploads.Mode.ONE_PER_CHAPTER
+        usualGroup(one, setOf("A", "B"), shows) shouldBe "B"
+        usualGroup(one, setOf("B"), shows) shouldBe null
+        usualGroup(ChapterUploads.Mode.ALL_UPLOADS, setOf("A", "B"), shows) shouldBe null
     }
 }

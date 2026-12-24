@@ -36,8 +36,10 @@ object SeriesSettingsBackup {
         settings: Map<SeriesSettings.Slot, String>,
     ): List<BackupPreference> {
         val others = preferences.filter { !SeriesSettingsImport.handles(it.key) }
-        if (settings.isEmpty()) return others
-        return others + BackupPreference(KEY, StringPreferenceValue(encode(settings)))
+        // Those go with the series and its chapters (neiro.uploads.UploadPickBackup)
+        val here = settings.filterKeys { it.name != SeriesSettings.UPLOADS_PICKS }
+        if (here.isEmpty()) return others
+        return others + BackupPreference(KEY, StringPreferenceValue(encode(here)))
     }
 
     internal fun encode(settings: Map<SeriesSettings.Slot, String>): String {

@@ -59,7 +59,6 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.interactor.GetBookmarkedChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
@@ -86,7 +85,6 @@ class LibraryViewModel(
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
     private val getTracksPerManga: GetTracksPerManga,
-    private val getNextChapters: GetNextChapters,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getBookmarkedChaptersByMangaId: GetBookmarkedChaptersByMangaId,
     private val setReadStatus: SetReadStatus,
@@ -101,6 +99,7 @@ class LibraryViewModel(
     private val trackerManager: TrackerManager,
     private val views: neiro.library.LibraryViews,
     private val updateFilter: neiro.updates.UpdateFilter,
+    private val seriesDownloads: neiro.downloads.SeriesDownloads,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -366,6 +365,9 @@ class LibraryViewModel(
                     val item2Score = trackerScores[manga2.id] ?: defaultTrackerScoreSortValue
                     item1Score.compareTo(item2Score)
                 }
+                LibrarySort.Type.Score -> {
+                    neiro.library.compareScores(manga1.libraryManga.manga, manga2.libraryManga.manga, this.isAscending)
+                }
                 LibrarySort.Type.Random -> {
                     error("Why Are We Still Here? Just To Suffer?")
                 }
@@ -520,7 +522,7 @@ class LibraryViewModel(
         val mangas = selectedManga
         appScope.launch {
             mangas.forEach { manga ->
-                val chapters = getNextChapters.await(manga.id)
+                val chapters = seriesDownloads.unread(manga, amount)
                     .filterNotQueuedOrDownloaded(manga)
                     .let { if (amount != null) it.take(amount) else it }
 

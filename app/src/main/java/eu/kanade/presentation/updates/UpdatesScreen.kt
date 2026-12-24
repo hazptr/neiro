@@ -72,6 +72,8 @@ fun UpdateScreen(
 
     Scaffold(
         topBar = { scrollBehavior ->
+            val selecting = state.selectionMode
+            if (neiro.home.newHeader(selecting, hasActiveFilters, onFilterClicked, onCalendarClicked)) return@Scaffold
             UpdatesAppBar(
                 onCalendarClicked = { onCalendarClicked() },
                 onUpdateLibrary = { scope.launch { val _ = onUpdateLibrary() } },

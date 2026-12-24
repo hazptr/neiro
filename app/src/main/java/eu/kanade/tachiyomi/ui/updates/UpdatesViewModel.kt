@@ -173,7 +173,9 @@ class UpdatesViewModel(
                     hideExcludedScanlators = it.filterExcludedScanlators,
                     includedCategories = it.filterIncludedCategories,
                     excludedCategories = it.filterExcludedCategories,
-                ).let(neiro.library.HiddenSeries::updates).distinctUntilChanged()
+                ).let(
+                    neiro.library.HiddenSeries::updates,
+                ).let(neiro.uploads.ShownUploads::updates).distinctUntilChanged()
             },
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),

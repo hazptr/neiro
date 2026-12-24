@@ -1,0 +1,211 @@
+package neiro.look
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import tachiyomi.domain.manga.model.MangaCover
+
+/**
+ * What a look gives a screen, besides its colours, type and shapes ([LookStyle]) and the controls ([LookParts]).
+ * A screen is laid out once and asks for these; a part gets data and never knows which screen it is on. All are
+ * drawn in reading direction: mirrored in right-to-left layouts.
+ */
+internal abstract class Parts {
+
+    /** The space at the sides of a page. */
+    abstract val margin: Dp
+
+    /** Between two covers. */
+    abstract val gap: Dp
+
+    /** [style] for [text], in another font where the look's lacks its letters. */
+    @Composable
+    open fun fitted(style: TextStyle, text: String): TextStyle = style
+
+    /** A series' name, the largest text of a page. */
+    @Composable
+    abstract fun title(text: String, modifier: Modifier)
+
+    @Composable
+    abstract fun cover(cover: MangaCover, title: String, modifier: Modifier)
+
+    /** The page's one large button, from edge to edge of the space it gets; keeps the [margin] itself. */
+    @Composable
+    abstract fun mainButton(button: MainButton, modifier: Modifier)
+
+    /** The bar at a page's foot, from edge to edge: the main button with an action at either side. */
+    @Composable
+    abstract fun foot(foot: Foot, modifier: Modifier)
+
+    /** Goes on a line of a list that isn't one of its rows. */
+    @Composable
+    open fun line(): Modifier = Modifier
+
+    /** How much is read, 0 to 1; as high for every share. */
+    @Composable
+    abstract fun progress(share: Float, modifier: Modifier)
+
+    /** Goes on a picture that starts at the screen's top corner: its [edge] to the page, [share] of it read. */
+    @Composable
+    abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier
+
+    /** How much of a picture [width] wide its [edge] takes off its foot at most. */
+    open fun pictureCut(edge: PictureEdge, width: Dp): Dp = 0.dp
+
+    /** Goes round a strip of covers: marks the one at [place], which is read while drawing, in pixels from the start. */
+    @Composable
+    abstract fun stripMark(place: Density.() -> Rect): Modifier
+
+    /** What [stripMark] needs under the covers. */
+    open val stripFoot: Dp = 0.dp
+
+    /**
+     * Goes on a tray, which opens under a row of covers: its ground, and the upper edge that points at the cover it is
+     * of. [spots] is read while drawing. What reaches over it has [trayReach].
+     */
+    @Composable
+    abstract fun trayEdge(spots: Density.() -> TraySpots): Modifier
+
+    open val trayReach: Dp = 0.dp
+
+    /** The tray's [mainButton], from edge to edge of the space it gets. */
+    @Composable
+    abstract fun trayButton(button: MainButton, modifier: Modifier)
+
+    /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x]. */
+    @Composable
+    open fun rail(rail: Rail, x: Dp): Modifier = Modifier
+
+    /** What a [rail] needs beside the text of a row without a picture. */
+    open val railRoom: Dp = 0.dp
+
+    /** A chapter's number at the start of its row, as wide in every row. */
+    @Composable
+    abstract fun chapterNumber(number: ChapterNumber, modifier: Modifier)
+
+    /** Where the text of an [upload] starts, from the list's edge. */
+    @Composable
+    abstract fun uploadStart(): Dp
+
+    /**
+     * One of the uploads under a chapter, [isShown] when it is the one listed; its [rail] is at [x]. The [content] takes
+     * its colour from around it.
+     */
+    @Composable
+    abstract fun upload(
+        isShown: Boolean,
+        rail: Rail,
+        x: Dp,
+        modifier: Modifier,
+        content: @Composable RowScope.() -> Unit,
+    )
+
+    /** Which parts of a series there are: [runs] of it, 0 to 1, lowest first. */
+    @Composable
+    abstract fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier)
+
+    /** How [PlaceWords] are written; [minor] ones stand under others. */
+    @Composable
+    abstract fun wordStyle(minor: Boolean): WordStyle
+
+    /** Goes on a row of [PlaceWords]: what they stand on, and the mark of the one shown. [spots] is read while drawing. */
+    @Composable
+    abstract fun wordTrack(minor: Boolean, spots: Density.() -> WordSpots): Modifier
+
+    @Composable
+    abstract fun barStyle(metrics: BarMetrics): BarStyle
+
+    /** Goes on the tabs' row: what they stand on, and the mark of the one shown. [spots] is read while drawing. */
+    @Composable
+    abstract fun barTrack(spots: () -> BarSpots): Modifier
+}
+
+/** [label] and the chapter's [number] apart, and both [together], for looks that write them as one. */
+internal class MainButton(
+    val label: String,
+    val number: String?,
+    val together: String,
+    val container: Color,
+    val content: Color,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+)
+
+/** The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. */
+@Immutable
+internal class TraySpots(val cover: Float, val button: Float?)
+
+/** [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. */
+internal class Foot(val start: FootSide, val button: MainButton?, val text: String, val end: FootSide?)
+
+/** [menu] opens at it. */
+internal class FootSide(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,
+    val active: Boolean = false,
+    val menu: @Composable () -> Unit = {},
+)
+
+/** The side of a picture that meets the page: its foot, or its end when the page stands beside it. */
+internal enum class PictureEdge { FOOT, END }
+
+/**
+ * Where a row's line goes: [above] and [below] its middle; [done] is read, [doneAbove] and [doneBelow] its neighbours.
+ * [color] is the series'.
+ */
+@Immutable
+internal data class Rail(
+    val above: Boolean,
+    val below: Boolean,
+    val done: Boolean = false,
+    val doneAbove: Boolean = false,
+    val doneBelow: Boolean = false,
+    val mark: RailMark = RailMark.NONE,
+    val color: Color = Color.Unspecified,
+)
+
+/**
+ * What a row's line does there: reading goes on [HERE], a [GAP] where chapters are missing, or an upload off to the side
+ * ([BRANCH]), the one listed [PICKED].
+ */
+internal enum class RailMark { NONE, HERE, GAP, BRANCH, PICKED }
+
+/** [text] is null for a chapter without a number. Where reading goes on ([isHere]), [share] of it is read. */
+@Immutable
+internal class ChapterNumber(
+    val text: String?,
+    val isQuiet: Boolean,
+    val isHere: Boolean = false,
+    val share: Float = 0f,
+    val container: Color = Color.Unspecified,
+    val content: Color = Color.Unspecified,
+)
+
+/** The bar's sizes as set by the user. */
+@Immutable
+internal data class BarMetrics(val icon: Dp, val touch: Dp, val label: TextStyle)
+
+/**
+ * [padding] is over and under the tabs, [margin] at their sides; [beside] is what the mark of the tab shown takes at
+ * the sides of its icon and name, together.
+ */
+@Immutable
+internal data class BarStyle(
+    val height: Dp,
+    val beside: Dp,
+    val picked: Color,
+    val other: Color,
+    val margin: Dp = 0.dp,
+    val padding: Dp = 0.dp,
+    val maxWidth: Dp = Dp.Infinity,
+)

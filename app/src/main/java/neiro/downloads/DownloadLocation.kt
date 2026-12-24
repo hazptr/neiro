@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import androidx.core.app.NotificationManagerCompat
@@ -84,6 +85,13 @@ object DownloadLocation {
     /** A start of downloads waits for a folder to be picked. */
     val asking: StateFlow<Boolean> = _asking.asStateFlow()
 
+    private val _choosing = MutableStateFlow<Choosing?>(null)
+
+    /** The picker is to open, without the prompt. */
+    val choosing: StateFlow<Choosing?> = _choosing.asStateFlow()
+
+    class Choosing(val start: Uri?)
+
     /** Screens in front that can show the prompt. */
     private val shown = AtomicInteger()
 
@@ -123,6 +131,15 @@ object DownloadLocation {
     /** The prompt was opened from the notification. */
     internal fun ask() {
         _asking.value = true
+    }
+
+    /** Opens the picker, at the folder [start] when there is one. */
+    internal fun choose(start: Uri?) {
+        _choosing.value = Choosing(start)
+    }
+
+    internal fun chosen() {
+        _choosing.value = null
     }
 
     /** The prompt was turned down: the queue stays, paused. */

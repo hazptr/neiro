@@ -33,6 +33,7 @@ fun ReaderTopBar(
         subtitle = chapterTitle,
         navigateUp = navigateUp,
         actions = {
+            neiro.uploads.ReaderGroupButton()
             AppBarActions(
                 actions = buildList {
                     add(

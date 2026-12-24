@@ -148,30 +148,6 @@ object NeiroTables {
     )
 
     /**
-     * A category's own image in the library: the cover of the series [source_id] and [url] (by Mihon's key for the
-     * series, so a choice restored before its series still finds it) or [file], a picture copied into the app's
-     * storage. A row goes with its category or its series.
-     */
-    val CategoryImage = NeiroTable(
-        name = "neiro_category_image",
-        version = 1,
-        create = """
-            CREATE TABLE IF NOT EXISTS neiro_category_image(
-                category_id INTEGER NOT NULL PRIMARY KEY,
-                source_id INTEGER,
-                url TEXT,
-                file TEXT
-            )
-        """.trimIndent(),
-        indexes = listOf(
-            "CREATE INDEX IF NOT EXISTS neiro_category_image_series ON neiro_category_image(source_id, url)",
-        ),
-        refs = listOf(Ref.Category("category_id"), Ref.MangaKey("source_id", "url")),
-        // The user's choices, which nothing can fetch again
-        onNewVersion = NewVersion.Migrate { },
-    )
-
-    /**
      * A library view's lock: [hidden] 0, locked (its tile shows a padlock until unlocked), or 1, hidden (no tile until
      * revealed). A row goes with its category.
      */
@@ -248,6 +224,32 @@ object NeiroTables {
         refs = listOf(Ref.Manga("manga_id")),
     )
 
+    /**
+     * The page a series was left on, for Home (`neiro.home.SavedPages`): the picture (`file`, empty for a long strip) in
+     * the cache and its size (`bytes`), the chapter, how much of it was read (`share`, 0 to 1), the part of the picture
+     * that is page (`crop`) and where the reader was: Mihon's last page (`page`) and, in a long strip, the topmost page
+     * on screen (`top_page`) and how much of it had scrolled off (`top_offset`). A cache: a new version starts empty.
+     */
+    val HomePage = NeiroTable(
+        name = "neiro_home_page",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_home_page(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                chapter_id INTEGER NOT NULL,
+                share REAL NOT NULL,
+                page INTEGER NOT NULL,
+                top_page INTEGER,
+                top_offset REAL,
+                crop TEXT NOT NULL,
+                file TEXT NOT NULL,
+                bytes INTEGER NOT NULL,
+                saved_at INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
     val all: List<NeiroTable> = listOf(
         SourceMigrator,
@@ -257,16 +259,18 @@ object NeiroTables {
         KeptChapter,
         OpenJournal,
         CategoryParent,
-        CategoryImage,
         CategoryLock,
         UpdateRun,
         UpdateResult,
         UpdateLast,
+        HomePage,
     )
 
     /** Tables of older builds, dropped at setup. */
     val legacy: List<String> = listOf(
         // Related titles as one JSON list per series and query (until the section and title tables)
         "neiro_related_titles",
+        // The pictures of categories (until 0.21.3.42)
+        "neiro_category_image",
     )
 }

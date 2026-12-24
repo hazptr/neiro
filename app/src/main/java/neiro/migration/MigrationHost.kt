@@ -61,7 +61,9 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import neiro.downloads.DownloadFolderHost
+import neiro.look.LookChangeHost
 import neiro.match.MatchSheetHost
+import neiro.setup.AskNotifications
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
@@ -69,7 +71,8 @@ import java.text.NumberFormat
 /**
  * The pill over whatever screen is open with the progress of a migration's, a match's or a delete's file work and the
  * result it ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
- * ([DownloadFiles.sweepOnce]), and the prompt for a download folder ([DownloadFolderHost]). Composed by MainActivity.
+ * ([DownloadFiles.sweepOnce]), the prompts for a download folder ([DownloadFolderHost]) and for notifications ([AskNotifications]), and a change of
+ * look ([LookChangeHost]). Composed by MainActivity.
  */
 @Composable
 fun MigrationHost() {
@@ -77,6 +80,8 @@ fun MigrationHost() {
     ResultPill(messages)
     MatchSheetHost()
     DownloadFolderHost()
+    AskNotifications()
+    LookChangeHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }
 }
 

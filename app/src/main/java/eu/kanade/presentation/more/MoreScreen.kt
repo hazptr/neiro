@@ -1,7 +1,6 @@
 package eu.kanade.presentation.more
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -19,6 +18,8 @@ import mihon.icons.materialsymbols.rounded.QueryStats
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
+import neiro.look.HorizontalDivider
+import neiro.setup.needLines
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -44,6 +45,8 @@ fun MoreScreen(
 
     Scaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
+            item { neiro.look.LookRow() }
+            needLines()
             item {
                 LogoHeader(
                     iconPadding = PaddingValues(vertical = 32.dp),
@@ -99,6 +102,7 @@ fun MoreScreen(
                     onPreferenceClick = onClickDownloadQueue,
                 )
             }
+            item { neiro.updates.LibraryUpdatesRow() }
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.categories),

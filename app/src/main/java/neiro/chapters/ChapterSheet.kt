@@ -29,7 +29,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +74,10 @@ import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.RestartAlt
+import neiro.look.LookChip
+import neiro.look.Switch
+import neiro.look.appLook
+import neiro.look.lookSegments
 import neiro.preview.ChapterLanguageDisplay
 import neiro.uploads.ChapterUploads
 import tachiyomi.core.common.preference.TriState
@@ -85,7 +88,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 /**
  * The series page's chapter settings as one bottom sheet of [sections] (those that apply to the title). With more than
  * one it has a title and a footer, and rests collapsed to Groups, Show and Languages or fully open. A single section's
- * sheet fits its content, titled with the section's name, and closes with Done. Changes apply at once.
+ * sheet fits its content, titled with the section's name, and closes with Done; that of Groups opens at [groupAt].
+ * Changes apply at once.
  */
 @Composable
 fun ChapterSheet(
@@ -93,6 +97,7 @@ fun ChapterSheet(
     actions: ChapterSheetActions,
     onDismissRequest: () -> Unit,
     sections: Set<ChapterSheetSection> = ChapterSheetSection.all,
+    groupAt: String? = null,
 ) {
     var showSetAsDefault by rememberSaveable { mutableStateOf(false) }
     var showGroups by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +116,7 @@ fun ChapterSheet(
             },
             body = {
                 if (section == ChapterSheetSection.GROUPS) {
-                    GroupListSection(state, actions)
+                    GroupListSection(state, actions, groupAt)
                 } else if (section in state.sections(sections)) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         CompositionLocalProvider(LocalSectionHeading provides false) {
@@ -347,8 +352,15 @@ private fun LinkRow(icon: ImageVector?, title: String, subtitle: String, onClick
 fun SortSection(state: ChapterSheetState, actions: ChapterSheetActions) {
     Section(ChapterSheetSection.SORT, action = { SectionAction(ChapterSheetSection.SORT, state, actions) }) {
         ScrollingChipRow {
+            SheetChip(
+                label = stringResource(MR.strings.neiro_story_from_place),
+                selected = state.fromPlace,
+                role = Role.RadioButton,
+                modifier = Modifier.semantics { selected = state.fromPlace },
+                onClick = { if (!state.fromPlace) actions.onFromPlace() },
+            )
             SortModes.forEach { (label, mode) ->
-                val selected = state.sorting == mode
+                val selected = !state.fromPlace && state.sorting == mode
                 SheetChip(
                     label = stringResource(label),
                     selected = selected,
@@ -402,8 +414,8 @@ fun DisplaySection(state: ChapterSheetState, actions: ChapterSheetActions) {
  */
 @Composable
 private fun SectionAction(section: ChapterSheetSection, state: ChapterSheetState, actions: ChapterSheetActions) {
-    if (section != ChapterSheetSection.SORT) return
-    FilledTonalIconButton(onClick = { actions.onSort(state.sorting) }, modifier = Modifier.size(32.dp)) {
+    if (section != ChapterSheetSection.SORT || state.fromPlace) return
+    FilledTonalIconButton(onClick = { actions.onDirection(!state.sortDescending) }, modifier = Modifier.size(32.dp)) {
         Icon(
             imageVector = sortDirectionIcon(state.sortDescending),
             contentDescription = stringResource(sortDirectionLabel(state.sortDescending)),
@@ -512,19 +524,24 @@ internal fun ShowChip(label: StringResource, state: TriState, onClick: (TriState
 }
 
 @Composable
-private fun <T> Segmented(
-    label: StringResource,
+internal fun <T> Segmented(
+    label: StringResource?,
     options: List<Pair<StringResource, T>>,
     selected: T,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 6.dp),
-    )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    if (label != null) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
+    val index = options.indexOfFirst { it.second == selected }
+    if (lookSegments(options.map { stringResource(it.first) }, index, modifier) { onSelect(options[it].second) }) return
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (text, value) ->
             SegmentedButton(
                 selected = value == selected,
@@ -610,6 +627,11 @@ internal fun SheetChip(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
 ) {
+    val look = LookChip(
+        label, selected, role, onClick, modifier, enabled, icon.takeIf { selected || alwaysShowIcon }, dropdown,
+        struckThrough, onLongClick, onLongClickLabel,
+    )
+    if (appLook.chip(look)) return
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = FilterChipDefaults.shape,
@@ -670,20 +692,17 @@ private fun SingleSectionFooter(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (section == ChapterSheetSection.GROUPS) {
-            if (state.groupsOwnChoice) {
+        // Under each other where large text leaves no room beside Done
+        FlowRow(modifier = Modifier.weight(1f)) {
+            if (section == ChapterSheetSection.GROUPS && state.groupsOwnChoice) {
                 TextButton(onClick = actions.onGroupsUseDefaults) {
                     Text(text = stringResource(MR.strings.neiro_uploads_use_defaults))
                 }
-            }
-            val rows = state.groupRows.orEmpty()
-            if (rows.any { it in state.hiddenGroups }) {
-                TextButton(onClick = { actions.onGroupsHidden(state.hiddenGroups - rows.toSet()) }) {
-                    Text(text = stringResource(MR.strings.neiro_uploads_show_all))
+                TextButton(onClick = actions.onGroupsAsDefault) {
+                    Text(text = stringResource(MR.strings.set_chapter_settings_as_default))
                 }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
         FilledTonalButton(onClick = onDone) {
             Text(text = stringResource(MR.strings.neiro_done))
         }

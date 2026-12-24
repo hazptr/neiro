@@ -1,0 +1,402 @@
+package neiro.story
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.manga.components.ChapterDownloadIndicator
+import eu.kanade.presentation.util.formatChapterNumber
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.manga.ChapterList
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Lock
+import mihon.icons.materialsymbols.roundedfilled.Bookmark
+import mihon.icons.materialsymbols.roundedfilled.MusicNote
+import neiro.downloads.KeptRow
+import neiro.home.CoverColors
+import neiro.home.movingCoverColors
+import neiro.look.ChapterNumber
+import neiro.look.LookIcon
+import neiro.look.Rail
+import neiro.look.RailMark
+import neiro.look.appLook
+import neiro.look.lookActive
+import neiro.look.lookColors
+import neiro.look.lookIcon
+import neiro.look.lookListHeading
+import neiro.look.lookSelected
+import neiro.preview.ChapterCounts
+import neiro.preview.ChapterRow
+import neiro.preview.GroupCredit
+import neiro.preview.rememberChapterRow
+import neiro.preview.rowFacts
+import neiro.uploads.ChapterUploads
+import neiro.uploads.RAIL
+import neiro.uploads.UploadPicks
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.roundToInt
+
+/** What the row of [item] shows besides what Mihon passes it. */
+@Composable
+fun rememberRow(story: Story, item: ChapterList.Item, kept: Map<String, KeptRow>): ChapterRow {
+    val list = story.list
+    val row = rememberChapterRow(story.manga, item, story.state.chapterListItems, kept)
+    val isHere = list.here == item.id
+    val sheet = story.sheet.first
+    val picks = story.state.listFilter.picks
+    val isPicked = remember(row.uploads, picks) {
+        val all = row.uploads?.all.orEmpty()
+        picks.isNotEmpty() && all.isNotEmpty() && UploadPicks.Lookup(picks, listOf(all)).pick(all)?.id == item.id
+    }
+    val uploads = row.uploads
+    val onUploads = remember(uploads, story.view) { { if (uploads != null) story.view.toggle(uploads) } }
+    return row.copy(
+        isOpen = uploads != null && story.view.isOpen(uploads),
+        onUploads = onUploads,
+        isPicked = isPicked,
+        credit = creditOf(item.chapter, sheet.usualGroup, sheet.groupsOffered, sheet.facts?.isOnly(item.id) == true),
+        cover = if (isHere || item.chapter.read) story.manga.asMangaCover() else null,
+        isHere = isHere,
+        share = if (isHere) story.model.share else 0f,
+        readAbove = list.readAbove(item.id),
+        readBelow = list.readBelow(item.id),
+        volume = row.volume.takeUnless { list.hasVolumes },
+    )
+}
+
+/** How a row names the groups of [chapter], [usual] being the one most are by, null where every row names its own. */
+internal fun creditOf(chapter: Chapter, usual: String?, isOffered: Boolean, isOnly: Boolean): GroupCredit = when {
+    !isOffered -> GroupCredit.NONE
+    usual == null -> GroupCredit.NAMED
+    usual in ChapterUploads.filterGroupsOf(chapter) -> GroupCredit.NONE
+    isOnly -> GroupCredit.ONLY
+    else -> GroupCredit.NAMED
+}
+
+/**
+ * A chapter: its number, its name over what is worth saying about it, its download. In place of Mihon's row, inside
+ * its swipe actions.
+ */
+@Composable
+fun ChapterLine(
+    title: String,
+    date: String?,
+    readProgress: String?,
+    scanlator: String?,
+    thumbnail: Any?,
+    thumbnailRatio: Float,
+    row: ChapterRow?,
+    read: Boolean,
+    bookmark: Boolean,
+    selected: Boolean,
+    downloadIndicatorEnabled: Boolean,
+    downloadState: () -> Download.State,
+    downloadProgress: () -> Int,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+    onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
+): Boolean {
+    if (row == null) return false
+    val look = appLook
+    val colors = lookColors
+    val isQuiet = read || row.locked
+    val name = remember(title, row.number) { titleWithout(title, row.number) }
+    // With nothing but its number for a name, the date is what tells it apart
+    val shownDate = date.takeIf { it != stringResource(MR.strings.not_applicable) }
+    val text = name.ifEmpty { shownDate ?: title }
+    val cover = row.cover?.let { movingCoverColors(it) }
+    val unread = stringResource(MR.strings.unread)
+    Row(
+        modifier = Modifier
+            .then(if (selected) selectedRow() else Modifier)
+            .storyRail(row, read, cover)
+            .semantics {
+                this.selected = selected
+                if (!read) stateDescription = unread
+            }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            // The download mark has 8 round it
+            .padding(start = look.margin + look.railRoom, end = look.margin - 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val number = ChapterNumber(
+            text = row.number,
+            isQuiet = isQuiet,
+            isHere = row.isHere,
+            share = row.share,
+            container = cover?.container ?: colors.ink,
+            content = cover?.content ?: colors.bg,
+        )
+        look.chapterNumber(number, Modifier)
+        if (thumbnail != null) Thumbnail(thumbnail, thumbnailRatio, isQuiet)
+        Column(Modifier.weight(1f).padding(start = 8.dp, top = 6.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f, fill = false).semantics {
+                        contentDescription = if (name.isEmpty()) "$title, $text" else title
+                    },
+                    color = if (isQuiet) colors.mid else colors.ink,
+                    style = look.fitted(MaterialTheme.typography.bodyLarge, text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (bookmark) {
+                    val icon = lookIcon(LookIcon.BOOKMARK, MaterialSymbols.RoundedFilled.Bookmark, selected = true)
+                    Mark(icon, MR.strings.action_filter_bookmarked)
+                }
+                if (row.hasMusic) Mark(MaterialSymbols.RoundedFilled.MusicNote, MR.strings.preview_music)
+                if (row.locked) Mark(MaterialSymbols.Rounded.Lock, MR.strings.preview_locked)
+            }
+            val progress = if (row.isHere && row.share > 0f) "${(row.share * 100).roundToInt()}%" else readProgress
+            val who = scanlator?.let {
+                when (row.credit) {
+                    GroupCredit.NONE -> null
+                    GroupCredit.NAMED -> it
+                    GroupCredit.ONLY -> stringResource(MR.strings.neiro_uploads_only, it)
+                }
+            }
+            val picked = stringResource(MR.strings.neiro_uploads_picked).takeIf { row.isPicked }
+            val facts =
+                listOfNotNull(who ?: scanlator.takeIf { row.isPicked }, picked, progress) +
+                    rowFacts(row, title, shownDate.takeIf { name.isNotEmpty() })
+            if (facts.isNotEmpty() || row.views != null || row.likes != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Quiet(
+                        text = facts.joinToString(" · "),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    ChapterCounts(row, colors.mid)
+                }
+            }
+            row.note?.let {
+                Text(
+                    text = it,
+                    color = colors.mid,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        row.uploads?.let { UploadsMark(it.copies.others.size, row.isOpen, row.onUploads) }
+        if (!row.locked) {
+            ChapterDownloadIndicator(
+                enabled = downloadIndicatorEnabled,
+                downloadStateProvider = downloadState,
+                downloadProgressProvider = downloadProgress,
+                onClick = { onDownloadClick?.invoke(it) },
+            )
+        }
+    }
+    return true
+}
+
+@Composable
+private fun Modifier.storyRail(row: ChapterRow, read: Boolean, cover: CoverColors?): Modifier {
+    val look = appLook
+    val rail = Rail(
+        above = row.readAbove != null,
+        below = row.readBelow != null,
+        done = read,
+        doneAbove = row.readAbove == true,
+        doneBelow = row.readBelow == true,
+        mark = if (row.isHere) RailMark.HERE else RailMark.NONE,
+        color = cover?.container ?: lookColors.mid,
+    )
+    return then(look.rail(rail, look.margin + RAIL))
+}
+
+@Composable
+private fun Thumbnail(model: Any, ratio: Float, isQuiet: Boolean) = AsyncImage(
+    model = model,
+    placeholder = ColorPainter(lookColors.rule),
+    contentDescription = null,
+    contentScale = ContentScale.Crop,
+    modifier = Modifier
+        .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
+        .height(48.dp)
+        .aspectRatio(ratio.coerceIn(0.5f, 1.8f))
+        .clip(MaterialTheme.shapes.extraSmall)
+        .alpha(if (isQuiet) 0.5f else 1f),
+)
+
+@Composable
+private fun Mark(icon: ImageVector, said: StringResource) = Icon(
+    imageVector = icon,
+    contentDescription = stringResource(said),
+    modifier = Modifier.padding(start = 6.dp).size(16.dp),
+    tint = lookColors.mid,
+)
+
+@Composable
+private fun selectedRow(): Modifier =
+    lookSelected() ?: Modifier.background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f))
+
+/** What isn't listed at a gap between two chapters. */
+@Composable
+fun MissingLine(story: Story, missing: ChapterList.MissingCount): Boolean {
+    story.list.at(missing).forEach { StoryLineRow(story, it) }
+    return true
+}
+
+/**
+ * Where a volume begins, its number. Chapters nobody has, by the first of their numbers and how many: a tap looks for the series elsewhere. Or chapters
+ * only hidden groups have: a tap shows the first of those in Groups.
+ */
+@Composable
+internal fun StoryLineRow(story: Story, line: StoryLine) {
+    val rail = Rail(above = true, below = true, mark = RailMark.GAP)
+    when (line) {
+        is StoryLine.Volume -> VolumeLine(story, line)
+        is StoryLine.Missing -> ListLine(
+            rail = rail,
+            number = line.first?.toString(),
+            text = pluralStringResource(MR.plurals.neiro_chapters_missing, line.count, line.count),
+            onClickLabel = stringResource(MR.strings.action_global_search),
+            onClick = { story.actions.onSearch(story.manga.title, true) },
+        )
+        is StoryLine.Hidden -> {
+            val numbers = line.chapters.map { formatChapterNumber(it.chapterNumber) }
+            val isBlocked = line.groups.all { ChapterUploads.normalized(it) in story.sheet.first.blocked }
+            val groups = line.groups.joinToString().ifEmpty { stringResource(MR.strings.unknown) }
+            val why = if (isBlocked) MR.strings.neiro_uploads_only_blocked else MR.strings.neiro_uploads_only_hidden
+            ListLine(
+                rail = rail,
+                number = numbers.first(),
+                text = listOfNotNull(
+                    "${numbers.first()}–${numbers.last()}".takeIf { numbers.size > 1 },
+                    stringResource(why, groups),
+                ).joinToString(" · "),
+                onClickLabel = stringResource(MR.strings.neiro_chapters_groups),
+                end = stringResource(MR.strings.neiro_story_unfold),
+                onClick = { story.view.groups = GroupsAt(line.groups.firstOrNull() ?: ChapterUploads.UNKNOWN) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VolumeLine(story: Story, line: StoryLine.Volume) {
+    val look = appLook
+    val rail = line.readAbove?.let {
+        val color = movingCoverColors(story.manga.asMangaCover()).container
+        Rail(above = true, below = true, done = line.read, doneAbove = it, doneBelow = line.read, color = color)
+    }
+    Box(
+        modifier = Modifier
+            .then(if (rail != null) look.rail(rail, look.margin + RAIL) else Modifier)
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .padding(start = look.margin + look.railRoom, end = look.margin),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = line.number?.let { stringResource(MR.strings.neiro_story_volume, it) }
+                ?: stringResource(MR.strings.neiro_story_no_volume),
+            modifier = Modifier.semantics { heading() },
+            style = lookListHeading() ?: MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** "62 read": the chapters before your place, which a tap lists. */
+@Composable
+internal fun FoldLine(story: Story) {
+    val folded = story.list.folded
+    val read = remember(folded) { folded.count { it.read } }
+    val unread = folded.size - read
+    val said = listOfNotNull(
+        stringResource(MR.strings.neiro_story_count_read, read).takeIf { read > 0 },
+        stringResource(MR.strings.neiro_story_count_unread, unread).takeIf { unread > 0 },
+    )
+    val isOpen = story.view.foldOpen
+    val cover = movingCoverColors(story.manga.asMangaCover())
+    ListLine(
+        rail = Rail(above = false, below = true, done = true, doneBelow = true, color = cover.container),
+        number = null,
+        text = said.joinToString(" · "),
+        onClickLabel = stringResource(if (isOpen) MR.strings.neiro_story_fold else MR.strings.neiro_story_unfold),
+        onClick = story::toggleFold,
+    )
+}
+
+/** A line between the chapters that isn't one. */
+@Composable
+private fun ListLine(
+    rail: Rail,
+    number: String?,
+    text: String,
+    onClickLabel: String,
+    end: String? = null,
+    onClick: () -> Unit,
+) {
+    val look = appLook
+    Row(
+        modifier = Modifier
+            .then(look.rail(rail, look.margin + RAIL))
+            .combinedClickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(start = look.margin + look.railRoom, end = look.margin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (number != null) {
+            look.chapterNumber(ChapterNumber(number, isQuiet = true), Modifier)
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(Modifier.weight(1f, fill = false).then(look.line()), contentAlignment = Alignment.CenterStart) {
+            Quiet(text, style = MaterialTheme.typography.labelLarge)
+        }
+        if (end != null) {
+            Text(
+                text = end,
+                modifier = Modifier.padding(start = 12.dp),
+                color = lookActive() ?: MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+        }
+    }
+}

@@ -21,7 +21,6 @@ class LibraryViewsTest {
 
     // 1 [2, 3] 4
     private val parents = mapOf(2L to 1L, 3L to 1L)
-    private val categories = ViewCategories(listOf(all, default, a, a1, a2, b), parents)
 
     // As Mihon groups them: a series in several categories is in each of their lists
     private val grouped = linkedMapOf(
@@ -33,7 +32,7 @@ class LibraryViewsTest {
         b to listOf(11L, 15L),
     )
 
-    private val views = LibraryViews.compose(grouped, categories)
+    private val views = LibraryViews.compose(grouped, parents)
 
     @Test
     fun `All has every series once`() {
@@ -61,18 +60,12 @@ class LibraryViewsTest {
     @Test
     fun `empty views stay`() {
         val empty = linkedMapOf(all to emptyList(), a to emptyList(), a1 to emptyList<Long>())
-        LibraryViews.compose(empty, ViewCategories(listOf(all, a, a1), parents)) shouldBe empty
-    }
-
-    @Test
-    fun `the classic library's categories pass through`() {
-        val classic = linkedMapOf(a to listOf(11L), a1 to listOf(12L))
-        LibraryViews.compose(classic, listOf(a, a1)) shouldBe classic
+        LibraryViews.compose(empty, parents) shouldBe empty
     }
 
     @Test
     fun `a nesting naming a missing category is ignored`() {
-        val stale = ViewCategories(listOf(all, a, b), mapOf(9L to 1L, 4L to 8L))
+        val stale = mapOf(9L to 1L, 4L to 8L)
         val composed = LibraryViews.compose(linkedMapOf(all to emptyList(), a to listOf(11L), b to listOf(15L)), stale)
         composed.getValue(a) shouldBe listOf(11L)
         composed.getValue(b) shouldBe listOf(15L)
@@ -142,7 +135,7 @@ class LibraryViewsTest {
             listOf(all, default, renamed, a, a1, added)
         // Without series the default category isn't a view
         LibraryViews.current(listOf(all, a), listOf(default, a)) shouldBe listOf(all, a)
-        // Classic library (no All): as published
+        // Not built yet: as published
         LibraryViews.current(listOf(a), listOf(default, a, b)) shouldBe listOf(a)
     }
 

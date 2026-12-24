@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -38,6 +39,7 @@ internal fun TitledSheet(
             SheetValue.Hidden,
             if (fullHeight) FullHeightValues else SheetValue.entries.toSet(),
         ),
+        dragHandle = { if (!neiro.look.lookSheetTop(handle = true)) BottomSheetDefaults.DragHandle() },
     ) {
         Column(modifier) {
             Row(

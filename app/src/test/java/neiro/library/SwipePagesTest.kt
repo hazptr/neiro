@@ -18,7 +18,7 @@ class SwipePagesTest {
 
     @Test
     fun `the incoming page is beside the shown one, within the width`() {
-        pages.start(5L, side = 1, width = 100, stripStays = true, pillsStay = true)
+        pages.start(5L, side = 1, width = 100)
         val incoming = pages.incoming!!
         pages.drag(-30f)
         pages.shift(first) shouldBe -30f
@@ -31,7 +31,7 @@ class SwipePagesTest {
 
     @Test
     fun `a new touch lands a settling page at once, its view picked first`() {
-        pages.start(5L, side = -1, width = 100, stripStays = true, pillsStay = true)
+        pages.start(5L, side = -1, width = 100)
         val incoming = pages.incoming!!
         pages.drag(60f)
         var picked: Long? = null
@@ -48,7 +48,7 @@ class SwipePagesTest {
 
     @Test
     fun `a swipe let go too early keeps the page`() {
-        pages.start(5L, side = 1, width = 100, stripStays = true, pillsStay = true)
+        pages.start(5L, side = 1, width = 100)
         pages.drag(-10f)
         pages.settle(scope, 0f, onLand = null)
         pages.finish()
@@ -57,15 +57,19 @@ class SwipePagesTest {
     }
 
     @Test
-    fun `the incoming page's strip leads from halfway`() {
-        pages.leads(first) shouldBe true
-        pages.start(5L, side = 1, width = 100, stripStays = true, pillsStay = false)
-        val incoming = pages.incoming!!
+    fun `the words' marks are told of the view it lands on, and only then`() {
+        val told = mutableListOf<Long>()
+        pages.marks[ViewMenuPlace.Tile] = { told += it }
+        pages.start(5L, side = 1, width = 100)
         pages.drag(-40f)
-        pages.leads(first) shouldBe true
-        pages.leads(incoming) shouldBe false
-        pages.drag(-60f)
-        pages.leads(first) shouldBe false
-        pages.leads(incoming) shouldBe true
+        pages.part shouldBe 0.4f
+        pages.settle(scope, 0f, onLand = null)
+        pages.finish()
+        told shouldBe emptyList()
+        pages.start(6L, side = 1, width = 100)
+        pages.settle(scope, 0f) {}
+        pages.finish()
+        told shouldBe listOf(6L)
+        pages.part shouldBe 0f
     }
 }

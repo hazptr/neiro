@@ -45,6 +45,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Error
+import neiro.look.LookChip
+import neiro.look.appLook
 
 /**
  * A pill picking what the browse screen lists. Selected, it's filled with a tint of the primary colour over the
@@ -68,6 +70,22 @@ fun BrowseSourceChip(
     stateDescription: String? = null,
     warning: String? = null,
 ) {
+    val look = LookChip(
+        label = label,
+        selected = selected,
+        role = Role.Button,
+        onClick = onClick,
+        modifier = Modifier.semantics { if (stateDescription != null) this.stateDescription = stateDescription },
+        enabled = true,
+        icon = icon,
+        dropdown = false,
+        struckThrough = false,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        maxWidth = maxLabelWidth,
+        note = warning,
+    )
+    if (appLook.chip(look)) return
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     // FilterChip has no long click, so a press held long enough is one, and the click it ends in is dropped

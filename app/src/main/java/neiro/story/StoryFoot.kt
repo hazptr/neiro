@@ -1,0 +1,118 @@
+package neiro.story
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.DownloadDropdownMenu
+import eu.kanade.presentation.util.formatChapterNumber
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.roundedfilled.Favorite
+import neiro.home.SeriesStand
+import neiro.home.movingCoverColors
+import neiro.look.Foot
+import neiro.look.FootSide
+import neiro.look.MainButton
+import neiro.look.appLook
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+
+/** Mihon's own button for reading is never shown. */
+const val FOOT_READS = true
+
+/** The bar at the page's foot: the library, reading, downloads. Nothing while selecting, whose actions stand there. */
+@Composable
+fun StoryFoot(story: Story) {
+    if (story.state.isAnySelected) return
+    val favorite = story.manga.favorite
+    val actions = story.actions
+    var downloads by remember { mutableStateOf(false) }
+    appLook.foot(
+        Foot(
+            start = FootSide(
+                label = stringResource(if (favorite) MR.strings.in_library else MR.strings.action_add),
+                icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+                onClick = actions.onLibrary,
+                onLongClick = actions.onCategories,
+                active = favorite,
+            ),
+            button = storyButton(story),
+            text = stringResource(
+                when (story.stands) {
+                    SeriesStand.Kind.EMPTY -> MR.strings.neiro_live_no_chapters
+                    else -> MR.strings.neiro_story_up_to_date
+                },
+            ),
+            end = actions.onDownload?.let { onDownload ->
+                FootSide(
+                    label = stringResource(MR.strings.manga_download),
+                    icon = MaterialSymbols.Rounded.Download,
+                    onClick = { downloads = true },
+                    menu = {
+                        DownloadDropdownMenu(
+                            expanded = downloads,
+                            onDismissRequest = { downloads = false },
+                            onDownloadClicked = onDownload,
+                        )
+                    },
+                )
+            },
+        ),
+        Modifier.windowInsetsPadding(
+            WindowInsets.navigationBars.union(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+        ).fillMaxWidth().wrapContentWidth().widthIn(max = 600.dp),
+    )
+}
+
+@Composable
+private fun storyButton(story: Story): MainButton? {
+    val context = LocalContext.current
+    val stand = story.model.stand ?: return null
+    return readButton(stand, story.manga.asMangaCover()) { story.model.read(context, story.view.window) }
+}
+
+/** The button that reads the series of [cover] on from where it [stand]s; null where there is nothing to read. */
+@Composable
+internal fun readButton(stand: SeriesStand, cover: MangaCover, onClick: () -> Unit): MainButton? {
+    val number = stand.chapter?.let(::numberOf)
+    val (label, together) = when (stand.kind) {
+        SeriesStand.Kind.EMPTY, SeriesStand.Kind.UP_TO_DATE -> return null
+        SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_story_read_again) to null
+        SeriesStand.Kind.NOT_STARTED -> stringResource(MR.strings.neiro_story_read) to
+            number?.let { stringResource(MR.strings.neiro_story_read_numbered, it) }
+        SeriesStand.Kind.MIDDLE -> stringResource(MR.strings.neiro_home_continue) to
+            number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) }
+    }
+    val colors = movingCoverColors(cover)
+    return MainButton(
+        label = label,
+        number = number.takeIf { together != null },
+        together = together ?: label,
+        container = colors.container,
+        content = colors.content,
+        onClick = onClick,
+    )
+}
+
+internal fun numberOf(chapter: Chapter): String? =
+    chapter.chapterNumber.takeIf { chapter.isRecognizedNumber }?.let(::formatChapterNumber)

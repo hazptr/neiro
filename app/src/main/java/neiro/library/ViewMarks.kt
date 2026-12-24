@@ -27,7 +27,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -38,7 +37,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun rememberViewLooks(narrowed: Boolean = LocalLibraryNarrowed.current): ViewLookup {
     val context = LocalContext.current
-    val looks by remember { context.metroGraph<LibraryMosaicsGraph>().libraryMosaics.looks }
+    val looks by remember { context.metroGraph<LibraryLooksGraph>().libraryLooks.looks }
         .collectAsStateWithLifecycle()
     val progress by LibraryUpdateProgress.progress.collectAsStateWithLifecycle()
     val viewLocks = remember { context.metroGraph<ViewLocksGraph>().viewLocks }
@@ -67,18 +66,6 @@ internal class ViewLookup(
             else -> look
         }
     }
-}
-
-/** An unread count as a badge shows it: up to 999, then 999+. */
-fun badgeText(count: Long): String = if (count > MAX_BADGE) "$MAX_BADGE+" else count.toString()
-
-private const val MAX_BADGE = 999L
-
-/** [look]'s unread badge, nothing at 0. */
-@Composable
-internal fun UnreadMark(look: ViewLook, modifier: Modifier = Modifier) {
-    if (look.unread <= 0) return
-    Badge(text = badgeText(look.unread), modifier = modifier, shape = MaterialTheme.shapes.extraSmall)
 }
 
 /**

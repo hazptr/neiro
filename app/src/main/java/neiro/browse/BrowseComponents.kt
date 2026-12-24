@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,6 +60,10 @@ import mihon.domain.extension.model.ContentWarning
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.extension.StoreLabel
+import neiro.look.LookChip
+import neiro.look.appLook
+import neiro.look.lookMargin
+import neiro.look.lookTag
 import neiro.ui.AudioBadgeBox
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
@@ -73,18 +78,19 @@ internal fun SectionHeader(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    val own = neiro.look.lookListHeading()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small)
+            .padding(start = lookMargin(MaterialTheme.padding.medium), end = MaterialTheme.padding.small)
             .padding(top = MaterialTheme.padding.medium, bottom = MaterialTheme.padding.extraSmall),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = own ?: MaterialTheme.typography.labelLarge,
+            color = own?.color ?: MaterialTheme.colorScheme.primary,
         )
         trailing()
     }
@@ -118,7 +124,7 @@ internal fun BrowseListRow(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp),
+            .padding(horizontal = lookMargin(MaterialTheme.padding.medium), vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
     ) {
@@ -302,6 +308,15 @@ internal fun LanguageCodes(
 
 @Composable
 private fun CodeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (lookTag(
+            text,
+            if (selected) colors.onSurface else colors.onSurfaceVariant,
+            Modifier.clickable(onClick = onClick),
+        )
+    ) {
+        return
+    }
     // No Surface(onClick): its 48 dp touch target would space the codes apart and make the row tall
     Surface(
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick),
@@ -342,6 +357,23 @@ internal fun BrowseChip(
     contentDescription: String? = null,
     count: Int? = null,
 ) {
+    val look = LookChip(
+        label = text,
+        selected = selected,
+        role = Role.Button,
+        onClick = onClick,
+        modifier = Modifier,
+        enabled = true,
+        icon = leadingIcon,
+        dropdown = false,
+        struckThrough = false,
+        onLongClick = onLongClick,
+        onLongClickLabel = null,
+        contentDescription = contentDescription,
+        count = count,
+        warning = warning,
+    )
+    if (appLook.chip(look)) return
     val container = when {
         warning -> MaterialTheme.colorScheme.errorContainer
         selected -> MaterialTheme.colorScheme.secondaryContainer

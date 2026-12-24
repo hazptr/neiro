@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun RefreshLineIndicator(reducedMotion: Boolean, modifier: Modifier) {
+    if (neiro.look.lookWorkLine(reducedMotion, modifier)) return
     if (reducedMotion) {
         LinearProgressIndicator(
             progress = { 1f },

@@ -317,6 +317,7 @@ class RelatedTitlesStore internal constructor(
             local
         } ?: return emptyList()
         version(manga.id).update { it + 1 }
+        db.changed(NeiroTables.RelatedSection)
         return local
     }
 

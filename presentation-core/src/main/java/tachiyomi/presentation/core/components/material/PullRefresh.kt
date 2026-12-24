@@ -39,6 +39,8 @@ fun PullRefresh(
             ),
     ) {
         content()
+        val look = Modifier.align(Alignment.TopCenter).padding(indicatorPadding)
+        if (neiro.look.lookPull(state, refreshing, look)) return@Box
 
         PullToRefreshDefaults.Indicator(
             modifier = Modifier

@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.browse.source.browse
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,6 +36,7 @@ import mihon.core.navigation.SourcePreferencesRoute
 import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.presentation.core.util.collectAsLazyPagingItems
+import neiro.look.HorizontalDivider
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -81,6 +81,7 @@ fun BrowseSourceScreen(
     val haptic = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val neiroPreview = neiro.browse.rememberBrowsePreview()
 
     val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
     val onWebViewClick = f@{
@@ -128,7 +129,7 @@ fun BrowseSourceScreen(
     ) { paddingValues ->
         BrowseSourceContent(
             source = source,
-            mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
+            mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems().let(neiroPreview::bind),
             columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
             displayMode = viewModel.displayMode,
             snackbarHostState = snackbarHostState,
@@ -136,7 +137,7 @@ fun BrowseSourceScreen(
             onWebViewClick = onWebViewClick,
             onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
             onLocalSourceHelpClick = onHelpClick,
-            onMangaClick = { navigator.push(MangaRoute(it.id, true)) },
+            onMangaClick = { if (!neiroPreview.open(it)) navigator.push(MangaRoute(it.id, true)) },
             onMangaLongClick = { manga ->
                 scope.launch(Dispatchers.IO) {
                     val duplicates = viewModel.getDuplicateLibraryManga(manga)
@@ -152,6 +153,8 @@ fun BrowseSourceScreen(
             },
         )
     }
+
+    neiro.browse.BrowsePreviewHost(neiroPreview, viewModel, source)
 
     val onDismissRequest = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {

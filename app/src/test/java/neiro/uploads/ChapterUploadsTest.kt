@@ -75,64 +75,6 @@ class ChapterUploadsTest {
     }
 
     @Test
-    fun `one per chapter keeps the preferred group, else the site's first, and every unnumbered chapter`() {
-        val chapters = listOf(
-            chapter(1, 2.0, "Alpha", order = 0),
-            chapter(2, 2.0, "Beta", order = 1),
-            chapter(3, 1.0, "Gamma", order = 2),
-            chapter(4, 1.0, "Alpha", order = 3),
-            chapter(5, -1.0, "Alpha", order = 4),
-            chapter(6, -1.0, "Beta", order = 5),
-        )
-        ChapterUploads.onePerChapter(chapters, { it }, listOf("beta")).map { it.id } shouldBe listOf(2L, 3L, 5L, 6L)
-        ChapterUploads.onePerChapter(chapters, { it }, emptyList()).map { it.id } shouldBe listOf(1L, 3L, 5L, 6L)
-    }
-
-    @Test
-    fun `a joint upload ranks by its most preferred group`() {
-        val chapters = listOf(
-            chapter(1, 1.0, "Gamma", order = 0),
-            chapter(2, 1.0, "Alpha", "Beta", order = 1),
-            chapter(3, 1.0, "Beta", order = 2),
-        )
-        ChapterUploads.onePerChapter(chapters, { it }, listOf("alpha", "beta")).map { it.id } shouldBe listOf(2L)
-        ChapterUploads.onePerChapter(chapters, { it }, listOf("beta")).map { it.id } shouldBe listOf(2L)
-        ChapterUploads.onePerChapter(chapters, { it }, listOf("gamma")).map { it.id } shouldBe listOf(1L)
-    }
-
-    @Test
-    fun `a title's order can rank uploads without a group`() {
-        val chapters = listOf(chapter(1, 1.0, "Alpha", order = 0), chapter(2, 1.0, order = 1))
-        ChapterUploads.onePerChapter(chapters, { it }, listOf(ChapterUploads.UNKNOWN)).map { it.id } shouldBe
-            listOf(2L)
-    }
-
-    @Test
-    fun `one per chapter keeps the chapter being opened`() {
-        val chapters = listOf(chapter(1, 2.0, "Alpha", order = 0), chapter(2, 2.0, "Beta", order = 1))
-        ChapterUploads.onePerChapter(chapters, { it }, listOf("alpha"), keepId = 2L).map { it.id } shouldBe listOf(2L)
-    }
-
-    @Test
-    fun `a listed upload wins over a kept one at the same place`() {
-        // A kept chapter takes the order of its listed neighbour of the same number
-        val kept = chapter(1, 2.0, "Alpha", order = 3)
-        val listed = chapter(2, 2.0, "Alpha", order = 3)
-        val notOnSource = { chapter: Chapter -> chapter.id == 1L }
-        listOf(listOf(kept, listed), listOf(listed, kept)).forEach { chapters ->
-            ChapterUploads.onePerChapter(chapters, { it }, emptyList(), notOnSource = notOnSource)
-                .map { it.id } shouldBe listOf(2L)
-        }
-        // A better ranked group still wins, kept or not
-        ChapterUploads.onePerChapter(
-            listOf(kept, chapter(3, 2.0, "Beta", order = 3)),
-            { it },
-            listOf("alpha"),
-            notOnSource = notOnSource,
-        ).map { it.id } shouldBe listOf(1L)
-    }
-
-    @Test
     fun `a group order seeded from downloads puts the group with the most first, then the preferred ones`() {
         val downloads = (1..20).map { chapter(it.toLong(), it.toDouble(), "Alpha") } +
             (21..23).map { chapter(it.toLong(), it.toDouble(), "Beta Scans") } +

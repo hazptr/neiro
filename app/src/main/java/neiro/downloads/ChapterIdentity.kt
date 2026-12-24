@@ -75,7 +75,8 @@ object ChapterIdentity {
     /** [chapter]'s volume, from its volume or else its name, numbers written one way; null when it names none. */
     fun volumeOf(chapter: Chapter): String? {
         val volume = chapter.volume?.trim()?.takeIf { it.isNotEmpty() && !it.equals(Chapter.NAN, ignoreCase = true) }
-            ?: volumeInName.find(chapter.name)?.groupValues?.get(1)
+            ?: chapter.name.takeIf { it.contains("vol", ignoreCase = true) }
+                ?.let(volumeInName::find)?.groupValues?.get(1)
             ?: return null
         val number = volume.lowercase().toChapterNumber()
         return if (number >= 0) formatNumber(number) else volume.lowercase()

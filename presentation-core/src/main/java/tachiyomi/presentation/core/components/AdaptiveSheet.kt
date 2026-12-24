@@ -107,6 +107,7 @@ fun AdaptiveSheet(
                 shouldDismissOnClickOutside = enableImplicitDismiss,
             ),
         ) {
+            val _ = neiro.look.lookSheetTop()
             Box(modifier = modifier) {
                 content()
             }

@@ -90,7 +90,6 @@ fun MangaChapterListItem(
         onSwipe = { onChapterSwipe(chapterSwipeEndAction) },
     )
 
-    val dim = neiro.preview.dimChapterRow(read, preview)
     SwipeableActionsBox(
         modifier = Modifier.clipToBounds(),
         startActions = listOfNotNull(start),
@@ -98,6 +97,12 @@ fun MangaChapterListItem(
         swipeThreshold = swipeActionThreshold,
         backgroundUntilSwipeThreshold = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
+        val drawn = neiro.story.ChapterLine(
+            title, date, readProgress, scanlator, thumbnail, thumbnailRatio, preview, read, bookmark, selected,
+            downloadIndicatorEnabled, downloadStateProvider, downloadProgressProvider, onLongClick, onClick,
+            onDownloadClick,
+        )
+        if (drawn) return@SwipeableActionsBox
         Row(
             modifier = modifier
                 .selectedBackground(selected)
@@ -138,7 +143,7 @@ fun MangaChapterListItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     var textHeight by remember { mutableIntStateOf(0) }
-                    if (!dim) {
+                    if (!read) {
                         Icon(
                             imageVector = MaterialSymbols.RoundedFilled.Circle,
                             contentDescription = stringResource(MR.strings.unread),
@@ -163,7 +168,7 @@ fun MangaChapterListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
-                        color = LocalContentColor.current.copy(alpha = if (dim) DISABLED_ALPHA else 1f),
+                        color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else 1f),
                     )
                 }
 
@@ -171,10 +176,9 @@ fun MangaChapterListItem(
                     val subtitleStyle = MaterialTheme.typography.bodySmall
                         .merge(
                             color = LocalContentColor.current
-                                .copy(alpha = if (dim) DISABLED_ALPHA else SECONDARY_ALPHA),
+                                .copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
                         )
                     ProvideTextStyle(value = subtitleStyle) {
-                        neiro.preview.ChapterLanguageChip(preview, dim)
                         if (date != null) {
                             Text(
                                 text = date,
@@ -197,23 +201,19 @@ fun MangaChapterListItem(
                                 text = scanlator,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
-                        neiro.preview.ChapterNote(preview, date != null || readProgress != null || scanlator != null)
                     }
                 }
             }
 
-            neiro.preview.StatusIconsOr(preview, Modifier.padding(start = 4.dp)) {
-                ChapterDownloadIndicator(
-                    enabled = downloadIndicatorEnabled,
-                    modifier = Modifier.padding(start = 4.dp),
-                    downloadStateProvider = downloadStateProvider,
-                    downloadProgressProvider = downloadProgressProvider,
-                    onClick = { onDownloadClick?.invoke(it) },
-                )
-            }
+            ChapterDownloadIndicator(
+                enabled = downloadIndicatorEnabled,
+                modifier = Modifier.padding(start = 4.dp),
+                downloadStateProvider = downloadStateProvider,
+                downloadProgressProvider = downloadProgressProvider,
+                onClick = { onDownloadClick?.invoke(it) },
+            )
         }
     }
 }

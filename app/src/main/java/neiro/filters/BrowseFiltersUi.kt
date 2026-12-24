@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
@@ -37,6 +39,11 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import neiro.filters.BrowseFilters.DefaultRetry
 import neiro.filters.BrowseFilters.Event
+import neiro.look.LookIcon
+import neiro.look.LookWords
+import neiro.look.appLook
+import neiro.look.lookIcon
+import neiro.look.lookWord
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -242,6 +249,44 @@ private fun BrowseSourceChips(
     onSavedSearchLongClick: (SavedSearch) -> Unit,
     onFilterClick: () -> Unit,
 ) {
+    val adjusting = listing is Listing.Search && active == null
+    val onItemClick = { item: BrowseListing ->
+        when (item) {
+            BrowseListing.Popular -> onListingClick(Listing.Popular)
+            BrowseListing.Latest -> onListingClick(Listing.Latest)
+            is BrowseListing.Saved -> onSavedSearchClick(item.savedSearch)
+        }
+    }
+    val filterLabel = stringResource(
+        if (adjusting) MR.strings.neiro_filters_adjust_filters else MR.strings.neiro_filters_new_filter,
+    )
+    val words = LookWords(
+        words = listings.map { item ->
+            val savedSearch = (item as? BrowseListing.Saved)?.savedSearch
+            val state = stringResource(MR.strings.label_default).takeIf { savedSearch?.isDefault == true }
+            lookWord(
+                text = item.label,
+                selected = item.isSelected(listing, active),
+                onLongClick = savedSearch?.let { { onSavedSearchLongClick(it) } },
+                onLongClickLabel = stringResource(MR.strings.neiro_filters_edit_filter),
+                modifier = Modifier.semantics { if (state != null) stateDescription = state },
+                maxWidth = if (savedSearch != null) 160.dp else Dp.Unspecified,
+                note = stringResource(MR.strings.neiro_filters_partly_applied).takeIf {
+                    savedSearch != null && savedSearch.id in partlyRestoredIds
+                },
+                onClick = { onItemClick(item) },
+            )
+        },
+        selected = listings.indexOfFirst { it.isSelected(listing, active) }.takeIf { it >= 0 },
+        end = lookWord(
+            selected = adjusting,
+            icon = lookIcon(LookIcon.FILTER, MaterialSymbols.Rounded.FilterList),
+            contentDescription = stringResource(MR.strings.action_filter),
+            onClickLabel = filterLabel,
+            onClick = onFilterClick,
+        ).takeIf { showFilter },
+    )
+    if (appLook.words(words, Modifier)) return
     val listState = rememberLazyListState()
     val background = MaterialTheme.colorScheme.surface
     val density = LocalDensity.current
@@ -311,13 +356,7 @@ private fun BrowseSourceChips(
                 val savedSearch = (item as? BrowseListing.Saved)?.savedSearch
                 BrowseSourceChip(
                     selected = item.isSelected(listing, active),
-                    onClick = {
-                        when (item) {
-                            BrowseListing.Popular -> onListingClick(Listing.Popular)
-                            BrowseListing.Latest -> onListingClick(Listing.Latest)
-                            is BrowseListing.Saved -> onSavedSearchClick(item.savedSearch)
-                        }
-                    },
+                    onClick = { onItemClick(item) },
                     icon = item.icon,
                     label = item.label,
                     maxLabelWidth = if (savedSearch != null) 160.dp else Dp.Unspecified,
@@ -333,15 +372,12 @@ private fun BrowseSourceChips(
             }
         }
         if (showFilter) {
-            val adjusting = listing is Listing.Search && active == null
             BrowseSourceIconChip(
                 selected = adjusting,
                 onClick = onFilterClick,
                 icon = MaterialSymbols.Rounded.FilterList,
                 contentDescription = stringResource(MR.strings.action_filter),
-                onClickLabel = stringResource(
-                    if (adjusting) MR.strings.neiro_filters_adjust_filters else MR.strings.neiro_filters_new_filter,
-                ),
+                onClickLabel = filterLabel,
             )
         }
     }

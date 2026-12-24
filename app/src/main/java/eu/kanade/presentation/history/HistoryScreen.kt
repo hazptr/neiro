@@ -49,6 +49,7 @@ fun HistoryScreen(
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
+            if (neiro.home.historyHeader(state.searchQuery, onSearchQueryChange, onDialogChange)) return@Scaffold
             SearchToolbar(
                 titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                 searchQuery = state.searchQuery,

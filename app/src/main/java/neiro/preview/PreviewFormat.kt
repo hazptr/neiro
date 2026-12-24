@@ -27,6 +27,9 @@ internal fun ratingFormat(locale: Locale): NumberFormat = NumberFormat.getNumber
 /** The top of the rating scale, `10`, in [locale]'s digits. */
 internal fun ratingScale(locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(10)
 
+/** A [score] out of 100, e.g. `87%`, as [locale] writes it. */
+internal fun percent(score: Int, locale: Locale): String = NumberFormat.getPercentInstance(locale).format(score / 100.0)
+
 /** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
 internal fun compactCount(count: Long, locale: Locale): String = compactFormat(locale).format(count)
 

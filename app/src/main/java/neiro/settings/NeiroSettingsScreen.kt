@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import kotlinx.serialization.Serializable
@@ -20,12 +21,16 @@ import mihon.presentation.core.util.isTabletUi
 import neiro.chapters.QuickChipsSheet
 import neiro.chapters.quickChipsSummary
 import neiro.chapters.rememberQuickChipChoice
+import neiro.discover.DiscoverGraph
 import neiro.home.HomeGraph
 import neiro.home.HomeTabs
+import neiro.home.OpensOn
 import neiro.home.TabBarSize
 import neiro.home.TabsDialog
+import neiro.home.TakeBackDialog
 import neiro.library.LibraryViews
 import neiro.library.rememberViewUnlocker
+import neiro.series.SeriesKey
 import neiro.thumbnails.ChapterThumbnailsGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -46,27 +51,46 @@ data object NeiroSettingsScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val navigator = LocalNavigator.current
-        val home = remember { context.metroGraph<HomeGraph>().homePreferences }
+        val homeGraph = remember { context.metroGraph<HomeGraph>() }
+        val home = homeGraph.homePreferences
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
         val thumbnails = remember { context.metroGraph<ChapterThumbnailsGraph>().chapterThumbnailPreferences }
-        val floatingPreference by home.floatingNavBar.collectAsState()
-        // Tablets keep Mihon's rail, so the bar's own settings do nothing there
-        val floating = floatingPreference && !isTabletUi()
-        val swipe by home.swipeTabs.collectAsState()
-        val order by home.tabOrder.collectAsState()
-        val hidden by home.hiddenTabs.collectAsState()
-        val classicBrowse by home.classicBrowse.collectAsState()
-        val classicLibrary by home.classicLibrary.collectAsState()
+        val tabs by home.tabs.collectAsState()
         val music by reader.bgmEnabled.collectAsState()
         val unlocker = rememberViewUnlocker()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
+        val hiddenSeries by remember { homeGraph.homeData.hidden }.collectAsStateWithLifecycle(emptyList())
+        var showHiddenSeries by remember { mutableStateOf(false) }
+        if (showHiddenSeries && hiddenSeries.isNotEmpty()) {
+            TakeBackDialog(
+                title = stringResource(MR.strings.neiro_home_hidden),
+                names = hiddenSeries.associate { it.id to it.title },
+                action = stringResource(MR.strings.neiro_home_show),
+                onTakeBack = { id ->
+                    hiddenSeries.find { it.id == id }
+                        ?.let { homeGraph.homeData.setHidden(SeriesKey.of(it), hidden = false) }
+                },
+                onDismissRequest = { showHiddenSeries = false },
+            )
+        }
+        val notInterested = remember { context.metroGraph<DiscoverGraph>().notInterested }
+        val notForMe by remember { notInterested.titles }.collectAsStateWithLifecycle(emptySet())
+        var showNotForMe by remember { mutableStateOf(false) }
+        if (showNotForMe && notForMe.isNotEmpty()) {
+            TakeBackDialog(
+                title = stringResource(MR.strings.neiro_try_next_not_for_me),
+                names = notForMe.sortedBy { it.lowercase() }.associateWith { it },
+                action = stringResource(MR.strings.neiro_action_undo),
+                onTakeBack = notInterested::remove,
+                onDismissRequest = { showNotForMe = false },
+            )
+        }
         var showQuickChips by remember { mutableStateOf(false) }
         if (showQuickChips) QuickChipsSheet { showQuickChips = false }
         val quickChips = quickChipsSummary(rememberQuickChipChoice())
-        val shownTabs = HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(order), hidden, null)
-            .map { stringResource(HomeTabs.title(it)) }
+        val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
         return listOf(
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_tabs),
@@ -74,16 +98,16 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.neiro_tabs_shown),
                         subtitle = shownTabs.joinToString(),
-                        visible = floating || swipe,
                         onClick = { showTabs = true },
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = home.opensOn,
+                        entries = OpensOn.entries.associateWith { stringResource(it.title) },
+                        title = stringResource(MR.strings.neiro_opens_on),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.swipeTabs,
                         title = stringResource(MR.strings.neiro_swipe_tabs),
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = home.floatingNavBar,
-                        title = stringResource(MR.strings.neiro_floating_nav_bar),
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = home.tabBarSize,
@@ -92,12 +116,34 @@ data object NeiroSettingsScreen : SearchableSettings {
                             TabBarSize.LARGE to stringResource(MR.strings.neiro_tab_bar_size_large),
                         ),
                         title = stringResource(MR.strings.neiro_tab_bar_size),
-                        visible = floating,
+                        // Tablets have a rail
+                        visible = !isTabletUi(),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.tabBarLabels,
                         title = stringResource(MR.strings.neiro_tab_bar_labels),
-                        visible = floating,
+                        visible = !isTabletUi(),
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.neiro_home),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.homeAdult,
+                        title = stringResource(MR.strings.neiro_home_adult),
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_home_hidden),
+                        subtitle = hiddenSeries.joinToString { it.title },
+                        visible = hiddenSeries.isNotEmpty(),
+                        onClick = { showHiddenSeries = true },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.neiro_try_next_not_for_me),
+                        subtitle = notForMe.sortedBy { it.lowercase() }.joinToString(),
+                        visible = notForMe.isNotEmpty(),
+                        onClick = { showNotForMe = true },
                     ),
                 ),
             ),
@@ -105,32 +151,12 @@ data object NeiroSettingsScreen : SearchableSettings {
                 title = stringResource(MR.strings.label_library),
                 preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = home.classicLibrary,
-                        title = stringResource(MR.strings.neiro_classic_library),
-                    ),
-                    // Tablets have the field at the top of the library already
-                    Preference.PreferenceItem.ListPreference(
-                        preference = home.librarySearchTop,
-                        entries = mapOf(
-                            false to stringResource(MR.strings.neiro_position_bottom),
-                            true to stringResource(MR.strings.neiro_position_top),
-                        ),
-                        title = stringResource(MR.strings.neiro_library_search_bar),
-                        visible = !classicLibrary && !isTabletUi(),
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = home.libraryContinue,
-                        title = stringResource(MR.strings.neiro_library_continue_button),
-                        visible = !classicLibrary,
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = if (classicLibrary) home.classicSwipeCategories else home.librarySwipeViews,
+                        preference = home.librarySwipeViews,
                         title = stringResource(MR.strings.neiro_swipe_categories),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.libraryAllTile,
                         title = stringResource(MR.strings.neiro_library_show_all),
-                        visible = !classicLibrary,
                         onValueChanged = {
                             LibraryViews.instance.setTile(LibraryViews.ALL_ID, it)
                             true
@@ -139,7 +165,6 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.libraryDefaultTile,
                         title = stringResource(MR.strings.neiro_library_show_default),
-                        visible = !classicLibrary,
                         onValueChanged = {
                             LibraryViews.instance.setTile(0L, it)
                             true
@@ -147,7 +172,6 @@ data object NeiroSettingsScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.neiro_view_reveal),
-                        visible = !classicLibrary,
                         onClick = unlocker::revealFromSettings,
                     ),
                 ),
@@ -169,12 +193,8 @@ data object NeiroSettingsScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.browse),
                 preferenceItems = listOf(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = home.classicBrowse,
-                        title = stringResource(MR.strings.neiro_classic_browse),
-                    ),
-                    // Classic Browse has no search box of Neiro's
-                    neiro.browse.liveTitleSearchPreference(visible = !classicBrowse),
+                    neiro.browse.liveTitleSearchPreference(),
+                    neiro.browse.tapPreviewsPreference(),
                     neiro.extension.autoUpdatePreference(),
                 ),
             ),

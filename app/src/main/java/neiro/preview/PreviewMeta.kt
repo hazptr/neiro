@@ -4,7 +4,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaStats
+import tachiyomi.domain.manga.model.MangaRating
 import tachiyomi.domain.manga.model.MangaTracker
 import java.net.URI
 
@@ -45,14 +45,18 @@ internal val Manga.shownExtraInfo: List<ExtraInfo>
         .filter { it.label.isNotEmpty() && it.value.isNotEmpty() }
         .distinct()
 
+/** The score; sources send 0 for a series nobody has scored. */
+internal val Manga.shownRating: MangaRating?
+    get() = rating?.shown
+
+internal val MangaRating.shown: MangaRating?
+    get() = takeIf { it.score in 1..100 && it.votes != 0 }
+
 internal val Manga.shownOriginalLanguage: String?
     get() = originalLanguage?.trim()?.takeIf(LANGUAGE_TAG::matches)
 
 internal val Manga.shownLanguage: String?
     get() = language?.trim()?.takeIf(LANGUAGE_TAG::matches)
-
-internal val Manga.hasStats: Boolean
-    get() = stats != MangaStats()
 
 /** A chapter or volume number as shown: blank and the lib's "nan" (unknown) count as missing. */
 internal fun knownNumber(value: String?): String? =
@@ -66,6 +70,10 @@ internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
 /** [value] trimmed when it is a tag that names one language (not "all" or "und"), else null. */
 internal fun languageTag(value: String?): String? =
     value?.trim()?.takeIf { LANGUAGE_TAG.matches(it) && it.lowercase() !in NO_LANGUAGE }
+
+/** Whether two tags name one language, whatever its script or region. */
+internal fun isSameLanguage(tag: String, other: String): Boolean =
+    tag.substringBefore('-').equals(other.substringBefore('-'), ignoreCase = true)
 
 internal fun isWebUrl(url: String): Boolean = webHost(url) != null
 

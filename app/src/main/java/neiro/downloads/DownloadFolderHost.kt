@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.first
 import tachiyomi.i18n.MR
@@ -75,7 +76,9 @@ fun DownloadFolderHost() {
 
     fun cancel() {
         DownloadLocation.cancelled()
-        context.toast(MR.strings.download_notifier_download_paused)
+        if (DownloadLocation.graph().downloadManager.queueState.value.isNotEmpty()) {
+            context.toast(MR.strings.download_notifier_download_paused)
+        }
     }
 
     // Chapters queued while the queue waits for a folder (Mihon starts only an empty queue): ask again
@@ -97,6 +100,13 @@ fun DownloadFolderHost() {
         lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         picking = false
         if (DownloadLocation.asking.value) cancel()
+    }
+
+    val choosing by DownloadLocation.choosing.collectAsState()
+    LaunchedEffect(choosing) {
+        val place = choosing ?: return@LaunchedEffect
+        DownloadLocation.chosen()
+        picker.launchOrToast(context, place.start)
     }
 
     if (!asking || picking) return

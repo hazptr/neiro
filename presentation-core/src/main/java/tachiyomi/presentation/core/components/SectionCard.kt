@@ -19,6 +19,7 @@ fun LazyItemScope.SectionCard(
     titleRes: StringResource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (neiro.look.lookSection(titleRes?.let { stringResource(it) }, content)) return
     if (titleRes != null) {
         Text(
             modifier = Modifier.padding(horizontal = MaterialTheme.padding.extraLarge),

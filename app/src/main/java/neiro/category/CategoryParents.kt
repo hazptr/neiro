@@ -78,30 +78,6 @@ class CategoryParents(private val db: NeiroDb) {
     suspend fun get(): Map<Long, Long> =
         db.query("SELECT category_id, parent_id FROM $TABLE") { getLong(0)!! to getLong(1)!! }.toMap()
 
-    /**
-     * Nests [categoryId] under [parentId], replacing its parent if it had one. Returns false, changing nothing, when
-     * either category doesn't exist or the nesting breaks a rule ([canNest]).
-     */
-    suspend fun setParent(categoryId: Long, parentId: Long): Boolean = db.transaction {
-        val set = existing(categoryId, parentId) && canNest(categoryId, parentId, get())
-        if (set) {
-            insert(categoryId, parentId)
-            db.changed(NeiroTables.CategoryParent)
-            arrangeOrder()
-        }
-        set
-    }
-
-    /** Makes [categoryId] top-level again. */
-    suspend fun clearParent(categoryId: Long) {
-        db.transaction {
-            if (db.execute("DELETE FROM $TABLE WHERE category_id = ?", categoryId) > 0) {
-                db.changed(NeiroTables.CategoryParent)
-                arrangeOrder()
-            }
-        }
-    }
-
     /** Sets each backed-up category's [BackupCategory.neiroParent] from its [BackupCategory.id]. */
     suspend fun fillBackup(backups: List<BackupCategory>) {
         val parents = get()
@@ -196,9 +172,5 @@ class CategoryParents(private val db: NeiroDb) {
                 categoryId != parentId &&
                 parentId !in parents &&
                 parents.values.none { it == categoryId }
-
-        /** The categories of [categories] that [categoryId] may be nested under, in their order. */
-        fun parentChoices(categoryId: Long, categories: List<Category>, parents: Map<Long, Long>): List<Category> =
-            categories.filter { canNest(categoryId, it.id, parents) }
     }
 }

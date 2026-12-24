@@ -23,10 +23,10 @@ import uy.kohesive.injekt.api.get
 import kotlin.random.Random
 
 /**
- * The library in Neiro's layout shows one view at a time: All (every series once), a top-level category (its own series
+ * The library shows one view at a time: All (every series once), a top-level category (its own series
  * and its subcategories'), or a subcategory. The views are the library's categories, All first as a category of its
  * own ([ALL_ID]), so everything Mihon does with the current category (select all, random, update) acts on the view.
- * The view shown lasts for the process. The classic library keeps Mihon's categories.
+ * The view shown lasts for the process.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -56,7 +56,7 @@ class LibraryViews(
     val nesting: StateFlow<Map<Long, Long>> = nestingState.asStateFlow()
 
     /**
-     * The library's views in Neiro's layout, All first, as last built: for what shows them outside the library (the
+     * The library's views, All first, as last built: for what shows them outside the library (the
      * tablet rail) without keeping the library's state running.
      */
     val views: StateFlow<List<Category>> = viewsState.asStateFlow()
@@ -101,24 +101,18 @@ class LibraryViews(
     }
 
     /**
-     * The library view model's categories: in Neiro's layout All first, and with them the nesting
+     * The library view model's categories: All first, and with them the nesting
      * ([ViewCategories]), so the library rebuilds its views when either changes. Hidden views ([ViewLocks]) aren't
-     * among them; with Classic library, which has no way to unlock, no locked one is. A locked view shown goes back to
-     * the first ([home]).
+     * among them; a locked view shown goes back to the first ([home]).
      */
     fun of(getCategories: GetCategories): Flow<List<Category>> = combine(
         getCategories.subscribe(),
-        HomePreferences.instance.classicLibrary.changes(),
         categoryParents.observe(),
         allSort(),
         viewLocks.state,
-    ) { list, classic, parents, sort, locks ->
-        if (classic) {
-            list.filterNot { locks.isClosed(it.id) }
-        } else {
-            if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = HOME_ID
-            ViewCategories(listOf(all(sort)) + list.filterNot { locks.isHidden(it.id) }, parents)
-        }
+    ) { list, parents, sort, locks ->
+        if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = HOME_ID
+        ViewCategories(listOf(all(sort)) + list.filterNot { locks.isHidden(it.id) }, parents)
     }
 
     /** All's sort: its own with per-category sort on (the default sort until set), else the default sort. */
@@ -135,14 +129,14 @@ class LibraryViews(
         grouped: Map<Category, List<Long>>,
         categories: List<Category>,
     ): Map<Category, List<Long>> {
-        if (categories !is ViewCategories) return grouped
-        nestingState.value = categories.parents
-        return compose(grouped, categories).also { viewsState.value = it.keys.toList() }
+        val parents = (categories as? ViewCategories)?.parents.orEmpty()
+        nestingState.value = parents
+        return compose(grouped, parents).also { viewsState.value = it.keys.toList() }
     }
 
-    /** The current category's index in the library's [views]: the view shown in Neiro's layout, else [mihonIndex]. */
+    /** The current category's index in the library's [views]: the view shown, [mihonIndex] until there are any. */
     fun index(mihonIndex: Int, views: Collection<Category>?): Int {
-        if (views == null || views.firstOrNull()?.id != ALL_ID) return mihonIndex
+        if (views.isNullOrEmpty()) return mihonIndex
         // A deleted category's view (its id may come back with another category) goes back to the first
         if (views.none { it.id == selectedId.value }) {
             selectedId.value = home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed)
@@ -201,14 +195,13 @@ class LibraryViews(
         fun all(sort: LibrarySort) = Category(id = ALL_ID, name = "", order = -1, flags = sort.flag)
 
         /**
-         * [grouped] (each category's series ids, the default category included when it has any) as views when
-         * [categories] are Neiro's ([ViewCategories]): All has every series once, a category with subcategories its own
-         * and theirs, each once. Order within a view is left to the library's sort.
+         * [grouped] (each category's series ids, the default category included when it has any) as views: All has
+         * every series once, a category with subcategories its own and theirs ([parents]: parent id by child id), each
+         * once. Order within a view is left to the library's sort.
          */
-        fun compose(grouped: Map<Category, List<Long>>, categories: List<Category>): Map<Category, List<Long>> {
-            if (categories !is ViewCategories) return grouped
+        fun compose(grouped: Map<Category, List<Long>>, parents: Map<Long, Long>): Map<Category, List<Long>> {
             val byId = grouped.keys.associateBy { it.id }
-            val children = categories.parents.entries
+            val children = parents.entries
                 .filter { (child, parent) -> child in byId && parent in byId }
                 .groupBy({ it.value }, { it.key })
             return grouped.mapValues { (category, ids) ->
@@ -267,7 +260,7 @@ class LibraryViews(
 /** A top-level view and its subviews. */
 data class ViewNode(val view: Category, val children: List<Category>)
 
-/** The library's categories in Neiro's layout, All first, with [parents] (parent id by child id). */
+/** The library's categories, All first, with [parents] (parent id by child id). */
 class ViewCategories(
     private val categories: List<Category>,
     val parents: Map<Long, Long>,

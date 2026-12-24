@@ -33,7 +33,7 @@ Browse screen that gets out of the way.
 - Extensions filtered by store
 - A content rating limit
 - A floating tab bar you can reorder
-- A library of views: subcategories, your own covers, locked and hidden views
+- A library of views: subcategories, locked and hidden views
 - Migration that keeps your downloads
 - Downloads that stay when the source removes the chapter
 - A downloads manager with sizes, to clean up what isnt in your library anymore

@@ -19,6 +19,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import mihon.core.navigation.LocalNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Refresh
+import neiro.look.LookIcon
+import neiro.look.lookIcon
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -100,6 +105,9 @@ class UpdateSchedule(private val context: Context, private val preferences: Libr
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
+
+    /** What of the device the automatic update's restrictions don't allow now; null when it may run. */
+    fun held(): HoldReason? = held(preferences.autoUpdateDeviceRestrictions.get(), device())
 
     private fun device(): DeviceState {
         val connectivity = context.getSystemService<ConnectivityManager>()
@@ -190,5 +198,17 @@ fun libraryUpdatesPreference(): Preference.PreferenceItem.TextPreference {
         title = stringResource(MR.strings.neiro_updates_title),
         subtitle = next?.let { nextUpdateText(it) },
         onClick = { navigator.push(LibraryUpdatesRoute) },
+    )
+}
+
+/** More's row for the same. */
+@Composable
+fun LibraryUpdatesRow() {
+    val item = libraryUpdatesPreference()
+    TextPreferenceWidget(
+        title = item.title,
+        subtitle = item.subtitle?.toString(),
+        icon = lookIcon(LookIcon.UPDATES, MaterialSymbols.Rounded.Refresh),
+        onPreferenceClick = item.onClick,
     )
 }

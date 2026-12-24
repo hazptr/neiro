@@ -88,6 +88,15 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
+    val look = neiro.look.lookReaderBars(
+        visible, mangaTitle, chapterTitle, navigateUp, onClickTopAppBar, bookmarked, onToggleBookmarked,
+        onOpenInWebView, onOpenInBrowser, onShare, chapterNavigatorType, verticalNavigatorHeight, onNextChapter,
+        enabledNext, onPreviousChapter, enabledPrevious, currentPage, totalPages, onPageIndexChange,
+        onPageIndexChangeFinished, showAutoScrollControls, onAutoScrollFaster, onStartAutoScroll, onAutoScrollSlower,
+        readingMode, onClickReadingMode, orientation, onClickOrientation, cropEnabled, onClickCropBorder,
+        onClickSettings,
+    )
+    if (look) return
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)

@@ -19,7 +19,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.model.Category
 
 class CategoryParentsTest {
 
@@ -44,26 +43,16 @@ class CategoryParentsTest {
         // Itself, the default category, a category that doesn't exist
         parents.setParent(4, 4) shouldBe false
         parents.setParent(4, 0) shouldBe false
-        parents.setParent(0, 4) shouldBe false
+        parents.store(listOf(NestRow(4, null), NestRow(0, 4))) shouldBe false
         parents.setParent(4, 9) shouldBe false
-        parents.setParent(9, 4) shouldBe false
+        parents.store(listOf(NestRow(4, null), NestRow(9, 4))) shouldBe false
         parents.get() shouldBe mapOf(2L to 1L, 3L to 1L)
 
         // A child moves to another parent; once top-level again, it may be a parent
         parents.setParent(3, 4) shouldBe true
-        parents.clearParent(2)
+        parents.setParent(2, null)
         parents.setParent(5, 2) shouldBe true
         parents.get() shouldBe mapOf(3L to 4L, 5L to 2L)
-    }
-
-    @Test
-    fun `parent choices leave out what the rules refuse`() {
-        val categories = (0L..4L).map { Category(it, "C$it", it - 1, 0) }
-        val parents = mapOf(2L to 1L)
-        CategoryParents.parentChoices(3, categories, parents).map { it.id } shouldBe listOf(1L, 4L)
-        CategoryParents.parentChoices(2, categories, parents).map { it.id } shouldBe listOf(1L, 3L, 4L)
-        CategoryParents.parentChoices(1, categories, parents).map { it.id } shouldBe emptyList()
-        CategoryParents.parentChoices(0, categories, parents).map { it.id } shouldBe emptyList()
     }
 
     @Test
@@ -98,7 +87,7 @@ class CategoryParentsTest {
         sourceParents.setParent(3, 1)
         val creator = CategoriesBackupCreator(
             GetCategories(CategoryRepositoryImpl(source.database)),
-            CategoryBackup(sourceParents, mockk(relaxed = true), mockk(relaxed = true)),
+            CategoryBackup(sourceParents, mockk(relaxed = true)),
         )
         val serializer = BackupCategory.serializer()
         val backup = creator().map {
@@ -118,7 +107,7 @@ class CategoryParentsTest {
             repository,
             GetCategories(repository),
             mockk(relaxed = true),
-            CategoryBackup(targetParents, mockk(relaxed = true), mockk(relaxed = true)),
+            CategoryBackup(targetParents, mockk(relaxed = true)),
         )(backup)
 
         val ids = repository.getAll().associate { it.name to it.id }
@@ -149,7 +138,7 @@ class CategoryParentsTest {
         parents.setParent(2, 1) shouldBe true
         t.order() shouldBe listOf("1", "4", "2", "3")
         // Un-nested from inside its parent's block: after the block
-        parents.clearParent(4)
+        parents.setParent(4, null)
         t.order() shouldBe listOf("1", "2", "4", "3")
     }
 
@@ -206,6 +195,38 @@ class CategoryParentsTest {
         read shouldBe MihonCategory("B", 2, 5, 6)
     }
 
+    @Test
+    fun `a backup with pictures of categories decodes without them`() {
+        val old = OldCategory("A", 2, 5, 6, "B", OldImage(3, "/s/7", null), 1)
+        listOf(old, old.copy(neiroImage = OldImage(0, null, byteArrayOf(1, 2, 3)))).forEach {
+            val read = ProtoBuf.decodeFromByteArray(
+                BackupCategory.serializer(),
+                ProtoBuf.encodeToByteArray(OldCategory.serializer(), it),
+            )
+            listOf(read.name, read.order, read.id, read.flags, read.neiroParent, read.neiroLock) shouldBe
+                listOf("A", 2L, 5L, 6L, "B", 1)
+        }
+    }
+
+    /** `BackupCategory` until 0.21.3.42. */
+    @Serializable
+    data class OldCategory(
+        @ProtoNumber(1) var name: String,
+        @ProtoNumber(2) var order: Long = 0,
+        @ProtoNumber(3) var id: Long = 0,
+        @ProtoNumber(100) var flags: Long = 0,
+        @ProtoNumber(9300) var neiroParent: String? = null,
+        @ProtoNumber(9301) var neiroImage: OldImage? = null,
+        @ProtoNumber(9302) var neiroLock: Int? = null,
+    )
+
+    @Serializable
+    class OldImage(
+        @ProtoNumber(1) val source: Long = 0,
+        @ProtoNumber(2) val url: String? = null,
+        @ProtoNumber(3) val picture: ByteArray? = null,
+    )
+
     /** Mihon's own `BackupCategory`. */
     @Serializable
     data class MihonCategory(
@@ -215,3 +236,7 @@ class CategoryParentsTest {
         @ProtoNumber(100) var flags: Long = 0,
     )
 }
+
+/** Nests the category [id] under [parent], or not at all, in the stored list. */
+internal suspend fun CategoryParents.setParent(id: Long, parent: Long?): Boolean =
+    store(rows().map { if (it.id == id) it.copy(parent = parent) else it })

@@ -134,12 +134,10 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
         /** The `TEMP` triggers of [neiro.data.db.NeiroTables], by name. */
         val APP_TRIGGERS = listOf(
-            "neiro_category_image__ref0",
-            "neiro_category_image__ref1_delete",
-            "neiro_category_image__ref1_move",
             "neiro_category_lock__ref0",
             "neiro_category_parent__ref0",
             "neiro_category_parent__ref1",
+            "neiro_home_page__ref0",
             "neiro_kept_chapter__ref0_delete",
             "neiro_kept_chapter__ref0_move",
             "neiro_related_section__ref0",
@@ -155,9 +153,9 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
         /** `neiro_schema`'s rows for [neiro.data.db.NeiroTables], by name. */
         val APP_VERSIONS = listOf(
-            listOf("neiro_category_image", "1"),
             listOf("neiro_category_lock", "1"),
             listOf("neiro_category_parent", "1"),
+            listOf("neiro_home_page", "1"),
             listOf("neiro_kept_chapter", "2"),
             listOf("neiro_open_journal", "1"),
             listOf("neiro_related_section", "2"),
@@ -171,7 +169,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
         /** The ones of [APP_TRIGGERS] on `manga`; the others are on `category` and Neiro's parent tables. */
         val APP_MANGA_TRIGGERS = APP_TRIGGERS.filter { !it.startsWith("neiro_category_parent") } -
-            "neiro_category_image__ref0" - "neiro_category_lock__ref0" - "neiro_related_title__ref0" -
+            "neiro_category_lock__ref0" - "neiro_related_title__ref0" -
             "neiro_update_result__ref0"
 
         private fun driver(

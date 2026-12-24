@@ -45,10 +45,8 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.SwapCalls
+import neiro.downloads.DownloadLocation
 import neiro.extension.ExtensionAutoUpdates
-import neiro.home.HomePreferences
-import neiro.tour.TourTarget
-import neiro.tour.tourTarget
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source
@@ -58,15 +56,14 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.source.local.isLocal
 
 /**
  * Draws Neiro's Browse in place of Mihon's tabbed one and returns true, so the rest of BrowseTab's content, after
- * the call, stays unused. Returns false, drawing nothing, when Classic Browse is on.
+ * the call, stays unused.
  */
 @Composable
 fun browseHome(): Boolean {
-    val classic by remember { HomePreferences.instance.classicBrowse }.collectAsState()
-    if (classic) return false
     BrowseHome()
     return true
 }
@@ -104,7 +101,11 @@ private fun BrowseHome() {
     val actions = remember(viewModel, navigator) {
         BrowseActions(
             openSource = { source ->
-                navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))
+                if (source.isLocal() && !DownloadLocation.granted()) {
+                    DownloadLocation.ask()
+                } else {
+                    navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))
+                }
             },
             openSheet = { sheetTarget = SheetTarget.save(it) },
             install = viewModel::install,
@@ -203,7 +204,6 @@ private fun BrowseHome() {
                     placeholder = stringResource(MR.strings.neiro_browse_search_hint),
                     menu = menu,
                     focusRequester = searchFocus,
-                    modifier = Modifier.tourTarget(TourTarget.BrowseSearch),
                     onSearch = { if (query.isNotBlank()) titleSearch.searchTitles(query, searchedSources) },
                 )
                 val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 8.dp)

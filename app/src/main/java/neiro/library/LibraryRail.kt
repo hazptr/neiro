@@ -1,8 +1,9 @@
 package neiro.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,42 +21,42 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.ui.library.LibraryViewModel
-import mihon.core.metro.metroGraph
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.icons.materialsymbols.rounded.Search
-import neiro.tour.TourTarget
-import neiro.tour.tourTarget
-import tachiyomi.domain.category.model.Category
+import kotlinx.coroutines.flow.first
+import neiro.look.appLook
+import neiro.look.grouped
+import neiro.look.lookColors
+import neiro.look.lookSelected
+import neiro.story.Quiet
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.active
 
 /**
- * The tablet rail in Neiro's layout, where the library has no tab of its own: Search, a tile per top-level view
- * (scrolling when they don't fit), the other tabs ([tabs], each drawn by [tab]) and Continue reading. A tile opens the
- * library on its view ([onOpenLibrary]); the tile of the view shown, tapped again, opens the filter sheet. [libraryShown]
- * is whether the library is the tab shown; no tile is selected while it isn't.
+ * The tablet rail in Neiro's layout, where the library has no tab of its own: the top-level views as words
+ * (scrolling when they don't fit) and the other tabs ([tabs], each drawn by [tab]). A word opens the library on its
+ * view ([onOpenLibrary]); that of the view shown, tapped again, opens the filter sheet. [libraryShown] is whether the
+ * library is the tab shown; no word is selected while it isn't.
  */
 @Composable
 fun <T> LibraryRail(
@@ -74,11 +74,8 @@ fun <T> LibraryRail(
     val current by libraryViews.currentViews
         .collectAsStateWithLifecycle(libraryViews.views.value to libraryViews.nesting.value)
     val (views, nesting) = current
-    // The library's search, up while it is shown
+    // The library's search and filters, while it is shown
     val actions = LibraryChrome.actions.takeIf { libraryShown }
-    val context = LocalContext.current
-    val activeFilters by remember { context.metroGraph<LibraryControlsGraph>().libraryFilters.active() }
-        .collectAsStateWithLifecycle(emptyList())
     val withoutTile by remember { libraryViews.withoutTile }
         .collectAsStateWithLifecycle(remember { libraryViews.withoutTileNow })
     val tree = remember(views, nesting, withoutTile, selectedId) {
@@ -89,11 +86,10 @@ fun <T> LibraryRail(
         node.view.id == selectedId || node.children.any { it.id == selectedId }
     }.coerceAtLeast(0)
     val shownId = if (views.any { it.id == selectedId }) selectedId else tree.firstOrNull()?.view?.id
-    // The library list narrowed by a search or filter: no unread badges on the tiles
+    // The library list narrowed by a search or filter: no unread counts by the names
     val look = rememberViewLooks(narrowed = actions != null && (!actions.query.isNullOrEmpty() || actions.hasFilters))
     val menu = rememberViewMenu()
     val unlocker = rememberViewUnlocker()
-    val searchOpen = actions?.query != null
 
     Column(
         modifier = modifier
@@ -106,36 +102,16 @@ fun <T> LibraryRail(
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SearchButton(
-            open = searchOpen,
-            hasFilters = activeFilters.isNotEmpty(),
-            onClick = {
-                if (searchOpen) {
-                    viewModel.search(null)
-                } else {
-                    onOpenLibrary()
-                    if (viewModel.state.value.searchQuery == null) {
-                        SearchFocus.request()
-                        viewModel.search("")
-                    }
-                }
-            },
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-        )
         val listState = rememberLazyListState()
         CenterSelected(listState, shownIndex)
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .tourTarget(TourTarget.LibraryViews),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             state = listState,
-            contentPadding = PaddingValues(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             items(tree, key = { it.view.id }) { node ->
                 val name = viewName(node.view)
-                ViewTile(
+                RailWord(
                     name = name,
                     look = look(node.view),
                     selected = libraryShown && tree.getOrNull(shownIndex) === node,
@@ -150,7 +126,8 @@ fun <T> LibraryRail(
                         }
                     },
                     onLongClick = { unlocker.hold(node.view, name) { menu.open(node.view, ViewMenuPlace.Tile) } },
-                ) { ViewMenu(menu, node.view, ViewMenuPlace.Tile) }
+                    menu = { ViewMenu(menu, node.view, ViewMenuPlace.Tile) },
+                )
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -160,111 +137,76 @@ fun <T> LibraryRail(
         ) {
             tabs.forEach { tab(it) }
         }
-        RailContinue(Modifier.padding(top = 8.dp, bottom = 12.dp))
     }
-}
-
-/** The rail's round Search button; a dot while filters are on. */
-@Composable
-private fun SearchButton(open: Boolean, hasFilters: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .size(RAIL_BUTTON)
-            .tourTarget(TourTarget.LibrarySearch),
-        shape = CircleShape,
-        color = if (open) colors.secondaryContainer else colors.surfaceContainerHigh,
-        contentColor = if (open) colors.onSecondaryContainer else colors.onSurface,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(MaterialSymbols.Rounded.Search, contentDescription = stringResource(MR.strings.action_search))
-            if (hasFilters) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 14.dp, end = 14.dp)
-                        .size(8.dp)
-                        .background(colors.active, CircleShape),
-                )
-            }
-        }
-    }
-}
-
-/** The library series read last as the round Continue reading button, the Search button's size. */
-@Composable
-private fun RailContinue(modifier: Modifier) {
-    val context = LocalContext.current
-    val next by remember { context.metroGraph<LibraryControlsGraph>().libraryContinue.next }
-        .collectAsStateWithLifecycle()
-    val item = next ?: return
-    ContinueButton(item, RAIL_BUTTON, modifier)
 }
 
 /**
- * The top of the library's grid with the rail: the shown view's subviews as pills (the rail holds the top-level views),
- * the filter sheet and ⋮ to their right, the filters that are on as one chip. With search open, the search field takes
- * the row and the pills move under it.
+ * Scrolls [state] to bring item [index] into view, centred, when it isn't fully in view (clear of the row's padding at
+ * either end), once the row has been laid out.
  */
 @Composable
-internal fun LibraryRailHeader(
-    tree: List<ViewNode>,
-    shown: Category,
-    count: (Category) -> Int?,
-    modifier: Modifier = Modifier,
-) {
-    val actions = LibraryChrome.actions
-    val look = rememberViewLooks()
-    val menu = rememberViewMenu()
-    val unlocker = rememberViewUnlocker()
-    val node = tree.firstOrNull { node ->
-        node.view.id == shown.id || node.children.any { it.id == shown.id }
-    }
-    Column(modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        if (actions?.query != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    .height(56.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                SearchRow(actions, Modifier)
-            }
-            if (node != null) SubviewPills(node, shown, look, count, menu, unlocker)
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    if (node != null) SubviewPills(node, shown, look, count, menu, unlocker)
-                }
-                if (actions != null) {
-                    // Its own row, so the ⋮ menu opens at the ⋮, not at the header's start
-                    Row {
-                        AppBarActions(
-                            listOf(
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.action_filter),
-                                    icon = MaterialSymbols.Rounded.FilterList,
-                                    iconTint = MaterialTheme.colorScheme.active.takeIf { actions.hasFilters },
-                                    onClick = actions.onFilter,
-                                    modifier = Modifier.tourTarget(TourTarget.LibraryFilters),
-                                ),
-                            ) + libraryMenu(actions, shown.id),
-                        )
-                    }
-                }
-            }
-        }
-        ActiveFiltersChip()
+private fun CenterSelected(state: LazyListState, index: Int) {
+    LaunchedEffect(index) {
+        val layout = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        val end = layout.viewportEndOffset - layout.afterContentPadding
+        val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item != null && item.offset >= 0 && item.offset + item.size <= end) return@LaunchedEffect
+        val viewport = layout.viewportEndOffset - layout.viewportStartOffset
+        val size = item?.size ?: layout.visibleItemsInfo.map { it.size }.average().toInt()
+        state.animateScrollToItem(index, scrollOffset = -(viewport - size) / 2)
+        // Near the ends the row can't centre it; make sure it's whole
+        val after = state.layoutInfo
+        val placed = after.visibleItemsInfo.firstOrNull { it.index == index } ?: return@LaunchedEffect
+        val overflow = placed.offset + placed.size - (after.viewportEndOffset - after.afterContentPadding)
+        if (overflow > 0) state.animateScrollBy(overflow.toFloat())
     }
 }
 
-private val RAIL_WIDTH = 96.dp
-private val RAIL_BUTTON = 56.dp
+/** A view's name, with its unread chapters and marks. [menu] is the view's menu, anchored to it. */
+@Composable
+private fun RailWord(
+    name: String,
+    look: ViewLook,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    menu: @Composable () -> Unit,
+) {
+    val colors = lookColors
+    val mark = if (selected) {
+        lookSelected() ?: Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
+    } else {
+        Modifier
+    }
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 8.dp)
+            .fillMaxWidth()
+            .then(mark)
+            .semantics { this.selected = selected }
+            .combinedClickable(role = Role.Tab, onClick = onClick, onLongClick = onLongClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = appLook.fitted(MaterialTheme.typography.titleSmall, name),
+                color = if (selected) colors.ink else colors.mid,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (look.unread > 0) {
+                Quiet(
+                    text = "${grouped(look.unread.toInt())} ${stringResource(MR.strings.unread).lowercase()}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        ViewMarks(look)
+        menu()
+    }
+}
+
+private val RAIL_WIDTH = 144.dp

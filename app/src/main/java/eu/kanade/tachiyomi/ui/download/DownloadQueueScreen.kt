@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.animateFloatingActionButton
@@ -45,6 +44,8 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FormatListNumbered
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.look.SmallExtendedFloatingActionButton
+import neiro.look.lookTitle
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -87,7 +88,9 @@ fun DownloadQueueScreen() {
     Scaffold(
         topBar = {
             AppBar(
-                titleContent = {
+                titleContent = titleContent@{
+                    val title = stringResource(MR.strings.label_download_queue)
+                    if (lookTitle(title, downloadCount.takeIf { it > 0 }?.toString(), Modifier)) return@titleContent
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = stringResource(MR.strings.label_download_queue),
@@ -107,7 +110,7 @@ fun DownloadQueueScreen() {
                         }
                     }
                 },
-                navigateUp = navigator::pop,
+                navigateUp = neiro.home.upUnlessTab(navigator::pop),
                 actions = {
                     if (downloadList.isNotEmpty()) {
                         var sortExpanded by remember { mutableStateOf(false) }

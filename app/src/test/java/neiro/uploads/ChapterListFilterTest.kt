@@ -29,7 +29,8 @@ class ChapterListFilterTest {
         mode: ChapterUploads.Mode = ChapterUploads.Mode.ALL_UPLOADS,
         order: List<String> = emptyList(),
         kept: Set<String> = emptySet(),
-    ) = Settings.from(hidden, mode, order) { kept }
+        picks: List<UploadPick> = emptyList(),
+    ) = Settings.from(hidden, mode, order, picks) { kept }
 
     private fun List<Chapter>.ids() = map { it.id }
 
@@ -39,7 +40,6 @@ class ChapterListFilterTest {
         none.filters shouldBe false
         ChapterListFilter.apply(chapters, none) { it } shouldBe chapters
         ChapterListFilter.hidesLanguages(chapters, none) { it } shouldBe false
-        ChapterListFilter.hidesUploads(chapters, none) { it } shouldBe false
     }
 
     @Test
@@ -56,7 +56,10 @@ class ChapterListFilterTest {
     fun `One per chapter keeps the preferred group's upload, after the language filter`() {
         val one = settings(mode = ChapterUploads.Mode.ONE_PER_CHAPTER, order = listOf("B"))
         ChapterListFilter.apply(chapters, one) { it }.ids() shouldBe listOf(2L, 4L)
-        ChapterListFilter.hidesUploads(chapters, one) { it } shouldBe true
+        val listed = ChapterListFilter.list(chapters, one)
+        listed.hidden shouldBe setOf(1L, 3L)
+        listed.others(2).ids().toSet() shouldBe setOf(1L, 3L)
+        listed.others(4) shouldBe emptyList()
         val preferJapanese =
             settings(hidden = setOf("en"), mode = ChapterUploads.Mode.ONE_PER_CHAPTER, order = listOf("B"))
         ChapterListFilter.apply(chapters, preferJapanese) { it }.ids() shouldBe listOf(3L)
@@ -74,6 +77,37 @@ class ChapterListFilterTest {
         Settings.from(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList()) { setOf("/c/1").also { reads++ } }
             .keptUrls shouldBe emptySet()
         reads shouldBe 0
+    }
+
+    @Test
+    fun `counts are of chapters, read when any upload is`() {
+        val some = chapters.map { if (it.id == 3L) it.copy(read = true, bookmark = true) else it }
+        ChapterListFilter.counts(some, settings()) shouldBe ChapterCounts(4, 1, 1)
+        val one = settings(mode = ChapterUploads.Mode.ONE_PER_CHAPTER)
+        ChapterListFilter.counts(some, one) shouldBe ChapterCounts(2, 1, 1)
+        ChapterListFilter.counts(some, one.copy(hiddenLanguages = setOf("ja"))) shouldBe ChapterCounts(2, 0, 0)
+    }
+
+    @Test
+    fun `All uploads ignores picks but still knows a chapter's other uploads`() {
+        val all = settings(picks = listOf(UploadPick.of(chapters[1])))
+        all.picks shouldBe emptyList()
+        ChapterListFilter.list(chapters, all).hidden shouldBe emptySet()
+        ChapterListFilter.others(chapters, all, 1).ids().toSet() shouldBe setOf(2L, 3L)
+        ChapterListFilter.others(chapters, all, 4) shouldBe emptyList()
+        // A hidden language isn't offered
+        ChapterListFilter.others(chapters, settings(hidden = setOf("ja")), 1).ids() shouldBe listOf(2L)
+    }
+
+    @Test
+    fun `a pick is shown, and the chapter being opened before it`() {
+        val picked = settings(
+            mode = ChapterUploads.Mode.ONE_PER_CHAPTER,
+            order = listOf("B"),
+            picks = listOf(UploadPick.of(chapters[2])),
+        )
+        ChapterListFilter.apply(chapters, picked) { it }.ids() shouldBe listOf(3L, 4L)
+        ChapterListFilter.apply(chapters, picked, keepId = 1) { it }.ids() shouldBe listOf(1L, 4L)
     }
 
     @Test

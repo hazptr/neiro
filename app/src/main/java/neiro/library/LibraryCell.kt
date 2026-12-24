@@ -1,0 +1,265 @@
+package neiro.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.library.components.DownloadsBadge
+import eu.kanade.presentation.library.components.LanguageBadge
+import eu.kanade.presentation.library.components.UnreadBadge
+import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.look.LookIcon
+import neiro.look.appLook
+import neiro.look.coverFlies
+import neiro.look.lookColors
+import neiro.look.lookCoverShape
+import neiro.look.lookIcon
+import neiro.look.lookSelected
+import neiro.story.Quiet
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.BadgeGroup
+import tachiyomi.presentation.core.i18n.stringResource
+
+/** What a series in the library does. Its cover opens it in place, its name goes to its page. */
+internal class CellActions(
+    val onOpen: () -> Unit,
+    val onPage: () -> Unit,
+    val onSelect: () -> Unit,
+    val onRead: () -> Unit,
+    /** Null without the button on the covers. */
+    val onContinue: (() -> Unit)?,
+)
+
+/** A series in the library, in a grid or a list; while [selecting], a tap anywhere picks it. */
+@Composable
+internal fun LibraryCell(
+    item: LibraryItem,
+    displayMode: LibraryDisplayMode,
+    isSelected: Boolean,
+    selecting: Boolean,
+    actions: CellActions,
+) {
+    val library = item.libraryManga
+    val title = library.manga.title
+    val total = library.totalChapters.toInt()
+    val read = library.readCount.toInt()
+    val share = if (total == 0) 0f else read.toFloat() / total
+    val said = stringResource(MR.strings.neiro_read_of, read, total)
+    val page = stringResource(MR.strings.neiro_live_series_page)
+    val resume = stringResource(MR.strings.action_resume)
+    // The whole series to a screen reader: its name beside it says no more
+    val cover = Modifier
+        .combinedClickable(
+            onClickLabel = if (selecting) null else stringResource(MR.strings.neiro_tray_open),
+            onLongClick = actions.onSelect,
+            onClick = actions.onOpen,
+        )
+        .semantics {
+            contentDescription = title
+            if (total > 0) stateDescription = said
+            if (selecting) selected = isSelected
+            if (!selecting) {
+                customActions = listOf(
+                    CustomAccessibilityAction(page) { true.also { actions.onPage() } },
+                    CustomAccessibilityAction(resume) { true.also { actions.onRead() } },
+                )
+            }
+        }
+    val name = Modifier
+        .combinedClickable(onLongClick = actions.onSelect, onClick = actions.onPage)
+        .clearAndSetSemantics {}
+    when (displayMode) {
+        LibraryDisplayMode.List -> ListCell(item, share, isSelected, cover, name, actions.onContinue)
+        LibraryDisplayMode.ComfortableGrid -> Column {
+            CellCover(item, share, isSelected, actions.onContinue, cover)
+            Column(name.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp)) {
+                appLook.progress(share, Modifier.fillMaxWidth().padding(bottom = 3.dp))
+                CellName(title)
+                Facts(item)
+            }
+        }
+        else -> Column {
+            CellCover(item, share, isSelected, actions.onContinue, cover) {
+                if (displayMode == LibraryDisplayMode.CompactGrid) NameOnCover(title)
+                BadgeGroup(Modifier.align(Alignment.TopStart).padding(4.dp)) {
+                    val badges = item.badges
+                    DownloadsBadge(badges.downloadCount)
+                    UnreadBadge(badges.unreadCount)
+                    LanguageBadge(badges.isLocal, badges.sourceLanguage)
+                }
+            }
+            appLook.progress(share, Modifier.fillMaxWidth().padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun ListCell(
+    item: LibraryItem,
+    share: Float,
+    isSelected: Boolean,
+    cover: Modifier,
+    name: Modifier,
+    onContinue: (() -> Unit)?,
+) {
+    val margin = appLook.margin
+    Row(
+        modifier = Modifier.fillMaxWidth().then(if (isSelected) lookSelected() ?: Modifier else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Out to the screen's side, so it is large enough for a finger
+        Box(cover.padding(start = margin, top = 8.dp, bottom = 8.dp)) {
+            CellCover(item, share, isSelected, onContinue = null, touch = Modifier.width(LIST_COVER))
+        }
+        Column(name.weight(1f).padding(start = 12.dp, top = 8.dp, end = margin, bottom = 8.dp)) {
+            CellName(item.libraryManga.manga.title)
+            Facts(item)
+            appLook.progress(share, Modifier.fillMaxWidth().padding(top = 6.dp))
+        }
+        if (onContinue != null) ContinueMark(onContinue, Modifier.padding(end = margin - 8.dp))
+    }
+}
+
+@Composable
+private fun CellCover(
+    item: LibraryItem,
+    share: Float,
+    isSelected: Boolean,
+    onContinue: (() -> Unit)?,
+    touch: Modifier,
+    marks: @Composable BoxScope.() -> Unit = {},
+) {
+    val manga = item.libraryManga.manga
+    val shape = lookCoverShape(MaterialTheme.shapes.extraSmall)
+    val colors = lookColors
+    Box(Modifier.clip(shape).then(touch)) {
+        val data = manga.asMangaCover()
+        val picked = if (isSelected) Modifier.graphicsLayer { alpha = 0.55f } else Modifier
+        appLook.cover(data, manga.title, Modifier.fillMaxWidth().coverFlies(data, share).then(picked))
+        marks()
+        if (onContinue != null) ContinueMark(onContinue, Modifier.align(Alignment.BottomEnd))
+        if (isSelected) {
+            Box(Modifier.matchParentSize().border(3.dp, colors.accent, shape))
+            Icon(
+                lookIcon(LookIcon.CHECK, MaterialSymbols.Rounded.Check, selected = true),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(colors.accent, lookCoverShape(CircleShape))
+                    .padding(4.dp)
+                    .size(20.dp),
+                tint = colors.onAccent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CellName(title: String) = Text(
+    text = title,
+    style = appLook.fitted(MaterialTheme.typography.titleSmall, title),
+    maxLines = 2,
+    overflow = TextOverflow.Ellipsis,
+)
+
+@Composable
+private fun BoxScope.NameOnCover(title: String) = Text(
+    text = title,
+    modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+        .padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 5.dp),
+    color = Color.White,
+    style = appLook.fitted(MaterialTheme.typography.labelMedium, title),
+    maxLines = 2,
+    overflow = TextOverflow.Ellipsis,
+)
+
+/** What there is to read and what is on the device; in the accent when some came in since it was last read. */
+@Composable
+private fun Facts(item: LibraryItem) {
+    val badges = item.badges
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (badges.unreadCount > 0) {
+            Quiet(
+                text = "${badges.unreadCount} ${stringResource(MR.strings.unread).lowercase()}",
+                modifier = Modifier.weight(1f, fill = false),
+                color = if (item.hasNew) lookColors.accent else lookColors.mid,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (badges.downloadCount > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    lookIcon(LookIcon.DOWNLOAD, MaterialSymbols.Rounded.Check, selected = true),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = lookColors.mid,
+                )
+                Quiet(badges.downloadCount.toString(), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        val from = if (badges.isLocal) stringResource(MR.strings.label_local) else badges.sourceLanguage.uppercase()
+        if (from.isNotEmpty()) Quiet(from, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private val LibraryItem.hasNew: Boolean
+    get() {
+        val fetched = libraryManga.chapterFetchedAt ?: return false
+        return libraryManga.lastRead?.let { fetched > it } ?: false
+    }
+
+/** Reads on from here; the touch area is larger than the mark. */
+@Composable
+private fun ContinueMark(onClick: () -> Unit, modifier: Modifier) = Box(
+    modifier.size(44.dp).clickable(role = Role.Button, onClick = onClick),
+    contentAlignment = Alignment.Center,
+) {
+    Icon(
+        MaterialSymbols.RoundedFilled.PlayArrow,
+        contentDescription = stringResource(MR.strings.action_resume),
+        modifier = Modifier.background(lookColors.bg, lookCoverShape(CircleShape)).padding(6.dp).size(18.dp),
+        tint = lookColors.ink,
+    )
+}
+
+/** How wide a cover is in the list. */
+internal val LIST_COVER = 44.dp

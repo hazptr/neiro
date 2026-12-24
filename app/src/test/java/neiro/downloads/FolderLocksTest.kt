@@ -15,7 +15,7 @@ class FolderLocksTest {
     private val b = FolderKey("Src", "B")
 
     @Test
-    fun `other series don't wait, the same series does, a whole source waits for all of it`() = runBlocking {
+    fun `other series don't wait, the same series does, a whole source waits for all of it`() = runBlocking<Unit> {
         val release = CompletableDeferred<Unit>()
         val order = mutableListOf<String>()
         val holder = launch {
@@ -38,7 +38,7 @@ class FolderLocksTest {
     }
 
     @Test
-    fun `waiters are served in order, a later one never overtakes an earlier one it conflicts with`() = runBlocking {
+    fun `waiters are served in order, a later one never overtakes one it conflicts with`() = runBlocking<Unit> {
         val release = CompletableDeferred<Unit>()
         val order = mutableListOf<String>()
         val holder = launch { locks.withFolders(listOf(a)) { release.await() } }
@@ -55,7 +55,7 @@ class FolderLocksTest {
     }
 
     @Test
-    fun `a cancelled wait gives way`() = runBlocking {
+    fun `a cancelled wait gives way`() = runBlocking<Unit> {
         val release = CompletableDeferred<Unit>()
         val holder = launch { locks.withFolders(listOf(a)) { release.await() } }
         yield()
@@ -71,7 +71,7 @@ class FolderLocksTest {
     }
 
     @Test
-    fun `a try runs only while nobody holds or waits for the folder`() = runBlocking {
+    fun `a try runs only while nobody holds or waits for the folder`() = runBlocking<Unit> {
         val release = CompletableDeferred<Unit>()
         val holder = launch { locks.withFolders(listOf(a)) { release.await() } }
         yield()

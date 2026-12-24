@@ -50,6 +50,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.CHAPTER_LANGUAGE_DISPLAY to { value ->
             value.takeIf { ChapterLanguageDisplay.entries.any { it.value == value } }
         },
+        SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
     )
 

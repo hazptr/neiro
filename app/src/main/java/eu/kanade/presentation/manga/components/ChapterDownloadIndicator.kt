@@ -212,7 +212,7 @@ private fun DownloadedIndicator(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+            imageVector = neiro.look.lookIcon(neiro.look.LookIcon.CHECK, MaterialSymbols.RoundedFilled.CheckCircle),
             contentDescription = null,
             modifier = Modifier.size(IndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

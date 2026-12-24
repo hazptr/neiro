@@ -1,6 +1,5 @@
 package neiro.chapters
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +16,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -43,20 +41,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Sort
 import mihon.icons.materialsymbols.rounded.Bookmark
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.DragHandle
-import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.Translate
 import neiro.home.HomeGraph
+import neiro.look.Switch
 import neiro.preview.ChapterLanguageDisplay
-import neiro.tour.TourTarget
-import neiro.tour.tourTarget
 import neiro.uploads.ChapterUploads
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -67,98 +61,68 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
-/** Marks the series top bar's filter icon, which opens the chapter sheet, for the feature tour. */
-val ChapterFilterTarget: Modifier = Modifier.tourTarget(TourTarget.ChapterFilter)
-
 /**
- * The quick chips above [series]'s chapter list, the user's choice of them that apply to the title. Groups, Sort and
- * Language open their section of the chapter sheet; the Show filters cycle in place. Set through [viewModel].
+ * The quick chips above a series' chapter list, the user's choice of them that apply to the title. Language
+ * opens its section of the chapter sheet; the Show filters cycle in place.
  */
 @Composable
-fun QuickChips(viewModel: MangaViewModel, series: MangaViewModel.State.Success) {
+fun QuickChips(model: ChapterSheetModel, enabled: Boolean) {
     val choice = rememberQuickChipChoice()
     if (choice.enabled.isEmpty()) return
-    val (state, actions) = rememberChapterSheetModel(viewModel, series)
-    var open by rememberSaveable { mutableStateOf<ChapterSheetSection?>(null) }
+    val (state, actions) = model
+    var languagesOpen by rememberSaveable { mutableStateOf(false) }
     val chips = choice.chipsFor(state)
     if (chips.isNotEmpty()) {
-        val solo = soloTourChip(chips)
         QuickChipRow(
             chips = chips,
             state = state,
             actions = actions,
-            onOpen = { open = it },
-            enabled = !series.isAnySelected,
+            onLanguages = { languagesOpen = true },
+            enabled = enabled,
             contentPadding = 16.dp,
-            modifier = Modifier.tourTarget(TourTarget.QuickChips),
-            chipModifier = { if (it == solo) Modifier.tourTarget(TourTarget.SoloChip) else Modifier },
         )
     }
-    open?.let { section ->
-        ChapterSheet(state = state, actions = actions, onDismissRequest = { open = null }, sections = setOf(section))
+    if (languagesOpen) {
+        ChapterSheet(state, actions, { languagesOpen = false }, setOf(ChapterSheetSection.LANGUAGES))
     }
 }
 
-/** [chips] over [state], with [chipModifier] on each; a chip that opens a sheet section passes it to [onOpen]. */
+/** [chips] over [state]; the Language chip calls [onLanguages]. */
 @Composable
 private fun QuickChipRow(
     chips: List<QuickChip>,
     state: ChapterSheetState,
     actions: ChapterSheetActions,
-    onOpen: (ChapterSheetSection) -> Unit,
+    onLanguages: () -> Unit,
     contentPadding: Dp,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    chipModifier: (QuickChip) -> Modifier = { Modifier },
 ) {
     ScrollingChipRow(modifier = modifier, contentPadding = contentPadding) {
         chips.forEach { chip ->
-            Box(chipModifier(chip)) {
-                when (chip) {
-                    QuickChip.UNREAD -> UnreadChip(state, actions, enabled)
-                    QuickChip.DOWNLOADED -> DownloadedChip(state, actions, enabled)
-                    QuickChip.BOOKMARKED -> BookmarkedChip(state, actions, enabled)
-                    QuickChip.GROUPS, QuickChip.SORT, QuickChip.LANGUAGE ->
-                        SectionChip(chip, state, enabled, onClick = { chip.section?.let(onOpen) })
-                }
+            when (chip) {
+                QuickChip.UNREAD -> UnreadChip(state, actions, enabled)
+                QuickChip.DOWNLOADED -> DownloadedChip(state, actions, enabled)
+                QuickChip.BOOKMARKED -> BookmarkedChip(state, actions, enabled)
+                QuickChip.LANGUAGE -> LanguageChip(state, enabled, onLanguages)
             }
         }
     }
 }
 
-/** A chip that opens [chip]'s sheet section, saying its state tersely; filled while it hides chapters. */
+/** The languages shown while some are hidden; filled then. Opens their section. */
 @Composable
-private fun SectionChip(chip: QuickChip, state: ChapterSheetState, enabled: Boolean, onClick: () -> Unit) {
-    val title = stringResource(chip.title)
-    val (label, selected) = when (chip) {
-        QuickChip.GROUPS -> {
-            val label = when (val groups = GroupsChipLabel.of(state.groups)) {
-                GroupsChipLabel.All -> title
-                is GroupsChipLabel.Only -> groups.group.ifEmpty { stringResource(MR.strings.unknown) }
-                is GroupsChipLabel.Some -> stringResource(
-                    MR.strings.neiro_quick_chips_groups_shown,
-                    groups.shown,
-                    groups.total,
-                )
-            }
-            label to (state.groups.shown < state.groups.total)
-        }
-        QuickChip.LANGUAGE -> state.shownLanguageLabels().joinToString(", ").ifEmpty { title } to
-            state.languagesFiltered
-        else -> stringResource(sortModeLabel(state.sorting)) to false
-    }
-    val description = if (chip == QuickChip.SORT) {
-        listOf(title, label, stringResource(sortDirectionLabel(state.sortDescending))).joinToString(", ")
-    } else {
-        listOf(title, label).distinct().joinToString(", ")
-    }
+private fun LanguageChip(state: ChapterSheetState, enabled: Boolean, onClick: () -> Unit) {
+    val title = stringResource(QuickChip.LANGUAGE.title)
+    val label = state.shownLanguageLabels().joinToString(", ").ifEmpty { title }
+    val description = listOf(title, label).distinct().joinToString(", ")
     SheetChip(
         label = label,
-        selected = selected,
+        selected = state.languagesFiltered,
         role = Role.DropdownList,
         onClick = onClick,
         enabled = enabled,
-        icon = if (chip == QuickChip.SORT) sortDirectionIcon(state.sortDescending) else chip.icon,
+        icon = QuickChip.LANGUAGE.icon,
         alwaysShowIcon = true,
         dropdown = true,
         modifier = Modifier.semantics { contentDescription = description },
@@ -228,7 +192,7 @@ private fun Preview(chips: List<QuickChip>) {
         chips = chips,
         state = PreviewState,
         actions = PreviewActions,
-        onOpen = {},
+        onLanguages = {},
         contentPadding = SheetInset,
         modifier = Modifier
             .clearAndSetSemantics {}
@@ -360,8 +324,6 @@ fun quickChipsSummary(choice: QuickChipChoice): String =
 
 private val QuickChip.title: StringResource
     get() = when (this) {
-        QuickChip.GROUPS -> MR.strings.neiro_chapters_groups
-        QuickChip.SORT -> MR.strings.action_sort
         QuickChip.UNREAD -> MR.strings.action_filter_unread
         QuickChip.LANGUAGE -> MR.strings.neiro_chapter_language
         QuickChip.DOWNLOADED -> MR.strings.label_downloaded
@@ -370,8 +332,6 @@ private val QuickChip.title: StringResource
 
 private val QuickChip.icon: ImageVector
     get() = when (this) {
-        QuickChip.GROUPS -> MaterialSymbols.Rounded.Group
-        QuickChip.SORT -> MaterialSymbols.AutoMirroredRounded.Sort
         QuickChip.UNREAD -> MaterialSymbols.Rounded.Check
         QuickChip.LANGUAGE -> MaterialSymbols.Rounded.Translate
         QuickChip.DOWNLOADED -> MaterialSymbols.Rounded.Download
@@ -392,6 +352,7 @@ private val PreviewState = ChapterSheetState(
     groupsOwnChoice = false,
     sorting = Manga.CHAPTER_SORTING_NUMBER,
     sortDescending = true,
+    fromPlace = false,
     displayMode = Manga.CHAPTER_DISPLAY_NAME,
     languageDisplay = ChapterLanguageDisplay.NAME,
     thumbnails = false,
@@ -406,10 +367,16 @@ private val PreviewActions = ChapterSheetActions(
     onGroupsHidden = {},
     onGroupOrder = {},
     onGroupsUseDefaults = {},
+    onGroupsAsDefault = {},
+    onPrefer = { _, _ -> },
+    onBlock = { _, _ -> },
     onSort = {},
+    onDirection = {},
+    onFromPlace = {},
     onDisplayMode = {},
     onLanguageDisplay = {},
     onThumbnails = {},
+    onClearFilters = {},
     onReset = {},
     onSetAsDefault = {},
 )

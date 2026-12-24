@@ -6,16 +6,20 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.data.download.DownloadCache
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.data.db.NeiroDb
 import neiro.downloads.NotOnSource
 import neiro.preview.ChapterLanguageFilter
 import neiro.preview.ChapterLanguagePreferences
@@ -51,7 +55,7 @@ class ChapterUploadsPreferences(
     val preferredGroups: Preference<List<String>> = preferenceStore.groupList(PREFERRED_KEY)
 
     /** The mode for titles without their own. */
-    val mode = preferenceStore.getEnum("pref_neiro_uploads_mode", ChapterUploads.Mode.ALL_UPLOADS)
+    val mode = preferenceStore.getEnum("pref_neiro_uploads_mode", ChapterUploads.Mode.ONE_PER_CHAPTER)
 
     /** The title's own group order, most preferred first; empty for the global preferred groups. */
     fun titleOrder(manga: Manga): Preference<List<String>> = seriesSettings.preference(
@@ -87,6 +91,21 @@ class ChapterUploadsPreferences(
         groups.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
     )
 
+    /** The uploads the reader picked for the title's chapters, for One per chapter; in backups with the series. */
+    fun picks(manga: Manga): Preference<List<UploadPick>> = picks(SeriesKey.of(manga))
+
+    fun picks(key: SeriesKey): Preference<List<UploadPick>> = seriesSettings.preference(
+        key,
+        SeriesSettings.UPLOADS_PICKS,
+        emptyList(),
+        encode = UploadPicks::encode,
+        decode = UploadPicks::decode,
+    )
+
+    /** Emits at once and whenever a default or any title's setting may have changed. */
+    fun changes(): Flow<Unit> =
+        combine(seriesSettings.changes(), mode.changes(), preferredGroups.changes()) { _, _, _ -> }
+
     fun effectiveMode(manga: Manga): ChapterUploads.Mode = effectiveMode(titleMode(manga).get(), mode.get())
 
     /** The title's own order when it has one, else the global preferred groups. */
@@ -120,6 +139,8 @@ interface ChapterUploadsGraph {
     val mangaRepository: MangaRepository
     val chapterRepository: ChapterRepository
     val libraryGroups: LibraryGroups
+    val neiroDb: NeiroDb
+    val downloadCache: DownloadCache
 }
 
 /**
@@ -130,8 +151,9 @@ object ChapterListFilter {
 
     /**
      * What the filter reads for one title: its [hiddenLanguages], its uploads [mode] and group [order] (its own or the
-     * defaults), and the URLs of its rows kept after the source dropped them ([keptUrls], read only for One per
-     * chapter). Equal settings filter alike, so a state holding them changes when they do.
+     * defaults), and, only for One per chapter, the URLs of its rows kept after the source dropped them ([keptUrls]),
+     * its [picks] and where its [downloads] are. Equal settings filter alike, so a state holding them changes when they
+     * do.
      */
     @Immutable
     data class Settings(
@@ -139,6 +161,8 @@ object ChapterListFilter {
         val mode: ChapterUploads.Mode,
         val order: List<String>,
         val keptUrls: Set<String>,
+        val picks: List<UploadPick> = emptyList(),
+        val downloads: SeriesDownloads? = null,
     ) {
         /** Whether the settings can hide any chapter. */
         val filters: Boolean
@@ -152,6 +176,8 @@ object ChapterListFilter {
                     hiddenLanguages = ChapterLanguagePreferences.instance.hidden(manga).get(),
                     mode = uploads.effectiveMode(manga),
                     order = uploads.effectiveOrder(manga),
+                    picks = uploads.picks(manga).get(),
+                    downloads = SeriesDownloads.of(manga),
                     kept = { NotOnSource.kept(manga).keys },
                 )
             }
@@ -161,71 +187,117 @@ object ChapterListFilter {
                 hiddenLanguages: Set<String>,
                 mode: ChapterUploads.Mode,
                 order: List<String>,
+                picks: List<UploadPick> = emptyList(),
+                downloads: SeriesDownloads? = null,
                 kept: () -> Set<String>,
-            ): Settings = Settings(
-                hiddenLanguages = hiddenLanguages,
-                mode = mode,
-                order = order,
-                keptUrls = if (mode == ChapterUploads.Mode.ONE_PER_CHAPTER) kept() else emptySet(),
-            )
+            ): Settings {
+                val one = mode == ChapterUploads.Mode.ONE_PER_CHAPTER
+                return Settings(
+                    hiddenLanguages = hiddenLanguages,
+                    mode = mode,
+                    order = order,
+                    keptUrls = if (one) kept() else emptySet(),
+                    picks = if (one) picks else emptyList(),
+                    downloads = downloads.takeIf { one },
+                )
+            }
         }
     }
 
-    fun <T> apply(items: List<T>, settings: Settings, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
-        val shown = ChapterLanguageFilter.shown(items, settings.hiddenLanguages, keepId, chapterOf)
-        if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return shown
-        return ChapterUploads.onePerChapter(
-            shown,
-            chapterOf,
-            settings.order,
-            keepId = keepId,
-            notOnSource = { it.url in settings.keptUrls },
+    /** What a list shows of its chapters: all but the [hidden] ids. */
+    @Immutable
+    class Listed internal constructor(
+        val hidden: Set<Long>,
+        private val copies: Map<Long, ChapterCopies>,
+        /** How many are hidden for their language. */
+        val languages: Int = 0,
+    ) {
+        /** The other uploads of the shown chapter [id], the next best first; none in All uploads. */
+        fun others(id: Long): List<Chapter> = copies[id]?.others.orEmpty()
+
+        /** The shown ones of [items], each through [withOthers] when its chapter has other uploads. */
+        fun <T> of(items: Sequence<T>, id: (T) -> Long, withOthers: (T, List<Chapter>) -> T): Sequence<T> = items
+            .filter { id(it) !in hidden }
+            .map { item -> others(id(item)).let { if (it.isEmpty()) item else withOthers(item, it) } }
+    }
+
+    /** What the list of [chapters] shows by [settings]. */
+    fun list(chapters: List<Chapter>, settings: Settings, keepId: Long? = null): Listed {
+        val shown = ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, keepId) { it }
+        val hidden = HashSet<Long>()
+        if (shown.size < chapters.size) {
+            chapters.mapTo(hidden) { it.id }
+            shown.forEach { hidden -= it.id }
+        }
+        val languages = hidden.size
+        if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return Listed(hidden, emptyMap(), languages)
+        val copies = copies(shown, settings, keepId).filter { it.others.isNotEmpty() }
+        copies.forEach { copy -> copy.others.mapTo(hidden) { it.id } }
+        return Listed(hidden, copies.associateBy { it.shown.id }, languages)
+    }
+
+    /**
+     * How many chapters the list of [chapters] has: in One per chapter one that is read or bookmarked in any upload is,
+     * so which upload shows doesn't matter here.
+     */
+    fun counts(chapters: List<Chapter>, settings: Settings): ChapterCounts {
+        val shown = ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, keepId = null) { it }
+        val cells = if (settings.mode == ChapterUploads.Mode.ONE_PER_CHAPTER) {
+            SameChapter.cells(shown) { it.url in settings.keptUrls }
+        } else {
+            shown.map(::listOf)
+        }
+        return ChapterCounts(
+            total = cells.size.toLong(),
+            read = cells.count { cell -> cell.any { it.read } }.toLong(),
+            bookmarked = cells.count { cell -> cell.any { it.bookmark } }.toLong(),
         )
     }
 
-    fun <T> apply(items: Sequence<T>, settings: Settings, chapterOf: (T) -> Chapter): Sequence<T> =
-        apply(items.toList(), settings, chapterOf = chapterOf).asSequence()
+    /** The upload the reader picked for the chapter that [id], one of [chapters], is an upload of; null without. */
+    fun picked(chapters: List<Chapter>, settings: Settings, id: Long): Chapter? {
+        if (settings.picks.isEmpty()) return null
+        val cells = SameChapter.cells(chapters) { it.url in settings.keptUrls }
+        val cell = cells.firstOrNull { cell -> cell.any { it.id == id } } ?: return null
+        return UploadPicks.Lookup(settings.picks, cells).pick(cell)
+    }
+
+    /** The other uploads of the chapter [id], one of [chapters], in either mode: the next best first. */
+    fun others(chapters: List<Chapter>, settings: Settings, id: Long): List<Chapter> =
+        copies(ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, id) { it }, settings, id)
+            .firstOrNull { it.shown.id == id }?.others.orEmpty()
+
+    private fun copies(chapters: List<Chapter>, settings: Settings, keepId: Long?): List<ChapterCopies> {
+        val kept = { chapter: Chapter -> chapter.url in settings.keptUrls }
+        return UploadChoice(
+            order = settings.order,
+            picks = settings.picks,
+            keepId = keepId,
+            kept = kept,
+            downloaded = { settings.downloads?.of(it).orEmpty() },
+        ).of(SameChapter.cells(chapters, kept))
+    }
+
+    fun <T> apply(items: List<T>, settings: Settings, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> {
+        if (!settings.filters) return items
+        val hidden = list(items.map(chapterOf), settings, keepId).hidden
+        return if (hidden.isEmpty()) items else items.filterNot { chapterOf(it).id in hidden }
+    }
 
     /** [apply] by [manga]'s settings as they read now ([Settings.of]), for callers without a snapshot. */
     fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> =
         apply(items, Settings.of(manga), keepId, chapterOf)
 
     fun <T> apply(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> =
-        apply(items, Settings.of(manga), chapterOf)
+        apply(items.toList(), Settings.of(manga), chapterOf = chapterOf).asSequence()
 
     /**
-     * The series [mangaId]'s [Settings], at once and again whenever one changes (its languages, mode and group order,
-     * the default mode and preferred groups), for the series screen's state.
+     * The series [mangaId]'s [Settings], at once and again whenever one changes (its languages, mode, group order and
+     * picks, the default mode and preferred groups), for the series screen's state.
      */
     fun settings(mangaId: Long): Flow<Settings> = flow {
         val manga = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().mangaRepository.getMangaById(mangaId)
-        val uploads = ChapterUploadsPreferences.instance
-        emitAll(
-            combine(
-                ChapterLanguagePreferences.instance.hidden(manga).changes(),
-                uploads.titleMode(manga).changes(),
-                uploads.titleOrder(manga).changes(),
-                uploads.mode.changes(),
-                uploads.preferredGroups.changes(),
-            ) { hidden, titleMode, titleOrder, defaultMode, preferred ->
-                Settings.from(
-                    hiddenLanguages = hidden,
-                    mode = ChapterUploadsPreferences.effectiveMode(titleMode, defaultMode),
-                    order = ChapterUploadsPreferences.effectiveOrder(titleOrder, preferred),
-                    kept = { NotOnSource.kept(manga).keys },
-                )
-            },
-        )
-    }
-
-    /** Whether "One per chapter" hides any of [items], so the series screen marks its filter active. */
-    fun <T> hidesUploads(items: List<T>, settings: Settings, chapterOf: (T) -> Chapter): Boolean {
-        if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return false
-        val numbers = HashSet<Double>()
-        return items.any { item ->
-            val chapter = chapterOf(item)
-            chapter.isRecognizedNumber && !numbers.add(chapter.chapterNumber)
-        }
+        emitAll(ChapterUploadsPreferences.instance.changes().map { Settings.of(manga) }.distinctUntilChanged())
     }
 
     /** Whether the hidden languages hide any of [items], so the series screen marks its filter active. */

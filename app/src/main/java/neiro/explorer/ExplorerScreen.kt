@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -61,8 +60,10 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
+import neiro.look.FilterChip
 import neiro.match.MatchRequest
 import neiro.match.matchGraph
+import neiro.names.SeriesName
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -633,7 +634,8 @@ private fun MoveToDialog(
     var query by rememberSaveable { mutableStateOf("") }
     val shown = library.orEmpty()
         .filter { (manga, _) ->
-            manga.id !in exclude && (query.isBlank() || manga.title.contains(query.trim(), ignoreCase = true))
+            val text = query.trim()
+            manga.id !in exclude && (manga.title.contains(text, ignoreCase = true) || SeriesName.hasOther(manga, text))
         }
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.title })
     AlertDialog(

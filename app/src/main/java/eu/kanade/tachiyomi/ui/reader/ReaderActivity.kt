@@ -330,6 +330,8 @@ class ReaderActivity : BaseActivity() {
                 )
             }
 
+            neiro.uploads.ReaderUploadsHost()
+
             val onDismissRequest = viewModel::closeDialog
             when (val dialog = state.dialog) {
                 is ReaderViewModel.Dialog.Settings -> {
@@ -400,6 +402,7 @@ class ReaderActivity : BaseActivity() {
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
         neiro.library.LockedSeries.guardReader(this, viewModel.mangaId)
+        neiro.home.HomeReader.attach(this) { viewer }
 
         viewModel.state
             .map { it.initError }
@@ -512,6 +515,7 @@ class ReaderActivity : BaseActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
         }
+        neiro.home.HomeReader.onFinish(this)
     }
 
     @Composable
@@ -852,6 +856,10 @@ class ReaderActivity : BaseActivity() {
      * hides or disables the reader prev/next buttons if there's a prev or next chapter
      */
     private fun setChapters(viewerChapters: ViewerChapters) {
+        if (viewModel.openedUpload == viewerChapters.currChapter.chapter.id) {
+            viewModel.openedUpload = null
+            updateViewer()
+        }
         isLoadingViewer = false
         viewer?.setChapters(viewerChapters)
 
@@ -868,6 +876,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun setInitialChapterError(error: Throwable) {
         logcat(LogPriority.ERROR, error)
+        if (neiro.uploads.ReaderUploads.offers(this, error, ::setInitialChapterError)) return
         finish()
         toast(error.message)
     }

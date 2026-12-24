@@ -3,7 +3,6 @@ package neiro.preview
 import app.cash.sqldelight.Query
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach

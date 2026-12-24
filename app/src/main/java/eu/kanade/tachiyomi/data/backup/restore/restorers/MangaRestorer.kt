@@ -70,5 +70,6 @@ class MangaRestorer(
             }
         }
         neiroKept.restore()
+        neiro.uploads.UploadPickBackup.restore(backupMangas)
     }
 }

@@ -1,0 +1,114 @@
+package neiro.look
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+
+// Material's controls under their own names, drawn by the look when it has one: a file takes part
+// by importing them from here
+
+@Composable
+fun Switch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (LocalLookParts.current.switch(checked, onCheckedChange, modifier, enabled)) return
+    androidx.compose.material3.Switch(checked, onCheckedChange, modifier, enabled = enabled)
+}
+
+@Composable
+fun HorizontalDivider(modifier: Modifier = Modifier) {
+    if (LocalLookParts.current.divider(modifier)) return
+    androidx.compose.material3.HorizontalDivider(modifier)
+}
+
+@Composable
+fun Checkbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val mark = if (checked) LookMark.ON else LookMark.OFF
+    val onClick: (() -> Unit)? = onCheckedChange?.let { { it(!checked) } }
+    if (LocalLookParts.current.mark(mark, onClick, modifier, enabled)) return
+    androidx.compose.material3.Checkbox(checked, onCheckedChange, modifier, enabled = enabled)
+}
+
+@Composable
+fun RadioButton(selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val mark = if (selected) LookMark.CHOSEN else LookMark.UNCHOSEN
+    if (LocalLookParts.current.mark(mark, onClick, modifier, enabled)) return
+    androidx.compose.material3.RadioButton(selected, onClick, modifier, enabled = enabled)
+}
+
+@Composable
+fun FilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+) {
+    if (LocalLookParts.current.choice(selected, onClick, label, modifier, enabled, leadingIcon)) return
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+    )
+}
+
+@Composable
+fun SuggestionChip(onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    if (LocalLookParts.current.choice(false, onClick, label, modifier, enabled = true, icon = null)) return
+    androidx.compose.material3.SuggestionChip(onClick, label, modifier)
+}
+
+@Composable
+fun ElevatedCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = CardDefaults.elevatedShape,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalLookParts.current.cardItem(modifier, content)) return
+    androidx.compose.material3.ElevatedCard(modifier, shape, content = content)
+}
+
+@Composable
+fun OutlinedCard(
+    modifier: Modifier = Modifier,
+    colors: CardColors = CardDefaults.outlinedCardColors(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalLookParts.current.card(modifier, content)) return
+    androidx.compose.material3.OutlinedCard(modifier, colors = colors, content = content)
+}
+
+@Composable
+fun LinearProgressIndicator(progress: () -> Float, modifier: Modifier = Modifier) {
+    if (LocalLookParts.current.progress(progress, modifier)) return
+    androidx.compose.material3.LinearProgressIndicator(progress, modifier)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SmallExtendedFloatingActionButton(
+    text: @Composable () -> Unit,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = true,
+) {
+    if (LocalLookParts.current.floatingButton(text, icon, onClick, modifier, expanded)) return
+    androidx.compose.material3.SmallExtendedFloatingActionButton(text, icon, onClick, modifier, expanded)
+}

@@ -4,19 +4,28 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
 import neiro.downloads.NotOnSourceGraph
+import neiro.home.HomePreferences
+import neiro.home.HomeReaderGraph
+import neiro.library.HiddenSeries
 import neiro.library.ViewLocksGraph
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
+import neiro.setup.Setup
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.ContentRating
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 /** Neiro's version code is Mihon's times this, plus the Neiro release on top of that Mihon version. */
@@ -58,10 +67,11 @@ object NeiroStartup {
     /**
      * From Mihon's `App.onCreate`, on the main thread. Moves what Neiro kept of the tachiyomix 1.7 members before Mihon
      * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
-     * rating limit into [maxContentRating]. Loads the series settings and the kept rows in the background, and when the
+     * rating limit into [maxContentRating], and the six tabs of before into today's. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
-     * Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
+     * Keeps Home's saved pages to what may be kept. Gives a new install its own defaults ([Setup.onAppStart]).
+     * Keeps activities behind the system bars ([EdgeToEdge]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
     fun onCreate(
         app: Application,
@@ -69,13 +79,25 @@ object NeiroStartup {
         maxContentRating: Preference<ContentRating>,
         scope: CoroutineScope,
     ) {
+        app.registerActivityLifecycleCallbacks(EdgeToEdge)
         carryContentRatingLimit(preferenceStore, maxContentRating)
+        HomePreferences(preferenceStore).carryOldTabs()
+        // The pictures of categories, until 0.21.3.42
+        scope.launch(Dispatchers.IO) { val _ = File(app.filesDir, "neiro_view_images").deleteRecursively() }
+        Setup.onAppStart(preferenceStore, app.appGraph.basePreferences)
         scope.launch(Dispatchers.IO) { app.metroGraph<PreviewGraph>().previewStoreMove.run() }
         val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
         val viewLocks = app.metroGraph<ViewLocksGraph>().viewLocks
         viewLocks.publish()
+        val home = app.metroGraph<HomeReaderGraph>()
+        home.savedPages.watch(
+            CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            locked = HiddenSeries.locked,
+            secure = home.securityPreferences.secureScreen.changes()
+                .map { it == SecurityPreferences.SecureScreenMode.ALWAYS },
+        )
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {

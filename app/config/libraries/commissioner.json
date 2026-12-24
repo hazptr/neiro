@@ -1,0 +1,15 @@
+{
+  "uniqueId": "commissioner-font",
+  "artifactVersion": "",
+  "name": "Commissioner",
+  "description": "Font",
+  "website": "https://github.com/kosbarts/Commissioner",
+  "developers": [
+    {
+      "name": "The Commissioner Project Authors"
+    }
+  ],
+  "licenses": [
+    "OFL-1.1-Commissioner"
+  ]
+}

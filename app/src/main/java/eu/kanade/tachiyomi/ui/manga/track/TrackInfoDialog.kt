@@ -180,7 +180,7 @@ fun TrackInfoDialogHomeScreen(
                 ),
             )
         },
-        onNewSearch = {
+        onNewSearch = neiro.track.linkingFirst(mangaId) {
             if (it.tracker is EnhancedTracker) {
                 viewModel.registerEnhancedTracking(it)
             } else {
@@ -847,7 +847,9 @@ class TrackerSearchViewModel(
 
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val results = tracker.search(query).distinctBy { it.remote_id }
+                    val results = neiro.names.SearchByName.tracks(mangaId, query, tracker::search).distinctBy {
+                        it.remote_id
+                    }
                     Result.success(results)
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e

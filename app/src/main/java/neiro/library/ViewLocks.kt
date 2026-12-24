@@ -165,14 +165,6 @@ class ViewLocks(
     private val unlocked = MutableStateFlow(emptySet<Long>())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Whether the app's own photo picker is up; the app going to the background for it doesn't lock the views. */
-    @Volatile
-    private var picking = false
-
-    /** Whether the app went to the background while the photo picker was up. */
-    @Volatile
-    private var stoppedWhilePicking = false
-
     /** Each locked view's lock, now and after each change; a deleted category's goes with it. */
     fun observe(): Flow<Map<Long, ViewLock>> = callbackFlow {
         val listener = db.onMihonChange("category", NeiroTables.CategoryLock.name) { trySend(Unit) }
@@ -331,32 +323,9 @@ class ViewLocks(
         return true
     }
 
-    /**
-     * Closes every view again: the app went to the background. While the app's own photo picker is up the views stay
-     * open until it returns ([pickerReturned]).
-     */
+    /** Closes every view again: the app went to the background. */
     fun relock() {
-        if (picking) {
-            stoppedWhilePicking = true
-            return
-        }
         unlocked.value = emptySet()
-    }
-
-    /** The app opens its photo picker: going to the background for it doesn't lock the views. */
-    fun pickerLaunched() {
-        stoppedWhilePicking = false
-        picking = true
-    }
-
-    /**
-     * The photo picker returned, [picked] or not: when the app went to the background meanwhile and nothing was
-     * picked (the user may have left from the picker), the views lock as they would have.
-     */
-    fun pickerReturned(picked: Boolean) {
-        picking = false
-        if (stoppedWhilePicking && !picked) unlocked.value = emptySet()
-        stoppedWhilePicking = false
     }
 
     /** Whether the device has a lock to unlock views with; without one, views can't be locked or unlocked. */

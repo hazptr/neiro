@@ -107,13 +107,6 @@ object ExplorerModel {
         else -> SourceState.UNKNOWN
     }
 
-    /**
-     * Of the database series [candidates] whose title names a folder, the one it belongs to: a library series first,
-     * then the lowest id.
-     */
-    fun seriesOf(candidates: List<Manga>): Manga? =
-        candidates.minWithOrNull(compareBy<Manga>({ !it.favorite }, { it.id }))
-
     /** [series] in [sort] order (biggest first, or by title), then by title and folder. */
     fun sorted(series: List<ExplorerSeries>, sort: ExplorerSort): List<ExplorerSeries> {
         val byTitle = Comparator<ExplorerSeries> { a, b -> a.title.compareToCaseInsensitiveNaturalOrder(b.title) }

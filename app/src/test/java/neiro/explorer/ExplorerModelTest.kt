@@ -79,15 +79,6 @@ class ExplorerModelTest {
         ExplorerModel.sourceState(installed = false, stub = false) shouldBe SourceState.UNKNOWN
     }
 
-    @Test
-    fun `of two series naming one folder, the library one wins, then the older`() {
-        val older = notInLibrary.copy(id = 5)
-        val newer = notInLibrary.copy(id = 9)
-        ExplorerModel.seriesOf(listOf(newer, library.copy(id = 12), older))?.id shouldBe 12
-        ExplorerModel.seriesOf(listOf(newer, older))?.id shouldBe 5
-        ExplorerModel.seriesOf(emptyList()) shouldBe null
-    }
-
     private fun series(title: String, bytes: Long, status: ExplorerStatus = ExplorerStatus.NONE) = ExplorerSeries(
         ref = FolderRef("Src", title),
         title = title,

@@ -8,7 +8,6 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
@@ -21,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -34,6 +35,7 @@ import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import neiro.extension.ExtensionAutoUpdates
 import neiro.library.HiddenSeries
+import neiro.setup.InstallPermission
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
@@ -52,11 +54,14 @@ class BrowseHomeViewModel(
     private val sourceRepository: SourceRepository,
     private val sourcePreferences: SourcePreferences,
     private val browsePreferences: BrowsePreferences,
-    basePreferences: BasePreferences,
     getExtensionStores: GetExtensionStores,
+    private val installPermission: InstallPermission,
 ) : ViewModel() {
 
     private val steps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
+
+    /** Packages Android doesn't let the app install. */
+    private val refused = MutableStateFlow<Set<String>>(emptySet())
     private val isRefreshing = MutableStateFlow(false)
 
     private val extensions: Flow<Extensions> = combine(
@@ -101,7 +106,7 @@ class BrowseHomeViewModel(
         combine(
             steps,
             isRefreshing,
-            basePreferences.extensionInstaller.changes(),
+            refused,
             ExtensionAutoUpdates.runningPackages,
             ::Progress,
         ),
@@ -153,7 +158,7 @@ class BrowseHomeViewModel(
             remembered = extensions.remembered,
             steps = progress.steps,
             autoUpdating = progress.autoUpdating,
-            installer = progress.installer,
+            refused = progress.refused,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -197,9 +202,33 @@ class BrowseHomeViewModel(
 
     fun toggleAdultOffers() = browsePreferences.showAdultOffers.getAndSet { !it }
 
-    fun install(extension: Extension.Available) = track(extension.pkgName, extensionManager.installExtension(extension))
+    fun install(extension: Extension.Available) =
+        track(
+            extension.pkgName,
+            allowed(extension.pkgName, extension.sources.map { it.id }) {
+                extensionManager.installExtension(extension)
+            },
+        )
 
-    fun update(extension: Extension.Installed) = track(extension.pkgName, extensionManager.updateExtension(extension))
+    fun update(extension: Extension.Installed) = when {
+        // Neiro's own copy, which it replaces itself
+        extension is Extension.Loaded && !extension.isShared ->
+            track(extension.pkgName, extensionManager.updateExtension(extension))
+        else -> track(
+            extension.pkgName,
+            allowed(extension.pkgName, emptyList()) {
+                extensionManager.updateExtension(extension)
+            },
+        )
+    }
+
+    /** [install] once the app may, asking for that when it's needed; an error when it may not. */
+    private fun allowed(pkgName: String, sources: List<Long>, install: () -> Flow<InstallStep>) = flow {
+        emit(InstallStep.Pending)
+        val isAllowed = installPermission.await(sources)
+        refused.update { if (isAllowed) it - pkgName else it + pkgName }
+        if (isAllowed) emitAll(install()) else emit(InstallStep.Error)
+    }
 
     fun cancel(extension: Extension) {
         extensionManager.cancelInstallUpdateExtension(extension)
@@ -231,7 +260,7 @@ class BrowseHomeViewModel(
     private class Progress(
         val steps: Map<String, InstallStep>,
         val refreshing: Boolean,
-        val installer: BasePreferences.ExtensionInstaller,
+        val refused: Set<String>,
         val autoUpdating: Set<String>,
     )
 
@@ -285,7 +314,8 @@ internal data class BrowseHomeState(
     val steps: Map<String, InstallStep> = emptyMap(),
     /** Packages updating without the user. */
     val autoUpdating: Set<String> = emptySet(),
-    val installer: BasePreferences.ExtensionInstaller? = null,
+    /** Packages Android doesn't let the app install. */
+    val refused: Set<String> = emptySet(),
 ) {
     /** Every installed source's row once and each extension without sources, for search. */
     internal val entries: List<SourceEntry> by lazy {

@@ -5,6 +5,8 @@ import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageDisplay
 import neiro.preview.ChapterLanguageFilter
 import neiro.uploads.ChapterUploads
+import neiro.uploads.GroupCoverage
+import neiro.uploads.GroupFacts
 import tachiyomi.core.common.preference.TriState
 
 /** A part of the chapter sheet, in the order the full sheet shows them. */
@@ -44,11 +46,10 @@ enum class ShowChipState {
 }
 
 /**
- * The groups row's summary: the title's uploads [mode], how many of its [total] groups are [shown], and the [only] one
- * shown when a single group of several is.
+ * The groups row's summary: the title's uploads [mode], how many of its [total] groups are [shown].
  */
 @Immutable
-data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val total: Int, val only: String? = null) {
+data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val total: Int) {
 
     /** The count part of the row: [some] when groups are hidden, [all] when none are, null without groups. */
     inline fun <T> count(all: (total: Int) -> T, some: (shown: Int, total: Int) -> T): T? = when {
@@ -60,13 +61,7 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
     companion object {
         /** The summary of [available] groups, those in [excluded] hidden. */
         fun of(mode: ChapterUploads.Mode, available: Set<String>, excluded: Set<String>): GroupsSummary {
-            val shown = available.filter { it !in excluded }
-            return GroupsSummary(
-                mode,
-                shown = shown.size,
-                total = available.size,
-                only = shown.singleOrNull().takeIf { available.size > 1 },
-            )
+            return GroupsSummary(mode, shown = available.count { it !in excluded }, total = available.size)
         }
     }
 }
@@ -80,7 +75,13 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
  * @property groupRows the title's groups in the list's order ([sortGroupRows]); null until known.
  * @property hiddenGroups Mihon's excluded scanlators of the title.
  * @property groupsOwnChoice whether the title has its own uploads mode or group order.
+ * @property preferred the groups preferred for every title, by normalized name.
+ * @property blocked the groups blocked for every title, by normalized name.
+ * @property facts what the title's groups have; null until known.
+ * @property shows how many of the chapters listed credit each group, by its normalized name.
+ * @property usualGroup the group most of them are by ([usualGroup]).
  * @property sorting one of Mihon's `Manga.CHAPTER_SORTING_*` modes.
+ * @property fromPlace whether the chapters are listed from your place, whatever [sorting] says.
  * @property displayMode one of Mihon's `Manga.CHAPTER_DISPLAY_*` modes.
  */
 @Immutable
@@ -97,9 +98,15 @@ data class ChapterSheetState(
     val groupsOwnChoice: Boolean,
     val sorting: Long,
     val sortDescending: Boolean,
+    val fromPlace: Boolean,
     val displayMode: Long,
     val languageDisplay: ChapterLanguageDisplay,
     val thumbnails: Boolean,
+    val preferred: Set<String> = emptySet(),
+    val blocked: Set<String> = emptySet(),
+    val facts: GroupFacts? = null,
+    val shows: Map<String, Int> = emptyMap(),
+    val usualGroup: String? = null,
 ) {
 
     /**
@@ -130,6 +137,10 @@ data class ChapterSheetState(
     val onePerChapter: Boolean
         get() = groups.mode == ChapterUploads.Mode.ONE_PER_CHAPTER
 
+    /** Whether [group] is the only one shown. */
+    fun showsOnly(group: String): Boolean =
+        group !in hiddenGroups && groupRows.orEmpty().all { it == group || it in hiddenGroups }
+
     /** The [requested] sections that apply to the title, in the sheet's order. */
     fun sections(requested: Set<ChapterSheetSection>): List<ChapterSheetSection> =
         ChapterSheetSection.entries.filter { section ->
@@ -144,7 +155,11 @@ data class ChapterSheetState(
  * @property onGroupsHidden sets the hidden groups (Mihon's excluded scanlators).
  * @property onGroupOrder sets the title's group order, most preferred first.
  * @property onGroupsUseDefaults drops the title's own uploads mode and group order.
- * @property onSort selects a sort mode, ascending; the current mode flips its direction.
+ * @property onGroupsAsDefault makes the title's uploads mode and group order every title's.
+ * @property onPrefer puts a group first for every title, or takes it off that list.
+ * @property onBlock hides a group in every title, or lets it back in, in this one at once.
+ * @property onSort selects a sort mode, ascending; from your place, the current mode as it was.
+ * @property onClearFilters shows every chapter again: no Show filter, no hidden language; groups stay hidden.
  * @property onSetAsDefault makes the title's settings the default, also for library titles when asked.
  */
 @Immutable
@@ -157,13 +172,21 @@ class ChapterSheetActions(
     val onGroupsHidden: (Set<String>) -> Unit,
     val onGroupOrder: (List<String>) -> Unit,
     val onGroupsUseDefaults: () -> Unit,
+    val onGroupsAsDefault: () -> Unit,
+    val onPrefer: (group: String, Boolean) -> Unit,
+    val onBlock: (group: String, Boolean) -> Unit,
     val onSort: (Long) -> Unit,
+    val onDirection: (descending: Boolean) -> Unit,
+    val onFromPlace: () -> Unit,
     val onDisplayMode: (Long) -> Unit,
     val onLanguageDisplay: (ChapterLanguageDisplay) -> Unit,
     val onThumbnails: (Boolean) -> Unit,
+    val onClearFilters: () -> Unit,
     val onReset: () -> Unit,
     val onSetAsDefault: (applyToExisting: Boolean) -> Unit,
 )
+
+typealias ChapterSheetModel = Pair<ChapterSheetState, ChapterSheetActions>
 
 /** Whether a sheet of [sections] is a single section's: sized to its content, with that section's title. */
 fun isSingleSection(sections: Set<ChapterSheetSection>): Boolean = sections.size == 1
@@ -178,10 +201,30 @@ fun <K> solo(all: Collection<K>, hidden: Set<K>, target: K): Set<K> {
     return if (soloed) hidden - all.toSet() else hidden - target + others
 }
 
-/** [groups] by [ranking] (a title's or the preferred order), then by first upload in the [siteOrder], then by name. */
-fun sortGroupRows(groups: Collection<String>, ranking: List<String>, siteOrder: Map<String, Int>): List<String> =
+/**
+ * Which of [groups] most listed chapters are by, [shows] counting them; null for a single group, and in All uploads,
+ * where every row names its own.
+ */
+fun usualGroup(mode: ChapterUploads.Mode, groups: Set<String>, shows: Map<String, Int>): String? =
+    if (mode != ChapterUploads.Mode.ONE_PER_CHAPTER || groups.size < 2) {
+        null
+    } else {
+        groups.maxByOrNull { shows[ChapterUploads.normalized(it)] ?: 0 }
+    }
+
+/**
+ * [groups] by [ranking] (a title's or the preferred order), then the one with the most chapters ([coverage]) first, then
+ * by first upload in the [siteOrder], then by name.
+ */
+fun sortGroupRows(
+    groups: Collection<String>,
+    ranking: List<String>,
+    siteOrder: Map<String, Int>,
+    coverage: Map<String, GroupCoverage> = emptyMap(),
+): List<String> =
     groups.sortedWith(
         compareBy<String> { ChapterUploads.preferenceRank(listOf(it), ranking) }
+            .thenByDescending { coverage[ChapterUploads.normalized(it)]?.chapters ?: 0 }
             .thenBy { siteOrder[it] ?: Int.MAX_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it },
     )
