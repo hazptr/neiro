@@ -8,11 +8,15 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.RangeInfo
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import androidx.annotation.IntRange
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.isVisible
 import eu.kanade.presentation.theme.themeColorScheme
+import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlin.math.PI
 import kotlin.math.cos
@@ -33,10 +37,13 @@ class LoadingRing(context: Context) : View(context) {
     }
     private val onScreen = Rect()
 
+    private val still = context.animatorDurationScale == 0f
+
     private var progress = 0
 
     init {
         layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     fun show() {
@@ -59,7 +66,7 @@ class LoadingRing(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val time = SystemClock.uptimeMillis() % TURN_MILLIS / TURN_MILLIS.toFloat()
+        val time = if (still) 0f else SystemClock.uptimeMillis() % TURN_MILLIS / TURN_MILLIS.toFloat()
         val start = time * 360f - 90f
         // Below zero when the size isn't known
         if (progress <= 0) {
@@ -74,8 +81,16 @@ class LoadingRing(context: Context) : View(context) {
             if (track > 0) drawArc(canvas, start + sweep + gap, track, colors.secondaryContainer.toArgb())
             drawArc(canvas, start, sweep, colors.primary.toArgb())
         }
+        if (still) return
         // The strip lays pages out before they scroll in, and nothing calls onDraw again when they do
         if (getGlobalVisibleRect(onScreen)) postInvalidateOnAnimation() else postInvalidateDelayed(OFF_SCREEN_MILLIS)
+    }
+
+    override fun getAccessibilityClassName(): CharSequence = ProgressBar::class.java.name
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (progress > 0) info.rangeInfo = RangeInfo.obtain(RangeInfo.RANGE_TYPE_INT, 0f, 100f, progress.toFloat())
     }
 
     private fun drawArc(canvas: Canvas, start: Float, sweep: Float, color: Int) {
