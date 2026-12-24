@@ -8,7 +8,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ca.mpreg</groupId>
   <artifactId>webgpuviewer</artifactId>
-  <version>60.3</version>
+  <version>60.4</version>
   <packaging>aar</packaging>
   <name>webgpuviewer</name>
   <description>webgpuviewer</description>
