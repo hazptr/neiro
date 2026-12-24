@@ -5,6 +5,13 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.43
+### Changed
+- Much smoother long strip on slow devices, in the high quality reader and the normal one.
+- Less memory used in long strip.
+### Fixed
+- The high quality reader going blank until a restart after rotating or closing it.
+
 ## 0.21.3.42
 ### Fixed
 - Stutter in long strip between pages, and when an animated page comes on screen.
