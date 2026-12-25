@@ -41,8 +41,15 @@ internal sealed interface SourceEntry {
         fun sourceFor(language: String): Source = sources.first { it.lang == language }
     }
 
-    /** A loaded extension that made no sources: nothing to open, but still there to update or uninstall. */
-    data class NoSources(override val pkgName: String, override val name: String) : SourceEntry {
+    /**
+     * A loaded extension with nothing to open, but still there to update or uninstall: it made no sources, or the
+     * extension named [sameAs] has the same source ids and is the one used for them.
+     */
+    data class NoSources(
+        override val pkgName: String,
+        override val name: String,
+        val sameAs: String? = null,
+    ) : SourceEntry {
         override val key = "extension-$pkgName"
         override val sources get() = emptyList<Source>()
     }
@@ -56,7 +63,7 @@ internal data class SourceGroup(val language: String, val entries: List<SourceEn
  * The installed sources by language. An extension whose sources span several languages is one [SourceEntry.Multi]
  * row in the [MULTI] group, shown when one of its languages is enabled; its other sources are still offered by its
  * chips, after the enabled ones. The Local source ([localId]) is always in [OTHER], and so is each loaded extension
- * without sources ([sourceless], package to name), having no language either.
+ * without sources of its own ([sourceless]).
  *
  * [extensionOf] maps a source id to its extension's package and name. [selected] narrows the list to one language
  * chip (null: all): that language's group and the multi-language rows covering it, or just [MULTI].
@@ -69,7 +76,7 @@ internal fun groupSources(
     hiddenSources: Set<Long>,
     selected: String?,
     languageOrder: List<String>,
-    sourceless: Map<String, String> = emptyMap(),
+    sourceless: List<SourceEntry.NoSources> = emptyList(),
     localId: Long = 0L,
 ): List<SourceGroup> {
     val groups = LinkedHashMap<String, MutableList<SourceEntry>>()
@@ -97,7 +104,7 @@ internal fun groupSources(
             }
         }
     sources.find { it.id == localId }?.let { add(OTHER, SourceEntry.Single(it, null)) }
-    sourceless.forEach { (pkgName, name) -> add(OTHER, SourceEntry.NoSources(pkgName, name)) }
+    sourceless.forEach { add(OTHER, it) }
 
     return groups.entries
         .sortedWith(
@@ -111,6 +118,17 @@ internal fun groupSources(
             SourceGroup(language, entries.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }))
         }
 }
+
+/** The rows of the [loaded] extensions that [extensionOf] gives no source: they made none, or others have their ids. */
+internal fun sourcelessEntries(
+    loaded: List<Extension.Loaded>,
+    extensionOf: Map<Long, Pair<String, String>>,
+): List<SourceEntry.NoSources> = loaded
+    .filter { ext -> ext.sources.none { extensionOf[it.id]?.first == ext.pkgName } }
+    .map { ext ->
+        val sameAs = ext.sources.firstNotNullOfOrNull { extensionOf[it.id]?.second }
+        SourceEntry.NoSources(ext.pkgName, ext.name, sameAs)
+    }
 
 /** Each source's row in [groups], by source id. */
 internal fun entriesBySource(groups: List<SourceGroup>): Map<Long, SourceEntry> = buildMap {
@@ -380,14 +398,20 @@ internal fun BrowseHomeState.sheetModel(target: SheetTarget): SheetModel? {
     val entry = when (target) {
         is SheetTarget.Entry -> entryOf[target.sourceId]?.startingWith(target.sourceId)
         is SheetTarget.Package -> loaded[target.pkgName]?.sources?.firstNotNullOfOrNull { source ->
-            entryOf[source.id]?.startingWith(source.id)
+            entryOf[source.id]?.takeIf { it.pkgName == target.pkgName }?.startingWith(source.id)
         }
     }
     val pkgName = entry?.pkgName ?: (target as? SheetTarget.Package)?.pkgName
     val extension = pkgName?.let { pkg -> loaded[pkg] ?: installed.find { it.pkgName == pkg } }
     if (entry == null && extension == null) return null
-    // The Local source has no extension; a disabled extension's ids may not be known
-    val ids = if (extension != null) sourceIds(extension) else entry!!.sources.mapTo(HashSet()) { it.id }
+    val ids = when {
+        // The Local source
+        extension == null -> entry!!.sources.mapTo(HashSet()) { it.id }
+        // The series of its source ids are read through another extension
+        sourceless.any { it.pkgName == pkgName } -> emptySet()
+        // A disabled extension's may not be known
+        else -> sourceIds(extension)
+    }
     return SheetModel(
         name = entry?.name ?: extension!!.name,
         entry = entry,

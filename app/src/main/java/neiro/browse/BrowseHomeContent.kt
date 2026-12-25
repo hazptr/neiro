@@ -412,7 +412,10 @@ private fun EntrySubtitle(entry: SourceEntry, first: Source?, actions: BrowseAct
             onClick = { actions.openSource(entry.sourceFor(it)) },
             onMore = onMore,
         )
-        is SourceEntry.NoSources -> SubtitleText(stringResource(MR.strings.neiro_browse_no_sources))
+        is SourceEntry.NoSources -> SubtitleText(
+            entry.sameAs?.let { stringResource(MR.strings.neiro_browse_same_source, it) }
+                ?: stringResource(MR.strings.neiro_browse_no_sources),
+        )
     }
 }
 

@@ -332,8 +332,9 @@ class BrowseModelTest {
     @Test
     fun `a loaded extension without sources gets a row in Other that opens its sheet, with update and uninstall`() {
         val empty = loaded("ext.empty", "Empty").copy(lang = "", hasUpdate = true)
-        val sourceless = mapOf("ext.empty" to "Empty")
         val row = SourceEntry.NoSources("ext.empty", "Empty")
+        val sourceless = sourcelessEntries(listOf(empty), extensionOf)
+        sourceless shouldBe listOf(row)
         groupSources(sources, extensionOf, setOf("en"), emptySet(), null, order, sourceless).last().let {
             it.language shouldBe OTHER
             it.entries shouldBe listOf(row, SourceEntry.Single(local, null))
@@ -357,6 +358,36 @@ class BrowseModelTest {
             it.disabled shouldBe null
             it.inLibrary shouldBe 0
             state.needsUpdate(it.extension) shouldBe true
+        }
+    }
+
+    @Test
+    fun `an extension whose source ids another one has gets its own row and sheet`() {
+        val omni = loaded("ext.omni", "Omni", 10L, 11L, 12L)
+        val twin = loaded("ext.twin", "Omni (app)", 10L)
+        val partial = loaded("ext.partial", "Partial", 11L, 20L)
+        val owners = extensionOf + (20L to ("ext.partial" to "Partial"))
+        val row = SourceEntry.NoSources("ext.twin", "Omni (app)", sameAs = "Omni")
+        val sourceless = sourcelessEntries(listOf(omni, twin, partial), owners)
+        sourceless shouldBe listOf(row)
+
+        val state = BrowseHomeState(
+            entryOf = entriesBySource(group()),
+            loaded = listOf(omni, twin).associateBy { it.pkgName },
+            installed = listOf(omni, twin),
+            sourceless = sourceless,
+            inLibrary = mapOf(10L to 3),
+        )
+        rankByName("omni (app)", state.entries, state::searchNames) shouldBe listOf(row)
+        state.sheetModel(SheetTarget.Package("ext.twin"))!!.let {
+            it.name shouldBe "Omni (app)"
+            it.entry shouldBe null
+            it.extension shouldBe twin
+            it.inLibrary shouldBe 0
+        }
+        state.sheetModel(SheetTarget.Entry(10L))!!.let {
+            it.extension shouldBe omni
+            it.inLibrary shouldBe 3
         }
     }
 

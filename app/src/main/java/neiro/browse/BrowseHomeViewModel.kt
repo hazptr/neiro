@@ -136,7 +136,7 @@ class BrowseHomeViewModel(
             languageOrder = languageOrder,
             entryOf = entryOf,
             loaded = extensions.loaded.associateBy { it.pkgName },
-            sourceless = extensions.loaded.filter { it.sources.isEmpty() }.associate { it.pkgName to it.name },
+            sourceless = sourcelessEntries(extensions.loaded, extensionOf),
             installed = extensions.installed,
             installedPackages = installedPackages,
             available = extensions.available,
@@ -259,8 +259,8 @@ internal data class BrowseHomeState(
     /** Each source's row, every language and the hidden ones included. */
     val entryOf: Map<Long, SourceEntry> = emptyMap(),
     val loaded: Map<String, Extension.Loaded> = emptyMap(),
-    /** The loaded extensions that made no sources, package to name. */
-    val sourceless: Map<String, String> = emptyMap(),
+    /** The loaded extensions without sources of their own. */
+    val sourceless: List<SourceEntry.NoSources> = emptyList(),
     val installed: List<Extension.Installed> = emptyList(),
     val installedPackages: Set<String> = emptySet(),
     val available: List<Extension.Available> = emptyList(),
@@ -289,8 +289,7 @@ internal data class BrowseHomeState(
 ) {
     /** Every installed source's row once and each extension without sources, for search. */
     internal val entries: List<SourceEntry> by lazy {
-        entryOf.values.distinctBy { it.key } +
-            sourceless.map { (pkgName, name) -> SourceEntry.NoSources(pkgName, name) }
+        entryOf.values.distinctBy { it.key } + sourceless
     }
 
     /** The names search matches [entry] by: its own, its sources' and its extension's. */
