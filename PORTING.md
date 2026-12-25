@@ -42,7 +42,8 @@ After the merge:
   `versionName` lines plus `neiro.properties`. Neiro's dependencies are in `gradle/neiro.versions.toml`,
   not Mihon's catalog.
 - **Use Neiro's own copies of whole files Mihon also has.** Neiro's README, CONTRIBUTING and CODE_OF_CONDUCT are in `.github/`
-  (GitHub shows them ahead of the root ones), and Neiro's release workflow is `neiro-release.yml`; Mihon's own
+  (GitHub shows them ahead of the root ones), and Neiro's release workflow is `neiro-release.yml`
+  (`neiro-announce.yml` then posts the release to Discord); Mihon's own
   workflows only run in Mihon's repository.
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
