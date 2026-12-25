@@ -67,7 +67,6 @@ data object SettingsAdvancedScreen : SearchableSettings {
 
     @Composable
     override fun getPreferences(): List<Preference> {
-        val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val navigator = LocalNavigator.current
 
@@ -75,17 +74,13 @@ data object SettingsAdvancedScreen : SearchableSettings {
         val basePreferences = remember { graph.basePreferences }
         val networkPreferences = remember { graph.networkPreferences }
         val libraryPreferences = remember { graph.libraryPreferences }
-        val crashLogUtil = remember { graph.crashLogUtil }
+        val exportLogs = neiro.settings.crashLogExport()
 
         return listOf(
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_dump_crash_logs),
                 subtitle = stringResource(MR.strings.pref_dump_crash_logs_summary),
-                onClick = {
-                    scope.launch {
-                        crashLogUtil.dumpLogs()
-                    }
-                },
+                onClick = exportLogs,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = networkPreferences.verboseLogging,

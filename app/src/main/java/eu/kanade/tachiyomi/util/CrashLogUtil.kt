@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.util
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
@@ -30,9 +31,9 @@ class CrashLogUtil(
 ) {
 
     @IgnorableReturnValue
-    suspend fun dumpLogs(exception: Throwable? = null) = withContext(Dispatchers.IO) {
+    suspend fun dumpLogs(exception: Throwable? = null, saveTo: Uri? = null) = withContext(Dispatchers.IO) {
         try {
-            val file = context.createFileInCacheDir("mihon_crash_logs.txt")
+            val file = context.createFileInCacheDir(FILE_NAME)
 
             file.appendText(getDebugInfo() + "\n\n")
             getExtensionsInfo()?.let { file.appendText("$it\n\n") }
@@ -40,6 +41,13 @@ class CrashLogUtil(
 
             val logPriority = if (networkPreferences.verboseLogging.get()) "V" else "E"
             Runtime.getRuntime().exec("logcat *:$logPriority -d -v year -v zone -f ${file.absolutePath}").waitFor()
+
+            if (saveTo != null) {
+                context.contentResolver.openOutputStream(saveTo, "wt")!!.use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                }
+                return@withContext
+            }
 
             val uri = file.getUriCompat(context)
             withContext(Dispatchers.Main) { context.startActivityOrToast(uri.toShareIntent(context, "text/plain")) }
@@ -108,6 +116,10 @@ class CrashLogUtil(
         } else {
             null
         }
+    }
+
+    companion object {
+        const val FILE_NAME = "neiro_crash_logs.txt"
     }
 }
 

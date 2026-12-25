@@ -742,3 +742,5 @@ The changes inside Mihon's files, so a conflict is quick to place:
   import `neiro.reader.LoadingRing as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
   page), with `themeColorScheme` in `TachiyomiTheme.kt` for its colours.
 - **Download ahead:** `ReaderViewModel.downloadNextChapters` runs once per opened chapter (`downloadedAheadFor`).
+- **Crash logs:** `CrashScreen` and `SettingsAdvancedScreen` open `neiro.settings.crashLogExport` (Save or Share) instead
+  of calling `CrashLogUtil.dumpLogs`, which gains `saveTo` and writes `neiro_crash_logs.txt` (`FILE_NAME`).
