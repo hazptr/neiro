@@ -208,7 +208,7 @@ internal fun lineField(focused: Boolean): LookField {
         container = Color.Transparent,
         shape = RectangleShape,
         margin = FIELD_MARGIN,
-        modifier = Modifier.drawBehind {
+        modifier = Modifier.meetsEdges(colors.rule, reaches = true) { size.height }.drawBehind {
             fromStart {
                 val out = FIELD_MARGIN.toPx()
                 val y = size.height

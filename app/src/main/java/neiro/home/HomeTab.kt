@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -84,7 +86,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,6 +119,8 @@ import neiro.library.AddSeries
 import neiro.library.AddSeriesDialogs
 import neiro.look.MainButton
 import neiro.look.PictureEdge
+import neiro.look.WORDS_HEIGHT
+import neiro.look.Widths
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.Banner
@@ -328,82 +331,129 @@ private fun HomePage(
         onOpenPage = tryNextActions.open,
     )
     LaunchedEffect(added) { added.collect { if (it.id != tray.openId) onAdded() } }
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .onPlaced { words?.page = it }
-            .coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::openPage),
-    ) {
-        val width = maxWidth
-        val top = padding.calculateTopPadding()
-        val height = maxHeight - padding.calculateBottomPadding() - hiddenNavigationBar()
-        val edge = if (width >= 600.dp && width > height) PictureEdge.END else PictureEdge.FOOT
-        var pictureHeight by remember { mutableIntStateOf(0) }
+    val bottom = padding.calculateBottomPadding()
+    val top = padding.calculateTopPadding()
+    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::openPage)
+    val page: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { shown ->
         SeriesPullRefresh(
             refreshing = false,
             enabled = true,
             onRefresh = onUpdate,
             indicatorPadding = PaddingValues(top = top),
         ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll)
-                    .padding(bottom = padding.calculateBottomPadding() + 24.dp),
-            ) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = bottom + 24.dp), content = shown)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().onPlaced { words?.page = it }) {
+        val width = maxWidth
+        val full = maxHeight - bottom
+        val height = full - hiddenNavigationBar()
+        if (width >= Widths.WIDE && height < width * 1.2f && content.reading.isNotEmpty()) {
+            // An open series has the page's place
+            val beside = if (LocalBeside.current?.open != null) 0.dp else Widths.page(width, height)
+            val frame = remember { PictureFrame() }
+            Row {
+                Box(Modifier.weight(1f).then(taps)) {
+                    page {
+                        // The list alone scrolls: the words keep to its width
+                        SideEffect { words?.besideFoot = Int.MAX_VALUE }
+                        Spacer(Modifier.height(top + HEADER - WORDS_HEIGHT))
+                        HomeWordsSlot(Modifier)
+                        HeroText(content.reading, pager, frame, actions)
+                        if (!tryNext.isNullOrEmpty()) TryNextWall(tryNext, width - beside, tray, tryNextActions)
+                    }
+                    ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
+                }
+                if (beside > 0.dp) {
+                    Box(Modifier.width(beside).height(full)) {
+                        HeroPicture(content.reading, pager, PictureEdge.START, frame, actions, Modifier.fillMaxSize())
+                        ClockVeil(top, lookColors.bg, { 0f }) { height.toPx() }
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
+        var pictureHeight by remember { mutableIntStateOf(0) }
+        Box(taps) {
+            page {
                 if (content.reading.isEmpty()) {
                     Spacer(Modifier.height(top + if (words != null) HEADER else 0.dp))
                 } else {
                     // Its room is kept until the row is there, so the picture stays as it is
                     val under = if (tryNext?.isEmpty() == true) 0.dp else TRY_NEXT_HEIGHT
-                    Hero(content.reading, pager, edge, height, under, top, actions) {
+                    Hero(content.reading, pager, height, under, top, actions) {
                         pictureHeight = it
                         words?.besideFoot = it
                     }
                 }
                 if (!tryNext.isNullOrEmpty()) TryNextRow(tryNext, tray, tryNextActions)
             }
-        }
-        ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) {
-            if (content.reading.isEmpty()) 0f else pictureHeight - look.pictureCut(edge, width).toPx()
+            ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) {
+                if (content.reading.isEmpty()) 0f else pictureHeight - look.pictureCut(PictureEdge.FOOT, width).toPx()
+            }
         }
     }
 }
 
-/** The picture with the series' name, Continue, Home's words and the covers of the others at its [edge]. */
+/** The picture with the series' name, Continue, Home's words and the covers of the others under it. */
 @Composable
 private fun Hero(
     series: List<HomeSeries>,
     pager: PagerState,
-    edge: PictureEdge,
     height: Dp,
     under: Dp,
     top: Dp,
     actions: HomeActions,
     onPictureHeight: (Int) -> Unit,
 ) {
-    val item = series.getOrNull(pager.targetPage) ?: series.first()
-    val cover = movingCoverColors(item.cover)
     val frame = remember { PictureFrame() }
-    val look = appLook
     PictureAndRest(
-        edge = edge,
+        edge = PictureEdge.FOOT,
         height = height,
         under = under,
         top = top,
         picture = {
-            Pictures(
-                series = series,
-                pager = pager,
-                frame = frame,
-                actions = actions,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { onPictureHeight(it.height) }
-                    .then(look.pictureEdge(edge, item.share?.toFloat() ?: 0f, cover.container)),
-            )
+            val size = Modifier.fillMaxSize().onSizeChanged { onPictureHeight(it.height) }
+            HeroPicture(series, pager, PictureEdge.FOOT, frame, actions, size)
         },
     ) {
+        HeroText(series, pager, frame, actions) { HomeWordsSlot(Modifier.padding(top = 8.dp)) }
+    }
+}
+
+@Composable
+private fun HeroPicture(
+    series: List<HomeSeries>,
+    pager: PagerState,
+    edge: PictureEdge,
+    frame: PictureFrame,
+    actions: HomeActions,
+    modifier: Modifier,
+) {
+    val item = series.getOrNull(pager.targetPage) ?: series.first()
+    val color = movingCoverColors(item.cover).container
+    Pictures(
+        series = series,
+        pager = pager,
+        frame = frame,
+        actions = actions,
+        modifier = modifier.then(appLook.pictureEdge(edge, item.share?.toFloat() ?: 0f, color)),
+    )
+}
+
+/** What the picture is of, Continue unless the foot has it, and the covers of the others after the [words]. */
+@Composable
+private fun HeroText(
+    series: List<HomeSeries>,
+    pager: PagerState,
+    frame: PictureFrame,
+    actions: HomeActions,
+    words: @Composable () -> Unit = {},
+) {
+    val item = series.getOrNull(pager.targetPage) ?: series.first()
+    val cover = movingCoverColors(item.cover)
+    val look = appLook
+    Column {
         HeroName(item, series, actions)
         if (!item.isUpToDate) {
             val getSource = rememberGetSource(item)
@@ -419,21 +469,25 @@ private fun Hero(
                 )
             val number =
                 item.chapterNumber.takeIf { it >= 0 && getSource == null }?.let { formatChapterNumber(it) }
-            look.mainButton(
-                MainButton(
-                    label = label,
-                    number = number,
-                    together = number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) } ?: label,
-                    container = cover.container,
-                    content = cover.content,
-                    onClick = getSource?.get
-                        ?: { actions.read(item, item.page?.file?.let(PageImages::get), frame.rect) },
-                    enabled = getSource?.running != true,
-                ),
-                Modifier.padding(top = 12.dp),
+            val button = MainButton(
+                label = label,
+                number = number,
+                together = number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) } ?: label,
+                container = cover.container,
+                content = cover.content,
+                onClick = getSource?.get
+                    ?: { actions.read(item, item.page?.file?.let(PageImages::get), frame.rect) },
+                enabled = getSource?.running != true,
             )
+            val end = LocalFootEnd.current
+            if (end == null) {
+                look.mainButton(button, Modifier.padding(top = 12.dp))
+            } else {
+                SideEffect { end.button = button }
+                DisposableEffect(end) { onDispose { end.button = null } }
+            }
         }
-        HomeWordsSlot(Modifier.padding(top = 8.dp))
+        words()
         if (series.size > 1) CoverStrip(series, pager, actions)
     }
 }
@@ -441,8 +495,7 @@ private fun Hero(
 /**
  * The [picture] at the top of the screen, whose status bar is [top] high, as high as [rest] under it leaves it of
  * [height], so both show without scrolling where the screen allows, and [under] too while the picture keeps a third of
- * it. On its side, [rest] stands beside its foot; the picture leaves room for what follows, or takes all of
- * the [height] when it [fills] it.
+ * it. On its side it takes all of the [height], with [rest] beside its foot.
  */
 @Composable
 internal fun PictureAndRest(
@@ -451,7 +504,6 @@ internal fun PictureAndRest(
     under: Dp,
     top: Dp,
     modifier: Modifier = Modifier,
-    fills: Boolean = false,
     picture: @Composable () -> Unit,
     rest: @Composable () -> Unit,
 ) {
@@ -467,8 +519,7 @@ internal fun PictureAndRest(
         val wide = if (beside) (width * 0.52f).roundToInt() else width
         val text = column.measure(Constraints.fixedWidth(if (beside) width - wide else width))
         val high = if (beside) {
-            val least = (if (fills) height else top + (height - top - 48.dp).coerceIn(200.dp, 560.dp)).roundToPx()
-            maxOf(least, top.roundToPx() + text.height)
+            maxOf(height.roundToPx(), top.roundToPx() + text.height)
         } else {
             // Clear of the bar
             val free = (height - 8.dp).roundToPx() - text.height
@@ -630,7 +681,7 @@ private fun Pictures(
             val item = series.getOrNull(page) ?: return@HorizontalPager
             val label = stringResource(MR.strings.neiro_home_continue).takeUnless { item.isUpToDate }
             HomeMenuBox(menuOf(item, actions), Modifier.fillMaxSize()) { openMenu ->
-                HeroPicture(
+                SeriesPicture(
                     item,
                     Modifier
                         .fillMaxSize()
@@ -641,7 +692,7 @@ private fun Pictures(
             }
         }
         if (leaving != null && leaving.alpha.value > 0f) {
-            HeroPicture(leaving.series, Modifier.fillMaxSize().graphicsLayer { alpha = leaving.alpha.value })
+            SeriesPicture(leaving.series, Modifier.fillMaxSize().graphicsLayer { alpha = leaving.alpha.value })
         }
     }
 }
@@ -658,7 +709,7 @@ private class Leaving(val series: HomeSeries) {
 
 /** The page [series] was left on, or its banner, or its cover, filling the space. Another one fades in over it. */
 @Composable
-private fun HeroPicture(series: HomeSeries, modifier: Modifier) {
+private fun SeriesPicture(series: HomeSeries, modifier: Modifier) {
     val file = series.page?.file
     // Read when it isn't in memory
     val loaded by produceState<Loaded?>(null, file) {

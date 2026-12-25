@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,9 +215,9 @@ internal fun rememberTryNextTray(
     return tray
 }
 
-/** [tray] under the [row] of covers. */
+/** [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. */
 @Composable
-internal fun TryNextTrayPanel(tray: TryNextTray, row: LazyListState, actions: TryNextActions) {
+internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, actions: TryNextActions) {
     val shown = tray.shown ?: return
     val known by remember(shown) { tray.follow(shown) }.collectAsStateWithLifecycle(shown.known)
     val sizes = rememberTraySizes()
@@ -230,7 +231,7 @@ internal fun TryNextTrayPanel(tray: TryNextTray, row: LazyListState, actions: Tr
         },
     ) {
         val series = known ?: return@Box
-        key(shown) { Tray(tray, shown, series, sizes, row, actions) }
+        key(shown) { Tray(tray, shown, series, sizes, cover, actions) }
     }
 }
 
@@ -240,16 +241,15 @@ private fun Tray(
     shown: TryNextTray.Shown,
     series: TraySeries,
     sizes: TraySizes,
-    row: LazyListState,
+    cover: Density.() -> Float,
     actions: TryNextActions,
 ) {
-    val look = appLook
     val suggestion = (shown.series.reason as? Reason.Like)?.suggestion?.takeUnless { series.manga.favorite }
     TrayPanel(
         series = series,
         place = shown.place,
         sizes = sizes,
-        cover = { row.middleOf(shown.series.mangaId, tray.index, look.margin.toPx()) },
+        cover = cover,
         actions = TrayActions(
             onOpenSeries = tray::openPage,
             onDownload = if (series.manga.isLocal()) null else ({ tray.download(series, it) }),
@@ -262,7 +262,7 @@ private fun Tray(
 }
 
 /** The middle of the cover of the series [id], at [index], from the row's start, in pixels; at the [margin] when out of sight. */
-private fun LazyListState.middleOf(id: Long, index: Int, margin: Float): Float = with(layoutInfo) {
+internal fun LazyListState.middleOf(id: Long, index: Int, margin: Float): Float = with(layoutInfo) {
     val item = visibleItemsInfo.find { it.key == id }
     val width = viewportEndOffset - viewportStartOffset
     when {

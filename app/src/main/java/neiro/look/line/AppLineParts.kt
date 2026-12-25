@@ -37,6 +37,8 @@ import neiro.look.MainButton
 import neiro.look.NumberText
 import neiro.look.PictureEdge
 import neiro.look.Rail
+import neiro.look.SideSpots
+import neiro.look.SideStyle
 import neiro.look.TraySpots
 import neiro.look.WordSpots
 import neiro.look.WordStyle
@@ -49,6 +51,7 @@ internal object AppLineParts : AppLookParts() {
 
     override val margin: Dp = LineMargin
     override val gap: Dp = 12.dp
+    override val iconShape: Shape = RoundedCornerShape(28)
 
     @Composable
     override fun title(text: String, modifier: Modifier) = Text(
@@ -152,6 +155,25 @@ internal object AppLineParts : AppLookParts() {
 
     @Composable
     override fun barTrack(spots: () -> BarSpots) = lineBarTrack(spots)
+
+    @Composable
+    override fun sideStyle(): SideStyle {
+        val colors = lookColors
+        return SideStyle(
+            place = LineType.group,
+            view = MaterialTheme.typography.titleSmall,
+            count = MaterialTheme.typography.bodySmall,
+            placeColor = colors.mid,
+            here = colors.ink,
+            viewColor = colors.mid,
+            marked = colors.ink,
+            markedCount = colors.mid,
+            markedNew = colors.accent,
+        )
+    }
+
+    @Composable
+    override fun sideTrack(spots: Density.() -> SideSpots) = lineSideTrack(spots)
 
     @Composable
     override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier): Boolean {

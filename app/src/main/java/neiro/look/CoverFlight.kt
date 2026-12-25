@@ -271,7 +271,7 @@ fun flightLeftByGesture() = CoverFlights.leftByGesture()
 fun CoverFlightHost(navigator: Navigator) {
     val density = LocalDensity.current
     val still = rememberStill()
-    val tablet = isTabletUi()
+    val tablet = isTabletUi() || windowWidth() >= Widths.BESIDE
     val window = LocalWindowInfo.current.containerSize
     val margin = appLook.margin
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

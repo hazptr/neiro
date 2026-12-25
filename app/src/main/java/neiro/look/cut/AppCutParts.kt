@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import neiro.look.AppLookParts
 import neiro.look.BarMetrics
 import neiro.look.BarSpots
@@ -40,17 +43,24 @@ import neiro.look.LookWords
 import neiro.look.MainButton
 import neiro.look.PictureEdge
 import neiro.look.Rail
+import neiro.look.SideSpots
+import neiro.look.SideStyle
 import neiro.look.TraySpots
 import neiro.look.WordSpots
 import neiro.look.WordStyle
 import neiro.look.coverageBar
 import neiro.look.lookColors
+import neiro.look.onSpot
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
+
+/** How steep the mark at the side is. */
+private const val SIDE_RISE = 0.105f
 
 internal object AppCutParts : AppLookParts() {
 
     override val margin: Dp = PageMargin
     override val gap: Dp = 8.dp
+    override val iconShape: Shape = CutCornerShape(bottomStartPercent = 26)
 
     @Composable
     override fun fitted(style: TextStyle, text: String) = style.fitted(text)
@@ -85,7 +95,13 @@ internal object AppCutParts : AppLookParts() {
 
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier =
-        Modifier.clip(if (edge == PictureEdge.FOOT) LongCutShape else remember { PanelShape(start = false) })
+        Modifier.clip(
+            when (edge) {
+                PictureEdge.FOOT -> LongCutShape
+                PictureEdge.END -> remember { PanelShape(start = false) }
+                PictureEdge.START -> remember { PanelShape(end = false) }
+            },
+        )
 
     override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.FOOT) longCut(width) else 0.dp
 
@@ -239,6 +255,50 @@ internal object AppCutParts : AppLookParts() {
                     drawPath(Path().apply { panel(left, 0f, right, size.height, lean) }, colors.ink)
                 }
             }
+    }
+
+    @Composable
+    override fun sideStyle(): SideStyle {
+        val colors = lookColors
+        return SideStyle(
+            place = CutType.heading.sized(23.sp),
+            view = CutType.rowSmall,
+            count = CutType.small,
+            placeColor = colors.ink,
+            here = colors.ink,
+            viewColor = colors.mid,
+            marked = colors.bg,
+            markedCount = colors.bg,
+            markedNew = colors.bg,
+        )
+    }
+
+    /** One tall panel; the row shown is cut out of it, its upper and lower side rising like a picture's long cut. */
+    @Composable
+    override fun sideTrack(spots: Density.() -> SideSpots): Modifier {
+        val colors = lookColors
+        return Modifier.drawBehind {
+            drawRect(colors.bg)
+            drawRect(colors.tone)
+            leftToRight {
+                val at = spots()
+                val middle = (at.inset + size.width) / 2
+                val inside = 3.dp.toPx()
+                onSpot(at) { row ->
+                    fun cut(more: Float) = Path().apply {
+                        val top = row.top + inside - more
+                        val foot = row.foot - inside + more
+                        moveTo(0f, top + middle * SIDE_RISE)
+                        lineTo(size.width, top - (size.width - middle) * SIDE_RISE)
+                        lineTo(size.width, foot - (size.width - middle) * SIDE_RISE)
+                        lineTo(0f, foot + middle * SIDE_RISE)
+                        close()
+                    }
+                    drawPath(cut(4.dp.toPx()), colors.bg)
+                    drawPath(cut(0f), colors.ink)
+                }
+            }
+        }
     }
 
     @Composable

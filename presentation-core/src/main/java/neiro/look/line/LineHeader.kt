@@ -63,18 +63,20 @@ internal fun LineHeader(
         { scrollBehavior?.state?.let { (-it.contentOffset / SCROLL).coerceIn(0f, 1f) } ?: 0f }
     }
     val container = backgroundColor ?: colors.bg
+    val line = {
+        val shown = when {
+            isActionMode -> 1f
+            // A bar that fades in over its page has its line with it
+            scrollBehavior == null -> backgroundColor?.alpha ?: 0f
+            else -> scrolled()
+        }
+        val color = if (isActionMode) colors.accent else colors.rule
+        color.copy(alpha = color.alpha * shown)
+    }
     TopAppBar(
-        modifier = modifier.drawWithContent {
+        modifier = modifier.meetsEdges(line) { size.height - LineThin.toPx() / 2 }.drawWithContent {
             drawContent()
-            val shown = when {
-                isActionMode -> 1f
-                // A bar that fades in over its page has its line with it
-                scrollBehavior == null -> backgroundColor?.alpha ?: 0f
-                else -> scrolled()
-            }
-            if (shown == 0f) return@drawWithContent
-            val color = if (isActionMode) colors.accent else colors.rule
-            restLine(0f, size.width, size.height - LineThin.toPx() / 2, color.copy(alpha = color.alpha * shown))
+            restLine(0f, size.width, size.height - LineThin.toPx() / 2, line())
         },
         navigationIcon = {
             if (isActionMode) {

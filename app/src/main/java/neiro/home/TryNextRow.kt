@@ -3,6 +3,7 @@ package neiro.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -24,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -57,21 +60,7 @@ internal class TryNextActions(
 @Composable
 internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: TryNextActions) {
     val look = appLook
-    val type = MaterialTheme.typography
-    val title = stringResource(MR.strings.neiro_try_next)
-    Text(
-        text = title,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = look.margin, end = look.margin, top = 12.dp)
-            .heightIn(min = 40.dp)
-            .wrapContentHeight()
-            .semantics { heading() },
-        style = look.fitted(type.titleLarge, title),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-    val label = stringResource(MR.strings.neiro_tray_open)
+    TryNextTitle()
     val state = rememberLazyListState()
     val shown = tray.listed(row)
     remember(shown) {
@@ -87,35 +76,91 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
         contentPadding = PaddingValues(horizontal = look.margin),
         horizontalArrangement = Arrangement.spacedBy(look.gap),
     ) {
-        items(shown, key = { it.mangaId }) { series ->
-            val reason = reasonText(series.reason)
-            HomeMenuBox(menuOf(series, actions), Modifier.animateItem()) { openMenu ->
-                Column(
-                    Modifier
-                        .width(COVER)
-                        .semantics { selected = series.mangaId == tray.openId }
-                        .seriesClick("${series.title}, $reason", label, openMenu) { tray.tap(series) },
-                ) {
-                    look.cover(series.cover, series.title, Modifier.fillMaxWidth())
-                    Text(
-                        text = series.title,
-                        modifier = Modifier.padding(top = 6.dp),
-                        style = look.fitted(type.titleSmall, series.title),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = reason,
-                        color = lookColors.mid,
-                        style = look.fitted(type.bodySmall, reason),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        items(shown, key = { it.mangaId }) { TryNextCover(it, tray, actions, COVER, Modifier.animateItem()) }
+    }
+    val openId = tray.shown?.series?.mangaId ?: return
+    TryNextTrayPanel(tray, { state.middleOf(openId, tray.index, look.margin.toPx()) }, actions)
+}
+
+/** As [TryNextRow], all of them at once on a page [width] wide. A tap opens one under its row. */
+@Composable
+internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray, actions: TryNextActions) {
+    val look = appLook
+    TryNextTitle()
+    val room = width - look.margin * 2 + look.gap
+    val columns = (room / (COVER + look.gap)).toInt().coerceAtLeast(2)
+    val step = room / columns
+    val openId = tray.shown?.series?.mangaId
+    tray.listed(all).chunked(columns).forEach { row ->
+        val open = row.indexOfFirst { it.mangaId == openId }
+        Row(
+            modifier = Modifier.padding(start = look.margin, end = look.margin, top = 4.dp, bottom = 8.dp).onPlaced {
+                if (open >= 0) tray.rowFoot = it.positionInParent().y.roundToInt() + it.size.height
+            },
+            horizontalArrangement = Arrangement.spacedBy(look.gap),
+        ) {
+            row.forEach { key(it.mangaId) { TryNextCover(it, tray, actions, step - look.gap) } }
+        }
+        if (open >= 0) {
+            TryNextTrayPanel(tray, { (look.margin + step * open + (step - look.gap) / 2).toPx() }, actions)
         }
     }
-    TryNextTrayPanel(tray, state, actions)
+}
+
+@Composable
+private fun TryNextTitle() {
+    val look = appLook
+    val title = stringResource(MR.strings.neiro_try_next)
+    Text(
+        text = title,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = look.margin, end = look.margin, top = 12.dp)
+            .heightIn(min = 40.dp)
+            .wrapContentHeight()
+            .semantics { heading() },
+        style = look.fitted(MaterialTheme.typography.titleLarge, title),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun TryNextCover(
+    series: TryNextSeries,
+    tray: TryNextTray,
+    actions: TryNextActions,
+    width: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val look = appLook
+    val type = MaterialTheme.typography
+    val reason = reasonText(series.reason)
+    val label = stringResource(MR.strings.neiro_tray_open)
+    HomeMenuBox(menuOf(series, actions), modifier) { openMenu ->
+        Column(
+            Modifier
+                .width(width)
+                .semantics { selected = series.mangaId == tray.openId }
+                .seriesClick("${series.title}, $reason", label, openMenu) { tray.tap(series) },
+        ) {
+            look.cover(series.cover, series.title, Modifier.fillMaxWidth())
+            Text(
+                text = series.title,
+                modifier = Modifier.padding(top = 6.dp),
+                style = look.fitted(type.titleSmall, series.title),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = reason,
+                color = lookColors.mid,
+                style = look.fitted(type.bodySmall, reason),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

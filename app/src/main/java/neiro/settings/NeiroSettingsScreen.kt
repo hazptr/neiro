@@ -17,7 +17,6 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
-import mihon.presentation.core.util.isTabletUi
 import neiro.chapters.QuickChipsSheet
 import neiro.chapters.quickChipsSummary
 import neiro.chapters.rememberQuickChipChoice
@@ -32,6 +31,7 @@ import neiro.library.LibraryViews
 import neiro.library.rememberViewUnlocker
 import neiro.look.Look
 import neiro.look.LookPreferences
+import neiro.look.isWide
 import neiro.look.rememberLookChange
 import neiro.look.title
 import neiro.series.SeriesKey
@@ -97,6 +97,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val quickChips = quickChipsSummary(rememberQuickChipChoice())
         val changeLook = rememberLookChange()
         val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
+        val isAtSide = home.tabsAtSide.collectAsState().value && isWide()
         return listOf(
             Preference.PreferenceItem.ListPreference(
                 preference = LookPreferences.instance.look,
@@ -125,20 +126,24 @@ data object NeiroSettingsScreen : SearchableSettings {
                         preference = home.swipeTabs,
                         title = stringResource(MR.strings.neiro_swipe_tabs),
                     ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.tabsAtSide,
+                        title = stringResource(MR.strings.neiro_tabs_at_side),
+                        visible = isWide(),
+                    ),
                     Preference.PreferenceItem.ListPreference(
                         preference = home.tabBarSize,
+                        visible = !isAtSide,
                         entries = mapOf(
                             TabBarSize.DEFAULT to stringResource(MR.strings.label_default),
                             TabBarSize.LARGE to stringResource(MR.strings.neiro_tab_bar_size_large),
                         ),
                         title = stringResource(MR.strings.neiro_tab_bar_size),
-                        // Tablets have a rail
-                        visible = !isTabletUi(),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.tabBarLabels,
+                        visible = !isAtSide,
                         title = stringResource(MR.strings.neiro_tab_bar_labels),
-                        visible = !isTabletUi(),
                     ),
                 ),
             ),

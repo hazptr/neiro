@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import neiro.home.HomePreferences
+import neiro.home.LocalBeside
 import neiro.story.Word
 import neiro.tray.TrayRows
 import neiro.tray.rememberLibraryTray
@@ -111,8 +112,6 @@ fun libraryViewContent(
     val swipe by remember { HomePreferences.instance.librarySwipeViews }.collectAsState()
     val context = LocalContext.current
     val viewLocks = remember { context.metroGraph<ViewLocksGraph>().viewLocks }
-    // The rail has the views
-    val rail = LocalLibraryRail.current
     // While a search or filter narrows the list, views count what it lists
     val narrowed = !searchQuery.isNullOrEmpty() || hasActiveFilters
     // Each view's listed count, worked out again only when the library's state changes
@@ -127,6 +126,8 @@ fun libraryViewContent(
             getItemCountForCategory
         }
     }
+
+    LibraryListed.Publish(narrowed, count)
 
     val header = remember { HeaderScroll() }
     val searching = !searchQuery.isNullOrEmpty()
@@ -164,7 +165,8 @@ fun libraryViewContent(
                 onOpenSeries = onClickManga,
             )
             tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
-            tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)
+            // Beside the list a series opens as its page
+            if (LocalBeside.current == null) tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)
             var isRefreshing by remember(view.id) { mutableStateOf(false) }
             // As high as it was, until it is measured again
             var headerHeight by rememberSaveable { mutableIntStateOf(0) }
@@ -248,7 +250,6 @@ fun libraryViewContent(
                 count = count,
                 pages = pages,
                 selecting = selecting,
-                hasRail = rail,
                 modifier = Modifier
                     // It goes behind the clock's strip, not under the clock
                     .padding(top = top)

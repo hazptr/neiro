@@ -92,7 +92,6 @@ internal fun SetupFirst(
                 modifier = Modifier
                     .verticalScroll(scroll)
                     .padding(PaddingValues(bottom = padding.calculateBottomPadding())),
-                fills = true,
                 picture = {
                     Crossfade(
                         targetState = restoring || hasSeries,

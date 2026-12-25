@@ -30,12 +30,13 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * Each view's look ([ViewLook]) as it changes, the running library update's progress included; with [narrowed] (a
- * search or filter narrows the library list) without unread badges, which count the whole view. Call it in the
+ * Each view's look ([ViewLook]) as it changes, the running library update's progress included; while a
+ * search or filter narrows the library list without unread badges, which count the whole view. Call it in the
  * composable that draws the looks, so a change recomposes it directly.
  */
 @Composable
-internal fun rememberViewLooks(narrowed: Boolean = LocalLibraryNarrowed.current): ViewLookup {
+internal fun rememberViewLooks(): ViewLookup {
+    val narrowed = LocalLibraryNarrowed.current
     val context = LocalContext.current
     val looks by remember { context.metroGraph<LibraryLooksGraph>().libraryLooks.looks }
         .collectAsStateWithLifecycle()

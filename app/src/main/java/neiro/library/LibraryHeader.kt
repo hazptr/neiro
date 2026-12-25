@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +53,7 @@ import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.appLook
 import neiro.look.grouped
+import neiro.look.isWide
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.preview.appLocale
@@ -115,8 +119,8 @@ internal class ViewMark(at: Int) {
 
 /**
  * The library's top: the search field with the filters, the views of [tree] as words and the subviews of the [shown]
- * one under them, and the filters that are on. While [selecting] Mihon's bar has the field's place; with the rail the
- * [tree]'s words are there ([hasRail]). [count] is how many series a view lists, null when that isn't to be shown.
+ * one under them, and the filters that are on. While [selecting] Mihon's bar has the field's place; [count] is how many
+ * series a view lists, null when that isn't to be shown.
  */
 @Composable
 internal fun LibraryHeader(
@@ -126,24 +130,28 @@ internal fun LibraryHeader(
     count: (Category) -> Int?,
     pages: SwipePages,
     selecting: Boolean,
-    hasRail: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val node = tree.firstOrNull { node -> node.holds(shown.id) } ?: tree.firstOrNull()
     val switcher = ViewSwitcher(rememberViewLooks(), rememberViewMenu(), rememberViewUnlocker())
     Column(modifier) {
         if (selecting) Spacer(Modifier.height(SELECTING_GAP)) else LibrarySearch(listed)
-        if (!hasRail) {
-            ViewWords(
-                views = tree.map { it.view },
-                indexOf = { id -> tree.indexOfFirst { it.holds(id) } },
-                shown = shown,
-                name = { viewName(it) },
-                count = { count(it) ?: listed.takeIf { _ -> it.id == LibraryViews.ALL_ID && it.id == shown.id } },
-                place = ViewMenuPlace.Tile,
-                pages = pages,
-                switcher = switcher,
-            )
+        val hasSheet = isWide() && tree.size > MANY
+        if (!LocalViewsAtSide.current) {
+            Box(contentAlignment = Alignment.CenterEnd) {
+                ViewWords(
+                    views = tree.map { it.view },
+                    indexOf = { id -> tree.indexOfFirst { it.holds(id) } },
+                    shown = shown,
+                    name = { viewName(it) },
+                    count = { count(it) ?: listed.takeIf { _ -> it.id == LibraryViews.ALL_ID && it.id == shown.id } },
+                    place = ViewMenuPlace.Tile,
+                    pages = pages,
+                    switcher = switcher,
+                    end = if (hasSheet) ALL_VIEWS else 0.dp,
+                )
+                if (hasSheet) AllViews(tree, shown, count, switcher)
+            }
         }
         if (node != null && node.children.isNotEmpty()) {
             val views = listOf(node.view) + node.children
@@ -162,9 +170,9 @@ internal fun LibraryHeader(
     }
 }
 
-private fun ViewNode.holds(id: Long) = view.id == id || children.any { it.id == id }
+internal fun ViewNode.holds(id: Long) = view.id == id || children.any { it.id == id }
 
-private class ViewSwitcher(val look: (Category) -> ViewLook, val menu: ViewMenuHost, val unlocker: ViewUnlocker)
+internal class ViewSwitcher(val look: (Category) -> ViewLook, val menu: ViewMenuHost, val unlocker: ViewUnlocker)
 
 /** One row of views. [indexOf] gives a view's place in it, below 0 for none. */
 @Composable
@@ -177,6 +185,7 @@ private fun ViewWords(
     place: ViewMenuPlace,
     pages: SwipePages,
     switcher: ViewSwitcher,
+    end: Dp = 0.dp,
 ) {
     val libraryViews = remember { LibraryViews.instance }
     val selected = indexOf(shown.id).coerceAtLeast(0)
@@ -199,8 +208,10 @@ private fun ViewWords(
             onClick = { switcher.unlocker.open(view, label) { libraryViews.select(view.id) } },
         )
     }
+    val density = LocalDensity.current
     PlaceWords(
         words = words,
+        end = { with(density) { end.roundToPx() } },
         selected = selected,
         place = { mark.place(pages.incomingView?.let(indexOf) ?: -1, pages.part) },
         minor = isMinor,
@@ -307,3 +318,6 @@ internal fun viewName(view: Category): String =
 /** What the search field is higher than the bar that has its place while selecting. */
 private val SELECTING_GAP = 8.dp
 private const val MOVE_MS = 240
+
+/** More views than this are hard to find as words. */
+private const val MANY = 8

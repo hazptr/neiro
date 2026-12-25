@@ -58,8 +58,9 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** Where a view's menu hangs: a view shows as its tile and as its subviews' All pill at once, each with its own menu. */
-internal enum class ViewMenuPlace { Tile, Pill }
+/** Where a view's menu hangs: a view shows as its tile and as its subviews' All pill at once, and in the
+ * sheet of all, each with its own menu. At the side it says the whole name, which may be cut there. */
+internal enum class ViewMenuPlace { Tile, Pill, Sheet, Side }
 
 /** The view whose menu is open and where, and the dialog its menu opened, for the tiles and pills of one switcher. */
 @Stable
@@ -143,6 +144,13 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
     val graph = remember { context.metroGraph<ViewMenuGraph>() }
     val close = host::close
     DropdownMenu(expanded = true, onDismissRequest = close) {
+        if (place == ViewMenuPlace.Side) {
+            Text(
+                text = viewName(view),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
         ViewActions(view, close)
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         if (view.id != LibraryViews.ALL_ID) {

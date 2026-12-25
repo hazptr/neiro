@@ -447,6 +447,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Store icons:** Mihon's `ExtensionStore.iconUrl` and its `extension_store` column. One Neiro line in
   `NetworkExtensionStore`: `iconUrl = StoreIcons.resolve(iconUrl, indexUrl)` (relative icons resolved against the
   index). `ExtensionStoresContent` is Mihon's; Browse draws the icon with `neiro.extension.StoreIcon`.
+- Icons: `neiro.browse.TileIcon` cuts the tile out of an extension's icon and gives it the look's `iconShape`.
+  `BrowseIcons.kt`: an early return each in `SourceIcon` and `ExtensionIcon` (not for stubs and ones not loaded).
 - **Extensions lib preview API:** tachiyomix 1.7 (main), in `source-api`:
   `SManga`/`SMangaImpl` (incl. `ContentRating`, `Rating`, `ExternalLink`, `Tracker`, `Stats`, `banner`),
   `SChapter`/`SChapterImpl` (incl. `Thumbnail`, `Stats`), `SMangaUpdate` (suspend callbacks incl. `related`, the value
@@ -501,7 +503,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A release that adds a
   setting adds it to `NewSetting` with its version code.
 - **Home, Library, Browse, More:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s
-  root, so Back ends there), then returns when `neiro.home.neiroHome(tabNavigator) { tabBadge(it) }` is true, which it
+  root, so Back ends there), then returns when `neiro.home.neiroHome(tabNavigator)` is true, which it
   always is: Mihon's layout after it isn't used, nor its `TABS`. Since its `ResultEffect`s don't run either, `neiroHome`
   handles `TabEvent` and `ShowBottomNavEvent` itself (the result bus has one channel per key, so only one collector may
   run). After each Mihon merge diff `HomeScreen.kt` and port its changes into `neiro.home`.
@@ -611,11 +613,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `libraryManga.filter(LibraryViewUpdate.inCategories(inputData, categoryId))`. The filter sheet is Mihon's
   `LibrarySettingsDialog` without its "Show category tabs" row (four lines removed: the words are always there),
   opened by tapping Library again (Mihon's reselect) or the field's filter icon. Strings
-  `neiro_library_*`. Tablets (no hook): `neiro.home.HomeLayout` draws `neiro.library.LibraryRail` instead of Mihon's
-  rail items: the top-level views as words (no Library item; a word opens the library on its view, the shown
-  view's word again opens the filter sheet) and the other tabs. It reads the library's state from the same
-  `LibraryViewModel` (`metroViewModel`, the home entry's store, shared with `LibraryTab`). Under it
-  (`LocalLibraryRail`) `LibraryHeader` leaves the top-level views out. Without Library in the bar the rail has only the tabs.
+  `neiro_library_*`. From 600dp of window width (no hook; `neiro.look.Widths`) the foot is
+  split: the places at its start, and at its end the button Home hands it (`LocalFootEnd`) or a series page's foot. With
+  `pref_neiro_tabs_at_side` the places stand at the window's side instead (`neiro.home.SideBar`; on trial, one of the two
+  goes), the library's top-level views under Library (`neiro.library.SideViews`), which its header then leaves out. From 820dp a
+  series opens beside the places (`neiro.home.BesideScene`): `MainActivity` puts `rememberBesideStrategy(navigator)`
+  last in its `sceneStrategies`, `MangaScreen`'s `isTabletUi` is `neiro.look.hasColumns()`, and `Navigator` has
+  `swapping`. In a wide window
+  more than eight views get an arrow after their words, which opens all of them in a sheet (`neiro.library.AllViews`).
 - **Setup:** `neiro.setup` takes the place of Mihon's onboarding, whose files stay and are never called
   (`ShowOnboarding` and `OnboardingRoute`; a merge must not bring a call back). `neiroHome` draws it: `SetupFirst`
   instead of the app until Start, with the choices about a library once there is one. `setupStage` decides from
@@ -690,8 +695,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `CategoryRenameDialog`/`CategoryDeleteDialog`).
   Library updates writes Mihon's `updateCategories` / `updateCategoriesExclude`, the sets Mihon's Global update
   categories screen shows, and the worker reads them as Mihon does: a subcategory is a category like any other, no
-  inheritance from its parent. The tablet rail shows the
-  view's unread sum (Mihon's unread badge setting); words show a ring while the library update has the view's series queued
+  inheritance from its parent. The sheet of all views shows
+  each view's unread sum (Mihon's unread badge setting); words show a ring while the library update has the view's series queued
   and a pause sign when Mihon's `updateCategories` / `updateCategoriesExclude` leave the view out (excluded, or others
   included and not it; `neiro.library.LibraryLooks`). Hooks in `LibraryUpdateWorker`: `doWork`'s
   `UpdateRuns.track` (Library updates below) runs `neiro.library.LibraryUpdateProgress.track`,
@@ -750,7 +755,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   hands `showUpdateNotifications` `HiddenSeries.awaitNotifiable(newUpdates)` (series of every locked view, open or
   not: notifications outlive the session). Neiro's own: views (`LibraryViews.of`: hidden ones dropped; a closed view
   shown goes back to All), the
-  rail and its counts. A closed word has a padlock and no marks; an open one a small
+  sheet of all views and its counts. A closed word has a padlock and no marks; an open one a small
   open padlock (an eye for a hidden one). Backups: `BackupCategory.neiroLock` (9302: 1 locked, 2 hidden), restored by
   name; a restore never takes a lock off. Strings `neiro_view_lock*`, `neiro_view_hide`, `neiro_view_hidden`,
   `neiro_view_reveal`; icon `lock_open` added.
@@ -801,3 +806,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   three lines in `LibrarySettingsDialog`'s `SortPage`. If Mihon takes the flag, move it with a migration. The filters are
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
+- **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.5, which wins over Mihon's 60 and loses to
+  61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
+  or drop the folder and both lines, plus `ReaderChromePages.ProgressPage`'s `contentBounds`, which only that build has.
+- **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its ring is (`contentBounds`), so the
+  renderer captures only that.
+- **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
+  (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
+  draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`
+  import `neiro.reader.LoadingRing as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
+  page), with `themeColorScheme` in `TachiyomiTheme.kt` for its colours.
+- **Download ahead:** `ReaderViewModel.downloadNextChapters` runs once per opened chapter (`downloadedAheadFor`).

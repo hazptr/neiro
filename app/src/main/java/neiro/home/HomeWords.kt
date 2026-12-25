@@ -57,7 +57,6 @@ import mihon.icons.materialsymbols.rounded.CalendarMonth
 import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Search
-import mihon.presentation.core.util.isTabletUi
 import neiro.look.LookIcon
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
@@ -140,6 +139,8 @@ internal fun HomeWordsRow(
     pages: List<TopLevelRoute>,
     selected: Int,
     position: () -> Float,
+    /** The camera's place at the sides of the pages. */
+    cutout: WindowInsets,
     newCount: Int,
     onSelect: (TopLevelRoute) -> Unit,
 ) {
@@ -147,8 +148,6 @@ internal fun HomeWordsRow(
     val colors = lookColors
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.getTop(density) + with(density) { (HEADER - WORDS_HEIGHT).roundToPx() }
-    // The rail has a tablet's
-    val cutout = if (isTabletUi()) WindowInsets(0) else WindowInsets.displayCutout
     val sides = LocalLayoutDirection.current.let { cutout.getLeft(density, it) to cutout.getRight(density, it) }
     val actions = with(density) { ACTIONS.roundToPx() }
     val last = pages.lastIndex

@@ -2,7 +2,6 @@ package neiro.settings
 
 import android.app.Application
 import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.Badge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,7 +21,6 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -97,12 +95,9 @@ fun MarkNewSettingsSeen() {
     }
 }
 
-/** A dot for the More tab, the way to new settings; null while there are none. */
+/** More is the way to new settings. */
 @Composable
-internal fun newSettingsBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
-    if (tab != TopLevelRoute.More || unseen().isEmpty()) return null
-    return { Badge() }
-}
+internal fun hasNewSettings(): Boolean = unseen().isNotEmpty()
 
 /** A dot after a settings row's [title] when it is a new setting's, or Settings' or Neiro's on the way to one. */
 @Composable

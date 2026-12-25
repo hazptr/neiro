@@ -54,6 +54,7 @@ internal fun LineButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .meetsEdges(rule) { center.y }
             .drawBehind {
                 fromStart {
                     lineBead(
@@ -174,6 +175,7 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
     Box(
         modifier = Modifier
             .background(colors.bg)
+            .meetsEdges(colors.rule) { LineThin.toPx() / 2 }
             .drawBehind {
                 // Across the top at rest, so the list ends at something
                 fromStart { restLine(0f, size.width, LineThin.toPx() / 2, colors.rule) }
@@ -208,5 +210,5 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
     }
 }
 
-/** Farther than a button is from the screen's side. */
-private val OFF_SCREEN = 2000.dp
+/** Farther than a button or the bar is from the screen's side. */
+internal val OFF_SCREEN = 2000.dp

@@ -4,12 +4,13 @@ import android.os.Build
 import android.view.RoundedCorner
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -30,13 +32,15 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Favorite
-import mihon.presentation.core.util.isTabletUi
 import neiro.home.SeriesStand
 import neiro.home.movingCoverColors
 import neiro.look.Foot
 import neiro.look.FootSide
 import neiro.look.MainButton
+import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.isWide
+import neiro.look.windowWidth
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
@@ -84,13 +88,15 @@ fun StoryFoot(story: Story) {
                     },
                 )
             },
-            corner = if (isTabletUi()) 0.dp else cornerRoom(),
+            corner = cornerRoom(),
         ),
         // The chapters behind it take no taps through it
         Modifier.pointerInput(Unit) {}.windowInsetsPadding(
-            WindowInsets.navigationBars.union(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+            WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-        ).fillMaxWidth().wrapContentWidth().widthIn(max = 600.dp),
+        ).fillMaxWidth().then(
+            if (isWide()) Modifier.wrapContentWidth(Alignment.End).width(Widths.foot(windowWidth())) else Modifier,
+        ),
     )
 }
 

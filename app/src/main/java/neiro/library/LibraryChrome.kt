@@ -6,7 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * The library's top bar outside selection mode: it draws nothing and hands its search and filters to
@@ -57,6 +56,3 @@ object LibraryChrome {
         if (registered.value === actions) registered.value = null
     }
 }
-
-/** Whether the home screen's rail shows the library's views ([LibraryRail]). */
-val LocalLibraryRail = staticCompositionLocalOf { false }

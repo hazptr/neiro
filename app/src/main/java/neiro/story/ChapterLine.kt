@@ -140,6 +140,8 @@ fun ChapterLine(
     val look = appLook
     val colors = lookColors
     val isQuiet = read || row.locked
+    // Told from the unread at a glance, also where the look's quiet text is nearly as light
+    val quiet = if (read) colors.done else colors.mid
     val name = remember(title, row.number) { titleWithout(title, row.number) }
     // With nothing but its number for a name, the date is what tells it apart
     val shownDate = date.takeIf { it != stringResource(MR.strings.not_applicable) }
@@ -178,7 +180,7 @@ fun ChapterLine(
                     modifier = Modifier.weight(1f, fill = false).semantics {
                         contentDescription = if (name.isEmpty()) "$title, $text" else title
                     },
-                    color = if (isQuiet) colors.mid else colors.ink,
+                    color = if (isQuiet) quiet else colors.ink,
                     style = look.fitted(MaterialTheme.typography.bodyLarge, text),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -209,16 +211,17 @@ fun ChapterLine(
                         Quiet(
                             text = facts.joinToString(" · "),
                             modifier = Modifier.padding(end = 8.dp),
+                            color = quiet,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Row { ChapterCounts(row, colors.mid) }
+                    Row { ChapterCounts(row, quiet) }
                 }
             }
             row.note?.let {
                 Text(
                     text = it,
-                    color = colors.mid,
+                    color = quiet,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

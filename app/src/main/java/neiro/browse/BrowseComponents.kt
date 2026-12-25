@@ -46,13 +46,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.components.label
-import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.data.coil.InstalledExtensionIcon
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -69,7 +65,6 @@ import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import androidx.compose.ui.res.painterResource as androidPainterResource
 
 /** A section title in the list, with an optional trailing part (a label or a menu). */
 @Composable
@@ -227,27 +222,7 @@ internal fun ExtensionRowIcon(
 /** An installed extension's own icon, also for one that isn't loaded. */
 @Composable
 internal fun InstalledIcon(extension: Extension.Installed, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    if (extension is Extension.Loaded) {
-        ExtensionIcon(extension = extension, modifier = modifier.size(size), showAudio = false)
-        return
-    }
-    val context = LocalContext.current
-    val fallback = androidPainterResource(R.mipmap.ic_default_source)
-    AsyncImage(
-        model = remember(extension.pkgName, extension.versionCode) {
-            InstalledExtensionIcon(
-                extension.pkgName,
-                extension.versionCode,
-                context.resources.displayMetrics.densityDpi,
-            )
-        },
-        contentDescription = null,
-        placeholder = fallback,
-        error = fallback,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size / 5)),
-    )
+    ExtensionTile(extension, modifier.size(size))
 }
 
 @Composable

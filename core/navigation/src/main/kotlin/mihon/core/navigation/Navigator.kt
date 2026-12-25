@@ -31,7 +31,16 @@ val LocalNavigator = compositionLocalOf<Navigator> {
  * The only way to change a back stack. Its root can't be removed, so [NavigatorDisplay] never gets an empty stack.
  */
 @Stable
-class Navigator internal constructor(internal val backStack: NavBackStack<NavKey>) {
+class Navigator internal constructor(
+    internal val backStack: NavBackStack<NavKey>,
+    private val swaps: (NavKey) -> Boolean = { false },
+) {
+
+    /**
+     * The same stack for what stands beside its top: a route that [swaps] takes the place of one there, or closes it when
+     * it is the same.
+     */
+    fun swapping(swaps: (NavKey) -> Boolean) = Navigator(backStack, swaps)
 
     val routes: List<NavKey> get() = backStack
 
@@ -45,6 +54,11 @@ class Navigator internal constructor(internal val backStack: NavBackStack<NavKey
      * Skips [route] if it's already on top, so a repeated tap doesn't open it twice.
      */
     fun push(route: NavKey) {
+        if (swaps(route)) {
+            val isOpen = current == route
+            while (canPop && swaps(current)) backStack.removeAt(backStack.lastIndex)
+            if (isOpen) return
+        }
         if (current != route) backStack.add(route)
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
@@ -47,6 +49,7 @@ internal object MaterialParts : AppLookParts() {
 
     override val margin: Dp = 16.dp
     override val gap: Dp = 12.dp
+    override val iconShape: Shape = RoundedCornerShape(22)
 
     @Composable
     override fun title(text: String, modifier: Modifier) = Text(
@@ -118,6 +121,7 @@ internal object MaterialParts : AppLookParts() {
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
         if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 16.dp))
+        if (edge == PictureEdge.START) return Modifier.clip(RoundedCornerShape(bottomStart = 16.dp))
         val background = MaterialTheme.colorScheme.background
         return Modifier.drawWithContent {
             drawContent()
@@ -209,6 +213,39 @@ internal object MaterialParts : AppLookParts() {
                 val pillSize = Size(at.to - at.from - inset * 2, size.height - inset * 2)
                 drawRoundRect(pill, Offset(left + inset, inset), pillSize, CornerRadius(pillSize.height / 2))
             }
+    }
+
+    @Composable
+    override fun sideStyle(): SideStyle {
+        val scheme = MaterialTheme.colorScheme
+        return SideStyle(
+            place = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp),
+            view = MaterialTheme.typography.bodyMedium,
+            count = MaterialTheme.typography.bodySmall,
+            placeColor = scheme.onSurface,
+            here = scheme.onSurface,
+            viewColor = scheme.onSurfaceVariant,
+            marked = scheme.onSecondaryContainer,
+            markedCount = scheme.onSecondaryContainer,
+            markedNew = scheme.onSecondaryContainer,
+        )
+    }
+
+    /** The bar's pill, in a tonal panel. */
+    @Composable
+    override fun sideTrack(spots: Density.() -> SideSpots): Modifier {
+        val scheme = MaterialTheme.colorScheme
+        return Modifier.drawBehind {
+            drawRect(scheme.surfaceContainer)
+            val at = spots()
+            onSpot(at) { row ->
+                val side = 6.dp.toPx()
+                val pill = Size(size.width - at.inset - side * 2, row.foot - row.top - side)
+                val left = side + if (layoutDirection == LayoutDirection.Ltr) at.inset else 0f
+                val round = CornerRadius(minOf(pill.height / 2, 21.dp.toPx()))
+                drawRoundRect(scheme.secondaryContainer, Offset(left, row.top + side / 2), pill, round)
+            }
+        }
     }
 
     private val INSET = 8.dp

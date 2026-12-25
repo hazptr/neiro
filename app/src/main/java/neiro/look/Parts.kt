@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -36,6 +37,12 @@ internal abstract class Parts {
 
     @Composable
     abstract fun cover(cover: MangaCover, title: String, modifier: Modifier)
+
+    /** An extension's or a store's icon. */
+    abstract val iconShape: Shape
+
+    /** How thick the line between two panes is. */
+    open val paneEdge: Dp = 1.dp
 
     /** The page's one large button, from edge to edge of the space it gets; keeps the [margin] itself. */
     @Composable
@@ -126,6 +133,13 @@ internal abstract class Parts {
     /** Goes on the tabs' row: what they stand on, and the mark of the one shown. [spots] is read while drawing. */
     @Composable
     abstract fun barTrack(spots: () -> BarSpots): Modifier
+
+    @Composable
+    abstract fun sideStyle(): SideStyle
+
+    /** Goes on the bar at the side: its ground, edge and mark. [spots] is read while drawing. */
+    @Composable
+    abstract fun sideTrack(spots: Density.() -> SideSpots): Modifier
 }
 
 /** [label] and the chapter's [number] apart, and both [together], for looks that write them as one. */
@@ -165,8 +179,8 @@ internal class FootSide(
     val menu: @Composable () -> Unit = {},
 )
 
-/** The side of a picture that meets the page: its foot, or its end when the page stands beside it. */
-internal enum class PictureEdge { FOOT, END }
+/** The side of a picture that meets the page: its foot, or its end or start when the page stands beside it. */
+internal enum class PictureEdge { FOOT, END, START }
 
 /**
  * Where a row's line goes: [above] and [below] its middle; [done] is read, [doneAbove] and [doneBelow] its neighbours.

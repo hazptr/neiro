@@ -29,9 +29,11 @@ import neiro.look.BarSpots
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.RailMark
+import neiro.look.SideSpots
 import neiro.look.TraySpots
 import neiro.look.WordSpots
 import neiro.look.lookColors
+import neiro.look.onSpot
 
 // The places the one line goes in Line's parts
 
@@ -39,6 +41,7 @@ import neiro.look.lookColors
 @Composable
 internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
     if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
+    if (edge == PictureEdge.START) return Modifier.clip(RoundedCornerShape(bottomStart = 10.dp))
     val rule = lookColors.rule
     val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LineMove), label = "read")
     return Modifier.drawWithContent {
@@ -51,7 +54,7 @@ internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Mod
 @Composable
 internal fun lineStripMark(place: Density.() -> Rect): Modifier {
     val colors = lookColors
-    return Modifier.drawBehind {
+    return Modifier.meetsEdges(colors.rule) { size.height - 4.dp.toPx() }.drawBehind {
         fromStart {
             val cy = size.height - 4.dp.toPx()
             restLine(0f, size.width, cy, colors.rule)
@@ -126,7 +129,8 @@ private val TraySide = 8.dp
 @Composable
 internal fun lineWordTrack(minor: Boolean, spots: Density.() -> WordSpots): Modifier {
     val colors = lookColors
-    return Modifier.drawBehind {
+    val joined = if (minor) Modifier else Modifier.meetsEdges(colors.rule) { size.height - WordLine.toPx() }
+    return joined.drawBehind {
         fromStart {
             val at = spots()
             val beside = (WordGap / 2).toPx()
@@ -228,7 +232,13 @@ private fun meet(other: Float, own: Float, part: Float): Float {
 internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
     val colors = lookColors
     // Drawn once, not again for every frame that scrolls behind it
-    return Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
+    val sides = Modifier.drawBehind {
+        restLine(-OFF_SCREEN.toPx(), 0f, center.y, colors.rule)
+        restLine(size.width, size.width + OFF_SCREEN.toPx(), center.y, colors.rule)
+    }
+    return sides.meetsEdges(colors.rule, reaches = true) {
+        center.y
+    }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
         fromStart {
             val at = spots()
             val run = 12.dp.toPx()
@@ -256,6 +266,28 @@ internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
                 beadPath(from, to, center.y, at.icon + 22.dp.toPx(), run, thin, thin, overlap = 2.dp.toPx()),
                 colors.ink,
             )
+        }
+    }
+}
+
+/** The bar's edge is the line, swollen beside the row shown; half of that lies over the page. */
+@Composable
+internal fun lineSideTrack(spots: Density.() -> SideSpots): Modifier {
+    val colors = lookColors
+    return Modifier.drawBehind {
+        drawRect(colors.bg)
+        fromStart {
+            restLine(0f, size.height, size.width, colors.rule, vertical = true)
+            val peak = 7.dp.toPx()
+            val spread = 16.dp.toPx()
+            onSpot(spots(), over = peak) { at ->
+                val swell = Path().apply {
+                    line(at.middle - spread * 3, at.middle + spread * 3, size.width, 2.dp.toPx(), vertical = true) {
+                        swell(it, at.middle, LineThin.toPx() / 2, peak, spread)
+                    }
+                }
+                drawPath(swell, colors.ink)
+            }
         }
     }
 }

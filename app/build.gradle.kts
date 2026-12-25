@@ -105,7 +105,7 @@ android {
             initWith(release)
 
             // The operator's test app: minified, over neiro-next-1's debug build
-            versionNameSuffix = "-next6"
+            versionNameSuffix = "-next7"
             applicationIdSuffix = ".next"
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
@@ -474,6 +474,8 @@ aboutLibraries {
 
 dependencies {
     implementation(neiro.bundles.media3)
+    // Over Mihon's version of it
+    implementation(neiro.webgpuviewer)
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
     // neiro.db.TestDatabase: the app's driver over the bundled SQLite

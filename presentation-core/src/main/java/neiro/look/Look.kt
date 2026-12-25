@@ -38,6 +38,9 @@ data class LookColors(
     val accent: Color,
     val onAccent: Color,
 ) {
+    /** The text of what is read. */
+    val done: Color = lerp(bg, ink, 0.42f)
+
     /** Thin lines. Too faint to carry a meaning alone: thickness, fill or a word does. */
     val rule: Color = lerp(bg, ink, 0.38f)
 

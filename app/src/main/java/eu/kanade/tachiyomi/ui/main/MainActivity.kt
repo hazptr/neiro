@@ -303,7 +303,11 @@ class MainActivity : BaseActivity() {
                         val slideDistance = rememberSlideDistance()
                         NavigatorDisplay(
                             navigator = navigator,
-                            sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
+                            sceneStrategies = listOf(
+                                twoPaneStrategy,
+                                overlaySheetSceneStrategy,
+                                neiro.home.rememberBesideStrategy(navigator),
+                            ),
                             transitionSpec = {
                                 neiro.look.flightTransition(navigator, forward = true)
                                     ?: materialSharedAxisX(forward = true, slideDistance = slideDistance)

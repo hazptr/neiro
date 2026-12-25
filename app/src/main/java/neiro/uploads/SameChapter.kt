@@ -29,8 +29,9 @@ object SameChapter {
             }
         }
         val restarts = byNumber.any { same -> same.size > 1 && restarts(same, marks) }
+        val startOver = startOver(byNumber, marks, kept)
         return byNumber.flatMap { same ->
-            if (same.size == 1) listOf(same) else split(same, marks, restarts, kept)
+            if (same.size == 1) listOf(same) else split(same, marks, restarts, startOver, kept)
         } + others.map(::listOf)
     }
 
@@ -38,6 +39,7 @@ object SameChapter {
         same: List<Chapter>,
         marks: Map<Long, Marks>,
         restarts: Boolean,
+        startOver: Set<Uploader>,
         kept: (Chapter) -> Boolean,
     ): List<List<Chapter>> = same
         .groupBy { marks.getValue(it.id).let { mark -> mark.part to mark.extra } }.values
@@ -45,11 +47,30 @@ object SameChapter {
         .flatMap { alike(it, joinUnknown = !restarts) { chapter -> marks.getValue(chapter.id).volume } }
         .flatMap { alike(it, joinUnknown = true) { chapter -> marks.getValue(chapter.id).nameNumber } }
         .flatMap { uploads ->
-            // A group doesn't upload one chapter twice: these are two chapters, and nothing tells which one the other
-            // groups' uploads are
-            val listed = uploads.filterNot(kept).map { marks.getValue(it.id).uploader }
-            if (listed.distinct().size < listed.size) uploads.map(::listOf) else listOf(uploads)
+            // One group's two uploads are two chapters when their names differ or its numbers start over, else a new
+            // upload of the same one. Nothing tells which of two chapters the other groups' uploads are
+            val apart = uploads.filterNot(kept).groupBy { marks.getValue(it.id).uploader }
+                .filter { (uploader, own) ->
+                    own.size > 1 && (uploader in startOver || own.distinctBy { it.name }.size > 1)
+                }
+                .values.flatten().toSet()
+            apart.map(::listOf) + listOfNotNull((uploads - apart).ifEmpty { null })
         }
+
+    /** The groups that have the first of their numbers in [byNumber], lowest first, more than once: a second season. */
+    private fun startOver(
+        byNumber: List<List<Chapter>>,
+        marks: Map<Long, Marks>,
+        kept: (Chapter) -> Boolean,
+    ): Set<Uploader> {
+        if (marks.isEmpty()) return emptySet()
+        val started = HashSet<Pair<List<String>, String?>>()
+        return byNumber.flatMapTo(HashSet()) { same ->
+            same.filterNot(kept).groupBy { it.scanlators to it.language }
+                .filter { (uploader, own) -> started.add(uploader) && own.size > 1 }
+                .values.map { marks.getValue(it.first().id).uploader }
+        }
+    }
 
     /** [uploads] by [value]; those without one join the others when there is a single value and [joinUnknown]. */
     private fun <T : Any> alike(

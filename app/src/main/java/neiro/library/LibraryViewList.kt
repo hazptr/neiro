@@ -32,7 +32,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.presentation.core.util.isTabletUi
 import neiro.home.HomePreferences
+import neiro.home.LocalBeside
 import neiro.look.appLook
+import neiro.look.lookColors
+import neiro.look.windowWidth
 import neiro.tray.LibraryTray
 import neiro.tray.Tray
 import neiro.tray.TrayPlacing
@@ -54,6 +63,7 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
+import kotlin.math.roundToInt
 
 /**
  * One view's series in the library's display mode, keyed by series, so a change of view shuffles them ([ViewShuffle]):
@@ -125,7 +135,9 @@ internal fun LibraryViewList(
     // The trays to draw, in the order of the list, with the place of their series in it
     val open = tray?.placed(items).orEmpty()
     val focus = LocalFocusManager.current
-    val coverToPage by HomePreferences.instance.libraryCoverToPage.collectAsState()
+    val beside = LocalBeside.current
+    val coverToPage = HomePreferences.instance.libraryCoverToPage.collectAsState().value || beside != null
+    val mark = lookColors.ink
     val cell: @Composable (Modifier, LibraryItem) -> Unit = { modifier, item ->
         val series = item.libraryManga
         val toggle = { onToggle(series) }
@@ -148,7 +160,16 @@ internal fun LibraryViewList(
             onRead = { tray?.read(series) },
             onContinue = { tray?.read(series) ?: Unit }.takeIf { hasContinue && item.unreadCount > 0 && !selecting },
         )
-        Box(modifier) { LibraryCell(item, displayMode, series.manga.id in selection, selecting, actions) }
+        val isOpen = beside?.open == series.manga.id
+        Box(if (isOpen) modifier.openMark(mark) else modifier) {
+            LibraryCell(
+                item,
+                displayMode,
+                series.manga.id in selection,
+                selecting,
+                actions,
+            )
+        }
     }
     if (isList) {
         FastScrollLazyColumn(
@@ -176,10 +197,32 @@ internal fun LibraryViewList(
             if (after != null) item(key = AFTER_KEY) { Box(slide) { after() } }
         }
     } else {
+        val width = windowWidth()
+        val place = remember { OpenPlace() }
+        // The cover tapped stays at its height as the covers get another width
+        if (place.isNew(width, beside?.open)) {
+            Snapshot.withoutReadObservation { gridState.layoutInfo.visibleItemsInfo.find { it.key == place.id } }
+                ?.let { gridState.requestScrollToItem(it.index, -it.offset.y) }
+        }
         // Not read from the layout where the list is built: that changes with every frame, and the list with it
         val span = tray?.span ?: 1
         FastScrollLazyVerticalGrid(
-            columns = if (columns == 0) GridCells.Adaptive(grid.cover) else GridCells.Fixed(columns),
+            columns = if (columns ==
+                0
+            ) {
+                // Beside a series a little less, or a column goes for a few pixels
+                GridCells.Adaptive(if (beside?.open != null) grid.cover * 0.94f else grid.cover)
+            } else {
+                GridCells.Fixed(
+                    if (beside?.open !=
+                        null
+                    ) {
+                        (columns * 0.64f).roundToInt().coerceAtLeast(1)
+                    } else {
+                        columns
+                    },
+                )
+            },
             modifier = Modifier.fillMaxSize().then(taps),
             state = gridState,
             contentPadding = contentPadding + PaddingValues(grid.padding, GRID_TOP, grid.padding, grid.padding),
@@ -269,6 +312,27 @@ private fun Modifier.edgeToEdge(padding: Dp): Modifier = layout { measurable, co
     val width = constraints.maxWidth + extra
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+}
+
+/** Which series was beside the list last, and how wide that was then. */
+private class OpenPlace {
+    var id: Long? = null
+        private set
+    private var width: Dp? = null
+
+    /** Notes both; true when the width is another one. */
+    fun isNew(width: Dp, open: Long?): Boolean {
+        if (open != null) id = open
+        return (this.width != null && this.width != width).also { this.width = width }
+    }
+}
+
+/** Round the series that is open beside the list. */
+private fun Modifier.openMark(color: Color): Modifier = drawWithContent {
+    drawContent()
+    val line = 3.dp.toPx()
+    val round = CornerRadius(6.dp.toPx())
+    drawRoundRect(color, Offset(-line, -line), Size(size.width + line * 2, size.height + line), round, Stroke(line))
 }
 
 /** [padding] is at the sides and [after] under each row; [cover] is how narrow a cover may get when the app counts the columns. */

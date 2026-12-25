@@ -10,21 +10,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,17 +34,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,18 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
@@ -98,19 +88,25 @@ import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
-import mihon.presentation.core.util.isTabletUi
 import neiro.discover.DiscoverGraph
-import neiro.library.LibraryRail
-import neiro.library.LocalLibraryRail
+import neiro.library.LocalViewsAtSide
+import neiro.library.rememberSideTree
 import neiro.look.BarMetrics
 import neiro.look.LocalLook
+import neiro.look.LocalPaneWidth
 import neiro.look.Look
 import neiro.look.LookBar
+import neiro.look.MainButton
 import neiro.look.TabBar
+import neiro.look.TabMark
+import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.line.EdgedPane
 import neiro.look.lookColors
 import neiro.look.rememberLookChange
-import neiro.settings.newSettingsBadge
+import neiro.look.wholeWindow
+import neiro.look.windowWidth
+import neiro.settings.hasNewSettings
 import neiro.setup.Need
 import neiro.setup.NeedLine
 import neiro.setup.Setup
@@ -121,20 +117,18 @@ import neiro.setup.currentNeeds
 import neiro.ui.LocalFloatingBarInsets
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * The home screen in Neiro's layout, always: Home, Library, Browse and More at the foot, or the tabs the user put there
  * ([HomeTabs]), and on tablets at the side. Returns true; Mihon's layout after the call isn't used. [tabNavigator] is
- * Mihon's tab stack, which also holds Home's lists, [badge] a tab's count badge.
+ * Mihon's tab stack, which also holds Home's lists.
  * The tabs' requests to hide the bar (selection mode) and to switch tabs come here, not to Mihon's handlers after the
  * call.
  */
 @Composable
-fun neiroHome(
-    tabNavigator: Navigator,
-    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
-): Boolean {
+fun neiroHome(tabNavigator: Navigator): Boolean {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val saved by preferences.tabs.collectAsState()
@@ -153,7 +147,7 @@ fun neiroHome(
         LaunchedEffect(opensOn, bar) { tabNavigator.replaceAll(HomeTabs.start(opensOn, bar)) }
     }
     Box {
-        if (stage == SetupStage.DONE) SetUpHome(tabNavigator, bar, badge)
+        if (stage == SetupStage.DONE) SetUpHome(tabNavigator, bar)
         // Off the app, which is under it
         AnimatedVisibility(
             visible = stage == SetupStage.FIRST,
@@ -182,19 +176,19 @@ fun neiroHome(
 private fun SetUpHome(
     tabNavigator: Navigator,
     bar: List<TopLevelRoute>,
-    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
 ) {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<HomeGraph>().homePreferences }
     val swipe by preferences.swipeTabs.collectAsState()
     val tabBarSize by preferences.tabBarSize.collectAsState()
     val tabBarLabels by preferences.tabBarLabels.collectAsState()
-    val tabletUi = isTabletUi()
     val current = tabNavigator.current as TopLevelRoute
     val place = HomeTabs.placeOf(current, bar)
     LaunchedEffect(Unit) { context.metroGraph<DiscoverGraph>().discoverFill.start() }
     TabEvents(tabNavigator, bar)
-    BackHandler(enabled = tabNavigator.canPop) {
+    // Back closes the series beside them first
+    val beside = LocalBeside.current?.open != null
+    BackHandler(enabled = tabNavigator.canPop && !beside) {
         // From one of Home's lists to Reading first
         if (place != current) tabNavigator.replaceAll(HomeRoute) else tabNavigator.pop()
     }
@@ -206,22 +200,17 @@ private fun SetUpHome(
             tabs = if (place in bar) bar else bar + place,
             place = place,
             words = remember(bar) { HomeTabs.words(bar) },
-            badge = { tab ->
-                when {
+            mark = { tab ->
+                when (tab) {
                     // What's new is said on Home itself while that shows
-                    tab == HomeRoute && place != HomeRoute && TopLevelRoute.Updates !in bar ->
-                        badge(TopLevelRoute.Updates)
+                    HomeRoute if place != HomeRoute && TopLevelRoute.Updates !in bar -> newChapters()
+                    TopLevelRoute.Updates -> newChapters()
+                    TopLevelRoute.Browse -> extensionUpdates()
                     // One they may leave as it is
-                    tab == TopLevelRoute.More && needs.any { it !is Need.LoggedOut } -> {
-                        { Badge() }
-                    }
-                    else -> badge(tab) ?: newSettingsBadge(tab)
+                    TopLevelRoute.More if needs.any { it !is Need.LoggedOut } || hasNewSettings() -> TabMark()
+                    else -> null
                 }
             },
-            tabletUi = tabletUi,
-            // Tablets: the library's views take the rail's Library item, unless the library is hidden (opening it
-            // from a tag or shortcut shows it for a while, which mustn't swap the rail and rebuild every tab)
-            viewRail = tabletUi && TopLevelRoute.Library in bar,
             swipe = swipe,
             barMetrics = barMetrics(tabBarSize),
             named = tabBarLabels,
@@ -291,9 +280,7 @@ private fun HomeLayout(
     tabs: List<TopLevelRoute>,
     place: TopLevelRoute,
     words: List<TopLevelRoute>,
-    badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
-    tabletUi: Boolean,
-    viewRail: Boolean,
+    mark: @Composable (TopLevelRoute) -> TabMark?,
     swipe: Boolean,
     barMetrics: BarMetrics,
     named: Boolean,
@@ -302,8 +289,7 @@ private fun HomeLayout(
 ) {
     val resultEventBus = LocalResultEventBus.current
 
-    // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too, also on tablets,
-    // where the rail stays
+    // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too
     var selecting by remember { mutableStateOf(false) }
     ResultEffect<ShowBottomNavEvent> { selecting = !it.visible }
 
@@ -327,12 +313,33 @@ private fun HomeLayout(
     val barHeight = remember { mutableIntStateOf(0) }
     val barShown by rememberUpdatedState(!selecting)
     val barInsets = remember { FloatingBarInsets { if (barShown) barHeight.intValue else 0 } }
+    // The series has the foot's end
+    val beside = LocalBeside.current?.open != null
+    val window = wholeWindow()
+    val isWide = window.width >= Widths.WIDE
+    val atSide = remember { HomePreferences.instance }.tabsAtSide.collectAsState().value && isWide
+    val bar = LookBar(tabs, tabs.indexOf(selectedTab), mark, barMetrics, named, onTab, tabLongClick())
+    // Without categories there is only All, which Library is
+    val sideTree = if (atSide && TopLevelRoute.Library in tabs && hasSideViews(window.height, tabs.size)) {
+        rememberSideTree().takeIf { it.nodes.size != 1 }
+    } else {
+        null
+    }
+    val sideWidth = if (atSide) sideWidth(bar, sideTree != null) else 0.dp
+    val footEnd = remember { FootEnd() }.takeIf { isWide && !atSide && !beside }
+    val cutout = WindowInsets.displayCutout
+        .exclude(if (atSide) stripInsets() else WindowInsets(0))
+        .exclude(if (beside) WindowInsets.displayCutout.only(WindowInsetsSides.End) else WindowInsets(0))
+    val paneWidth = windowWidth()
     val shownPages: @Composable () -> Unit = {
         val homeWords = rememberHomeWords()
         Box(Modifier.fillMaxSize()) {
             TabPager(pages, pagerState, userScrollEnabled = swipe && !selecting) { tab ->
                 CompositionLocalProvider(
                     LocalFloatingBarInsets provides barInsets,
+                    LocalFootEnd provides footEnd,
+                    LocalViewsAtSide provides (sideTree != null),
+                    LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
                 ) {
                     if (tab != HomeRoute && tab in words) HomeList { TabContent(tab) } else TabContent(tab)
@@ -345,6 +352,7 @@ private fun HomeLayout(
                     pages = words,
                     selected = pagerState.currentPage - first,
                     position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - first },
+                    cutout = cutout,
                     newCount = newCount(),
                     // Only Reading does something when picked again: the lists' tabs go elsewhere then
                     onSelect = { if (it == HomeRoute || it != tabNavigator.current) onTab(it) },
@@ -368,49 +376,22 @@ private fun HomeLayout(
 
     // The tabs draw under the bar; their Scaffolds keep content clear of it through LocalFloatingBarInsets
     Surface(Modifier.fillMaxSize()) {
-        if (tabletUi) {
-            Row {
-                val tab: @Composable (TopLevelRoute) -> Unit = { tab ->
-                    RailTabItem(tab, selected = tab == selectedTab, badge = badge(tab)) { onTab(tab) }
-                }
-                if (viewRail) {
-                    LibraryRail(
-                        tabs = tabs.filter { it != TopLevelRoute.Library },
-                        libraryShown = selectedTab == TopLevelRoute.Library,
-                        onOpenLibrary = {
-                            if (place != TopLevelRoute.Library) tabNavigator.replaceAll(TopLevelRoute.Library)
-                        },
-                        tab = tab,
-                    )
-                } else {
-                    TabRail { tabs.forEach { tab(it) } }
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .consumeWindowInsets(
-                            WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start),
-                        ),
-                ) {
-                    CompositionLocalProvider(LocalLibraryRail provides viewRail) { shownPages() }
-                    foot {
-                        if (need !=
-                            null
-                        ) {
-                            NeedLine(need, Modifier.background(lookColors.bg).navigationBarsPadding())
-                        }
+        Row {
+            // Its mark may lie over the page
+            if (atSide) Box(Modifier.zIndex(1f)) { SideBar(bar, sideTree, sideWidth) }
+            val page = Modifier.weight(1f)
+                .then(if (atSide) Modifier.consumeWindowInsets(stripInsets()) else Modifier)
+            EdgedPane(start = atSide, end = false, page) {
+                shownPages()
+                foot {
+                    if (!atSide) {
+                        PlacedBar(bar, need, footEnd, isWide)
+                    } else if (need != null) {
+                        val end = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
+                        NeedLine(need, Modifier.background(lookColors.bg).windowInsetsPadding(end))
                     }
                 }
-            }
-            return@Surface
-        }
-        Box {
-            shownPages()
-            foot {
-                val selectedIndex = tabs.indexOf(selectedTab)
-                val look = tabLongClick()
-                PlacedBar(LookBar(tabs, selectedIndex, badge, barMetrics, named, onTab, look), need)
             }
         }
     }
@@ -462,6 +443,27 @@ private fun newCount(): Int {
 }
 
 @Composable
+private fun newChapters(): TabMark? {
+    val count = newCount()
+    return if (count > 0) {
+        TabMark(count, pluralStringResource(MR.plurals.notification_chapters_generic, count, count))
+    } else {
+        null
+    }
+}
+
+@Composable
+private fun extensionUpdates(): TabMark? {
+    val context = LocalContext.current
+    val count by remember { context.appGraph.sourcePreferences.extensionUpdatesCount }.collectAsState()
+    return if (count > 0) {
+        TabMark(count, pluralStringResource(MR.plurals.update_check_notification_ext_updates, count, count))
+    } else {
+        null
+    }
+}
+
+@Composable
 private fun TabPager(
     pages: List<TopLevelRoute>,
     state: PagerState,
@@ -482,77 +484,26 @@ private fun TabPager(
     }
 }
 
-/** The tabs down the side of a tablet, when the library's views aren't there. */
-@Composable
-private fun TabRail(tabs: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp))
-            .windowInsetsPadding(
-                WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
-            ),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) { tabs() }
+/** What the place shown has at the end of a wide window's foot. */
+@Stable
+internal class FootEnd {
+    var button by mutableStateOf<MainButton?>(null)
 }
 
-/** A tab in the rail: Mihon's item, shorter, so the library's views keep most of the rail. */
-@Composable
-private fun RailTabItem(
-    tab: TopLevelRoute,
-    selected: Boolean,
-    badge: (@Composable () -> Unit)?,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val options = tab.options(selected)
-    val content = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-    Column(
-        modifier = Modifier
-            .width(80.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .semantics { this.selected = selected }
-            .combinedClickable(role = Role.Tab, onLongClick = tabLongClick()(tab), onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 28.dp)
-                .background(if (selected) colors.secondaryContainer else Color.Transparent, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            BadgedBox(badge = { badge?.invoke() }) {
-                Icon(
-                    painter = options.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = content,
-                )
-            }
-        }
-        Text(
-            text = options.title,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
+/** Null where the foot has the places only. */
+internal val LocalFootEnd = compositionLocalOf<FootEnd?> { null }
 
-/** The [bar], clear of the screen's edges, and over it what runs, [need]. */
+/** The [bar], clear of the screen's edges, over it what runs, [need], and in a wide window the button of [end]. */
 @Composable
-private fun PlacedBar(bar: LookBar, need: Need?) {
+private fun PlacedBar(bar: LookBar, need: Need?, end: FootEnd?, isWide: Boolean) {
     // Material's floats over the page
     val margin = appLook.margin
     val floats = LocalLook.current == Look.MATERIAL
     Column {
         if (need != null) NeedLine(need, Modifier.background(lookColors.bg))
-        TabBar(
-            bar,
+        BoxWithConstraints(
             Modifier
+                .fillMaxWidth()
                 // Taps between the tabs stay with the bar
                 .then(if (floats) Modifier else Modifier.background(lookColors.bg).pointerInput(Unit) {})
                 // Not the keyboard's: the bar stays under it
@@ -560,10 +511,30 @@ private fun PlacedBar(bar: LookBar, need: Need?) {
                     WindowInsets.navigationBars.union(WindowInsets.displayCutout)
                         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                 )
-                .then(if (floats) Modifier.padding(start = margin, end = margin, bottom = margin) else Modifier),
-        )
+                .then(if (floats) Modifier.padding(bottom = margin) else Modifier),
+        ) {
+            val sides = if (floats) Modifier.padding(horizontal = margin) else Modifier
+            if (!isWide) {
+                TabBar(bar, sides)
+            } else {
+                val places = if (end == null) {
+                    Widths.places(maxWidth, bar.tabs.size, bar.metrics.touch, button = 0.dp)
+                } else {
+                    Widths.places(maxWidth, bar.tabs.size, bar.metrics.touch)
+                }
+                TabBar(bar, Modifier.width(places).then(sides))
+                end?.button?.let {
+                    val beside = Modifier.align(Alignment.CenterEnd).width(Widths.read(maxWidth, places))
+                    Box(beside) { appLook.mainButton(it, Modifier) }
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun stripInsets(): WindowInsets =
+    WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
 
 /** What holding a tab in the bar does: More goes to the next look. */
 @Composable

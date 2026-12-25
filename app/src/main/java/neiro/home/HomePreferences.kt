@@ -18,6 +18,9 @@ import uy.kohesive.injekt.api.get
 @SingleIn(AppScope::class)
 class HomePreferences(private val preferenceStore: PreferenceStore) {
 
+    /** In a wide window: the tabs stand at its side, not at the foot. */
+    val tabsAtSide = preferenceStore.getBoolean("pref_neiro_tabs_at_side", false)
+
     /** How big the tab bar's tabs and icons are. */
     val tabBarSize = preferenceStore.getEnum("pref_neiro_tab_bar_size", TabBarSize.DEFAULT)
 

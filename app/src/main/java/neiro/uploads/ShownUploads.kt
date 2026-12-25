@@ -84,8 +84,7 @@ object ShownUploads {
         }
 
     /**
-     * Those of the series [mangaIds] with a chapter number that different groups or languages uploaded: the only ones
-     * with copies.
+     * Those of the series [mangaIds] with a chapter number that was uploaded more than once: the only ones with copies.
      */
     suspend fun withCopies(mangaIds: Collection<Long>): Set<Long> = mangaIds.chunked(CHUNK).flatMapTo(HashSet()) {
         graph.neiroDb.query(
@@ -94,8 +93,7 @@ object ShownUploads {
                 SELECT manga_id FROM chapter
                 WHERE manga_id IN (${it.joinToString()}) AND remote_number IS NOT NULL
                 GROUP BY manga_id, remote_number
-                HAVING COUNT(*) > 1 AND MIN(remote_scanlators || ifnull(remote_language, '')) <>
-                    MAX(remote_scanlators || ifnull(remote_language, ''))
+                HAVING COUNT(*) > 1
             )
             """,
         ) { getLong(0)!! }

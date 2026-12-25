@@ -23,6 +23,8 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Dangerous
 import mihon.icons.materialsymbols.roundedfilled.Warning
+import neiro.browse.ExtensionTile
+import neiro.browse.SourceTile
 import neiro.ui.AudioBadgeBox
 import tachiyomi.domain.source.model.Source
 import tachiyomi.source.local.isLocal
@@ -36,6 +38,7 @@ fun SourceIcon(
     source: Source,
     modifier: Modifier = Modifier,
 ) {
+    if (!source.isStub) return SourceTile(source, modifier.then(defaultModifier))
     when {
         source.isStub -> {
             Image(
@@ -76,6 +79,7 @@ fun ExtensionIcon(
         AudioBadgeBox(modifier) { ExtensionIcon(extension, Modifier.fillMaxSize(), density, showAudio = false) }
         return
     }
+    if (extension !is Extension.NotLoaded) return ExtensionTile(extension, modifier, density)
     when (extension) {
         is Extension.Available -> {
             AsyncImage(

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import mihon.core.metro.metroGraph
 import neiro.category.CategoryParents
 import neiro.home.HomePreferences
@@ -18,6 +19,7 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.random.Random
@@ -33,6 +35,7 @@ import kotlin.random.Random
 class LibraryViews(
     val categoryParents: CategoryParents,
     private val getCategories: GetCategories,
+    private val getLibraryManga: GetLibraryManga,
     private val viewLocks: ViewLocks,
     private val libraryPreferences: LibraryPreferences,
     preferenceStore: PreferenceStore,
@@ -71,7 +74,14 @@ class LibraryViews(
         categoryParents.observe(),
         viewLocks.state,
     ) { published, categories, parents, locks ->
-        current(published, categories.filterNot { locks.isHidden(it.id) }) to parents
+        current(published.ifEmpty { unbuilt() }, categories.filterNot { locks.isHidden(it.id) }) to parents
+    }
+
+    /** What [current] needs of the views before the library has been opened: All, and the default category if it's used. */
+    private suspend fun unbuilt(): List<Category> {
+        val isDefaultUsed = HiddenSeries.library(getLibraryManga.subscribe()).first()
+            .any { it.categories.ifEmpty { listOf(0L) }.contains(0L) }
+        return listOfNotNull(all(LibrarySort.default), Category(0, "", 0, 0).takeIf { isDefaultUsed })
     }
 
     /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows the first ([home]). */

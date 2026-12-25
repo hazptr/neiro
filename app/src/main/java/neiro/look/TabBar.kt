@@ -10,7 +10,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,12 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -31,13 +36,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import eu.kanade.tachiyomi.ui.home.DownloadsRoute
@@ -45,11 +54,15 @@ import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import kotlin.math.abs
 
-/** The bar at the foot. */
+/** What is new in a tab: how many ([label] says of what), 0 for a dot. */
+@Immutable
+internal class TabMark(val count: Int = 0, val label: String? = null)
+
+/** The app's places, for the bar at the foot or the side. */
 internal class LookBar(
     val tabs: List<TopLevelRoute>,
     val selectedIndex: Int,
-    val badge: @Composable (TopLevelRoute) -> (@Composable () -> Unit)?,
+    val mark: @Composable (TopLevelRoute) -> TabMark?,
     val metrics: BarMetrics,
     /** The tab shown has its name beside it, where it fits. */
     val named: Boolean,
@@ -98,7 +111,7 @@ private fun nameWidth(bar: LookBar): Dp? {
     val tab = bar.tabs.getOrNull(bar.selectedIndex)?.takeIf { bar.named } ?: return null
     val title = tab.options(true).title
     val width = rememberTextMeasurer().measure(title, labelStyle(bar, title), maxLines = 1).size.width
-    return with(LocalDensity.current) { width.toDp() } + nameGap(bar.badge(tab) != null) + 1.dp
+    return with(LocalDensity.current) { width.toDp() } + nameGap(bar.mark(tab) != null) + 1.dp
 }
 
 @Composable
@@ -116,7 +129,7 @@ private fun Tab(
     width: () -> Float,
 ) {
     val color by animateColorAsState(if (selected) style.picked else style.other, move(), label = "tabColor")
-    val badge = bar.badge(tab)
+    val mark = bar.mark(tab)
     val title = tab.options(selected).title
     Row(
         modifier = Modifier
@@ -143,7 +156,7 @@ private fun Tab(
                 val colors = lookColors
                 // New is the accent, like everywhere
                 MaterialTheme(scheme.copy(error = colors.accent, onError = colors.onAccent)) {
-                    Box { badge?.invoke() }
+                    if (mark != null) TabBadge(mark)
                 }
             },
         ) {
@@ -158,13 +171,21 @@ private fun Tab(
         if (selected && named) {
             Text(
                 text = title,
-                modifier = Modifier.padding(start = nameGap(badge != null)).clearAndSetSemantics {},
+                modifier = Modifier.padding(start = nameGap(mark != null)).clearAndSetSemantics {},
                 color = color,
                 style = labelStyle(bar, title),
                 maxLines = 1,
                 softWrap = false,
             )
         }
+    }
+}
+
+@Composable
+private fun TabBadge(mark: TabMark) {
+    if (mark.count == 0) return Badge()
+    Badge {
+        Text(mark.count.toString(), Modifier.semantics { mark.label?.let { contentDescription = it } })
     }
 }
 

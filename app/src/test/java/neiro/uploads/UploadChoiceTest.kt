@@ -124,6 +124,36 @@ class UploadChoiceTest {
         SameChapter.cells(listOf(chapter(1, 1.0, "A"), chapter(2, 1.0, "A"))) { it.id == 1L }.size shouldBe 1
     }
 
+    @Test
+    fun `a group's new upload of a chapter folds, whoever else has that`() {
+        val first = listOf(chapter(1, 5.0, "A"), chapter(2, 5.0, "B"))
+        // Without other names nothing says that they are two chapters
+        val others = (13L..24L).map { chapter(it, 6.0, "G$it") }
+        val twice = listOf(chapter(11, 6.0, "A"), chapter(12, 6.0, "A"))
+        cells(*(first + twice + others).toTypedArray()).map { it.size } shouldBe listOf(2, 14)
+    }
+
+    @Test
+    fun `a group's two chapters with one number don't take the others apart`() {
+        cells(
+            chapter(1, 5.0, "A"),
+            chapter(2, 6.0, "A", name = "The gull"),
+            chapter(3, 6.0, "A", name = "Fog"),
+            chapter(4, 6.0, "B"),
+            chapter(5, 6.0, "C"),
+        ) shouldBe listOf(listOf(1L), listOf(2L), listOf(3L), listOf(4L, 5L))
+    }
+
+    @Test
+    fun `numbers that start over are other chapters`() {
+        cells(
+            chapter(1, 1.0, "A"),
+            chapter(2, 1.0, "A"),
+            chapter(3, 2.0, "A"),
+            chapter(4, 2.0, "A"),
+        ).size shouldBe 4
+    }
+
     // Which one shows
 
     @Test

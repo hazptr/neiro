@@ -44,7 +44,7 @@ internal fun CutNumber(number: ChapterNumber, modifier: Modifier) {
             color = if (number.isHere) {
                 number.content
             } else if (number.isQuiet) {
-                colors.mid
+                colors.done
             } else {
                 colors.ink
             },

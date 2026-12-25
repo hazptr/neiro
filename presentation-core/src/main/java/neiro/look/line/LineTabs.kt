@@ -78,6 +78,7 @@ fun LineTabRow(
     Box(
         modifier
             .fillMaxWidth()
+            .meetsEdges(colors.rule) { size.height - WordLine.toPx() }
             .drawBehind {
                 if (selected < 0) {
                     return@drawBehind restLine(0f, size.width, size.height - WordLine.toPx(), colors.rule)

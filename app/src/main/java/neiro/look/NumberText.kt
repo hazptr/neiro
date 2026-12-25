@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 internal fun NumberText(number: ChapterNumber, modifier: Modifier) = Text(
     text = number.text.orEmpty(),
     modifier = modifier.width(numberWidth()).padding(end = 6.dp).clearAndSetSemantics {},
-    color = if (number.isQuiet) lookColors.mid else lookColors.ink,
+    color = if (number.isQuiet) lookColors.done else lookColors.ink,
     style = MaterialTheme.typography.titleMedium,
     fontWeight = if (number.isHere) FontWeight.Bold else null,
     maxLines = 1,

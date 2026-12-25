@@ -62,9 +62,15 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private val scrollDistance = activity.resources.displayMetrics.heightPixels * 3 / 4
 
     /**
+     * How far ahead pages are laid out, so decoded. A slow device takes a fling over the next screen before its pages
+     * are ready; much further ahead and they hold up the page on screen.
+     */
+    private val extraLayoutSpace = activity.resources.displayMetrics.heightPixels * 3 / 2
+
+    /**
      * Layout manager of the recycler view.
      */
-    private val layoutManager = WebtoonLayoutManager(activity, scrollDistance)
+    private val layoutManager = WebtoonLayoutManager(activity, extraLayoutSpace)
 
     private val settingsViewModel = activity.settingsViewModel
 

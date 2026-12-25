@@ -27,6 +27,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven(url = "https://www.jitpack.io")
+        // Neiro's own builds of libraries, see its README
+        maven(url = uri("gradle/neiro-maven")) { content { includeVersion("ca.mpreg", "webgpuviewer", "60.5") } }
     }
 }
 

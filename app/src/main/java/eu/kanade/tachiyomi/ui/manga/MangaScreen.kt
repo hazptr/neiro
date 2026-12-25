@@ -110,7 +110,7 @@ fun MangaScreen(
         state = successState,
         snackbarHostState = viewModel.snackbarHostState,
         nextUpdate = successState.manga.expectedNextUpdate,
-        isTabletUi = isTabletUi(),
+        isTabletUi = neiro.look.hasColumns(),
         chapterSwipeStartAction = viewModel.chapterSwipeStartAction,
         chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
         navigateUp = navigator::pop,
