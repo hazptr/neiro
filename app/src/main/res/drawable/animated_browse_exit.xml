@@ -36,7 +36,7 @@
     <target android:name="spin">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="600"
+                android:duration="400"
                 android:interpolator="@android:anim/overshoot_interpolator"
                 android:propertyName="rotation"
                 android:valueFrom="-360"

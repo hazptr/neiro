@@ -88,7 +88,7 @@
     <string name="action_edit">Edit</string>
     <string name="action_add">Add</string>
     <string name="action_update_category">Update category</string>
-    <string name="action_open_random_manga">Open random entry</string>
+    <string name="action_open_random_manga">Open random series</string>
     <string name="action_add_category">Add category</string>
     <string name="action_edit_categories">Edit categories</string>
     <string name="action_rename_category">Rename category</string>
@@ -109,7 +109,7 @@
     <string name="action_start">Start</string>
     <string name="action_resume">Resume</string>
     <string name="action_open_in_browser">Open in browser</string>
-    <string name="action_show_manga">Show entry</string>
+    <string name="action_show_manga">Show series</string>
     <string name="action_copy_to_clipboard">Copy to clipboard</string>
     <string name="action_copy_link">Copy link</string>
     <!-- Do not translate "WebView" -->
@@ -440,7 +440,7 @@
     <string name="action_bgm_unmute">Unmute background music</string>
     <string name="bgm_loading">Loading background music</string>
     <string name="extension_has_audio">Plays background music</string>
-    <string name="action_related_titles">Related titles</string>
+    <string name="action_related_titles">Related series</string>
     <string name="related_titles_more_like_this">More like this</string>
     <string name="related_titles_suggested">Suggested</string>
     <string name="related_titles_more_like_this_count">More like this · %1$d</string>
@@ -452,7 +452,6 @@
     <string name="neiro_setup_lists_home">On Home</string>
     <string name="neiro_setup_lists_bar">In the bar</string>
     <string name="neiro_setup_show">Show</string>
-    <string name="neiro_setup_no_folder">No download folder</string>
     <string name="neiro_setup_choose">Choose</string>
     <string name="neiro_restore_running">Restoring %1$d%%</string>
     <string name="neiro_restore_stopped">Restore stopped</string>
@@ -479,6 +478,7 @@
     <string name="neiro_home_word_new">New</string>
     <string name="neiro_home_continue">Continue</string>
     <string name="neiro_home_continue_numbered">Continue %1$s</string>
+    <string name="neiro_home_also_new">Also new</string>
     <string name="neiro_try_next">Try next</string>
     <string name="neiro_try_next_like">Like %1$s</string>
     <string name="neiro_try_next_like_more">Like %1$s +%2$d</string>
@@ -490,6 +490,9 @@
     <string name="neiro_home_hidden">Hidden from Home</string>
     <string name="neiro_home_show">Show on Home</string>
     <string name="neiro_home_adult">18+ series on Home</string>
+    <string name="neiro_home_load_ahead">Load Continue ahead</string>
+    <string name="neiro_home_left">%1$s left</string>
+    <string name="neiro_home_minutes">about %1$d min</string>
     <string name="neiro_home_empty">Nothing open yet</string>
     <string name="neiro_settings">Neiro</string>
     <string name="neiro_settings_summary">Tabs, library, chapters, Browse, music</string>
@@ -501,8 +504,14 @@
     <string name="neiro_cover_opens">Tap a cover</string>
     <string name="neiro_cover_in_place">Opens in place</string>
     <string name="neiro_swipe_categories">Swipe between categories</string>
+    <string name="neiro_library_moved">%1$d in %2$s</string>
     <string name="neiro_action_undo">Undo</string>
     <string name="neiro_tabs_at_side">Tabs at the side</string>
+    <string name="neiro_side_categories">Categories</string>
+    <string name="neiro_side_categories_under">Under Library</string>
+    <string name="neiro_side_categories_top">At the top</string>
+    <string name="neiro_side_categories_header">In the library</string>
+    <string name="neiro_series_beside">Series beside the library</string>
     <string name="neiro_tab_bar_size">Tab bar size</string>
     <string name="neiro_tab_bar_size_large">Large</string>
     <string name="neiro_tab_bar_labels">Tab bar labels</string>
@@ -521,6 +530,7 @@
     <string name="neiro_from_language">From %1$s</string>
     <string name="neiro_tray_open">Open here</string>
     <string name="neiro_story_next">Next %1$d</string>
+    <string name="neiro_not_downloaded">Not downloaded</string>
     <string name="neiro_story_next_around">Next around %1$s</string>
     <string name="neiro_story_show_page">Show page</string>
     <string name="neiro_story_offline">Offline</string>
@@ -641,7 +651,7 @@
     <string name="neiro_view_lock_unavailable">Set a screen lock first</string>
     <string name="neiro_series_unlock">Unlock series</string>
     <string name="neiro_series_not_found">Series not found</string>
-    <string name="neiro_browse_search_hint">Search titles or sources</string>
+    <string name="neiro_browse_search_hint">Search series or sources</string>
     <string name="neiro_browse_all_languages">All languages</string>
     <string name="neiro_browse_add_language">Add language</string>
     <string name="neiro_browse_hidden_count">Hidden · %1$d</string>
@@ -651,17 +661,20 @@
     <string name="neiro_browse_no_sources">No sources</string>
     <string name="neiro_browse_your_sources">Your sources</string>
     <string name="neiro_browse_in_your_stores">In your stores</string>
-    <string name="neiro_browse_titles">Titles</string>
-    <string name="neiro_browse_live_title_search">Search titles as you type</string>
-    <string name="neiro_browse_search_titles_for">Search titles for “%1$s”</string>
+    <string name="neiro_browse_titles">Series</string>
+    <string name="neiro_browse_live_title_search">Search series as you type</string>
+    <string name="neiro_browse_search_titles_for">Search series for “%1$s”</string>
     <string name="neiro_browse_pinned_sources">Pinned sources</string>
     <string name="neiro_browse_recent_sources">Recent sources</string>
+    <string name="neiro_browse_all_sources">All sources</string>
     <string name="neiro_browse_languages_you_read">Languages you read</string>
     <string name="neiro_browse_language_count">%1$s · %2$d</string>
     <string name="neiro_browse_all_stores">All stores</string>
     <string name="neiro_browse_your_languages">Your languages</string>
     <string name="neiro_browse_find_language">Find a language</string>
     <string name="neiro_browse_none_yet">No sources yet</string>
+    <string name="neiro_browse_none_left">Nothing left to get</string>
+    <string name="neiro_browse_none_in_languages">Nothing in these languages</string>
     <string name="neiro_browse_add_store">Add a store</string>
     <string name="neiro_browse_not_in_stores">Not in your stores</string>
     <string name="neiro_browse_not_in_stores_banner">Not in your stores, no more updates</string>
@@ -799,6 +812,31 @@
     <string name="neiro_category_unnest">Un-nest</string>
     <string name="neiro_live_series_page">Series page</string>
     <string name="neiro_live_no_chapters">No chapters</string>
+    <string name="neiro_gesture_look">Next look</string>
+    <string name="neiro_gesture_nearby">Nearby chapters</string>
+    <string name="neiro_gestures">Gestures</string>
+    <string name="neiro_gesture_nothing">Nothing</string>
+    <string name="neiro_gesture_top">To the top</string>
+    <string name="neiro_gesture_sort">Sort and filter</string>
+    <string name="neiro_gesture_covers">Covers</string>
+    <string name="neiro_gesture_double_tap_cover">Double tap a cover</string>
+    <string name="neiro_gesture_hold_cover">Hold a cover</string>
+    <string name="neiro_gesture_hold">Hold %s</string>
+    <string name="neiro_gesture_tap_again">Tap %s again</string>
+    <string name="neiro_gesture_hold_series">Hold a series</string>
+    <string name="neiro_gesture_hold_continue">Hold Continue</string>
+    <string name="neiro_gesture_hold_name">Hold a name</string>
+    <string name="neiro_gesture_hold_category">Hold a category</string>
+    <string name="neiro_gesture_hold_in_library">Hold In library</string>
+    <string name="neiro_gesture_hold_title">Hold the title</string>
+    <string name="neiro_gesture_tap_title">Tap the title</string>
+    <string name="neiro_gesture_hold_chapter">Hold a chapter</string>
+    <string name="neiro_gesture_swipe_chapter">Swipe a chapter</string>
+    <string name="neiro_gesture_hold_source">Hold a source</string>
+    <string name="neiro_gesture_slide_tabs">Slide along the tabs</string>
+    <string name="neiro_gesture_open_tab">Open the one let go on</string>
+    <string name="neiro_gesture_slide_scroller">Hold the scroll bar, slide away</string>
+    <string name="neiro_gesture_scroll_finer">Scroll finer</string>
     <string name="neiro_live_failed">Didn\'t load</string>
     <string name="preview_other_titles">Other titles</string>
     <string name="preview_content_everyone">All ages</string>
@@ -816,7 +854,6 @@
     <string name="preview_trackers">Trackers</string>
     <string name="preview_links">Links</string>
     <string name="preview_rating">Rating</string>
-    <string name="preview_rating_out_of">%1$s / %2$s</string>
     <string name="preview_views">Views</string>
     <string name="preview_likes">Likes</string>
     <string name="preview_followers">Followers</string>
@@ -1117,7 +1154,7 @@
     <string name="pref_incognito_mode_summary">Pauses reading history</string>
     <string name="pref_incognito_mode_extension_summary">Pause reading history for extension</string>
     <string name="notification_incognito_text">Disable incognito mode</string>
-    <string name="downloaded_only_summary">Filters all entries in your library</string>
+    <string name="downloaded_only_summary">Filters all series in your library</string>
 
 
     <!-- Login dialog -->
@@ -1177,7 +1214,7 @@
     <!-- missing confirm menu after Compose rewrite #7901 -->
     <string name="unknown_title">Unknown title</string>
     <string name="possible_duplicates_title">Possible duplicates</string>
-    <string name="possible_duplicates_summary">You have entries in your library with a similar name.\n\nSelect an entry to migrate or add anyway.</string>
+    <string name="possible_duplicates_summary">You have series in your library with a similar name.\n\nSelect one to migrate or add anyway.</string>
     <string name="manga_info_expand">More</string>
     <string name="manga_info_collapse">Less</string>
     <string name="delete_downloads_for_manga">Delete downloaded chapters?</string>
@@ -1191,7 +1228,7 @@
     <string name="display_mode_chapter">Chapter %1$s</string>
     <!-- "... around 2 days" -->
     <string name="manga_interval_expected_update">New chapters predicted to be released in around %1$s, checking around every %2$s.</string>
-    <string name="manga_interval_expected_update_null">This manga is either completed, or there is no predicted release date.</string>
+    <string name="manga_interval_expected_update_null">This series is either completed, or there is no predicted release date.</string>
     <string name="manga_interval_expected_update_soon">Soon</string>
     <string name="manga_interval_custom_amount">Custom update frequency:</string>
     <string name="chapter_downloading_progress">Downloading (%1$d/%2$d)</string>
@@ -1214,7 +1251,7 @@
     <string name="confirm_delete_chapters">Are you sure you want to delete the selected chapters?</string>
     <string name="chapter_settings">Chapter settings</string>
     <string name="confirm_set_chapter_settings">Are you sure you want to save these settings as default?</string>
-    <string name="also_set_chapter_settings_for_library">Also apply to all entries in my library</string>
+    <string name="also_set_chapter_settings_for_library">Also apply to all series in my library</string>
     <string name="set_chapter_settings_as_default">Set as default</string>
     <string name="no_chapters_error">No chapters found</string>
     <string name="are_you_sure">Are you sure?</string>
@@ -1267,7 +1304,7 @@
 
     <!-- Dialog option with checkbox view -->
     <string name="dialog_with_checkbox_remove_description">This will remove the read date of this chapter. Are you sure?</string>
-    <string name="dialog_with_checkbox_reset">Reset all chapters for this entry</string>
+    <string name="dialog_with_checkbox_reset">Reset all chapters for this series</string>
 
     <!-- Image notifier -->
     <string name="picture_saved">Picture saved</string>
@@ -1401,7 +1438,7 @@
     <string name="information_no_recent_manga">Nothing read recently</string>
     <string name="information_empty_library">Your library is empty</string>
     <string name="information_no_manga_category">Category is empty</string>
-    <string name="information_no_entries_found">No entries found in this category</string>
+    <string name="information_no_entries_found">No series found in this category</string>
     <string name="getting_started_guide">Getting started guide</string>
     <string name="information_empty_category">You have no categories. Tap the plus button to create one for organizing your library.</string>
     <string name="information_empty_category_dialog">You don\'t have any categories yet.</string>

@@ -21,9 +21,11 @@ import neiro.chapters.QuickChipsSheet
 import neiro.chapters.quickChipsSummary
 import neiro.chapters.rememberQuickChipChoice
 import neiro.discover.DiscoverGraph
+import neiro.gestures.GesturesScreen
 import neiro.home.HomeGraph
 import neiro.home.HomeTabs
 import neiro.home.OpensOn
+import neiro.home.SideCategories
 import neiro.home.TabBarSize
 import neiro.home.TabsDialog
 import neiro.home.TakeBackDialog
@@ -31,9 +33,11 @@ import neiro.library.LibraryViews
 import neiro.library.rememberViewUnlocker
 import neiro.look.Look
 import neiro.look.LookPreferences
+import neiro.look.Widths
 import neiro.look.isWide
 import neiro.look.rememberLookChange
 import neiro.look.title
+import neiro.look.windowWidth
 import neiro.series.SeriesKey
 import neiro.story.ChapterOrderPreferences
 import neiro.thumbnails.ChapterThumbnailsGraph
@@ -98,6 +102,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val changeLook = rememberLookChange()
         val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
         val isAtSide = home.tabsAtSide.collectAsState().value && isWide()
+        val chaptersFromPlace by ChapterOrderPreferences.instance.byDefault.collectAsState()
         return listOf(
             Preference.PreferenceItem.ListPreference(
                 preference = LookPreferences.instance.look,
@@ -108,6 +113,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                     // Set once the old look can fade
                     false
                 },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(MR.strings.neiro_gestures),
+                onClick = { navigator.push(GesturesScreen) },
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.neiro_tabs),
@@ -132,6 +141,17 @@ data object NeiroSettingsScreen : SearchableSettings {
                         visible = isWide(),
                     ),
                     Preference.PreferenceItem.ListPreference(
+                        preference = home.sideCategories,
+                        visible = isAtSide,
+                        entries = SideCategories.entries.associateWith { stringResource(it.title) },
+                        title = stringResource(MR.strings.neiro_side_categories),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.seriesBeside,
+                        title = stringResource(MR.strings.neiro_series_beside),
+                        visible = windowWidth() >= Widths.BESIDE,
+                    ),
+                    Preference.PreferenceItem.ListPreference(
                         preference = home.tabBarSize,
                         visible = !isAtSide,
                         entries = mapOf(
@@ -153,6 +173,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.homeAdult,
                         title = stringResource(MR.strings.neiro_home_adult),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.loadAhead,
+                        title = stringResource(MR.strings.neiro_home_load_ahead),
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.neiro_home_hidden),
@@ -214,8 +238,13 @@ data object NeiroSettingsScreen : SearchableSettings {
                         onClick = { showQuickChips = true },
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = ChapterOrderPreferences.instance.byDefault,
+                        title = stringResource(MR.strings.neiro_story_from_place),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = ChapterOrderPreferences.instance.foldRead,
                         title = stringResource(MR.strings.neiro_story_fold_read),
+                        visible = chaptersFromPlace,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = thumbnails.shownByDefault,

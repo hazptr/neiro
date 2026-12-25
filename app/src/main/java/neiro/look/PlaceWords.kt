@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.ui.keepHorizontalSwipes
@@ -118,9 +120,11 @@ private fun Word(word: PlaceWord, selected: Boolean, style: WordStyle, shown: ()
     ) {
         BasicText(
             text = word.label,
+            modifier = Modifier.widthIn(max = windowWidth() / 2),
             style = appLook.fitted(style.text, word.label),
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             color = { lerp(style.other, style.picked, shown()) },
         )
         if (word.count != null) {

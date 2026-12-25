@@ -26,6 +26,9 @@ internal class Banner(val image: ChapterThumbnailImage) {
     companion object {
         /** Those that didn't load though the device was online; asked for again after a restart. */
         val gone = HashSet<ChapterThumbnailImage>()
+
+        /** Whether [source] has one at [url] that isn't known not to load. */
+        fun isThere(source: Long, url: String?): Boolean = url != null && ChapterThumbnailImage(source, url) !in gone
     }
 }
 

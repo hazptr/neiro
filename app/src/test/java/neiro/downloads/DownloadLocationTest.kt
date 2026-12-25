@@ -4,8 +4,12 @@ import com.hippo.unifile.UniFile
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StorageManager
 
 class DownloadLocationTest {
@@ -75,6 +79,37 @@ class DownloadLocationTest {
             notified shouldBe 1
         } finally {
             DownloadLocation.shown(false)
+        }
+    }
+
+    @Test
+    fun `a restored backup asks for a folder when its settings download chapters by themselves`() {
+        val store = InMemoryPreferenceStore()
+        val preferences = DownloadPreferences(store)
+        val asked = MutableStateFlow(false)
+        val later = mockk<Preference<Boolean>> { every { set(any()) } answers { asked.value = firstArg() } }
+        val before = DownloadLocation.graph
+        DownloadLocation.graph = {
+            mockk {
+                every { downloadPreferences } returns preferences
+                every { preferenceStore } returns mockk { every { getBoolean(any(), any()) } returns later }
+            }
+        }
+        try {
+            DownloadLocation.granted = { false }
+            DownloadLocation.onRestored()
+            asked.value shouldBe false
+
+            preferences.downloadNewChapters.set(true)
+            DownloadLocation.granted = { true }
+            DownloadLocation.onRestored()
+            asked.value shouldBe false
+
+            DownloadLocation.granted = { false }
+            DownloadLocation.onRestored()
+            asked.value shouldBe true
+        } finally {
+            DownloadLocation.graph = before
         }
     }
 }

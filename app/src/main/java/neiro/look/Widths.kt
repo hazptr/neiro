@@ -13,29 +13,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import mihon.presentation.core.util.isTabletUi
 
-/** How wide things are in a window [of] a width: from [WIDE] on the foot is split, places at its start, reading at its end. */
+/** How wide things are in a window [of] a width: from [WIDE] on the foot has the places at its start, and a series' buttons at its end. */
 internal object Widths {
     val WIDE = 600.dp
 
     /** A series' buttons at the foot's end. */
     fun foot(of: Dp): Dp = (of * 0.36f).coerceIn(400.dp, 480.dp)
 
-    /** [count] places, [touch] high, at the foot's start; [read] has the room it needs beside them. */
-    fun places(of: Dp, count: Int, touch: Dp, button: Dp = LEAST_BUTTON): Dp =
-        (touch * 1.5f * count + 48.dp).coerceAtMost(of - button)
+    /** [count] places, [touch] high, at the foot's start. */
+    fun places(of: Dp, count: Int, touch: Dp): Dp = (touch * 1.5f * count + 48.dp).coerceAtMost(of)
 
-    /** The button at the foot's end, beside [places]. */
-    fun read(of: Dp, places: Dp): Dp = foot(of).coerceAtMost(of - places)
+    /** From here on what's new stands beside what to try next on Home. */
+    val COLUMNS = 1000.dp
 
-    /** The page beside Home's words and covers, [high]: as much of it as its shape gives, at most half. */
-    fun page(of: Dp, high: Dp): Dp = (high * 0.7f).coerceIn(of * 0.34f, of * 0.5f)
+    fun alsoNew(of: Dp): Dp = (of * 0.36f).coerceIn(340.dp, 440.dp)
 
     /** From here on a series opens beside the places, at least 420 for them and 400 for it. */
     val BESIDE = 820.dp
 
     fun series(of: Dp): Dp = foot(of)
-
-    private val LEAST_BUTTON = 240.dp
 }
 
 /** The width of the pane this is in, where two stand beside each other. */
@@ -51,10 +47,14 @@ internal fun windowWidth(): Dp = LocalPaneWidth.current ?: wholeWindow().width
 internal fun wholeWindow(): DpSize =
     with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
 
-/** Whether a series' facts stand beside its chapters. */
+/** Whether a series' facts stand beside its chapters: also on a phone on its side, where they'd take all its height. */
 @Composable
 @ReadOnlyComposable
-fun hasColumns(): Boolean = if (LocalPaneWidth.current != null) windowWidth() >= 720.dp else isTabletUi()
+fun hasColumns(): Boolean {
+    if (LocalPaneWidth.current != null) return windowWidth() >= 720.dp
+    val window = wholeWindow()
+    return isTabletUi() || (window.width >= Widths.WIDE && window.height < 480.dp)
+}
 
 /** The window has room for two things side by side: a tablet, a phone on its side, but not half a screen. */
 @Composable

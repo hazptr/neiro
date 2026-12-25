@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.app.OfflineErrors
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
@@ -36,16 +37,16 @@ import tachiyomi.presentation.core.i18n.stringResource
 /** Switching to another upload of a chapter in the reader. */
 object ReaderUploads {
 
-    /**
-     * The list open over the reader. [message]: what failed. [closes]: nothing else is open, so closing the list
-     * closes the reader.
-     */
-    internal class Open(val uploads: SeriesUploads, val message: String?, val closes: Boolean)
+    /** What [chapter] failed to open with. */
+    internal class Failed(val chapter: Chapter, val message: String?)
+
+    /** The list open over the reader. [closes]: nothing else is open, so closing the list closes the reader. */
+    internal class Open(val uploads: SeriesUploads, val failed: Failed?, val closes: Boolean)
 
     internal class Model : ViewModel() {
         val open = MutableStateFlow<Open?>(null)
 
-        /** The chapter the reader was started with has no other uploads to offer. */
+        /** The chapter the reader was started with is not to be had. */
         var hasNone = false
     }
 
@@ -53,17 +54,19 @@ object ReaderUploads {
         ViewModelProvider(activity, viewModelFactory { initializer { Model() } })[Model::class.java]
 
     /**
-     * Whether the reader stays open though its first chapter failed with [error]: its other uploads are offered instead.
-     * Calls [otherwise] with the error when there are none; the next call then returns false.
+     * Whether the reader stays open though its first chapter failed with [error]: another try and its other uploads are
+     * offered instead. Calls [otherwise] with the error when the series has no such chapter; the next call then returns
+     * false.
      */
     fun offers(activity: ReaderActivity, error: Throwable, otherwise: (Throwable) -> Unit): Boolean {
         val model = model(activity)
         if (model.open.value != null || activity.viewModel.state.value.viewerChapters != null) return true
         if (model.hasNone) return false
         activity.lifecycleScope.launch {
-            val uploads = of(activity, activity.intent.getLongExtra("chapter", -1L))
+            val uploads = of(activity, activity.intent.getLongExtra("chapter", -1L), alone = true)
             if (uploads != null) {
-                model.open.value = Open(uploads, error.message, closes = true)
+                val failed = Failed(uploads.copies.shown, OfflineErrors.message(activity, error))
+                model.open.value = Open(uploads, failed, closes = true)
             } else {
                 model.hasNone = true
                 otherwise(error)
@@ -72,8 +75,8 @@ object ReaderUploads {
         return true
     }
 
-    /** The chapter [chapterId] of the reader's series with its other uploads; null when it has none. */
-    internal suspend fun of(activity: ReaderActivity, chapterId: Long): SeriesUploads? {
+    /** The chapter [chapterId] of the reader's series with its other uploads; null when it has none, unless it may be [alone]. */
+    internal suspend fun of(activity: ReaderActivity, chapterId: Long, alone: Boolean = false): SeriesUploads? {
         val manga = activity.viewModel.manga ?: return null
         return withContext(Dispatchers.IO) {
             try {
@@ -81,7 +84,7 @@ object ReaderUploads {
                     .getChapterByMangaId(manga.id, applyScanlatorFilter = true)
                 val chapter = chapters.firstOrNull { it.id == chapterId } ?: return@withContext null
                 val others = ChapterListFilter.others(chapters, ChapterListFilter.Settings.of(manga), chapterId)
-                if (others.isEmpty()) null else SeriesUploads(manga, ChapterCopies(chapter, others))
+                if (others.isEmpty() && !alone) null else SeriesUploads(manga, ChapterCopies(chapter, others))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -91,7 +94,10 @@ object ReaderUploads {
         }
     }
 
-    /** Opens [picked] in place of the chapter of [open], and keeps it as its chapter's pick once it is open. */
+    /**
+     * Opens [picked] in place of the chapter of [open], and keeps it as its chapter's pick once it is open; the chapter
+     * itself is tried again.
+     */
     internal fun switch(activity: ReaderActivity, open: Open, picked: Chapter) {
         val model = model(activity)
         model.open.value = null
@@ -102,15 +108,17 @@ object ReaderUploads {
         val copies = open.uploads.copies.others + open.uploads.copies.shown
         val isRead = left?.chapter?.read == true || copies.any { it.read }
         activity.lifecycleScope.launch {
-            val error = viewModel.openUpload(picked.id) { count -> landing(place, pages, count, picked.lastPageRead) }
+            val error = viewModel.openChapter(picked.id) { count -> landing(place, pages, count, picked.lastPageRead) }
             if (error != null) {
                 if (open.closes) {
-                    model.open.value = Open(open.uploads, error.message, closes = true)
+                    val failed = Failed(picked, OfflineErrors.message(activity, error))
+                    model.open.value = Open(open.uploads, failed, closes = true)
                 } else {
-                    activity.toast(error.message)
+                    activity.toast(OfflineErrors.message(activity, error))
                 }
                 return@launch
             }
+            if (picked.id == open.uploads.copies.shown.id) return@launch
             // The reader writes what it holds
             if (isRead) viewModel.state.value.currentChapter?.update { it.copy(read = true) }
             val manga = open.uploads.manga
@@ -157,7 +165,7 @@ fun ReaderGroupButton() {
     val uploads = rememberUploads(activity, state.currentChapter?.chapter?.id) ?: return
     TextButton(
         onClick = {
-            ReaderUploads.model(activity).open.value = ReaderUploads.Open(uploads, message = null, closes = false)
+            ReaderUploads.model(activity).open.value = ReaderUploads.Open(uploads, failed = null, closes = false)
         },
         modifier = Modifier.widthIn(max = 128.dp),
     ) {
@@ -177,12 +185,19 @@ fun OtherUploadsButton(chapter: Chapter?, modifier: Modifier = Modifier) {
     val uploads = rememberUploads(activity, chapter?.id ?: state.currentChapter?.chapter?.id) ?: return
     Button(
         onClick = {
-            ReaderUploads.model(activity).open.value = ReaderUploads.Open(uploads, message = null, closes = false)
+            ReaderUploads.model(activity).open.value = ReaderUploads.Open(uploads, failed = null, closes = false)
         },
         modifier = modifier,
     ) {
         Text(stringResource(MR.strings.neiro_uploads_others))
     }
+}
+
+/** Whether the chapter being opened failed, so nothing loads until another try. */
+@Composable
+fun ReaderActivity.hasFailedToOpen(): Boolean {
+    val open by remember(this) { ReaderUploads.model(this).open }.collectAsState()
+    return open?.closes == true
 }
 
 /** The list of uploads over the reader, while one is open. */
@@ -201,7 +216,8 @@ fun ReaderUploadsHost() {
             uploads = open.uploads,
             onPick = { ReaderUploads.switch(activity, open, it) },
             onAutomatic = null,
-            message = open.message,
+            message = open.failed?.let { it.message ?: stringResource(MR.strings.unknown_error) },
+            onRetry = { open.failed?.let { ReaderUploads.switch(activity, open, it.chapter) } },
         )
     }
 }

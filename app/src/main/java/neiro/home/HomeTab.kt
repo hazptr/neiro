@@ -2,6 +2,9 @@ package neiro.home
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.os.Process
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
@@ -18,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,17 +38,15 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -59,9 +61,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -75,8 +78,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -84,25 +88,28 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
 import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
-import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.workManager
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
@@ -112,27 +119,36 @@ import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+import neiro.chapters.rememberNearbyChapters
 import neiro.discover.NotInterested
 import neiro.discover.TryNext
 import neiro.discover.TryNextSeries
 import neiro.library.AddSeries
 import neiro.library.AddSeriesDialogs
 import neiro.look.MainButton
+import neiro.look.NewBadge
 import neiro.look.PictureEdge
+import neiro.look.TabMark
 import neiro.look.WORDS_HEIGHT
 import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.preview.Banner
 import neiro.preview.BannerPicture
 import neiro.preview.SeriesPullRefresh
 import neiro.preview.UPPER_PART
+import neiro.preview.appLocale
 import neiro.preview.rememberBanner
 import neiro.series.SeriesKey
 import neiro.setup.emptyLibraryActions
 import neiro.setup.rememberGetSource
+import neiro.story.nextDay
+import neiro.story.notDownloadedButton
 import neiro.tray.coverTaps
 import neiro.ui.keepHorizontalSwipes
+import neiro.undo.ReadMarks
+import neiro.undo.offerUndo
 import neiro.updates.UpdateNotices
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -140,10 +156,13 @@ import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.util.collectAsState
 import java.io.File
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.geometry.Rect as ComposeRect
 
 /** Home's Reading: the page the user stopped on, the covers of what else they're in, and what to try next. */
@@ -175,15 +194,10 @@ fun HomeTab() {
         }
     }
     ReportDrawnWhen { isRead }
+    LoadContinueAhead(graph, content?.reading?.firstOrNull()?.takeUnless { it.isUpToDate })
 
     suspend fun offerUndo(message: StringResource, undo: () -> Unit) {
-        snackbars.currentSnackbarData?.dismiss()
-        val result = snackbars.showSnackbar(
-            message = context.stringResource(message),
-            actionLabel = context.stringResource(MR.strings.neiro_action_undo),
-            duration = SnackbarDuration.Long,
-        )
-        if (result == SnackbarResult.ActionPerformed) undo()
+        if (snackbars.offerUndo(context, context.stringResource(message))) undo()
     }
 
     fun hide(key: SeriesKey) {
@@ -194,18 +208,21 @@ fun HomeTab() {
     val actions = remember {
         HomeActions(
             read = { series, image, frame ->
-                if (series.isUpToDate) {
+                if (series.isUpToDate || series.isMissing) {
                     navigator.push(MangaRoute(series.mangaId))
                 } else {
                     HomeReader.open(context, series, image, frame)
                 }
             },
             openSeries = { navigator.push(MangaRoute(it.mangaId)) },
+            readNew = { context.startActivity(ReaderActivity.newIntent(context, it.mangaId, it.chapterId)) },
+            openNew = { navigator.push(MangaRoute(it.mangaId)) },
             hide = { hide(it.key) },
             markRead = { series ->
-                scope.launch(Dispatchers.IO) {
-                    val chapter = graph.getChapter.await(series.chapterId) ?: return@launch
-                    val _ = graph.setReadStatus.await(true, chapter)
+                scope.launch {
+                    val _ = graph.readMarks.mark(read = true, snackbars) {
+                        listOfNotNull(graph.getChapter.await(series.chapterId))
+                    }
                 }
             },
         )
@@ -257,6 +274,7 @@ fun HomeTab() {
         }
         HomePage(
             content = shown,
+            alsoNew = data.alsoNew,
             scroll = scroll,
             padding = padding,
             actions = actions,
@@ -274,34 +292,58 @@ fun HomeTab() {
     }
 }
 
+/** Loads the start of [first]'s next chapter while Home stays on screen, for who wants that. */
+@Composable
+private fun LoadContinueAhead(graph: HomeUiGraph, first: HomeSeries?) {
+    val isOn by remember { graph.homePreferences.loadAhead }.collectAsState()
+    if (!isOn || first == null || !isCurrentTab(HomeRoute)) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(first.chapterId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Someone who goes on at once is better off without it
+            delay(1.seconds)
+            graph.loadAhead.load(first)
+        }
+    }
+}
+
 /** What can be done with a series on Home. */
 @Immutable
-private class HomeActions(
+internal class HomeActions(
     /** Reads on, or opens a series that has nothing to go on with; with the picture shown and its place in the window, which the reader opens from. */
     val read: (HomeSeries, Bitmap?, Rect?) -> Unit,
     val openSeries: (HomeSeries) -> Unit,
+    val readNew: (NewSeries) -> Unit,
+    val openNew: (NewSeries) -> Unit,
     val hide: (HomeSeries) -> Unit,
     val markRead: (HomeSeries) -> Unit,
 )
 
 /**
- * The pages of the series being read. Home goes to the first when another was read last, and on a tap on its tab.
+ * The pages of the series being read. Home goes to the first when another was read last or the one shown was read to
+ * its end, and on a tap on its tab. So does the [row] a wide window has them in.
  */
 @Composable
-private fun rememberHomePager(content: HomeContent, scroll: ScrollState): PagerState {
+private fun rememberHomePager(content: HomeContent, scroll: ScrollState, row: ScrollState): PagerState {
     val pager = rememberPagerState { content.reading.size }
     val scope = rememberCoroutineScope()
     // Another series read last: Home goes to it. Otherwise the one swiped to stays, wherever it moves in the list
     val first = content.reading.firstOrNull()?.mangaId
     var lastFirst by rememberSaveable { mutableStateOf(first) }
+    val before = remember { mutableListOf<HomeSeries>() }
     SideEffect {
-        if (first != lastFirst) {
+        val startsOver = HomeChoice.startsOver(before, pager.currentPage, content.reading)
+        before.clear()
+        before += content.reading
+        if (first != lastFirst || startsOver) {
             lastFirst = first
             if (first != null) pager.requestScrollToPage(0)
+            scope.launch { row.scrollTo(0) }
         }
     }
     ResultEffect<Unit>(resultKey = HomeRoute.reselectEventKey) {
         scope.launch { scroll.animateScrollTo(0) }
+        scope.launch { row.animateScrollTo(0) }
         if (content.reading.isNotEmpty()) scope.launch { pager.animateScrollToPage(0) }
     }
     return pager
@@ -310,6 +352,7 @@ private fun rememberHomePager(content: HomeContent, scroll: ScrollState): PagerS
 @Composable
 private fun HomePage(
     content: HomeContent,
+    alsoNew: StateFlow<List<NewSeries>?>,
     scroll: ScrollState,
     padding: PaddingValues,
     actions: HomeActions,
@@ -321,7 +364,8 @@ private fun HomePage(
     added: Flow<Manga>,
     onAdded: () -> Unit,
 ) {
-    val pager = rememberHomePager(content, scroll)
+    val row = rememberScrollState()
+    val pager = rememberHomePager(content, scroll, row)
     val look = appLook
     val words = LocalHomeWords.current
     val tray = rememberTryNextTray(
@@ -333,7 +377,7 @@ private fun HomePage(
     LaunchedEffect(added) { added.collect { if (it.id != tray.openId) onAdded() } }
     val bottom = padding.calculateBottomPadding()
     val top = padding.calculateTopPadding()
-    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::openPage)
+    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::twice)
     val page: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { shown ->
         SeriesPullRefresh(
             refreshing = false,
@@ -341,35 +385,28 @@ private fun HomePage(
             onRefresh = onUpdate,
             indicatorPadding = PaddingValues(top = top),
         ) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = bottom + 24.dp), content = shown)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .onPlaced { tray.page = it }
+                    .padding(bottom = bottom + 24.dp),
+                content = shown,
+            )
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().onPlaced { words?.page = it }) {
         val width = maxWidth
-        val full = maxHeight - bottom
-        val height = full - hiddenNavigationBar()
-        if (width >= Widths.WIDE && height < width * 1.2f && content.reading.isNotEmpty()) {
-            // An open series has the page's place
-            val beside = if (LocalBeside.current?.open != null) 0.dp else Widths.page(width, height)
-            val frame = remember { PictureFrame() }
-            Row {
-                Box(Modifier.weight(1f).then(taps)) {
-                    page {
-                        // The list alone scrolls: the words keep to its width
-                        SideEffect { words?.besideFoot = Int.MAX_VALUE }
-                        Spacer(Modifier.height(top + HEADER - WORDS_HEIGHT))
-                        HomeWordsSlot(Modifier)
-                        HeroText(content.reading, pager, frame, actions)
-                        if (!tryNext.isNullOrEmpty()) TryNextWall(tryNext, width - beside, tray, tryNextActions)
-                    }
-                    ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
+        val height = maxHeight - bottom - hiddenNavigationBar()
+        if (width >= Widths.WIDE) {
+            Box(taps) {
+                page {
+                    Spacer(Modifier.height(top + HEADER - WORDS_HEIGHT))
+                    HomeWordsSlot(Modifier)
+                    val new by alsoNew.collectAsStateWithLifecycle()
+                    SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, tryNextActions)
                 }
-                if (beside > 0.dp) {
-                    Box(Modifier.width(beside).height(full)) {
-                        HeroPicture(content.reading, pager, PictureEdge.START, frame, actions, Modifier.fillMaxSize())
-                        ClockVeil(top, lookColors.bg, { 0f }) { height.toPx() }
-                    }
-                }
+                ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
             }
             return@BoxWithConstraints
         }
@@ -381,10 +418,7 @@ private fun HomePage(
                 } else {
                     // Its room is kept until the row is there, so the picture stays as it is
                     val under = if (tryNext?.isEmpty() == true) 0.dp else TRY_NEXT_HEIGHT
-                    Hero(content.reading, pager, height, under, top, actions) {
-                        pictureHeight = it
-                        words?.besideFoot = it
-                    }
+                    Hero(content.reading, pager, height, under, top, actions) { pictureHeight = it }
                 }
                 if (!tryNext.isNullOrEmpty()) TryNextRow(tryNext, tray, tryNextActions)
             }
@@ -414,10 +448,10 @@ private fun Hero(
         top = top,
         picture = {
             val size = Modifier.fillMaxSize().onSizeChanged { onPictureHeight(it.height) }
-            HeroPicture(series, pager, PictureEdge.FOOT, frame, actions, size)
+            HeroPicture(series, pager, frame, actions, size)
         },
     ) {
-        HeroText(series, pager, frame, actions) { HomeWordsSlot(Modifier.padding(top = 8.dp)) }
+        HeroText(series, pager, frame, actions)
     }
 }
 
@@ -425,7 +459,6 @@ private fun Hero(
 private fun HeroPicture(
     series: List<HomeSeries>,
     pager: PagerState,
-    edge: PictureEdge,
     frame: PictureFrame,
     actions: HomeActions,
     modifier: Modifier,
@@ -437,59 +470,57 @@ private fun HeroPicture(
         pager = pager,
         frame = frame,
         actions = actions,
-        modifier = modifier.then(appLook.pictureEdge(edge, item.share?.toFloat() ?: 0f, color)),
+        modifier = modifier.then(appLook.pictureEdge(PictureEdge.FOOT, item.share?.toFloat() ?: 0f, color)),
     )
 }
 
-/** What the picture is of, Continue unless the foot has it, and the covers of the others after the [words]. */
+/** What the picture is of, Continue, Home's words and the covers of the others. */
 @Composable
-private fun HeroText(
-    series: List<HomeSeries>,
-    pager: PagerState,
-    frame: PictureFrame,
-    actions: HomeActions,
-    words: @Composable () -> Unit = {},
-) {
+private fun HeroText(series: List<HomeSeries>, pager: PagerState, frame: PictureFrame, actions: HomeActions) {
     val item = series.getOrNull(pager.targetPage) ?: series.first()
     val cover = movingCoverColors(item.cover)
     val look = appLook
     Column {
         HeroName(item, series, actions)
-        if (!item.isUpToDate) {
-            val getSource = rememberGetSource(item)
-            val label =
-                stringResource(
-                    if (getSource ==
-                        null
-                    ) {
-                        MR.strings.neiro_home_continue
-                    } else {
-                        MR.strings.neiro_sources_get_one
-                    },
-                )
-            val number =
-                item.chapterNumber.takeIf { it >= 0 && getSource == null }?.let { formatChapterNumber(it) }
-            val button = MainButton(
-                label = label,
-                number = number,
-                together = number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) } ?: label,
-                container = cover.container,
-                content = cover.content,
-                onClick = getSource?.get
-                    ?: { actions.read(item, item.page?.file?.let(PageImages::get), frame.rect) },
-                enabled = getSource?.running != true,
-            )
-            val end = LocalFootEnd.current
-            if (end == null) {
-                look.mainButton(button, Modifier.padding(top = 12.dp))
-            } else {
-                SideEffect { end.button = button }
-                DisposableEffect(end) { onDispose { end.button = null } }
+        // Its room stays when a caught-up one is swiped to
+        val toRead = item.takeUnless { it.isUpToDate } ?: series.firstOrNull { !it.isUpToDate }
+        if (toRead != null) {
+            val button = continueButton(toRead, cover) {
+                actions.read(toRead, toRead.page?.file?.let(PageImages::get), frame.rect)
             }
+            val room = if (item.isUpToDate) Modifier.onlyMeasured() else Modifier
+            look.mainButton(button, room.padding(top = 12.dp))
         }
-        words()
+        HomeWordsSlot(Modifier.padding(top = 8.dp))
         if (series.size > 1) CoverStrip(series, pager, actions)
     }
+}
+
+/** What goes on with [series], or gets its source where that is missing. Not [numbered] it doesn't say the chapter. */
+@Composable
+internal fun continueButton(
+    series: HomeSeries,
+    colors: CoverColors,
+    numbered: Boolean = true,
+    read: () -> Unit,
+): MainButton {
+    val getSource = rememberGetSource(series)
+    if (series.isMissing && getSource == null) return notDownloadedButton()
+    val label =
+        stringResource(if (getSource == null) MR.strings.neiro_home_continue else MR.strings.neiro_sources_get_one)
+    val number =
+        series.chapterNumber.takeIf { numbered && it >= 0 && getSource == null }?.let { formatChapterNumber(it) }
+    val nearby = rememberNearbyChapters(series.mangaId, read)
+    return MainButton(
+        label = label,
+        number = number,
+        together = number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) } ?: label,
+        container = colors.container,
+        content = colors.content,
+        onClick = getSource?.get ?: read,
+        enabled = getSource?.running != true,
+        hold = nearby.takeIf { getSource == null },
+    )
 }
 
 /**
@@ -561,16 +592,29 @@ private fun HeroName(item: HomeSeries, series: List<HomeSeries>, actions: HomeAc
 }
 
 @Composable
-private fun NameAndChapter(series: HomeSeries, modifier: Modifier = Modifier) {
+internal fun NameAndChapter(series: HomeSeries, modifier: Modifier = Modifier) {
     Column(modifier) {
         appLook.title(series.title, Modifier)
-        SmallText(
-            chapterLine(series),
-            lookColors.mid,
-            MaterialTheme.typography.bodyMedium,
-            Modifier.padding(top = 2.dp),
-        )
+        ChapterLine(series, MaterialTheme.typography.bodyMedium)
     }
+}
+
+/** Where the user is in [series], as much of it as fits on a line. */
+@Composable
+internal fun ChapterLine(series: HomeSeries, style: TextStyle) =
+    LongestThatFits(shorter(chapterLine(series)), Modifier.padding(top = 2.dp)) {
+        SmallText(it, lookColors.mid, style)
+    }
+
+/** The first of [texts], from long to short, that has room on one line; the last one is cut when none has. */
+@Composable
+private fun LongestThatFits(texts: List<String>, modifier: Modifier, text: @Composable (String) -> Unit) = Layout(
+    content = { texts.forEach { text(it) } },
+    modifier = modifier,
+) { measurables, constraints ->
+    val fits = measurables.firstOrNull { it.maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth }
+    val shown = (fits ?: measurables.last()).measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
 }
 
 /** Takes its room without showing. */
@@ -610,21 +654,53 @@ private fun CoverStrip(series: List<HomeSeries>, pager: PagerState, actions: Hom
         series.forEachIndexed { index, item ->
             key(item.mangaId) {
                 HomeMenuBox(menuOf(item, actions)) { openMenu ->
-                    look.cover(
-                        item.cover,
-                        item.title,
-                        Modifier
-                            .width(SMALL_COVER)
-                            .then(if (item.isNew) newDot() else Modifier)
-                            .semantics { selected = index == current }
-                            .seriesClick(item.title, null, openMenu) {
-                                scope.launch { pager.animateScrollToPage(index) }
-                            },
-                    )
+                    val state = stateOf(item)
+                    Box {
+                        look.cover(
+                            item.cover,
+                            item.title,
+                            Modifier
+                                .width(SMALL_COVER)
+                                .alpha(if (item.isUpToDate) CAUGHT_UP else 1f)
+                                .semantics {
+                                    selected = index == current
+                                    if (state != null) stateDescription = state
+                                }
+                                .seriesClick(item.title, null, openMenu) {
+                                    scope.launch { pager.animateScrollToPage(index) }
+                                },
+                        )
+                        NewCount(item)
+                    }
                 }
             }
         }
     }
+}
+
+/** What a picture of [series] says besides its name. */
+@Composable
+internal fun stateOf(series: HomeSeries): String? = when {
+    series.isUpToDate -> stringResource(MR.strings.neiro_story_up_to_date)
+    series.newCount > 0 ->
+        pluralStringResource(MR.plurals.notification_chapters_generic, series.newCount, series.newCount)
+    else -> null
+}
+
+/** How many chapters of [series] are new, on its picture. */
+@Composable
+internal fun BoxScope.NewCount(series: HomeSeries) {
+    if (series.newCount == 0) return
+    NewBadge(
+        TabMark(series.newCount),
+        Modifier
+            // Clear of the mark round the cover shown
+            .align(Alignment.TopEnd)
+            .padding(6.dp)
+            .background(lookColors.bg, CircleShape)
+            .padding(2.dp)
+            .clearAndSetSemantics {},
+    )
 }
 
 @Composable
@@ -639,8 +715,18 @@ private fun SmallText(text: String, color: Color, style: TextStyle, modifier: Mo
 
 /** Where the pictures are in the window. */
 @Stable
-private class PictureFrame {
+internal class PictureFrame {
     var rect: Rect? = null
+}
+
+internal fun Modifier.framing(frame: PictureFrame): Modifier = onGloballyPositioned {
+    val at = it.positionInWindow()
+    frame.rect = Rect(
+        at.x.roundToInt(),
+        at.y.roundToInt(),
+        at.x.roundToInt() + it.size.width,
+        at.y.roundToInt() + it.size.height,
+    )
 }
 
 @Composable
@@ -658,18 +744,7 @@ private fun Pictures(
     val current = series.getOrNull(pager.currentPage)
     SideEffect { shown.series = current }
     if (leaving != null) LaunchedEffect(leaving) { leaving.alpha.animateTo(0f, tween(PICTURE_FADE)) }
-    Box(
-        modifier
-            .onGloballyPositioned {
-                val at = it.positionInWindow()
-                frame.rect = Rect(
-                    at.x.roundToInt(),
-                    at.y.roundToInt(),
-                    at.x.roundToInt() + it.size.width,
-                    at.y.roundToInt() + it.size.height,
-                )
-            },
-    ) {
+    Box(modifier.framing(frame)) {
         HorizontalPager(
             state = pager,
             modifier = Modifier
@@ -679,21 +754,44 @@ private fun Pictures(
             key = { series.getOrNull(it)?.mangaId ?: it },
         ) { page ->
             val item = series.getOrNull(page) ?: return@HorizontalPager
-            val label = stringResource(MR.strings.neiro_home_continue).takeUnless { item.isUpToDate }
-            HomeMenuBox(menuOf(item, actions), Modifier.fillMaxSize()) { openMenu ->
-                SeriesPicture(
-                    item,
-                    Modifier
-                        .fillMaxSize()
-                        .seriesClick(item.title, label, openMenu) {
-                            actions.read(item, item.page?.file?.let(PageImages::get), frame.rect)
-                        },
-                )
+            TouchPicture(item, frame, actions, Modifier.fillMaxSize()) {
+                SeriesPicture(item, Modifier.fillMaxSize())
             }
         }
         if (leaving != null && leaving.alpha.value > 0f) {
             SeriesPicture(leaving.series, Modifier.fillMaxSize().graphicsLayer { alpha = leaving.alpha.value })
         }
+    }
+}
+
+/** A [picture] of [series], which is at [frame]: a tap reads on, holding it opens the menu, whose actions TalkBack lists. */
+@Composable
+internal fun TouchPicture(
+    series: HomeSeries,
+    frame: PictureFrame,
+    actions: HomeActions,
+    modifier: Modifier,
+    picture: @Composable () -> Unit,
+) {
+    val label = stringResource(MR.strings.neiro_home_continue).takeUnless { series.isUpToDate || series.isMissing }
+    val menu = menuOf(series, actions)
+    val named = menu.map { stringResource(it.label) to it.onClick }
+    HomeMenuBox(menu, modifier) { openMenu ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .semantics {
+                    customActions = named.map { (name, run) ->
+                        CustomAccessibilityAction(name) {
+                            run()
+                            true
+                        }
+                    }
+                }
+                .seriesClick(series.title, label, openMenu) {
+                    actions.read(series, series.page?.file?.let(PageImages::get), frame.rect)
+                },
+        ) { picture() }
     }
 }
 
@@ -707,9 +805,12 @@ private class Leaving(val series: HomeSeries) {
     val alpha = Animatable(1f)
 }
 
-/** The page [series] was left on, or its banner, or its cover, filling the space. Another one fades in over it. */
+/**
+ * The page [series] was left on, or its banner, or its cover, filling the space. Another one fades in over it. [named]:
+ * with its name where the cover is missing.
+ */
 @Composable
-private fun SeriesPicture(series: HomeSeries, modifier: Modifier) {
+internal fun SeriesPicture(series: HomeSeries, modifier: Modifier, named: Boolean = false) {
     val file = series.page?.file
     // Read when it isn't in memory
     val loaded by produceState<Loaded?>(null, file) {
@@ -736,7 +837,7 @@ private fun SeriesPicture(series: HomeSeries, modifier: Modifier) {
         layers.forEach { layer ->
             key(layer) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = layer.alpha.value }) {
-                    ShownPicture(series, layer.picture)
+                    ShownPicture(series, layer.picture, named)
                 }
             }
         }
@@ -746,17 +847,35 @@ private fun SeriesPicture(series: HomeSeries, modifier: Modifier) {
 private class Layer(val picture: Shown, val alpha: Animatable<Float, AnimationVector1D>)
 
 @Composable
-private fun ShownPicture(series: HomeSeries, picture: Shown) {
+private fun ShownPicture(series: HomeSeries, picture: Shown, named: Boolean) {
     when (picture) {
         is Shown.Page -> KeptPicture(picture.image, picture.crop, Modifier.fillMaxSize())
         is Shown.Wide -> BannerPicture(picture.banner, Modifier.fillMaxSize())
-        Shown.Cover -> AsyncImage(
+        Shown.Cover -> CoverPicture(series, named)
+    }
+}
+
+@Composable
+private fun CoverPicture(series: HomeSeries, named: Boolean) {
+    var isMissing by remember(series.cover) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(lookColors.ink.copy(alpha = 0.08f))) {
+        AsyncImage(
             model = series.cover,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize().background(lookColors.ink.copy(alpha = 0.08f)),
+            modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             alignment = UPPER_PART,
+            onError = { isMissing = true },
         )
+        if (named && isMissing) {
+            Text(
+                text = series.title,
+                modifier = Modifier.padding(12.dp).clearAndSetSemantics {},
+                color = lookColors.mid,
+                style = appLook.fitted(MaterialTheme.typography.titleLarge, series.title),
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -776,44 +895,56 @@ private fun menuOf(series: HomeSeries, actions: HomeActions): List<HomeMenuItem>
     HomeMenuItem(MR.strings.neiro_home_hide, MaterialSymbols.RoundedFilled.VisibilityOff) { actions.hide(series) },
 )
 
-/** Says a chapter is new, at the top of a cover's end. */
+/** Where the user is in [series] and what is left of it; what may go first when it is too long is at the end. */
 @Composable
-private fun newDot(): Modifier {
-    val colors = lookColors
-    val description = stringResource(MR.strings.neiro_home_word_new)
-    return Modifier.semantics { stateDescription = description }.drawWithContent {
-        drawContent()
-        // Clear of the mark round the cover shown
-        val inset = 13.dp.toPx()
-        val x = if (layoutDirection == LayoutDirection.Ltr) size.width - inset else inset
-        drawCircle(colors.bg, 7.dp.toPx(), Offset(x, inset))
-        drawCircle(colors.accent, 5.dp.toPx(), Offset(x, inset))
-    }
-}
-
-/** The chapter, and how much of it is read when that's known, or that no more came after it. */
-@Composable
-private fun chapterLine(series: HomeSeries): String {
+private fun chapterLine(series: HomeSeries): List<String> {
     val chapter = if (series.chapterNumber >= 0) {
         stringResource(MR.strings.display_mode_chapter, formatChapterNumber(series.chapterNumber))
     } else {
         series.chapterName
     }
-    if (series.isUpToDate) return "$chapter · ${stringResource(MR.strings.neiro_story_up_to_date)}"
-    val percent = series.share?.let { (it * 100).roundToInt() }?.takeIf { it in 1..99 } ?: return chapter
-    return "$chapter · $percent%"
+    if (series.isUpToDate) {
+        val next = series.expected?.let { nextDay(it) }?.let { stringResource(MR.strings.neiro_story_next_around, it) }
+        return listOf(chapter, next ?: stringResource(MR.strings.neiro_story_up_to_date))
+    }
+    return listOfNotNull(
+        chapter,
+        series.share?.let { (it * 100).roundToInt() }?.takeIf { it in 1..99 }?.let { "$it%" },
+        series.left.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_home_left, grouped(it)) },
+        series.away?.let { ago(it) } ?: series.minutes?.let { stringResource(MR.strings.neiro_home_minutes, it) },
+    )
+}
+
+/** [parts] in one line, then without the last of them, and so on. */
+internal fun shorter(parts: List<String>): List<String> =
+    parts.indices.reversed().map { parts.take(it + 1).joinToString(" · ") }
+
+/** "3 weeks ago" */
+@Composable
+private fun ago(away: Away): String {
+    val unit = when (away.unit) {
+        Away.Unit.WEEKS -> RelativeUnit.WEEKS
+        Away.Unit.MONTHS -> RelativeUnit.MONTHS
+        Away.Unit.YEARS -> RelativeUnit.YEARS
+    }
+    return RelativeDateTimeFormatter.getInstance(appLocale()).format(away.count.toDouble(), Direction.LAST, unit)
 }
 
 private const val PICTURE_FADE = 220
+
+/** How much a caught-up series' picture shows. */
+internal const val CAUGHT_UP = 0.4f
 private val SMALL_COVER = 64.dp
 
 /** What Home's screen needs of the app. */
 @ContributesTo(AppScope::class)
 interface HomeUiGraph {
     val homeData: HomeData
+    val homePreferences: HomePreferences
+    val loadAhead: LoadAhead
     val tryNext: TryNext
     val notInterested: NotInterested
     val addSeries: AddSeries
     val getChapter: GetChapter
-    val setReadStatus: SetReadStatus
+    val readMarks: ReadMarks
 }

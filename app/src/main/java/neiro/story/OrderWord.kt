@@ -1,9 +1,12 @@
 package neiro.story
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,8 +23,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
-import eu.kanade.presentation.components.DropdownMenuItem
 import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -29,6 +32,8 @@ import mihon.icons.materialsymbols.rounded.Search
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.chapters.sortModeLabel
+import neiro.look.LookIcon
+import neiro.look.lookIcon
 import neiro.series.SeriesKey
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -43,13 +48,12 @@ internal fun rememberFromPlace(manga: Manga): Boolean {
     return changes.collectAsState(remember(changes) { preferences.isFromPlace(manga) }).value
 }
 
-/** "From 63": how the chapters are ordered, and the way to change that or to go to one. */
+/** "From 63": how the chapters are ordered, and the way to change that. */
 @Composable
 internal fun OrderWord(story: Story) {
     val (sheet, actions) = story.sheet
     var isOpen by remember { mutableStateOf(false) }
     var isSorting by rememberSaveable { mutableStateOf(false) }
-    var isGoing by rememberSaveable { mutableStateOf(false) }
     val place = story.model.stand?.chapter?.takeIf { story.list.here == it.id }?.let(::numberOf)
     val byTime = sheet.sorting != Manga.CHAPTER_SORTING_ALPHABET
     val newest = stringResource(MR.strings.neiro_story_newest)
@@ -85,18 +89,24 @@ internal fun OrderWord(story: Story) {
             Choice(stringResource(MR.strings.neiro_story_other_order), !sheet.fromPlace && !byTime) {
                 isSorting = true
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(MR.strings.neiro_story_go_to)) },
-                icon = MaterialSymbols.Rounded.Search,
-                onClick = {
-                    isOpen = false
-                    isGoing = true
-                },
-            )
         }
     }
     if (isSorting) {
         ChapterSheet(sheet, actions, { isSorting = false }, setOf(ChapterSheetSection.SORT))
+    }
+}
+
+/** Goes to a chapter by its number, in a list too long to scroll through. */
+@Composable
+internal fun GoToButton(story: Story) {
+    if (story.state.processedChapters.size <= LONG_LIST) return
+    var isGoing by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { isGoing = true }, enabled = !story.state.isAnySelected) {
+        Icon(
+            lookIcon(LookIcon.SEARCH, MaterialSymbols.Rounded.Search),
+            contentDescription = stringResource(MR.strings.neiro_story_go_to),
+            modifier = Modifier.size(20.dp),
+        )
     }
     if (isGoing) {
         GoToChapter(onDismissRequest = { isGoing = false }) { number ->
@@ -135,6 +145,8 @@ private fun GoToChapter(onDismissRequest: () -> Unit, onGo: (Double) -> Unit) {
         },
     )
 }
+
+private const val LONG_LIST = 20
 
 /** Where the chapter nearest to [number] is in [items], null when none has a number. */
 internal fun nearest(items: List<ChapterList>, number: Double): Int? = items.withIndex()

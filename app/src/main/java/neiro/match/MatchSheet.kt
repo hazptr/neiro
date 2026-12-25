@@ -80,6 +80,9 @@ import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Photo
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.chapters.ChapterPicker
+import neiro.chapters.ChoiceRow
+import neiro.chapters.groupLabel
 import neiro.look.Checkbox
 import neiro.look.RadioButton
 import neiro.look.lookSheetShape
@@ -723,113 +726,6 @@ private fun CandidateCard(chapter: Chapter, selected: Boolean, onClick: () -> Un
         )
     }
 }
-
-/** More, and Match to chapter…: every chapter on offer, in order, with search; [title] above when set. */
-@Composable
-internal fun ChapterPicker(
-    chapters: List<Chapter>,
-    selected: Long?,
-    onDismiss: () -> Unit,
-    onPick: (Chapter) -> Unit,
-    title: String? = null,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(chapters, query) {
-        val wanted = query.trim()
-        chapters.filter { chapter ->
-            wanted.isEmpty() ||
-                chapter.name.contains(wanted, ignoreCase = true) ||
-                ChapterUploads.groupsOf(chapter).any { it.contains(wanted, ignoreCase = true) }
-        }
-    }
-    AdaptiveSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(vertical = 16.dp)) {
-            if (title != null) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
-            }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(MR.strings.action_search)) },
-                leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            LazyColumn(modifier = Modifier.weight(1f, fill = false).selectableGroup()) {
-                if (shown.isEmpty()) {
-                    item(key = "empty") {
-                        Text(
-                            text = stringResource(MR.strings.neiro_match_no_chapters),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
-                }
-                items(shown, key = { it.id }) { chapter ->
-                    ChoiceRow(
-                        selected = chapter.id == selected,
-                        title = chapter.name,
-                        subtitle = groupLabel(chapter),
-                        onClick = { onPick(chapter) },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChoiceRow(
-    selected: Boolean,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .then(modifier),
-    ) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(end = 12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-/** [chapter]'s groups as the source credits them, or No group. */
-@Composable
-internal fun groupLabel(chapter: Chapter): String =
-    ChapterUploads.groupsOf(chapter).joinToString(" & ").ifBlank {
-        stringResource(MR.strings.neiro_match_no_group)
-    }
 
 /** Keeps the choices over a recreation: one string per ticked group, in order, or picked chapter. */
 private val ChoicesSaver = Saver<SheetChoices?, ArrayList<String>>(

@@ -81,6 +81,7 @@ import neiro.look.LookIcon
 import neiro.look.LookReaderBars
 import neiro.look.lookColors
 import neiro.look.lookIcon
+import neiro.reader.titleTouch
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -103,7 +104,7 @@ internal fun LineReaderBars(bars: LookReaderBars) {
             ReaderTopBar(
                 modifier = Modifier
                     .background(colors.bg)
-                    .clickable(onClick = bars.onClickTopAppBar)
+                    .then(titleTouch(bars.onClickTopAppBar))
                     .readerBgmBarAnchor(),
                 mangaTitle = bars.mangaTitle,
                 chapterTitle = bars.chapterTitle,

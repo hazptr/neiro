@@ -34,6 +34,8 @@ import mihon.core.metro.metroGraph
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
@@ -48,6 +50,8 @@ interface DownloadLocationGraph {
     val storagePreferences: StoragePreferences
     val storageManager: StorageManager
     val downloadManager: DownloadManager
+    val downloadPreferences: DownloadPreferences
+    val preferenceStore: PreferenceStore
 }
 
 /**
@@ -131,6 +135,19 @@ object DownloadLocation {
     /** The prompt was opened from the notification. */
     internal fun ask() {
         _asking.value = true
+    }
+
+    /** Whether to ask once the app is in front and set up: a restore may end in the background. */
+    internal val askLater: Preference<Boolean>
+        get() = graph().preferenceStore.getBoolean(Preference.appStateKey("neiro_ask_folder"), false)
+
+    /** Whether chapters download by themselves with the settings there are. */
+    internal fun downloadsAlone(preferences: DownloadPreferences): Boolean =
+        preferences.downloadNewChapters.get() || preferences.autoDownloadWhileReading.get() > 0
+
+    /** A backup was restored, its settings too: chapters that will download need a folder. */
+    fun onRestored() {
+        if (!granted() && downloadsAlone(graph().downloadPreferences)) askLater.set(true)
     }
 
     /** Opens the picker, at the folder [start] when there is one. */

@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import neiro.gestures.GesturePreferences
 import neiro.home.HomePreferences
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.source.local.isLocal
@@ -54,7 +55,7 @@ class LibraryTray(
     fun tap(series: LibraryManga, items: List<LibraryItem>, rows: TrayRows, gap: Dp) {
         val id = series.manga.id
         when (model.state.tap(id, SystemClock.uptimeMillis())) {
-            CoverTaps.Tap.Page -> onOpenSeries(id)
+            CoverTaps.Tap.Twice -> twice(id)
             CoverTaps.Tap.Closed -> close(rows, items)
             CoverTaps.Tap.Opened -> with(density) {
                 val place = model.show(id, sizes.picture.roundToPx())
@@ -89,8 +90,14 @@ class LibraryTray(
         }
     }
 
-    /** Opens the reader where [series] goes on, without its tray. */
-    fun read(series: LibraryManga) = model.read(context, series.manga.id)
+    private fun twice(id: Long) {
+        GesturePreferences.instance.doubleTapCover.get()
+            .pick(select = null, page = { onOpenSeries(id) }, read = { read(id) })
+            ?.invoke()
+    }
+
+    /** Opens the reader where the series [id] goes on, without its tray; its page when there is nothing to read. */
+    fun read(id: Long) = model.read(context, id) { onOpenSeries(id) }
 
     /** Takes it away at once. */
     fun clear() {
@@ -134,7 +141,7 @@ class LibraryTray(
         isOnCover = { y ->
             rows.shown.firstOrNull { it.key == model.state.openId }?.let { y - rows.inset < it.bottom } == true
         },
-        onPage = { model.state.openId?.let(onOpenSeries) },
+        onTwice = { model.state.openId?.let(::twice) },
     )
 
     private fun known(series: LibraryManga, language: String = "") = TraySeries(

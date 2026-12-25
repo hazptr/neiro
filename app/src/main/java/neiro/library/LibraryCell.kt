@@ -42,6 +42,8 @@ import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.gestures.CoverAction
+import neiro.look.Hold
 import neiro.look.LookIcon
 import neiro.look.appLook
 import neiro.look.coverFlies
@@ -61,12 +63,18 @@ internal class CellActions(
     val onOpen: () -> Unit,
     val onPage: () -> Unit,
     val onSelect: () -> Unit,
+    /** Of the cover; null for nothing. */
+    val hold: Hold?,
     /** Whether [onOpen] goes there too. */
     val opensPage: Boolean,
     val onRead: () -> Unit,
     /** Null without the button on the covers. */
     val onContinue: (() -> Unit)?,
 )
+
+/** Whether a series has its name beside its cover, with gestures of its own. */
+internal val LibraryDisplayMode.hasName: Boolean
+    get() = this == LibraryDisplayMode.List || this == LibraryDisplayMode.ComfortableGrid
 
 /** A series in the library, in a grid or a list; while [selecting], a tap anywhere picks it. */
 @Composable
@@ -85,6 +93,7 @@ internal fun LibraryCell(
     val said = stringResource(MR.strings.neiro_read_of, read, total)
     val page = stringResource(MR.strings.neiro_live_series_page)
     val resume = stringResource(MR.strings.action_resume)
+    val select = stringResource(CoverAction.SELECT.title)
     // The whole series to a screen reader: its name beside it says no more
     val cover = Modifier
         .combinedClickable(
@@ -93,7 +102,8 @@ internal fun LibraryCell(
                 actions.opensPage -> page
                 else -> stringResource(MR.strings.neiro_tray_open)
             },
-            onLongClick = actions.onSelect,
+            onLongClickLabel = actions.hold?.label,
+            onLongClick = actions.hold?.run,
             onClick = actions.onOpen,
         )
         .semantics {
@@ -104,6 +114,7 @@ internal fun LibraryCell(
                 customActions = listOf(
                     CustomAccessibilityAction(page) { true.also { actions.onPage() } },
                     CustomAccessibilityAction(resume) { true.also { actions.onRead() } },
+                    CustomAccessibilityAction(select) { true.also { actions.onSelect() } },
                 )
             }
         }

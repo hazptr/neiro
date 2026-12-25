@@ -39,4 +39,30 @@ class SeriesStandTest {
             SeriesStand(Kind.NOT_STARTED, chapter(1), 0, chapter(1))
         SeriesStand.of(Place(), complete = false).kind shouldBe Kind.EMPTY
     }
+
+    @Test
+    fun `with Downloaded only on every button opens a downloaded chapter`() {
+        val downloaded = listOf(chapter(4, page = 2), chapter(6))
+        SeriesStand.of(
+            Place(first, chapter(2), listOf(chapter(2)), downloaded, first = first),
+            complete = false,
+        ) shouldBe
+            SeriesStand(Kind.MIDDLE, chapter(4, page = 2), 2, first, downloaded)
+        SeriesStand.of(Place(first = chapter(1), downloaded = downloaded), complete = false) shouldBe
+            SeriesStand(Kind.NOT_STARTED, chapter(4, page = 2), 2, chapter(4, page = 2), downloaded)
+        val finished = Place(anchor = chapter(9, read = true), first = first, downloaded = downloaded)
+        SeriesStand.of(finished, complete = true).first?.id shouldBe 4
+    }
+
+    @Test
+    fun `without a downloaded one it stays where it is and has nothing to open`() {
+        val none = emptyList<Chapter>()
+        val middle = SeriesStand.of(Place(first, chapter(2), listOf(chapter(2)), none, first = first), complete = false)
+        middle shouldBe SeriesStand(Kind.MIDDLE, chapter(2), 0, first, none, isMissing = true)
+        SeriesStand.of(Place(first = chapter(1), downloaded = none), complete = false).isMissing shouldBe true
+        val read = Place(anchor = first, first = first, downloaded = none)
+        SeriesStand.of(read, complete = true).isMissing shouldBe true
+        SeriesStand.of(read, complete = false).isMissing shouldBe false
+        SeriesStand.of(Place(downloaded = none), complete = false) shouldBe SeriesStand(Kind.EMPTY)
+    }
 }

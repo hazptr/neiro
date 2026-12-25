@@ -1,6 +1,7 @@
 package neiro.home
 
 import android.app.Application
+import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
@@ -10,6 +11,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -20,6 +22,12 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
 
     /** In a wide window: the tabs stand at its side, not at the foot. */
     val tabsAtSide = preferenceStore.getBoolean("pref_neiro_tabs_at_side", false)
+
+    /** Where the library's views are while [tabsAtSide]. */
+    val sideCategories = preferenceStore.getEnum("pref_neiro_side_categories", SideCategories.UNDER_LIBRARY)
+
+    /** In a window with the room: a series opens beside the app's places, not over them. */
+    val seriesBeside = preferenceStore.getBoolean("pref_neiro_series_beside", false)
 
     /** How big the tab bar's tabs and icons are. */
     val tabBarSize = preferenceStore.getEnum("pref_neiro_tab_bar_size", TabBarSize.DEFAULT)
@@ -56,6 +64,9 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
     /** Home also shows series for adults ([HomeChoice.isAdult]). */
     val homeAdult = preferenceStore.getBoolean("pref_neiro_home_adult", false)
 
+    /** Home loads the first pages of the chapter Continue opens ([LoadAhead]). */
+    val loadAhead = preferenceStore.getBoolean("pref_neiro_home_load_ahead", false)
+
     /** Moves the tabs of a Neiro that had six to [tabs] and [opensOn], also from an older backup restored since. */
     fun carryOldTabs() {
         val order = preferenceStore.getString("pref_neiro_tab_order", "")
@@ -88,6 +99,18 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
     }
 }
 
+/** Where the library's views are while the tabs are at the side. */
+enum class SideCategories(val title: StringResource) {
+    /** Between the places, on every tab. */
+    UNDER_LIBRARY(MR.strings.neiro_side_categories_under),
+
+    /** At the top, while the library shows: the places never move. */
+    TOP(MR.strings.neiro_side_categories_top),
+
+    /** In the library's header, as with the tabs at the foot. */
+    HEADER(MR.strings.neiro_side_categories_header),
+}
+
 /** The tab bar's sizes. */
 enum class TabBarSize { DEFAULT, LARGE }
 
@@ -97,4 +120,5 @@ interface HomeGraph {
     val homeData: HomeData
     val savedPages: SavedPages
     val getManga: GetManga
+    val placeReader: PlaceReader
 }

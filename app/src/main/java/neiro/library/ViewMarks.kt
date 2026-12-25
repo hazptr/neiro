@@ -35,8 +35,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * composable that draws the looks, so a change recomposes it directly.
  */
 @Composable
-internal fun rememberViewLooks(): ViewLookup {
-    val narrowed = LocalLibraryNarrowed.current
+internal fun rememberViewLooks(narrowed: Boolean = LocalLibraryNarrowed.current): ViewLookup {
     val context = LocalContext.current
     val looks by remember { context.metroGraph<LibraryLooksGraph>().libraryLooks.looks }
         .collectAsStateWithLifecycle()
@@ -80,6 +79,7 @@ internal fun UpdateMark(
     size: Dp,
     modifier: Modifier = Modifier,
     background: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val colors = MaterialTheme.colorScheme
     val progress = look.progress
@@ -111,7 +111,7 @@ internal fun UpdateMark(
                 .clip(CircleShape)
                 .background(background)
                 .padding(size / 6),
-            tint = colors.onSurfaceVariant,
+            tint = tint,
         )
     }
 }

@@ -25,7 +25,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,8 +70,8 @@ import tachiyomi.presentation.core.theme.active
 import kotlin.math.roundToInt
 
 /**
- * Home's words: Reading, New and History. They are drawn once, over the pages: on Reading they stand under Continue and
- * stay at the top once that has scrolled away; on the way to the lists they rise there.
+ * Home's words: Reading, New and History. They are drawn once, over the pages: on Reading they stand under Continue, or
+ * over the row of a wide window, and stay at the top once that has scrolled away; on the way to the lists they rise there.
  */
 @Stable
 internal class HomeWords(
@@ -85,9 +84,6 @@ internal class HomeWords(
     /** The room Reading leaves for them, in pixels of its page as if it weren't scrolled; null while it has none. */
     var slot by mutableStateOf<IntRect?>(null)
 
-    /** The foot of what stands beside the [slot]. */
-    var besideFoot by mutableIntStateOf(0)
-
     /** A list's search or selection has their place. */
     var covered by mutableStateOf(false)
 
@@ -97,11 +93,8 @@ internal class HomeWords(
      */
     fun at(position: Float, top: IntRect): IntRect {
         val slot = slot ?: return top
-        val y = slot.top - scroll.value
-        // Beside a picture they have half the page; the rest is theirs as the picture goes
-        val widens = if (y >= top.top) 0f else ((top.top - y).toFloat() / (besideFoot - slot.top).coerceAtLeast(1))
-        val part = maxOf(position.coerceIn(0f, 1f), widens.coerceIn(0f, 1f))
-        val line = lerp(maxOf(y, top.top), top.top, position.coerceIn(0f, 1f))
+        val part = position.coerceIn(0f, 1f)
+        val line = lerp(maxOf(slot.top - scroll.value, top.top), top.top, part)
         return IntRect(lerp(slot.left, top.left, part), line, lerp(slot.right, top.right, part), line)
     }
 }

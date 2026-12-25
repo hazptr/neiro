@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.util.lang.toTimestampString
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
+import neiro.more.rowPadding
 import neiro.settings.newSettingDot
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
@@ -163,14 +164,15 @@ internal fun HistoryRow(row: LookHistoryRow, modifier: Modifier) {
         },
     ) {
         val readAt = remember(row.timeFormatter, history.readAt) {
-            history.readAt?.toTimestampString(row.timeFormatter).orEmpty()
+            history.readAt?.toTimestampString(row.timeFormatter)?.takeIf { it.isNotEmpty() }
+        }
+        val chapter = if (history.chapterNumber > -1) {
+            stringResource(MR.strings.display_mode_chapter, formatChapterNumber(history.chapterNumber))
+        } else {
+            null
         }
         Text(
-            text = if (history.chapterNumber > -1) {
-                stringResource(MR.strings.recent_manga_time, formatChapterNumber(history.chapterNumber), readAt)
-            } else {
-                readAt
-            },
+            text = listOfNotNull(chapter, readAt).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = colors.mid,
         )
@@ -193,7 +195,7 @@ internal fun SettingsRow(row: LookSettingsRow, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         row.icon?.let { Box(Modifier.padding(start = INNER).width(32.dp).then(faded)) { it() } }
-        Column(Modifier.weight(1f).padding(vertical = 14.dp).then(faded)) {
+        Column(Modifier.weight(1f).padding(vertical = rowPadding(14.dp)).then(faded)) {
             row.title?.takeIf { it.isNotBlank() }?.let { title ->
                 Text(
                     text = title,

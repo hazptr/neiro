@@ -37,7 +37,7 @@ class ChapterOrderPreferences internal constructor(
         library,
     )
 
-    private val byDefault: Preference<Boolean> = AndroidPreferenceStore(preferences).getBoolean(DEFAULT_KEY, true)
+    val byDefault: Preference<Boolean> = AndroidPreferenceStore(preferences).getBoolean(DEFAULT_KEY, true)
 
     /** Whether a page opens with the chapters before your place folded. */
     val foldRead: Preference<Boolean> = AndroidPreferenceStore(preferences).getBoolean("pref_neiro_fold_read", true)

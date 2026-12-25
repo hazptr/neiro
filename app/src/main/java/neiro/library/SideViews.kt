@@ -103,8 +103,8 @@ internal fun rememberSideTree(): SideTree {
 }
 
 /**
- * The library's top-level views as words under each other, there on every tab. One opens the library on itself
- * ([onOpenLibrary] when another tab shows); the library [isShown] or not.
+ * The library's top-level views as words under each other. One opens the library on itself ([onOpenLibrary]
+ * when another tab shows); the library [isShown] or not.
  */
 @Composable
 internal fun SideViews(

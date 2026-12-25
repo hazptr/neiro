@@ -3,6 +3,7 @@ package neiro.uploads
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
@@ -32,6 +34,7 @@ import neiro.look.RailMark
 import neiro.look.appLook
 import neiro.preview.appLocale
 import neiro.preview.languageName
+import neiro.story.Word
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -46,7 +49,7 @@ data class SeriesUploads(val manga: Manga, val copies: ChapterCopies) {
 
 /**
  * The uploads of a chapter by group, date and whether they're downloaded, the shown one ticked. [onAutomatic] goes back
- * to the automatic choice, null when that is what shows. [message]: why this list is open, when something failed.
+ * to the automatic choice, null when that is what shows. [message]: what failed, for which there is [onRetry].
  */
 @Composable
 fun UploadList(
@@ -54,6 +57,7 @@ fun UploadList(
     onPick: (Chapter) -> Unit,
     onAutomatic: (() -> Unit)?,
     message: String? = null,
+    onRetry: () -> Unit = {},
 ) {
     val (shown, others) = uploads.copies
     val downloaded by produceState<Set<Long>?>(null, uploads) {
@@ -75,14 +79,21 @@ fun UploadList(
             modifier = Modifier.padding(horizontal = look.margin, vertical = 8.dp),
         )
         if (message != null) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = look.margin).padding(bottom = 8.dp),
-            )
+            Row(
+                modifier = Modifier.padding(start = look.margin, end = look.margin - 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                )
+                Word(stringResource(MR.strings.action_retry), onRetry)
+            }
         }
-        val uploads = listOf(shown) + others.sortedByDescending { it.id in ids }
+        // With nothing to pick from there is only the error
+        val uploads = if (others.isEmpty()) emptyList() else listOf(shown) + others.sortedByDescending { it.id in ids }
         uploads.forEachIndexed { index, upload ->
             UploadLine(
                 upload = upload,

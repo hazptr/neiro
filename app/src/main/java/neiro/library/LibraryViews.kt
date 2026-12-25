@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import mihon.core.metro.metroGraph
 import neiro.category.CategoryParents
 import neiro.home.HomePreferences
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
@@ -28,7 +29,7 @@ import kotlin.random.Random
  * The library shows one view at a time: All (every series once), a top-level category (its own series
  * and its subcategories'), or a subcategory. The views are the library's categories, All first as a category of its
  * own ([ALL_ID]), so everything Mihon does with the current category (select all, random, update) acts on the view.
- * The view shown lasts for the process.
+ * The view shown is kept for the next start.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -49,6 +50,10 @@ class LibraryViews(
     )
 
     private val selectedId = MutableStateFlow(HOME_ID)
+
+    /** [selectedId] as it was last, taken up again once the locks are known ([of]). */
+    private val lastShown = preferenceStore.getLong(Preference.appStateKey("neiro_library_view"), HOME_ID)
+
     private val nestingState = MutableStateFlow(emptyMap<Long, Long>())
     private val viewsState = MutableStateFlow(emptyList<Category>())
 
@@ -87,6 +92,7 @@ class LibraryViews(
     /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows the first ([home]). */
     fun select(id: Long) {
         selectedId.value = id
+        if (lastShown.get() != id) lastShown.set(id)
     }
 
     /** The views without a tile, now and after each change. */
@@ -107,7 +113,7 @@ class LibraryViews(
     fun setTile(id: Long, shown: Boolean) {
         val preferences = HomePreferences.instance
         (if (id == ALL_ID) preferences.libraryAllTile else preferences.libraryDefaultTile).set(shown)
-        if (!shown && selectedId.value == id) selectedId.value = HOME_ID
+        if (!shown && selectedId.value == id) select(HOME_ID)
     }
 
     /**
@@ -121,7 +127,10 @@ class LibraryViews(
         allSort(),
         viewLocks.state,
     ) { list, parents, sort, locks ->
-        if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = HOME_ID
+        val isClosed = viewLocks.current::isClosed
+        // Only a start has none while one was kept
+        if (selectedId.value == HOME_ID) selectedId.value = restored(lastShown.get(), withoutTileNow, isClosed)
+        if (isClosed(selectedId.value)) select(HOME_ID)
         ViewCategories(listOf(all(sort)) + list.filterNot { locks.isHidden(it.id) }, parents)
     }
 
@@ -149,7 +158,7 @@ class LibraryViews(
         if (views.isNullOrEmpty()) return mihonIndex
         // A deleted category's view (its id may come back with another category) goes back to the first
         if (views.none { it.id == selectedId.value }) {
-            selectedId.value = home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed)
+            select(home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed))
         }
         return indexOf(views, selectedId.value)
     }
@@ -163,6 +172,10 @@ class LibraryViews(
 
         /** Stands for the first view ([home]) until the library's views are known. */
         const val HOME_ID = -3L
+
+        /** The view to start on, [kept] from the last time: the first one for a view that is locked or lost its tile. */
+        fun restored(kept: Long, withoutTile: Set<Long>, isClosed: (Long) -> Boolean): Long =
+            if (kept in withoutTile || isClosed(kept)) HOME_ID else kept
 
         private fun withoutTile(all: Boolean, default: Boolean): Set<Long> =
             setOfNotNull(ALL_ID.takeUnless { all }, 0L.takeUnless { default })
@@ -179,9 +192,16 @@ class LibraryViews(
         ): Long = tree(views, parents).firstOrNull { it.view.id !in withoutTile && !isClosed(it.view.id) }?.view?.id
             ?: ALL_ID
 
-        /** [tree] as tiles: without the views in [withoutTile], but with the one [shown]; all of them if none is left. */
+        /**
+         * [tree] as tiles: without the views in [withoutTile], but with the one [shown]; all of them if none is left.
+         * None without a category of the user's own: All and the default category list the same then.
+         */
         fun tiles(tree: List<ViewNode>, withoutTile: Set<Long>, shown: Long): List<ViewNode> =
-            tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
+            if (tree.none { it.view.id > 0 }) {
+                emptyList()
+            } else {
+                tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
+            }
 
         /**
          * The view a swipe from [shown] goes to in [tiles], [step] 1 for the next and -1 for the previous, a view's

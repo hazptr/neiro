@@ -39,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -89,6 +89,8 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import neiro.discover.DiscoverGraph
+import neiro.gestures.rememberTabHolds
+import neiro.library.AllViewsSheet
 import neiro.library.LocalViewsAtSide
 import neiro.library.rememberSideTree
 import neiro.look.BarMetrics
@@ -96,14 +98,12 @@ import neiro.look.LocalLook
 import neiro.look.LocalPaneWidth
 import neiro.look.Look
 import neiro.look.LookBar
-import neiro.look.MainButton
 import neiro.look.TabBar
 import neiro.look.TabMark
 import neiro.look.Widths
 import neiro.look.appLook
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
-import neiro.look.rememberLookChange
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
 import neiro.settings.hasNewSettings
@@ -115,10 +115,13 @@ import neiro.setup.SetupGraph
 import neiro.setup.SetupStage
 import neiro.setup.currentNeeds
 import neiro.ui.LocalFloatingBarInsets
+import neiro.updates.NewChapters
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+import kotlin.math.abs
+import kotlin.math.sign
 
 /**
  * The home screen in Neiro's layout, always: Home, Library, Browse and More at the foot, or the tabs the user put there
@@ -205,9 +208,10 @@ private fun SetUpHome(
                     // What's new is said on Home itself while that shows
                     HomeRoute if place != HomeRoute && TopLevelRoute.Updates !in bar -> newChapters()
                     TopLevelRoute.Updates -> newChapters()
-                    TopLevelRoute.Browse -> extensionUpdates()
-                    // One they may leave as it is
-                    TopLevelRoute.More if needs.any { it !is Need.LoggedOut } || hasNewSettings() -> TabMark()
+                    TopLevelRoute.Browse ->
+                        extensionUpdates() ?: TabMark().takeIf { needs.any { need -> need.isAboutSources } }
+                    // Not for trackers, one they may leave as it is
+                    TopLevelRoute.More if needs.any { it.isAboutStorage } || hasNewSettings() -> TabMark()
                     else -> null
                 }
             },
@@ -301,32 +305,47 @@ private fun HomeLayout(
 
     val shownPage = pages.getOrElse(pagerState.currentPage) { pages[currentIndex] }
     val selectedTab = if (shownPage in words) HomeRoute else shownPage
-    val onTab = { tab: TopLevelRoute ->
-        if (tab != tabNavigator.current) {
-            tabNavigator.replaceAll(tab)
-        } else {
-            resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit)
-        }
-    }
+    val goTo = { tab: TopLevelRoute -> if (tab != tabNavigator.current) tabNavigator.replaceAll(tab) }
+    val again = { tab: TopLevelRoute -> resultEventBus.sendResult(resultKey = tab.reselectEventKey, result = Unit) }
+    val onTab = { tab: TopLevelRoute -> if (tab != tabNavigator.current) goTo(tab) else again(tab) }
+    var categoriesOpen by rememberSaveable { mutableStateOf(false) }
+    if (categoriesOpen) AllViewsSheet { categoriesOpen = false }
+    val holds = rememberTabHolds(
+        onTab = onTab,
+        onCategories = {
+            goTo(TopLevelRoute.Library)
+            categoriesOpen = true
+        },
+        onSearch = {
+            goTo(TopLevelRoute.Browse)
+            again(TopLevelRoute.Browse)
+        },
+    )
 
     // Read at layout time, so the bar sliding away relayouts the tabs without recomposing them
     val barHeight = remember { mutableIntStateOf(0) }
     val barShown by rememberUpdatedState(!selecting)
     val barInsets = remember { FloatingBarInsets { if (barShown) barHeight.intValue else 0 } }
-    // The series has the foot's end
+    // The series has the window's end
     val beside = LocalBeside.current?.open != null
     val window = wholeWindow()
     val isWide = window.width >= Widths.WIDE
     val atSide = remember { HomePreferences.instance }.tabsAtSide.collectAsState().value && isWide
-    val bar = LookBar(tabs, tabs.indexOf(selectedTab), mark, barMetrics, named, onTab, tabLongClick())
+    val swiped = {
+        swipedTo(pagerState.currentPage, pagerState.currentPageOffsetFraction) { page ->
+            pages.getOrNull(page)?.let { tabs.indexOf(if (it in words) HomeRoute else it) }
+        }
+    }
+    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, barMetrics, named, onTab, holds)
+    val categories by remember { HomePreferences.instance }.sideCategories.collectAsState()
+    val inBar = atSide && categories != SideCategories.HEADER
     // Without categories there is only All, which Library is
-    val sideTree = if (atSide && TopLevelRoute.Library in tabs && hasSideViews(window.height, tabs.size)) {
+    val sideTree = if (inBar && TopLevelRoute.Library in tabs && hasSideViews(window.height, tabs.size)) {
         rememberSideTree().takeIf { it.nodes.size != 1 }
     } else {
         null
     }
     val sideWidth = if (atSide) sideWidth(bar, sideTree != null) else 0.dp
-    val footEnd = remember { FootEnd() }.takeIf { isWide && !atSide && !beside }
     val cutout = WindowInsets.displayCutout
         .exclude(if (atSide) stripInsets() else WindowInsets(0))
         .exclude(if (beside) WindowInsets.displayCutout.only(WindowInsetsSides.End) else WindowInsets(0))
@@ -337,7 +356,6 @@ private fun HomeLayout(
             TabPager(pages, pagerState, userScrollEnabled = swipe && !selecting) { tab ->
                 CompositionLocalProvider(
                     LocalFloatingBarInsets provides barInsets,
-                    LocalFootEnd provides footEnd,
                     LocalViewsAtSide provides (sideTree != null),
                     LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
@@ -378,14 +396,18 @@ private fun HomeLayout(
     Surface(Modifier.fillMaxSize()) {
         Row {
             // Its mark may lie over the page
-            if (atSide) Box(Modifier.zIndex(1f)) { SideBar(bar, sideTree, sideWidth) }
+            if (atSide) {
+                Box(Modifier.zIndex(1f)) {
+                    SideBar(bar, sideTree, atTop = categories == SideCategories.TOP, sideWidth)
+                }
+            }
             val page = Modifier.weight(1f)
                 .then(if (atSide) Modifier.consumeWindowInsets(stripInsets()) else Modifier)
             EdgedPane(start = atSide, end = false, page) {
                 shownPages()
                 foot {
                     if (!atSide) {
-                        PlacedBar(bar, need, footEnd, isWide)
+                        PlacedBar(bar, need, isWide)
                     } else if (need != null) {
                         val end = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                             .only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
@@ -432,13 +454,21 @@ private fun FollowTab(
     }
 }
 
-/** How many chapters are new since the user last looked at them, 0 when that isn't to be shown. */
+/** Where between the tabs a swipe is, [offset] from [page]; null at rest. [tabOf] a page is its tab's place in the bar. */
+internal fun swipedTo(page: Int, offset: Float, tabOf: (Int) -> Int?): Float? {
+    if (offset == 0f) return null
+    val from = tabOf(page) ?: return null
+    val to = tabOf(page + offset.sign.toInt()) ?: return null
+    return from + (to - from) * abs(offset)
+}
+
+/** How many chapters are new ([NewChapters]), 0 when that isn't to be shown. */
 @Composable
 private fun newCount(): Int {
     val context = LocalContext.current
     val preferences = remember { context.appGraph.libraryPreferences }
     val show by preferences.newShowUpdatesCount.collectAsState()
-    val count by preferences.newUpdatesCount.collectAsState()
+    val count by remember { NewChapters.instance.count }.collectAsStateWithLifecycle()
     return if (show) count else 0
 }
 
@@ -484,18 +514,9 @@ private fun TabPager(
     }
 }
 
-/** What the place shown has at the end of a wide window's foot. */
-@Stable
-internal class FootEnd {
-    var button by mutableStateOf<MainButton?>(null)
-}
-
-/** Null where the foot has the places only. */
-internal val LocalFootEnd = compositionLocalOf<FootEnd?> { null }
-
-/** The [bar], clear of the screen's edges, over it what runs, [need], and in a wide window the button of [end]. */
+/** The [bar], clear of the screen's edges, over it what runs, [need]; in a wide window at its start. */
 @Composable
-private fun PlacedBar(bar: LookBar, need: Need?, end: FootEnd?, isWide: Boolean) {
+private fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean) {
     // Material's floats over the page
     val margin = appLook.margin
     val floats = LocalLook.current == Look.MATERIAL
@@ -514,20 +535,8 @@ private fun PlacedBar(bar: LookBar, need: Need?, end: FootEnd?, isWide: Boolean)
                 .then(if (floats) Modifier.padding(bottom = margin) else Modifier),
         ) {
             val sides = if (floats) Modifier.padding(horizontal = margin) else Modifier
-            if (!isWide) {
-                TabBar(bar, sides)
-            } else {
-                val places = if (end == null) {
-                    Widths.places(maxWidth, bar.tabs.size, bar.metrics.touch, button = 0.dp)
-                } else {
-                    Widths.places(maxWidth, bar.tabs.size, bar.metrics.touch)
-                }
-                TabBar(bar, Modifier.width(places).then(sides))
-                end?.button?.let {
-                    val beside = Modifier.align(Alignment.CenterEnd).width(Widths.read(maxWidth, places))
-                    Box(beside) { appLook.mainButton(it, Modifier) }
-                }
-            }
+            val places = Modifier.width(Widths.places(maxWidth, bar.tabs.size, bar.metrics.touch))
+            TabBar(bar, if (isWide) places.then(sides) else sides)
         }
     }
 }
@@ -535,13 +544,6 @@ private fun PlacedBar(bar: LookBar, need: Need?, end: FootEnd?, isWide: Boolean)
 @Composable
 private fun stripInsets(): WindowInsets =
     WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
-
-/** What holding a tab in the bar does: More goes to the next look. */
-@Composable
-private fun tabLongClick(): (TopLevelRoute) -> (() -> Unit)? {
-    val change = rememberLookChange()
-    return { tab -> if (tab == TopLevelRoute.More) ({ change(null) }) else null }
-}
 
 /** The bar's sizes for a [size] picked in the settings. */
 @Composable

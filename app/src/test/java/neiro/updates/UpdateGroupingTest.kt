@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import neiro.scroll.updateDays
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.updates.model.UpdatesWithRelations
@@ -55,6 +56,19 @@ class UpdateGroupingTest {
     fun `without grouping each chapter has its card, in Mihon's order`() {
         chapters(UpdateDay.of(items, bySeries = false)) shouldBe
             listOf(listOf(listOf(1L), listOf(2L), listOf(3L)), listOf(listOf(4L)))
+    }
+
+    @Test
+    fun `the scroller says the day of every row, a card's chapters too`() {
+        for (bySeries in listOf(true, false)) {
+            val (today, before) = UpdateDay.of(items, bySeries)
+            val said = updateDays(listOf(today, before))
+            said["day-${today.date}"] shouldBe today.date
+            said[today.cards.first().key] shouldBe today.date
+            said["chapter-3"] shouldBe today.date
+            said["chapter-4"] shouldBe before.date
+            said["chips"] shouldBe null
+        }
     }
 
     @Test

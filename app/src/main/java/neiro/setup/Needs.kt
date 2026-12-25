@@ -21,6 +21,7 @@ import neiro.downloads.DownloadLocation
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.backup.service.BackupPreferences
+import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StoragePreferences
 
 /** Something only the user can put right, or that runs because they did. */
@@ -49,6 +50,8 @@ sealed interface Need {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
             is Restoring, Stopped, is BadFile, is NotRestored, NoFolder, is LoggedOut -> false
         }
+
+    val isAboutStorage: Boolean get() = this is Stopped || this is NotRestored || this is NoFolder
 }
 
 internal data class NeedFacts(
@@ -110,6 +113,7 @@ class Needs(
     stores: GetExtensionStores,
     storagePreferences: StoragePreferences,
     backupPreferences: BackupPreferences,
+    downloadPreferences: DownloadPreferences,
     trackers: TrackerManager,
     db: NeiroDb,
 ) {
@@ -142,12 +146,15 @@ class Needs(
         )
     }
 
-    // Without a folder Mihon's automatic backups fail, and say so nowhere
+    // Without a folder Mihon's automatic backups fail, and say so nowhere; nor does a new chapter download
     private val noFolder = combine(
         storagePreferences.baseStorageDirectory.changes(),
-        backupPreferences.backupInterval.changes(),
+        combine(
+            backupPreferences.backupInterval.changes(),
+            downloadPreferences.downloadNewChapters.changes(),
+        ) { interval, downloads -> interval > 0 || downloads },
         setup.library,
-    ) { _, interval, library -> interval > 0 && library?.isEmpty == false && !DownloadLocation.granted() }
+    ) { _, isUsed, library -> isUsed && library?.isEmpty == false && !DownloadLocation.granted() }
 
     private val loggedOut = combine(
         db.followed("manga_track").map {

@@ -68,7 +68,7 @@ internal fun BasePreferenceWidget(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = PrefsVerticalPadding)
+                .padding(vertical = neiro.more.rowPadding(PrefsVerticalPadding))
                 .alpha(contentAlpha),
         ) {
             if (!title.isNullOrBlank()) {

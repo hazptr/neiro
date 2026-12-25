@@ -23,8 +23,11 @@ import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.first
+import neiro.setup.Restore
+import neiro.setup.isSetUp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * The prompt for a download folder when downloads start without one ([DownloadLocation.holdsBack]), and from its
@@ -81,12 +84,13 @@ fun DownloadFolderHost() {
         }
     }
 
-    // Chapters queued while the queue waits for a folder (Mihon starts only an empty queue): ask again
+    // Chapters queued while the queue waits for a folder: ask again. Mihon starts an empty queue itself, and what fills one
+    // without that is the last session's, already turned down
     LaunchedEffect(Unit) {
         val downloads = DownloadLocation.graph().downloadManager
         var queued = downloads.queueState.value.size
         downloads.queueState.collect { queue ->
-            if (queue.size > queued && !downloads.isDownloaderRunning.first() && !DownloadLocation.granted()) {
+            if (queued in 1..<queue.size && !downloads.isDownloaderRunning.first() && !DownloadLocation.granted()) {
                 DownloadLocation.ask()
             }
             queued = queue.size
@@ -100,6 +104,14 @@ fun DownloadFolderHost() {
         lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         picking = false
         if (DownloadLocation.asking.value) cancel()
+    }
+
+    val isSetUp = isSetUp()
+    val askLater by remember { DownloadLocation.askLater }.collectAsState()
+    LaunchedEffect(isSetUp, askLater) {
+        if (!isSetUp || !askLater) return@LaunchedEffect
+        DownloadLocation.askLater.set(false)
+        if (!DownloadLocation.granted()) DownloadLocation.ask()
     }
 
     val choosing by DownloadLocation.choosing.collectAsState()
@@ -117,7 +129,7 @@ fun DownloadFolderHost() {
             TextButton(
                 onClick = {
                     try {
-                        picker.launch(null)
+                        picker.launch(Restore.instance.startFolder())
                         picking = true
                     } catch (_: ActivityNotFoundException) {
                         context.toast(MR.strings.file_picker_error)

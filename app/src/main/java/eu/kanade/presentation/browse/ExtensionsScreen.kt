@@ -160,6 +160,7 @@ private fun ExtensionContent(
 
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
+        labels = neiro.scroll.extensionLabels(state.items),
     ) {
         if (!installGranted && state.installer?.requiresSystemPermission == true) {
             item(key = "extension-permissions-warning") {

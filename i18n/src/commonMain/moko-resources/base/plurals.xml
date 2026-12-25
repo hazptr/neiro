@@ -186,8 +186,8 @@
         <item quantity="other">%1$s followers</item>
     </plurals>
     <plurals name="preview_rating_from_votes">
-        <item quantity="one">%1$s / %2$s from %3$s vote</item>
-        <item quantity="other">%1$s / %2$s from %3$s votes</item>
+        <item quantity="one">%1$s from %2$s vote</item>
+        <item quantity="other">%1$s from %2$s votes</item>
     </plurals>
     <plurals name="neiro_not_on_source_delete_chapters">
         <item quantity="one">Delete %d chapter?</item>

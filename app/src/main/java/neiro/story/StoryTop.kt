@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.toSize
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import neiro.chapters.QuickChips
 import neiro.downloads.rememberHiddenDownloads
+import neiro.gestures.Gesture
 import neiro.home.SeriesStand
 import neiro.home.movingCoverColors
 import neiro.look.CoverFlights
@@ -143,7 +145,7 @@ fun StoryPane(story: Story, bar: Dp) {
 @Composable
 private fun Modifier.aboutClick(story: Story): Modifier = combinedClickable(
     onClickLabel = stringResource(MR.strings.preview_about),
-    onLongClickLabel = stringResource(MR.strings.action_copy_to_clipboard),
+    onLongClickLabel = stringResource(Gesture.PAGE_TITLE.does),
     onLongClick = { story.actions.onCopy(story.manga.title) },
     onClick = { story.view.aboutOpen = true },
 )
@@ -169,6 +171,7 @@ private fun StoryIntro(story: Story, bar: Dp, lines: Int) {
         val edge = appLook.pictureEdge(PictureEdge.FOOT, story.model.share, color)
         BannerPicture(banner, Modifier.fillMaxWidth().height(bar + BANNER_UNDER_BAR).then(edge))
     }
+    val coverLabel = stringResource(MR.strings.manga_cover)
     Column(Modifier.padding(top = if (banner != null) 12.dp else bar + INTRO_TOP)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = appLook.margin),
@@ -185,8 +188,8 @@ private fun StoryIntro(story: Story, bar: Dp, lines: Int) {
                         view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
                     }
                     .drawWithContent { if (!CoverFlights.hidesPage(manga.id)) drawContent() }
+                    .semantics { contentDescription = coverLabel }
                     .clickable(
-                        onClickLabel = stringResource(MR.strings.manga_cover),
                         role = Role.Button,
                         onClick = story.actions.onCover,
                     ),
@@ -322,6 +325,7 @@ private fun Description(story: Story, lines: Int) {
 @Composable
 private fun StoryFacts(story: Story) {
     val state = story.state
+    if (state.chapters.isEmpty()) return
     Row(
         Modifier.fillMaxWidth().padding(start = appLook.margin, end = appLook.margin - 12.dp).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,6 +345,7 @@ private fun StoryFacts(story: Story) {
             },
             modifier = Modifier.weight(1f),
         )
+        GoToButton(story)
         OrderWord(story)
         Word(
             text = stringResource(MR.strings.action_filter),
@@ -370,7 +375,7 @@ private fun GroupLine(story: Story) {
         Modifier
             .fillMaxWidth()
             .clickable(enabled = !story.state.isAnySelected, role = Role.Button) { story.view.groups = GroupsAt(null) }
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = appLook.margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -407,7 +412,7 @@ internal fun Word(
     modifier
         .clip(MaterialTheme.shapes.extraLarge)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 44.dp)
+        .heightIn(min = 48.dp)
         .padding(horizontal = 12.dp),
     contentAlignment = Alignment.Center,
 ) {
@@ -429,6 +434,7 @@ private fun whatComes(story: Story): String {
         SeriesStand.Kind.MIDDLE -> {
             // A few frames until it is known
             val stand = story.model.stand ?: return ""
+            if (stand.isMissing) return stringResource(MR.strings.neiro_not_downloaded)
             val listed = story.state.processedChapters.mapTo(HashSet()) { it.id }
             stringResource(MR.strings.neiro_story_next, stand.ahead.count { it.id in listed })
         }

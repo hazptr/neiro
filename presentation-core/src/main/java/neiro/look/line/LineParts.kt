@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +76,8 @@ import neiro.look.LookIcon
 import neiro.look.LookMark
 import neiro.look.LookParts
 import neiro.look.LookTab
+import neiro.look.ScrollSpots
+import neiro.look.ScrollStyle
 import neiro.look.lookColors
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 
@@ -384,6 +387,19 @@ internal object LineParts : LookParts() {
 
     @Composable
     override fun rowIcon(): Color = lookColors.ink
+
+    @Composable
+    override fun scrollStyle(label: String) = ScrollStyle(
+        text = MaterialTheme.typography.titleMedium,
+        color = lookColors.bg,
+        padding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    )
+
+    @Composable
+    override fun scrollTrack(spots: () -> ScrollSpots): Modifier = lineScrollTrack(spots)
+
+    @Composable
+    override fun scrollLabel(gap: () -> Float): Modifier = lineScrollLabel(gap)
 
     @Composable
     override fun icon(icon: LookIcon, selected: Boolean): ImageVector = with(CustomMaterialSymbols.Line) {

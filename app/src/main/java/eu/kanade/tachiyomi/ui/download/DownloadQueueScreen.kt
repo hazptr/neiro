@@ -189,6 +189,7 @@ fun DownloadQueueScreen() {
                                     icon = MaterialSymbols.Rounded.Close,
                                     onClick = { viewModel.clearQueue() },
                                 ),
+                                neiro.explorer.manageDownloads(navigator),
                             ),
                         )
                     }
@@ -234,6 +235,7 @@ fun DownloadQueueScreen() {
             EmptyScreen(
                 stringRes = MR.strings.information_no_downloads,
                 modifier = Modifier.padding(contentPadding),
+                actions = listOf(neiro.explorer.manageDownloadsWhenEmpty(navigator)),
             )
             return@Scaffold
         }

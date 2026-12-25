@@ -39,10 +39,12 @@ enum class NewSetting(val title: StringResource, val since: Int) {
     ShowAll(MR.strings.neiro_library_show_all, 3939),
     ShowDefault(MR.strings.neiro_library_show_default, 3939),
     ShowHidden(MR.strings.neiro_view_reveal, 3939),
-    HomeAdult(MR.strings.neiro_home_adult, 3942),
-    OpensOn(MR.strings.neiro_opens_on, 3943),
-    CoverOpens(MR.strings.neiro_cover_opens, 3943),
-    FoldRead(MR.strings.neiro_story_fold_read, 3943),
+    HomeAdult(MR.strings.neiro_home_adult, 3944),
+    OpensOn(MR.strings.neiro_opens_on, 3944),
+    CoverOpens(MR.strings.neiro_cover_opens, 3944),
+    FoldRead(MR.strings.neiro_story_fold_read, 3944),
+    LoadAhead(MR.strings.neiro_home_load_ahead, 3944),
+    Gestures(MR.strings.neiro_gestures, 3944),
     ;
 
     companion object {

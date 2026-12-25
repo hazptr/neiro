@@ -90,12 +90,14 @@ class TrayViewModel(
         details = null
     }
 
-    /** Opens the reader where the series [mangaId] goes on. */
-    fun read(context: Context, mangaId: Long) {
+    /** Opens the reader where the series [mangaId] goes on or starts, or does [otherwise] when it does neither. */
+    fun read(context: Context, mangaId: Long, otherwise: () -> Unit) {
         viewModelScope.launch {
             val place = places.follow(mangaId, this, width = 1, shows = emptySet())
-            val _ = snapshotFlow { place.stand }.filterNotNull().first()
-            place.read(context, frame = null)
+            when (snapshotFlow { place.stand }.filterNotNull().first().kind) {
+                SeriesStand.Kind.MIDDLE, SeriesStand.Kind.NOT_STARTED -> place.read(context, frame = null)
+                else -> otherwise()
+            }
             place.close()
         }
     }

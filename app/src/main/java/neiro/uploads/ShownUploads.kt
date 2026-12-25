@@ -63,6 +63,15 @@ object ShownUploads {
         }
     }
 
+    /** How many chapters [uploads] are as their series' lists count them. */
+    suspend fun count(uploads: List<Chapter>): Int = guarded(uploads.size) {
+        uploads.groupBy { it.mangaId }.entries.sumOf { (mangaId, ofSeries) ->
+            val settings = ChapterListFilter.Settings.of(graph.mangaRepository.getMangaById(mangaId))
+            if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return@sumOf ofSeries.size
+            SameChapter.cells(ofSeries) { it.url in settings.keptUrls }.size
+        }
+    }
+
     /** [updates] without the uploads their series' lists don't show, again whenever the upload settings change. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun updates(updates: Flow<List<UpdatesWithRelations>>): Flow<List<UpdatesWithRelations>> =

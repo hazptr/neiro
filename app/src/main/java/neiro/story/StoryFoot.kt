@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,14 +33,17 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Favorite
+import neiro.chapters.rememberNearbyChapters
 import neiro.home.SeriesStand
 import neiro.home.movingCoverColors
 import neiro.look.Foot
 import neiro.look.FootSide
+import neiro.look.Hold
 import neiro.look.MainButton
 import neiro.look.Widths
 import neiro.look.appLook
 import neiro.look.isWide
+import neiro.look.lookColors
 import neiro.look.windowWidth
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.MangaCover
@@ -74,7 +78,7 @@ fun StoryFoot(story: Story) {
                     else -> MR.strings.neiro_story_up_to_date
                 },
             ),
-            end = actions.onDownload?.let { onDownload ->
+            end = actions.onDownload?.takeIf { story.state.chapters.isNotEmpty() }?.let { onDownload ->
                 FootSide(
                     label = stringResource(MR.strings.manga_download),
                     icon = MaterialSymbols.Rounded.Download,
@@ -104,7 +108,9 @@ fun StoryFoot(story: Story) {
 private fun storyButton(story: Story): MainButton? {
     val context = LocalContext.current
     val stand = story.model.stand ?: return null
-    return readButton(stand, story.manga.asMangaCover()) { story.model.read(context) }
+    val onRead = { story.model.read(context) }
+    val hold = rememberNearbyChapters(story.manga.id, onRead)
+    return readButton(stand, story.manga.asMangaCover(), hold, onRead)
 }
 
 /** What the round corners at the screen's foot take of each side, where the lowest words of the bar stand. */
@@ -123,7 +129,8 @@ private fun cornerRoom(): Dp {
 
 /** The button that reads the series of [cover] on from where it [stand]s; null where there is nothing to read. */
 @Composable
-internal fun readButton(stand: SeriesStand, cover: MangaCover, onClick: () -> Unit): MainButton? {
+internal fun readButton(stand: SeriesStand, cover: MangaCover, hold: Hold? = null, onClick: () -> Unit): MainButton? {
+    if (stand.isMissing) return notDownloadedButton()
     val number = stand.chapter?.let(::numberOf)
     val (label, together) = when (stand.kind) {
         SeriesStand.Kind.EMPTY, SeriesStand.Kind.UP_TO_DATE -> return null
@@ -141,6 +148,23 @@ internal fun readButton(stand: SeriesStand, cover: MangaCover, onClick: () -> Un
         container = colors.container,
         content = colors.content,
         onClick = onClick,
+        hold = hold,
+    )
+}
+
+/** Where only downloaded chapters may be read and there is none. */
+@Composable
+internal fun notDownloadedButton(): MainButton {
+    val label = stringResource(MR.strings.neiro_not_downloaded)
+    val colors = lookColors
+    return MainButton(
+        label = label,
+        number = null,
+        together = label,
+        container = lerp(colors.bg, colors.ink, 0.12f),
+        content = colors.mid,
+        onClick = {},
+        enabled = false,
     )
 }
 

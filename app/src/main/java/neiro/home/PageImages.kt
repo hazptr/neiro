@@ -15,7 +15,7 @@ import java.io.OutputStream
 internal object PageImages {
 
     /** The one shown and those beside it. */
-    private val images = LruCache<String, Bitmap>(4)
+    private val images = LruCache<String, Bitmap>(KEPT)
 
     fun get(file: File): Bitmap? = images.get(file.name)
 
@@ -28,6 +28,24 @@ internal object PageImages {
         val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
         BitmapFactory.decodeFile(file.path, options)?.also { put(file, it) }
     }
+
+    /**
+     * How wide what is page in [page]'s picture is by its height, from the file's header alone when it isn't in memory;
+     * null without a picture.
+     */
+    fun shapeOf(page: SavedPage): Float? {
+        val file = page.file ?: return null
+        val (width, height) = get(file)?.let { it.width to it.height } ?: run {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val _ = BitmapFactory.decodeFile(file.path, size)
+            size.outWidth to size.outHeight
+        }
+        if (width <= 0 || height <= 0) return null
+        return with(page.crop) { ((right - left) * width / ((bottom - top) * height)).toFloat() }
+    }
+
+    /** Has room for [count] pictures, as many as are on screen: the reader opens from the one in memory. */
+    fun keep(count: Int) = images.resize(maxOf(count, KEPT))
 
     /** Writes the picture in [from] into [to], no wider than a tray needs. */
     fun shrink(from: File, to: File) {
@@ -47,6 +65,7 @@ internal object PageImages {
         return bitmap.compress(format, QUALITY, out)
     }
 
+    private const val KEPT = 4
     private const val SMALL = 540
     private const val QUALITY = 82
 }

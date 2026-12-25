@@ -78,11 +78,12 @@ import neiro.look.grouped
 import neiro.look.lookColors
 
 /**
- * The bar at the side of a wide window: the places as words under each other in the user's order, and under Library its
- * views ([tree], null when they have no room here), the only part that scrolls. One mark says where the user is.
+ * The bar at the side of a wide window: the places as words resting on its foot, in the user's order, with the library's
+ * views ([tree], null when they aren't here): under Library, or [atTop] while the library shows. They are the only part
+ * that scrolls. One mark says where the user is.
  */
 @Composable
-internal fun SideBar(bar: LookBar, tree: SideTree?, width: Dp) {
+internal fun SideBar(bar: LookBar, tree: SideTree?, atTop: Boolean, width: Dp) {
     val style = appLook.sideStyle()
     val shown = bar.tabs[bar.selectedIndex]
     val isLibrary = shown == TopLevelRoute.Library
@@ -118,6 +119,25 @@ internal fun SideBar(bar: LookBar, tree: SideTree?, width: Dp) {
                 .selectableGroup(),
             verticalArrangement = Arrangement.Bottom,
         ) {
+            val views: @Composable () -> Unit = {
+                if (tree != null) {
+                    SideViews(
+                        tree = tree,
+                        style = style,
+                        isShown = isLibrary,
+                        onOpenLibrary = { bar.onClick(TopLevelRoute.Library) },
+                        state = list,
+                        modifier = Modifier
+                            .weight(1f, fill = atTop)
+                            .onPlaced {
+                                rows.listTop = it.positionInParent().y
+                                rows.listHeight = it.size.height.toFloat()
+                            },
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+            }
+            if (atTop && isLibrary) views()
             bar.tabs.forEach { tab ->
                 key(tab) {
                     SidePlace(
@@ -131,22 +151,7 @@ internal fun SideBar(bar: LookBar, tree: SideTree?, width: Dp) {
                             rows.places[tab] = Offset(top, top + it.size.height)
                         },
                     )
-                    if (tab == TopLevelRoute.Library && tree != null) {
-                        SideViews(
-                            tree = tree,
-                            style = style,
-                            isShown = isLibrary,
-                            onOpenLibrary = { bar.onClick(TopLevelRoute.Library) },
-                            state = list,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .onPlaced {
-                                    rows.listTop = it.positionInParent().y
-                                    rows.listHeight = it.size.height.toFloat()
-                                },
-                        )
-                        if (tab != bar.tabs.last()) Spacer(Modifier.size(8.dp))
-                    }
+                    if (!atTop && tab == TopLevelRoute.Library) views()
                 }
             }
         }
@@ -198,6 +203,7 @@ private fun SidePlace(
 ) {
     val isMarked = isShown && view == null
     val mark = bar.mark(tab)
+    val hold = bar.hold(tab)
     val toView = remember { BringIntoViewRequester() }
     LaunchedEffect(isMarked) { if (isMarked) toView.bringIntoView() }
     Row(
@@ -208,7 +214,12 @@ private fun SidePlace(
                 selected = isMarked
                 if (view != null) stateDescription = view
             }
-            .combinedClickable(role = Role.Tab, onLongClick = bar.onLongClick(tab), onClick = { bar.onClick(tab) })
+            .combinedClickable(
+                role = Role.Tab,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.run,
+                onClick = { bar.onClick(tab) },
+            )
             .heightIn(min = ROW)
             .padding(start = 16.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

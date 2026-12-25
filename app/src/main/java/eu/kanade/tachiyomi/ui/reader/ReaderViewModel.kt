@@ -224,6 +224,10 @@ class ReaderViewModel(
      */
     private lateinit var chapterList: List<ReaderChapter>
 
+    /** Neiro: the chapters that next and previous go through, in reading order. */
+    val chapters: List<Chapter>
+        get() = if (::chapterList.isInitialized) chapterList.map { it.chapter } else emptyList()
+
     private suspend fun loadChapterList(): List<ReaderChapter> {
         val manga = manga!!
         val chapters = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
@@ -295,6 +299,7 @@ class ReaderViewModel(
             .run {
                 if (basePreferences.downloadedOnly.get()) {
                     filterDownloaded(manga, downloadCache)
+                        .let { neiro.downloads.DownloadedOnly.withOpened(this, it, chapterId) }
                 } else {
                     this
                 }
@@ -475,10 +480,10 @@ class ReaderViewModel(
     }
 
     /**
-     * Neiro: opens [chapterId], another upload of a chapter, in place of the current one, at the page [page] gives for
-     * its number of pages, or says why it can't. What is open stays then.
+     * Neiro: opens [chapterId], from the list or another upload, in place of the current one, at the page [page] gives
+     * for its number of pages, or says why it can't. What is open stays then.
      */
-    suspend fun openUpload(chapterId: Long, page: (pages: Int) -> Int): Throwable? {
+    suspend fun openChapter(chapterId: Long, page: (pages: Int) -> Int): Throwable? {
         val loader = loader ?: return state.value.initError ?: IllegalStateException()
         val previousId = this.chapterId
         var loading: ReaderChapter? = null
@@ -499,7 +504,7 @@ class ReaderViewModel(
                 chapterList = list
                 withContext(Dispatchers.Main) {
                     chapterPageIndex = opensAt
-                    openedUpload = chapterId
+                    openedChapter = chapterId
                     mutableState.update { it.copy(initError = null) }
                 }
                 loadChapter(loader, chapter)
@@ -516,8 +521,8 @@ class ReaderViewModel(
         }
     }
 
-    /** Neiro: the chapter [openUpload] opened, until a new viewer shows it: the old one would keep its own place. */
-    var openedUpload: Long? = null
+    /** Neiro: the chapter [openChapter] opened, until a new viewer shows it: the old one would keep its own place. */
+    var openedChapter: Long? = null
 
     private var nextChapterPreloadJob: Job? = null
 

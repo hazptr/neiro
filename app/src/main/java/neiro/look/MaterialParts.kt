@@ -1,7 +1,9 @@
 package neiro.look
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,10 @@ internal object MaterialParts : AppLookParts() {
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) =
         MaterialButton(button, modifier.padding(horizontal = margin).fillMaxWidth())
+
+    @Composable
+    override fun rowButton(button: MainButton, modifier: Modifier) =
+        MaterialButton(button, modifier.fillMaxWidth(), PaddingValues(horizontal = 8.dp))
 
     @Composable
     override fun foot(foot: Foot, modifier: Modifier) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -121,7 +128,6 @@ internal object MaterialParts : AppLookParts() {
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
         if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 16.dp))
-        if (edge == PictureEdge.START) return Modifier.clip(RoundedCornerShape(bottomStart = 16.dp))
         val background = MaterialTheme.colorScheme.background
         return Modifier.drawWithContent {
             drawContent()
@@ -197,6 +203,7 @@ internal object MaterialParts : AppLookParts() {
         beside = 48.dp,
         picked = MaterialTheme.colorScheme.onSecondaryContainer,
         other = MaterialTheme.colorScheme.onSurfaceVariant,
+        press = MarkShape(INSET, metrics.touch),
         maxWidth = 480.dp,
     )
 
@@ -207,8 +214,9 @@ internal object MaterialParts : AppLookParts() {
             .shadow(3.dp, CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .drawBehind {
-                val inset = INSET.toPx()
                 val at = spots()
+                // Held, it swells
+                val inset = INSET.toPx() * (1 - 0.75f * at.held)
                 val left = if (layoutDirection == LayoutDirection.Ltr) at.from else size.width - at.to
                 val pillSize = Size(at.to - at.from - inset * 2, size.height - inset * 2)
                 drawRoundRect(pill, Offset(left + inset, inset), pillSize, CornerRadius(pillSize.height / 2))
@@ -255,17 +263,37 @@ internal object MaterialParts : AppLookParts() {
 }
 
 @Composable
-private fun MaterialButton(button: MainButton, modifier: Modifier) = Button(
-    onClick = button.onClick,
-    modifier = modifier.heightIn(min = 56.dp),
-    enabled = button.enabled,
-    shape = MaterialTheme.shapes.large,
-    colors = ButtonDefaults.buttonColors(containerColor = button.container, contentColor = button.content),
+private fun MaterialButton(
+    button: MainButton,
+    modifier: Modifier,
+    padding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
-    Text(
-        text = button.together,
-        style = MaterialTheme.typography.titleMedium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    val colors = ButtonDefaults.buttonColors(containerColor = button.container, contentColor = button.content)
+    // Material's own can't be held
+    Surface(
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = MaterialTheme.shapes.large,
+        color = if (button.enabled) colors.containerColor else colors.disabledContainerColor,
+        contentColor = if (button.enabled) colors.contentColor else colors.disabledContentColor,
+    ) {
+        Box(
+            modifier = Modifier
+                .combinedClickable(
+                    enabled = button.enabled,
+                    role = Role.Button,
+                    onLongClickLabel = button.hold?.label,
+                    onLongClick = button.hold?.run,
+                    onClick = button.onClick,
+                )
+                .padding(padding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = button.together,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.LookWords
 import neiro.look.MainButton
+import neiro.look.MarkShape
 import neiro.look.NumberText
 import neiro.look.PictureEdge
 import neiro.look.Rail
@@ -75,7 +77,29 @@ internal object AppLineParts : AppLookParts() {
         onClick = button.onClick,
         modifier = modifier,
         enabled = button.enabled,
+        hold = button.hold,
     )
+
+    @Composable
+    override fun rowButton(button: MainButton, modifier: Modifier) = LineButton(
+        text = button.together,
+        color = button.container,
+        onColor = button.content,
+        onClick = button.onClick,
+        modifier = modifier,
+        side = 20.dp,
+        run = 20.dp,
+        enabled = button.enabled,
+        hold = button.hold,
+        inRow = true,
+    )
+
+    @Composable
+    override fun rowLine(height: () -> Int): Modifier {
+        val rule = lookColors.rule
+        val cross: DrawScope.() -> Float = { size.height - height() / 2f }
+        return Modifier.meetsEdges(rule, cross = cross).drawBehind { restLine(0f, size.width, cross(), rule) }
+    }
 
     @Composable
     override fun foot(foot: Foot, modifier: Modifier) = LineFoot(foot, modifier)
@@ -151,6 +175,7 @@ internal object AppLineParts : AppLookParts() {
         beside = 56.dp,
         picked = lookColors.bg,
         other = lookColors.mid,
+        press = MarkShape(BeadOut, metrics.icon + BeadOver),
     )
 
     @Composable

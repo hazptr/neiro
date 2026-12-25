@@ -127,6 +127,7 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import neiro.bgm.ReaderBgmOverlay
+import neiro.uploads.hasFailedToOpen
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -283,7 +284,7 @@ class ReaderActivity : BaseActivity() {
                 }
 
                 if (isLoadingViewer) {
-                    LoadingScreen()
+                    if (!hasFailedToOpen()) LoadingScreen()
                     return@Box
                 }
 
@@ -856,8 +857,8 @@ class ReaderActivity : BaseActivity() {
      * hides or disables the reader prev/next buttons if there's a prev or next chapter
      */
     private fun setChapters(viewerChapters: ViewerChapters) {
-        if (viewModel.openedUpload == viewerChapters.currChapter.chapter.id) {
-            viewModel.openedUpload = null
+        if (viewModel.openedChapter == viewerChapters.currChapter.chapter.id) {
+            viewModel.openedChapter = null
             updateViewer()
         }
         isLoadingViewer = false
@@ -878,7 +879,7 @@ class ReaderActivity : BaseActivity() {
         logcat(LogPriority.ERROR, error)
         if (neiro.uploads.ReaderUploads.offers(this, error, ::setInitialChapterError)) return
         finish()
-        toast(error.message)
+        toast(neiro.app.OfflineErrors.message(this, error))
     }
 
     /**

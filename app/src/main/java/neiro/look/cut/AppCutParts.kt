@@ -80,7 +80,30 @@ internal object AppCutParts : AppLookParts() {
         onClick = button.onClick,
         modifier = modifier.padding(horizontal = PageMargin).fillMaxWidth(),
         enabled = button.enabled,
+        onLongClick = button.hold?.run,
+        onLongClickLabel = button.hold?.label,
     )
+
+    @Composable
+    override fun rowButton(button: MainButton, modifier: Modifier) = CutMainButton(
+        label = button.label,
+        number = button.number,
+        container = button.container,
+        content = button.content,
+        onClick = button.onClick,
+        modifier = modifier.fillMaxWidth(),
+        height = 48.dp,
+        enabled = button.enabled,
+        onLongClick = button.hold?.run,
+        onLongClickLabel = button.hold?.label,
+        // Alone it is in a narrow one
+        style = CutType.heading.sized(if (button.number == null) 18.sp else 22.sp),
+    )
+
+    override val rowNumberFrom: Dp = 176.dp
+
+    override val rowTitle: TextStyle
+        @Composable get() = CutType.heading.sized(22.sp)
 
     @Composable
     override fun foot(foot: Foot, modifier: Modifier) = CutFoot(foot, modifier)
@@ -99,7 +122,6 @@ internal object AppCutParts : AppLookParts() {
             when (edge) {
                 PictureEdge.FOOT -> LongCutShape
                 PictureEdge.END -> remember { PanelShape(start = false) }
-                PictureEdge.START -> remember { PanelShape(end = false) }
             },
         )
 
@@ -232,6 +254,7 @@ internal object AppCutParts : AppLookParts() {
         beside = leanOf(metrics.touch + 8.dp) + 24.dp,
         picked = lookColors.bg,
         other = lookColors.ink,
+        press = PanelShape(),
         margin = 8.dp,
         padding = 5.dp,
         maxWidth = 600.dp,
@@ -248,9 +271,11 @@ internal object AppCutParts : AppLookParts() {
                     val at = spots()
                     val lean = leanOf(size.height.toDp()).toPx()
                     val gap = Gutter.toPx()
+
                     // At the bar's ends its slant is outside: nothing to lean against there
-                    val left = at.from - lean * (1 - at.at).coerceIn(0f, 1f)
-                    val right = at.to + lean * (at.at - at.count + 2).coerceIn(0f, 1f)
+                    fun outside(room: Float) = (lean - room / 2).coerceAtLeast(0f)
+                    val left = at.from - outside(at.from)
+                    val right = at.to + outside(size.width - at.to)
                     drawPath(Path().apply { panel(left - gap, 0f, right + gap, size.height, lean) }, colors.bg)
                     drawPath(Path().apply { panel(left, 0f, right, size.height, lean) }, colors.ink)
                 }

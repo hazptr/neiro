@@ -69,7 +69,8 @@ fun ReaderTransitionPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(MR.strings.transition_pages_error, state.error.message ?: ""),
+                    text = neiro.app.OfflineErrors.text(state.error)
+                        ?: stringResource(MR.strings.transition_pages_error, state.error.message ?: ""),
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.bodyMedium,
                 )

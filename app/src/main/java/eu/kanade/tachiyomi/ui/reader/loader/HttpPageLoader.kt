@@ -52,7 +52,8 @@ internal class HttpPageLoader(
      * otherwise fallbacks to network.
      */
     override suspend fun getPages(): List<ReaderPage> {
-        val pages = chapterCache.getPageList(chapter.chapter)
+        val pages = neiro.home.AheadPages.take(chapter.chapter.id)
+            ?: chapterCache.getPageList(chapter.chapter)
             ?: source.getPageList(chapter.chapter.toSChapter())
         return pages.mapIndexed { index, page ->
             // Don't trust sources and use our own indexing

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -70,12 +71,12 @@ private fun Names(story: Story, away: (() -> Unit) -> () -> Unit) {
     val actions = story.actions
     val manga = story.manga
     val source = story.state.source
+    val coverLabel = stringResource(MR.strings.manga_cover)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         appLook.cover(
             manga.asMangaCover(),
             manga.title,
-            Modifier.width(96.dp).clickable(
-                onClickLabel = stringResource(MR.strings.manga_cover),
+            Modifier.width(96.dp).semantics { contentDescription = coverLabel }.clickable(
                 role = Role.Button,
                 onClick = away(actions.onCover),
             ),

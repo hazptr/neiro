@@ -105,7 +105,7 @@ android {
             initWith(release)
 
             // The operator's test app: minified, over neiro-next-1's debug build
-            versionNameSuffix = "-next7"
+            versionNameSuffix = "-next8"
             applicationIdSuffix = ".next"
 
             matchingFallbacks.addAll(commonMatchingFallbacks)

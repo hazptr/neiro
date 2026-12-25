@@ -66,6 +66,7 @@ fun HistoryItem(
         MangaCover.Book(
             modifier = Modifier.fillMaxHeight(),
             data = history.coverData,
+            contentDescription = history.title,
             onClick = onClickCover,
         )
         Column(

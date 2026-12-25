@@ -44,6 +44,8 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
                 modifier = Modifier.weight(1f),
                 enabled = button.enabled,
                 between = true,
+                onLongClick = button.hold?.run,
+                onLongClickLabel = button.hold?.label,
             )
         }
         FootAction(

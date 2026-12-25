@@ -46,6 +46,8 @@ class SetReadStatus(
             return Result.InternalError(e)
         }
 
+        if (neiro.undo.ReadMarks.holds(chaptersToUpdate)) return Result.Success
+
         if (read && downloadPreferences.removeAfterMarkedAsRead.get()) {
             chaptersToUpdate
                 // Chapters here still carry their pre-update read state; downstream

@@ -1,6 +1,5 @@
 package neiro.preview
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -168,8 +167,7 @@ internal fun rowFacts(row: ChapterRow, title: String, date: String?): List<Strin
             ?: stringResource(MR.strings.neiro_not_on_source)
     },
     row.unlocksAt?.let {
-        val time = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-        stringResource(MR.strings.preview_unlocks, time.toString())
+        stringResource(MR.strings.preview_unlocks, timeUntil(it, System.currentTimeMillis(), appLocale()))
     },
     date,
     row.languageName,

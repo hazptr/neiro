@@ -32,12 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -47,8 +49,11 @@ import neiro.extension.StoreLabel
 import neiro.look.LookWords
 import neiro.look.appLook
 import neiro.look.lookWord
+import neiro.scroll.ListSection
+import neiro.scroll.rememberSectionLabels
 import neiro.setup.needLines
 import neiro.ui.keepHorizontalSwipes
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -103,7 +108,26 @@ internal fun BrowseHomeContent(
     BoxWithConstraints {
         val columns = dockColumns(maxWidth.value.toInt())
         val (dock, overflow) = remember(state.pinned, columns) { splitDock(state.pinned, columns) }
-        FastScrollLazyColumn(contentPadding = contentPadding) {
+        val context = LocalContext.current
+        val labels = rememberSectionLabels(groups, overflow, pinnedOpen, hidden, hiddenOpen) {
+            fun rows(prefix: String, entries: List<SourceEntry>) = entries.map { "$prefix-${it.key}" to it.name }
+            buildList {
+                if (overflow.isNotEmpty()) {
+                    val title = context.stringResource(MR.strings.neiro_browse_more_pinned, overflow.size)
+                    // In the user's own order: no letters
+                    add(ListSection("more-pinned", title, overflow.map { "pinned-${it.id}" to "" }))
+                }
+                groups.forEach {
+                    val title = LocaleHelper.getSourceDisplayName(it.language, context)
+                    add(ListSection("header-${it.language}", title, rows(it.language, it.entries)))
+                }
+                if (hidden.isNotEmpty()) {
+                    val title = context.stringResource(MR.strings.neiro_browse_hidden_count, hidden.size)
+                    add(ListSection("hidden", title, rows("hidden", hidden)))
+                }
+            }
+        }
+        FastScrollLazyColumn(contentPadding = contentPadding, labels = labels) {
             needLines { it.isAboutSources }
             item(key = "chips", contentType = "chips") {
                 LanguageChips(

@@ -4,31 +4,43 @@ import android.icu.text.CompactDecimalFormat
 import android.icu.text.CompactDecimalFormat.CompactStyle
 import android.icu.text.DisplayContext
 import android.icu.text.LocaleDisplayNames
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.icu.util.ULocale
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 @ReadOnlyComposable
 internal fun appLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-/** A percentile [score] out of 10 with one fraction digit (`92` is `9.2`), in [locale]'s digits and decimal mark. */
-internal fun ratingValue(score: Int, locale: Locale): String = ratingFormat(locale).format(score / 10.0)
-
-/** The format of [ratingValue], for a score divided by 10; keep one for many values. */
-internal fun ratingFormat(locale: Locale): NumberFormat = NumberFormat.getNumberInstance(locale).apply {
-    maximumFractionDigits = 1
-    minimumFractionDigits = 1
-}
-
-/** The top of the rating scale, `10`, in [locale]'s digits. */
-internal fun ratingScale(locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(10)
-
 /** A [score] out of 100, e.g. `87%`, as [locale] writes it. */
 internal fun percent(score: Int, locale: Locale): String = NumberFormat.getPercentInstance(locale).format(score / 100.0)
+
+/** "in 3 days", for the middle of a line; the date from a week on. */
+internal fun timeUntil(at: Long, now: Long, locale: Locale): String {
+    val left = (at - now).milliseconds
+    val (count, unit) = when {
+        left < 1.hours -> left.inWholeMinutes.coerceAtLeast(1) to RelativeUnit.MINUTES
+        left < 1.days -> left.inWholeHours to RelativeUnit.HOURS
+        left < 7.days -> left.inWholeDays to RelativeUnit.DAYS
+        else -> return DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
+    return RelativeDateTimeFormatter.getInstance(
+        ULocale.forLocale(locale),
+        null,
+        RelativeDateTimeFormatter.Style.LONG,
+        DisplayContext.CAPITALIZATION_FOR_MIDDLE_OF_SENTENCE,
+    ).format(count.toDouble(), Direction.NEXT, unit)
+}
 
 /** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
 internal fun compactCount(count: Long, locale: Locale): String = compactFormat(locale).format(count)

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -32,10 +33,14 @@ import neiro.look.FOOT_SIDE
 import neiro.look.Foot
 import neiro.look.FootAction
 import neiro.look.FootText
+import neiro.look.Hold
 import neiro.look.MainButton
 import neiro.look.lookColors
 
-/** The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. */
+/**
+ * The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. [inRow] it
+ * is lower and only a swell of the line behind it.
+ */
 @Composable
 internal fun LineButton(
     text: String,
@@ -46,6 +51,8 @@ internal fun LineButton(
     side: Dp = 46.dp,
     run: Dp = 30.dp,
     enabled: Boolean = true,
+    hold: Hold? = null,
+    inRow: Boolean = false,
 ) {
     val rule = lookColors.rule
     val source = remember { MutableInteractionSource() }
@@ -54,7 +61,7 @@ internal fun LineButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .meetsEdges(rule) { center.y }
+            .then(if (inRow) Modifier else Modifier.meetsEdges(rule) { center.y })
             .drawBehind {
                 fromStart {
                     lineBead(
@@ -63,16 +70,24 @@ internal fun LineButton(
                         height = size.height - 4.dp.toPx() * squeeze,
                         run = run.toPx(),
                         color = color,
-                        before = 4.4.dp,
-                        beforeColor = color,
+                        before = if (inRow) LineThin else 4.4.dp,
+                        beforeColor = if (inRow) rule else color,
                         afterColor = rule,
                     )
                 }
             }
-            .padding(horizontal = side)
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 58.dp)
-            .padding(horizontal = run / 2, vertical = 16.dp),
+            .padding(horizontal = if (inRow) 0.dp else side)
+            .combinedClickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.run,
+                onClick = onClick,
+            )
+            .heightIn(min = if (inRow) 48.dp else 58.dp)
+            .padding(horizontal = if (inRow) 12.dp else run / 2, vertical = if (inRow) 12.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         BeadText(text, onColor)
@@ -201,6 +216,7 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 side = side + run,
                 run = run,
                 enabled = button.enabled,
+                hold = button.hold,
             )
         }
         val ground = if (button == null) Color.Unspecified else colors.bg

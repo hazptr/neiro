@@ -195,6 +195,21 @@ abstract class LookParts {
     @Composable
     open fun rowIcon(): Color? = null
 
+    /** How the label beside a held scroller is written. */
+    @Composable
+    open fun scrollStyle(label: String): ScrollStyle = materialScrollStyle()
+
+    /**
+     * Goes on the strip at the end side of a long list: the thumb of its scroller and, while a finger holds that, the
+     * track and the reader's place on it. [spots] is read while drawing.
+     */
+    @Composable
+    open fun scrollTrack(spots: () -> ScrollSpots): Modifier = materialScrollTrack(spots)
+
+    /** Goes on the label: what it stands on. The list's end side is [gap] from it, read while drawing. */
+    @Composable
+    open fun scrollLabel(gap: () -> Float): Modifier = materialScrollLabel()
+
     /** The look's drawing of [icon], null for the app's own. */
     @Composable
     open fun icon(icon: LookIcon, selected: Boolean): ImageVector? = null

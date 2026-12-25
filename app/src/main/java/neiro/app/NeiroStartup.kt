@@ -21,6 +21,7 @@ import neiro.library.ViewLocksGraph
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import neiro.setup.Setup
+import neiro.undo.ReadMarksGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -70,7 +71,8 @@ object NeiroStartup {
      * rating limit into [maxContentRating], and the six tabs of before into today's. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
-     * Keeps Home's saved pages to what may be kept. Gives a new install its own defaults ([Setup.onAppStart]).
+     * Finishes the marks the app was closed under. Keeps Home's saved pages to what may be kept. Gives a new install
+     * its own defaults ([Setup.onAppStart]).
      * Keeps activities behind the system bars ([EdgeToEdge]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
     fun onCreate(
@@ -89,6 +91,7 @@ object NeiroStartup {
         val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
+        scope.launch(Dispatchers.IO) { app.metroGraph<ReadMarksGraph>().readMarks.finishLeft() }
         val viewLocks = app.metroGraph<ViewLocksGraph>().viewLocks
         viewLocks.publish()
         val home = app.metroGraph<HomeReaderGraph>()

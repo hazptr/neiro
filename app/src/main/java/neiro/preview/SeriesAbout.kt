@@ -144,17 +144,15 @@ internal fun SeriesAboutSheet(
 
             val details = buildList {
                 manga.shownRating?.let {
-                    val value = ratingValue(it.score, locale)
-                    val scale = remember(locale) { ratingScale(locale) }
+                    val value = percent(it.score, locale)
                     val text = it.votes?.let { votes ->
                         pluralStringResource(
                             MR.plurals.preview_rating_from_votes,
                             votes,
                             value,
-                            scale,
                             remember(votes, locale) { compactCount(votes.toLong(), locale) },
                         )
-                    } ?: stringResource(MR.strings.preview_rating_out_of, value, scale)
+                    } ?: value
                     add(stringResource(MR.strings.preview_rating) to text)
                 }
                 val format = remember(locale) { NumberFormat.getIntegerInstance(locale) }

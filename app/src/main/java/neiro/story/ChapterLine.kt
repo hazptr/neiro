@@ -400,7 +400,7 @@ private fun ListLine(
             .then(look.rail(rail, look.margin + RAIL))
             .combinedClickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(start = look.margin + look.railRoom, end = look.margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {

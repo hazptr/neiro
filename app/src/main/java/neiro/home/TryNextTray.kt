@@ -1,5 +1,6 @@
 package neiro.home
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -27,8 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import neiro.discover.TryNextSeries
 import neiro.discover.TryNextSeries.Reason
+import neiro.gestures.GesturePreferences
 import neiro.live.SeriesPlace
 import neiro.look.appLook
 import neiro.tray.CoverTaps
@@ -64,6 +67,7 @@ internal class TryNextTray(
     private val model: TrayViewModel,
     private val scope: CoroutineScope,
     private val scroll: ScrollState,
+    private val context: Context,
     private val openPage: (TryNextSeries) -> Unit,
 ) {
     /** What is drawn, also while it closes. Without [known] its room only is there. */
@@ -78,6 +82,9 @@ internal class TryNextTray(
     val share = Animatable(0f)
     val taps = CoverTaps()
 
+    /** The page's content, which goes along as it scrolls. */
+    var page: LayoutCoordinates? = null
+
     /** Of the page's content, not scrolled, in pixels: where the row of covers ends, and where the tray does. */
     var rowFoot by mutableIntStateOf(0)
     var foot by mutableIntStateOf(0)
@@ -91,6 +98,12 @@ internal class TryNextTray(
     /** Its place in the row. */
     var index = 0
         private set
+
+    /** Where [part] ends in the page's content. */
+    fun footOf(part: LayoutCoordinates): Int {
+        val top = page?.takeIf { it.isAttached }?.localPositionOf(part)?.y ?: 0f
+        return top.roundToInt() + part.size.height
+    }
 
     /** [row] with the open one where and what it was. */
     fun listed(row: List<TryNextSeries>): List<TryNextSeries> {
@@ -108,10 +121,25 @@ internal class TryNextTray(
 
     fun tap(series: TryNextSeries) {
         when (taps.tap(series.mangaId, SystemClock.uptimeMillis(), openId)) {
-            CoverTaps.Tap.Page -> openPage(series)
+            CoverTaps.Tap.Twice -> twice(series)
             CoverTaps.Tap.Closed -> close()
             CoverTaps.Tap.Opened -> open(series)
         }
+    }
+
+    /** A second quick tap on the one that lies open. */
+    fun twice() {
+        shown?.let { twice(it.series) }
+    }
+
+    private fun twice(series: TryNextSeries) {
+        GesturePreferences.instance.doubleTapCover.get()
+            .pick(
+                select = null,
+                page = { openPage(series) },
+                read = { model.read(context, series.mangaId) { openPage(series) } },
+            )
+            ?.invoke()
     }
 
     fun openPage() {
@@ -196,8 +224,9 @@ internal fun rememberTryNextTray(
     val sizes = rememberTraySizes()
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val openPage by rememberUpdatedState(onOpenPage)
-    val tray = remember(model, scroll) {
-        TryNextTray(model, scope, scroll) { openPage(it) }.apply {
+    val context = LocalContext.current
+    val tray = remember(model, scroll, context) {
+        TryNextTray(model, scope, scroll, context) { openPage(it) }.apply {
             pictureWidth = with(density) { sizes.picture.roundToPx() }
             row.find { it.mangaId == openId }?.let(::restore)
         }
@@ -224,11 +253,10 @@ internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, act
     val look = appLook
     // The bar stays clear of it
     Box(
-        Modifier.padding(
-            top = look.trayReach + 4.dp,
-        ).height(sizes.of(known, isAskedFor = shown.details != null) + GAP).onPlaced {
-            tray.foot = it.positionInParent().y.roundToInt() + it.size.height
-        },
+        Modifier
+            .padding(top = look.trayReach + 4.dp)
+            .height(sizes.of(known, isAskedFor = shown.details != null) + GAP)
+            .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         val series = known ?: return@Box
         key(shown) { Tray(tray, shown, series, sizes, cover, actions) }

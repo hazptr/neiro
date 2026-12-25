@@ -201,6 +201,9 @@ class DownloadCache(
     val rootListed: Boolean
         get() = rootDownloadsDir.listed
 
+    /** Waits until the index has been read from disk, if there is one (Neiro). */
+    suspend fun awaitRead() = initJob.join()
+
     /** Waits until the index has been read from disk or, without one, built (Neiro). */
     suspend fun awaitIndex() {
         initJob.join()

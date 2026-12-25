@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -44,11 +45,12 @@ import neiro.look.appLook
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
 import neiro.look.windowWidth
+import tachiyomi.presentation.core.util.collectAsState
 
 /** Whether a series opens beside the app's places, and the one that [open]s there now. */
 internal class Beside(val open: Long?)
 
-/** On the places' side only; null in a window without the room. */
+/** On the places' side only; null where a series opens over them. */
 internal val LocalBeside = compositionLocalOf<Beside?> { null }
 
 /** The places with the series opened from them at their end. One scene with and without it, so the places stay put. */
@@ -110,7 +112,7 @@ private fun SeriesPane(series: NavEntry<NavKey>, modifier: Modifier) {
     }
 }
 
-/** Puts a series opened from the places at their end, in a window with the room for both. */
+/** Puts a series opened from the places at their end, where that is wanted and there is room for both. */
 private class BesideStrategy(private val navigator: Navigator, private val fits: Boolean) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         if (!fits) return null
@@ -123,6 +125,7 @@ private class BesideStrategy(private val navigator: Navigator, private val fits:
 
 @Composable
 fun rememberBesideStrategy(navigator: Navigator): SceneStrategy<NavKey> {
-    val fits = windowWidth() >= Widths.BESIDE
+    val wanted by remember { HomePreferences.instance }.seriesBeside.collectAsState()
+    val fits = wanted && windowWidth() >= Widths.BESIDE
     return remember(navigator, fits) { BesideStrategy(navigator, fits) }
 }

@@ -3,7 +3,6 @@ package neiro.look.cut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -219,6 +219,9 @@ fun CutMainButton(
     height: Dp = 56.dp,
     enabled: Boolean = true,
     between: Boolean = false,
+    style: TextStyle = CutType.heading,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -227,7 +230,15 @@ fun CutMainButton(
     val lean = leanOf(height)
     Row(
         modifier = modifier
-            .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                interactionSource = interactions,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .height(IntrinsicSize.Min),
         horizontalArrangement = gutterOf(height),
     ) {
@@ -247,7 +258,7 @@ fun CutMainButton(
             Text(
                 label,
                 color = content,
-                style = CutType.heading.fitted(label),
+                style = style.fitted(label),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -278,7 +289,7 @@ fun CutMainButton(
             Text(
                 text = number,
                 color = content,
-                style = CutType.heading.copy(fontFeatureSettings = "tnum"),
+                style = style.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1,
             )
         }

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
@@ -15,7 +16,6 @@ import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
@@ -87,7 +87,7 @@ class LibraryViewModel(
     private val getTracksPerManga: GetTracksPerManga,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getBookmarkedChaptersByMangaId: GetBookmarkedChaptersByMangaId,
-    private val setReadStatus: SetReadStatus,
+    private val readMarks: neiro.undo.ReadMarks,
     private val updateManga: UpdateManga,
     private val setMangaCategories: SetMangaCategories,
     private val preferences: BasePreferences,
@@ -175,6 +175,7 @@ class LibraryViewModel(
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
+            isLibraryEmpty = favorites.isEmpty(),
         )
     }
         .distinctUntilChanged()
@@ -551,17 +552,10 @@ class LibraryViewModel(
     /**
      * Marks mangas' chapters read status.
      */
-    fun markReadSelection(read: Boolean) {
+    suspend fun markReadSelection(read: Boolean, bar: SnackbarHostState) {
         val selection = selectedManga
-        appScope.launch {
-            selection.forEach { manga ->
-                val _ = setReadStatus.await(
-                    manga = manga,
-                    read = read,
-                )
-            }
-        }
         clearSelection()
+        val _ = readMarks.mark(read, bar) { selection.flatMap { getChaptersByMangaId.await(it.id) } }
     }
 
     /**
@@ -793,6 +787,8 @@ class LibraryViewModel(
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        /** Before search and filters, which [favorites] follows a moment behind. */
+        val isLibraryEmpty: Boolean = true,
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -821,7 +817,7 @@ class LibraryViewModel(
 
         val activeCategory: Category? = displayedCategories.getOrNull(coercedActiveCategoryIndex)
 
-        val isLibraryEmpty = libraryData.favorites.isEmpty()
+        val isLibraryEmpty = libraryData.isLibraryEmpty
 
         val selectionMode = selection.isNotEmpty()
 

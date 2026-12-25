@@ -20,8 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +43,6 @@ import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlin.math.roundToInt
 
 /** What can be done with a series in Try next. */
 @Immutable
@@ -60,7 +58,7 @@ internal class TryNextActions(
 @Composable
 internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: TryNextActions) {
     val look = appLook
-    TryNextTitle()
+    SectionTitle(stringResource(MR.strings.neiro_try_next))
     val state = rememberLazyListState()
     val shown = tray.listed(row)
     remember(shown) {
@@ -69,9 +67,10 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
         if (isAtStart) state.requestScrollToItem(0)
     }
     LazyRow(
-        modifier = Modifier.keepHorizontalSwipes(state).padding(top = 4.dp).onPlaced {
-            tray.rowFoot = it.positionInParent().y.roundToInt() + it.size.height
-        },
+        modifier = Modifier
+            .keepHorizontalSwipes(state)
+            .padding(top = 4.dp)
+            .onGloballyPositioned { tray.rowFoot = tray.footOf(it) },
         state = state,
         contentPadding = PaddingValues(horizontal = look.margin),
         horizontalArrangement = Arrangement.spacedBy(look.gap),
@@ -86,7 +85,7 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
 @Composable
 internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray, actions: TryNextActions) {
     val look = appLook
-    TryNextTitle()
+    SectionTitle(stringResource(MR.strings.neiro_try_next))
     val room = width - look.margin * 2 + look.gap
     val columns = (room / (COVER + look.gap)).toInt().coerceAtLeast(2)
     val step = room / columns
@@ -94,9 +93,9 @@ internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray,
     tray.listed(all).chunked(columns).forEach { row ->
         val open = row.indexOfFirst { it.mangaId == openId }
         Row(
-            modifier = Modifier.padding(start = look.margin, end = look.margin, top = 4.dp, bottom = 8.dp).onPlaced {
-                if (open >= 0) tray.rowFoot = it.positionInParent().y.roundToInt() + it.size.height
-            },
+            modifier = Modifier
+                .padding(start = look.margin, end = look.margin, top = 4.dp, bottom = 8.dp)
+                .onGloballyPositioned { if (open >= 0) tray.rowFoot = tray.footOf(it) },
             horizontalArrangement = Arrangement.spacedBy(look.gap),
         ) {
             row.forEach { key(it.mangaId) { TryNextCover(it, tray, actions, step - look.gap) } }
@@ -108,9 +107,8 @@ internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray,
 }
 
 @Composable
-private fun TryNextTitle() {
+internal fun SectionTitle(title: String) {
     val look = appLook
-    val title = stringResource(MR.strings.neiro_try_next)
     Text(
         text = title,
         modifier = Modifier
@@ -199,5 +197,10 @@ private fun reasonText(reason: Reason): String = when (reason) {
 
 private val COVER = 112.dp
 
+private val ROW = COVER * 1.5f + 64.dp
+
 /** What the row takes on the screen: its heading, the covers and two or three lines under them. */
-internal val TRY_NEXT_HEIGHT = 56.dp + COVER * 1.5f + 64.dp
+internal val TRY_NEXT_HEIGHT = 56.dp + ROW
+
+/** The same for two rows of the wall. */
+internal val TRY_NEXT_TWO_ROWS = 56.dp + (ROW + 12.dp) * 2

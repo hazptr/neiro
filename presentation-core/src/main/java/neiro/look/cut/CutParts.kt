@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,8 @@ import neiro.look.LookIcon
 import neiro.look.LookMark
 import neiro.look.LookParts
 import neiro.look.LookTab
+import neiro.look.ScrollSpots
+import neiro.look.ScrollStyle
 import neiro.look.lookColors
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -685,6 +688,19 @@ internal object CutParts : LookParts() {
 
     @Composable
     override fun rowIcon(): Color = lookColors.ink
+
+    @Composable
+    override fun scrollStyle(label: String) = ScrollStyle(
+        text = CutType.heading.fitted(label),
+        color = lookColors.bg,
+        padding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+    )
+
+    @Composable
+    override fun scrollTrack(spots: () -> ScrollSpots): Modifier = cutScrollTrack(spots)
+
+    @Composable
+    override fun scrollLabel(gap: () -> Float): Modifier = cutScrollLabel()
 
     @Composable
     override fun icon(icon: LookIcon, selected: Boolean): ImageVector = with(CustomMaterialSymbols.Cut) {

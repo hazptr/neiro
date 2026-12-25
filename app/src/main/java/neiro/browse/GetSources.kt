@@ -18,10 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.CheckMenuItem
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
@@ -30,6 +34,8 @@ import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import neiro.extension.StoreIcon
 import neiro.look.lookMargin
+import neiro.scroll.ListSection
+import neiro.scroll.rememberSectionLabels
 import neiro.setup.needLines
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -97,7 +103,18 @@ internal fun GetSourcesContent(
     val suggestions = remember(state.available, state.enabledLanguages) { getSourcesSuggestions(state) }
     val local = state.sources.find { it.isLocal() }
 
-    FastScrollLazyColumn(contentPadding = contentPadding) {
+    val context = LocalContext.current
+    val labels = rememberSectionLabels(sections) {
+        sections.map { (language, list) ->
+            ListSection(
+                key = "section-$language",
+                title = LocaleHelper.getSourceDisplayName(language, context),
+                rows = list.map { offerKey(language, it) to it.name },
+            )
+        }
+    }
+
+    FastScrollLazyColumn(contentPadding = contentPadding, labels = labels) {
         if (firstRun) needLines { it.isAboutSources }
         if (state.stores.isEmpty()) {
             item(key = "no-sources") { SectionHeader(stringResource(MR.strings.neiro_browse_none_yet)) }
@@ -166,8 +183,21 @@ internal fun GetSourcesContent(
                     }
                 }
             }
-            items(list, key = { "offer-$language-${it.pkgName}-${it.store.signingKey}" }) { offer ->
+            items(list, key = { offerKey(language, it) }) { offer ->
                 OfferRow(offer = offer, state = state, actions = actions, title = AnnotatedString(offer.name))
+            }
+        }
+        val nothing = if (sections.isEmpty()) nothingToGet(state) else null
+        if (nothing != null) {
+            item(key = "nothing") {
+                Text(
+                    text = stringResource(nothing),
+                    modifier = Modifier.padding(
+                        horizontal = lookMargin(MaterialTheme.padding.medium),
+                        vertical = MaterialTheme.padding.medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         if (sections.isEmpty() && state.stores.size > 1 && state.hiddenStores.isNotEmpty()) {
@@ -177,6 +207,20 @@ internal fun GetSourcesContent(
                 }
             }
         }
+    }
+}
+
+private fun offerKey(language: String, offer: Extension.Available) =
+    "offer-$language-${offer.pkgName}-${offer.store.signingKey}"
+
+/** What Get sources says when it lists nothing; null while the stores haven't answered. */
+internal fun nothingToGet(state: BrowseHomeState): StringResource? {
+    if (state.isRefreshing || state.available.isEmpty()) return null
+    val inStores = state.available.filter { it.store.indexUrl !in state.hiddenStores }
+    return if (offersIn(inStores, state.enabledLanguages).isEmpty()) {
+        MR.strings.neiro_browse_none_in_languages
+    } else {
+        MR.strings.neiro_browse_none_left
     }
 }
 

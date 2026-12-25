@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import neiro.data.db.NeiroDb
+import neiro.downloads.DownloadedOnly
 import neiro.home.HomeChoice
 import neiro.home.HomeReader
 import neiro.home.PlaceReader
@@ -29,6 +31,7 @@ import neiro.home.SavedPages
 import neiro.home.SeriesStand
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Gives [SeriesPlace]s: the one way to where a series was left and to that page. */
@@ -38,6 +41,7 @@ class SeriesPlaces(
     internal val pages: PlacePages,
     internal val reader: PlaceReader,
     internal val saved: SavedPages,
+    internal val downloadedOnly: DownloadedOnly,
     internal val uploads: ChapterUploadsPreferences,
     internal val db: NeiroDb,
 ) {
@@ -100,6 +104,7 @@ class SeriesPlace internal constructor(
         }
         try {
             scope.launch { from.saved.changes.collect { changed.trySend(Unit) } }
+            scope.launch { from.downloadedOnly.changes.collect { changed.trySend(Unit) } }
             scope.launch { from.uploads.changes().collect { changed.trySend(Unit) } }
             scope.launch { from.loaders.pageByPage.changes.drop(1).collect { changed.trySend(Unit) } }
             read()
@@ -154,6 +159,10 @@ class SeriesPlace internal constructor(
     fun read(context: Context, frame: Rect?) {
         val stand = stand ?: return
         val chapter = stand.chapter ?: return
+        if (stand.isMissing) {
+            context.toast(MR.strings.neiro_not_downloaded)
+            return
+        }
         val kept = kept
         val shown = page
         when {

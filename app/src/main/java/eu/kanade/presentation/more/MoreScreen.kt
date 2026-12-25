@@ -1,9 +1,7 @@
 package eu.kanade.presentation.more
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
@@ -19,11 +17,12 @@ import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import neiro.look.HorizontalDivider
-import neiro.setup.needLines
+import neiro.more.FittedScaffold
+import neiro.setup.Need
+import neiro.setup.NeedRow
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
-import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -43,14 +42,9 @@ fun MoreScreen(
 ) {
     val uriHandler = LocalUriHandler.current
 
-    Scaffold { contentPadding ->
+    FittedScaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
-            needLines()
-            item {
-                LogoHeader(
-                    iconPadding = PaddingValues(vertical = 32.dp),
-                )
-            }
+            item { neiro.more.FittedLogo() }
             item {
                 SwitchPreferenceWidget(
                     title = stringResource(MR.strings.label_downloaded_only),
@@ -117,7 +111,8 @@ fun MoreScreen(
                 )
             }
             item {
-                TextPreferenceWidget(
+                NeedRow(
+                    about = { it.isAboutStorage },
                     title = stringResource(MR.strings.label_data_storage),
                     icon = MaterialSymbols.Rounded.Storage,
                     onPreferenceClick = onClickDataAndStorage,
@@ -127,7 +122,8 @@ fun MoreScreen(
             item { HorizontalDivider() }
 
             item {
-                TextPreferenceWidget(
+                NeedRow(
+                    about = { it is Need.LoggedOut },
                     title = stringResource(MR.strings.label_settings),
                     icon = MaterialSymbols.Rounded.Settings,
                     onPreferenceClick = onClickSettings,

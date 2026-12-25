@@ -1,7 +1,6 @@
 package neiro.look
 
 import androidx.compose.ui.unit.dp
-import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -22,18 +21,5 @@ class TabBarTest {
     fun `the name goes when the others would get too narrow`() {
         TabWidths.of(room = 260.dp, count = 6, icon = 72.dp, name = 60.dp).named shouldBe false
         TabWidths.of(room = 312.dp, count = 6, icon = 72.dp, name = 60.dp).named shouldBe true
-    }
-
-    @Test
-    fun `the tabs fill the bar and hold the mark wherever it is`() {
-        for (at in listOf(0f, 0.3f, 1f, 2.5f, 4f)) {
-            val spots = BarSpots(at, picked = 140f, other = 60f, count = 5, icon = 24f)
-            (0 until 5).map { spots.width(it) }.sum() shouldBe (380f plusOrMinus 0.01f)
-            (spots.from >= 0 && spots.to <= 380.01f) shouldBe true
-        }
-        BarSpots(2f, picked = 140f, other = 60f, count = 5, icon = 24f).run {
-            from shouldBe 120f
-            to shouldBe 260f
-        }
     }
 }

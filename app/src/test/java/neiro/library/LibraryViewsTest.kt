@@ -156,8 +156,15 @@ class LibraryViewsTest {
         LibraryViews.tiles(tree, hidden, 1L).map { it.view.id } shouldBe listOf(1L, 4L)
         LibraryViews.tiles(tree, hidden, LibraryViews.ALL_ID).map { it.view.id } shouldBe
             listOf(LibraryViews.ALL_ID, 1L, 4L)
-        val only = listOf(ViewNode(all, emptyList()))
-        LibraryViews.tiles(only, hidden, LibraryViews.HOME_ID) shouldBe only
+        val only = listOf(ViewNode(a, listOf(a1)))
+        LibraryViews.tiles(only, setOf(1L), LibraryViews.HOME_ID) shouldBe only
+    }
+
+    @Test
+    fun `without categories there are no tiles`() {
+        val tree = LibraryViews.tree(listOf(all, default), emptyMap())
+        LibraryViews.tiles(tree, emptySet(), LibraryViews.ALL_ID) shouldBe emptyList()
+        LibraryViews.tiles(tree, setOf(LibraryViews.ALL_ID), 0L) shouldBe emptyList()
     }
 
     @Test

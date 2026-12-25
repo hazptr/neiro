@@ -7,9 +7,8 @@ import org.junit.jupiter.api.Test
 
 class HomeWordsTest {
 
-    private fun words(slot: IntRect?, foot: Int = 0, scrolled: Int = 0) = HomeWords(ScrollState(scrolled)).also {
+    private fun words(slot: IntRect?, scrolled: Int = 0) = HomeWords(ScrollState(scrolled)).also {
         it.slot = slot
-        it.besideFoot = foot
     }
 
     private fun IntRect.place() = Triple(left, top, width)
@@ -36,10 +35,16 @@ class HomeWordsTest {
     }
 
     @Test
-    fun `beside a picture they take the page as it scrolls away`() {
-        val beside = IntRect(500, 600, 1000, 648)
-        words(beside, foot = 800).at(0f, IntRect(0, 40, 1000, 40)).place() shouldBe Triple(500, 600, 500)
-        words(beside, foot = 800, scrolled = 660).at(0f, IntRect(0, 40, 1000, 40)).place() shouldBe Triple(250, 40, 750)
-        words(beside, foot = 800, scrolled = 900).at(0f, IntRect(0, 40, 1000, 40)).place() shouldBe Triple(0, 40, 1000)
+    fun `a swipe over the pages is between the tabs they are of`() {
+        // Home's three words, then two tabs
+        val tabs = listOf(0, 0, 0, 1, 2)
+        fun swiped(page: Int, offset: Float) = swipedTo(page, offset, tabs::getOrNull)
+        swiped(3, 0f) shouldBe null
+        swiped(3, 0.25f) shouldBe 1.25f
+        swiped(4, -0.25f) shouldBe 1.75f
+        swiped(3, -0.5f) shouldBe 0.5f
+        swiped(1, 0.5f) shouldBe 0f
+        swiped(0, -0.1f) shouldBe null
+        swiped(4, 0.1f) shouldBe null
     }
 }

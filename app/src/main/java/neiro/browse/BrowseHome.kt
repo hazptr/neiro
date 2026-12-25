@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -116,9 +117,12 @@ private fun BrowseHome() {
 
     LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
 
-    // A tap on the Browse tab while it shows puts the cursor in the search box, in place of Mihon's global search
+    // A tap on the Browse tab while it shows, or holding it, puts the cursor in the search box, in place of Mihon's
+    // global search
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
         getSources = false
+        // The field comes with this frame when the tab was opened for it
+        withFrameNanos {}
         searchFocus.requestFocus()
     }
 

@@ -3,7 +3,6 @@ package neiro.browse
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,17 +52,15 @@ fun MigrateSourcesScreen() {
 @Composable
 fun SearchAllScreen(query: String) {
     val navigator = LocalNavigator.current
-    // Created without a query so it doesn't search the pinned sources first
     val viewModel = assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
-        create(initialQuery = "", initialExtensionFilter = null)
-    }
-    val state by viewModel.state.collectAsState()
-    LaunchedEffect(Unit) {
-        if (state.searchQuery.isNullOrEmpty()) {
-            viewModel.updateSearchQuery(query)
-            viewModel.setSourceFilter(SourceFilter.All)
+        // Created without a query so it doesn't search the pinned sources first, and given it before the field is
+        // drawn, which opens the keyboard when it's empty
+        create(initialQuery = "", initialExtensionFilter = null).apply {
+            updateSearchQuery(query)
+            setSourceFilter(SourceFilter.All)
         }
     }
+    val state by viewModel.state.collectAsState()
     GlobalSearchScreen(
         state = state,
         navigateUp = navigator::pop,

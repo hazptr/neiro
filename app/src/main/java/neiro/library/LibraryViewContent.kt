@@ -59,6 +59,7 @@ import neiro.tray.rememberLibraryTray
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.model.sort
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
@@ -212,6 +213,7 @@ fun libraryViewContent(
                             LibraryViewList(
                                 viewId = pageView.id,
                                 items = getItemsForCategory(pageView),
+                                sort = pageView.sort.type,
                                 displayMode = displayMode,
                                 columns = columns,
                                 contentPadding = PaddingValues(top = listTop, bottom = bottom),
@@ -235,6 +237,10 @@ fun libraryViewContent(
                                 // Where the series stands, not Mihon's first unread chapter
                                 hasContinue = onContinueReadingClicked != null,
                                 shift = { pages.shift(page) },
+                                covered = {
+                                    val shown = header.height + header.offset(scrolled()).roundToInt()
+                                    shown + with(density) { top.roundToPx() }
+                                },
                                 tray = tray.takeIf { pageView == view && page === pages.page },
                             )
                         }

@@ -1,6 +1,7 @@
 package neiro.look
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -47,6 +48,21 @@ internal abstract class Parts {
     /** The page's one large button, from edge to edge of the space it gets; keeps the [margin] itself. */
     @Composable
     abstract fun mainButton(button: MainButton, modifier: Modifier)
+
+    /** One of a row of [mainButton]s, from edge to edge of the space it gets. */
+    @Composable
+    abstract fun rowButton(button: MainButton, modifier: Modifier)
+
+    /** How wide a [rowButton] is that has room for its chapter's number. */
+    open val rowNumberFrom: Dp = 112.dp
+
+    /** Goes behind a row of [rowButton]s, whose [height] at its foot is read while drawing. */
+    @Composable
+    open fun rowLine(height: () -> Int): Modifier = Modifier
+
+    /** The name over a [rowButton]. */
+    open val rowTitle: TextStyle
+        @Composable get() = MaterialTheme.typography.titleMedium
 
     /** The bar at a page's foot, from edge to edge: the main button with an action at either side. */
     @Composable
@@ -142,6 +158,10 @@ internal abstract class Parts {
     abstract fun sideTrack(spots: Density.() -> SideSpots): Modifier
 }
 
+/** What holding something does; [label] says it to a screen reader. */
+@Immutable
+internal class Hold(val label: String, val run: () -> Unit)
+
 /** [label] and the chapter's [number] apart, and both [together], for looks that write them as one. */
 internal class MainButton(
     val label: String,
@@ -151,6 +171,8 @@ internal class MainButton(
     val content: Color,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
+    /** Null where holding does nothing; the tray's is never held. */
+    val hold: Hold? = null,
 )
 
 /** The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. */
@@ -179,8 +201,8 @@ internal class FootSide(
     val menu: @Composable () -> Unit = {},
 )
 
-/** The side of a picture that meets the page: its foot, or its end or start when the page stands beside it. */
-internal enum class PictureEdge { FOOT, END, START }
+/** The side of a picture that meets the page: its foot, or its end when the page stands beside it. */
+internal enum class PictureEdge { FOOT, END }
 
 /**
  * Where a row's line goes: [above] and [below] its middle; [done] is read, [doneAbove] and [doneBelow] its neighbours.
@@ -220,7 +242,7 @@ internal data class BarMetrics(val icon: Dp, val touch: Dp, val label: TextStyle
 
 /**
  * [padding] is over and under the tabs, [margin] at their sides; [beside] is what the mark of the tab shown takes at
- * the sides of its icon and name, together.
+ * the sides of its icon and name, together; a touch fills [press].
  */
 @Immutable
 internal data class BarStyle(
@@ -228,6 +250,7 @@ internal data class BarStyle(
     val beside: Dp,
     val picked: Color,
     val other: Color,
+    val press: Shape,
     val margin: Dp = 0.dp,
     val padding: Dp = 0.dp,
     val maxWidth: Dp = Dp.Infinity,

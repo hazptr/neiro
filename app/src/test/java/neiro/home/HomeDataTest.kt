@@ -16,6 +16,8 @@ import org.junit.jupiter.api.io.TempDir
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.updates.model.UpdatesWithRelations
 import java.io.File
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,9 +37,13 @@ class HomeDataTest {
     private val places = HashMap<Long, Place>()
     private val hidden = MutableStateFlow(emptySet<SeriesKey>())
     private val adultSources = MutableSharedFlow<Set<Long>>(replay = 1)
+    private val downloads = MutableSharedFlow<Unit>()
     private val showAdult = MutableStateFlow(false)
     private val keeping = MutableStateFlow(false)
     private val strips = HashSet<Long>()
+    private val new = MutableStateFlow<List<UpdatesWithRelations>?>(null)
+    private val looked = mutableListOf<Long>()
+    private var unreadable: Long? = null
     private val pages by lazy { SavedPages(test.db, dir) { now } }
 
     private val data by lazy {
@@ -45,15 +51,25 @@ class HomeDataTest {
             db = test.db,
             savedPages = pages,
             getManga = series::get,
-            place = { places[it.id] ?: Place() },
+            place = {
+                looked += it.id
+                places[it.id] ?: Place()
+            },
+            left = { _, ahead -> ahead.size },
             isPaged = { it.id !in strips },
-            isHidden = { SeriesKey.of(it) in hidden.value },
+            isHidden = {
+                check(it.id != unreadable)
+                SeriesKey.of(it) in hidden.value
+            },
             hide = { key, hide -> hidden.value = if (hide) hidden.value + key else hidden.value - key },
             hiddenSeries = { series.values.filter { SeriesKey.of(it) in hidden.value } },
+            downloads = downloads,
             adultSources = adultSources,
             showAdult = showAdult,
             keeping = keeping,
-            readingMode = MutableStateFlow(0),
+            settings = MutableStateFlow(0),
+            newChapters = new,
+            pageShape = { page -> 0.7f.takeIf { page.file != null } },
             now = { now },
         )
     }
@@ -116,6 +132,15 @@ class HomeDataTest {
         )
     }
 
+    /** A series as [series] makes it, read to its end, with its next chapter [due] days from now. */
+    private suspend fun caughtUp(id: Long, lastRead: Int, due: Int, change: (Manga) -> Manga = { it }) {
+        val next = Instant.fromEpochMilliseconds(now) + due.days
+        series(id, lastRead) { change(it.copy(nextUpdate = next)) }
+        test.exec("UPDATE manga SET state_chapter_next_update = ? WHERE id = ?", next.toEpochMilliseconds(), id)
+        val end = Chapter.create().copy(id = id * 100 + 10, number = "10", read = true)
+        places[id] = Place(anchor = end, readCount = 10)
+    }
+
     private suspend fun content(until: (HomeContent) -> Boolean = { it.complete }): HomeContent =
         withTimeout(10.seconds) { data.content.first { it != null && until(it) }!! }
 
@@ -124,6 +149,26 @@ class HomeDataTest {
     private suspend fun ready() {
         HiddenSeries.publish(emptySet(), emptySet())
         adultSources.emit(emptySet())
+    }
+
+    @Test
+    fun `what Home goes on with is read anew while nothing follows it`() = runBlocking<Unit> {
+        ready()
+        series(1, lastRead = 3)
+        data.next()?.mangaId shouldBe 1
+        series(2, lastRead = 1)
+        data.next()?.mangaId shouldBe 2
+        HiddenSeries.publish(setOf(2), emptySet())
+        data.next()?.mangaId shouldBe 1
+    }
+
+    @Test
+    fun `without anything to go on with Home has no next`() = runBlocking<Unit> {
+        ready()
+        data.next() shouldBe null
+        series(1, lastRead = 1)
+        places[1] = Place(anchor = places.getValue(1).anchor)
+        data.next() shouldBe null
     }
 
     @Test
@@ -136,7 +181,7 @@ class HomeDataTest {
         ready()
         val home = content()
         home.reading.ids() shouldBe listOf(1L, 2L, 7L, 3L, 4L, 5L, 6L)
-        home.reading.filter { it.isNew }.ids() shouldBe listOf(7L)
+        home.reading.filter { it.newCount > 0 }.map { it.mangaId to it.newCount } shouldBe listOf(7L to 2)
         home.stopped.ids() shouldBe listOf(9L, 8L, 10L)
         home.reading.first().chapterId shouldBe 106
     }
@@ -197,6 +242,86 @@ class HomeDataTest {
         series(3, lastRead = 20, fetched = 2)
         test.db.mihonChanged("chapter")
         content { it.complete && it.reading.first().mangaId == 3L }.reading.single().isUpToDate shouldBe false
+    }
+
+    @Test
+    fun `up to three that are caught up come last, the next due first`() = runBlocking<Unit> {
+        caughtUp(1, lastRead = 0, due = 4)
+        series(2, lastRead = 1)
+        series(3, lastRead = 2)
+        caughtUp(4, lastRead = 5, due = 1)
+        caughtUp(5, lastRead = 4, due = 1)
+        caughtUp(6, lastRead = 3, due = 5)
+        caughtUp(7, lastRead = 3, due = 20)
+        ready()
+        val home = content()
+        home.reading.ids() shouldBe listOf(2L, 3L, 5L, 4L, 1L)
+        home.reading.map { it.isUpToDate } shouldBe listOf(false, false, true, true, true)
+        home.reading.last().let {
+            it.chapterId shouldBe 110
+            it.expected shouldBe now + 4.days.inWholeMilliseconds
+            it.left shouldBe 0
+        }
+    }
+
+    @Test
+    fun `caught-up ones take no place from what can be read`() = runBlocking<Unit> {
+        (1L..11L).forEach { series(it, lastRead = it.toInt()) }
+        (20L..22L).forEach { caughtUp(it, lastRead = 1, due = (it - 19).toInt()) }
+        ready()
+        content().reading.ids() shouldBe (1L..11L) + 20L
+        series(12, lastRead = 12)
+        test.db.mihonChanged("chapter")
+        content { it.complete && it.reading.any { series -> series.mangaId == 12L } }.reading.ids() shouldBe
+            (1L..12L).toList()
+    }
+
+    @Test
+    fun `caught-up ones Home may not show stay off it`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        caughtUp(2, lastRead = 2, due = 1)
+        caughtUp(3, lastRead = 2, due = 1)
+        caughtUp(4, lastRead = 2, due = 1) { it.copy(genre = listOf("Smut")) }
+        caughtUp(5, lastRead = 2, due = 2)
+        HiddenSeries.publish(setOf(2L), setOf(2L))
+        hidden.value = setOf(SeriesKey(1, "/m/3"))
+        adultSources.emit(emptySet())
+        content().reading.ids() shouldBe listOf(1L, 5L)
+    }
+
+    @Test
+    fun `with nothing to read the last one read comes before the others that wait`() = runBlocking<Unit> {
+        caughtUp(1, lastRead = 1, due = 5)
+        caughtUp(2, lastRead = 2, due = 1)
+        ready()
+        content().reading.ids() shouldBe listOf(1L, 2L)
+    }
+
+    @Test
+    fun `a large library is looked into no further than a small one`() = runBlocking<Unit> {
+        (1L..200L).forEach { caughtUp(it, lastRead = 30, due = 1) }
+        // Unread chapters its own lists hide or not: only looking tells
+        (1L..200L).forEach { places[it] = Place() }
+        ready()
+        content().reading shouldBe emptyList()
+        looked.distinct().size shouldBe looked.size
+        (looked.size <= 80) shouldBe true
+    }
+
+    @Test
+    fun `the line says what is left, and after a break when it was read`() = runBlocking<Unit> {
+        listOf(1 to 13, 2 to 20).forEach { (id, lastRead) ->
+            series(id.toLong(), lastRead)
+            places[id.toLong()] = places.getValue(id.toLong()).copy(pace = 300_000)
+        }
+        ready()
+        val (first, second) = content().reading
+        first.left shouldBe 5
+        first.minutes shouldBe 5
+        first.away shouldBe null
+        second.left shouldBe 5
+        second.minutes shouldBe null
+        second.away shouldBe Away(2, Away.Unit.WEEKS)
     }
 
     @Test
@@ -263,7 +388,9 @@ class HomeDataTest {
         ready()
         val (first, second) = content().reading
         first.share shouldBe 0.4
+        first.pageShape shouldBe 0.7f
         second.page shouldBe null
+        second.pageShape shouldBe null
         second.share shouldBe null
     }
 
@@ -298,5 +425,91 @@ class HomeDataTest {
         ready()
         withTimeoutOrNull(100.milliseconds) { content() } shouldBe null
         content().reading.ids() shouldBe listOf(1L)
+    }
+
+    @Test
+    fun `with Downloaded only on it goes on with a downloaded chapter, as downloads come and go`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        val place = places.getValue(1)
+        places[1] = place.copy(downloaded = emptyList())
+        ready()
+        content().reading.single().let {
+            it.isMissing shouldBe true
+            it.isUpToDate shouldBe false
+            it.chapterId shouldBe 106
+        }
+        places[1] = place.copy(downloaded = place.ahead.drop(2))
+        downloads.emit(Unit)
+        content { it.complete && it.reading.single().chapterId == 108L }.reading.single().isMissing shouldBe false
+    }
+
+    private fun update(series: Long, chapter: Int) = UpdatesWithRelations(
+        mangaId = series,
+        mangaTitle = "Series $series",
+        chapterId = series * 100 + chapter,
+        chapterName = "",
+        scanlator = null,
+        chapterUrl = "",
+        read = false,
+        bookmark = false,
+        lastPageRead = 0,
+        sourceId = 1,
+        dateFetch = Instant.fromEpochMilliseconds(now),
+        coverData = Manga.create().asMangaCover(),
+    )
+
+    private suspend fun alsoNew(until: (List<NewSeries>) -> Boolean = { true }): List<NewSeries> =
+        withTimeout(10.seconds) { data.alsoNew.first { it != null && until(it) }!! }
+
+    @Test
+    fun `also new is what New has of series that aren't being read, six at most`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        (2L..9L).forEach { series(it, lastRead = 90) }
+        test.exec("UPDATE chapter SET remote_number = CAST(id % 100 AS TEXT)")
+        new.value = listOf(update(1, 7), update(2, 7), update(3, 8), update(2, 6), update(2, 5)) +
+            (4L..9L).map { update(it, 6) }
+        ready()
+        val shown = alsoNew()
+        shown.map { it.mangaId } shouldBe listOf(2L, 3L, 4L, 5L, 6L, 7L)
+        shown.first().let {
+            it.count shouldBe 3
+            it.chapterId shouldBe 205
+            it.numbers shouldBe 5.0..7.0
+        }
+        shown[1].numbers shouldBe 8.0..8.0
+        new.value = listOf(update(1, 7))
+        alsoNew { it.isEmpty() } shouldBe emptyList()
+    }
+
+    @Test
+    fun `also new has no series Home may not show`() = runBlocking<Unit> {
+        series(5, lastRead = 1)
+        (1L..3L).forEach { series(it, lastRead = 90) }
+        series(4, lastRead = 90) { it.copy(genre = listOf("Smut")) }
+        new.value = (1L..4L).map { update(it, 6) }
+        hidden.value = setOf(SeriesKey(1, "/m/1"))
+        HiddenSeries.publish(setOf(2L), setOf(2L))
+        adultSources.emit(emptySet())
+        alsoNew().map { it.mangaId } shouldBe listOf(3L)
+        showAdult.value = true
+        alsoNew { it.size == 2 }.map { it.mangaId } shouldBe listOf(3L, 4L)
+    }
+
+    @Test
+    fun `also new is empty when it can't be read`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        series(2, lastRead = 90)
+        ready()
+        content()
+        unreadable = 2
+        new.value = listOf(update(2, 6))
+        alsoNew() shouldBe emptyList()
+    }
+
+    @Test
+    fun `without numbers the oldest new chapter is the first to read`() {
+        val series = NewSeries.of(listOf(update(1, 7), update(1, 6)), mapOf(107L to 7.0))
+        series.chapterId shouldBe 106
+        series.numbers shouldBe null
     }
 }

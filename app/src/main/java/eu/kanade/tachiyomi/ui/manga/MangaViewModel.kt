@@ -24,7 +24,6 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
-import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
@@ -132,7 +131,7 @@ class MangaViewModel(
     private val setExcludedScanlators: SetExcludedScanlators,
     private val setMangaChapterFlags: SetMangaChapterFlags,
     private val setMangaDefaultChapterFlags: SetMangaDefaultChapterFlags,
-    private val setReadStatus: SetReadStatus,
+    private val readMarks: neiro.undo.ReadMarks,
     private val updateChapter: UpdateChapter,
     private val updateManga: UpdateManga,
     private val getCategories: GetCategories,
@@ -790,15 +789,13 @@ class MangaViewModel(
         toggleAllSelection(false)
         if (chapters.isEmpty()) return
         viewModelScope.launch {
+            val trackers = autoTrackState.takeIf { read && successState?.trackingCount != 0 }
+            // One chapter is put back where it was marked
+            val bar = snackbarHostState.takeIf { chapters.size > 1 }
             // The read state is written even if the screen closes, the tracking prompt isn't
-            appScope.launch {
-                val _ = setReadStatus.await(
-                    read = read,
-                    chapters = chapters.toTypedArray(),
-                )
-            }.join()
+            val isKept = readMarks.mark(read, bar, trackers) { chapters }
 
-            if (!read || successState?.hasLoggedInTrackers == false || autoTrackState == AutoTrackState.NEVER) {
+            if (!isKept || trackers != AutoTrackState.ASK) {
                 return@launch
             }
 

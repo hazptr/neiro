@@ -53,7 +53,6 @@ import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.appLook
 import neiro.look.grouped
-import neiro.look.isWide
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.preview.appLocale
@@ -136,8 +135,8 @@ internal fun LibraryHeader(
     val switcher = ViewSwitcher(rememberViewLooks(), rememberViewMenu(), rememberViewUnlocker())
     Column(modifier) {
         if (selecting) Spacer(Modifier.height(SELECTING_GAP)) else LibrarySearch(listed)
-        val hasSheet = isWide() && tree.size > MANY
-        if (!LocalViewsAtSide.current) {
+        val hasSheet = tree.size > MANY
+        if (!LocalViewsAtSide.current && tree.isNotEmpty()) {
             Box(contentAlignment = Alignment.CenterEnd) {
                 ViewWords(
                     views = tree.map { it.view },
@@ -150,7 +149,7 @@ internal fun LibraryHeader(
                     switcher = switcher,
                     end = if (hasSheet) ALL_VIEWS else 0.dp,
                 )
-                if (hasSheet) AllViews(tree, shown, count, switcher)
+                if (hasSheet) AllViews()
             }
         }
         if (node != null && node.children.isNotEmpty()) {
@@ -218,20 +217,26 @@ private fun ViewWords(
     )
 }
 
-/** [look]'s lock and what the library update does with it. */
+/** [look]'s lock and what the library update does with it, in the [color] of what they stand on where it has one. */
 @Composable
-internal fun ViewMarks(look: ViewLook) {
+internal fun ViewMarks(look: ViewLook, color: Color? = null) {
     val mark = Modifier.padding(start = 6.dp)
     if (look.locked) {
         Icon(
             MaterialSymbols.Rounded.Lock,
             contentDescription = stringResource(MR.strings.neiro_view_locked),
             modifier = mark.size(16.dp),
-            tint = LocalContentColor.current.copy(alpha = 0.7f),
+            tint = color ?: LocalContentColor.current.copy(alpha = 0.7f),
         )
     }
     OpenedMark(look, size = 18.dp, modifier = mark)
-    UpdateMark(look, size = 18.dp, modifier = mark, background = Color.Transparent)
+    UpdateMark(
+        look = look,
+        size = 18.dp,
+        modifier = mark,
+        background = Color.Transparent,
+        tint = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The field that narrows the [listed] series in place, with the filters. */

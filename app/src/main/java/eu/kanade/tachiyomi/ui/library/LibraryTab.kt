@@ -114,8 +114,8 @@ fun LibraryTab() {
             LibraryBottomActionMenu(
                 visible = state.selectionMode,
                 onChangeCategoryClicked = viewModel::openChangeCategoryDialog,
-                onMarkAsReadClicked = { viewModel.markReadSelection(true) },
-                onMarkAsUnreadClicked = { viewModel.markReadSelection(false) },
+                onMarkAsReadClicked = { scope.launch { viewModel.markReadSelection(true, snackbarHostState) } },
+                onMarkAsUnreadClicked = { scope.launch { viewModel.markReadSelection(false, snackbarHostState) } },
                 onDownloadClicked = viewModel::performDownloadAction
                     .takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                 onDeleteClicked = viewModel::openDeleteMangaDialog,
@@ -201,6 +201,10 @@ fun LibraryTab() {
                 onConfirm = { include, exclude ->
                     viewModel.clearSelection()
                     viewModel.setMangaCategories(dialog.manga, include, exclude)
+                    scope.launch {
+                        val count = dialog.manga.size
+                        neiro.library.sayMoved(snackbarHostState, context, count, dialog.initialSelection, include)
+                    }
                 },
             )
         }

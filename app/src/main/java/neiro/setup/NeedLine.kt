@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.core.metro.metroGraph
@@ -56,9 +58,9 @@ internal fun currentNeeds(): List<Need> {
     return needs.current.collectAsStateWithLifecycle().value
 }
 
-/** Settles a [need] in one tap: what it is, and what that does. */
+/** What settles a [need] in one tap, and the dialogs it opens. */
 @Composable
-internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
+private fun settling(need: Need?): () -> Unit {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val isTabletUi = isTabletUi()
@@ -67,8 +69,16 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
     var addStore by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<FileProblem?>(null) }
 
-    fun settle() {
+    if (addStore) AddStoreDialog(onDismissRequest = { addStore = false })
+    details?.let {
+        FileProblemDialog(it) {
+            details = null
+            graph.restore.problemSeen()
+        }
+    }
+    return {
         when (need) {
+            null -> Unit
             is Need.Restoring -> graph.restore.cancel()
             Need.Stopped -> if (!graph.restore.again()) pick()
             is Need.BadFile -> details = need.problem
@@ -90,9 +100,29 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
             is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
         }
     }
+}
 
+/** A row of More, which says what there is to do of what it is [about]. */
+@Composable
+fun NeedRow(title: String, icon: ImageVector, onPreferenceClick: () -> Unit, about: (Need) -> Boolean) {
+    val need = currentNeeds().find { !it.isNow && about(it) }
+    val settle = settling(need)
+    TextPreferenceWidget(
+        title = title,
+        subtitle = need?.let { needText(it) },
+        icon = icon,
+        widget = need?.let {
+            { TextButton(onClick = settle) { Text(stringResource(it.action)) } }
+        },
+        onPreferenceClick = onPreferenceClick,
+    )
+}
+
+/** Settles a [need] in one tap: what it is, and what that does. */
+@Composable
+internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = ::settle),
+        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = settling(need)),
         contentAlignment = Alignment.BottomStart,
     ) {
         Row(
@@ -118,14 +148,6 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
         }
         need.share?.let { appLook.progress(it, Modifier.fillMaxWidth().padding(horizontal = appLook.margin)) }
     }
-
-    if (addStore) AddStoreDialog(onDismissRequest = { addStore = false })
-    details?.let {
-        FileProblemDialog(it) {
-            details = null
-            graph.restore.problemSeen()
-        }
-    }
 }
 
 /** The [problem]'s reason in full. */
@@ -150,7 +172,7 @@ internal fun needText(need: Need): String = when (need) {
     is Need.NotDownloaded -> stringResource(MR.strings.neiro_sources_not_downloaded, need.sources.size)
     is Need.Elsewhere -> stringResource(MR.strings.neiro_sources_elsewhere, need.sources.size)
     is Need.NotRestored -> stringResource(MR.strings.neiro_restore_failed, need.count)
-    Need.NoFolder -> stringResource(MR.strings.neiro_setup_no_folder)
+    Need.NoFolder -> stringResource(MR.strings.no_location_set)
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
 }
@@ -191,7 +213,7 @@ private fun openLog(context: Context, path: String) {
 }
 
 /** What there is to do of [kind], in a list. */
-fun LazyListScope.needLines(kind: (Need) -> Boolean = { true }) {
+internal fun LazyListScope.needLines(kind: (Need) -> Boolean) {
     item(key = "needs", contentType = "needs") {
         Column { currentNeeds().filter(kind).forEach { NeedLine(it) } }
     }

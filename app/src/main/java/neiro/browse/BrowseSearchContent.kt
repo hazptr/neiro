@@ -59,6 +59,8 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.TravelExplore
+import neiro.app.OfflineErrors
+import neiro.browse.TitleSearchViewModel.SearchedIn
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -68,8 +70,8 @@ import tachiyomi.source.local.isLocal
 
 /**
  * Search: the installed sources whose name matches as a row of icons, pinned first; then the stores' extensions; then
- * a row into Mihon's global search over every source and titles from the pinned sources (or the recent ones), last so
- * that nothing moves as they arrive. A query starting a source's name ([askTitleSearch]) waits for a tap to search
+ * a row into Mihon's global search over every source and titles from the pinned sources (or the recent ones, or every
+ * source when those have none), last so that nothing moves as they arrive. A query starting a source's name ([askTitleSearch]) waits for a tap to search
  * titles.
  */
 @Composable
@@ -107,12 +109,15 @@ internal fun BrowseSearchContent(
             .sortedWith(LocaleHelper.comparator)
     }
     val titles by titleSearch.state.collectAsStateWithLifecycle()
-    val usesRecent by titleSearch.usesRecent.collectAsStateWithLifecycle()
+    val searchedIn by titleSearch.searchedIn.collectAsStateWithLifecycle()
     val searchedQuery by titleSearch.searchedQuery.collectAsStateWithLifecycle()
     // What Mihon's global search covers: the Local source and the shown sources in the chips' languages
     val searchable = remember(state.sources, state.enabledLanguages, state.hiddenSources) {
         state.sources.count { (it.lang in state.enabledLanguages || it.isLocal()) && it.id !in state.hiddenSources }
     }
+
+    val asksTitles = askTitleSearch && searchedQuery != query.trim()
+    val searchesAll = !asksTitles && titles.items.isNotEmpty() && searchedIn == SearchedIn.ALL
 
     LazyColumn(contentPadding = contentPadding) {
         if (yours.isNotEmpty() || disabled.isNotEmpty()) {
@@ -183,23 +188,24 @@ internal fun BrowseSearchContent(
                 item(key = "offers-more") { ShowMoreRow(offers.size - SEARCH_PREVIEW) { allOffers = true } }
             }
         }
-        item(key = "search-all") {
-            BrowseListRow(
-                title = AnnotatedString(
-                    pluralStringResource(MR.plurals.neiro_browse_search_all, searchable, searchable),
-                ),
-                onClick = { navigator.push(SearchAllRoute(query.trim())) },
-                icon = {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.TravelExplore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                },
-            )
+        if (!searchesAll) {
+            item(key = "search-all") {
+                BrowseListRow(
+                    title = AnnotatedString(
+                        pluralStringResource(MR.plurals.neiro_browse_search_all, searchable, searchable),
+                    ),
+                    onClick = { navigator.push(SearchAllRoute(query.trim())) },
+                    icon = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.TravelExplore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                )
+            }
         }
-        // Every searched source gets its row at once, filled in place, so nothing jumps as results land
-        if (askTitleSearch && searchedQuery != query.trim()) {
+        if (asksTitles) {
             item(key = "search-titles") {
                 BrowseListRow(
                     title = AnnotatedString(stringResource(MR.strings.neiro_browse_search_titles_for, query.trim())),
@@ -217,18 +223,13 @@ internal fun BrowseSearchContent(
             // No pins and nothing read yet: no sources to search titles in, so no header
             item(key = "titles-header") {
                 SectionHeader(stringResource(MR.strings.neiro_browse_titles)) {
-                    HeaderNote(
-                        stringResource(
-                            if (usesRecent) {
-                                MR.strings.neiro_browse_recent_sources
-                            } else {
-                                MR.strings.neiro_browse_pinned_sources
-                            },
-                        ),
-                    )
+                    HeaderNote(stringResource(searchedIn.label))
                 }
             }
-            titles.items.forEach { (source, result) ->
+            // The first sources get a row each at once, filled in place, so nothing jumps as results land; of all of
+            // them those that have something
+            val shown = if (searchesAll) titles.items.filterValues { it.isVisible(true) } else titles.items
+            shown.forEach { (source, result) ->
                 item(key = "titles-${source.id}") {
                     GlobalSearchResultItem(
                         title = source.name,
@@ -246,7 +247,7 @@ internal fun BrowseSearchContent(
                             when {
                                 result == SearchItemResult.Loading -> SkeletonCovers()
                                 result is SearchItemResult.Error ->
-                                    GlobalSearchErrorResultItem(message = result.throwable.message)
+                                    GlobalSearchErrorResultItem(message = OfflineErrors.message(result.throwable))
                                 result is SearchItemResult.Success && result.result.isNotEmpty() ->
                                     GlobalSearchCardRow(
                                         titles = result.result,
@@ -254,14 +255,24 @@ internal fun BrowseSearchContent(
                                         onClick = { navigator.push(MangaRoute(it.id, true)) },
                                         onLongClick = { navigator.push(MangaRoute(it.id, true)) },
                                     )
-                                else -> Text(
-                                    text = stringResource(MR.strings.no_results_found),
-                                    modifier = Modifier.padding(
-                                        horizontal = MaterialTheme.padding.medium,
-                                        vertical = MaterialTheme.padding.small,
-                                    ),
-                                )
+                                else -> NoTitles()
                             }
+                        }
+                    }
+                }
+            }
+            if (searchesAll) {
+                if (titles.progress < titles.total) {
+                    item(key = "titles-loading") {
+                        Box(Modifier.fillMaxWidth().height(titleRowHeight()).clipToBounds()) { SkeletonCovers() }
+                    }
+                } else if (shown.isEmpty()) {
+                    val error = titles.items.values.firstOrNull()?.takeIf { titles.items.values.all(::isError) }
+                    item(key = "titles-none") {
+                        if (error is SearchItemResult.Error) {
+                            GlobalSearchErrorResultItem(message = OfflineErrors.message(error.throwable))
+                        } else {
+                            NoTitles()
                         }
                     }
                 }
@@ -269,6 +280,14 @@ internal fun BrowseSearchContent(
         }
     }
 }
+
+private fun isError(result: SearchItemResult) = result is SearchItemResult.Error
+
+@Composable
+private fun NoTitles() = Text(
+    text = stringResource(MR.strings.no_results_found),
+    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+)
 
 @Composable
 private fun ShowMoreRow(count: Int, onClick: () -> Unit) {

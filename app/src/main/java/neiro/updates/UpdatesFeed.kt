@@ -1,5 +1,6 @@
 package neiro.updates
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,14 +14,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -43,6 +47,7 @@ import neiro.chapters.ShowChip
 import neiro.look.CoverRow
 import neiro.look.UnderCoverRow
 import neiro.look.appLook
+import neiro.scroll.updateLabels
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -75,7 +80,7 @@ fun updatesFeed(
     val bySeries by remember { updatesGraph().updateGrouping.bySeries }.collectAsState()
     val days = remember(state.items, bySeries) { UpdateDay.of(state.items, bySeries) }
     var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
-    FastScrollLazyColumn(contentPadding = contentPadding) {
+    FastScrollLazyColumn(contentPadding = contentPadding, labels = updateLabels(days)) {
         item(key = "chips", contentType = "chips") { FeedChips(enabled = !state.selectionMode) }
         item(key = "status", contentType = "status") { UpdatesHeader(lastUpdated) }
         if (days.isEmpty()) {
@@ -92,7 +97,10 @@ fun updatesFeed(
         }
         days.forEach { day ->
             item(key = "day-${day.date}", contentType = "day") {
-                DayHeader(relativeDateText(day.date), Modifier.animateItem())
+                DayHeader(
+                    text = relativeDateText(day.date),
+                    modifier = Modifier.animateItem().holdToSelect(day, state.selectionMode, actions),
+                )
             }
             day.cards.forEach { card ->
                 if (card.items.size == 1) {
@@ -135,6 +143,27 @@ fun updatesFeed(
         }
     }
     return true
+}
+
+/** Held, selects every chapter of [day]; when they all are, deselects them. */
+@Composable
+private fun Modifier.holdToSelect(day: UpdateDay, selectionMode: Boolean, actions: UpdatesFeedActions): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val label = stringResource(MR.strings.action_select_all)
+    val select by rememberUpdatedState {
+        val items = day.cards.flatMap { it.items }
+        val all = items.any { !it.selected }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        // The first of a selection says where it starts, as a held row does
+        items.forEachIndexed { index, item -> actions.select(item, all, !selectionMode && index == 0) }
+    }
+    return pointerInput(Unit) { detectTapGestures(onLongPress = { select() }) }
+        .semantics {
+            onLongClick(label) {
+                select()
+                true
+            }
+        }
 }
 
 /** Grouping, and Mihon's filters that go by a tap; the others stay in its filter sheet. */

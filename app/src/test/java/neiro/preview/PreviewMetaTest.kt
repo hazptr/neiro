@@ -62,13 +62,6 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `rating shows as a value out of ten`() {
-        ratingValue(92, java.util.Locale.US) shouldBe "9.2"
-        ratingValue(90, java.util.Locale.US) shouldBe "9.0"
-        ratingValue(87, java.util.Locale.GERMANY) shouldBe "8,7"
-    }
-
-    @Test
     fun `tracker pages`() {
         val urls = MangaTracker.entries.associateWith { trackerUrl(it, "42") }
         urls shouldBe mapOf(

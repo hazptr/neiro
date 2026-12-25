@@ -13,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,7 @@ import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.rounded.Autorenew
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.DriveFileMove
 import mihon.icons.materialsymbols.rounded.Folder
@@ -405,7 +409,20 @@ private fun Chips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (only != null) {
-            FilterChip(selected = true, onClick = onClearOnly, label = { Text(only, maxLines = 1) })
+            FilterChip(
+                selected = true,
+                onClick = onClearOnly,
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(only, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(
+                            MaterialSymbols.Rounded.Close,
+                            contentDescription = stringResource(MR.strings.action_reset),
+                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                        )
+                    }
+                },
+            )
         }
         FilterChip(
             selected = sort == ExplorerSort.SIZE,

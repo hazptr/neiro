@@ -48,19 +48,25 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.presentation.core.util.isTabletUi
+import neiro.gestures.CoverAction
+import neiro.gestures.GesturePreferences
 import neiro.home.HomePreferences
 import neiro.home.LocalBeside
+import neiro.look.Hold
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.windowWidth
+import neiro.scroll.libraryLabels
 import neiro.tray.LibraryTray
 import neiro.tray.Tray
 import neiro.tray.TrayPlacing
 import neiro.tray.TrayRows
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
 import kotlin.math.roundToInt
@@ -69,11 +75,13 @@ import kotlin.math.roundToInt
  * One view's series in the library's display mode, keyed by series, so a change of view shuffles them ([ViewShuffle]):
  * series in both views glide to their new places, the others shrink away or grow in. While searching, [after] ends it.
  * [hasContinue] puts a button on the covers that reads on. [shift] moves it sideways, for a swipe between views.
+ * [covered] is how much of it the header is over, in pixels.
  */
 @Composable
 internal fun LibraryViewList(
     viewId: Long,
     items: List<LibraryItem>,
+    sort: LibrarySort.Type,
     displayMode: LibraryDisplayMode,
     columns: Int,
     contentPadding: PaddingValues,
@@ -88,6 +96,7 @@ internal fun LibraryViewList(
     onHold: (LibraryManga) -> Unit,
     hasContinue: Boolean,
     shift: () -> Float,
+    covered: () -> Int,
     tray: LibraryTray? = null,
 ) {
     val slide = Modifier.graphicsLayer { translationX = shift() }
@@ -134,14 +143,20 @@ internal fun LibraryViewList(
     val taps = tray?.taps(rows) ?: Modifier
     // The trays to draw, in the order of the list, with the place of their series in it
     val open = tray?.placed(items).orEmpty()
+    val labels = libraryLabels(items, sort, open, covered)
     val focus = LocalFocusManager.current
     val beside = LocalBeside.current
     val coverToPage = HomePreferences.instance.libraryCoverToPage.collectAsState().value || beside != null
+    val pickedHold by GesturePreferences.instance.holdCover.collectAsState()
+    val held = CoverAction.held(pickedHold, selecting, displayMode.hasName)
+    val heldLabel = stringResource(held.title)
     val mark = lookColors.ink
     val cell: @Composable (Modifier, LibraryItem) -> Unit = { modifier, item ->
         val series = item.libraryManga
         val toggle = { onToggle(series) }
         val page = { onOpenPage(series.manga.id) }
+        val select = { onHold(series) }
+        val read: () -> Unit = { tray?.read(series.manga.id) }
         val actions = CellActions(
             onOpen = if (selecting) {
                 toggle
@@ -155,10 +170,11 @@ internal fun LibraryViewList(
                 }
             },
             onPage = if (selecting) toggle else page,
-            onSelect = { onHold(series) },
+            onSelect = select,
+            hold = held.pick(select, page, read)?.let { Hold(heldLabel, it) },
             opensPage = coverToPage,
-            onRead = { tray?.read(series) },
-            onContinue = { tray?.read(series) ?: Unit }.takeIf { hasContinue && item.unreadCount > 0 && !selecting },
+            onRead = read,
+            onContinue = read.takeIf { hasContinue && item.unreadCount > 0 && !selecting },
         )
         val isOpen = beside?.open == series.manga.id
         Box(if (isOpen) modifier.openMark(mark) else modifier) {
@@ -176,6 +192,7 @@ internal fun LibraryViewList(
             modifier = Modifier.fillMaxSize().then(taps),
             state = listState,
             contentPadding = contentPadding + PaddingValues(bottom = 8.dp),
+            labels = labels,
         ) {
             withTrays(items.size, span = 1, open, { from, until ->
                 itemsIndexed(
@@ -226,6 +243,8 @@ internal fun LibraryViewList(
             modifier = Modifier.fillMaxSize().then(taps),
             state = gridState,
             contentPadding = contentPadding + PaddingValues(grid.padding, GRID_TOP, grid.padding, grid.padding),
+            topContentPadding = contentPadding.calculateTopPadding(),
+            labels = labels,
             // The space between rows is part of them, so a tray can open from nothing
             horizontalArrangement = Arrangement.spacedBy(grid.between),
         ) {

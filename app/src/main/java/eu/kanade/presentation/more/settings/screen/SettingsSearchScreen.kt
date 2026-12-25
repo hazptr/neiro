@@ -277,6 +277,7 @@ private fun getLocalizedBreadcrumb(path: String, node: String?): String {
 
 private val settingScreens = listOf(
     neiro.settings.NeiroSettingsScreen,
+    neiro.gestures.GesturesScreen,
     SettingsAppearanceScreen,
     SettingsLibraryScreen,
     SettingsReaderScreen,

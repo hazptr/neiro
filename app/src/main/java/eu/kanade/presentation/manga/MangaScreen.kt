@@ -384,6 +384,7 @@ private fun MangaScreenSmallImpl(
                 listState = chapterListState,
                 topContentPadding = topPadding,
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
+                labels = neiro.story.storyLabels(story),
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxHeight(),
@@ -582,6 +583,7 @@ fun MangaScreenLargeImpl(
                     VerticalFastScroller(
                         listState = chapterListState,
                         topContentPadding = contentPadding.calculateTopPadding(),
+                        labels = neiro.story.storyLabels(story),
                     ) {
                         LazyColumn(
                             modifier = Modifier.fillMaxHeight(),

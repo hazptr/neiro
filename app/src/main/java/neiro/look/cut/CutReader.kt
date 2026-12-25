@@ -79,6 +79,7 @@ import mihon.icons.materialsymbols.rounded.SkipPrevious
 import neiro.bgm.readerBgmBarAnchor
 import neiro.look.LookReaderBars
 import neiro.look.lookColors
+import neiro.reader.titleTouch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
@@ -97,7 +98,7 @@ internal fun CutReaderBars(bars: LookReaderBars) {
             ReaderTopBar(
                 modifier = Modifier
                     .background(colors.bg)
-                    .clickable(onClick = bars.onClickTopAppBar)
+                    .then(titleTouch(bars.onClickTopAppBar))
                     .readerBgmBarAnchor(),
                 mangaTitle = bars.mangaTitle,
                 chapterTitle = bars.chapterTitle,

@@ -41,7 +41,6 @@ import neiro.look.onSpot
 @Composable
 internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
     if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
-    if (edge == PictureEdge.START) return Modifier.clip(RoundedCornerShape(bottomStart = 10.dp))
     val rule = lookColors.rule
     val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LineMove), label = "read")
     return Modifier.drawWithContent {
@@ -227,6 +226,12 @@ private fun meet(other: Float, own: Float, part: Float): Float {
     return half + (own - half) * eased
 }
 
+/** From the bar's bead to the sides of its tab. */
+internal val BeadOut = 10.dp
+
+/** How much higher the bar's bead is than an icon. */
+internal val BeadOver = 22.dp
+
 /** Along the bar from tab to tab, up to each icon and on after it, and open into a bead at the one shown. */
 @Composable
 internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
@@ -241,29 +246,19 @@ internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
     }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
         fromStart {
             val at = spots()
-            val run = 12.dp.toPx()
-            val out = 10.dp.toPx()
-            val from = at.from + out
-            val to = at.to - out
-            val gap = at.icon / 2 + 5.dp.toPx()
             var drawn = 0f
-            fun piece(end: Float) {
-                restLine(drawn, minOf(end, from - run + 1f), center.y, colors.rule)
-                restLine(maxOf(drawn, to + run - 1f), end, center.y, colors.rule)
-            }
-            var x = 0f
             repeat(at.count) { index ->
-                val centre = x + at.width(index) / 2
-                if (centre < from - run || centre > to + run) {
-                    piece(centre - gap)
-                    drawn = centre + gap
-                }
-                x += at.width(index)
+                val content = at.content(index)
+                val beside = 5.dp.toPx()
+                restLine(drawn, content - beside, center.y, colors.rule)
+                drawn = content + at.icon + at.name(index) + beside
             }
-            piece(size.width)
+            restLine(drawn, size.width, center.y, colors.rule)
+            val out = BeadOut.toPx()
+            val height = at.icon + BeadOver.toPx() + 6.dp.toPx() * at.held
             val thin = LineThin.toPx() / 2
             drawPath(
-                beadPath(from, to, center.y, at.icon + 22.dp.toPx(), run, thin, thin, overlap = 2.dp.toPx()),
+                beadPath(at.from + out, at.to - out, center.y, height, 12.dp.toPx(), thin, thin, overlap = 2.dp.toPx()),
                 colors.ink,
             )
         }

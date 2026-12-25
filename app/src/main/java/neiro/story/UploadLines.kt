@@ -216,7 +216,7 @@ private fun LineWord(rail: Rail, text: String, onClick: () -> Unit) {
             .then(look.rail(rail, look.margin + RAIL))
             .clickable(role = Role.Button, onClick = onClick)
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(start = look.uploadStart(), end = look.margin),
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -42,6 +42,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.RestoreBackupRoute
 import neiro.backup.BackupErrors
 import neiro.discover.DiscoverGraph
+import neiro.downloads.DownloadLocation
 import neiro.home.HomePreferences
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -198,6 +199,7 @@ class Restore(
         stopped.set(false)
         failed.set(errors)
         log.set(path)
+        DownloadLocation.onRestored()
         // An older Neiro's tabs
         HomePreferences.instance.carryOldTabs()
         context.metroGraph<DiscoverGraph>().discoverFill.onRestored()

@@ -167,7 +167,7 @@ internal fun TrayPanel(
     val stand = place.stand
     val kind = stand?.kind ?: series.guess
     val onRead = { place.read(context, picture.window) }
-    val button = stand?.let { readButton(it, series.manga.asMangaCover(), onRead) }
+    val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
     val hasButton = button != null
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var buttonAt by remember { mutableFloatStateOf(0f) }
@@ -357,7 +357,7 @@ private class PictureSpot {
 private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Unit, modifier: Modifier) {
     val page = place.page
     val click = when {
-        page is PlacePage.None || page == PlacePage.Ask -> Modifier
+        page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
         else -> Modifier.clickable(
             onClickLabel = stringResource(MR.strings.neiro_home_continue),
             role = Role.Button,
