@@ -730,11 +730,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   for the device's lock; every unlock locks again at ON_STOP, even with Android's prompt up, except while the view
   menu's photo picker is (then when it returns with nothing picked). Strings `neiro_series_unlock`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.5, which wins over Mihon's 60 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.6, which wins over Mihon's 60 and loses to
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
-  or drop the folder and both lines, plus `ReaderChromePages.ProgressPage`'s `contentBounds`, which only that build has.
+  or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`, which only that build has.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its ring is (`contentBounds`), so the
-  renderer captures only that.
+  renderer captures only that; `TransitionPage` does the same for its text.
 - **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
   (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`
