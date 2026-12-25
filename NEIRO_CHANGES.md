@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.45
+### Fixed
+- Pages jumping on the first scroll with crop borders and fit height, in the high quality reader.
+
 ## 0.21.3.44
 ### Fixed
 - Stutter at the end of each chapter in long strip, in the high quality reader.
