@@ -30,4 +30,5 @@ jobs:
           TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DISCORD_ROLE: '1586062609826975828' # Releases, picked by members in Channels & Roles
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}

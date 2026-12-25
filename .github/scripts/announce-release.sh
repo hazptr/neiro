@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Posts a published release to Discord: its notes and download links.
 #   GH_REPO=hazptr/neiro DISCORD_WEBHOOK=<url> announce-release.sh <tag>
-# Without DISCORD_WEBHOOK it prints the message instead.
+# Without DISCORD_WEBHOOK it prints the message instead. DISCORD_ROLE is pinged for full releases, not prereleases.
 set -euo pipefail
 
 tag="${1:?usage: announce-release.sh <tag>}"
 
-message=$(gh release view "$tag" --json name,body,url,isDraft,assets | jq '
+message=$(gh release view "$tag" --json name,body,url,isDraft,isPrerelease,assets | jq --arg role "${DISCORD_ROLE:-}" '
   def link($label): if . then "- [\($label)](\(.url))" else empty end;
   # Whole lines only, up to what fits in an embed next to the downloads
   def fit($max; $url): reduce split("\n")[] as $line ({text: "", cut: false};
@@ -15,6 +15,7 @@ message=$(gh release view "$tag" --json name,body,url,isDraft,assets | jq '
 
   if .isDraft then error("release is a draft") else . end
   | .url as $url
+  | (if .isPrerelease or $role == "" then [] else [$role] end) as $ping
   | [.assets[] | select(.name | endswith(".apk"))] as $apks
   | def apk($abi): first($apks[] | select(.name | contains($abi))) // null;
     def universal: first($apks[] | select(.name | test("arm|x86") | not)) // null;
@@ -22,8 +23,8 @@ message=$(gh release view "$tag" --json name,body,url,isDraft,assets | jq '
   (.body | gsub("\r"; "") | split("<!-->") | if length > 1 then .[:-1] else . end | join("<!-->")
     | gsub("^\\s+|\\s+$"; "")) as $notes
   | {
-      content: "**\(.name) is out**",
-      allowed_mentions: {parse: []},
+      content: (["**\(.name) is out**"] + ($ping | map("<@&\(.)>")) | join(" ")),
+      allowed_mentions: {parse: [], roles: $ping},
       embeds: [{
         title: "Release page",
         url: $url,
