@@ -23,8 +23,8 @@ class ExtensionInstallService : Service() {
 
     private var installer: Installer? = null
 
-    override fun onCreate() {
-        val notification = notificationBuilder(Notifications.CHANNEL_EXTENSIONS_UPDATE) {
+    private val notification by lazy {
+        notificationBuilder(Notifications.CHANNEL_EXTENSIONS_UPDATE) {
             setSmallIcon(neiro.app.neiroMark)
             setAutoCancel(false)
             setOngoing(true)
@@ -32,10 +32,15 @@ class ExtensionInstallService : Service() {
             setContentTitle(stringResource(MR.strings.ext_install_service_notif))
             setProgress(100, 100, true)
         }.build()
+    }
+
+    override fun onCreate() {
         startForeground(Notifications.ID_EXTENSION_INSTALLER, notification)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Every start has to, after a timeout too, and it gives the short service its full time again
+        startForeground(Notifications.ID_EXTENSION_INSTALLER, notification)
         val uri = intent?.data
         val id = intent?.getLongExtra(EXTRA_DOWNLOAD_ID, -1)?.takeIf { it != -1L }
         val installerUsed = intent?.getSerializableExtraCompat<BasePreferences.ExtensionInstaller>(EXTRA_INSTALLER)
@@ -57,6 +62,12 @@ class ExtensionInstallService : Service() {
         }
         installer!!.addToQueue(id, uri)
         return START_NOT_STICKY
+    }
+
+    // The system's install question can stay open for longer than a short service may run, which ends in an ANR.
+    // Without the foreground the answer still arrives, until the system stops the service of an app out of use.
+    override fun onTimeout(startId: Int) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     override fun onDestroy() {

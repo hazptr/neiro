@@ -115,7 +115,8 @@ abstract class Installer(private val service: Service) {
             logcat(LogPriority.INFO) { "The installer stopped before installing ${it.downloadId}" }
             extensionManager.updateInstallStep(it.downloadId, InstallStep.Error)
         }
-        waitingInstall.store(null)
+        // Its question may still be open; an extension accepted later is picked up like any other install
+        waitingInstall.exchange(null)?.let { extensionManager.updateInstallStep(it.downloadId, InstallStep.Idle) }
     }
 
     protected fun getActiveEntry(): Entry? = waitingInstall.load()

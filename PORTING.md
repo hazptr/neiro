@@ -636,6 +636,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.
+  - `ExtensionInstallService.kt`: `onTimeout` leaves the foreground and every start enters it again, so a question left
+    open is no ANR; `Installer.onDestroy` sets the install it leaves back to idle.
   - `LibraryTab.kt`: the empty library's actions are `emptyLibraryActions()`.
   Strings `neiro_setup*`, `neiro_restore_*`, `neiro_sources_*`, `neiro_store*`.
 - **Menu icons:** one icon line per menu item (`icon = MaterialSymbols...`, plus its imports) in `AppBar.kt`
