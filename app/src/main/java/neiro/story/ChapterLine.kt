@@ -1,6 +1,7 @@
 package neiro.story
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -143,9 +144,9 @@ fun ChapterLine(
     // Told from the unread at a glance, also where the look's quiet text is nearly as light
     val quiet = if (read) colors.done else colors.mid
     val name = remember(title, row.number) { titleWithout(title, row.number) }
-    // With nothing but its number for a name, the date is what tells it apart
     val shownDate = date.takeIf { row.isDated && it != stringResource(MR.strings.not_applicable) }
-    val text = name.ifEmpty { shownDate ?: title }
+    // Without a name of its own its number is the title, and the rest one line beside it
+    val isNamed = name.isNotEmpty()
     val cover = row.cover?.let { movingCoverColors(it) }
     val unread = stringResource(MR.strings.unread)
     Row(
@@ -158,7 +159,7 @@ fun ChapterLine(
             }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (isNamed || thumbnail != null) 56.dp else 48.dp)
             // The download mark has 8 round it
             .padding(start = look.margin + look.railRoom, end = look.margin - 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,29 +175,18 @@ fun ChapterLine(
         look.chapterNumber(number)
         if (thumbnail != null) Thumbnail(thumbnail, thumbnailRatio, isQuiet)
         Column(Modifier.weight(1f).padding(start = 8.dp, top = 6.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = text,
-                    modifier = Modifier.weight(1f, fill = false).semantics {
-                        contentDescription = if (name.isEmpty()) "$title, $text" else title
-                    },
-                    color = if (isQuiet) quiet else colors.ink,
-                    style = look.fitted(MaterialTheme.typography.bodyLarge, text),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (bookmark) {
-                    val icon = lookIcon(LookIcon.BOOKMARK, MaterialSymbols.RoundedFilled.Bookmark, selected = true)
-                    Mark(icon, MR.strings.action_filter_bookmarked)
-                }
-                if (row.hasMusic) Mark(MaterialSymbols.RoundedFilled.MusicNote, MR.strings.preview_music)
-                if (row.locked) {
-                    val icon = if (row.unlocksAt != null) {
-                        MaterialSymbols.Rounded.Schedule
-                    } else {
-                        MaterialSymbols.Rounded.Lock
-                    }
-                    Mark(icon, MR.strings.preview_locked)
+            val hasMarks = bookmark || row.hasMusic || row.locked
+            if (isNamed) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = name,
+                        modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = title },
+                        color = if (isQuiet) quiet else colors.ink,
+                        style = look.fitted(MaterialTheme.typography.bodyLarge, name),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasMarks) Marks(row, bookmark, Modifier.padding(start = 6.dp))
                 }
             }
             // Where the share says nothing, the page
@@ -211,18 +201,21 @@ fun ChapterLine(
             val picked = stringResource(MR.strings.neiro_uploads_picked).takeIf { row.isPicked }
             val facts =
                 listOfNotNull(who ?: scanlator.takeIf { row.isPicked }, picked, share ?: readProgress) +
-                    rowFacts(row, title, shownDate.takeIf { name.isNotEmpty() })
-            if (facts.isNotEmpty() || row.views != null || row.likes != null) {
+                    rowFacts(row, title, shownDate.takeIf { isNamed || row.unlocksAt == null })
+            if (!isNamed || facts.isNotEmpty() || row.views != null || row.likes != null) {
                 // The counts under the facts where both don't fit
                 FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                    if (facts.isNotEmpty()) {
+                    if (!isNamed || facts.isNotEmpty()) {
                         Quiet(
                             text = facts.joinToString(" · "),
-                            modifier = Modifier.padding(end = 8.dp),
+                            modifier = Modifier.padding(end = if (facts.isEmpty()) 0.dp else 8.dp).semantics {
+                                if (!isNamed) contentDescription = (listOf(title) + facts).joinToString()
+                            },
                             color = quiet,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    if (hasMarks && !isNamed) Marks(row, bookmark, Modifier.padding(end = 8.dp))
                     Row { ChapterCounts(row, quiet) }
                 }
             }
@@ -284,11 +277,28 @@ private fun Thumbnail(model: Any, ratio: Float, isQuiet: Boolean) {
     )
 }
 
+/** What is set on a chapter, or keeps it from being read. */
+@Composable
+private fun Marks(row: ChapterRow, bookmark: Boolean, modifier: Modifier) = Row(
+    modifier,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    if (bookmark) {
+        val icon = lookIcon(LookIcon.BOOKMARK, MaterialSymbols.RoundedFilled.Bookmark, selected = true)
+        Mark(icon, MR.strings.action_filter_bookmarked)
+    }
+    if (row.hasMusic) Mark(MaterialSymbols.RoundedFilled.MusicNote, MR.strings.preview_music)
+    if (row.locked) {
+        val icon = if (row.unlocksAt != null) MaterialSymbols.Rounded.Schedule else MaterialSymbols.Rounded.Lock
+        Mark(icon, MR.strings.preview_locked)
+    }
+}
+
 @Composable
 private fun Mark(icon: ImageVector, said: StringResource) = Icon(
     imageVector = icon,
     contentDescription = stringResource(said),
-    modifier = Modifier.padding(start = 6.dp).size(16.dp),
+    modifier = Modifier.size(16.dp),
     tint = lookColors.mid,
 )
 
