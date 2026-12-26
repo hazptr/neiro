@@ -27,36 +27,44 @@ import tachiyomi.presentation.core.i18n.stringResource
 /** What a [HomeMenuBox] offers. */
 internal class HomeMenuItem(val label: StringResource, val icon: ImageVector, val onClick: () -> Unit)
 
-/** [content] with the menu of [items] on it, under a [title], which it opens through the function it's given. */
+/** [content] with the menu of [items] on it, which it opens through the function it's given. */
 @Composable
 internal fun HomeMenuBox(
     items: List<HomeMenuItem>,
     modifier: Modifier = Modifier,
-    title: StringResource? = null,
     content: @Composable (openMenu: () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         content { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            title?.let {
-                Text(
-                    text = stringResource(it),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            items.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(item.label)) },
-                    onClick = {
-                        expanded = false
-                        item.onClick()
-                    },
-                    icon = item.icon,
-                )
-            }
-        }
+        HomeMenu(items, expanded) { expanded = false }
+    }
+}
+
+/** The menu of [items] by itself, under a [title], at what it is in. */
+@Composable
+internal fun HomeMenu(
+    items: List<HomeMenuItem>,
+    expanded: Boolean,
+    title: StringResource? = null,
+    onDismissRequest: () -> Unit,
+) = DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+    title?.let {
+        Text(
+            text = stringResource(it),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+    items.forEach { item ->
+        DropdownMenuItem(
+            text = { Text(stringResource(item.label)) },
+            onClick = {
+                onDismissRequest()
+                item.onClick()
+            },
+            icon = item.icon,
+        )
     }
 }
 

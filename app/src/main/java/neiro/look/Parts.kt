@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import tachiyomi.domain.manga.model.MangaCover
 
@@ -37,6 +38,10 @@ internal abstract class Parts {
     /** A series' name, the largest text of a page; [onOneLine] where it gets no more. */
     @Composable
     abstract fun title(text: String, modifier: Modifier, onOneLine: Boolean)
+
+    /** How [text], a series' name, is written at the top of its page. */
+    @Composable
+    abstract fun headerTitle(text: String): HeaderTitle
 
     @Composable
     abstract fun cover(cover: MangaCover, title: String, modifier: Modifier)
@@ -234,8 +239,15 @@ internal class FootSide(
     val menu: @Composable () -> Unit = {},
 )
 
-/** The side of a picture that meets the page: its foot, or its end when the page stands beside it. */
-internal enum class PictureEdge { FOOT, END }
+/** A name of up to [lines], larger than its [style] says and up to [largest] where there is room. */
+@Immutable
+internal data class HeaderTitle(val style: TextStyle, val largest: TextUnit, val lines: Int = 3)
+
+/**
+ * The side of a picture that meets the page: its foot, or its end when the page stands beside it. [HEADER] is the foot of
+ * the one behind a series' cover.
+ */
+internal enum class PictureEdge { FOOT, END, HEADER }
 
 /**
  * Where a row's line goes: [above] and [below] its middle; [done] is read, [doneAbove] and [doneBelow] its neighbours.

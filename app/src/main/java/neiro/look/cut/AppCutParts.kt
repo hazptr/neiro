@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import neiro.look.AppLookParts
 import neiro.look.BarMetrics
@@ -40,6 +41,7 @@ import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.Foot
+import neiro.look.HeaderTitle
 import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
@@ -73,6 +75,16 @@ internal object AppCutParts : AppLookParts() {
     @Composable
     override fun title(text: String, modifier: Modifier, onOneLine: Boolean) =
         SeriesTitle(text, modifier, maxLines = if (onOneLine) 1 else 2)
+
+    @Composable
+    override fun headerTitle(text: String): HeaderTitle {
+        val style = CutType.series.fitted(text)
+        return HeaderTitle(
+            style = style.copy(color = lookColors.ink, lineHeight = 1.06.em),
+            largest = 54.sp * (style.fontSize.value / CutType.series.fontSize.value),
+            lines = 2,
+        )
+    }
 
     @Composable
     override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) = CutCover(cover, title, modifier)
@@ -128,7 +140,7 @@ internal object AppCutParts : AppLookParts() {
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier =
         Modifier.clip(
             when (edge) {
-                PictureEdge.FOOT -> LongCutShape
+                PictureEdge.FOOT, PictureEdge.HEADER -> LongCutShape
                 PictureEdge.END -> remember { PanelShape(start = false) }
             },
         )

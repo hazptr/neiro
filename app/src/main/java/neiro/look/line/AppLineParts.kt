@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import neiro.look.AppLookParts
 import neiro.look.BarMetrics
@@ -31,6 +33,7 @@ import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.Foot
+import neiro.look.HeaderTitle
 import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
@@ -64,6 +67,12 @@ internal object AppLineParts : AppLookParts() {
         autoSize = titleSize(MaterialTheme.typography.headlineSmall),
         maxLines = if (onOneLine) 1 else 3,
         overflow = TextOverflow.Ellipsis,
+    )
+
+    @Composable
+    override fun headerTitle(text: String) = HeaderTitle(
+        style = MaterialTheme.typography.headlineSmall.copy(color = lookColors.ink, lineHeight = 1.1.em),
+        largest = 44.sp,
     )
 
     @Composable
