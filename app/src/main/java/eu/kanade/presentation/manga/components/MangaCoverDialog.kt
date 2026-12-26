@@ -63,6 +63,7 @@ import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.Save
 import mihon.icons.materialsymbols.rounded.Share
+import neiro.ui.isBeside
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -216,6 +217,7 @@ fun MangaCoverDialog(
                         fetchPage = { index ->
                             if (index == 0) page else null
                         }
+                        onTap = { if (isBeside(it, page)) onDismissRequest() }
                         invalidate()
                     }
                 }

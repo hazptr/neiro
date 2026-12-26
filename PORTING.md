@@ -788,6 +788,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has.
+- **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
+  the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its ring is (`contentBounds`), so the
   renderer captures only that; `TransitionPage` does the same for its text.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
