@@ -125,9 +125,10 @@ class BrowseHomeViewModel(
             ),
         )
         val installedPackages = extensions.installed.mapTo(HashSet()) { it.pkgName }
-        val offers = storeOffers(extensions.available, installedPackages, settings.hiddenStores) {
+        val allOffers = storeOffers(extensions.available, installedPackages, hiddenStores = emptySet()) {
             it.contentWarning in settings.contentWarnings
         }
+        val offers = allOffers.filter { it.store.indexUrl !in settings.hiddenStores }
         val (browsable, hasAdult) = browsableOffers(offers, settings.showAdultOffers)
         val names = sources.associate { it.id to it.name }
         val byId = sources.associateBy { it.id }
@@ -142,6 +143,7 @@ class BrowseHomeViewModel(
             installed = extensions.installed,
             installedPackages = installedPackages,
             available = extensions.available,
+            allOffers = allOffers,
             offers = offers,
             browsableOffers = browsable,
             hasAdultOffers = hasAdult,
@@ -297,7 +299,9 @@ internal data class BrowseHomeState(
     val installed: List<Extension.Installed> = emptyList(),
     val installedPackages: Set<String> = emptySet(),
     val available: List<Extension.Available> = emptyList(),
-    /** The stores' extensions to offer, any language: not installed, allowed, from a shown store; search's list. */
+    /** The stores' extensions to offer, any language: not installed and allowed; what search looks through. */
+    val allOffers: List<Extension.Available> = emptyList(),
+    /** [allOffers] from the shown stores. */
     val offers: List<Extension.Available> = emptyList(),
     /** [offers] as Get sources lists them: the 18+ ones only with its chip on. */
     val browsableOffers: List<Extension.Available> = emptyList(),

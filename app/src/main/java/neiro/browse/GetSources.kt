@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.CheckMenuItem
@@ -237,7 +238,7 @@ private const val SUGGESTED_LANGUAGES = 4
 
 /** "All stores" or the stores shown, opening a menu that turns each store's extensions on and off. */
 @Composable
-private fun StoreMenu(stores: List<ExtensionStore>, hidden: Set<String>, onToggle: (ExtensionStore) -> Unit) {
+internal fun StoreMenu(stores: List<ExtensionStore>, hidden: Set<String>, onToggle: (ExtensionStore) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val shown = stores.filter { it.indexUrl !in hidden }
     Box {
@@ -248,6 +249,8 @@ private fun StoreMenu(stores: List<ExtensionStore>, hidden: Set<String>, onToggl
                 } else {
                     shown.joinToString(", ") { it.name }
                 },
+                modifier = Modifier.weight(1f, fill = false),
+                overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
             )
             Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)

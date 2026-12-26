@@ -249,6 +249,7 @@ private fun BrowseHome() {
                                 askTitleSearch = askTitleSearch,
                                 onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
                                 actions = actions,
+                                onToggleStore = viewModel::toggleStore,
                                 contentPadding = listPadding,
                             )
                             state.installed.isEmpty() -> GetSourcesContent(

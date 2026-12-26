@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.icerock.moko.resources.PluralsResource
 import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
@@ -54,6 +56,7 @@ import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -83,6 +86,7 @@ internal fun BrowseSearchContent(
     askTitleSearch: Boolean,
     onSearchTitles: () -> Unit,
     actions: BrowseActions,
+    onToggleStore: (ExtensionStore) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val navigator = LocalNavigator.current
@@ -90,20 +94,32 @@ internal fun BrowseSearchContent(
     var allLanguages by rememberSaveable { mutableStateOf(false) }
     // A few store matches until asked
     var allOffers by rememberSaveable(query) { mutableStateOf(false) }
+    // For this search only
+    var otherStores by rememberSaveable(query) { mutableStateOf(false) }
+    var otherLanguages by rememberSaveable(query) { mutableStateOf(false) }
 
     val yours = remember(query, state.entries, state.pinned) {
         pinnedFirst(rankByName(query, state.entries, state::searchNames), state.pinned.map { it.id })
     }
     val disabled = remember(query, state.disabled) { rankByName(query, state.disabled) { listOf(it.extension.name) } }
-    val matches = remember(query, state.offers) { rankByName(query, state.offers, ::searchNames) }
-    val offers = remember(matches, state.enabledLanguages, storeLanguage, allLanguages) {
+    val matches = remember(query, state.allOffers) { rankByName(query, state.allOffers, ::searchNames) }
+    val found = remember(
+        matches,
+        state.enabledLanguages,
+        state.hiddenStores,
+        storeLanguage,
+        allLanguages,
+        otherStores,
+        otherLanguages,
+    ) {
         val languages = when {
             allLanguages -> null
             storeLanguage != null -> setOf(storeLanguage!!)
             else -> state.enabledLanguages
         }
-        offersIn(matches, languages)
+        storeMatches(matches, languages, state.hiddenStores, otherStores, otherLanguages)
     }
+    val offers = found.shown
     val offerLanguages = remember(matches) {
         matches
             .flatMap { ext -> ext.sources.map { it.lang } }
@@ -156,28 +172,34 @@ internal fun BrowseSearchContent(
                 }
             }
         }
-        if (offers.isNotEmpty() || offerLanguages.isNotEmpty()) {
+        if (matches.isNotEmpty()) {
             item(key = "stores-header") {
                 SectionHeader(stringResource(MR.strings.neiro_browse_in_your_stores)) {
-                    StoreLanguageMenu(
-                        label = when {
-                            allLanguages -> stringResource(MR.strings.neiro_browse_all_languages)
-                            storeLanguage != null -> languageName(storeLanguage!!)
-                            else -> state.languageOrder.singleOrNull()?.let { languageName(it) }
-                                ?: stringResource(MR.strings.neiro_browse_your_languages)
-                        },
-                        languages = offerLanguages,
-                        allLanguages = allLanguages,
-                        storeLanguage = storeLanguage,
-                        onDefault = {
-                            allLanguages = false
-                            storeLanguage = null
-                        },
-                        onSelect = {
-                            allLanguages = it == null
-                            storeLanguage = it
-                        },
-                    )
+                    // Beside each other on a usual phone
+                    FlowRow(Modifier.weight(2.3f), horizontalArrangement = Arrangement.End) {
+                        if (state.stores.size > 1) {
+                            StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                        }
+                        StoreLanguageMenu(
+                            label = when {
+                                allLanguages -> stringResource(MR.strings.neiro_browse_all_languages)
+                                storeLanguage != null -> languageName(storeLanguage!!)
+                                else -> state.languageOrder.singleOrNull()?.let { languageName(it) }
+                                    ?: stringResource(MR.strings.neiro_browse_your_languages)
+                            },
+                            languages = offerLanguages,
+                            allLanguages = allLanguages,
+                            storeLanguage = storeLanguage,
+                            onDefault = {
+                                allLanguages = false
+                                storeLanguage = null
+                            },
+                            onSelect = {
+                                allLanguages = it == null
+                                storeLanguage = it
+                            },
+                        )
+                    }
                 }
             }
             items(
@@ -187,7 +209,26 @@ internal fun BrowseSearchContent(
                 OfferRow(offer = offer, state = state, actions = actions, title = highlighted(offer.name, query))
             }
             if (!allOffers && offers.size > SEARCH_PREVIEW) {
-                item(key = "offers-more") { ShowMoreRow(offers.size - SEARCH_PREVIEW) { allOffers = true } }
+                item(key = "offers-more") {
+                    ShowMoreRow(MR.plurals.neiro_browse_show_more, offers.size - SEARCH_PREVIEW) { allOffers = true }
+                }
+            }
+            if (found.inOtherStores > 0) {
+                item(key = "offers-stores") {
+                    ShowMoreRow(MR.plurals.neiro_browse_more_other_stores, found.inOtherStores) {
+                        otherStores = true
+                        // They come last
+                        allOffers = true
+                    }
+                }
+            }
+            if (found.inOtherLanguages > 0) {
+                item(key = "offers-languages") {
+                    ShowMoreRow(MR.plurals.neiro_browse_more_other_languages, found.inOtherLanguages) {
+                        otherLanguages = true
+                        allOffers = true
+                    }
+                }
             }
         }
         if (!searchesAll) {
@@ -292,9 +333,9 @@ private fun NoTitles() = Text(
 )
 
 @Composable
-private fun ShowMoreRow(count: Int, onClick: () -> Unit) {
+private fun ShowMoreRow(text: PluralsResource, count: Int, onClick: () -> Unit) {
     BrowseListRow(
-        title = AnnotatedString(pluralStringResource(MR.plurals.neiro_browse_show_more, count, count)),
+        title = AnnotatedString(pluralStringResource(text, count, count)),
         onClick = onClick,
         icon = {
             Icon(
@@ -390,7 +431,7 @@ private fun StoreLanguageMenu(
     val context = LocalContext.current
     Box {
         TextButton(onClick = { expanded = true }) {
-            Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f, fill = false), overflow = TextOverflow.Ellipsis, maxLines = 1)
             Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.presentation.history.HistoryScreen
@@ -46,6 +47,8 @@ import kotlinx.datetime.toLocalDateTime
 import mihon.core.navigation.rememberNavigator
 import neiro.browse.BrowseActions
 import neiro.browse.BrowseHomeContent
+import neiro.browse.BrowseHomeState
+import neiro.browse.BrowseSearchContent
 import neiro.browse.UPDATES
 import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
@@ -119,6 +122,8 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "browse" to { Tab(TopLevelRoute.Browse) { Browse(selected = null) } },
     "browse-updates" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES) } },
     "browse-updating" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES, isRunning = true) } },
+    "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
+    "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
@@ -435,6 +440,29 @@ private fun Browse(selected: String?, isRunning: Boolean = false) = Scaffold { p
             onAddLanguage = {},
             onOpenDisabled = {},
             onGetSources = {},
+            contentPadding = PaddingValues(),
+        )
+    }
+}
+
+@Composable
+private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { padding ->
+    Column(Modifier.padding(padding)) {
+        SearchField(
+            query = query,
+            onQueryChange = {},
+            placeholder = stringResource(MR.strings.neiro_browse_search_hint),
+            menu = emptyList(),
+            focusRequester = remember { FocusRequester() },
+        )
+        BrowseSearchContent(
+            query = query,
+            state = state,
+            titleSearch = metroViewModel(),
+            askTitleSearch = true,
+            onSearchTitles = {},
+            actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
+            onToggleStore = {},
             contentPadding = PaddingValues(),
         )
     }

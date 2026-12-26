@@ -284,6 +284,38 @@ internal fun offersIn(offers: List<Extension.Available>, languages: Set<String>?
         }
     }
 
+/** What search has from the stores: the matches it lists, and how many more there are elsewhere. */
+@Immutable
+internal data class StoreMatches(
+    val shown: List<Extension.Available>,
+    /** In stores left out, in the languages searched. */
+    val inOtherStores: Int,
+    /** In other languages, in any store. */
+    val inOtherLanguages: Int,
+)
+
+/**
+ * [matches] in [languages] (any when null) from the stores not in [hiddenStores], then, once asked for, those of the left
+ * out stores ([withOtherStores]) and those in other languages ([withOtherLanguages]).
+ */
+internal fun storeMatches(
+    matches: List<Extension.Available>,
+    languages: Set<String>?,
+    hiddenStores: Set<String>,
+    withOtherStores: Boolean,
+    withOtherLanguages: Boolean,
+): StoreMatches {
+    val inLanguages = offersIn(matches, languages)
+    val (otherStores, own) = inLanguages.partition { it.store.indexUrl in hiddenStores }
+    val otherLanguages = matches - inLanguages.toSet()
+    return StoreMatches(
+        shown = own + (if (withOtherStores) otherStores else emptyList()) +
+            (if (withOtherLanguages) otherLanguages else emptyList()),
+        inOtherStores = if (withOtherStores) 0 else otherStores.size,
+        inOtherLanguages = if (withOtherLanguages) 0 else otherLanguages.size,
+    )
+}
+
 /**
  * What Get sources lists from [offers]: the 18+ ones only when [showAdult], since the stores' alphabetical order
  * would otherwise open with them. The flag says whether any were among [offers], which is when the 18+ chip shows.

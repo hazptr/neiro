@@ -191,6 +191,32 @@ internal object Shelf {
         iconUrl = null,
     )
 
+    private val otherStore = store.copy(indexUrl = "https://neiro.invalid/other", name = "Corner Shop of Rare Finds")
+
+    private fun offer(id: Long, name: String, language: String, store: ExtensionStore) = Extension.Available(
+        name = name,
+        pkgName = "offer.$id",
+        versionName = "1.7.1",
+        versionCode = 1,
+        libVersion = 1.7,
+        lang = language,
+        contentWarning = ContentWarning.SAFE,
+        sources = listOf(Extension.Available.Source(id * 100, language, name, "")),
+        apkUrl = "",
+        iconUrl = "https://neiro.invalid/icon/$id",
+        store = store,
+    )
+
+    /** Of "book" there are some here and elsewhere, of "harbour" none but in the store left out. */
+    private val offers = listOf(
+        offer(20, "Bookworm", "en", store),
+        offer(21, "Old Books", "fr", store),
+        offer(22, "Bücher und Books", "de", store),
+        offer(23, "Book Barge", "en", otherStore),
+        offer(24, "Bookend", "en", otherStore),
+        offer(25, "Night Harbour", "en", otherStore),
+    )
+
     private fun extension(id: Long, name: String, vararg languages: String, hasUpdate: Boolean = false) =
         Extension.Loaded(
             name = name,
@@ -247,7 +273,10 @@ internal object Shelf {
             ),
             loaded = loaded.associateBy { it.pkgName },
             installed = loaded + broken,
-            stores = listOf(store),
+            allOffers = offers,
+            offers = offers.filter { it.store == store },
+            stores = listOf(store, otherStore),
+            hiddenStores = setOf(otherStore.indexUrl),
             enabledLanguages = languages,
             pinned = sources.filter { it.id == 100L || it.id == 500L },
         )
@@ -266,7 +295,7 @@ internal object Shelf {
     fun isName(text: String): Boolean =
         (
             titles + names.filter { it.isNotEmpty() }.map { it.take(40) } + categories.map { it.name } +
-                browse.installed.map { it.name } +
+                browse.installed.map { it.name } + browse.allOffers.map { it.name } + browse.stores.map { it.name } +
                 reading.genre!!.first() +
                 reading.description!!.take(40) + reading.altTitles!!.first()
             ).any { it in text }

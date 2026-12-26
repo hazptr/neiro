@@ -241,6 +241,31 @@ class BrowseModelTest {
     }
 
     @Test
+    fun `search counts the matches in left out stores and other languages, and adds those asked for at the end`() {
+        val other = store("other")
+        val here = listing("pkg.here", "Aa", "en", "en")
+        val foreign = listing("pkg.foreign", "Ab", "ja", "ja")
+        val left = listing("pkg.left", "Ac", "en", "en", store = other)
+        val both = listing("pkg.both", "Ad", "ja", "ja", store = other)
+        fun found(
+            matches: List<Extension.Available>,
+            languages: Set<String>? = setOf("en"),
+            stores: Boolean = false,
+            others: Boolean = false,
+        ) = storeMatches(matches, languages, setOf(other.indexUrl), stores, others)
+
+        val all = listOf(both, left, foreign, here)
+        found(all) shouldBe StoreMatches(listOf(here), inOtherStores = 1, inOtherLanguages = 2)
+        found(all, stores = true) shouldBe StoreMatches(listOf(here, left), 0, 2)
+        found(all, others = true) shouldBe StoreMatches(listOf(here, both, foreign), 1, 0)
+        found(all, stores = true, others = true) shouldBe StoreMatches(listOf(here, left, both, foreign), 0, 0)
+        found(all, languages = null) shouldBe StoreMatches(listOf(foreign, here), 2, 0)
+        // Nothing where it is looked for
+        found(listOf(left)) shouldBe StoreMatches(emptyList(), 1, 0)
+        found(listOf(both)) shouldBe StoreMatches(emptyList(), 0, 1)
+    }
+
+    @Test
     fun `Get sources leaves 18+ out until asked, and says when there were any, mixed untouched`() {
         val safe = listing("ext.safe", "Safe", "en", "en")
         val mixed = listing("ext.mixed", "Mixed", "en", "en", warning = ContentWarning.MIXED)
