@@ -1,6 +1,7 @@
 package neiro.reader
 
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.calculateChapterGap
 import kotlin.math.abs
 
@@ -42,4 +43,8 @@ object HighQualityReader {
 
     /** Whether [x], a fraction of the screen, is on the left page of a spread zoomed to [scale] and moved by [spreadX]. */
     fun isOnLeftPage(x: Float, scale: Float, spreadX: Float): Boolean = x < 0.5f + scale * spreadX
+
+    /** The setting the reader crops by, one for paged modes and one for strips. */
+    fun cropBorders(preferences: ReaderPreferences, isPaged: Boolean) =
+        if (isPaged) preferences.cropBorders else preferences.cropBordersWebtoon
 }

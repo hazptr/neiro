@@ -62,6 +62,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.look.Checkbox
 import neiro.look.FilterChip
+import neiro.reader.HighQualityReader
 import sh.calvin.reorderable.ReorderableColumn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -201,7 +202,7 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
     if (!isPaged || isSingle) {
         CheckboxItem(
             label = stringResource(MR.strings.pref_crop_borders),
-            pref = viewModel.preferences.cropBorders,
+            pref = HighQualityReader.cropBorders(viewModel.preferences, isPaged),
         )
     }
 

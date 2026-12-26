@@ -4,10 +4,12 @@ import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.viewerItems
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 
 class HighQualityReaderTest {
@@ -78,5 +80,15 @@ class HighQualityReaderTest {
         HighQualityReader.isOnLeftPage(0.6f, scale = 1f, spreadX = 0f) shouldBe false
         // Moved half a screen to the left, twice as large
         HighQualityReader.isOnLeftPage(0.4f, scale = 2f, spreadX = -0.25f) shouldBe false
+    }
+
+    @Test
+    fun `strips and pages are cropped by a setting each`() {
+        val preferences = ReaderPreferences(InMemoryPreferenceStore())
+        HighQualityReader.cropBorders(preferences, isPaged = false).set(true)
+        preferences.cropBordersWebtoon.get() shouldBe true
+        preferences.cropBorders.get() shouldBe false
+        HighQualityReader.cropBorders(preferences, isPaged = true).set(true)
+        preferences.cropBorders.get() shouldBe true
     }
 }
