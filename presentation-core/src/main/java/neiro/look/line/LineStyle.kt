@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import neiro.look.LoadingMark
 import neiro.look.LookColors
 import neiro.look.LookParts
 import neiro.look.LookStyle
@@ -24,6 +25,8 @@ import tachiyomi.presentation.core.R
 /** One ink line runs through every screen, and it swells where you are. */
 internal object LineStyle : LookStyle() {
     override val parts: LookParts = LineParts
+
+    override fun loading(): LoadingMark = LineLoadingMark()
 
     override fun colors(dark: Boolean, black: Boolean): LookColors = when {
         black -> LookColors(

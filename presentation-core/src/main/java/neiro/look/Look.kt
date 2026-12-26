@@ -20,6 +20,21 @@ enum class Look(internal val style: LookStyle) {
     MATERIAL(NoStyle),
     ;
 
+    /** Its [LoadingMark], for one place. */
+    fun loading(): LoadingMark = style.loading()
+
+    /** What [mark] is drawn with outside a [LookTheme], whose parameters these are. */
+    fun loadingColors(
+        mark: LoadingMark,
+        theme: ColorScheme,
+        defaultTheme: Boolean,
+        dark: Boolean,
+        black: Boolean,
+    ): LoadingColors {
+        val colors = style.colorsOver(theme, defaultTheme, dark, black)
+        return mark.colors(colors, style.scheme(theme, colors))
+    }
+
     val next: Look get() = entries[(ordinal + 1) % entries.size]
 }
 
@@ -89,6 +104,12 @@ abstract class LookStyle {
     open fun typography(theme: Typography): Typography = theme
 
     open fun shapes(theme: Shapes): Shapes = theme
+
+    open fun loading(): LoadingMark = LoadingRing()
+
+    /** What it draws with over [theme]; [defaultTheme]: that is the app's default theme. */
+    fun colorsOver(theme: ColorScheme, defaultTheme: Boolean, dark: Boolean, black: Boolean): LookColors =
+        (if (defaultTheme) colors(dark, black && dark) else null) ?: LookColors.of(theme)
 }
 
 private object NoStyle : LookStyle() {

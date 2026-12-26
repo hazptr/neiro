@@ -13,10 +13,9 @@ import androidx.compose.runtime.remember
 fun LookTheme(look: Look, defaultTheme: Boolean, dark: Boolean, black: Boolean, content: @Composable () -> Unit) {
     val style = look.style
     val theme = MaterialTheme.colorScheme
-    val own = remember(style, defaultTheme, dark, black) {
-        if (defaultTheme) style.colors(dark, black && dark) else null
+    val colors = remember(style, theme, defaultTheme, dark, black) {
+        style.colorsOver(theme, defaultTheme, dark, black)
     }
-    val colors = remember(own, theme) { own ?: LookColors.of(theme) }
     val typography = MaterialTheme.typography
     val shapes = MaterialTheme.shapes
     CompositionLocalProvider(

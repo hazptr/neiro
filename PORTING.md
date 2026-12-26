@@ -187,7 +187,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Switching uploads in the reader:** `neiro.uploads.ReaderUploads`. `ReaderTopBar` starts its actions with
   `ReaderGroupButton`; `ReaderError` and `ReaderTransitionPage`'s error end with `OtherUploadsButton`; `ReaderActivity`
   draws `ReaderUploadsHost` (the list), makes a new viewer in `setChapters` for `ReaderViewModel.openedChapter` (the old
-  one would keep its page), shows its `LoadingScreen` only `if (!hasFailedToOpen())`, and `setInitialChapterError` first
+  one would keep its page), hides its `ChapterLoading` once `hasFailedToOpen()`, and `setInitialChapterError` first
   asks `ReaderUploads.offers`. `ReaderViewModel.openChapter`
   loads the other upload before it lets go of the open one, and keeps the page it opened on in `openedOn` for Home.
 - **The reader's chapter list:** `neiro.reader.titleTouch` in place of `ReaderAppBars`' `clickable` round the title:
@@ -820,7 +820,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   which only that build has.
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
-- **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its ring is (`contentBounds`), so the
+- **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
   renderer captures only that; `TransitionPage` does the same for its text.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
   trim is known, also one the reader has panned. For Mihon too: once it has its own fix, take that.
@@ -838,8 +838,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
   (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`
-  import `neiro.reader.LoadingRing as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
+  import `neiro.reader.PageLoadingView as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
   page), with `themeColorScheme` in `TachiyomiTheme.kt` for its colours.
+- **One loading sign from the tap to the page:** each look's is a `LoadingMark` (`neiro.look.Loading.kt`, `LineLoadingMark`,
+  `CutLoadingMark`; Material's is `LoadingRing`), drawn by the uptime clock, so one goes on where another stopped. The
+  hooks, all in `neiro.reader.ReaderLoading.kt`: `ChapterLoading` for `LoadingScreen` (before the
+  `if`, as it stays until a page's own sign is drawn) and `SmallLoading` for the dialog's
+  `CircularProgressIndicator` in `ReaderActivity`, `SmallLoading` in `ReaderTransitionPage`, `PageLoading` for both
+  `CombinedCircularProgressIndicator`s of `ReaderChromePages`' `ProgressPage`, `PageLoadingView` above, which `PagerPageHolder.setImage`
+  also makes for a page that is there already. It is in the middle
+  of the page everywhere: `STRIP_PROGRESS_TOP_FRACTION` and the top margin in `WebtoonPageHolder.createProgressIndicator`
+  are 0. `ReaderProgressIndicator.kt` and `CombinedCircularProgressIndicator` are unused.
 - **Download ahead:** `ReaderViewModel.downloadNextChapters` runs once per opened chapter (`downloadedAheadFor`).
 - **Loading pages ahead:** `HttpPageLoader.loadAround` takes the place of Mihon's `loadByRollingChunked` and
   `rollingChunked`: five pages load at once with no batches to wait for, and turning a page no longer cancels downloads

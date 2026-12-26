@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import neiro.look.LoadingMark
 import neiro.look.LookColors
 import neiro.look.LookParts
 import neiro.look.LookStyle
@@ -16,6 +17,8 @@ import neiro.look.LookStyle
 /** Every screen laid out like a manga page: panels, and gutters that lean. */
 internal object CutStyle : LookStyle() {
     override val parts: LookParts = CutParts
+
+    override fun loading(): LoadingMark = CutLoadingMark()
 
     override fun colors(dark: Boolean, black: Boolean): LookColors = when {
         black -> Black

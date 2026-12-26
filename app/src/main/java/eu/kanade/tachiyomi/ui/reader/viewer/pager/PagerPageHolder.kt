@@ -19,7 +19,7 @@ import logcat.LogPriority
 import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
-import neiro.reader.LoadingRing as ReaderProgressIndicator
+import neiro.reader.PageLoadingView as ReaderProgressIndicator
 
 /**
  * View of the ViewPager that contains a page of a chapter.
@@ -138,6 +138,7 @@ class PagerPageHolder(
      * Called when the page is ready.
      */
     private suspend fun setImage() {
+        initProgressIndicator()
         progressIndicator?.setProgress(0)
 
         val streamFn = page.stream ?: return

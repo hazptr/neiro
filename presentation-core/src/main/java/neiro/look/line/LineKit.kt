@@ -31,6 +31,9 @@ val LineMargin = 20.dp
 
 const val LINE_MOVE_MS = 260
 
+/** A swell's way along the line while something is worked on. */
+internal const val LINE_WORK_MS = 900
+
 /**
  * The line as a filled shape along the main axis from [from] to [to], its middle at [cross]; [half] is half its
  * thickness at a place, [bend] how far its middle is off there. All in px.
@@ -192,7 +195,7 @@ fun TravellingLine(color: Color, rule: Color, modifier: Modifier = Modifier, sti
         rememberInfiniteTransition(label = "work").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(LINE_WORK_MS, easing = LinearEasing), RepeatMode.Restart),
             label = "work",
         )
     }
@@ -200,23 +203,28 @@ fun TravellingLine(color: Color, rule: Color, modifier: Modifier = Modifier, sti
         fromStart {
             val cross = size.height / 2
             restLine(0f, size.width, cross, rule)
-            val spread = 28.dp.toPx()
-            val reach = spread * 2.4f
-            // Eased in and out, and out of the picture at both ends, so the restart isn't seen
-            val t = place?.value?.let { it * it * (3 - 2 * it) } ?: 0.5f
-            val centre = -reach + (size.width + reach * 2) * t
-            val thin = LineThin.toPx() / 2
-            drawPath(
-                Path().apply {
-                    line(
-                        (centre - reach).coerceAtLeast(0f),
-                        (centre + reach).coerceAtMost(size.width),
-                        cross,
-                        3.dp.toPx(),
-                    ) { swell(it, centre, thin, 3.dp.toPx(), spread) }
-                },
-                color,
-            )
+            travellingSwell(place?.value, cross, color)
         }
     }
+}
+
+/** The swell of [TravellingLine] at [part] of its way, null for in the middle. */
+internal fun DrawScope.travellingSwell(part: Float?, cross: Float, color: Color) {
+    val spread = 28.dp.toPx().coerceAtMost(size.width / 5)
+    val reach = spread * 2.4f
+    // Eased in and out, and out of the picture at both ends, so the restart isn't seen
+    val t = part?.let { it * it * (3 - 2 * it) } ?: 0.5f
+    val centre = -reach + (size.width + reach * 2) * t
+    val thin = LineThin.toPx() / 2
+    drawPath(
+        Path().apply {
+            line(
+                (centre - reach).coerceAtLeast(0f),
+                (centre + reach).coerceAtMost(size.width),
+                cross,
+                3.dp.toPx(),
+            ) { swell(it, centre, thin, 3.dp.toPx(), spread) }
+        },
+        color,
+    )
 }
