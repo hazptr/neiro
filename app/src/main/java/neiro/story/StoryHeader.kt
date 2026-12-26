@@ -237,18 +237,18 @@ private fun headerFacts(story: Story): HeaderFacts {
     )
 }
 
-/** A part of the header: how it is written beside the cover, and [under] it, null where only About has it then. */
+/** A part of the header that goes beside the cover where there is room, else [under] it. */
 private class HeaderPart(
     /** What is over it beside the cover. */
     val gap: Dp,
     /** For one that can't be cut short. */
     val isWhole: Boolean = false,
-    val under: (@Composable () -> Unit)?,
+    val under: @Composable () -> Unit,
     val beside: @Composable () -> Unit,
 )
 
 /**
- * What is known about the series: beside the cover as far as it goes there, the rest under it. The banner reaches [over]
+ * What is known about the series: names and numbers beside the cover, what there is to read under it. The banner reaches [over]
  * this, behind the cover. A tap anywhere opens About, and holding it what there is to copy.
  */
 @Composable
@@ -256,8 +256,8 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
     val margin = appLook.margin
     var isMenuOpen by remember { mutableStateOf(false) }
     val openMenu = { isMenuOpen = true }
-    val parts = headerParts(story, facts, isPane, openMenu)
-    val underParts = parts.filter { it.under != null }
+    val parts = headerParts(story, facts, openMenu)
+    val texts = headerTexts(story, facts, isPane, openMenu)
     val title = rememberHeaderTitle(facts.title)
     Layout(
         contents = listOf(
@@ -277,7 +277,10 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
                 Quiet(facts.state)
             },
             { parts.forEach { it.beside() } },
-            { underParts.forEach { it.under?.invoke() } },
+            {
+                parts.forEach { it.under() }
+                texts.forEach { it() }
+            },
             {
                 Box {
                     HomeMenu(copyItems(story), isMenuOpen, title = MR.strings.copy) { isMenuOpen = false }
@@ -320,7 +323,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
         val titlePart = titleBox.first().measure(Constraints.fixed(beside.maxWidth, title.height))
         val used = others + title.height
 
-        val below = underBoxes.filterIndexed { i, _ -> !isBeside[parts.indexOf(underParts[i])] }
+        val below = underBoxes.filterIndexed { i, _ -> i >= parts.size || !isBeside[i] }
             .map { it.measure(Constraints(maxWidth = width)) }
         val foot = room.foot(used)
         val belowTop = foot + 12.dp.roundToPx()
@@ -357,15 +360,13 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
 
 /** What goes beside the cover after the names, in the order it is asked whether there is room. */
 @Composable
-private fun headerParts(story: Story, facts: HeaderFacts, isPane: Boolean, openMenu: () -> Unit): List<HeaderPart> {
-    val small = 4.dp
-    val large = 10.dp
+private fun headerParts(story: Story, facts: HeaderFacts, openMenu: () -> Unit): List<HeaderPart> {
     val sides = Modifier.padding(horizontal = appLook.margin)
     val about = Modifier.aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu)
     return buildList {
         facts.score?.let { score ->
             add(
-                HeaderPart(small, under = {
+                HeaderPart(4.dp, under = {
                     Quiet(score, sides, lookColors.ink)
                 }) { Quiet(score, color = lookColors.ink) },
             )
@@ -374,29 +375,29 @@ private fun headerParts(story: Story, facts: HeaderFacts, isPane: Boolean, openM
             val under = @Composable {
                 Numbers(facts.numbers, about.fillMaxWidth().horizontalScroll(rememberScrollState()).then(sides))
             }
-            add(HeaderPart(large, isWhole = true, under) { Numbers(facts.numbers, about) })
+            add(HeaderPart(10.dp, isWhole = true, under) { Numbers(facts.numbers, about) })
         }
-        if (facts.tags.isNotEmpty()) {
-            val lines = if (isPane) 2 else 1
-            add(
-                HeaderPart(small, under = {
-                    Quiet(facts.tags, sides, maxLines = lines)
-                }) { Quiet(facts.tags, maxLines = 2) },
-            )
-        }
-        if (facts.origin.isNotEmpty()) {
-            val under = @Composable { Quiet(facts.origin, sides) }
-            add(HeaderPart(small, under = under.takeIf { isPane }) { Quiet(facts.origin) })
-        }
-        facts.extra.forEach { line ->
-            val under = @Composable { ExtraLine(line, sides) }
-            add(HeaderPart(small, under = under.takeIf { isPane }) { ExtraLine(line) })
+    }
+}
+
+/** What there is to read, always under the cover: beside it, it is a wall of words. About has what a phone leaves out. */
+@Composable
+private fun headerTexts(
+    story: Story,
+    facts: HeaderFacts,
+    isPane: Boolean,
+    openMenu: () -> Unit,
+): List<@Composable () -> Unit> {
+    val sides = Modifier.padding(horizontal = appLook.margin)
+    val about = Modifier.aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu)
+    return buildList {
+        if (facts.tags.isNotEmpty()) add { Quiet(facts.tags, sides, maxLines = if (isPane) 2 else 1) }
+        if (isPane) {
+            if (facts.origin.isNotEmpty()) add { Quiet(facts.origin, sides) }
+            facts.extra.forEach { line -> add { ExtraLine(line, sides) } }
         }
         if (facts.description.isNotEmpty()) {
-            val under = @Composable {
-                Description(facts.description, about.fillMaxWidth().then(sides), if (isPane) PANE_LINES else LINES)
-            }
-            add(HeaderPart(large, under = under) { Description(facts.description, about, LINES) })
+            add { Description(facts.description, about.fillMaxWidth().then(sides), if (isPane) PANE_LINES else LINES) }
         }
     }
 }
