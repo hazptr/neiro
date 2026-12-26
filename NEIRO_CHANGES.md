@@ -5,6 +5,39 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.46
+A new Neiro. Your library, history, downloads and settings stay.
+
+### Added
+- Home: what you're reading, new chapters, your history and what to try next.
+- Three looks: Line, Cut and Material. A short setup asks once, "As before" keeps Material.
+- App icon and its color, or let it follow the look.
+- Try next: series related to what you read, from sources that offer them.
+- New series page, with each chapter's uploads together.
+- Scores, banners, other names, volumes and links, from sources that have them.
+- Tap a cover in the library to open the series right there and read on.
+- Library sort by score, and filters for age rating and original language.
+- A scroll bar you can scrub with. Slide away from the edge to go slower.
+- Gestures on tabs, Continue and the reader's title. All listed in Settings, Neiro, Gestures.
+- Find and filter in History.
+- Undo after marking chapters read or unread.
+- Tablet layout, with the tabs at the bottom or down the side.
+- Convert the music of old downloads so it plays offline. Later in More if you skip it.
+- An F-Droid repo.
+### Changed
+- History and Updates are on Home, or stay as tabs if you keep the library first in the setup.
+- Quick chips are gone: unread, downloaded and bookmarked are in Filter, languages have their own line.
+- Music stops at the end of a chapter.
+- Downloads keep their music in ComicInfo.xml.
+- Permissions are asked for when they are first needed.
+### Removed
+- The Classic library and Browse, category pictures, and the repeat setting for music.
+### Fixed
+- The high quality reader freezing for 4 seconds now and then, and when closed while scrolling, on Android 13 and older.
+- Going back a chapter when moving a little after a chapter button, in the high quality long strip.
+- A chapter that fails to open has Retry instead of closing the reader.
+- Downloaded only continues with a downloaded chapter.
+
 ## 0.21.3.45
 ### Fixed
 - Pages jumping on the first scroll with crop borders and fit height, in the high quality reader.
