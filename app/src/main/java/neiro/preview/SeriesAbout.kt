@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,8 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +50,7 @@ import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.look.SuggestionChip
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.ExternalLink
@@ -59,13 +62,12 @@ import java.text.NumberFormat
 
 /** Mihon's tag menu (search, copy) around [content], which gets the function that opens it for a tag. */
 @Composable
-internal fun TagMenuHost(
+private fun TagMenuHost(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
-    modifier: Modifier,
     content: @Composable (onTag: (String) -> Unit) -> Unit,
 ) {
-    Box(modifier) {
+    Box {
         var selected by remember { mutableStateOf<String?>(null) }
         DropdownMenu(expanded = selected != null, onDismissRequest = { selected = null }) {
             DropdownMenuItem(
@@ -106,8 +108,8 @@ private fun TagChip(text: String, onClick: () -> Unit) {
 }
 
 /**
- * Everything about the series: summary, details with exact counts and the source's labelled facts, other titles, all
- * tags, trackers and links.
+ * Everything about the series: [head], summary, details with exact counts and the source's labelled facts, other titles, all
+ * tags, trackers and links, then [foot].
  */
 @Composable
 internal fun SeriesAboutSheet(
@@ -116,6 +118,8 @@ internal fun SeriesAboutSheet(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onDismissRequest: () -> Unit,
+    head: @Composable () -> Unit,
+    foot: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = appLocale()
@@ -128,8 +132,9 @@ internal fun SeriesAboutSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = SheetInset)
-                .padding(bottom = 24.dp),
+                .padding(top = 8.dp, bottom = 24.dp),
         ) {
+            head()
             manga.description?.takeIf { it.isNotBlank() }?.let { description ->
                 SectionTitle(stringResource(MR.strings.preview_summary))
                 val loadImages = remember { context.appGraph.uiPreferences.imagesInDescription.get() }
@@ -137,18 +142,16 @@ internal fun SeriesAboutSheet(
             }
 
             val details = buildList {
-                manga.rating?.let {
-                    val value = ratingValue(it.score, locale)
-                    val scale = remember(locale) { ratingScale(locale) }
+                manga.shownRating?.let {
+                    val value = percent(it.score, locale)
                     val text = it.votes?.let { votes ->
                         pluralStringResource(
                             MR.plurals.preview_rating_from_votes,
                             votes,
                             value,
-                            scale,
                             remember(votes, locale) { compactCount(votes.toLong(), locale) },
                         )
-                    } ?: stringResource(MR.strings.preview_rating_out_of, value, scale)
+                    } ?: value
                     add(stringResource(MR.strings.preview_rating) to text)
                 }
                 val format = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -208,7 +211,7 @@ internal fun SeriesAboutSheet(
             val tags = manga.genre.orEmpty()
             if (tags.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_tags_count, tags.size))
-                TagMenuHost(onTagSearch, onCopyTag, Modifier) { onTag ->
+                TagMenuHost(onTagSearch, onCopyTag) { onTag ->
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -229,18 +232,26 @@ internal fun SeriesAboutSheet(
                 SectionTitle(stringResource(MR.strings.preview_links))
                 LinkFlow { links.forEach { LinkChip(it, MaterialSymbols.Rounded.Link) } }
             }
+
+            Spacer(Modifier.height(12.dp))
+            foot()
         }
     }
 }
 
 @Composable
 private fun SectionTitle(text: String) {
+    val own = neiro.look.lookListHeading()
+    if (own != null) {
+        Text(text = text, style = own, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() })
+        return
+    }
     Text(
         text = text.uppercase(appLocale()),
         style = MaterialTheme.typography.labelMedium,
         letterSpacing = 0.6.sp,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 

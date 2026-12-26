@@ -54,6 +54,7 @@ class BackupRestorer(
     private val backupDecoder: BackupDecoder,
     private val sourceManager: SourceManager,
     private val stubSourceRepository: StubSourceRepository,
+    private val readingLog: neiro.readinglog.ReadingLog,
 ) {
 
     @AssistedFactory
@@ -143,6 +144,9 @@ class BackupRestorer(
                     if (options.categories) backup.backupCategories else emptyList(),
                     restoreCategoriesJob,
                 )
+            }
+            if (options.libraryEntries) {
+                restoreReadingLog(backup.neiroReadingLog)
             }
             if (options.extensionStores) {
                 restoreExtensionStores(backup.backupExtensionStores)
@@ -279,6 +283,17 @@ class BackupRestorer(
                     isSync,
                 )
             }
+    }
+
+    @IgnorableReturnValue
+    private fun CoroutineScope.restoreReadingLog(log: List<neiro.readinglog.BackupReadSeries>) = launch {
+        try {
+            readingLog.restore(log)
+        } catch (e: Exception) {
+            ensureActive()
+            logcat(LogPriority.ERROR, e) { "Failed to restore the reading log" }
+            errors.add(Date() to "Reading log: ${e.message}")
+        }
     }
 
     private fun writeErrorLog(): File {

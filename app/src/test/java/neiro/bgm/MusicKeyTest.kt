@@ -3,7 +3,6 @@ package neiro.bgm
 import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.DataSpec
-import eu.kanade.tachiyomi.data.cache.BgmCache
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
@@ -54,29 +53,32 @@ class MusicKeyTest {
     }
 
     @Test
-    fun `pages with one key are one track whatever their urls, and the key is the cache key`() {
-        val first = BgmTrack.online(Page("/p/1", "https://example.test/1.jpg", "theme"))!!
-        val second = BgmTrack.online(Page("/p/2", "https://example.test/2.jpg", "theme"))!!
-        val other = BgmTrack.online(Page("/p/3", "https://example.test/3.jpg", "battle"))!!
+    fun `pages of a source with one key are one track whatever their urls, those of another source are not`() {
+        val first = BgmTrack.online(Page("/p/1", "https://example.test/1.jpg", "theme"), sourceId = 1)!!
+        val second = BgmTrack.online(Page("/p/2", "https://example.test/2.jpg", "theme"), sourceId = 1)!!
+        val other = BgmTrack.online(Page("/p/3", "https://example.test/3.jpg", "battle"), sourceId = 1)!!
         first shouldBe second
-        first.id shouldBe "theme"
         other shouldNotBe first
-        BgmTrack.online(Page("/p/4")) shouldBe null
+        BgmTrack.online(Page("/p/4"), sourceId = 1) shouldBe null
 
         val cache = BgmCache(mockk<Context>(relaxed = true))
         cache.keyOf(first.id) shouldBe cache.keyOf(second.id)
         cache.keyOf(first.id) shouldNotBe cache.keyOf(other.id)
+
+        val otherSource = BgmTrack.online(first.page!!, sourceId = 2)!!
+        otherSource shouldNotBe first
+        cache.keyOf(first.id) shouldNotBe cache.keyOf(otherSource.id)
     }
 
     @Test
-    fun `each fetch builds a fresh request, while the cache key stays the music key`() = runTest {
+    fun `each fetch builds a fresh request, while the track stays the same`() = runTest {
         val source = SigningSource()
         val page = Page(musicKey = "theme")
-        val track = BgmTrack.online(page)!!
+        val track = BgmTrack.online(page, source.id)!!
         val trackPage = track.page!!
         source.getMusicRequest(trackPage).url.toString() shouldBe "https://cdn.example.test/theme.mp3?sig=1"
         source.getMusicRequest(trackPage).url.toString() shouldBe "https://cdn.example.test/theme.mp3?sig=2"
-        track.id shouldBe "theme"
+        track.id shouldBe "${source.id}/theme"
     }
 
     @Test

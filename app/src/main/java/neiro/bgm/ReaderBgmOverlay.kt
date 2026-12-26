@@ -27,32 +27,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.reader.ReaderBgmControls
-import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlin.math.max
 import kotlin.math.roundToInt
-import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 /**
  * The music overlay, one translucent pane in the top corner. With the reader menu open it holds the
- * mute and repeat buttons, always, and a loading spinner slides in below them while a track loads;
+ * mute button, always, and a loading spinner slides in below it while a track loads;
  * the pane grows and shrinks around its rows. With the menu hidden only the spinner shows, alone in
  * the corner, and it just fades in and out as a circle.
  *
  * With the menu open the whole pane hangs [GAP] below the reader's top bar. It follows the bar's
  * measured bottom edge ([ReaderBgmBarAnchor]) in the layout pass, so the gap holds through both
- * the slide in and the slide out; a spinner already showing travels with the pane. The buttons expand above
+ * the slide in and the slide out; a spinner already showing travels with the pane. The button expands above
  * the spinner inside the pane.
  *
  * The pane is drawn behind its rows, not a Surface, and the spinner a plain Box: neither consumes
  * touches, so the reader's tap zones keep working under a spinner with the menu hidden. Only the
- * buttons take input, and they exist only while the menu is open.
+ * button takes input, and it exists only while the menu is open.
  */
 @Composable
 fun BoxScope.ReaderBgmOverlay(
     controller: ReaderBgmController,
     menuVisible: Boolean,
-    readerPreferences: ReaderPreferences,
 ) {
     val state by controller.state.collectAsState()
     val spinner by controller.loadingSpinner.collectAsState()
@@ -71,7 +67,7 @@ fun BoxScope.ReaderBgmOverlay(
         tween(FADE_MS),
         label = "bgmPane",
     )
-    // Joining or leaving the buttons' pane grows and shrinks; a lone spinner only fades
+    // Joining or leaving the button's pane grows and shrinks; a lone spinner only fades
     val spinnerEnter = if (controlsShown) enter else fadeIn(tween(FADE_MS))
     val spinnerExit = if (controlsShown) exit else fadeOut(tween(FADE_MS))
     val density = LocalDensity.current
@@ -96,13 +92,7 @@ fun BoxScope.ReaderBgmOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AnimatedVisibility(visible = controlsShown, enter = enter, exit = exit) {
-                val loop by readerPreferences.bgmLoop.collectPreferenceAsState()
-                ReaderBgmControls(
-                    muted = state.muted,
-                    loop = loop,
-                    onToggleMuted = controller::toggleMuted,
-                    onToggleLoop = controller::toggleLoop,
-                )
+                ReaderBgmMuteButton(muted = state.muted, onToggle = controller::toggleMuted)
             }
             AnimatedVisibility(visible = spinnerShown, enter = spinnerEnter, exit = spinnerExit) {
                 ReaderBgmLoadingSpinner()

@@ -24,8 +24,11 @@ fun DeleteLibraryMangaDialog(
     var list by remember {
         mutableStateOf(
             buildList<CheckboxState.State<StringResource>> {
-                add(CheckboxState.State.None(MR.strings.manga_from_library))
-                if (!containsLocalManga) {
+                if (containsLocalManga) {
+                    // Neiro: the only choice
+                    add(CheckboxState.State.Checked(MR.strings.manga_from_library))
+                } else {
+                    add(CheckboxState.State.None(MR.strings.manga_from_library))
                     add(CheckboxState.State.None(MR.strings.downloaded_chapters))
                 }
             },

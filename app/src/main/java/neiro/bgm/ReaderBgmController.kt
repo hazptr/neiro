@@ -2,20 +2,16 @@ package neiro.bgm
 
 import android.content.Context
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.reader.ChapterBgmPlayer
-import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 
 /**
@@ -41,7 +37,7 @@ class ReaderBgmController(
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
 
-    private val player = ChapterBgmPlayer(scope, context, support.bgmCache, onFocusDenied = ::onFocusDenied)
+    private val player = ChapterBgmPlayer(scope, context, support.bgmCache, onSilenced = ::onSilenced)
 
     /** Whether the loading spinner should show: music is loading and has been for a moment. */
     val loadingSpinner = player.loading.spinnerVisible().stateIn(scope, SharingStarted.Eagerly, false)
@@ -56,18 +52,17 @@ class ReaderBgmController(
      * already is instead of waiting for the next page change.
      */
     private var lastPage: ReaderPage? = null
+
+    /** The reader is on the screen between chapters, after or before [lastPage]: no music. */
+    private var atChapterEnd = false
     private var loggedAudioForChapter: Long? = null
 
     init {
         readerPreferences.bgmEnabled.changes()
             .onEach {
                 enabled = it
-                lastPage?.let(::onPageChanged)
+                update()
             }
-            .launchIn(scope)
-        readerPreferences.bgmLoop.changes()
-            .drop(1)
-            .onEach { lastPage?.let(::onPageChanged) }
             .launchIn(scope)
     }
 
@@ -80,36 +75,50 @@ class ReaderBgmController(
      * over a page apart, and using the wrong one makes every cue fire early.
      */
     fun onPageChanged(page: ReaderPage) {
+        atChapterEnd = false
         lastPage = page
         logChapterAudio(page)
+        update()
+    }
+
+    private fun update() {
+        val page = lastPage ?: return
         val enabled = readerPreferences.bgmEnabled.get()
         val hasMusic = page.chapter.pages?.any { it.musicKey != null } == true
         mutableState.update { it.copy(available = enabled && hasMusic) }
         // Muting pauses the track and gives up audio focus; the cue is still followed, so unmuting
         // plays on from where it stopped, or starts the track the reader has since scrolled to.
-        val track = if (enabled) trackOf(page) else null
-        player.onPageChanged(track, source(), enabled, readerPreferences.bgmLoop.get(), state.value.muted)
+        val track = if (enabled && !atChapterEnd) trackOf(page) else null
+        player.onPageChanged(track, source(), enabled, state.value.muted, atChapterEnd)
     }
 
     /** From the webtoon viewer's scroll listener, which reports the same top page many times over. */
     fun onTopPageChanged(page: ReaderPage) {
-        if (page !== lastPage) onPageChanged(page)
+        // The chapter's last page is still above its end
+        if (atChapterEnd && page.chapter == lastPage?.chapter) return
+        if (atChapterEnd || page !== lastPage) onPageChanged(page)
+    }
+
+    /** From the webtoon viewer, which reports its top page apart: only the way back from a chapter's end matters. */
+    fun onPageSelected(page: ReaderPage) {
+        if (atChapterEnd) onPageChanged(page)
+    }
+
+    fun onChapterEnd() {
+        atChapterEnd = true
+        update()
     }
 
     fun toggleMuted() {
         mutableState.update { it.copy(muted = !it.muted) }
-        lastPage?.let(::onPageChanged)
+        update()
     }
 
-    /** Audio focus was refused: show the mute as on, so the controls match the silence. */
-    private fun onFocusDenied() {
+    /** The player went silent by itself: show the mute as on, so the controls match the silence. */
+    private fun onSilenced() {
         if (state.value.muted) return
         mutableState.update { it.copy(muted = true) }
-        lastPage?.let(::onPageChanged)
-    }
-
-    fun toggleLoop() {
-        readerPreferences.bgmLoop.toggle()
+        update()
     }
 
     fun pause() = player.pause()
@@ -136,9 +145,6 @@ class ReaderBgmController(
         }
     }
 
-    /** A downloaded chapter's pages carry the stored file in place of the source's key. */
-    private fun trackOf(page: ReaderPage): BgmTrack? {
-        val key = page.musicKey ?: return null
-        return if (page.chapter.pageLoader is DownloadPageLoader) BgmTrack.downloaded(key) else BgmTrack.online(page)
-    }
+    private fun trackOf(page: ReaderPage): BgmTrack? =
+        page.musicFile?.let(BgmTrack::downloaded) ?: source()?.let { BgmTrack.online(page, it.id) }
 }

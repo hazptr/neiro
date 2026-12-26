@@ -1,0 +1,355 @@
+package neiro.look
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.manga.components.MangaCover
+import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
+
+/** Material's own parts and distances: steps of 4 and 8, 16 at the sides of a page. */
+internal object MaterialParts : AppLookParts() {
+
+    override val margin: Dp = 16.dp
+    override val gap: Dp = 12.dp
+    override val iconShape: Shape = RoundedCornerShape(22)
+
+    @Composable
+    override fun title(text: String, modifier: Modifier, onOneLine: Boolean) = Text(
+        text = text,
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleLarge,
+        autoSize = titleSize(MaterialTheme.typography.titleLarge),
+        maxLines = if (onOneLine) 1 else 3,
+        overflow = TextOverflow.Ellipsis,
+    )
+
+    @Composable
+    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
+        MangaCover.Book(data = cover, modifier = modifier, shape = MaterialTheme.shapes.small)
+
+    @Composable
+    override fun mainButton(button: MainButton, modifier: Modifier) =
+        MaterialButton(button, modifier.padding(horizontal = margin).fillMaxWidth())
+
+    override val rowNames: Dp = 104.dp
+
+    @Composable
+    override fun rowButton(button: MainButton, modifier: Modifier) =
+        MaterialButton(button, modifier.fillMaxWidth(), PaddingValues(horizontal = 8.dp))
+
+    @Composable
+    override fun foot(foot: Foot, modifier: Modifier) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            modifier.padding(top = 8.dp, end = if (foot.end == null) margin + foot.corner else 0.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FootAction(foot, false, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
+            val button = foot.button
+            if (button == null) {
+                FootText(foot.text, Modifier.weight(1f))
+            } else {
+                MaterialButton(button, Modifier.weight(1f))
+            }
+            FootAction(foot, true, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
+        }
+    }
+
+    @Composable
+    override fun chapterNumber(number: ChapterNumber) = NumberText(number)
+
+    /** In line with the chapters' names. */
+    @Composable
+    override fun uploadStart(): Dp = margin + numberWidth() + 8.dp
+
+    @Composable
+    override fun upload(
+        isShown: Boolean,
+        rail: Rail,
+        x: Dp,
+        modifier: Modifier,
+        content: @Composable RowScope.() -> Unit,
+    ) = Row(
+        modifier.heightIn(min = 56.dp).padding(end = margin - 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Under the chapters' numbers; it has 2 round it
+        Box(Modifier.width(uploadStart()).padding(start = margin - 2.dp)) {
+            RadioButton(selected = isShown, onClick = null)
+        }
+        content()
+    }
+
+    @Composable
+    override fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier) =
+        Spacer(modifier.height(4.dp).coverageBar(runs, lookColors.ink, MaterialTheme.colorScheme.outlineVariant, 4.dp))
+
+    @Composable
+    override fun progress(share: Float, modifier: Modifier) = Unit
+
+    @Composable
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
+        if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 16.dp))
+        val background = MaterialTheme.colorScheme.background
+        return Modifier.drawWithContent {
+            drawContent()
+            val top = size.height - 48.dp.toPx()
+            drawRect(
+                Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = top),
+                topLeft = Offset(0f, top),
+            )
+        }
+    }
+
+    @Composable
+    override fun stripMark(place: Density.() -> Rect): Modifier {
+        val ink = MaterialTheme.colorScheme.onBackground
+        return Modifier.drawWithContent {
+            drawContent()
+            val line = 3.dp.toPx()
+            val at = place().deflate(line / 2)
+            val left = if (layoutDirection == LayoutDirection.Ltr) at.left else size.width - at.right
+            drawRoundRect(ink, Offset(left, at.top), at.size, CornerRadius(7.dp.toPx()), Stroke(line))
+        }
+    }
+
+    @Composable
+    override fun trayEdge(spots: Density.() -> TraySpots): Modifier {
+        val ground = MaterialTheme.colorScheme.surfaceContainerHigh
+        return Modifier.drawBehind {
+            drawRect(ground)
+            val at = spots().cover.let { if (layoutDirection == LayoutDirection.Ltr) it else size.width - it }
+            val half = trayReach.toPx()
+            val tip = Path().apply {
+                moveTo(at - half, 0f)
+                lineTo(at, -half)
+                lineTo(at + half, 0f)
+                close()
+            }
+            drawPath(tip, ground)
+        }
+    }
+
+    override val trayReach: Dp = 6.dp
+
+    @Composable
+    override fun trayButton(button: MainButton, modifier: Modifier) = MaterialButton(button, modifier.fillMaxWidth())
+
+    @Composable
+    override fun wordStyle(kind: WordKind) = with(MaterialTheme) {
+        val isChips = kind != WordKind.PLACES && kind != WordKind.MINOR
+        WordStyle(
+            text = if (kind == WordKind.MINOR) typography.labelLarge else typography.titleMedium,
+            picked = colorScheme.primary,
+            other = colorScheme.onSurfaceVariant,
+            count = colorScheme.primary,
+            beside = 12.dp,
+            start = when {
+                !isChips -> margin - 12.dp
+                kind == WordKind.LISTINGS -> LISTINGS_START
+                else -> margin
+            },
+            foot = WORDS_FOOT,
+            gap = 8.dp,
+            sideEnd = 12.dp,
+            height = when (kind) {
+                WordKind.PLACES, WordKind.MINOR -> Dp.Unspecified
+                WordKind.FILTERS -> 40.dp
+                WordKind.LISTINGS -> 56.dp
+                WordKind.SHEET -> 72.dp
+            },
+            isChips = isChips,
+        )
+    }
+
+    @Composable
+    override fun wordTrack(kind: WordKind, spots: Density.() -> WordSpots): Modifier {
+        if (kind == WordKind.LISTINGS) return fadedEnds(MaterialTheme.colorScheme.surface, spots)
+        if (kind == WordKind.FILTERS || kind == WordKind.SHEET) return Modifier
+        val color = MaterialTheme.colorScheme.primary
+        return Modifier.drawBehind {
+            val at = spots()
+            if (!at.isShown) return@drawBehind
+            val left = if (layoutDirection == LayoutDirection.Ltr) at.from else size.width - at.to
+            val line = Size(at.to - at.from - 24.dp.toPx(), 3.dp.toPx())
+            drawRect(color, Offset(left + 12.dp.toPx(), size.height - WORDS_FOOT.toPx() - line.height), line)
+        }
+    }
+
+    /** Where the row goes on, its chips fade out into the [ground]. */
+    private fun fadedEnds(ground: Color, spots: Density.() -> WordSpots) = Modifier.drawWithContent {
+        drawContent()
+        val at = spots()
+        val start = LISTINGS_START.toPx()
+        val width = 24.dp.toPx()
+        val area = Size(width, size.height)
+        fromStart {
+            if (at.first < start) {
+                drawRect(Brush.horizontalGradient(listOf(ground, Color.Transparent), 0f, width), size = area)
+            }
+            if (at.last > at.room - start + 1) {
+                val from = at.room - width
+                val fade = Brush.horizontalGradient(listOf(Color.Transparent, ground), from, at.room)
+                drawRect(fade, Offset(from, 0f), area)
+            }
+        }
+    }
+
+    @Composable
+    override fun wordChip(word: LookChip, kind: WordKind) =
+        if (kind == WordKind.FILTERS) MaterialChip(word) else MaterialPill(word)
+
+    @Composable
+    override fun chip(chip: LookChip) = MaterialChip(chip)
+
+    @Composable
+    override fun seriesLink(
+        label: String,
+        onClick: () -> Unit,
+        modifier: Modifier,
+        leading: @Composable () -> Unit,
+    ) = MaterialSeriesLink(label, onClick, modifier, leading)
+
+    @Composable
+    override fun barStyle(metrics: BarMetrics) = BarStyle(
+        height = metrics.touch + INSET * 2,
+        beside = 48.dp,
+        picked = MaterialTheme.colorScheme.onSecondaryContainer,
+        other = MaterialTheme.colorScheme.onSurfaceVariant,
+        press = MarkShape(INSET, metrics.touch),
+        maxWidth = 480.dp,
+        floats = true,
+    )
+
+    @Composable
+    override fun barTrack(spots: () -> BarSpots): Modifier {
+        val pill = MaterialTheme.colorScheme.secondaryContainer
+        return Modifier
+            .shadow(3.dp, CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .drawBehind {
+                val at = spots()
+                // Held, it swells
+                val inset = INSET.toPx() * (1 - 0.75f * at.held)
+                val left = if (layoutDirection == LayoutDirection.Ltr) at.from else size.width - at.to
+                val pillSize = Size(at.to - at.from - inset * 2, size.height - inset * 2)
+                drawRoundRect(pill, Offset(left + inset, inset), pillSize, CornerRadius(pillSize.height / 2))
+            }
+    }
+
+    @Composable
+    override fun sideStyle(): SideStyle {
+        val scheme = MaterialTheme.colorScheme
+        return SideStyle(
+            place = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp),
+            view = MaterialTheme.typography.bodyMedium,
+            count = MaterialTheme.typography.bodySmall,
+            placeColor = scheme.onSurface,
+            here = scheme.onSurface,
+            viewColor = scheme.onSurfaceVariant,
+            marked = scheme.onSecondaryContainer,
+            markedCount = scheme.onSecondaryContainer,
+            markedNew = scheme.onSecondaryContainer,
+        )
+    }
+
+    /** The bar's pill, in a tonal panel. */
+    @Composable
+    override fun sideTrack(spots: Density.() -> SideSpots): Modifier {
+        val scheme = MaterialTheme.colorScheme
+        return Modifier.drawBehind {
+            drawRect(scheme.surfaceContainer)
+            val at = spots()
+            onSpot(at) { row ->
+                val side = 6.dp.toPx()
+                val pill = Size(size.width - at.inset - side * 2, row.foot - row.top - side)
+                val left = side + if (layoutDirection == LayoutDirection.Ltr) at.inset else 0f
+                val round = CornerRadius(minOf(pill.height / 2, 21.dp.toPx()))
+                drawRoundRect(scheme.secondaryContainer, Offset(left, row.top + side / 2), pill, round)
+            }
+        }
+    }
+
+    private val INSET = 8.dp
+
+    private val LISTINGS_START = 8.dp
+
+    /** Under the line of the word shown. */
+    private val WORDS_FOOT = 8.dp
+}
+
+@Composable
+private fun MaterialButton(
+    button: MainButton,
+    modifier: Modifier,
+    padding: PaddingValues = ButtonDefaults.ContentPadding,
+) {
+    val colors = ButtonDefaults.buttonColors(containerColor = button.container, contentColor = button.content)
+    // Material's own can't be held
+    Surface(
+        modifier = modifier.heightIn(min = 56.dp),
+        shape = MaterialTheme.shapes.large,
+        color = if (button.enabled) colors.containerColor else colors.disabledContainerColor,
+        contentColor = if (button.enabled) colors.contentColor else colors.disabledContentColor,
+    ) {
+        Box(
+            modifier = Modifier
+                .combinedClickable(
+                    enabled = button.enabled,
+                    role = Role.Button,
+                    onLongClickLabel = button.hold?.label,
+                    onLongClick = button.hold?.run,
+                    onClick = button.onClick,
+                )
+                .padding(padding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = button.together,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

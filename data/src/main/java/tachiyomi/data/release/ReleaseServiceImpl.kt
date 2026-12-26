@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import neiro.release.NextReleases
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
@@ -27,12 +28,19 @@ class ReleaseServiceImpl(
     override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? {
         val release = withContext(Dispatchers.IO) {
             with(json) {
+                if (arguments.isNightly) {
+                    return@with networkService.client
+                        .newCall(GET(NextReleases.url(arguments.repository)))
+                        .awaitSuccess()
+                        .parseAs<List<GithubRelease>>()
+                        .let(NextReleases::latest)
+                }
                 networkService.client
                     .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
                     .awaitSuccess()
                     .parseAs<GithubRelease>()
             }
-        }
+        } ?: return null
 
         val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
 

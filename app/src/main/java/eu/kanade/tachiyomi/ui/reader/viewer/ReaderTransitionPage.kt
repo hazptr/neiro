@@ -69,7 +69,8 @@ fun ReaderTransitionPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(MR.strings.transition_pages_error, state.error.message ?: ""),
+                    text = neiro.app.OfflineErrors.text(state.error)
+                        ?: stringResource(MR.strings.transition_pages_error, state.error.message ?: ""),
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -79,6 +80,7 @@ fun ReaderTransitionPage(
                 ) {
                     Text(stringResource(MR.strings.action_retry))
                 }
+                neiro.uploads.OtherUploadsButton(toChapter.chapter, Modifier.reportPress(onButtonPressChange))
             }
             is ReaderChapter.State.Wait, is ReaderChapter.State.Loaded -> {}
         }

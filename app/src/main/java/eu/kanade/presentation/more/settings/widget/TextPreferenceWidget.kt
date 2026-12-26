@@ -22,7 +22,7 @@ fun TextPreferenceWidget(
     title: String? = null,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = neiro.look.lookRowIcon(or = MaterialTheme.colorScheme.primary),
     widget: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
     onPreferenceClick: (() -> Unit)? = null,

@@ -3,7 +3,9 @@ package neiro.browse
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.extension.model.Extension
 import mihon.domain.extension.model.ContentWarning
+import neiro.filters.normalizeForSearch
 import tachiyomi.domain.source.model.Source
+import tachiyomi.source.local.isLocal
 
 /** Mihon's language code for sources in several languages, shown as "Multi". */
 internal const val MULTI = "all"
@@ -62,7 +64,7 @@ internal data class SourceGroup(val language: String, val entries: List<SourceEn
 /**
  * The installed sources by language. An extension whose sources span several languages is one [SourceEntry.Multi]
  * row in the [MULTI] group, shown when one of its languages is enabled; its other sources are still offered by its
- * chips, after the enabled ones. The Local source ([localId]) is always in [OTHER], and so is each loaded extension
+ * chips, after the enabled ones. The Local source is always in [OTHER], and so is each loaded extension
  * without sources of its own ([sourceless]).
  *
  * [extensionOf] maps a source id to its extension's package and name. [selected] narrows the list to one language
@@ -77,7 +79,6 @@ internal fun groupSources(
     selected: String?,
     languageOrder: List<String>,
     sourceless: List<SourceEntry.NoSources> = emptyList(),
-    localId: Long = 0L,
 ): List<SourceGroup> {
     val groups = LinkedHashMap<String, MutableList<SourceEntry>>()
     fun add(group: String, entry: SourceEntry) = groups.getOrPut(group) { mutableListOf() }.add(entry)
@@ -87,7 +88,7 @@ internal fun groupSources(
         else -> Int.MAX_VALUE
     }
 
-    sources.filter { it.id != localId }
+    sources.filterNot { it.isLocal() }
         .groupBy { extensionOf[it.id]?.first }
         .forEach { (pkgName, extensionSources) ->
             val shown = extensionSources.filter { it.id !in hiddenSources }
@@ -103,7 +104,7 @@ internal fun groupSources(
                 }
             }
         }
-    sources.find { it.id == localId }?.let { add(OTHER, SourceEntry.Single(it, null)) }
+    sources.find { it.isLocal() }?.let { add(OTHER, SourceEntry.Single(it, null)) }
     sourceless.forEach { add(OTHER, it) }
 
     return groups.entries
@@ -153,9 +154,9 @@ internal fun languageOrder(enabledLanguages: Set<String>, displayName: (String) 
 internal fun pinOrder(pinned: Set<Long>, stored: List<Long>, name: (Long) -> String): List<Long> =
     stored.filter { it in pinned }.distinct() + (pinned - stored.toSet()).sortedBy { name(it).lowercase() }
 
-/** The dock's icons ([rows] rows of [perRow]) and the pins that don't fit, listed under them. */
-internal fun <T> splitDock(pinned: List<T>, perRow: Int, rows: Int = 2): Pair<List<T>, List<T>> {
-    val fits = perRow.coerceAtLeast(1) * rows
+/** The dock's icons (two rows of [perRow]) and the pins that don't fit, listed under them. */
+internal fun <T> splitDock(pinned: List<T>, perRow: Int): Pair<List<T>, List<T>> {
+    val fits = perRow.coerceAtLeast(1) * 2
     return pinned.take(fits) to pinned.drop(fits)
 }
 
@@ -184,6 +185,13 @@ internal fun <T> rankByName(query: String, items: List<T>, names: (T) -> List<St
 /** The names search matches a store's [extension] by: its own and its sources'. */
 internal fun searchNames(extension: Extension.Available): List<String> =
     (listOf(extension.name) + extension.sources.map { it.name }).distinct()
+
+/**
+ * Library series per source id: those in [shown], which leaves out what locked views hide; null for a source of [all]
+ * that has only hidden ones, so its extension isn't taken for unused and nothing says it has any.
+ */
+internal fun libraryCounts(all: List<Pair<Source, Long>>, shown: List<Pair<Source, Long>>): Map<Long, Int?> =
+    all.associate { (source) -> source.id to null } + shown.associate { (source, count) -> source.id to count.toInt() }
 
 /** Why an installed extension is disabled, or for a loaded one, why it's no longer offered. */
 internal enum class DisabledReason {
@@ -235,23 +243,20 @@ internal fun removableUnused(items: List<DisabledItem>): List<Extension.NotLoade
     items.filter { it.inLibrary == 0 }.map { it.extension }
 
 /**
- * The stores' extensions to offer: not installed, allowed by the content warning setting, from a shown store, with
- * a source in one of [languages] (all when null; [MULTI] stands for sources in every language, as in Mihon). One
- * row per package and store key, by name.
+ * The stores' extensions to offer: not installed, allowed by the content warning setting, from a shown store. One row
+ * per package and store key, by name.
  */
 internal fun storeOffers(
     available: List<Extension.Available>,
     installedPackages: Set<String>,
-    languages: Set<String>?,
     hiddenStores: Set<String>,
     allowed: (Extension.Available) -> Boolean,
 ): List<Extension.Available> = available
     .filter { it.pkgName !in installedPackages && it.store.indexUrl !in hiddenStores && allowed(it) }
     .distinctBy { it.pkgName to it.store.signingKey }
     .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-    .let { offersIn(it, languages) }
 
-/** The [offers] with a source in one of [languages] (all when null). */
+/** The [offers] with a source in one of [languages] (all when null; [MULTI]: in every language, as in Mihon). */
 internal fun offersIn(offers: List<Extension.Available>, languages: Set<String>?): List<Extension.Available> =
     if (languages == null) {
         offers
@@ -325,22 +330,15 @@ internal fun addableLanguages(
 
 /** Whether [query] is in any of [names], ignoring case and accents; a blank query matches all. */
 internal fun matchesLanguage(query: String, vararg names: String): Boolean {
-    val wanted = query.trim().foldAccents()
-    return wanted.isEmpty() || names.any { wanted in it.foldAccents() }
+    val wanted = query.trim().normalizeForSearch()
+    return wanted.isEmpty() || names.any { wanted in it.normalizeForSearch() }
 }
 
 /** Whether [query] starts one of [names], ignoring case and accents: likely a source being looked for, not a title. */
 internal fun startsAName(query: String, names: Sequence<String>): Boolean {
-    val wanted = query.trim().foldAccents()
-    return wanted.isNotEmpty() && names.any { it.foldAccents().startsWith(wanted) }
+    val wanted = query.trim().normalizeForSearch()
+    return wanted.isNotEmpty() && names.any { it.normalizeForSearch().startsWith(wanted) }
 }
-
-private val COMBINING_MARKS = Regex("\\p{Mn}+")
-
-private fun String.foldAccents(): String =
-    java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD)
-        .replace(COMBINING_MARKS, "")
-        .lowercase()
 
 /** [entries] with those holding a [pinned] source first, in pin order; the rest keep their order. */
 internal fun pinnedFirst(entries: List<SourceEntry>, pinned: List<Long>): List<SourceEntry> {

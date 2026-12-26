@@ -59,6 +59,7 @@ import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.Share
 import neiro.library.HiddenSeries
+import neiro.look.lookMargin
 import neiro.updates.UpdateLists.failures
 import neiro.updates.UpdateLists.skips
 import tachiyomi.core.common.i18n.stringResource
@@ -66,7 +67,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import java.util.Date
 import kotlin.time.Duration.Companion.milliseconds
@@ -175,7 +175,11 @@ fun LibraryUpdatesScreen() {
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
             item(key = "status") {
                 if (running != null || state.stopped != null) {
-                    UpdateCard(running, state.stopped, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    UpdateCard(
+                        running,
+                        state.stopped,
+                        Modifier.padding(horizontal = lookMargin(16.dp), vertical = 8.dp),
+                    )
                 } else {
                     val last = state.runs.firstOrNull()?.startedAt
                         ?: remember { context.appGraph.libraryPreferences.lastUpdatedTimestamp.get() }
@@ -209,7 +213,7 @@ fun LibraryUpdatesScreen() {
 }
 
 private fun LazyListScope.empty(text: StringResource) = item(key = "empty") {
-    EmptyScreen(stringRes = text, modifier = Modifier.fillParentMaxHeight(0.7f))
+    StatusLine(stringResource(text))
 }
 
 @Composable
@@ -218,7 +222,7 @@ private fun StatusLine(text: String) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = lookMargin(16.dp), vertical = 4.dp),
     )
 }
 
@@ -228,7 +232,7 @@ private fun KeepFailing(count: Int, onMigrate: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(start = 16.dp, end = 4.dp),
+            .padding(start = lookMargin(16.dp), end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -245,7 +249,7 @@ private fun report(context: Context, problems: List<SeriesResult>, sources: Map<
     UpdateModel.report(
         failures = UpdateModel.failures(HiddenSeries.notifiable(problems) { it.mangaId }),
         sourceName = { sourceLabel(sources[it], it) },
-        noError = context.stringResource(MR.strings.neiro_updates_no_error),
+        noError = context.stringResource(MR.strings.unknown_error),
     )
 
 private fun shareReport(context: Context, report: String) {

@@ -35,7 +35,7 @@ import kotlin.time.Clock
 
 /**
  * Related titles per series, as links between entries: the source's own list and the first page of each keyword
- * search, each one section with its fetch time, its number of titles and its titles in the source's order. Titles
+ * search, each one section with its number of titles and its titles in the source's order. Titles
  * that aren't entries yet become ones, as Browse makes the titles it lists; existing entries are linked as they are. A
  * section is fetched when it's missing and again only when asked; a failed fetch leaves the stored one as it was. A
  * section that lost some of its titles (a cleared database, an entry moved to another source or url) counts as missing.
@@ -139,9 +139,6 @@ class RelatedTitlesStore internal constructor(
     private fun used(mangaId: Long, related: suspend () -> List<SManga>) {
         if (fromUpdates[mangaId]?.related === related) fromUpdates.remove(mangaId)
     }
-
-    /** Whether [source] gives its own list when asked, not only with a series' update. */
-    fun refreshesSourceList(source: Source): Boolean = RelatedTitlesSupport.fetchesFromLib(source)
 
     /**
      * The stored titles of [mangaId]'s section for [keyword] (null: the source's own list) in the source's order; null
@@ -254,7 +251,7 @@ class RelatedTitlesStore internal constructor(
         }
         val fromUpdate = if (afterUpdate) fromUpdate(manga) else null
         if (fromUpdate == null && !RelatedTitlesSupport.fetchesFromLib(source)) return null
-        val titles = RelatedTitlesSupport.fetchFromSource(source, manga.toSManga(), fromUpdate)
+        val titles = fromUpdate?.invoke() ?: RelatedTitlesSupport.fetchFromLib(source, manga.toSManga())
         fromUpdate?.let { used(manga.id, it) }
         return replace(manga, null, titles)
     }
@@ -317,6 +314,7 @@ class RelatedTitlesStore internal constructor(
             local
         } ?: return emptyList()
         version(manga.id).update { it + 1 }
+        db.changed(NeiroTables.RelatedSection)
         return local
     }
 

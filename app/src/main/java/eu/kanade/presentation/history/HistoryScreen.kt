@@ -30,7 +30,6 @@ import mihon.icons.materialsymbols.rounded.DeleteSweep
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
-import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -46,9 +45,17 @@ fun HistoryScreen(
     onClickResume: (mangaId: Long, chapterId: Long) -> Unit,
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
+    selection: neiro.history.HistorySelection = remember { neiro.history.HistorySelection() },
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
+            val selecting = selection.isOn
+            if (neiro.home.historyHeader(selecting, onSearchQueryChange, onDialogChange)) {
+                return@Scaffold
+            }
+            if (neiro.history.historySelectionBar(selection, state.list, onDialogChange, scrollBehavior)) {
+                return@Scaffold
+            }
             SearchToolbar(
                 titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                 searchQuery = state.searchQuery,
@@ -85,14 +92,16 @@ fun HistoryScreen(
                     modifier = Modifier.padding(contentPadding),
                 )
             } else {
-                HistoryScreenContent(
-                    history = it,
-                    contentPadding = contentPadding,
-                    onClickCover = { history -> onClickCover(history.mangaId) },
-                    onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
-                    onClickDelete = { item -> onDialogChange(HistoryViewModel.Dialog.Delete(item)) },
-                    onClickFavorite = { history -> onClickFavorite(history.mangaId) },
-                )
+                neiro.history.PickingHistory(selection, it) {
+                    HistoryScreenContent(
+                        history = it,
+                        contentPadding = contentPadding,
+                        onClickCover = { history -> onClickCover(history.mangaId) },
+                        onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
+                        onClickDelete = { item -> onDialogChange(HistoryViewModel.Dialog.Delete(item)) },
+                        onClickFavorite = { history -> onClickFavorite(history.mangaId) },
+                    )
+                }
             }
         }
     }
@@ -117,6 +126,7 @@ private fun HistoryScreenContent(
 
     FastScrollLazyColumn(
         contentPadding = contentPadding,
+        labels = neiro.scroll.historyLabels(history),
     ) {
         items(
             items = history,
@@ -130,7 +140,7 @@ private fun HistoryScreenContent(
         ) { item ->
             when (item) {
                 is HistoryUiModel.Header -> {
-                    ListGroupHeader(
+                    neiro.look.SectionHeader(
                         modifier = Modifier.animateItem(),
                         text = relativeDateText(item.date),
                     )

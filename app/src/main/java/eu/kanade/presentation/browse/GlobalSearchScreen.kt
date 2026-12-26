@@ -98,7 +98,7 @@ internal fun GlobalSearchContent(
                             )
                         }
                         is SearchItemResult.Error -> {
-                            GlobalSearchErrorResultItem(message = result.throwable.message)
+                            GlobalSearchErrorResultItem(message = neiro.app.OfflineErrors.message(result.throwable))
                         }
                     }
                 }

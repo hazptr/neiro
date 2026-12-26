@@ -1,21 +1,15 @@
 package neiro.browse
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,16 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.CheckMenuItem
 import eu.kanade.presentation.components.DropdownMenu
-import eu.kanade.presentation.components.WarningBanner
-import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
-import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.LocalNavigator
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
@@ -42,6 +32,11 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import neiro.extension.StoreIcon
+import neiro.look.SectionHeader
+import neiro.look.lookMargin
+import neiro.scroll.ListSection
+import neiro.scroll.rememberSectionLabels
+import neiro.setup.needLines
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -87,8 +82,8 @@ internal fun GetSourcesPage(
 
 /**
  * Getting sources: the languages read (Mihon's enabled languages, the device's preselected by Mihon), then the stores'
- * extensions in them with Install. On first run the Local source sits on top; without stores, a card leads to
- * adding one.
+ * extensions in them with Install. On first run the Local source sits on top; without stores, the ways to one
+ * ([storeRows]).
  */
 @Composable
 internal fun GetSourcesContent(
@@ -101,44 +96,46 @@ internal fun GetSourcesContent(
     onToggleAdult: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val navigator = LocalNavigator.current
     val chosen = state.languageOrder
     val sections = remember(state.browsableOffers, chosen) {
         offerSections(offersIn(state.browsableOffers, state.enabledLanguages), chosen)
     }
     val suggestions = remember(state.available, state.enabledLanguages) { getSourcesSuggestions(state) }
     val local = state.sources.find { it.isLocal() }
-    val context = LocalContext.current
-    val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
-    FastScrollLazyColumn(contentPadding = contentPadding) {
-        if (!installGranted && state.installer?.requiresSystemPermission == true) {
-            item(key = "install-permission") {
-                WarningBanner(
-                    textRes = MR.strings.ext_permission_install_apps_warning,
-                    modifier = Modifier.clickable { context.launchRequestPackageInstallsPermission() },
-                )
-            }
+    val context = LocalContext.current
+    val labels = rememberSectionLabels(sections) {
+        sections.map { (language, list) ->
+            ListSection(
+                key = "section-$language",
+                title = LocaleHelper.getSourceDisplayName(language, context),
+                rows = list.map { offerKey(language, it) to it.name },
+            )
+        }
+    }
+
+    FastScrollLazyColumn(contentPadding = contentPadding, labels = labels) {
+        if (firstRun) needLines { it.isAboutSources }
+        if (state.stores.isEmpty()) {
+            item(key = "no-sources") { SectionHeader(stringResource(MR.strings.neiro_browse_none_yet)) }
+            storeRows()
         }
         if (firstRun && local != null) {
-            item(key = "yours-header") { SectionHeader(stringResource(MR.strings.neiro_browse_your_sources)) }
+            if (state.stores.isNotEmpty()) {
+                item(key = "yours-header") { SectionHeader(stringResource(MR.strings.neiro_browse_your_sources)) }
+            }
             item(key = "local") {
                 EntryRow(entry = SourceEntry.Single(local, null), state = state, actions = actions)
             }
         }
-        if (state.stores.isEmpty()) {
-            item(key = "no-stores") {
-                NoStoresCard(onAddStore = { navigator.push(ExtensionStoresRoute) })
-            }
-            return@FastScrollLazyColumn
-        }
+        if (state.stores.isEmpty()) return@FastScrollLazyColumn
         if (firstRun) {
             item(key = "title") {
                 Text(
                     text = stringResource(MR.strings.neiro_browse_get_sources),
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(
-                        start = MaterialTheme.padding.medium,
+                        start = lookMargin(MaterialTheme.padding.medium),
                         top = MaterialTheme.padding.large,
                     ),
                 )
@@ -147,7 +144,7 @@ internal fun GetSourcesContent(
         item(key = "languages-header") { SectionHeader(stringResource(MR.strings.neiro_browse_languages_you_read)) }
         item(key = "languages") {
             FlowRow(
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                modifier = Modifier.padding(horizontal = lookMargin(MaterialTheme.padding.medium)),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
@@ -186,8 +183,21 @@ internal fun GetSourcesContent(
                     }
                 }
             }
-            items(list, key = { "offer-$language-${it.pkgName}-${it.store.signingKey}" }) { offer ->
-                OfferRow(offer = offer, state = state, actions = actions, title = AnnotatedString(offer.name))
+            items(list, key = { offerKey(language, it) }) { offer ->
+                OfferRow(offer = offer, state = state, actions = actions)
+            }
+        }
+        val nothing = if (sections.isEmpty()) nothingToGet(state) else null
+        if (nothing != null) {
+            item(key = "nothing") {
+                Text(
+                    text = stringResource(nothing),
+                    modifier = Modifier.padding(
+                        horizontal = lookMargin(MaterialTheme.padding.medium),
+                        vertical = MaterialTheme.padding.medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         if (sections.isEmpty() && state.stores.size > 1 && state.hiddenStores.isNotEmpty()) {
@@ -197,6 +207,20 @@ internal fun GetSourcesContent(
                 }
             }
         }
+    }
+}
+
+private fun offerKey(language: String, offer: Extension.Available) =
+    "offer-$language-${offer.pkgName}-${offer.store.signingKey}"
+
+/** What Get sources says when it lists nothing; null while the stores haven't answered. */
+internal fun nothingToGet(state: BrowseHomeState): StringResource? {
+    if (state.isRefreshing || state.available.isEmpty()) return null
+    val inStores = state.available.filter { it.store.indexUrl !in state.hiddenStores }
+    return if (offersIn(inStores, state.enabledLanguages).isEmpty()) {
+        MR.strings.neiro_browse_none_in_languages
+    } else {
+        MR.strings.neiro_browse_none_left
     }
 }
 
@@ -210,27 +234,6 @@ internal fun getSourcesSuggestions(state: BrowseHomeState): List<String> =
         .map { it.key }
 
 private const val SUGGESTED_LANGUAGES = 4
-
-@Composable
-internal fun NoStoresCard(onAddStore: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.large),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(
-            modifier = Modifier.padding(MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            Text(text = stringResource(MR.strings.neiro_browse_no_stores), style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onAddStore) {
-                Text(text = stringResource(MR.strings.neiro_browse_add_store))
-            }
-        }
-    }
-}
 
 /** "All stores" or the stores shown, opening a menu that turns each store's extensions on and off. */
 @Composable

@@ -73,16 +73,7 @@ private fun LibraryRegularToolbar(
     onClickOpenRandomManga: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
-    val neiroBar = neiro.library.libraryChrome(
-        hasFilters,
-        searchQuery,
-        onSearchQueryChange,
-        onClickFilter,
-        onClickRefresh,
-        onClickGlobalUpdate,
-        onClickOpenRandomManga,
-    )
-    if (neiroBar) return
+    if (neiro.library.libraryChrome(hasFilters, searchQuery, onSearchQueryChange, onClickFilter)) return
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     SearchToolbar(
         titleContent = {

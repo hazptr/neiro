@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isNightlyBuildType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.app.NextChannel
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 
 @Inject
@@ -21,7 +22,7 @@ class AppUpdateChecker(
 
         return withContext(Dispatchers.IO) {
             val result = getApplicationRelease.await(
-                GetApplicationRelease.Arguments(
+                NextChannel.updateArguments(GITHUB_REPO, forceCheck) ?: GetApplicationRelease.Arguments(
                     isFossBuildType,
                     isNightlyBuildType,
                     BuildConfig.COMMIT_COUNT.toInt(),
@@ -41,7 +42,9 @@ val GITHUB_REPO: String by lazy {
 }
 
 val RELEASE_TAG: String by lazy {
-    if (isNightlyBuildType) {
+    if (NextChannel.isNext) {
+        NextChannel.tag
+    } else if (isNightlyBuildType) {
         "r${BuildConfig.COMMIT_COUNT}"
     } else {
         "v${BuildConfig.VERSION_NAME}"

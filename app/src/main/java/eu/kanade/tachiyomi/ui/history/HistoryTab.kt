@@ -36,15 +36,24 @@ fun HistoryTab() {
     val viewModel = metroViewModel<HistoryViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    HistoryScreen(
-        state = state,
+    neiro.history.HistoryOrFind(
+        find = viewModel.find,
+        selection = viewModel.selection,
         snackbarHostState = snackbarHostState,
-        onSearchQueryChange = viewModel::updateSearchQuery,
-        onClickCover = { navigator.push(MangaRoute(it)) },
-        onClickResume = viewModel::getNextChapterForManga,
-        onDialogChange = viewModel::setDialog,
-        onClickFavorite = viewModel::addFavorite,
-    )
+        onOpen = { navigator.push(MangaRoute(it)) },
+        onDialog = viewModel::setDialog,
+    ) {
+        HistoryScreen(
+            state = state,
+            snackbarHostState = snackbarHostState,
+            onSearchQueryChange = viewModel.find::search,
+            onClickCover = { navigator.push(MangaRoute(it)) },
+            onClickResume = viewModel::getNextChapterForManga,
+            onDialogChange = viewModel::setDialog,
+            onClickFavorite = viewModel::addFavorite,
+            selection = viewModel.selection,
+        )
+    }
 
     val onDismissRequest = { viewModel.setDialog(null) }
     when (val dialog = state.dialog) {
@@ -59,6 +68,11 @@ fun HistoryTab() {
                     }
                 },
             )
+        }
+        is HistoryViewModel.Dialog.DeleteSelected -> {
+            neiro.history.RemovePickedDialog(dialog.picked.size, dialog.series, onDismissRequest) { all ->
+                viewModel.removeSelected(dialog.picked, all)
+            }
         }
         is HistoryViewModel.Dialog.DeleteAll -> {
             HistoryDeleteAllDialog(

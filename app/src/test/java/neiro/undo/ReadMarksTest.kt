@@ -1,0 +1,272 @@
+package neiro.undo
+
+import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.track.interactor.RefreshTracks
+import eu.kanade.domain.track.interactor.TrackChapter
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkAll
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import neiro.uploads.ShownUploads
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.domain.track.model.Track
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReadMarksTest {
+
+    /** What stays from one start of the app to the next. */
+    private val store = object : PreferenceStore by InMemoryPreferenceStore() {
+        private val kept = HashMap<String, Preference<Set<String>>>()
+        override fun getStringSet(key: String, defaultValue: Set<String>) =
+            kept.getOrPut(key) { InMemoryPreference(key, null, defaultValue) }
+    }
+
+    private fun chapter(id: Long, read: Boolean = false, page: Int = 0) = Chapter.create().copy(
+        id = id,
+        mangaId = SERIES,
+        url = "/c$id",
+        number = "$id",
+        read = read,
+        lastPageRead = page,
+    )
+
+    private val table = LinkedHashMap<Long, Chapter>()
+    private val before = listOf(chapter(1, read = true, page = 9), chapter(2, page = 7), chapter(3))
+
+    private val chapters = mockk<ChapterRepository> {
+        coEvery { getChapterByMangaId(SERIES, any()) } answers { table.values.toList() }
+        coEvery { updateAll(any()) } answers {
+            firstArg<List<ChapterUpdate>>().forEach { set(it.id, it.read, it.lastPageRead) }
+        }
+    }
+    private val mangas = mockk<MangaRepository> {
+        coEvery { getMangaById(SERIES) } returns Manga.create().copy(id = SERIES)
+    }
+
+    private val deleted = ArrayList<Long>()
+    private val deleteDownload = mockk<DeleteDownload> {
+        coEvery { awaitAll(any(), *anyVararg()) } answers {
+            secondArg<Array<Chapter>>().mapTo(deleted) { it.id }
+        }
+    }
+    private val tracked = ArrayList<Double>()
+    private val trackChapter = mockk<TrackChapter> {
+        coEvery { await(any(), SERIES, any(), any()) } answers {
+            tracked += thirdArg<Double>()
+        }
+    }
+
+    /** One start of the app. */
+    private inner class Start(removes: Boolean = true) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val preferences = mockk<DownloadPreferences> {
+            every { removeAfterMarkedAsRead } returns InMemoryPreference("remove", removes, false)
+        }
+        val marks = ReadMarks(
+            context = mockk(relaxed = true),
+            appScope = scope,
+            setReadStatus = SetReadStatus(preferences, deleteDownload, mangas, chapters),
+            chapterRepository = chapters,
+            mangaRepository = mangas,
+            downloadPreferences = preferences,
+            deleteDownload = deleteDownload,
+            refreshTracks = mockk<RefreshTracks> { coEvery { await(any()) } returns emptyList() },
+            getTracks = mockk<GetTracks> {
+                coEvery { await(SERIES) } returns
+                    listOf(mockk<Track> { every { lastChapterRead } returns (tracked.lastOrNull() ?: 0.0) })
+            },
+            trackChapter = trackChapter,
+            preferenceStore = store,
+        )
+
+        suspend fun mark(
+            read: Boolean = true,
+            track: Boolean = false,
+            of: List<Long> = listOf(1, 2, 3),
+            undo: suspend (Int) -> Boolean,
+        ) = marks.mark(read, track, { of.map(table::getValue) }, undo)
+    }
+
+    private fun set(id: Long, read: Boolean?, page: Int?) {
+        val was = table.getValue(id)
+        table[id] = was.copy(read = read ?: was.read, lastPageRead = page ?: was.lastPageRead)
+    }
+
+    private val now get() = table.values.toList()
+
+    @BeforeEach
+    fun prepare() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        before.forEach { table[it.id] = it }
+        mockkObject(ShownUploads)
+        coEvery { ShownUploads.marked(any(), any()) } answers { secondArg<Array<Chapter>>().toList() }
+        coEvery { ShownUploads.count(any()) } answers { firstArg<List<Chapter>>().size }
+    }
+
+    @AfterEach
+    fun clean() {
+        unmockkAll()
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `undone, each chapter has its own read state and page back`() = runBlocking<Unit> {
+        listOf(true to 2, false to 2).forEach { (read, changes) ->
+            Start().mark(read) { count ->
+                count shouldBe changes
+                now.all { it.read == read } shouldBe true
+                true
+            } shouldBe false
+            now shouldBe before
+        }
+        deleted shouldBe emptyList()
+    }
+
+    @Test
+    fun `every upload marked along comes back too`() = runBlocking<Unit> {
+        coEvery { ShownUploads.marked(false, any()) } answers { now }
+        coEvery { ShownUploads.count(any()) } returns 1
+        Start().mark(read = false, of = listOf(1)) { count ->
+            count shouldBe 1
+            now.map { it.lastPageRead } shouldBe listOf(0, 0, 0)
+            true
+        } shouldBe false
+        now shouldBe before
+    }
+
+    @Test
+    fun `what changed since stays as it is`() = runBlocking<Unit> {
+        Start().mark {
+            // Read again from the start, and marked unread
+            set(2, read = null, page = 3)
+            set(3, read = false, page = 0)
+            true
+        }
+        now shouldBe listOf(before[0], chapter(2, read = true, page = 3), chapter(3))
+    }
+
+    @Test
+    fun `a second mark in between is undone by itself`() = runBlocking<Unit> {
+        val start = Start()
+        start.mark(of = listOf(2)) {
+            start.mark(of = listOf(3)) { true } shouldBe false
+            now shouldBe listOf(before[0], chapter(2, read = true, page = 7), chapter(3))
+            false
+        } shouldBe true
+        now shouldBe listOf(before[0], chapter(2, read = true, page = 7), chapter(3))
+        deleted shouldBe listOf(2L)
+    }
+
+    @Test
+    fun `downloads go and trackers hear of it once there is no undo`() = runBlocking<Unit> {
+        Start().mark(track = true) {
+            deleted shouldBe emptyList()
+            tracked shouldBe emptyList()
+            false
+        } shouldBe true
+        deleted shouldBe listOf(2L, 3L)
+        tracked shouldBe listOf(3.0)
+        Start().marks.finishLeft()
+        deleted shouldBe listOf(2L, 3L)
+        tracked shouldBe listOf(3.0)
+    }
+
+    @Test
+    fun `undone, no tracker hears of it`() = runBlocking<Unit> {
+        Start().mark(track = true) { true }
+        Start().marks.finishLeft()
+        deleted shouldBe emptyList()
+        tracked shouldBe emptyList()
+    }
+
+    @Test
+    fun `a chapter marked unread meanwhile keeps its download`() = runBlocking<Unit> {
+        Start().mark(track = true) {
+            set(3, read = false, page = 0)
+            false
+        }
+        deleted shouldBe listOf(2L)
+        tracked shouldBe listOf(2.0)
+    }
+
+    @Test
+    fun `downloads stay without the setting`() = runBlocking<Unit> {
+        Start(removes = false).mark { false }
+        deleted shouldBe emptyList()
+    }
+
+    @Test
+    fun `leaving the screen ends the way back`() = runBlocking<Unit> {
+        val start = Start()
+        val shown = CompletableDeferred<Unit>()
+        val screen = launch(Dispatchers.Unconfined) {
+            start.mark {
+                shown.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        shown.await()
+        deleted shouldBe emptyList()
+        screen.cancelAndJoin()
+        now.all { it.read } shouldBe true
+        deleted shouldBe listOf(2L, 3L)
+    }
+
+    @Test
+    fun `the app gone before the bar, the next start finishes`() = runBlocking<Unit> {
+        val start = Start()
+        val shown = CompletableDeferred<Unit>()
+        val screen = launch(Dispatchers.Unconfined) {
+            start.mark(track = true) {
+                shown.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        shown.await()
+        start.scope.cancel()
+        screen.cancelAndJoin()
+        deleted shouldBe emptyList()
+        tracked shouldBe emptyList()
+
+        Start().marks.finishLeft()
+        deleted shouldBe listOf(2L, 3L)
+        tracked shouldBe listOf(3.0)
+        Start().marks.finishLeft()
+        deleted shouldBe listOf(2L, 3L)
+        coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any()) }
+    }
+
+    private companion object {
+        const val SERIES = 1L
+    }
+}

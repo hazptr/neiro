@@ -20,6 +20,9 @@ open class ReaderPage(
     /** Backing file name, when known. Lets offline loaders match bgm cues by name, not index. */
     var name: String? = null
 
+    /** Uri of the track saved with the chapter, played instead of requesting [musicKey]. */
+    var musicFile: String? = null
+
     /** Set by a viewer before the download; filled during [Page.State.DownloadImage]. */
     @Volatile
     var downloadStream: DownloadStream? = null

@@ -53,6 +53,7 @@ fun EmptyScreen(
     modifier: Modifier = Modifier,
     actions: List<EmptyScreenAction>? = null,
 ) {
+    if (neiro.look.lookEmpty(message, actions, modifier)) return
     val face = remember { getRandomErrorFace() }
     Column(
         modifier = modifier

@@ -41,7 +41,10 @@ suspend fun excludedDownloads(manga: Manga, shown: Set<Long>): Int = NotOnSource
 @Composable
 fun rememberHiddenDownloads(state: MangaViewModel.State.Success): Int {
     val filtered = remember(state.chapters, state.processedChapters) {
-        hiddenDownloads(state.chapters, state.processedChapters, ChapterList.Item::id, ChapterList.Item::isDownloaded)
+        // A listed chapter's other uploads are behind its mark
+        val others = state.processedChapters.flatMapTo(HashSet()) { item -> item.others.map { it.id } }
+        val alone = state.chapters.filterNot { it.id in others }
+        hiddenDownloads(alone, state.processedChapters, ChapterList.Item::id, ChapterList.Item::isDownloaded)
     }
     // Excluded groups' chapters never reach the list
     val ids = remember(state.chapters) { state.chapters.mapTo(HashSet()) { it.id } }

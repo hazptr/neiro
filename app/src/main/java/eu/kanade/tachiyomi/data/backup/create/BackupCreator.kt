@@ -55,6 +55,7 @@ class BackupCreator(
     private val extensionStoresBackupCreator: ExtensionStoresBackupCreator,
     private val sourcesBackupCreator: SourcesBackupCreator,
     private val backupFileValidator: BackupFileValidator,
+    private val readingLog: neiro.readinglog.ReadingLog,
 ) {
     @AssistedFactory
     fun interface Factory {
@@ -108,6 +109,8 @@ class BackupCreator(
                             backupPreferences = backupAppPreferences(options),
                             backupExtensionStores = backupExtensionStores(options),
                             backupSourcePreferences = backupSourcePreferences(options),
+                            neiroReadingLog =
+                            if (options.libraryEntries && options.history) readingLog.backup() else emptyList(),
                         ),
                     )
                     if (writer.isEmpty) {

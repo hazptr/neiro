@@ -22,7 +22,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga

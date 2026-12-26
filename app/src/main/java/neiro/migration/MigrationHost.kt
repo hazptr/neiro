@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -58,10 +59,15 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.Navigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import neiro.downloads.DownloadFolderHost
+import neiro.look.LookChangeHost
 import neiro.match.MatchSheetHost
+import neiro.oldmusic.OldMusicHost
+import neiro.setup.AskNotifications
+import neiro.setup.needLineHeight
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
@@ -69,7 +75,8 @@ import java.text.NumberFormat
 /**
  * The pill over whatever screen is open with the progress of a migration's, a match's or a delete's file work and the
  * result it ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
- * ([DownloadFiles.sweepOnce]), and the prompt for a download folder ([DownloadFolderHost]). Composed by MainActivity.
+ * ([DownloadFiles.sweepOnce]), the prompts for a download folder ([DownloadFolderHost]) and for notifications ([AskNotifications]), and a change of
+ * look ([LookChangeHost]), and the conversion of old music ([OldMusicHost]). Composed by MainActivity.
  */
 @Composable
 fun MigrationHost() {
@@ -77,6 +84,9 @@ fun MigrationHost() {
     ResultPill(messages)
     MatchSheetHost()
     DownloadFolderHost()
+    AskNotifications()
+    LookChangeHost()
+    OldMusicHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }
 }
 
@@ -132,10 +142,14 @@ private fun ResultPill(requests: MigrationMessages) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = PillLift),
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = PillLift + with(LocalDensity.current) { needLineHeight.intValue.toDp() },
+                ),
         ) {
             val message = moving ?: shown ?: return@AnimatedVisibility
-            Pill(message, onDismiss = { dismissed.trySend(Unit) })
+            Pill(message, navigator, onDismiss = { dismissed.trySend(Unit) })
         }
     }
 }
@@ -204,7 +218,7 @@ private fun progressText(progress: MoveProgress): MigrationMessage {
 }
 
 @Composable
-private fun Pill(message: MigrationMessage, onDismiss: () -> Unit) {
+private fun Pill(message: MigrationMessage, navigator: Navigator, onDismiss: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
@@ -241,7 +255,7 @@ private fun Pill(message: MigrationMessage, onDismiss: () -> Unit) {
             val action = message.action ?: return@Row
             TextButton(
                 onClick = {
-                    action.onClick()
+                    action.onClick(navigator)
                     onDismiss()
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = colours.inversePrimary),

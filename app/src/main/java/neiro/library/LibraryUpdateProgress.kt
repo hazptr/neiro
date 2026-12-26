@@ -63,40 +63,29 @@ object LibraryUpdateProgress {
     /**
      * One update's counts: each view's queued series ([queued]: categories by series id, a series without any in the
      * default category 0; a category in [parents], parent id by child id, counts for its parent too), counted once at
-     * the start, and the ones done. [done] costs the views of one series.
+     * the start, and the ones done. [done] costs the views of one series. Not safe for threads by itself.
      */
     class Run(queued: Map<Long, List<Long>>, parents: Map<Long, Long>) {
-        private val viewsOf = HashMap<Long, LongArray>(queued.size)
+        private val views = queued.mapValues { (_, categories) -> viewsOf(categories, parents).toLongArray() }
         private val total = HashMap<Long, Int>()
         private val finished = HashMap<Long, Int>()
         private val doneIds = HashSet<Long>()
         private var current: Map<Long, Float>
 
         init {
-            queued.forEach { (id, categories) ->
-                val views = LinkedHashSet<Long>()
-                views.add(LibraryViews.ALL_ID)
-                categories.ifEmpty { listOf(0L) }.forEach { category ->
-                    views.add(category)
-                    parents[category]?.let(views::add)
-                }
-                viewsOf[id] = views.toLongArray()
-                views.forEach { total.merge(it, 1, Int::plus) }
-            }
+            views.values.forEach { ofSeries -> ofSeries.forEach { total.merge(it, 1, Int::plus) } }
             current = total.mapValues { 0f }
         }
 
         /** Each view's progress, for the views with series still to update. */
-        @Synchronized
         fun progress(): Map<Long, Float> = current
 
         /** Counts [mangaId] done; returns the new progress, or null when nothing changed. */
-        @Synchronized
         fun done(mangaId: Long): Map<Long, Float>? {
-            val views = viewsOf[mangaId] ?: return null
+            val ofSeries = views[mangaId] ?: return null
             if (!doneIds.add(mangaId)) return null
             val next = HashMap(current)
-            views.forEach { view ->
+            ofSeries.forEach { view ->
                 val done = finished.merge(view, 1, Int::plus)!!
                 val count = total.getValue(view)
                 if (done < count) next[view] = done.toFloat() / count else next.remove(view)

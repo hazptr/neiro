@@ -1,6 +1,7 @@
 package neiro.downloads
 
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import kotlin.math.abs
 
 /**
@@ -50,6 +51,23 @@ internal object NotOnSourcePlan {
         val above = orders.filter { (old, _) -> old <= order }.maxByOrNull { (old, _) -> old }
         if (above != null) return above.second
         return orders.minByOrNull { (old, _) -> old }?.let { (_, new) -> new - 1 }
+    }
+
+    /**
+     * What [onto] takes of the state of the row or download that becomes it, as Mihon's migration carries chapters:
+     * [read] and [bookmark] added, never taken away, and [page] only forward and only when neither is read. Null when
+     * it has all of it.
+     */
+    fun carried(onto: Chapter, read: Boolean, bookmark: Boolean, page: Int): ChapterUpdate? {
+        val newRead = read && !onto.read
+        val newBookmark = bookmark && !onto.bookmark
+        val newPage = !read && !onto.read && page > onto.lastPageRead
+        if (!newRead && !newBookmark && !newPage) return null
+        return ChapterUpdate(onto.id) {
+            if (newRead) this.read = true
+            if (newBookmark) this.bookmark = true
+            if (newPage) lastPageRead = page
+        }
     }
 
     private fun volumeOf(chapter: Chapter) = ChapterIdentity.volumeOf(chapter)

@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -20,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,34 +29,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.components.InLibraryBadge
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
-import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import eu.kanade.presentation.library.components.MangaCompactGridItem
-import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
-import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Refresh
-import neiro.filters.BrowseSourceChip
+import neiro.library.AddSeriesDialogs
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
+import neiro.look.ChoiceWords
+import neiro.look.PlaceWord
+import neiro.look.WordKind
 import neiro.related.RelatedTitlesSheetViewModel.Chip
-import neiro.related.RelatedTitlesSheetViewModel.Dialog
 import neiro.related.RelatedTitlesSheetViewModel.Result
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.Manga
@@ -73,41 +65,32 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 /** The series screen's "More like this" sheet, shared by everything in the screen that opens it. */
 @Composable
 internal fun rememberRelatedTitlesSheet(mangaId: Long): RelatedTitlesSheetViewModel =
-    assistedMetroViewModel<RelatedTitlesSheetViewModel, RelatedTitlesSheetViewModel.Factory> {
+    assistedMetroViewModel<RelatedTitlesSheetViewModel, RelatedTitlesSheetViewModel.Factory>(
+        // The preview in a source's list shows many series on one screen
+        key = "related-$mangaId",
+    ) {
         create(mangaId = mangaId)
     }
 
 /**
- * Hosts the "More like this" sheet for the series screen, where it stays composed (the phone's header overlay, the
- * tablet's info pane), so the row and the overflow entry only open it. Also for sources without related titles now,
- * whose stored list the row may still show.
+ * Hosts the "More like this" sheet for the series page, whose bar keeps it composed, so the row and the menu entry only
+ * open it. Also for sources without related titles now, whose stored list the row may still show. [onRefresh]
+ * refreshes the series, [refreshing] while that runs.
  */
 @Composable
-fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
+fun RelatedTitlesSheetHost(manga: Manga, source: Source, refreshing: Boolean, onRefresh: () -> Unit) {
     val viewModel = rememberRelatedTitlesSheet(manga.id)
-    // The screen's own ViewModel, to refresh the series for a source that gives its list only with an update
-    val owner = LocalViewModelStoreOwner.current
-    val mangaViewModel = remember(owner) {
-        owner?.let { runCatching { ViewModelProvider.create(it, ExistingOnly)[MangaViewModel::class] }.getOrNull() }
-    }
-    LaunchedEffect(manga, source, mangaViewModel) {
-        viewModel.bind(manga, source, mangaViewModel?.let { screen -> { screen.fetchAllFromSource() } })
-    }
+    LaunchedEffect(manga, source, onRefresh) { viewModel.bind(manga, source, onRefresh) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
     if (state.open) {
-        // Read only while the sheet is open, and only the one flag: the screen's state changes all the time
-        val screen = mangaViewModel?.state?.collectAsStateWithLifecycle()
-        val seriesRefreshing by remember(screen) {
-            derivedStateOf { (screen?.value as? MangaViewModel.State.Success)?.isRefreshingData == true }
-        }
         RelatedTitlesSheet(
             viewModel = viewModel,
             state = state,
-            refreshing = state.refreshingChips.isNotEmpty() || seriesRefreshing,
+            refreshing = state.refreshingChips.isNotEmpty() || refreshing,
             onTitleClick = { title ->
                 scope.launch {
                     // By source and url: a cleared database may have given the shown id to another title
@@ -123,45 +106,13 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
         )
     }
 
-    val onDismissRequest = { viewModel.setDialog(null) }
-    when (val dialog = state.dialog) {
-        is Dialog.AddDuplicateManga -> DuplicateMangaDialog(
-            duplicates = dialog.duplicates,
-            onDismissRequest = onDismissRequest,
-            onConfirm = { viewModel.addFavorite(dialog.manga) },
-            onOpenManga = {
-                viewModel.close()
-                navigator.push(MangaRoute(it.id))
-            },
-            onMigrate = { viewModel.setDialog(Dialog.Migrate(dialog.manga, it)) },
+    AddSeriesDialogs(viewModel.add, onLeave = viewModel::close)
+    state.removing?.let {
+        RemoveMangaDialog(
+            onDismissRequest = viewModel::keep,
+            onConfirm = { viewModel.remove(it) },
+            mangaToRemove = it,
         )
-        is Dialog.Migrate -> MigrateMangaDialog(
-            current = dialog.current,
-            target = dialog.target,
-            onClickTitle = {
-                viewModel.close()
-                navigator.push(MangaRoute(dialog.current.id))
-            },
-            onDismissRequest = onDismissRequest,
-        )
-        is Dialog.RemoveManga -> RemoveMangaDialog(
-            onDismissRequest = onDismissRequest,
-            onConfirm = { viewModel.changeMangaFavorite(dialog.manga) },
-            mangaToRemove = dialog.manga,
-        )
-        is Dialog.ChangeMangaCategory -> ChangeCategoryDialog(
-            initialSelection = dialog.initialSelection,
-            onDismissRequest = onDismissRequest,
-            onEditCategories = {
-                viewModel.close()
-                navigator.push(CategoryRoute)
-            },
-            onConfirm = { include, _ ->
-                viewModel.changeMangaFavorite(dialog.manga)
-                viewModel.moveMangaToCategories(dialog.manga, include)
-            },
-        )
-        null -> {}
     }
 }
 
@@ -169,7 +120,7 @@ fun RelatedTitlesSheetHost(manga: Manga, source: Source) {
 @Composable
 private fun shownTitles(titles: List<Manga>): List<Manga>? {
     val keys by remember { HiddenSeries.hiddenKeys }.collectAsStateWithLifecycle(null)
-    return remember(titles, keys) { keys?.let { HiddenSeries.listed(titles, it, ::SeriesKey) } }
+    return remember(titles, keys) { keys?.let { HiddenSeries.listed(titles, it) { SeriesKey.of(it) } } }
 }
 
 /** Starts at half height and drags to full; the grid scrolls inside it. */
@@ -185,7 +136,7 @@ private fun RelatedTitlesSheet(
         title = stringResource(MR.strings.related_titles_more_like_this),
         onDismissRequest = viewModel::close,
         modifier = Modifier.fillMaxSize(),
-        action = if (state.canRefresh(state.selected)) {
+        action = if (state.canRefresh && state.selected != null) {
             { RefreshButton(refreshing, viewModel::refresh) }
         } else {
             null
@@ -249,26 +200,20 @@ private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ChipRow(state: RelatedTitlesSheetViewModel.State, onSelect: (Chip) -> Unit) {
     val suggested = stringResource(MR.strings.related_titles_suggested)
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(state.chips, key = { it.toString() }) { chip ->
-            val selected = chip == state.selected
-            BrowseSourceChip(
-                selected = selected,
-                onClick = { onSelect(chip) },
-                icon = MaterialSymbols.Rounded.Check.takeIf { selected },
-                label = when (chip) {
-                    Chip.Source -> state.sourceName.takeIf { it.isNotBlank() && it.length <= MAX_SOURCE_LABEL }
-                        ?: suggested
-                    is Chip.Keyword -> chip.keyword
-                },
-                maxLabelWidth = MAX_CHIP_WIDTH,
-            )
+    val label = { chip: Chip ->
+        when (chip) {
+            Chip.Source -> state.sourceName.takeIf { it.isNotBlank() && it.length <= MAX_SOURCE_LABEL } ?: suggested
+            is Chip.Keyword -> chip.keyword
         }
     }
+    ChoiceWords(
+        words = state.chips.map { chip ->
+            val icon = MaterialSymbols.Rounded.Check.takeIf { chip == state.selected }
+            PlaceWord(label(chip), icon = icon, maxWidth = MAX_CHIP_WIDTH) { onSelect(chip) }
+        },
+        selected = state.chips.indexOf(state.selected).takeIf { it >= 0 },
+        kind = WordKind.SHEET,
+    )
 }
 
 /** Browse's grid: its columns, its comfortable or compact items, with the same in-library badge and dimming. */

@@ -61,6 +61,7 @@ class ChapterLoader(
                 }
 
                 val pages = loader.getPages()
+                    .let { chapterAudio.attachLocal(it, source, chapter.chapter) }
                     .onEach { it.chapter = chapter }
 
                 if (pages.isEmpty()) {

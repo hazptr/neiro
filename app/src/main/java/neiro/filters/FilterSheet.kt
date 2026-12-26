@@ -566,7 +566,7 @@ private fun FilterHeading(row: FilterRow.Heading, onToggle: () -> Unit) {
         if (row.expanded) MR.strings.neiro_filters_sheet_expanded else MR.strings.neiro_filters_sheet_collapsed,
     )
     val action = stringResource(
-        if (row.expanded) MR.strings.neiro_filters_sheet_collapse else MR.strings.neiro_filters_sheet_expand,
+        if (row.expanded) MR.strings.neiro_sheet_collapse else MR.strings.neiro_sheet_expand,
     )
     Row(
         modifier = Modifier

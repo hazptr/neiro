@@ -173,10 +173,6 @@
         <item quantity="other">%1$d filters from \"%2$s\" weren\'t found in this source\'s filters</item>
     </plurals>
 
-    <plurals name="preview_rating_votes">
-        <item quantity="one">%1$s vote</item>
-        <item quantity="other">%1$s votes</item>
-    </plurals>
     <plurals name="preview_stats_views">
         <item quantity="one">%1$s view</item>
         <item quantity="other">%1$s views</item>
@@ -185,21 +181,9 @@
         <item quantity="one">%1$s like</item>
         <item quantity="other">%1$s likes</item>
     </plurals>
-    <plurals name="preview_stats_followers">
-        <item quantity="one">%1$s follower</item>
-        <item quantity="other">%1$s followers</item>
-    </plurals>
     <plurals name="preview_rating_from_votes">
-        <item quantity="one">%1$s / %2$s from %3$s vote</item>
-        <item quantity="other">%1$s / %2$s from %3$s votes</item>
-    </plurals>
-    <plurals name="preview_trackers_count">
-        <item quantity="one">%1$d tracker</item>
-        <item quantity="other">%1$d trackers</item>
-    </plurals>
-    <plurals name="preview_links_count">
-        <item quantity="one">%1$d link</item>
-        <item quantity="other">%1$d links</item>
+        <item quantity="one">%1$s from %2$s vote</item>
+        <item quantity="other">%1$s from %2$s votes</item>
     </plurals>
     <plurals name="neiro_not_on_source_delete_chapters">
         <item quantity="one">Delete %d chapter?</item>
@@ -213,13 +197,29 @@
         <item quantity="one">%d download hidden</item>
         <item quantity="other">%d downloads hidden</item>
     </plurals>
+    <plurals name="neiro_uploads_more">
+        <item quantity="one">%d other upload</item>
+        <item quantity="other">%d other uploads</item>
+    </plurals>
+    <plurals name="neiro_uploads_more_groups">
+        <item quantity="one">%d more group</item>
+        <item quantity="other">%d more groups</item>
+    </plurals>
+    <plurals name="neiro_uploads_groups">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
+    </plurals>
+    <plurals name="neiro_languages_hidden">
+        <item quantity="one">%d hidden</item>
+        <item quantity="other">%d hidden</item>
+    </plurals>
+    <plurals name="neiro_story_filtered">
+        <item quantity="one">%d filtered</item>
+        <item quantity="other">%d filtered</item>
+    </plurals>
     <plurals name="neiro_chapters_missing">
         <item quantity="one">%d missing</item>
         <item quantity="other">%d missing</item>
-    </plurals>
-    <plurals name="neiro_genres_more">
-        <item quantity="one">%d more genre</item>
-        <item quantity="other">%d more genres</item>
     </plurals>
     <plurals name="neiro_match_unmatched_from">
         <item quantity="one">%1$s unmatched from %2$s</item>
@@ -253,6 +253,22 @@
         <item quantity="one">%d chapter will leave the list.</item>
         <item quantity="other">%d chapters will leave the list.</item>
     </plurals>
+    <plurals name="neiro_old_music_ask">
+        <item quantity="one">Old music files in %d chapter</item>
+        <item quantity="other">Old music files in %d chapters</item>
+    </plurals>
+    <plurals name="neiro_old_music_done">
+        <item quantity="one">%d chapter converted</item>
+        <item quantity="other">%d chapters converted</item>
+    </plurals>
+    <plurals name="neiro_sources_missing">
+        <item quantity="one">%1$d source missing</item>
+        <item quantity="other">%1$d sources missing</item>
+    </plurals>
+    <plurals name="neiro_setup_logged_out">
+        <item quantity="one">%1$d tracker logged out</item>
+        <item quantity="other">%1$d trackers logged out</item>
+    </plurals>
     <plurals name="neiro_browse_disabled_count">
         <item quantity="one">%1$d disabled</item>
         <item quantity="other">%1$d disabled</item>
@@ -270,8 +286,12 @@
         <item quantity="other">%1$d sources</item>
     </plurals>
     <plurals name="neiro_browse_search_all">
-        <item quantity="one">Search all %1$d sources</item>
+        <item quantity="one">Search %1$d source</item>
         <item quantity="other">Search all %1$d sources</item>
+    </plurals>
+    <plurals name="neiro_history_remove_series">
+        <item quantity="one">Remove %1$d series from history</item>
+        <item quantity="other">Remove %1$d series from history</item>
     </plurals>
     <plurals name="neiro_browse_in_library">
         <item quantity="one">%1$d in library</item>
@@ -320,5 +340,9 @@
     <plurals name="neiro_explorer_not_deleted">
         <item quantity="one">%1$s not deleted</item>
         <item quantity="other">%1$s not deleted</item>
+    </plurals>
+    <plurals name="neiro_story_votes">
+        <item quantity="one">%1$s vote</item>
+        <item quantity="other">%1$s votes</item>
     </plurals>
 </resources>

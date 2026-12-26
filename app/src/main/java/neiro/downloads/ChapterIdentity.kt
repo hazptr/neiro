@@ -55,27 +55,26 @@ object ChapterIdentity {
 
     /** [name]'s words as [sameName] compares them. */
     fun nameWords(name: String): List<String> {
-        val text = VOLUME.replace(name.lowercase(), " ").let { CHAPTER_WORD.replace(it, " ") }
+        val text = volumeInName.replace(name.lowercase(), " ").let { CHAPTER_WORD.replace(it, " ") }
         return WORD.findAll(text).map { match ->
             val word = match.value
             if (word.first().isDigit()) word.toBigDecimal().stripTrailingZeros().toPlainString() else word
         }.toList()
     }
 
-    private const val CHAPTER_WORDS = "chapter|chap|ch|episode|ep|cap|capítulo|capitulo|chapitre|kapitel|bölüm|глава"
+    internal const val CHAPTER_WORDS = "chapter|chap|ch|episode|ep|cap|capítulo|capitulo|chapitre|kapitel|bölüm|глава"
 
     /** A chapter word before its number: "Ch. 12", "Episode 3"; "Bonus Chapter", "Beach Episode" keep theirs. */
     private val CHAPTER_WORD = Regex("(?<!\\p{L})(?:$CHAPTER_WORDS)\\.?\\s*(?=\\d)")
-    private val VOLUME = Regex("(?<!\\p{L})(?:volume|vol|tome|tomo|том)\\.?\\s*\\d+(?:\\.\\d+)?")
     private val WORD = Regex("\\p{L}+|\\d+(?:\\.\\d+)?")
 
-    /** "Vol. 2", "Volume 02": a volume in a chapter's name. Group: the number. */
-    private val volumeInName = Regex("\\b(?:vol|volume)\\.?\\s*(\\d+(?:\\.\\d+)?)\\b", RegexOption.IGNORE_CASE)
+    /** "vol. 2", "tome 02": a volume in a chapter's name, in lowercase. Group: the number. */
+    internal val volumeInName = Regex("(?<!\\p{L})(?:volume|vol|tome|tomo|том)\\.?\\s*(\\d+(?:\\.\\d+)?)")
 
     /** [chapter]'s volume, from its volume or else its name, numbers written one way; null when it names none. */
     fun volumeOf(chapter: Chapter): String? {
         val volume = chapter.volume?.trim()?.takeIf { it.isNotEmpty() && !it.equals(Chapter.NAN, ignoreCase = true) }
-            ?: volumeInName.find(chapter.name)?.groupValues?.get(1)
+            ?: volumeInName.find(chapter.name.lowercase())?.groupValues?.get(1)
             ?: return null
         val number = volume.lowercase().toChapterNumber()
         return if (number >= 0) formatNumber(number) else volume.lowercase()
@@ -108,7 +107,7 @@ object ChapterIdentity {
 
     /** [chapter]'s groups, each normalised, blanks left out (a joint credit is each of its groups). */
     fun groupKeys(chapter: Chapter): Set<String> =
-        ChapterUploads.groupsOf(chapter).map(ChapterUploads::normalized).filter { it.isNotEmpty() }.toSet()
+        chapter.scanlators.map(ChapterUploads::normalized).filter { it.isNotEmpty() }.toSet()
 
     /** The same groups as a whole, each told apart as [sameGroupKey] does; none on both sides is the same. */
     fun sameGroups(a: Chapter, b: Chapter): Boolean {
@@ -137,7 +136,7 @@ object ChapterIdentity {
     private val languageTag = Regex("^\\[([a-z]{2}(?:[-_](?:[a-z]{2}|[0-9]{3}))?)]\\s*(\\S.*)$")
 
     /** [number] as a chapter list writes it: "7", "40.5". */
-    private fun formatNumber(number: Double): String =
+    internal fun formatNumber(number: Double): String =
         if (number % 1.0 == 0.0) {
             number.toLong().toString()
         } else {

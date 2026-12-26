@@ -453,9 +453,12 @@ androidComponents {
 
 // Neiro: the app's identity and version, layered on Mihon's. Kept in one block at the end of the file so
 // Mihon's own edits above, such as version bumps, merge without touching it.
-val neiroRelease = providers.fileContents(layout.settingsDirectory.file("neiro.properties")).asText.map { text ->
-    text.lineSequence().first { it.startsWith("release=") }.substringAfter('=').trim().toInt()
-}.get()
+fun neiroProperty(name: String) =
+    providers.fileContents(layout.settingsDirectory.file("neiro.properties")).asText.map { text ->
+        text.lineSequence().first { it.startsWith("$name=") }.substringAfter('=').trim().toInt()
+    }.get()
+val neiroRelease = neiroProperty("release")
+val neiroNext = neiroProperty("next")
 
 android {
     defaultConfig {
@@ -463,7 +466,30 @@ android {
         // versionCode is Mihon's times 100 plus the Neiro release, so it keeps rising across Mihon bumps
         versionCode = versionCode!! * 100 + neiroRelease
         versionName = "$versionName.$neiroRelease"
+        buildConfigField("int", "NEXT_BUILD", "0")
     }
+    buildTypes {
+        // Neiro Next: a release of its own that installs next to Neiro and updates from the next-* tags
+        create("next") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".next"
+            versionNameSuffix = "-next$neiroNext"
+            buildConfigField("int", "NEXT_BUILD", "$neiroNext")
+            matchingFallbacks.add("release")
+        }
+    }
+    sourceSets {
+        getByName("next").res.directories.add("src/debug/res")
+    }
+}
+
+androidComponents {
+    // The launcher entries, see neiro.app.LauncherIcon
+    onVariants { it.sources.manifests.addStaticManifestFile("src/icons/AndroidManifest.xml") }
+}
+
+aboutLibraries {
+    collect.configPath = file("config")
 }
 
 dependencies {

@@ -1,6 +1,11 @@
 package neiro.migration
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
+import neiro.downloads.CheckedMoveFs
+import neiro.downloads.FakeStorage
+import neiro.downloads.FolderRef
+import neiro.downloads.Place
 import org.junit.jupiter.api.Test
 
 class DownloadLeftoversTest {
@@ -88,5 +93,38 @@ class DownloadLeftoversTest {
         val note = BatchNote("content://x/tree/a", listOf(BatchEntry("a.cbz", "b.cbz", 1234), BatchEntry("c", "d")))
         BatchNote.decode(note.encode()) shouldBe note
         BatchNote.decode("{") shouldBe null
+    }
+
+    private val raw = FakeStorage()
+
+    private fun walk(settle: (Place) -> Unit = {}) = runBlocking {
+        walkLeftovers(CheckedMoveFs(raw), "/Source", { FolderRef("Source", it) }) { settle(it) }
+    }
+
+    @Test
+    fun `a walk settles the folders holding leftovers, and is whole once they left`() {
+        raw.putFile("/Source/One", "Ch 1.cbz", ByteArray(1))
+        raw.putFile("/Source/Two", ".neiro-copying-Ch 1.cbz", ByteArray(1))
+        val settled = mutableListOf<String>()
+        walk { settled += it.ref.series } shouldBe false
+        walk { place ->
+            settled += place.ref.series
+            raw.dir(place.uri)!!.children.clear()
+        } shouldBe true
+        settled shouldBe listOf("Two", "Two")
+        walk { settled += it.ref.series } shouldBe true
+        settled.size shouldBe 2
+    }
+
+    @Test
+    fun `a walk that couldn't list a folder isn't whole`() {
+        raw.putFile("/Source/One", "Ch 1.cbz", ByteArray(1))
+        raw.failList["/Source/One"] = 5
+        walk() shouldBe false
+        raw.failList.clear()
+        raw.failList["/Source"] = 5
+        walk() shouldBe false
+        raw.failList.clear()
+        walk() shouldBe true
     }
 }

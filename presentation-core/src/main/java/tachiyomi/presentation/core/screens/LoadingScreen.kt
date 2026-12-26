@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 
 @Composable
 fun LoadingScreen(modifier: Modifier = Modifier) {
+    if (neiro.look.lookLoading(modifier)) return
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,

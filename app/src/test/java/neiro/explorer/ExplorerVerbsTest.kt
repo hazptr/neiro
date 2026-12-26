@@ -44,6 +44,7 @@ import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.LocalSource
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Instant
 
@@ -128,6 +129,7 @@ class ExplorerVerbsTest {
             val path = if (ref.isLocal) "/.local/${ref.series}" else "/${ref.source}/${ref.series}"
             if (raw.dir(path) != null) Place(ref, path) else null
         }
+        every { listedNames(any()) } answers { raw.names(firstArg()).filterNot { it.startsWith(".") }.toSet() }
         // On a device the provider's folder and the storage's are one; here the chapters' files are the fake's
         every { deleteFolder(any()) } answers {
             val ref = firstArg<FolderRef>()
@@ -169,7 +171,6 @@ class ExplorerVerbsTest {
             chapterRepository = chapterRepository,
             sourceManager = sourceManager,
             sourcePreferences = mockk(relaxed = true),
-            viewImages = mockk(relaxed = true),
         ),
     ) {
         coEvery { targetFolder(any(), any()) } answers {
@@ -377,6 +378,131 @@ class ExplorerVerbsTest {
         historyOf(local.id) shouldBe (2_000L to 30L)
         // A listed chapter keeps its row, and its history with it
         historyOf(32) shouldBe (1_500L to 20L)
+    }
+
+    /** Where a download that left its own name ends when its move, and its way back, fail. */
+    private enum class Stuck { IN_FLIGHT, NAME_TAKEN, VANISHED }
+
+    /** The move of [file] out of [o] fails once it is under its in-flight name, and ends [stuck]. */
+    private fun fail(file: String, stuck: Stuck) {
+        var hidden: String? = null
+        raw.beforeOp = { op, folder, name, newName ->
+            if (op == "rename" && folder == o && name == file) hidden = newName
+            if (op == "moveInto" && name == hidden) {
+                // The other file moves at the same time
+                synchronized(raw) {
+                    when (stuck) {
+                        Stuck.IN_FLIGHT -> Unit
+                        Stuck.NAME_TAKEN -> raw.putFile(o, file, "another".encodeToByteArray())
+                        Stuck.VANISHED -> raw.dir(o)!!.children.remove(name)
+                    }
+                }
+                throw IOException("moving $name")
+            }
+            if (op == "rename" && name == hidden && stuck == Stuck.IN_FLIGHT) throw IOException("renaming $name")
+        }
+    }
+
+    /** [fresh]'s rows: id, URL and file. */
+    private val keptOlds = listOf(
+        Triple(31L, "old1", "Alpha_Chapter 1_old1.cbz"),
+        Triple(33L, "old3", "Alpha_Chapter 3_old3.cbz"),
+    )
+
+    /** The two moves, by the folder they move into. */
+    private val moving = listOf<Pair<String, suspend (ExplorerSeries) -> Unit>>(
+        t to { explorer.moveTo(listOf(ExplorerSelection(it)), target) },
+        "/.local/Ember Peak" to { explorer.toLocal(listOf(ExplorerSelection(it))) },
+    )
+
+    /** Afresh: [keptOlds] of the old series, no longer on its source, read, with history and downloads. */
+    private fun fresh(): ExplorerSeries {
+        setUp()
+        raw.root.children.clear()
+        raw.mkdirs(t)
+        fake.update(target) { emptyMap() }
+        journals.entries.clear()
+        fake.db = listOf(listed(21, "new1", 1, "Alpha"), listed(22, "new2", 2, "Gamma")) + listOf(
+            listed(31, "old1", 1, "Alpha", mangaId = old.id).copy(read = true),
+            listed(33, "old3", 3, "Alpha", mangaId = old.id).copy(read = true),
+        )
+        fake.keep(old, setOf("old1", "old3"))
+        fake.history.clear()
+        fake.history += listOf(read(31, 1_000, 60), read(33, 2_000, 30))
+        put(o, *keptOlds.map { it.third }.toTypedArray())
+        return orphanSeries(unknownFolder, raw.names(o), ExplorerStatus.NOT_ON_SOURCE, manga = old)
+    }
+
+    @Test
+    fun `a kept row whose download didn't arrive keeps its state, and has it again after the recovery`() {
+        for ((folder, verb) in moving) {
+            for (stuck in Stuck.entries) {
+                // Move to merges the first onto a listed chapter, and makes a row of the second
+                for ((id, url, file) in keptOlds) {
+                    withClue("$folder, $stuck, $file") {
+                        val series = fresh()
+                        val history = historyOf(id)
+                        fail(file, stuck)
+                        runBlocking { verb(series) }
+                        raw.beforeOp = { _, _, _, _ -> }
+
+                        raw.names(folder).count { !it.startsWith(".") } shouldBe 1
+                        if (stuck == Stuck.VANISHED) {
+                            fake.kept(old) shouldBe emptyMap()
+                        } else {
+                            fake.kept(old).keys shouldBe setOf(url)
+                            fake.db.single { it.id == id }.read shouldBe true
+                            historyOf(id) shouldBe history
+                            raw.names(o).any { it.startsWith(".neiro-in-") } shouldBe true
+                        }
+                        if (stuck == Stuck.IN_FLIGHT) {
+                            runBlocking { moves.recover(listOf(Place(unknownFolder, o), targetPlace)) }
+                            raw.names(o) shouldBe listOf(file)
+                            contentOf(o, file) shouldBe "$o/$file"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a move of kept rows stopped at any step loses no read state or history`() {
+        for ((folder, verb) in moving) {
+            for (n in 1..40) {
+                val series = fresh()
+                raw.ops = 0
+                raw.crashAt = n
+                val crashed = try {
+                    runBlocking { verb(series) }
+                    false
+                } catch (e: Crash) {
+                    true
+                }
+                raw.crashAt = Int.MAX_VALUE
+                runBlocking {
+                    val local = Place(FolderRef.local("Ember Peak"), l).takeIf { raw.dir(l) != null }
+                    moves.recover(listOfNotNull(Place(unknownFolder, o), targetPlace, local))
+                }
+                keptOlds.forEach { (id, url, file) ->
+                    withClue("$folder, $file, crash at op $n ($crashed)") {
+                        val row = fake.db.singleOrNull { it.id == id }
+                        val now = when {
+                            folder == l -> "Ember Peak/$file"
+                            url == "old1" -> "new1"
+                            else -> "old3#$OLD_SOURCE"
+                        }.let { new -> fake.db.singleOrNull { it.url == new } }
+                        if (file in raw.names(o)) row shouldNotBe null else now shouldNotBe null
+                        // Local's chapters take their state in [LocalEnds]
+                        if (row == null && folder == t) now!!.read shouldBe true
+                        (row != null) shouldBe (url in fake.kept(old))
+                        historyOf(row?.id ?: now!!.id) shouldNotBe null
+                    }
+                }
+                journals.entries.values.shouldBeEmpty()
+                if (!crashed) break
+            }
+        }
     }
 
     @Test
@@ -671,5 +797,13 @@ class ExplorerVerbsTest {
         seen.first() shouldBe series.chapters.map { ExplorerEntry.of(orphan, it.file) }.toSet()
         explorer.deleting.value.shouldBeEmpty()
         messages.progress.value shouldBe null
+    }
+
+    @Test
+    fun `a downloads folder that can't be read isn't measured, and reloads nothing`() {
+        val before = explorer.changes.value
+        val series = orphanSeries(unknownFolder, listOf("a.cbz"), ExplorerStatus.NONE)
+        runBlocking { explorer.measureMissing(listOf(series)) } shouldBe false
+        explorer.changes.value shouldBe before
     }
 }

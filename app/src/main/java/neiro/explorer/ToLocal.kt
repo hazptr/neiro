@@ -9,6 +9,7 @@ import neiro.downloads.LocalChapterState
 import neiro.downloads.LocalEnd
 import neiro.downloads.LocalSink
 import neiro.downloads.MoveFile
+import neiro.downloads.NotOnSourcePlan
 import neiro.downloads.collisionKey
 import neiro.downloads.isCbz
 import neiro.downloads.withoutCbz
@@ -87,22 +88,13 @@ internal object ToLocalPlan {
 
     /**
      * The updates handing Local's chapters of [end]'s folder ([chapters]) their downloads' states: a Local chapter's
-     * URL is `<folder>/<file>`, so each finds its own file's. Only ever more read: read and bookmark are added, never
-     * taken away, and progress only goes forward on an unread chapter.
+     * URL is `<folder>/<file>`, so each finds its own file's.
      */
     fun updates(end: LocalEnd, chapters: List<Chapter>): List<ChapterUpdate> {
         val byUrl = chapters.associateBy { it.url }
         return end.states.mapNotNull { state ->
             val chapter = byUrl["${end.folder}/${state.file}"] ?: return@mapNotNull null
-            val read = state.read && !chapter.read
-            val bookmark = state.bookmark && !chapter.bookmark
-            val progress = !chapter.read && !state.read && state.lastPageRead > chapter.lastPageRead
-            if (!read && !bookmark && !progress) return@mapNotNull null
-            ChapterUpdate(chapter.id) {
-                if (read) this.read = true
-                if (bookmark) this.bookmark = true
-                if (progress) lastPageRead = state.lastPageRead
-            }
+            NotOnSourcePlan.carried(chapter, state.read, state.bookmark, state.lastPageRead)
         }
     }
 }

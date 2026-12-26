@@ -86,6 +86,7 @@ class MangaBackupCreator(
             mangaObject
         }
             .also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }
+            .also { if (options.chapters) neiro.uploads.UploadPickBackup.fill(mangas, it) }
     }
 
     private companion object {

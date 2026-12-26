@@ -413,7 +413,7 @@ class DownloadManager(
      * @param newChapter the target chapter with the new name.
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) =
-        withContext(Dispatchers.IO) {
+        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) withContext@{
             val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
             val mangaDir = provider.getMangaDir(manga.title, source).getOrElse { e ->
                 logcat(LogPriority.ERROR, e) {

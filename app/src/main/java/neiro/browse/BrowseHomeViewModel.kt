@@ -8,7 +8,6 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
@@ -21,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -34,6 +35,7 @@ import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import neiro.extension.ExtensionAutoUpdates
 import neiro.library.HiddenSeries
+import neiro.setup.InstallPermission
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
@@ -52,11 +54,14 @@ class BrowseHomeViewModel(
     private val sourceRepository: SourceRepository,
     private val sourcePreferences: SourcePreferences,
     private val browsePreferences: BrowsePreferences,
-    basePreferences: BasePreferences,
     getExtensionStores: GetExtensionStores,
+    private val installPermission: InstallPermission,
 ) : ViewModel() {
 
     private val steps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
+
+    /** Packages Android doesn't let the app install. */
+    private val refused = MutableStateFlow<Set<String>>(emptySet())
     private val isRefreshing = MutableStateFlow(false)
 
     private val extensions: Flow<Extensions> = combine(
@@ -92,20 +97,16 @@ class BrowseHomeViewModel(
         )
     }
 
-    internal val state: StateFlow<BrowseHomeState> = combine(
+    private val inLibrary: Flow<Map<Long, Int?>> = sourceRepository.getSourcesWithFavoriteCount().let { all ->
+        combine(all, HiddenSeries.sourceCounts(all) { it.id }, ::libraryCounts)
+    }
+
+    private val content: Flow<BrowseHomeState> = combine(
         sourceRepository.getSources(),
         extensions,
         settings,
-        // Series locked views hide don't count
-        HiddenSeries.sourceCounts(sourceRepository.getSourcesWithFavoriteCount()) { it.id },
-        combine(
-            steps,
-            isRefreshing,
-            basePreferences.extensionInstaller.changes(),
-            ExtensionAutoUpdates.runningPackages,
-            ::Progress,
-        ),
-    ) { sources, extensions, settings, favorites, progress ->
+        inLibrary,
+    ) { sources, extensions, settings, inLibrary ->
         val extensionOf = buildMap {
             extensions.loaded.forEach { ext -> ext.sources.forEach { put(it.id, ext.pkgName to ext.name) } }
         }
@@ -122,7 +123,7 @@ class BrowseHomeViewModel(
             ),
         )
         val installedPackages = extensions.installed.mapTo(HashSet()) { it.pkgName }
-        val offers = storeOffers(extensions.available, installedPackages, null, settings.hiddenStores) {
+        val offers = storeOffers(extensions.available, installedPackages, settings.hiddenStores) {
             it.contentWarning in settings.contentWarnings
         }
         val (browsable, hasAdult) = browsableOffers(offers, settings.showAdultOffers)
@@ -130,7 +131,6 @@ class BrowseHomeViewModel(
         val byId = sources.associateBy { it.id }
         BrowseHomeState(
             isLoading = false,
-            isRefreshing = progress.refreshing,
             sources = sources,
             extensionOf = extensionOf,
             languageOrder = languageOrder,
@@ -149,12 +149,20 @@ class BrowseHomeViewModel(
             pinned = pinOrder(settings.pinnedIds, settings.pinOrder) { names[it].orEmpty() }.mapNotNull { byId[it] },
             hiddenStores = settings.hiddenStores,
             showAdultOffers = settings.showAdultOffers,
-            inLibrary = favorites.associate { (source, count) -> source.id to count.toInt() },
+            inLibrary = inLibrary,
             remembered = extensions.remembered,
-            steps = progress.steps,
-            autoUpdating = progress.autoUpdating,
-            installer = progress.installer,
         )
+    }
+
+    /** What an install changes comes last: each of its steps would build the lists again. */
+    internal val state: StateFlow<BrowseHomeState> = combine(
+        content,
+        steps,
+        isRefreshing,
+        refused,
+        ExtensionAutoUpdates.runningPackages,
+    ) { content, steps, refreshing, refused, autoUpdating ->
+        content.copy(steps = steps, isRefreshing = refreshing, refused = refused, autoUpdating = autoUpdating)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), BrowseHomeState())
@@ -197,9 +205,33 @@ class BrowseHomeViewModel(
 
     fun toggleAdultOffers() = browsePreferences.showAdultOffers.getAndSet { !it }
 
-    fun install(extension: Extension.Available) = track(extension.pkgName, extensionManager.installExtension(extension))
+    fun install(extension: Extension.Available) =
+        track(
+            extension.pkgName,
+            allowed(extension.pkgName, extension.sources.map { it.id }) {
+                extensionManager.installExtension(extension)
+            },
+        )
 
-    fun update(extension: Extension.Installed) = track(extension.pkgName, extensionManager.updateExtension(extension))
+    fun update(extension: Extension.Installed) = when {
+        // Neiro's own copy, which it replaces itself
+        extension is Extension.Loaded && !extension.isShared ->
+            track(extension.pkgName, extensionManager.updateExtension(extension))
+        else -> track(
+            extension.pkgName,
+            allowed(extension.pkgName, emptyList()) {
+                extensionManager.updateExtension(extension)
+            },
+        )
+    }
+
+    /** [install] once the app may, asking for that when it's needed; an error when it may not. */
+    private fun allowed(pkgName: String, sources: List<Long>, install: () -> Flow<InstallStep>) = flow {
+        emit(InstallStep.Pending)
+        val isAllowed = installPermission.await(sources)
+        refused.update { if (isAllowed) it - pkgName else it + pkgName }
+        if (isAllowed) emitAll(install()) else emit(InstallStep.Error)
+    }
 
     fun cancel(extension: Extension) {
         extensionManager.cancelInstallUpdateExtension(extension)
@@ -226,13 +258,6 @@ class BrowseHomeViewModel(
         val available: List<Extension.Available>,
         val stores: List<ExtensionStore>,
         val remembered: Map<String, Set<Long>>,
-    )
-
-    private class Progress(
-        val steps: Map<String, InstallStep>,
-        val refreshing: Boolean,
-        val installer: BasePreferences.ExtensionInstaller,
-        val autoUpdating: Set<String>,
     )
 
     private class Settings(
@@ -278,14 +303,15 @@ internal data class BrowseHomeState(
     val hiddenStores: Set<String> = emptySet(),
     /** Whether Get sources lists 18+ extensions. */
     val showAdultOffers: Boolean = false,
-    /** Library series per source id. */
-    val inLibrary: Map<Long, Int> = emptyMap(),
+    /** Library series per source id, from [libraryCounts]. */
+    val inLibrary: Map<Long, Int?> = emptyMap(),
     /** The source ids of each extension seen loaded, by package. */
     val remembered: Map<String, Set<Long>> = emptyMap(),
     val steps: Map<String, InstallStep> = emptyMap(),
     /** Packages updating without the user. */
     val autoUpdating: Set<String> = emptySet(),
-    val installer: BasePreferences.ExtensionInstaller? = null,
+    /** Packages Android doesn't let the app install. */
+    val refused: Set<String> = emptySet(),
 ) {
     /** Every installed source's row once and each extension without sources, for search. */
     internal val entries: List<SourceEntry> by lazy {
@@ -313,7 +339,9 @@ internal data class BrowseHomeState(
         is Extension.NotLoaded -> remembered[extension.pkgName]
     }
 
-    fun inLibrary(ids: Collection<Long>): Int = ids.sumOf { inLibrary[it] ?: 0 }
+    /** The library series of [ids]; null when a locked view hides the only ones, which must not pass for none. */
+    fun inLibrary(ids: Collection<Long>): Int? = ids.sumOf { inLibrary[it] ?: 0 }
+        .takeIf { shown -> shown > 0 || ids.none { it in inLibrary && inLibrary[it] == null } }
 
     /** Disabled extensions, for the chip, search and their sheet. */
     internal val disabled: List<DisabledItem> by lazy {

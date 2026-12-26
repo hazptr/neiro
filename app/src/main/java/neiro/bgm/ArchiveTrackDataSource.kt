@@ -34,7 +34,7 @@ fun isArchiveTrackUri(uri: Uri): Boolean = uri.scheme == ARCHIVE_SCHEME
 /**
  * Streams a track straight out of a downloaded archive, so it is never held whole in memory or
  * copied anywhere. Entries are read in order: a seek reopens the entry and reads up to the position,
- * so it costs time linear in the position; the restart of a loop costs nothing.
+ * so it costs time linear in the position.
  */
 @OptIn(UnstableApi::class)
 class ArchiveTrackDataSource(private val context: Context) : BaseDataSource(/* isNetwork = */ false) {

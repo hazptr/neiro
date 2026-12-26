@@ -130,6 +130,7 @@ class ReaderViewModel(
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
     private val chapterAudio: ChapterAudioSupport,
+    readingLog: neiro.readinglog.ReadingLog,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -142,6 +143,8 @@ class ReaderViewModel(
 
         fun create(@Assisted savedState: SavedStateHandle): ReaderViewModel
     }
+
+    private val neiroSittings = neiro.readinglog.SittingRecorder(readingLog, appScope)
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
@@ -224,6 +227,10 @@ class ReaderViewModel(
      */
     private lateinit var chapterList: List<ReaderChapter>
 
+    /** Neiro: the chapters that next and previous go through, in reading order. */
+    val chapters: List<Chapter>
+        get() = if (::chapterList.isInitialized) chapterList.map { it.chapter } else emptyList()
+
     private suspend fun loadChapterList(): List<ReaderChapter> {
         val manga = manga!!
         val chapters = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
@@ -234,6 +241,7 @@ class ReaderViewModel(
                     filtered + getUnfilteredChapterList().filter { it.id == chapterId }
                 }
             }
+            .let { neiro.uploads.ChapterListFilter.apply(it, manga, keepId = chapterId) { chapter -> chapter } }
 
         val selectedChapter = chapters.find { it.id == chapterId }
             ?: error("Requested chapter of id $chapterId not found in chapter list")
@@ -283,7 +291,6 @@ class ReaderViewModel(
         }
 
         return chaptersForReader
-            .let { neiro.uploads.ChapterListFilter.apply(it, manga, keepId = chapterId) { chapter -> chapter } }
             .sortedWith(getChapterSort(manga, sortDescending = false))
             .run {
                 if (readerPreferences.skipDupe.get()) {
@@ -295,6 +302,7 @@ class ReaderViewModel(
             .run {
                 if (basePreferences.downloadedOnly.get()) {
                     filterDownloaded(manga, downloadCache)
+                        .let { neiro.downloads.DownloadedOnly.withOpened(this, it, chapterId) }
                 } else {
                     this
                 }
@@ -462,6 +470,9 @@ class ReaderViewModel(
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
         try {
             withContext(Dispatchers.IO) {
+                // Neiro: the time so far is the chapter's being left
+                updateHistory()
+                restartReadTimer()
                 loadChapter(loader, chapter)
             }
         } catch (e: Throwable) {
@@ -473,6 +484,55 @@ class ReaderViewModel(
             mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
         }
     }
+
+    /**
+     * Neiro: opens [chapterId], from the list or another upload, in place of the current one, at the page [page] gives
+     * for its number of pages, or says why it can't. What is open stays then.
+     */
+    suspend fun openChapter(chapterId: Long, page: (pages: Int) -> Int): Throwable? {
+        val loader = loader ?: return state.value.initError ?: IllegalStateException()
+        val previousId = this.chapterId
+        var loading: ReaderChapter? = null
+        mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
+        return try {
+            withContext(Dispatchers.IO) {
+                updateHistory()
+                restartReadTimer()
+                progressWrites.withLock {}
+                this@ReaderViewModel.chapterId = chapterId
+                val list = loadChapterList()
+                val chapter = list.first { it.chapter.id == chapterId }
+                chapter.ref()
+                loading = chapter
+                loader.loadChapter(chapter)
+                val opensAt = page(chapter.pages!!.size)
+                chapter.requestedPage = opensAt
+                chapterList = list
+                withContext(Dispatchers.Main) {
+                    chapterPageIndex = opensAt
+                    openedChapter = chapterId
+                    openedOn[chapterId] = opensAt
+                    mutableState.update { it.copy(initError = null) }
+                }
+                loadChapter(loader, chapter)
+            }
+            null
+        } catch (e: Throwable) {
+            this.chapterId = previousId
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
+            e
+        } finally {
+            loading?.unref()
+            mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
+        }
+    }
+
+    /** Neiro: the chapter [openChapter] opened, until a new viewer shows it: the old one would keep its own place. */
+    var openedChapter: Long? = null
+
+    /** Neiro: the page each chapter was opened on through [openChapter]. */
+    val openedOn = HashMap<Long, Int>()
 
     private var nextChapterPreloadJob: Job? = null
 
@@ -549,15 +609,18 @@ class ReaderViewModel(
      * read, update tracking services, enqueue downloaded chapter deletion, and updating the active chapter if this
      * [page]'s chapter is different from the currently active.
      */
-    fun onPageSelected(page: ReaderPage) {
+    fun onPageSelected(page: ReaderPage, selectMusic: Boolean = true) {
         // InsertPage doesn't change page progress
         if (page is InsertPage) {
             return
         }
 
         // The webtoon viewer reports the top of the viewport to bgm itself, see ReaderBgmController
-        if (ReadingMode.isPagerType(getMangaReadingMode()) || basePreferences.highQualityRenderer.get()) {
-            bgm.onPageChanged(page)
+        val isPageByPage = ReadingMode.isPagerType(getMangaReadingMode()) || basePreferences.highQualityRenderer.get()
+        when {
+            !selectMusic -> Unit
+            isPageByPage -> bgm.onPageChanged(page)
+            else -> bgm.onPageSelected(page)
         }
 
         val selectedChapter = page.chapter
@@ -602,13 +665,14 @@ class ReaderViewModel(
             if (!isNextChapterDownloaded) return@launch
             downloadedAheadFor = chapters
 
-            val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id).run {
-                if (readerPreferences.skipDupe.get()) {
-                    removeDuplicates(nextChapter)
-                } else {
-                    this
-                }
-            }.take(downloadAheadAmount)
+            val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id)
+                .let { neiro.uploads.ShownUploads.only(manga.id, it, keepId = nextChapter.id) }.run {
+                    if (readerPreferences.skipDupe.get()) {
+                        removeDuplicates(nextChapter)
+                    } else {
+                        this
+                    }
+                }.take(downloadAheadAmount)
 
             downloadManager.downloadChapters(
                 manga,
@@ -679,6 +743,7 @@ class ReaderViewModel(
         chapterPageIndex = pageIndex
 
         if (incognitoMode || page.status is Page.State.Error) return
+        neiroSittings.shown(readerChapter.chapter.id, pageIndex, readerChapter.pages?.lastIndex)
 
         val read = readerChapter.chapter.read || readerChapter.pages?.lastIndex == pageIndex
         // A page change in another chapter would replace that chapter's pending save
@@ -775,6 +840,7 @@ class ReaderViewModel(
             val sessionReadDuration = chapterReadStartTime?.let { (endTime - it).inWholeMilliseconds } ?: 0
             chapterReadStartTime = null
 
+            neiroSittings.read(chapterId, endTime, sessionReadDuration)
             upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
         }
     }

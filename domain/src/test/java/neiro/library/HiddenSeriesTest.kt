@@ -31,7 +31,7 @@ class HiddenSeriesTest {
 
     @Test
     fun `once read only the hidden series are`() = runTest {
-        HiddenSeries.publish(hidden = setOf(1), locked = setOf(1, 2), hiddenBySource = mapOf(7L to 1))
+        HiddenSeries.publish(hidden = setOf(1), locked = setOf(1, 2), hiddenKeys = setOf(SeriesKey(7, "/a")))
         HiddenSeries.isHidden(1) shouldBe true
         HiddenSeries.isHidden(2) shouldBe false
         HiddenSeries.awaitVisible(listOf(1L, 2L, 3L)) { it } shouldBe listOf(2L, 3L)

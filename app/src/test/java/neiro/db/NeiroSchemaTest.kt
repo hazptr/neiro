@@ -94,11 +94,13 @@ class NeiroSchemaTest {
             "neiro_kept_chapter",
             "neiro_open_journal",
             "neiro_category_parent",
-            "neiro_category_image",
             "neiro_category_lock",
             "neiro_update_run",
             "neiro_update_result",
             "neiro_update_last",
+            "neiro_home_page",
+            "neiro_read_series",
+            "neiro_read_sitting",
         )
     }
 
@@ -209,7 +211,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 46
+        bodies.size shouldBe 42
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -286,11 +288,13 @@ class NeiroSchemaTest {
         // No marker of a complete setup: the skipped table had no triggers, so the next setup sweeps
         t.column("SELECT name FROM neiro_schema ORDER BY name") shouldBe
             listOf(
-                "neiro_category_image",
                 "neiro_category_lock",
                 "neiro_category_parent",
+                "neiro_home_page",
                 "neiro_kept_chapter",
                 "neiro_open_journal",
+                "neiro_read_series",
+                "neiro_read_sitting",
                 "neiro_related_section",
                 "neiro_related_title",
                 "neiro_series_setting",
@@ -473,7 +477,6 @@ class NeiroSchemaTest {
         }
         // Only the ones on Neiro's own tables and on categories are left
         t.triggers() shouldBe listOf(
-            "neiro_category_image__ref0",
             "neiro_category_lock__ref0",
             "neiro_category_parent__ref0",
             "neiro_category_parent__ref1",
@@ -730,10 +733,10 @@ class NeiroSchemaTest {
         schema.setup(t.driver)
 
         t.triggers() shouldBe listOf(
-            "neiro_category_image__ref0",
             "neiro_category_lock__ref0",
             "neiro_category_parent__ref0",
             "neiro_category_parent__ref1",
+            "neiro_home_page__ref0",
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",

@@ -1,5 +1,6 @@
 package neiro.series
 
+import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguageDisplay
 import neiro.thumbnails.ChapterThumbnailPreferences
 import neiro.thumbnails.ChapterThumbnails
@@ -50,6 +51,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.CHAPTER_LANGUAGE_DISPLAY to { value ->
             value.takeIf { ChapterLanguageDisplay.entries.any { it.value == value } }
         },
+        SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
     )
 
@@ -96,11 +98,17 @@ internal object SeriesSettingsImport {
         values.forEach { (key, value) ->
             val prefix = SHAPES.keys.firstOrNull { key.startsWith(it) } ?: return@forEach
             keys += key
-            val series = SeriesKey.parse(key.removePrefix(prefix)) ?: return@forEach
+            val series = seriesKey(key.removePrefix(prefix)) ?: return@forEach
             val shape = SHAPES.getValue(prefix)
             shape.read(value)?.let { rows += Row(series, shape.name, it) }
         }
         return Plan(rows, keys)
+    }
+
+    /** The series of the `<source>_<url>` key older builds put in preference names; null when it isn't one. */
+    private fun seriesKey(titleKey: String): SeriesKey? {
+        val source = titleKey.substringBefore('_', missingDelimiterValue = "").toLongOrNull() ?: return null
+        return SeriesKey(source, titleKey.substringAfter('_'))
     }
 
     /** A set of names as stored: a JSON array, sorted. */

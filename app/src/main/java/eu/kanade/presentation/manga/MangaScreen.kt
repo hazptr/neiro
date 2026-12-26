@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.look.SmallExtendedFloatingActionButton
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
@@ -92,7 +92,7 @@ fun MangaScreen(
     onTagSearch: (String) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
-    chapterChips: @Composable () -> Unit,
+    chapterSheet: neiro.chapters.ChapterSheetModel,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -129,8 +129,34 @@ fun MangaScreen(
         }
     }
 
+    val story = neiro.story.rememberStory(
+        state = state,
+        nextUpdate = nextUpdate,
+        actions = neiro.story.StoryActions(
+            onBack = navigateUp,
+            onLibrary = onAddToLibraryClicked,
+            onDownload = onDownloadActionClicked,
+            onCategories = onEditCategoryClicked,
+            onTracking = onTrackingClicked,
+            onWebView = onWebViewClicked,
+            onCopyLink = onWebViewLongClicked,
+            onShare = onShareClicked,
+            onInterval = onEditFetchIntervalClicked,
+            onMigrate = onMigrateClicked,
+            onNotes = onEditNotesClicked,
+            onRefresh = onRefresh,
+            onFilter = onFilterButtonClicked,
+            onCover = onCoverClicked,
+            onSearch = onSearch,
+            onTag = onTagSearch,
+            onCopy = onCopyTagToClipboard,
+        ),
+        sheet = chapterSheet,
+    )
+
     if (!isTabletUi) {
         MangaScreenSmallImpl(
+            story = story,
             state = state,
             snackbarHostState = snackbarHostState,
             nextUpdate = nextUpdate,
@@ -147,7 +173,6 @@ fun MangaScreen(
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterClicked = onFilterButtonClicked,
-            chapterChips = chapterChips,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
@@ -169,6 +194,7 @@ fun MangaScreen(
         )
     } else {
         MangaScreenLargeImpl(
+            story = story,
             state = state,
             snackbarHostState = snackbarHostState,
             chapterSwipeStartAction = chapterSwipeStartAction,
@@ -185,7 +211,6 @@ fun MangaScreen(
             onTagSearch = onTagSearch,
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterButtonClicked = onFilterButtonClicked,
-            chapterChips = chapterChips,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
@@ -210,6 +235,7 @@ fun MangaScreen(
 
 @Composable
 private fun MangaScreenSmallImpl(
+    story: neiro.story.Story,
     state: MangaViewModel.State.Success,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
@@ -229,7 +255,6 @@ private fun MangaScreenSmallImpl(
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterClicked: () -> Unit,
-    chapterChips: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -260,9 +285,9 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
 ) {
     val chapterListState = rememberLazyListState()
-    val seriesHeader = neiro.preview.rememberSeriesHeader(chapterListState, state)
+    story.follow(chapterListState)
     val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
-    val notOnSource = neiro.downloads.rememberNotOnSource(state.manga)
+    val notOnSource = story.kept
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -278,6 +303,7 @@ private fun MangaScreenSmallImpl(
 
     Scaffold(
         topBar = {
+            if (neiro.story.StoryBar(story, solid = false)) return@Scaffold
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
@@ -308,20 +334,11 @@ private fun MangaScreenSmallImpl(
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
                 titleAlphaProvider = { titleAlpha },
-                backgroundAlphaProvider = { seriesHeader.barAlpha },
-                titleContent = { neiro.preview.SeriesBarTitle(seriesHeader, state.manga, onCoverClicked) },
-                modifier = neiro.ui.scrollToTopOnTap(chapterListState),
-            )
-            neiro.preview.SeriesHeaderOverlay(
-                seriesHeader,
-                state.manga,
-                state.source,
-                isAnySelected,
-                onTagSearch,
-                onCopyTagToClipboard,
+                backgroundAlphaProvider = { backgroundAlpha },
             )
         },
         bottomBar = {
+            neiro.story.StoryFoot(story)
             SharedMangaBottomActionMenu(
                 notOnSource = notOnSource,
                 selected = state.selectedChapters,
@@ -335,6 +352,7 @@ private fun MangaScreenSmallImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
+            if (neiro.story.FOOT_READS) return@Scaffold
             val isFABVisible = state.hasUnreadChapters && !isAnySelected
             SmallExtendedFloatingActionButton(
                 text = {
@@ -360,14 +378,13 @@ private fun MangaScreenSmallImpl(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
-            indicatorPadding = PaddingValues(top = topPadding),
-            header = seriesHeader,
         ) {
             val layoutDirection = LocalLayoutDirection.current
             VerticalFastScroller(
                 listState = chapterListState,
                 topContentPadding = topPadding,
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
+                labels = neiro.story.storyLabels(story),
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxHeight(),
@@ -378,41 +395,12 @@ private fun MangaScreenSmallImpl(
                         bottom = contentPadding.calculateBottomPadding(),
                     ),
                 ) {
-                    neiro.preview.seriesHeaderItems(
-                        list = this,
-                        header = seriesHeader,
-                        state = state,
-                        appBarPadding = topPadding,
-                        nextUpdate = nextUpdate,
-                        onCoverClick = onCoverClicked,
-                        doSearch = onSearch,
-                        onAddToLibraryClicked = onAddToLibraryClicked,
-                        onEditCategory = onEditCategoryClicked,
-                        onEditIntervalClicked = onEditIntervalClicked,
-                        onTrackingClicked = onTrackingClicked,
-                        onWebViewClicked = onWebViewClicked,
-                        onWebViewLongClicked = onWebViewLongClicked,
-                        onTagSearch = onTagSearch,
-                        onCopyTag = onCopyTagToClipboard,
-                        onEditNotes = onEditNotesClicked,
-                    )
-
-                    item(
-                        key = MangaScreenItem.CHAPTER_HEADER,
-                        contentType = MangaScreenItem.CHAPTER_HEADER,
-                    ) {
-                        neiro.chapters.ChapterListHeader(
-                            state,
-                            chapters.size,
-                            chapterChips,
-                            !isAnySelected,
-                            onFilterClicked,
-                        )
-                    }
+                    neiro.story.storyItems(this, story, topPadding)
 
                     sharedChapterItems(
+                        story = story,
                         manga = state.manga,
-                        chapters = listItem,
+                        chapters = story.list.items,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
@@ -425,6 +413,8 @@ private fun MangaScreenSmallImpl(
                         thumbnailsShown = thumbnailsShown,
                         notOnSource = notOnSource,
                     )
+
+                    neiro.story.storyEnd(this, story)
                 }
             }
         }
@@ -433,6 +423,7 @@ private fun MangaScreenSmallImpl(
 
 @Composable
 fun MangaScreenLargeImpl(
+    story: neiro.story.Story,
     state: MangaViewModel.State.Success,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
@@ -452,7 +443,6 @@ fun MangaScreenLargeImpl(
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
-    chapterChips: @Composable () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
@@ -485,7 +475,7 @@ fun MangaScreenLargeImpl(
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
     val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
-    val notOnSource = neiro.downloads.rememberNotOnSource(state.manga)
+    val notOnSource = story.kept
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -499,6 +489,7 @@ fun MangaScreenLargeImpl(
     var topBarHeight by remember { mutableIntStateOf(0) }
 
     val chapterListState = rememberLazyListState()
+    story.follow(chapterListState)
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
@@ -506,9 +497,9 @@ fun MangaScreenLargeImpl(
 
     Scaffold(
         topBar = {
+            if (neiro.story.StoryBar(story, true, Modifier.onSizeChanged { topBarHeight = it.height })) return@Scaffold
             MangaToolbar(
-                modifier = Modifier.onSizeChanged { topBarHeight = it.height }
-                    .then(neiro.ui.scrollToTopOnTap(chapterListState)),
+                modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
@@ -528,6 +519,7 @@ fun MangaScreenLargeImpl(
             )
         },
         bottomBar = {
+            neiro.story.StoryFoot(story)
             // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
             // navigation bar inset under the FAB
             SharedMangaBottomActionMenu(
@@ -538,14 +530,12 @@ fun MangaScreenLargeImpl(
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
                 onDownloadChapter = onDownloadChapter,
                 onMultiDeleteClicked = onMultiDeleteClicked,
-                fillFraction = 0.5f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.End),
+                fillFraction = 1f,
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
+            if (neiro.story.FOOT_READS) return@Scaffold
             val isFABVisible = state.hasUnreadChapters && !isAnySelected
             SmallExtendedFloatingActionButton(
                 text = {
@@ -586,28 +576,14 @@ fun MangaScreenLargeImpl(
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = contentPadding.calculateBottomPadding()),
                     ) {
-                        neiro.preview.SeriesInfoPane(
-                            state = state,
-                            appBarPadding = contentPadding.calculateTopPadding(),
-                            nextUpdate = nextUpdate,
-                            onCoverClick = onCoverClicked,
-                            doSearch = onSearch,
-                            onAddToLibraryClicked = onAddToLibraryClicked,
-                            onEditCategory = onEditCategoryClicked,
-                            onEditIntervalClicked = onEditIntervalClicked,
-                            onTrackingClicked = onTrackingClicked,
-                            onWebViewClicked = onWebViewClicked,
-                            onWebViewLongClicked = onWebViewLongClicked,
-                            onTagSearch = onTagSearch,
-                            onCopyTag = onCopyTagToClipboard,
-                            onEditNotes = onEditNotesClicked,
-                        )
+                        neiro.story.StoryPane(story, contentPadding.calculateTopPadding())
                     }
                 },
                 endContent = {
                     VerticalFastScroller(
                         listState = chapterListState,
                         topContentPadding = contentPadding.calculateTopPadding(),
+                        labels = neiro.story.storyLabels(story),
                     ) {
                         LazyColumn(
                             modifier = Modifier.fillMaxHeight(),
@@ -617,22 +593,12 @@ fun MangaScreenLargeImpl(
                                 bottom = contentPadding.calculateBottomPadding(),
                             ),
                         ) {
-                            item(
-                                key = MangaScreenItem.CHAPTER_HEADER,
-                                contentType = MangaScreenItem.CHAPTER_HEADER,
-                            ) {
-                                neiro.chapters.ChapterListHeader(
-                                    state,
-                                    chapters.size,
-                                    chapterChips,
-                                    !isAnySelected,
-                                    onFilterButtonClicked,
-                                )
-                            }
+                            neiro.story.storyItems(this, story, bar = null)
 
                             sharedChapterItems(
+                                story = story,
                                 manga = state.manga,
-                                chapters = listItem,
+                                chapters = story.list.items,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
@@ -698,6 +664,7 @@ private fun SharedMangaBottomActionMenu(
 }
 
 private fun LazyListScope.sharedChapterItems(
+    story: neiro.story.Story,
     manga: Manga,
     chapters: List<ChapterList>,
     isAnyChapterSelected: Boolean,
@@ -726,10 +693,11 @@ private fun LazyListScope.sharedChapterItems(
 
         when (item) {
             is ChapterList.MissingCount -> {
+                if (neiro.story.MissingLine(story, item)) return@items
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
-                val preview = neiro.preview.rememberChapterRow(manga, item.chapter, chapters, notOnSource)
+                val preview = neiro.story.rememberRow(story, item)
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -737,7 +705,7 @@ private fun LazyListScope.sharedChapterItems(
                             formatChapterNumber(item.chapter.chapterNumber),
                         )
                     } else {
-                        preview.displayName(item.chapter.name)
+                        item.chapter.name
                     },
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
@@ -782,6 +750,7 @@ private fun LazyListScope.sharedChapterItems(
                         onChapterSwipe(item, it)
                     },
                 )
+                neiro.story.UnderRow(story, preview, item, onDownloadChapter, downloadProgressProvider)
             }
         }
     }

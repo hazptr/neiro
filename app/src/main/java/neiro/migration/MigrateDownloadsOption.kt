@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +28,8 @@ import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
+import neiro.look.Checkbox
+import neiro.look.FilterChip
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -72,6 +72,7 @@ fun DownloadsDialogRow(current: Manga) {
     val selected by graph.migrateDownloadsPreferences.downloads.collectAsState()
     val count by produceState<Int?>(null, current.id) {
         value = withContext(Dispatchers.IO) {
+            graph.downloadFiles.awaitIndex()
             graph.downloadManager.getDownloadedChapterIds(graph.getChaptersByMangaId.await(current.id), current).size
         }
     }

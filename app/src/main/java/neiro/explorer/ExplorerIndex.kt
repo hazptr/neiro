@@ -25,7 +25,7 @@ internal data class IndexedFolder(val source: String, val series: String, val en
 /**
  * The downloads folder as the explorer last read it: every series folder, of known sources or not, with its chapters'
  * sizes. Rebuilt with each download index rebuild ([scan]); the only other reads are of folders a verb changed and of
- * chapters downloaded since ([measure]).
+ * chapters downloaded since ([folder]).
  */
 @Serializable
 internal data class SizeIndex(val folders: List<IndexedFolder> = emptyList()) {
@@ -80,17 +80,6 @@ internal data class SizeIndex(val folders: List<IndexedFolder> = emptyList()) {
             }
             return SizeIndex(folders)
         }
-
-        /**
-         * The sizes of the chapters [cacheNames] (as the download index names them) in the folder at [uri], each looked
-         * up on its own: an archive, else a folder. Entry name to size; a name found as neither is left out.
-         */
-        fun measure(fs: MoveFs, uri: String, cacheNames: Collection<String>): Map<String, Long> =
-            cacheNames.mapNotNull { name ->
-                val cbz = "$name.cbz"
-                fs.identity(uri, cbz)?.let { return@mapNotNull cbz to it.size.coerceAtLeast(0) }
-                fs.identity(uri, name)?.let { name to it.bytes.coerceAtLeast(0) }
-            }.toMap()
 
         private const val TMP_SUFFIX = "_tmp"
     }

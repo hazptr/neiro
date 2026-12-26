@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +44,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
-import neiro.preview.TonalRow
+import neiro.look.appLook
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
@@ -76,11 +75,11 @@ fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga
 @Composable
 fun SeriesRelatedRow(mangaId: Long, titles: List<Manga>, modifier: Modifier = Modifier) {
     val sheet = rememberRelatedTitlesSheet(mangaId)
-    TonalRow(
-        onClick = sheet::open,
-        leading = { Thumbnails(titles.take(THUMBNAILS)) },
+    appLook.seriesLink(
         label = stringResource(MR.strings.related_titles_more_like_this_count, titles.size),
+        onClick = sheet::open,
         modifier = modifier,
+        leading = { Thumbnails(titles.take(THUMBNAILS)) },
     )
 }
 
@@ -134,7 +133,7 @@ class SeriesRelatedViewModel(
 
     /** The titles shown: without the series locked views hide. */
     val titles: StateFlow<List<Manga>> = combine(mutableTitles, HiddenSeries.hiddenKeys) { titles, keys ->
-        HiddenSeries.listed(titles, keys, ::SeriesKey)
+        HiddenSeries.listed(titles, keys) { SeriesKey.of(it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var initialRefreshOver = false

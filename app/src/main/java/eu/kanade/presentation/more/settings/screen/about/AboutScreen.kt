@@ -40,6 +40,8 @@ import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.NewUpdateRoute
 import mihon.core.navigation.OpenSourceLicensesRoute
+import neiro.app.NextChannel
+import neiro.app.isFromStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
@@ -59,6 +61,7 @@ fun AboutScreen() {
     var isCheckingUpdates by remember { mutableStateOf(false) }
     val crashLogUtil = remember { context.appGraph.crashLogUtil }
     val is24HourSystem = rememberIs24HourSystem()
+    val isFromStore = remember { context.isFromStore() }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -96,7 +99,7 @@ fun AboutScreen() {
                 )
             }
 
-            if (updaterEnabled) {
+            if (updaterEnabled && !isFromStore) {
                 item {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.check_for_updates),
@@ -205,6 +208,7 @@ fun getVersionName(buildTime: String?): String {
                 }
             }
         }
+        NextChannel.isNext -> NextChannel.versionName
         isNightlyBuildType -> {
             "Nightly r${BuildConfig.COMMIT_COUNT}".let {
                 if (buildTime != null) {

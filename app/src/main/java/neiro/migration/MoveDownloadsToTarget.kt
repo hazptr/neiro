@@ -6,7 +6,6 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +19,7 @@ import logcat.LogPriority
 import mihon.domain.migration.models.MigrationFlag
 import neiro.downloads.FolderRef
 import neiro.downloads.HiddenRow
-import neiro.downloads.Listing
+import neiro.downloads.KeptRow
 import neiro.downloads.MigratedRows
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MoveFile
@@ -33,8 +32,7 @@ import neiro.downloads.fileName
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
 import neiro.downloads.validNames
-import neiro.library.ViewImages
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.pluralStringResource
@@ -71,8 +69,6 @@ class PlannedDownloads internal constructor(
     internal val chapterState: Boolean = true,
     /** The library change ending the migration, once the downloads are settled. */
     internal val end: MigrationEnd? = null,
-    /** Migrating, the old entry and the new one, for what follows the series to its new entry. */
-    internal val replaced: Pair<Manga, Manga>? = null,
 ) {
     /** Counts for the closing message, in chapters. */
     internal val counts = DownloadCounts(copy = !replace)
@@ -109,7 +105,7 @@ internal class DownloadOrigin(
     val label: String,
     val sourceId: Long,
     val language: String?,
-    val kept: Map<String, neiro.downloads.KeptRow> = emptyMap(),
+    val kept: Map<String, KeptRow> = emptyMap(),
 )
 
 /** What the file work did, in downloads: onto the new entry ([placed]), and those that didn't get there ([failed]). */
@@ -283,7 +279,6 @@ class MoveDownloadsToTarget(
     private val chapterRepository: ChapterRepository,
     private val sourceManager: SourceManager,
     private val sourcePreferences: SourcePreferences,
-    private val viewImages: ViewImages,
 ) {
 
     private val announcer = DownloadsAnnouncer(context, messages)
@@ -301,9 +296,8 @@ class MoveDownloadsToTarget(
             messages.messages.trySend(MigrationMessage(message))
             throw IllegalStateException(message)
         }
-        val replaced = (current to target).takeIf { replace }
         if (!preferences.downloads.get() || target.isLocal()) {
-            return PlannedDownloads(current = null, target = null, replaced = replaced)
+            return PlannedDownloads(current = null, target = null)
         }
         val stored = getManga.await(target.id) ?: target
         val old = getManga.await(current.id) ?: current
@@ -327,7 +321,6 @@ class MoveDownloadsToTarget(
                 notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
                 cover = MigrationFlag.CUSTOM_COVER in flags,
             ),
-            replaced = replaced,
         )
     }
 
@@ -341,9 +334,10 @@ class MoveDownloadsToTarget(
      * otherwise. What happened is said once the migration (or its bulk run) ends.
      */
     suspend operator fun invoke(planned: PlannedDownloads) {
-        planned.replaced?.let { (old, new) -> moveViewImages(old, new) }
         val current = planned.current ?: return
         val target = planned.target ?: return
+        // An index not read or built yet counts no downloads: they would stay behind with an entry leaving the library
+        files.awaitIndex()
         if (planned.replace) cancelQueued(current)
         val currentSource = planned.currentSource ?: return
         val targetSource = planned.targetSource ?: return
@@ -385,17 +379,6 @@ class MoveDownloadsToTarget(
         }
     }
 
-    /** Library views that show [old]'s cover show [new]'s: [old] leaves the library. */
-    private suspend fun moveViewImages(old: Manga, new: Manga) {
-        try {
-            viewImages.moveSeries(old, new)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to move view images to ${new.title}" }
-        }
-    }
-
     /** Cancels [current]'s queued downloads: it leaves the library. */
     private suspend fun cancelQueued(current: Manga) {
         downloadManager.getQueuedDownloadsByChapterId()
@@ -424,7 +407,7 @@ class MoveDownloadsToTarget(
         // Whatever an interrupted earlier move left in either folder is put right first
         files.recover(oldPlace, targetPlace)
         val oldChapters = chapterRepository.getChapterByMangaId(current.id).sortedBy { it.sourceOrder }
-        val oldFiles = listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
+        val oldFiles = files.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
         val old = downloads(current, oldChapters, oldFiles.keys)
         if (old.isEmpty()) throw IOException("None of the downloads of ${current.title} found in ${oldPlace.ref}")
         val origin = DownloadOrigin(
@@ -453,8 +436,8 @@ class MoveDownloadsToTarget(
                 resync = { files.refresh(oldDir to current, targetDir to target) },
             )
         } finally {
-            if (!copy && !shared) files.removeIfEmpty(current, currentSource, oldDir)
-            if (counts.placed == 0) files.removeIfEmpty(target, targetSource, targetDir)
+            if (!copy && !shared) files.removeIfEmpty(oldPlace.ref)
+            if (counts.placed == 0) files.removeIfEmpty(targetPlace.ref)
         }
     }
 
@@ -475,7 +458,7 @@ class MoveDownloadsToTarget(
      * with the old chapter's state when [chapterState]. A download an earlier run already put there byte for byte is
      * done in place. [end]: the migration's library change, handed to the journal ([onStart] once it is). [beforeFiles]
      * with the plan, before any file moves. [resync] once the files are settled. Counts into [counts]. Call holding both
-     * folders' locks, after recovering them. Returns the plan and the rows' URLs ([MovedDownloads]).
+     * folders' locks, after recovering them. Returns what became of each download ([MovedDownloads]).
      */
     internal suspend fun moveDownloads(
         origin: DownloadOrigin,
@@ -497,7 +480,7 @@ class MoveDownloadsToTarget(
         val targetNames = if (shared) {
             origin.names
         } else {
-            listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
+            files.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
         }
         val targetKept = NotOnSource.keptNow(target)
         val targetFiles = NotOnSource.files(target, targetChapters, targetNames)
@@ -548,31 +531,23 @@ class MoveDownloadsToTarget(
                 copies = copiesOf(chapter),
             )
         }
-        val moves = old.mapNotNull { (chapter, name) ->
-            if (name !in origin.names) return@mapNotNull null
-            val merge = plan.merges[chapter]
-            when {
-                merge != null ->
-                    MoveFile(name, provider.fileName(merge, name.isCbz), null, asRow(chapter, name), copiesOf(chapter))
-                chapter in plan.rows -> asRow(chapter, name)
-                else -> null
-            }
+        val going = old.filterValues { it in origin.names }.toList()
+        val moves = going.map { (chapter, name) ->
+            val row = asRow(chapter, name)
+            plan.merges[chapter]?.let { MoveFile(name, provider.fileName(it, name.isCbz), null, row, row.copies) }
+                ?: row
         }
         // Names the new entry's chapters read as their downloads: never a row's
         val reserved = listedTargets.flatMap { provider.validNames(it) }
 
         beforeFiles(plan)
+        val outcomes: List<Outcome?>
         val mark = TimeSource.Monotonic.markNow()
         messages.progress(MoveProgress(0, moves.size, if (copy) MoveKind.COPY else MoveKind.MOVE))
         try {
-            val merging = plan.merges.values.mapTo(HashSet()) { it.id }
-            downloadManager.getQueuedDownloadsByChapterId()
-                .filter { (id, _) -> id in merging }
-                .values.toList()
-                .takeIf { it.isNotEmpty() }
-                ?.let { downloadManager.cancelQueuedDownloads(it) }
+            files.cancelQueued(plan.merges.values.mapTo(HashSet()) { it.id })
             onStart()
-            val outcomes = files.moves.move(
+            outcomes = files.moves.move(
                 origin = oldPlace,
                 target = targetPlace,
                 files = moves,
@@ -597,20 +572,8 @@ class MoveDownloadsToTarget(
             }
             if (counts.placed > 0) seedGroupOrder(target)
         }
-        return MovedDownloads(plan, rowUrls)
+        return MovedDownloads(plan, rowUrls, going.map { (chapter, _) -> chapter.id }.zip(outcomes).toMap())
     }
-
-    /** The entries of the folder at [uri], as [listed] gives them. */
-    private fun listedNames(uri: String): Set<String>? = (files.fs.list(uri) as? Listing.Listed)?.nodes
-        ?.map { it.name }
-        ?.filterNot { it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX) }
-        ?.toSet()
-
-    /** [dir]'s entries by name, without our own files in flight and the downloader's temporary folders. */
-    internal fun listed(dir: UniFile): Map<String, UniFile>? = dir.listFiles()?.mapNotNull { file ->
-        val name = file.name ?: return@mapNotNull null
-        if (name.startsWith('.') || name.endsWith(Downloader.TMP_DIR_SUFFIX)) null else name to file
-    }?.toMap()
 
     /**
      * [manga]'s downloads among its folder's [names], as the app finds them ([NotOnSource.files]): chapter to file
@@ -620,11 +583,12 @@ class MoveDownloadsToTarget(
         manga: Manga,
         chapters: List<Chapter>,
         names: Collection<String>,
+        kept: Map<String, KeptRow>? = null,
     ): Map<Chapter, String> {
-        val kept = NotOnSource.files(manga, chapters, names)
+        val files = NotOnSource.files(manga, chapters, names, kept)
         val byFile = TreeMap<String, Chapter>(String.CASE_INSENSITIVE_ORDER)
         chapters.forEach { chapter ->
-            val file = kept.fileOf(chapter) ?: return@forEach
+            val file = files.fileOf(chapter) ?: return@forEach
             val other = byFile[file]
             if (other == null || fit(chapter, file) < fit(other, file)) byFile[file] = chapter
         }

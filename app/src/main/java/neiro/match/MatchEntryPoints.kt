@@ -34,6 +34,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CheckBox
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Link
+import neiro.chapters.ChapterPicker
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
 import tachiyomi.i18n.MR

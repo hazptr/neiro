@@ -7,11 +7,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
+import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguageDisplay.CODE
 import neiro.preview.ChapterLanguageDisplay.HIDDEN
 import neiro.preview.ChapterLanguageDisplay.NAME
 import neiro.series.FakeSharedPreferences
-import neiro.series.SeriesKey
 import neiro.series.SeriesSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

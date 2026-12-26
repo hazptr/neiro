@@ -1,14 +1,5 @@
 package neiro.filters
 
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -19,28 +10,24 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
-import kotlinx.coroutines.flow.first
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import neiro.filters.BrowseFilters.DefaultRetry
 import neiro.filters.BrowseFilters.Event
+import neiro.look.ChoiceWords
+import neiro.look.LookChip
+import neiro.look.LookIcon
+import neiro.look.PlaceWord
+import neiro.look.WordKind
+import neiro.look.lookIcon
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -242,109 +229,45 @@ private fun BrowseSourceChips(
     onSavedSearchLongClick: (SavedSearch) -> Unit,
     onFilterClick: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    val background = MaterialTheme.colorScheme.surface
-    val density = LocalDensity.current
-    val edgePadding = MaterialTheme.padding.small
-    val selectedIndex = listings.indexOfFirst { it.isSelected(listing, active) }.takeIf { it >= 0 }
-    LaunchedEffect(selectedIndex, listings) {
-        val index = selectedIndex ?: return@LaunchedEffect
-        // Waits for the chips to be laid out, then scrolls only as far as brings the selected one clear of the fades
-        val layout = snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount == listings.size }
-        val fade = with(density) { FADE_WIDTH.toPx() }
-        val item = layout.visibleItemsInfo.find { it.index == index }
-        if (item == null) {
-            listState.animateScrollToItem(index)
-            return@LaunchedEffect
-        }
-        val start = item.offset - layout.viewportStartOffset - fade
-        val end = item.offset + item.size - (layout.viewportEndOffset - fade)
-        when {
-            start < 0 && listState.canScrollBackward -> listState.animateScrollBy(start)
-            end > 0 && listState.canScrollForward -> listState.animateScrollBy(end)
+    val adjusting = listing is Listing.Search && active == null
+    val onItemClick = { item: BrowseListing ->
+        when (item) {
+            BrowseListing.Popular -> onListingClick(Listing.Popular)
+            BrowseListing.Latest -> onListingClick(Listing.Latest)
+            is BrowseListing.Saved -> onSavedSearchClick(item.savedSearch)
         }
     }
-    Row(
-        modifier = Modifier.padding(end = edgePadding, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .drawWithContent {
-                    drawContent()
-                    val width = FADE_WIDTH.toPx()
-                    if (listState.canScrollBackward) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(background, Color.Transparent),
-                                startX = 0f,
-                                endX = width,
-                            ),
-                            size = Size(width, size.height),
-                        )
-                    }
-                    if (listState.canScrollForward) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, background),
-                                startX = size.width - width,
-                                endX = size.width,
-                            ),
-                            topLeft = Offset(size.width - width, 0f),
-                        )
-                    }
+    val filterLabel = stringResource(
+        if (adjusting) MR.strings.neiro_filters_adjust_filters else MR.strings.neiro_filters_new_filter,
+    )
+    ChoiceWords(
+        words = listings.map { item ->
+            val savedSearch = (item as? BrowseListing.Saved)?.savedSearch
+            PlaceWord(
+                label = item.label,
+                onLongClick = savedSearch?.let { { onSavedSearchLongClick(it) } },
+                onLongClickLabel = stringResource(MR.strings.neiro_filters_edit_filter).takeIf { savedSearch != null },
+                icon = item.icon,
+                maxWidth = if (savedSearch != null) 160.dp else Dp.Infinity,
+                state = stringResource(MR.strings.label_default).takeIf { savedSearch?.isDefault == true },
+                note = stringResource(MR.strings.neiro_filters_partly_applied).takeIf {
+                    savedSearch != null && savedSearch.id in partlyRestoredIds
                 },
-            contentPadding = PaddingValues(horizontal = edgePadding),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            items(
-                items = listings,
-                key = {
-                    when (it) {
-                        is BrowseListing.Saved -> it.savedSearch.id
-                        else -> it.toString()
-                    }
-                },
-            ) { item ->
-                val savedSearch = (item as? BrowseListing.Saved)?.savedSearch
-                BrowseSourceChip(
-                    selected = item.isSelected(listing, active),
-                    onClick = {
-                        when (item) {
-                            BrowseListing.Popular -> onListingClick(Listing.Popular)
-                            BrowseListing.Latest -> onListingClick(Listing.Latest)
-                            is BrowseListing.Saved -> onSavedSearchClick(item.savedSearch)
-                        }
-                    },
-                    icon = item.icon,
-                    label = item.label,
-                    maxLabelWidth = if (savedSearch != null) 160.dp else Dp.Unspecified,
-                    onLongClick = savedSearch?.let { { onSavedSearchLongClick(it) } },
-                    onLongClickLabel = stringResource(MR.strings.neiro_filters_edit_filter),
-                    stateDescription = stringResource(MR.strings.label_default).takeIf {
-                        savedSearch?.isDefault == true
-                    },
-                    warning = stringResource(MR.strings.neiro_filters_partly_applied).takeIf {
-                        savedSearch != null && savedSearch.id in partlyRestoredIds
-                    },
-                )
-            }
-        }
-        if (showFilter) {
-            val adjusting = listing is Listing.Search && active == null
-            BrowseSourceIconChip(
-                selected = adjusting,
-                onClick = onFilterClick,
-                icon = MaterialSymbols.Rounded.FilterList,
-                contentDescription = stringResource(MR.strings.action_filter),
-                onClickLabel = stringResource(
-                    if (adjusting) MR.strings.neiro_filters_adjust_filters else MR.strings.neiro_filters_new_filter,
-                ),
+                onClick = { onItemClick(item) },
             )
-        }
-    }
+        },
+        selected = listings.indexOfFirst { it.isSelected(listing, active) }.takeIf { it >= 0 },
+        kind = WordKind.LISTINGS,
+        side = LookChip(
+            label = "",
+            role = Role.Button,
+            onClick = onFilterClick,
+            selected = adjusting,
+            icon = lookIcon(LookIcon.FILTER, MaterialSymbols.Rounded.FilterList),
+            contentDescription = stringResource(MR.strings.action_filter),
+            onClickLabel = filterLabel,
+        ).takeIf { showFilter },
+    )
 }
 
 private fun BrowseListing.isSelected(listing: Listing, active: SavedSearch?): Boolean = when (this) {
@@ -352,5 +275,3 @@ private fun BrowseListing.isSelected(listing: Listing, active: SavedSearch?): Bo
     BrowseListing.Latest -> listing == Listing.Latest
     is BrowseListing.Saved -> savedSearch.id == active?.id
 }
-
-private val FADE_WIDTH = 24.dp

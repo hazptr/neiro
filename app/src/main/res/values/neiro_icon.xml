@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated, see PORTING.md. -->
+<resources>
+    <color name="ic_launcher_teal">#00796B</color>
+    <color name="ic_launcher_blue">#2768C9</color>
+    <color name="ic_launcher_purple">#7A2E8E</color>
+    <color name="ic_launcher_red">#C22F1D</color>
+    <color name="ic_launcher_yellow">#F5B82E</color>
+    <color name="ic_launcher_paper">#E8DEC9</color>
+    <color name="neiro_splash_ink_teal">#00796B</color>
+    <color name="neiro_splash_ink_blue">#2768C9</color>
+    <color name="neiro_splash_ink_purple">#7A2E8E</color>
+    <color name="neiro_splash_ink_red">#C22F1D</color>
+    <color name="neiro_splash_ink_yellow">#8A5B00</color>
+    <color name="neiro_splash_ink_paper">#14211F</color>
+    <color name="neiro_splash_line_background">#F5F8F7</color>
+    <color name="neiro_splash_cut_background">#FFFFFF</color>
+    <color name="neiro_splash_material_background">#FAF8FF</color>
+    <integer name="neiro_splash_line_duration">725</integer>
+    <integer name="neiro_splash_cut_duration">815</integer>
+    <integer name="neiro_splash_material_duration">800</integer>
+</resources>

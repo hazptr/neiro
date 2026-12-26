@@ -25,7 +25,7 @@ enum class MangaCover(val ratio: Float) {
         data: Any?,
         modifier: Modifier = Modifier,
         contentDescription: String = "",
-        shape: Shape = MaterialTheme.shapes.extraSmall,
+        shape: Shape = neiro.look.lookCoverShape(or = MaterialTheme.shapes.extraSmall),
         onClick: (() -> Unit)? = null,
     ) {
         AsyncImage(

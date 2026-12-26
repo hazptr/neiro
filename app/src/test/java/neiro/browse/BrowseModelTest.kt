@@ -191,6 +191,31 @@ class BrowseModelTest {
     }
 
     @Test
+    fun `an extension whose only series a locked view hides isn't unused, nor does it say so`() {
+        val untrusted = Extension.NotLoaded.Reason.Untrusted("h", isObsolete = false)
+        val locked = notLoaded("ext.locked", "Locked", untrusted)
+        val partly = notLoaded("ext.partly", "Partly", untrusted)
+        val empty = notLoaded("ext.empty", "Empty", untrusted)
+        val state = BrowseHomeState(
+            installed = listOf(locked, partly, empty),
+            inLibrary = libraryCounts(
+                all = listOf(alpha to 2L, beta to 1L, gamma to 5L),
+                shown = listOf(gamma to 3L),
+            ),
+            remembered = mapOf(
+                "ext.locked" to setOf(1L, 20L),
+                "ext.partly" to setOf(2L, 3L),
+                "ext.empty" to setOf(20L),
+            ),
+        )
+        state.disabled.associate { it.extension.name to it.inLibrary } shouldBe
+            mapOf("Locked" to null, "Partly" to 3, "Empty" to 0)
+        removableUnused(state.disabled) shouldBe listOf(empty)
+        // Its sheet then asks before uninstalling
+        state.sheetModel(SheetTarget.Package("ext.locked"))!!.inLibrary shouldBe null
+    }
+
+    @Test
     fun `store offers leave out installed, hidden stores, disallowed warnings and other languages`() {
         val other = store("other")
         val offers = listOf(
@@ -202,12 +227,16 @@ class BrowseModelTest {
             listing("ext.nsfw", "Nsfw", "en", "en", warning = ContentWarning.NSFW),
             listing("ext.everyone", "Everyone", MULTI, MULTI),
         )
-        storeOffers(offers, setOf("ext.alpha"), setOf("en", "ja"), setOf(other.indexUrl)) {
+        val shown = storeOffers(offers, setOf("ext.alpha"), setOf(other.indexUrl)) {
             it.contentWarning == ContentWarning.SAFE
-        }.map { it.name } shouldBe listOf("New", "Omni")
-        storeOffers(offers, emptySet(), setOf("en", MULTI), emptySet()) { true }.map { it.name } shouldBe
+        }
+        shown.map { it.name } shouldBe listOf("Everyone", "French", "New", "Omni")
+        offersIn(shown, setOf("en", "ja")).map { it.name } shouldBe listOf("New", "Omni")
+        val all = storeOffers(offers, emptySet(), emptySet()) { true }
+        all.size shouldBe offers.size
+        offersIn(all, setOf("en", MULTI)).map { it.name } shouldBe
             listOf("Alpha", "Everyone", "Hidden", "New", "Nsfw", "Omni")
-        storeOffers(offers, emptySet(), null, emptySet()) { true }.size shouldBe offers.size
+        offersIn(all, null) shouldBe all
     }
 
     @Test
@@ -219,7 +248,7 @@ class BrowseModelTest {
         browsableOffers(listOf(adult, mixed, safe), showAdult = true) shouldBe (listOf(adult, mixed, safe) to true)
         browsableOffers(listOf(mixed, safe), showAdult = false) shouldBe (listOf(mixed, safe) to false)
         // 18+ disallowed in Settings: the offers come without them, so there is no chip either
-        val allowed = storeOffers(listOf(adult, mixed, safe), emptySet(), setOf("en"), emptySet()) {
+        val allowed = storeOffers(listOf(adult, mixed, safe), emptySet(), emptySet()) {
             it.contentWarning != ContentWarning.NSFW
         }
         browsableOffers(allowed, showAdult = true) shouldBe (listOf(mixed, safe) to false)
@@ -264,6 +293,8 @@ class BrowseModelTest {
         startsAName("plus", names) shouldBe false
         startsAName("solo leveling", names) shouldBe false
         startsAName(" ", names) shouldBe false
+        // Marks that make another letter count
+        startsAName("\u30AB", sequenceOf("\u30AC\u30FC\u30EB")) shouldBe false
     }
 
     @Test

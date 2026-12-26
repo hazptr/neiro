@@ -72,4 +72,16 @@ class NotOnSourcePlanTest {
         NotOnSourcePlan.anchoredOrder(-1, listOf(0L to 0L)) shouldBe -1
         NotOnSourcePlan.anchoredOrder(5, emptyList()) shouldBe null
     }
+
+    @Test
+    fun `state is carried only forward, and progress only between unread chapters`() {
+        val unread = Chapter.create().copy(id = 7, lastPageRead = 4)
+        fun page(onto: Chapter, read: Boolean, page: Int) =
+            NotOnSourcePlan.carried(onto, read, bookmark = false, page)?.let { it.read to it.lastPageRead }
+        page(unread, read = false, page = 9) shouldBe (null to 9)
+        page(unread, read = false, page = 3) shouldBe null
+        page(unread, read = true, page = 9) shouldBe (true to null)
+        page(unread.copy(read = true), read = false, page = 9) shouldBe null
+        NotOnSourcePlan.carried(unread.copy(bookmark = true), read = false, bookmark = true, page = 0) shouldBe null
+    }
 }

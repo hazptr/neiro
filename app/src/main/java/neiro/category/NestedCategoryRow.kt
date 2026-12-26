@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.Edit
+import neiro.look.lookCardItem
+import neiro.look.lookSelected
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
@@ -68,6 +71,59 @@ internal fun ReorderableCollectionItemScope.NestedCategoryRow(
         if (highlighted) colors.surfaceContainerHighest else colors.surfaceContainerLow,
         label = "color",
     )
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (child && !lifted) {
+            HorizontalDivider(
+                thickness = Dp.Hairline,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+        val iconSize = if (child) 20.dp else 24.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onRename)
+                .padding(start = contentStart)
+                .padding(vertical = if (child) 0.dp else MaterialTheme.padding.small)
+                .padding(start = MaterialTheme.padding.small, end = MaterialTheme.padding.medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.DragHandle,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(MaterialTheme.padding.medium)
+                    .size(iconSize)
+                    .draggableHandle(),
+            )
+            val style = LocalTextStyle.current
+            Text(
+                text = category.name,
+                modifier = Modifier.weight(1f),
+                style = if (child) style.copy(fontSize = style.fontSize * CHILD_TEXT) else style,
+                color = if (child) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
+            )
+            IconButton(onClick = onRename) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Edit,
+                    contentDescription = stringResource(MR.strings.action_rename_category),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Delete,
+                    contentDescription = stringResource(MR.strings.action_delete),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
+    }
+    val own = Modifier
+        .fillMaxWidth()
+        .then(if (highlighted) lookSelected() ?: Modifier else Modifier)
+        .padding(start = cardStart, bottom = gap)
+    if (lookCardItem(own, content)) return
     Surface(
         modifier = Modifier
             .padding(start = cardStart, bottom = gap)
@@ -76,53 +132,6 @@ internal fun ReorderableCollectionItemScope.NestedCategoryRow(
         color = color,
         shadowElevation = elevation,
     ) {
-        Column {
-            if (child && !lifted) {
-                HorizontalDivider(
-                    thickness = Dp.Hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-            }
-            val iconSize = if (child) 20.dp else 24.dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onRename)
-                    .padding(start = contentStart)
-                    .padding(vertical = if (child) 0.dp else MaterialTheme.padding.small)
-                    .padding(start = MaterialTheme.padding.small, end = MaterialTheme.padding.medium),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.DragHandle,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(MaterialTheme.padding.medium)
-                        .size(iconSize)
-                        .draggableHandle(),
-                )
-                val style = LocalTextStyle.current
-                Text(
-                    text = category.name,
-                    modifier = Modifier.weight(1f),
-                    style = if (child) style.copy(fontSize = style.fontSize * CHILD_TEXT) else style,
-                    color = if (child) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
-                )
-                IconButton(onClick = onRename) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Edit,
-                        contentDescription = stringResource(MR.strings.action_rename_category),
-                        modifier = Modifier.size(iconSize),
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Delete,
-                        contentDescription = stringResource(MR.strings.action_delete),
-                        modifier = Modifier.size(iconSize),
-                    )
-                }
-            }
-        }
+        Column(content = content)
     }
 }

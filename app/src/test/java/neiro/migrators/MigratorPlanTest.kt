@@ -27,9 +27,9 @@ class MigratorPlanTest {
             OfferCandidate(4, 1),
         )
         val versions = mapOf(1L to 2, 3L to 1)
-        entriesToOffer(entries, { it }, setOf(target, 1), versions, version = 2).map { it.mangaId } shouldBe
+        entriesToOffer(entries, setOf(target, 1), versions, version = 2).map { it.mangaId } shouldBe
             listOf(3L, 4L)
-        entriesToOffer(entries, { it }, setOf(target, 1), versions, version = 3).map { it.mangaId } shouldBe
+        entriesToOffer(entries, setOf(target, 1), versions, version = 3).map { it.mangaId } shouldBe
             listOf(1L, 3L, 4L)
     }
 

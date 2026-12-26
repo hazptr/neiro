@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BadgeGroup(
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.extraSmall,
+    shape: Shape = neiro.look.lookBadgeShape(or = MaterialTheme.shapes.extraSmall),
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(modifier = modifier.clip(shape)) {
@@ -41,6 +41,7 @@ fun Badge(
     textColor: Color = MaterialTheme.colorScheme.onSecondary,
     shape: Shape = RectangleShape,
 ) {
+    if (neiro.look.lookBadge(text, null, color, textColor, modifier.clip(shape))) return
     Text(
         text = text,
         modifier = modifier
@@ -62,6 +63,7 @@ fun Badge(
     iconColor: Color = MaterialTheme.colorScheme.onSecondary,
     shape: Shape = RectangleShape,
 ) {
+    if (neiro.look.lookBadge(null, imageVector, color, iconColor, modifier.clip(shape))) return
     val iconContentPlaceholder = "[icon]"
     val text = buildAnnotatedString {
         appendInlineContent(iconContentPlaceholder)

@@ -38,21 +38,19 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** The home tabs' order and which of them show. Rows drag into order; More, which holds Settings, always shows. */
+/** The bar's tabs in order, then what else can go there. Rows drag into order; More, which holds Settings, stays. */
 @Composable
 fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
-    val rows = remember {
-        HomeTabs.arrange(HomeTabs.all, HomeTabs.parseOrder(preferences.tabOrder.get()), emptySet(), null)
-            .toMutableStateList()
-    }
-    val hidden = remember { preferences.hiddenTabs.get().toMutableStateList() }
+    val bar = remember { HomeTabs.parse(preferences.tabs.get()) }
+    val rows = remember { (bar + (HomeTabs.all - bar.toSet())).toMutableStateList() }
+    val shown = remember { bar.toMutableStateList() }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         rows.add(to.index, rows.removeAt(from.index))
     }
     val moveUp = stringResource(MR.strings.neiro_move_up)
     val moveDown = stringResource(MR.strings.neiro_move_down)
-    val isDefault = rows.toList() == HomeTabs.all && hidden.isEmpty()
+    val arranged = rows.filter { it in shown }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -60,15 +58,14 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
         text = {
             LazyColumn(state = listState) {
                 itemsIndexed(rows, key = { _, tab -> HomeTabs.id(tab)!! }) { index, tab ->
-                    val id = HomeTabs.id(tab)!!
-                    ReorderableItem(reorderState, key = id) { isDragging ->
+                    ReorderableItem(reorderState, key = HomeTabs.id(tab)!!) { isDragging ->
                         val move = { by: Int -> rows.add(index + by, rows.removeAt(index)) }
                         HomeTabRow(
                             tab = tab,
-                            shown = id !in hidden,
-                            canHide = id != HomeTabs.MORE,
+                            shown = tab in shown,
+                            canHide = tab != TopLevelRoute.More,
                             isDragging = isDragging,
-                            onToggleShown = { if (!hidden.remove(id)) hidden.add(id) },
+                            onToggleShown = { if (!shown.remove(tab)) shown.add(tab) },
                             modifier = Modifier
                                 .padding(vertical = 2.dp)
                                 .semantics {
@@ -92,12 +89,13 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
         },
         confirmButton = {
             FlowRow {
-                if (!isDefault) {
+                if (arranged != HomeTabs.places) {
                     TextButton(
                         onClick = {
                             rows.clear()
                             rows.addAll(HomeTabs.all)
-                            hidden.clear()
+                            shown.clear()
+                            shown.addAll(HomeTabs.places)
                         },
                     ) {
                         Text(text = stringResource(MR.strings.action_reset))
@@ -109,12 +107,7 @@ fun TabsDialog(preferences: HomePreferences, onDismissRequest: () -> Unit) {
                 }
                 TextButton(
                     onClick = {
-                        if (rows.toList() == HomeTabs.all) {
-                            preferences.tabOrder.delete()
-                        } else {
-                            preferences.tabOrder.set(rows.mapNotNull(HomeTabs::id).joinToString(","))
-                        }
-                        preferences.hiddenTabs.set(hidden.toSet())
+                        preferences.tabs.set(HomeTabs.save(arranged))
                         onDismissRequest()
                     },
                 ) {

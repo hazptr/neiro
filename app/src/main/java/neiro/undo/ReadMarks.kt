@@ -1,0 +1,223 @@
+package neiro.undo
+
+import android.content.Context
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesTo
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.track.interactor.RefreshTracks
+import eu.kanade.domain.track.interactor.TrackChapter
+import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import logcat.LogPriority
+import mihon.core.metro.AppCoroutineScope
+import neiro.uploads.ShownUploads
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.i18n.MR
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Marks chapters read or unread with a way back. What marking brings and nothing brings back, deleting the downloads and
+ * telling the trackers, waits until the way back is gone: the bar went, its screen was left, or the app starts again.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class ReadMarks(
+    private val context: Context,
+    @AppCoroutineScope private val appScope: CoroutineScope,
+    private val setReadStatus: SetReadStatus,
+    private val chapterRepository: ChapterRepository,
+    private val mangaRepository: MangaRepository,
+    private val downloadPreferences: DownloadPreferences,
+    private val deleteDownload: DeleteDownload,
+    private val refreshTracks: RefreshTracks,
+    private val getTracks: GetTracks,
+    private val trackChapter: TrackChapter,
+    preferenceStore: PreferenceStore,
+) {
+    /** What still waits, for a start after the app was closed meanwhile. */
+    private val waiting = preferenceStore.getStringSet(Preference.appStateKey("neiro_marks_waiting"), emptySet())
+
+    /**
+     * Marks [chapters] and says so with Undo on [bar], if there is one. The trackers of their one series follow with
+     * [trackers] at ALWAYS; at ASK the caller asks after the bar. Returns whether the mark stayed.
+     */
+    suspend fun mark(
+        read: Boolean,
+        bar: SnackbarHostState?,
+        trackers: AutoTrackState? = null,
+        chapters: suspend () -> List<Chapter>,
+    ): Boolean = mark(read, trackers == AutoTrackState.ALWAYS, chapters) { count ->
+        val duration = if (trackers == AutoTrackState.ASK) SnackbarDuration.Short else SnackbarDuration.Long
+        val said = if (read) MR.strings.neiro_story_count_read else MR.strings.neiro_story_count_unread
+        bar?.offerUndo(context, context.stringResource(said, count), duration) == true
+    }
+
+    /** [undo]: whether the mark of so many chapters is to be taken back. */
+    internal suspend fun mark(
+        read: Boolean,
+        track: Boolean,
+        chapters: suspend () -> List<Chapter>,
+        undo: suspend (count: Int) -> Boolean,
+    ): Boolean {
+        // Written, and finished, even if the screen closes
+        val written = appScope.async { write(read, track, chapters()) }
+        var isUndone = false
+        try {
+            val mark = written.await()
+            if (mark.before.isNotEmpty()) isUndone = undo(mark.count)
+        } finally {
+            appScope.launch {
+                val mark = written.await()
+                guarded { if (isUndone) takeBack(mark) else finish(mark.rest) }
+                forget(mark.rest)
+            }
+        }
+        return !isUndone
+    }
+
+    /** Finishes what waited when the app was closed. */
+    suspend fun finishLeft() {
+        waiting.get().forEach { left ->
+            guarded { finish(Json.decodeFromString(Rest.serializer(), left)) }
+            synchronized(waiting) { waiting.set(waiting.get() - left) }
+        }
+    }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Marks: couldn't finish one" }
+        }
+    }
+
+    private suspend fun write(read: Boolean, track: Boolean, chapters: List<Chapter>): Mark {
+        val changed = Changed()
+        val _ = withContext(changed) { setReadStatus.await(read, *chapters.toTypedArray()) }
+        val before = changed.chapters
+        val rest = Rest(
+            delete = if (read && downloadPreferences.removeAfterMarkedAsRead.get()) before.bySeries() else emptyMap(),
+            track = if (read && track) chapters.bySeries() else emptyMap(),
+        )
+        if (!rest.isEmpty) synchronized(waiting) { waiting.set(waiting.get() + rest.encode()) }
+        return Mark(read, before, ShownUploads.count(before), rest)
+    }
+
+    private fun forget(rest: Rest) {
+        if (!rest.isEmpty) synchronized(waiting) { waiting.set(waiting.get() - rest.encode()) }
+    }
+
+    /** Those marked that were read on, or marked again, since then stay as they are. */
+    private suspend fun takeBack(mark: Mark) {
+        val now = now(mark.before.bySeries()).associateBy { it.id }
+        val back = mark.before.filter { was ->
+            val page = if (mark.read) was.lastPageRead else 0
+            now[was.id]?.let { it.read == mark.read && it.lastPageRead == page } == true
+        }
+        chapterRepository.updateAll(
+            back.map { was ->
+                ChapterUpdate(was.id) {
+                    read = was.read
+                    lastPageRead = was.lastPageRead
+                }
+            },
+        )
+    }
+
+    /** Goes by the chapters that are still read. */
+    private suspend fun finish(rest: Rest) {
+        now(rest.delete).filter { it.read }.groupBy { it.mangaId }.forEach { (mangaId, chapters) ->
+            deleteDownload.awaitAll(mangaRepository.getMangaById(mangaId), *chapters.toTypedArray())
+        }
+        val last = now(rest.track).filter { it.read }.maxByOrNull { it.chapterNumber } ?: return
+        track(last.mangaId, last.chapterNumber)
+    }
+
+    /** What the series page does in Mihon, which stops when the page closes. */
+    private suspend fun track(mangaId: Long, number: Double) {
+        refreshTracks.await(mangaId).forEach { (tracker, e) ->
+            logcat(LogPriority.ERROR, e) { "Failed to refresh track data mangaId=$mangaId for service ${tracker?.id}" }
+            tracker?.let { toast(context.stringResource(MR.strings.track_error, it.name, e.message.orEmpty())) }
+        }
+        if (getTracks.await(mangaId).none { number > it.lastChapterRead }) return
+        trackChapter.await(context, mangaId, number)
+        toast(context.stringResource(MR.strings.trackers_updated_summary, number.toInt()))
+    }
+
+    private suspend fun toast(text: String) {
+        withContext(Dispatchers.Main) { val _ = context.toast(text) }
+    }
+
+    private fun List<Chapter>.bySeries(): Map<Long, Set<Long>> =
+        groupBy { it.mangaId }.mapValues { (_, chapters) -> chapters.mapTo(HashSet()) { it.id } }
+
+    private suspend fun now(chapters: Map<Long, Set<Long>>): List<Chapter> = chapters.flatMap { (mangaId, ids) ->
+        chapterRepository.getChapterByMangaId(mangaId).filter { it.id in ids }
+    }
+
+    private class Mark(
+        val read: Boolean,
+        /** Every chapter the mark changed, as it was. */
+        val before: List<Chapter>,
+        /** How many that are in the series' lists. */
+        val count: Int,
+        val rest: Rest,
+    )
+
+    /** The chapters whose downloads are to go, and those the trackers are to hear of: ids by series. */
+    @Serializable
+    private data class Rest(val delete: Map<Long, Set<Long>>, val track: Map<Long, Set<Long>>) {
+        val isEmpty get() = delete.isEmpty() && track.isEmpty()
+
+        fun encode() = Json.encodeToString(serializer(), this)
+    }
+
+    private class Changed : AbstractCoroutineContextElement(Changed) {
+        var chapters: List<Chapter> = emptyList()
+
+        companion object : CoroutineContext.Key<Changed>
+    }
+
+    companion object {
+        /**
+         * For [SetReadStatus], once it changed [chapters], given as they were: whether it's to leave their downloads to
+         * the mark it runs in.
+         */
+        suspend fun holds(chapters: List<Chapter>): Boolean {
+            val changed = currentCoroutineContext()[Changed] ?: return false
+            changed.chapters = chapters
+            return true
+        }
+    }
+}
+
+@ContributesTo(AppScope::class)
+interface ReadMarksGraph {
+    val readMarks: ReadMarks
+}

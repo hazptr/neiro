@@ -1,0 +1,232 @@
+package neiro.setup
+
+import eu.kanade.tachiyomi.extension.model.Extension
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import mihon.domain.extension.model.ContentWarning
+import neiro.home.HomeLayout
+import neiro.home.HomePreferences
+import neiro.look.Look
+import neiro.look.LookPreferences
+import neiro.series.FakeSharedPreferences
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
+
+class SetupTest {
+
+    @Test
+    fun `every stage`() {
+        fun stages(done: Boolean, inside: Boolean) = listOf(true, false).flatMap { empty ->
+            listOf(false, true).map { restoring -> setupStage(done, inside, SetupLibrary(empty, restoring)) }
+        }
+        // Empty, empty and restoring, a library, a library and restoring
+        stages(done = false, inside = false) shouldBe
+            List(4) { SetupStage.FIRST }
+        stages(done = false, inside = true) shouldBe
+            listOf(SetupStage.DONE, SetupStage.FIRST, SetupStage.UPDATED, SetupStage.FIRST)
+        stages(done = true, inside = false) shouldBe List(4) { SetupStage.DONE }
+        stages(done = true, inside = true) shouldBe List(4) { SetupStage.DONE }
+    }
+
+    /** An app's preferences and its next start, which reads the flags as [Setup] does. */
+    private class Phone(vararg left: Pair<String, Any>) {
+        val store = AndroidPreferenceStore(FakeSharedPreferences(mapOf(*left)))
+        val looks = LookPreferences(store)
+        val home = HomePreferences(store)
+        private val inside = store.getBoolean(INSIDE, false)
+        private val done = store.getBoolean(DONE, false)
+
+        fun start(library: SetupLibrary = SetupLibrary(isEmpty = false, isRestoring = false)): SetupStage {
+            home.carryOldTabs()
+            Setup.onAppStart(store, mockk(relaxed = true) { every { shownOnboardingFlow } returns inside })
+            return setupStage(done.get(), inside.get(), library)
+        }
+
+        fun finish() {
+            inside.set(true)
+            done.set(true)
+        }
+
+        fun restore(vararg backup: Pair<String, String>) =
+            backup.forEach { (key, value) -> store.getString(key).set(value) }
+
+        val all get() = store.getAll().toMap()
+        val way get() = Way.of(looks.look.get(), home.layout)
+    }
+
+    /** What 0.21.3.45 leaves: its onboarding done and none of the later flags. */
+    private fun released(vararg more: Pair<String, Any>) =
+        Phone(INSIDE to true, "__APP_STATE_last_version_code" to 3945, *more)
+
+    @Test
+    fun `an update asks until Start, once`() {
+        val phone = released()
+        phone.start() shouldBe SetupStage.UPDATED
+        phone.way shouldBe Way.BEFORE
+        // Killed
+        val before = phone.all
+        phone.start() shouldBe SetupStage.UPDATED
+        phone.all shouldBe before
+        phone.finish()
+        phone.start() shouldBe SetupStage.DONE
+        phone.way shouldBe Way.BEFORE
+    }
+
+    @Test
+    fun `what was picked before the app was killed stays picked`() {
+        val phone = released(ORDER to "browse,library,updates,history,more")
+        val _ = phone.start()
+        Way.pick(Way.CUT, phone.looks, phone.home)
+        phone.start() shouldBe SetupStage.UPDATED
+        phone.way shouldBe Way.CUT
+        phone.home.tabs.get() shouldBe ""
+        // A look's layout may be the other one, and a tap on it leaves that
+        phone.home.layout = HomeLayout.LIBRARY_FIRST
+        phone.way shouldBe Way.CUT
+        Way.pick(Way.CUT, phone.looks, phone.home)
+        phone.home.tabs.get() shouldBe "browse,library,updates,history,more"
+    }
+
+    @Test
+    fun `an update without a library has nothing to choose about`() {
+        released().start(SetupLibrary(isEmpty = true, isRestoring = false)) shouldBe SetupStage.DONE
+    }
+
+    @Test
+    fun `a new install has the first screen, also with a backup of the released app`() {
+        val phone = Phone()
+        phone.start(SetupLibrary(isEmpty = true, isRestoring = false)) shouldBe SetupStage.FIRST
+        phone.looks.look.get() shouldBe Look.LINE
+        phone.restore(ORDER to "history,library,updates,browse,more")
+        phone.start(SetupLibrary(isEmpty = false, isRestoring = true)) shouldBe SetupStage.FIRST
+        phone.start() shouldBe SetupStage.FIRST
+        phone.looks.look.get() shouldBe Look.LINE
+        phone.home.layout shouldBe HomeLayout.HOME_FIRST
+        phone.finish()
+        phone.start() shouldBe SetupStage.DONE
+    }
+
+    @Test
+    fun `an app that has been through setup isn't asked, whatever its look`() {
+        val left = arrayOf<Pair<String, Any>>(INSIDE to true, DONE to true, "__APP_STATE_neiro_look" to "CUT")
+        val phone = Phone(*left)
+        phone.start() shouldBe SetupStage.DONE
+        phone.all shouldBe mapOf(*left)
+    }
+
+    @Test
+    fun `As before changes nothing, and brings all of it back`() {
+        val phone = released(
+            ORDER to "updates,library,history,browse,more",
+            HIDDEN to setOf("history"),
+            "pref_display_mode_library" to "LIST",
+            "pref_neiro_library_all_tile" to false,
+        )
+        val _ = phone.start()
+        val before = phone.all
+        before["pref_neiro_tabs"] shouldBe "updates,library,browse,more"
+        before["pref_neiro_opens_on"] shouldBe "NEW"
+        before["pref_display_mode_library"] shouldBe "LIST"
+        before["pref_neiro_library_all_tile"] shouldBe false
+        Way.pick(Way.BEFORE, phone.looks, phone.home)
+        phone.all shouldBe before
+        Way.pick(Way.LINE, phone.looks, phone.home)
+        phone.way shouldBe Way.LINE
+        Way.pick(Way.BEFORE, phone.looks, phone.home)
+        phone.all shouldBe before
+    }
+
+    @Test
+    fun `nothing to do`() {
+        needs(NeedFacts()) shouldBe emptyList()
+    }
+
+    @Test
+    fun `a restore comes first and sources wait for it`() {
+        needs(NeedFacts(restoring = 0.4f, stopped = true, missing = listOf(1), noFolder = true)) shouldBe
+            listOf(Need.Restoring(0.4f), Need.NoFolder)
+        needs(NeedFacts(stopped = true, missing = listOf(1))) shouldBe
+            listOf(Need.Stopped, Need.Missing(listOf(1)))
+    }
+
+    @Test
+    fun `sources without a store, before and after the stores were asked`() {
+        val facts = NeedFacts(missing = listOf(1, 2, 3))
+        needs(facts.copy(hasStores = false)) shouldBe listOf(Need.NoStore(listOf(1, 2, 3)))
+        needs(facts) shouldBe listOf(Need.Missing(listOf(1, 2, 3)))
+        needs(facts.copy(getting = Getting(unreachable = true))) shouldBe listOf(Need.Unreachable)
+        needs(facts.copy(listed = setOf(1, 2, 9), getting = Getting(failed = setOf(2)))) shouldBe
+            listOf(Need.Missing(listOf(1)), Need.NotDownloaded(listOf(2)), Need.Elsewhere(listOf(3)))
+        needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2), arrived = setOf(1)))) shouldBe
+            listOf(Need.Getting(1, 2))
+    }
+
+    @Test
+    fun `a no to one keeps it missing, a no to installing says so`() {
+        val facts = NeedFacts(missing = listOf(1, 2), listed = setOf(1, 2))
+        needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2, 3), declined = setOf(1)))) shouldBe
+            listOf(Need.Getting(1, 3))
+        needs(facts.copy(getting = Getting(declined = setOf(1)))) shouldBe listOf(Need.Missing(listOf(1, 2)))
+        needs(facts.copy(getting = Getting(refused = true))) shouldBe listOf(Need.NotAllowed(listOf(1, 2)))
+    }
+
+    @Test
+    fun `sources the user saw no store has come back only with a store that has them`() {
+        val facts = NeedFacts(missing = listOf(1, 2), seen = setOf(1, 2))
+        needs(facts) shouldBe emptyList()
+        needs(facts.copy(listed = setOf(2))) shouldBe listOf(Need.Missing(listOf(2)))
+    }
+
+    @Test
+    fun `the rest in order`() {
+        needs(NeedFacts(notRestored = 3, noFolder = true, loggedOut = 2)) shouldBe
+            listOf(Need.NotRestored(3), Need.NoFolder, Need.LoggedOut(2))
+    }
+
+    @Test
+    fun `the newest listing of each missing source, the one read last first`() {
+        val old = extension("a", version = 1, 1, 2)
+        val new = extension("a", version = 2, 1, 2)
+        val other = extension("b", version = 1, 3)
+        listingsFor(listOf(3, 2, 7, 1), listOf(old, new, other)) shouldBe
+            mapOf(other to listOf(3L), new to listOf(2L, 1L))
+        listingsFor(listOf(3, 2, 7, 1), listOf(old, new, other)).keys.toList() shouldBe listOf(other, new)
+    }
+
+    @Test
+    fun `what an unreadable file is`() {
+        FileProblem.kindOf(byteArrayOf(0x1f, 0x8b.toByte())) shouldBe FileProblem.Kind.DAMAGED
+        FileProblem.kindOf("{\"".toByteArray()) shouldBe FileProblem.Kind.JSON
+        FileProblem.kindOf("PK".toByteArray()) shouldBe FileProblem.Kind.NOT_A_BACKUP
+        FileProblem.kindOf(byteArrayOf()) shouldBe FileProblem.Kind.NOT_A_BACKUP
+    }
+
+    @Test
+    fun `the folder a backup came from`() {
+        Restore.folderOf("primary:Mihon/autobackup/a.tachibk") shouldBe "primary:Mihon"
+        Restore.folderOf("primary:Download/a.tachibk") shouldBe "primary:Download"
+        Restore.folderOf("primary:a.tachibk") shouldBe null
+    }
+
+    private fun extension(name: String, version: Long, vararg sources: Long) = Extension.Available(
+        name = name,
+        pkgName = name,
+        versionName = "$version",
+        versionCode = version,
+        libVersion = 1.6,
+        lang = "en",
+        contentWarning = ContentWarning.SAFE,
+        sources = sources.map { Extension.Available.Source(it, "en", name, "") },
+        apkUrl = "",
+        iconUrl = "",
+        store = mockk(),
+    )
+
+    private companion object {
+        const val INSIDE = "__APP_STATE_onboarding_complete"
+        const val DONE = "__APP_STATE_neiro_setup_done"
+        const val ORDER = "pref_neiro_tab_order"
+        const val HIDDEN = "pref_neiro_hidden_tabs"
+    }
+}

@@ -75,20 +75,11 @@ object RelatedTitlesSupport {
             it.parameterTypes.contentEquals(arrayOf(SManga::class.java, Continuation::class.java))
     }
 
-    /** The site's own related titles for [manga]: [fromUpdate] (the series' last update's), else the extensions-lib API's. */
-    suspend fun fetchFromSource(
-        source: Source,
-        manga: SManga,
-        fromUpdate: (suspend () -> List<SManga>)?,
-    ): List<SManga> {
-        if (fromUpdate != null) return fromUpdate()
-        return fetchFromLib(source, manga)
-    }
-
-    /** Whether [source] answers the extensions-lib API's `fetchRelatedMangaList`. */
+    /** Whether [source] answers the extensions-lib API's `fetchRelatedMangaList`, not only gives titles with updates. */
     fun fetchesFromLib(source: Source): Boolean = libCapabilities(source).fromSource
 
-    private suspend fun fetchFromLib(source: Source, manga: SManga): List<SManga> {
+    /** The site's own related titles for [manga], from the extensions-lib API. */
+    internal suspend fun fetchFromLib(source: Source, manga: SManga): List<SManga> {
         val method = fetchMethod(source.javaClass) ?: return emptyList()
         val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
             try {

@@ -86,12 +86,11 @@ interface BrowseGraph {
 
 /** The Neiro settings row for [BrowsePreferences.liveTitleSearch]. */
 @Composable
-fun liveTitleSearchPreference(visible: Boolean): PreferenceItem.SwitchPreference {
+fun liveTitleSearchPreference(): PreferenceItem.SwitchPreference {
     val context = LocalContext.current
     val preferences = remember { context.metroGraph<BrowseGraph>().browsePreferences }
     return PreferenceItem.SwitchPreference(
         preference = preferences.liveTitleSearch,
         title = stringResource(MR.strings.neiro_browse_live_title_search),
-        visible = visible,
     )
 }

@@ -5,14 +5,20 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import mihon.core.metro.metroGraph
 import neiro.category.CategoryParents
+import neiro.data.db.NeiroDb
 import neiro.home.HomePreferences
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
@@ -23,16 +29,17 @@ import uy.kohesive.injekt.api.get
 import kotlin.random.Random
 
 /**
- * The library in Neiro's layout shows one view at a time: All (every series once), a top-level category (its own series
+ * The library shows one view at a time: All (every series once), a top-level category (its own series
  * and its subcategories'), or a subcategory. The views are the library's categories, All first as a category of its
  * own ([ALL_ID]), so everything Mihon does with the current category (select all, random, update) acts on the view.
- * The view shown lasts for the process. The classic library keeps Mihon's categories.
+ * The view shown is kept for the next start.
  */
 @Inject
 @SingleIn(AppScope::class)
 class LibraryViews(
     val categoryParents: CategoryParents,
     private val getCategories: GetCategories,
+    private val db: NeiroDb,
     private val viewLocks: ViewLocks,
     private val libraryPreferences: LibraryPreferences,
     preferenceStore: PreferenceStore,
@@ -46,6 +53,10 @@ class LibraryViews(
     )
 
     private val selectedId = MutableStateFlow(HOME_ID)
+
+    /** [selectedId] as it was last, taken up again once the locks are known ([of]). */
+    private val lastShown = preferenceStore.getLong(Preference.appStateKey("neiro_library_view"), HOME_ID)
+
     private val nestingState = MutableStateFlow(emptyMap<Long, Long>())
     private val viewsState = MutableStateFlow(emptyList<Category>())
 
@@ -56,8 +67,8 @@ class LibraryViews(
     val nesting: StateFlow<Map<Long, Long>> = nestingState.asStateFlow()
 
     /**
-     * The library's views in Neiro's layout, All first, as last built: for what shows them outside the library (the
-     * tablet rail) without keeping the library's state running.
+     * The library's views, All first, as last built: for what shows them outside the library (the
+     * bar at the side) without keeping the library's state running.
      */
     val views: StateFlow<List<Category>> = viewsState.asStateFlow()
 
@@ -71,12 +82,19 @@ class LibraryViews(
         categoryParents.observe(),
         viewLocks.state,
     ) { published, categories, parents, locks ->
-        current(published, categories.filterNot { locks.isHidden(it.id) }) to parents
+        current(published.ifEmpty { unbuilt() }, categories.filterNot { locks.isHidden(it.id) }) to parents
+    }
+
+    /** What [current] needs of the views before the library has been opened: All, and the default category if it's used. */
+    private suspend fun unbuilt(): List<Category> {
+        val isUsed = isDefaultUsed(db, HiddenSeries.hidden.first())
+        return listOfNotNull(all(LibrarySort.default), Category(0, "", 0, 0).takeIf { isUsed })
     }
 
     /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows the first ([home]). */
     fun select(id: Long) {
         selectedId.value = id
+        if (lastShown.get() != id) lastShown.set(id)
     }
 
     /** The views without a tile, now and after each change. */
@@ -97,26 +115,30 @@ class LibraryViews(
     fun setTile(id: Long, shown: Boolean) {
         val preferences = HomePreferences.instance
         (if (id == ALL_ID) preferences.libraryAllTile else preferences.libraryDefaultTile).set(shown)
-        if (!shown && selectedId.value == id) selectedId.value = HOME_ID
+        if (!shown && selectedId.value == id) select(HOME_ID)
     }
 
     /**
-     * The library view model's categories: in Neiro's layout All first, and with them the nesting
+     * The library view model's categories: All first, and with them the nesting
      * ([ViewCategories]), so the library rebuilds its views when either changes. Hidden views ([ViewLocks]) aren't
-     * among them; with Classic library, which has no way to unlock, no locked one is. A locked view shown goes back to
-     * the first ([home]).
+     * among them; a locked or deleted view shown goes back to the first ([home]).
      */
-    fun of(getCategories: GetCategories): Flow<List<Category>> = combine(
-        getCategories.subscribe(),
-        HomePreferences.instance.classicLibrary.changes(),
-        categoryParents.observe(),
-        allSort(),
-        viewLocks.state,
-    ) { list, classic, parents, sort, locks ->
-        if (classic) {
-            list.filterNot { locks.isClosed(it.id) }
-        } else {
-            if (viewLocks.current.isClosed(selectedId.value)) selectedId.value = HOME_ID
+    fun of(getCategories: GetCategories): Flow<List<Category>> {
+        var last: List<Category>? = null
+        return combine(
+            getCategories.subscribe(),
+            categoryParents.observe(),
+            allSort(),
+            viewLocks.state,
+        ) { list, parents, sort, locks ->
+            val isClosed = viewLocks.current::isClosed
+            // Only a start has none while one was kept
+            if (selectedId.value == HOME_ID) selectedId.value = restored(lastShown.get(), withoutTileNow, isClosed)
+            // Only a list just read tells of a deleted category (its id may come back with another one): while the
+            // library is away the last one stands still, and doesn't have a category made since
+            val isDeleted = list !== last && selectedId.value > 0 && list.none { it.id == selectedId.value }
+            last = list
+            if (isDeleted || isClosed(selectedId.value)) select(HOME_ID)
             ViewCategories(listOf(all(sort)) + list.filterNot { locks.isHidden(it.id) }, parents)
         }
     }
@@ -135,19 +157,20 @@ class LibraryViews(
         grouped: Map<Category, List<Long>>,
         categories: List<Category>,
     ): Map<Category, List<Long>> {
-        if (categories !is ViewCategories) return grouped
-        nestingState.value = categories.parents
-        return compose(grouped, categories).also { viewsState.value = it.keys.toList() }
+        val parents = (categories as? ViewCategories)?.parents.orEmpty()
+        nestingState.value = parents
+        return compose(grouped, parents).also { viewsState.value = it.keys.toList() }
     }
 
-    /** The current category's index in the library's [views]: the view shown in Neiro's layout, else [mihonIndex]. */
+    /** The current category's index in the library's [views]: the view shown, [mihonIndex] until there are any. */
     fun index(mihonIndex: Int, views: Collection<Category>?): Int {
-        if (views == null || views.firstOrNull()?.id != ALL_ID) return mihonIndex
-        // A deleted category's view (its id may come back with another category) goes back to the first
-        if (views.none { it.id == selectedId.value }) {
-            selectedId.value = home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed)
-        }
-        return indexOf(views, selectedId.value)
+        if (views.isNullOrEmpty()) return mihonIndex
+        val selected = selectedId.value
+        if (views.any { it.id == selected }) return indexOf(views, selected)
+        // One missing may only be too new for these views: the first shows until they have it
+        val first = home(views.toList(), nestingState.value, withoutTileNow, viewLocks.current::isClosed)
+        if (selected == HOME_ID) select(first)
+        return indexOf(views, first)
     }
 
     /** [index], also each time the view shown changes. */
@@ -159,6 +182,26 @@ class LibraryViews(
 
         /** Stands for the first view ([home]) until the library's views are known. */
         const val HOME_ID = -3L
+
+        /** The view to start on, [kept] from the last time: the first one for a view that is locked or lost its tile. */
+        fun restored(kept: Long, withoutTile: Set<Long>, isClosed: (Long) -> Boolean): Long =
+            if (kept in withoutTile || isClosed(kept)) HOME_ID else kept
+
+        /** Whether a series of the library, not one of [hidden], is in the default category: in no other, or in it too. */
+        internal suspend fun isDefaultUsed(db: NeiroDb, hidden: Set<Long>): Boolean = withContext(Dispatchers.IO) {
+            db.queryOne(
+                """
+                SELECT 1 FROM manga WHERE user_favorite_at IS NOT NULL
+                AND id NOT IN (SELECT value FROM json_each(?))
+                AND (
+                    NOT EXISTS (SELECT 1 FROM manga_category WHERE manga_id = manga.id)
+                    OR EXISTS (SELECT 1 FROM manga_category WHERE manga_id = manga.id AND category_id = 0)
+                )
+                LIMIT 1
+                """,
+                Json.encodeToString(hidden),
+            ) { } != null
+        }
 
         private fun withoutTile(all: Boolean, default: Boolean): Set<Long> =
             setOfNotNull(ALL_ID.takeUnless { all }, 0L.takeUnless { default })
@@ -175,9 +218,16 @@ class LibraryViews(
         ): Long = tree(views, parents).firstOrNull { it.view.id !in withoutTile && !isClosed(it.view.id) }?.view?.id
             ?: ALL_ID
 
-        /** [tree] as tiles: without the views in [withoutTile], but with the one [shown]; all of them if none is left. */
+        /**
+         * [tree] as tiles: without the views in [withoutTile], but with the one [shown]; all of them if none is left.
+         * None without a category of the user's own: All and the default category list the same then.
+         */
         fun tiles(tree: List<ViewNode>, withoutTile: Set<Long>, shown: Long): List<ViewNode> =
-            tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
+            if (tree.none { it.view.id > 0 }) {
+                emptyList()
+            } else {
+                tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
+            }
 
         /**
          * The view a swipe from [shown] goes to in [tiles], [step] 1 for the next and -1 for the previous, a view's
@@ -201,14 +251,13 @@ class LibraryViews(
         fun all(sort: LibrarySort) = Category(id = ALL_ID, name = "", order = -1, flags = sort.flag)
 
         /**
-         * [grouped] (each category's series ids, the default category included when it has any) as views when
-         * [categories] are Neiro's ([ViewCategories]): All has every series once, a category with subcategories its own
-         * and theirs, each once. Order within a view is left to the library's sort.
+         * [grouped] (each category's series ids, the default category included when it has any) as views: All has
+         * every series once, a category with subcategories its own and theirs ([parents]: parent id by child id), each
+         * once. Order within a view is left to the library's sort.
          */
-        fun compose(grouped: Map<Category, List<Long>>, categories: List<Category>): Map<Category, List<Long>> {
-            if (categories !is ViewCategories) return grouped
+        fun compose(grouped: Map<Category, List<Long>>, parents: Map<Long, Long>): Map<Category, List<Long>> {
             val byId = grouped.keys.associateBy { it.id }
-            val children = categories.parents.entries
+            val children = parents.entries
                 .filter { (child, parent) -> child in byId && parent in byId }
                 .groupBy({ it.value }, { it.key })
             return grouped.mapValues { (category, ids) ->
@@ -267,7 +316,7 @@ class LibraryViews(
 /** A top-level view and its subviews. */
 data class ViewNode(val view: Category, val children: List<Category>)
 
-/** The library's categories in Neiro's layout, All first, with [parents] (parent id by child id). */
+/** The library's categories, All first, with [parents] (parent id by child id). */
 class ViewCategories(
     private val categories: List<Category>,
     val parents: Map<Long, Long>,

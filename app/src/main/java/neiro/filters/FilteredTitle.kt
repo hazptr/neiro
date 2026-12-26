@@ -27,10 +27,9 @@ fun FilteredTitle(
     text: String,
     filteredBy: String?,
     style: TextStyle,
-    modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = text,
             modifier = Modifier.weight(1f, fill = false),

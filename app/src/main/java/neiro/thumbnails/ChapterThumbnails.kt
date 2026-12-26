@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import mihon.core.metro.metroGraph
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.setChoiceAsDefault
 import tachiyomi.core.common.preference.AndroidPreferenceStore

@@ -42,6 +42,9 @@ class MusicDataSource private constructor(
         return http.open(dataSpec.buildUpon().setUri(request.url.toString()).build())
     }
 
+    /** Not delegated by itself, as Java gives it a default. */
+    override fun getResponseHeaders(): Map<String, List<String>> = http.responseHeaders
+
     /** Sends the source's request in place of the one Media3 builds from the [DataSpec]. */
     private class SourceCalls(private val client: Call.Factory) : Call.Factory {
         @Volatile

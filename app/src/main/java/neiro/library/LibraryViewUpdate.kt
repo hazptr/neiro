@@ -1,14 +1,13 @@
 package neiro.library
 
 import androidx.work.Data
-import neiro.home.HomePreferences
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.service.LibraryPreferences
 
 /**
- * A library update of one view in Neiro's layout: a category with subcategories updates their series too. The
+ * A library update of one view: a category with subcategories updates their series too. The
  * library update job gets the ids under [KEY]; without them it updates Mihon's one category. A view's part in the
  * global update is Mihon's own include and exclude sets ([setting], [set]), the same as its Global update categories
  * screen; a subcategory has its own like any category.
@@ -22,7 +21,7 @@ object LibraryViewUpdate {
 
     /** The categories an update of [category] covers, when it is more than [category] alone; else null. */
     suspend fun ids(category: Category?): LongArray? {
-        if (category == null || HomePreferences.instance.classicLibrary.get()) return null
+        if (category == null) return null
         return updateIds(category.id, LibraryViews.instance.categoryParents.get())?.toLongArray()
     }
 

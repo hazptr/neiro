@@ -9,7 +9,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,6 +87,15 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
+    val look = neiro.look.lookReaderBars(
+        visible, mangaTitle, chapterTitle, navigateUp, onClickTopAppBar, bookmarked, onToggleBookmarked,
+        onOpenInWebView, onOpenInBrowser, onShare, chapterNavigatorType, verticalNavigatorHeight, onNextChapter,
+        enabledNext, onPreviousChapter, enabledPrevious, currentPage, totalPages, onPageIndexChange,
+        onPageIndexChangeFinished, showAutoScrollControls, onAutoScrollFaster, onStartAutoScroll, onAutoScrollSlower,
+        readingMode, onClickReadingMode, orientation, onClickOrientation, cropEnabled, onClickCropBorder,
+        onClickSettings,
+    )
+    if (look) return
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
@@ -102,7 +110,7 @@ fun ReaderAppBars(
             ReaderTopBar(
                 modifier = Modifier
                     .background(backgroundColor)
-                    .clickable(onClick = onClickTopAppBar)
+                    .then(neiro.reader.titleTouch(onClickTopAppBar))
                     .readerBgmBarAnchor(),
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,

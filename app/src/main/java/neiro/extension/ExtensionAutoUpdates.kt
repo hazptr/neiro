@@ -51,8 +51,8 @@ interface AutoUpdateGraph {
 
 /**
  * Updates loaded extensions after each store refresh, but only where Android won't ask: a private copy, the private
- * or Shizuku installer, or Android's package installer (Android 12+) for a package this app installed. Every other
- * update keeps its Update button and Mihon's notification. Each version is tried once per run.
+ * or Shizuku installer, or Android's package installer (Android 12+) for a package this app installed while it may
+ * install apps. Every other update keeps its Update button and Mihon's notification. Each version is tried once per run.
  */
 object ExtensionAutoUpdates {
 
@@ -80,12 +80,28 @@ object ExtensionAutoUpdates {
         if (extension !is Extension.Loaded || !extension.hasUpdate) return false
         if (!graph.autoUpdatePreferences.enabled.get()) return false
         if (!extension.isShared) return true
-        return when (graph.basePreferences.extensionInstaller.get()) {
-            BasePreferences.ExtensionInstaller.PRIVATE, BasePreferences.ExtensionInstaller.SHIZUKU -> true
-            BasePreferences.ExtensionInstaller.PACKAGEINSTALLER ->
+        return installsUnasked(
+            installer = graph.basePreferences.extensionInstaller.get(),
+            // Android's question comes up over whatever the user is doing when the permission was taken away
+            isAllowed = { Injekt.get<Application>().packageManager.canRequestPackageInstalls() },
+            isOwn = {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && installedByThisApp(extension.pkgName)
-            BasePreferences.ExtensionInstaller.LEGACY -> false
-        }
+            },
+        )
+    }
+
+    /**
+     * Whether [installer] updates a shared extension without a question: Android's own only while the app may install
+     * apps ([isAllowed]), and only one the app may replace silently ([isOwn]).
+     */
+    internal fun installsUnasked(
+        installer: BasePreferences.ExtensionInstaller,
+        isAllowed: () -> Boolean,
+        isOwn: () -> Boolean,
+    ): Boolean = when (installer) {
+        BasePreferences.ExtensionInstaller.PRIVATE, BasePreferences.ExtensionInstaller.SHIZUKU -> true
+        BasePreferences.ExtensionInstaller.PACKAGEINSTALLER -> isAllowed() && isOwn()
+        BasePreferences.ExtensionInstaller.LEGACY -> false
     }
 
     /** Starts the updates of [loaded] that [updatesItself], skipping any the installer already has. */

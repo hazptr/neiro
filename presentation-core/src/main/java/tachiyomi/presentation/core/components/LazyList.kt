@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import neiro.scroll.ScrollLabels
 
 /**
  * LazyColumn with scrollbar.
@@ -78,6 +79,7 @@ fun FastScrollLazyColumn(
         if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     userScrollEnabled: Boolean = true,
+    labels: ScrollLabels? = null,
     content: LazyListScope.() -> Unit,
 ) {
     VerticalFastScroller(
@@ -85,6 +87,7 @@ fun FastScrollLazyColumn(
         modifier = modifier,
         topContentPadding = contentPadding.calculateTopPadding(),
         endContentPadding = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+        labels = labels,
     ) {
         LazyColumn(
             state = state,

@@ -2,6 +2,7 @@ package neiro.migration
 
 import neiro.downloads.ChapterIdentity
 import neiro.downloads.NotOnSourcePlan
+import neiro.downloads.Outcome
 import tachiyomi.domain.chapter.model.Chapter
 
 /**
@@ -54,13 +55,18 @@ internal class MigrationPlan(
 
 /**
  * What [MoveDownloadsToTarget.moveDownloads] did with the old entry's downloads: its [plan], and the URL each old
- * chapter takes when it comes as a row ([rowUrls], by old chapter id; a merge whose name was taken comes as one too).
+ * chapter takes when it comes as a row ([rowUrls], by old chapter id; a merge whose name was taken comes as one too), and
+ * where each one's file is now ([outcomes], by old chapter id; null: it never left).
  */
-internal class MovedDownloads(val plan: MigrationPlan, val rowUrls: Map<Long, String>) {
+internal class MovedDownloads(
+    val plan: MigrationPlan,
+    val rowUrls: Map<Long, String>,
+    val outcomes: Map<Long, Outcome?>,
+) {
 
     /**
      * The chapter of the new entry's [targetChapters] (read after the move) each old chapter became, by old chapter id:
-     * its row when it came as one, else the chapter it merged onto. One not moved has none.
+     * its row when it came as one, else the chapter it merges onto, whether its file got there or not ([outcomes]).
      */
     fun became(targetChapters: List<Chapter>): Map<Long, Chapter> {
         val byUrl = targetChapters.associateBy { it.url }

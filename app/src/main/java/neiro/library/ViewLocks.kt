@@ -18,13 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -55,7 +53,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.seconds
 
-/** A library view's lock: [Locked] shows its tile with a padlock, [Hidden] shows no tile until revealed. */
+/** A library view's lock: [Locked] shows it with a padlock, [Hidden] shows it only once revealed. */
 enum class ViewLock { Locked, Hidden }
 
 /**
@@ -78,7 +76,7 @@ data class LockState(
     /** Whether [categoryId]'s series are out of sight: its lock or its parent's is closed. */
     fun isClosed(categoryId: Long): Boolean = closedLocks(categoryId).isNotEmpty()
 
-    /** Whether [categoryId] has no tile or pill: a closed lock over it hides it. */
+    /** Whether [categoryId] doesn't show: a closed lock over it hides it. */
     fun isHidden(categoryId: Long): Boolean = ViewLock.Hidden in closedLocks(categoryId)
 
     /** The strongest lock over [categoryId] (its own or its parent's), open or not. */
@@ -165,21 +163,8 @@ class ViewLocks(
     private val unlocked = MutableStateFlow(emptySet<Long>())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Whether the app's own photo picker is up; the app going to the background for it doesn't lock the views. */
-    @Volatile
-    private var picking = false
-
-    /** Whether the app went to the background while the photo picker was up. */
-    @Volatile
-    private var stoppedWhilePicking = false
-
     /** Each locked view's lock, now and after each change; a deleted category's goes with it. */
-    fun observe(): Flow<Map<Long, ViewLock>> = callbackFlow {
-        val listener = db.onMihonChange("category", NeiroTables.CategoryLock.name) { trySend(Unit) }
-        send(Unit)
-        awaitClose { listener.close() }
-    }
-        .conflate()
+    fun observe(): Flow<Map<Long, ViewLock>> = db.followed("category", NeiroTables.CategoryLock.name)
         .map { get() }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
@@ -331,32 +316,9 @@ class ViewLocks(
         return true
     }
 
-    /**
-     * Closes every view again: the app went to the background. While the app's own photo picker is up the views stay
-     * open until it returns ([pickerReturned]).
-     */
+    /** Closes every view again: the app went to the background. */
     fun relock() {
-        if (picking) {
-            stoppedWhilePicking = true
-            return
-        }
         unlocked.value = emptySet()
-    }
-
-    /** The app opens its photo picker: going to the background for it doesn't lock the views. */
-    fun pickerLaunched() {
-        stoppedWhilePicking = false
-        picking = true
-    }
-
-    /**
-     * The photo picker returned, [picked] or not: when the app went to the background meanwhile and nothing was
-     * picked (the user may have left from the picker), the views lock as they would have.
-     */
-    fun pickerReturned(picked: Boolean) {
-        picking = false
-        if (stoppedWhilePicking && !picked) unlocked.value = emptySet()
-        stoppedWhilePicking = false
     }
 
     /** Whether the device has a lock to unlock views with; without one, views can't be locked or unlocked. */
@@ -381,14 +343,13 @@ class ViewLocks(
                         Published(
                             hidden = hidden,
                             locked = LockState.series(members.categories, lock.lockable),
-                            hiddenBySource = hidden.groupingBy { members.keys.getValue(it).source }.eachCount(),
                             hiddenKeys = hidden.mapTo(HashSet()) { members.keys.getValue(it) },
                         ),
                     )
                 }
             }
             .distinctUntilChanged()
-            .onEach { HiddenSeries.publish(it.hidden, it.locked, it.hiddenBySource, it.hiddenKeys) }
+            .onEach { HiddenSeries.publish(it.hidden, it.locked, it.hiddenKeys) }
             .retryLogged("Hidden series unreadable")
             .launchIn(scope)
     }
@@ -396,7 +357,6 @@ class ViewLocks(
     private data class Published(
         val hidden: Set<Long> = emptySet(),
         val locked: Set<Long> = emptySet(),
-        val hiddenBySource: Map<Long, Int> = emptyMap(),
         val hiddenKeys: Set<SeriesKey> = emptySet(),
     )
 
@@ -412,8 +372,8 @@ class ViewLocks(
      */
     @OptIn(FlowPreview::class)
     private fun memberships(categories: Set<Long>): Flow<Members> = merge(
-        changes("manga_category"),
-        changes("manga").drop(1).sample(FAVORITE_SAMPLE),
+        db.followed("manga_category"),
+        db.followed("manga").drop(1).sample(FAVORITE_SAMPLE),
     )
         .conflate()
         .mapLatest {
@@ -429,13 +389,6 @@ class ViewLocks(
             )
         }
         .distinctUntilChanged()
-
-    /** A signal now and after each change of the Mihon table [table]. */
-    private fun changes(table: String): Flow<Unit> = callbackFlow {
-        val listener = db.onMihonChange(table) { trySend(Unit) }
-        send(Unit)
-        awaitClose { listener.close() }
-    }.conflate()
 
     /** Logs a failure and tries again after a pause, longer each time, keeping what was emitted last. */
     private fun <T> Flow<T>.retryLogged(message: String): Flow<T> = retryWhen { e, attempt ->

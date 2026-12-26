@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated, see PORTING.md. -->
+<resources>
+    <color name="neiro_splash_ink_teal">#5FD3C0</color>
+    <color name="neiro_splash_ink_blue">#9DB8FF</color>
+    <color name="neiro_splash_ink_purple">#E0A6F0</color>
+    <color name="neiro_splash_ink_red">#FF8F78</color>
+    <color name="neiro_splash_ink_yellow">#F5B82E</color>
+    <color name="neiro_splash_ink_paper">#E8DEC9</color>
+    <color name="neiro_splash_line_background">#111416</color>
+    <color name="neiro_splash_cut_background">#111416</color>
+    <color name="neiro_splash_material_background">#111416</color>
+</resources>

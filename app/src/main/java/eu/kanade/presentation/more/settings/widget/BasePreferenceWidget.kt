@@ -45,6 +45,7 @@ internal fun BasePreferenceWidget(
     widget: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
+    if (neiro.look.lookSettingsRow(modifier, title, subcomponent, icon, onClick, widget, enabled)) return
     val contentAlpha = if (enabled) 1f else DisabledAlpha
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
@@ -67,7 +68,7 @@ internal fun BasePreferenceWidget(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = PrefsVerticalPadding)
+                .padding(vertical = neiro.more.rowPadding(PrefsVerticalPadding))
                 .alpha(contentAlpha),
         ) {
             if (!title.isNullOrBlank()) {

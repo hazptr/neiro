@@ -3,7 +3,7 @@ package neiro.downloads
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import tachiyomi.domain.manga.model.Manga
 
 /**

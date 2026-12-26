@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated, see PORTING.md. -->
+<resources>
+    <attr name="neiroSplashInk" format="color" />
+    <style name="Theme.Neiro.SplashScreen.Line">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/neiro_splash_icon</item>
+        <item name="windowSplashScreenAnimationDuration">@integer/neiro_splash_line_duration</item>
+        <item name="windowSplashScreenBackground">@color/neiro_splash_line_background</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Teal">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_teal</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Blue">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_blue</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Purple">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_purple</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Red">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_red</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Yellow">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_yellow</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Line.Paper">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_paper</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/neiro_splash_cut</item>
+        <item name="windowSplashScreenAnimationDuration">@integer/neiro_splash_cut_duration</item>
+        <item name="windowSplashScreenBackground">@color/neiro_splash_cut_background</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Teal">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_teal</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Blue">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_blue</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Purple">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_purple</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Red">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_red</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Yellow">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_yellow</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Cut.Paper">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_paper</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/neiro_splash_material</item>
+        <item name="windowSplashScreenAnimationDuration">@integer/neiro_splash_material_duration</item>
+        <item name="windowSplashScreenBackground">@color/neiro_splash_material_background</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Teal">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_teal</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Blue">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_blue</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Purple">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_purple</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Red">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_red</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Yellow">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_yellow</item>
+    </style>
+    <style name="Theme.Neiro.SplashScreen.Material.Paper">
+        <item name="neiroSplashInk">@color/neiro_splash_ink_paper</item>
+    </style>
+</resources>

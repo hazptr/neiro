@@ -51,7 +51,7 @@ class BasePreferences(
         "",
     )
 
-    /** Wall-clock time of the last automatic update check, so restarts and rotations don't check again */
+    /** Wall-clock time of the last automatic update check that went through, so restarts and rotations don't check again */
     val lastAppUpdateCheck: Preference<Long> = preferenceStore.getLong(
         Preference.appStateKey("last_app_update_check"),
         0,

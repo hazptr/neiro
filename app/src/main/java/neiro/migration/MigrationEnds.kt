@@ -6,11 +6,11 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MigrationSink
-import tachiyomi.core.common.i18n.pluralStringResource
+import neiro.look.counted
+import neiro.readinglog.ReadingLog
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.i18n.MR
-import java.text.NumberFormat
 import kotlin.time.Instant
 
 /**
@@ -24,6 +24,7 @@ class MigrationEnds(
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
     private val messages: MigrationMessages,
+    private val readingLog: ReadingLog,
 ) : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
@@ -46,6 +47,7 @@ class MigrationEnds(
             ),
         )
         if (!updated) return false
+        if (end.replace) readingLog.merge(listOf(end.current), end.target)
         if (recovered) message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
         return true
     }
@@ -53,15 +55,11 @@ class MigrationEnds(
     /** "Finished moving 148 downloads · 2 downloads not moved"; null when the migration had none. */
     private fun message(end: MigrationEnd, placed: Int, failed: Int): String? {
         if (placed == 0 && failed == 0) return null
-        val numbers = NumberFormat.getIntegerInstance()
         val (done, notDone) = if (end.replace) {
             MR.plurals.neiro_migration_downloads_finished_moving to MR.plurals.neiro_migration_downloads_not_moved
         } else {
             MR.plurals.neiro_migration_downloads_finished_copying to MR.plurals.neiro_migration_downloads_not_copied
         }
-        return listOfNotNull(
-            context.pluralStringResource(done, placed, numbers.format(placed)).takeIf { placed > 0 },
-            context.pluralStringResource(notDone, failed, numbers.format(failed)).takeIf { failed > 0 },
-        ).joinToString(" · ")
+        return listOfNotNull(context.counted(done, placed), context.counted(notDone, failed)).joinToString(" · ")
     }
 }

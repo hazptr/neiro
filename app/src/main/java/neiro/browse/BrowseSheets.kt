@@ -73,7 +73,6 @@ internal fun DisabledSheet(
             items(items, key = { it.extension.pkgName }) { item ->
                 DisabledRow(
                     item = item,
-                    title = AnnotatedString(item.extension.name),
                     onClick = { onOpen(item.extension) },
                 )
             }
@@ -132,7 +131,7 @@ internal fun DisabledSheet(
 
 /** A disabled extension: its reason with an icon, and its series in the library. */
 @Composable
-internal fun DisabledRow(item: DisabledItem, title: AnnotatedString, onClick: () -> Unit) {
+private fun DisabledRow(item: DisabledItem, onClick: () -> Unit) {
     val (icon, text, color) = when (item.reason) {
         DisabledReason.NotInStores -> Triple(
             MaterialSymbols.Rounded.CloudOff,
@@ -151,7 +150,7 @@ internal fun DisabledRow(item: DisabledItem, title: AnnotatedString, onClick: ()
         )
     }
     BrowseListRow(
-        title = title,
+        title = AnnotatedString(item.extension.name),
         onClick = onClick,
         icon = { InstalledIcon(item.extension) },
         subtitle = {

@@ -1,5 +1,6 @@
 package neiro.migrators
 
+import android.content.Context
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.hasCustomCover
@@ -9,7 +10,16 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
+import neiro.explorer.DownloadsExplorerRoute
+import neiro.look.counted
+import neiro.migration.DownloadFiles
+import neiro.migration.MigrationMessage
+import neiro.migration.MigrationMessages
+import neiro.readinglog.ReadingLog
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -24,6 +34,7 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import kotlin.time.Clock
 
@@ -32,7 +43,8 @@ import kotlin.time.Clock
  * the other entries into them. The merge follows Mihon's `MigrateMangaUseCase` (chapter state, categories, trackers
  * through [EnhancedTracker.migrateTrack], custom cover, notes) without its network refresh and download handling, so
  * it can run unattended: the keeper's chapters are refreshed by the next library update, which carries read state
- * over by chapter number.
+ * over by chapter number. The files stay in the old source's folder, and the user is told how many ([sayLeft]): Manage
+ * downloads lists the folder, and its Move to… takes them to the entry.
  */
 @Inject
 class LibraryMerger(
@@ -50,12 +62,19 @@ class LibraryMerger(
     private val coverCache: CoverCache,
     private val downloadManager: DownloadManager,
     private val libraryPreferences: LibraryPreferences,
+    private val downloadFiles: DownloadFiles,
+    private val messages: MigrationMessages,
+    private val readingLog: ReadingLog,
+    private val context: Context,
 ) {
 
     private val enhancedTrackers by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
     internal suspend fun apply(plan: MigrationPlan, target: Source, results: Map<Long, SManga>) {
+        val left = leftBehind(plan, target)
         store.move(target.id, plan.groups.filter { it.moved }.associate { it.keeperId to it.url })
+        // Before the rest, which may fail
+        sayLeft(left)
         for (group in plan.groups) {
             val keeper = mangaRepository.getMangaById(group.keeperId)
             results[group.detailsFrom]?.let { updateDetails(keeper, it) }
@@ -69,6 +88,34 @@ class LibraryMerger(
                 )
             }
         }
+    }
+
+    /** How many downloads the entries of [plan] have in folders other than the ones their keepers have in [target]. */
+    private suspend fun leftBehind(plan: MigrationPlan, target: Source): Int {
+        fun folder(manga: Manga, source: Source) =
+            downloadFiles.ref(source, manga.title).let { it.source.lowercase() to it.series.lowercase() }
+        val leaving = plan.groups.flatMap { group ->
+            val keeper = mangaRepository.getMangaById(group.keeperId)
+            val going = group.members.map { mangaRepository.getMangaById(it) } + listOf(keeper).filter { group.moved }
+            going.filter { folder(it, sourceManager.getOrStub(it.source)) != folder(keeper, target) }
+        }
+        if (leaving.isEmpty()) return 0
+        downloadFiles.awaitIndex()
+        return leaving.distinctBy { folder(it, sourceManager.getOrStub(it.source)) }
+            .sumOf { downloadManager.getDownloadCount(it) }
+    }
+
+    private fun sayLeft(count: Int) {
+        val text = context.counted(MR.plurals.neiro_migration_downloads_not_moved, count) ?: return
+        logcat(LogPriority.WARN) { "Source migrator left $count downloads in the old source's folders" }
+        messages.messages.trySend(
+            MigrationMessage(
+                text,
+                MigrationMessage.Action(context.stringResource(MR.strings.neiro_explorer_manage)) { navigator ->
+                    navigator.push(DownloadsExplorerRoute())
+                },
+            ),
+        )
     }
 
     /** Mihon's `UpdateMangaFromRemote.awaitUpdateFromSource` for an automatic fetch. */
@@ -117,10 +164,10 @@ class LibraryMerger(
                 trackers = remote.trackers.toDomain().ifEmpty { local.trackers },
                 stats = remote.stats.takeIf { it != SManga.Stats() }?.toDomain() ?: local.stats,
                 status = remote.status.takeIf { it != SManga.UNKNOWN }?.let(MangaStatus::fromCode) ?: local.status,
-                updateStrategy = remote.update_strategy,
+                updateStrategy = if (remote.initialized) remote.update_strategy else local.updateStrategy,
                 // An uninitialized result has the next library update fetch the details
                 initialized = local.initialized && remote.initialized,
-                memo = remote.memo,
+                memo = remote.memo.takeIf { it.isNotEmpty() } ?: local.memo,
             ),
         )
         if (updated && title != null) downloadManager.renameManga(local, title)
@@ -174,6 +221,7 @@ class LibraryMerger(
         }
         val memberUpdates = members.map { MangaUpdate(it.id) { favoriteAt = null } }
         updateManga.awaitAll(listOf(keeperUpdate) + memberUpdates)
+        readingLog.merge(members.map { it.id }, keeper.id)
     }
 
     private fun tachiyomi.domain.chapter.model.Chapter.state() =

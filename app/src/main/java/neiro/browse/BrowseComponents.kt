@@ -1,7 +1,6 @@
 package neiro.browse
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,11 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,6 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -43,15 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.browse.components.label
-import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.data.coil.InstalledExtensionIcon
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -59,36 +57,16 @@ import mihon.domain.extension.model.ContentWarning
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.extension.StoreLabel
+import neiro.look.LookChip
+import neiro.look.appLook
+import neiro.look.lookMargin
+import neiro.look.lookTag
+import neiro.preview.languageCode
 import neiro.ui.AudioBadgeBox
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import androidx.compose.ui.res.painterResource as androidPainterResource
-
-/** A section title in the list, with an optional trailing part (a label or a menu). */
-@Composable
-internal fun SectionHeader(
-    text: String,
-    modifier: Modifier = Modifier,
-    trailing: @Composable RowScope.() -> Unit = {},
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small)
-            .padding(top = MaterialTheme.padding.medium, bottom = MaterialTheme.padding.extraSmall),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        trailing()
-    }
-}
 
 /** A muted trailing label of a [SectionHeader]. */
 @Composable
@@ -118,7 +96,7 @@ internal fun BrowseListRow(
         modifier = modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp),
+            .padding(horizontal = lookMargin(MaterialTheme.padding.medium), vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
     ) {
@@ -157,10 +135,10 @@ internal fun SubtitleText(text: String, color: Color = MaterialTheme.colorScheme
 
 /** [text] with every occurrence of [query] stressed, for search results. */
 @Composable
-internal fun highlighted(text: String, query: String?): AnnotatedString {
+internal fun highlighted(text: String, query: String): AnnotatedString {
     val color = MaterialTheme.colorScheme.primary
     return remember(text, query, color) {
-        val q = query?.trim().orEmpty()
+        val q = query.trim()
         buildAnnotatedString {
             if (q.isEmpty()) {
                 append(text)
@@ -208,11 +186,10 @@ internal fun ExtensionRowIcon(
     extension: Extension.Installed,
     step: InstallStep,
     showUpdate: Boolean,
-    size: Dp = 40.dp,
 ) {
-    ProgressRing(step, size) { modifier ->
+    ProgressRing(step) { modifier ->
         Box(modifier) {
-            InstalledIcon(extension, size = size)
+            InstalledIcon(extension)
             if (showUpdate) UpdateDot(Modifier.align(Alignment.TopEnd))
         }
     }
@@ -220,28 +197,8 @@ internal fun ExtensionRowIcon(
 
 /** An installed extension's own icon, also for one that isn't loaded. */
 @Composable
-internal fun InstalledIcon(extension: Extension.Installed, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    if (extension is Extension.Loaded) {
-        ExtensionIcon(extension = extension, modifier = modifier.size(size), showAudio = false)
-        return
-    }
-    val context = LocalContext.current
-    val fallback = androidPainterResource(R.mipmap.ic_default_source)
-    AsyncImage(
-        model = remember(extension.pkgName, extension.versionCode) {
-            InstalledExtensionIcon(
-                extension.pkgName,
-                extension.versionCode,
-                context.resources.displayMetrics.densityDpi,
-            )
-        },
-        contentDescription = null,
-        placeholder = fallback,
-        error = fallback,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size / 5)),
-    )
+internal fun InstalledIcon(extension: Extension.Installed, size: Dp = 40.dp) {
+    ExtensionTile(extension, Modifier.size(size))
 }
 
 @Composable
@@ -283,25 +240,45 @@ internal fun LanguageCodes(
     highlighted: String?,
     onClick: (String) -> Unit,
     onMore: () -> Unit,
-    shown: Int = 3,
 ) {
-    Row(
-        modifier = Modifier.padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        languages.take(shown).forEach { language ->
-            CodeChip(
-                text = languageCode(language),
-                selected = language == highlighted,
-                onClick = { onClick(language) },
-            )
+    // Around them is the row's, up to its title: a code is touched where it is
+    val usual = LocalViewConfiguration.current
+    val exact = remember(usual) {
+        object : ViewConfiguration by usual {
+            override val minimumTouchTargetSize = DpSize.Zero
         }
-        if (languages.size > shown) CodeChip(text = "+${languages.size - shown}", selected = false, onClick = onMore)
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides exact) {
+        Row(
+            modifier = Modifier.padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            languages.take(SHOWN_CODES).forEach { language ->
+                CodeChip(
+                    text = languageCode(language),
+                    selected = language == highlighted,
+                    onClick = { onClick(language) },
+                )
+            }
+            val more = languages.size - SHOWN_CODES
+            if (more > 0) CodeChip(text = "+$more", selected = false, onClick = onMore)
+        }
     }
 }
 
+private const val SHOWN_CODES = 3
+
 @Composable
 private fun CodeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (lookTag(
+            text,
+            if (selected) colors.onSurface else colors.onSurfaceVariant,
+            Modifier.clickable(onClick = onClick),
+        )
+    ) {
+        return
+    }
     // No Surface(onClick): its 48 dp touch target would space the codes apart and make the row tall
     Surface(
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick),
@@ -325,66 +302,24 @@ private fun CodeChip(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The short code of a source language: "EN", "PT-BR", "ZH-HANS". */
-internal fun languageCode(language: String): String = language.uppercase()
-
-/** A chip of the language row: plain, selected, or the warning chip. Long press is optional. */
-@OptIn(ExperimentalFoundationApi::class)
+/** A chip among others: plain, selected, or only an icon when [text] is empty. */
 @Composable
 internal fun BrowseChip(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     selected: Boolean = false,
-    warning: Boolean = false,
     leadingIcon: ImageVector? = null,
-    onLongClick: (() -> Unit)? = null,
     contentDescription: String? = null,
-    count: Int? = null,
-) {
-    val container = when {
-        warning -> MaterialTheme.colorScheme.errorContainer
-        selected -> MaterialTheme.colorScheme.secondaryContainer
-        else -> Color.Transparent
-    }
-    val content = when {
-        warning -> MaterialTheme.colorScheme.onErrorContainer
-        selected -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
-        modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(8.dp),
-        color = container,
-        contentColor = content,
-        border = if (warning || selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            if (text.isNotEmpty()) Text(text = text, style = MaterialTheme.typography.labelLarge)
-            if (count != null) {
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = LocalContentColor.current.copy(alpha = 0.7f),
-                )
-            }
-        }
-    }
-}
+) = appLook.chip(
+    LookChip(
+        label = text,
+        selected = selected,
+        role = Role.Button,
+        onClick = onClick,
+        icon = leadingIcon,
+        contentDescription = contentDescription,
+    ),
+)
 
 /** The store's icon and name, then [facts] (" · " between), and a note when the extension has music. */
 @Composable

@@ -375,6 +375,7 @@ interface NeiroUpdatesGraph {
     val updateFilter: UpdateFilter
     val updateSchedule: UpdateSchedule
     val updateGrouping: UpdateGrouping
+    val newChapters: NewChapters
     val updatesPreferences: UpdatesPreferences
 }
 

@@ -35,6 +35,17 @@ fun Slider(
         SliderDefaults.Track(colors = colors, enabled = enabled, sliderState = sliderState)
     },
 ) {
+    val look = neiro.look.lookSlider(
+        value,
+        onValueChange,
+        modifier,
+        enabled,
+        valueRange,
+        steps,
+        onValueChangeFinished,
+        interactionSource,
+    )
+    if (look) return
     val state = key(steps, valueRange) {
         rememberSliderState(
             value = value.toFloat(),

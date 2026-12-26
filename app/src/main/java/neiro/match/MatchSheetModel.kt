@@ -201,7 +201,12 @@ class SeriesSheet(val input: MatchInput) {
         val offering = cardPrompts.associateBy { it.key }
         val cards = groups.map { key ->
             val prompt = offering[key]
-                ?: return@map GroupCard(key, oldName(key), blocks(key, emptyList(), decided, emptySet()), emptyList())
+                ?: return@map GroupCard(
+                    key,
+                    DownloadMatcher.oldName(key, input.old),
+                    blocks(key, emptyList(), decided, emptySet()),
+                    emptyList(),
+                )
             val rows = rowOrder.getValue(prompt.key)
             val ticked = choices.ticked[prompt.key].orEmpty()
             val fills = rowFills(prompt, rows, choices)
@@ -221,16 +226,6 @@ class SeriesSheet(val input: MatchInput) {
         }
         return SheetState(cards, chapterCards(decided.questions, decided), decided.moves)
     }
-
-    /** Old group [key]'s name as the source spells it; null for no group. */
-    private fun oldName(key: String): String? =
-        if (key ==
-            DownloadMatcher.NO_GROUP
-        ) {
-            null
-        } else {
-            input.old.first { DownloadMatcher.oldKey(it) == key }.scanlators.joinToString(" & ")
-        }
 
     /** The Which chapter? cards for [questions], each selected as [decided] takes its pick. */
     private fun chapterCards(questions: List<ChapterQuestion>, decided: MatchDecision): List<ChapterCard> {
@@ -301,7 +296,7 @@ class SeriesSheet(val input: MatchInput) {
                 if (chapter.id in decided.onNew) BlockState.OnNew else BlockState.Open,
             )
             if ((chapter.id to target.id) in baseline) return@map StripBlock(chapter, BlockState.Placed(0))
-            val keys = ChapterUploads.groupsOf(target).map(ChapterUploads::normalized).filter { it.isNotEmpty() }
+            val keys = target.scanlators.map(ChapterUploads::normalized).filter { it.isNotEmpty() }
                 .ifEmpty { listOf(DownloadMatcher.NO_GROUP) }
             val row = rows.indexOfFirst { it.key in keys && it.key in ticked }
                 .takeIf { it >= 0 }

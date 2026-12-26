@@ -1,0 +1,365 @@
+package neiro.look
+
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import eu.kanade.tachiyomi.ui.home.DownloadsRoute
+import eu.kanade.tachiyomi.ui.home.HomeRoute
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import neiro.home.HomeTabs
+import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.roundToInt
+
+/** What is new in a tab: how many ([label] says of what), 0 for a dot. */
+@Immutable
+internal class TabMark(val count: Int = 0, val label: String? = null)
+
+/** The app's places, for the bar at the foot or the side. */
+internal class LookBar(
+    val tabs: List<TopLevelRoute>,
+    val selectedIndex: Int,
+    /** Where a swipe over the pages has got between the tabs, null when there is none; read while moving. */
+    val swiped: () -> Float?,
+    val mark: @Composable (TopLevelRoute) -> TabMark?,
+    val metrics: BarMetrics,
+    /** The tab shown has its name beside it, where it fits. */
+    val named: Boolean,
+    val onClick: (TopLevelRoute) -> Unit,
+    /** Null where holding does nothing. */
+    val hold: (TopLevelRoute) -> Hold?,
+)
+
+/** The tab shown takes what its name needs, the others share the rest; the look draws what they stand on. */
+@Composable
+internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
+    val look = appLook
+    val style = look.barStyle(bar.metrics)
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().padding(horizontal = style.margin, vertical = style.padding),
+        contentAlignment = Alignment.Center,
+    ) {
+        val room = min(maxWidth, style.maxWidth)
+        val sizes = barSizes(bar, room, style)
+        val selected = bar.selectedIndex.coerceAtLeast(0)
+        // The mark goes at once, the page may take a moment to open
+        val going = remember(selected, bar.tabs) { mutableStateOf<Int?>(null) }
+        val finger = remember { mutableStateOf<Float?>(null) }
+        val goal by rememberUpdatedState {
+            val shown = going.value ?: selected
+            val pulled = finger.value
+            val swiped = bar.swiped()
+            when {
+                pulled != null -> BarGoal(sizes, sizes.at(pulled, shown), shown.toFloat(), BarPull.FINGER)
+                swiped != null -> BarGoal(sizes, swiped, swiped, BarPull.SWIPE)
+                else -> BarGoal(sizes, shown.toFloat(), shown.toFloat())
+            }
+        }
+        val motion = remember(sizes.room, sizes.count) { BarMotion(goal()) }
+        LaunchedEffect(motion) { motion.run { goal() } }
+        val held = remember { derivedStateOf { finger.value != null } }
+        val near = remember { derivedStateOf { goal().at.roundToInt() } }
+        val open = { index: Int ->
+            going.value = index
+            bar.onClick(bar.tabs[index])
+        }
+        val haptic = LocalHapticFeedback.current
+        Row(
+            Modifier
+                .width(room)
+                .height(style.height)
+                .slideAlong(
+                    holds = { x -> bar.hold(bar.tabs[sizes.at(x, selected).roundToInt()]) != null },
+                    onMove = { x ->
+                        val before = near.value
+                        finger.value = x
+                        if (x != null && near.value != before) {
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                    },
+                    onEnd = { x ->
+                        val shown = going.value ?: selected
+                        val index = sizes.at(x, shown).roundToInt()
+                        if (index != shown) open(index)
+                    },
+                )
+                .then(look.barTrack { motion.spots })
+                .selectableGroup(),
+        ) {
+            bar.tabs.forEachIndexed { index, tab ->
+                key(tab) {
+                    Tab(
+                        bar = bar,
+                        index = index,
+                        style = style,
+                        name = with(LocalDensity.current) { sizes.name(index).toDp() },
+                        spots = { motion.spots },
+                        isNear = { near.value == index },
+                        isHeld = { held.value },
+                        onClick = { open(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun barSizes(bar: LookBar, room: Dp, style: BarStyle): BarSizes {
+    val icon = bar.metrics.icon
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val names = bar.tabs.map { tab ->
+        if (!bar.named) return@map null
+        val title = stringResource(HomeTabs.title(tab))
+        val width = measurer.measure(title, labelStyle(bar, title), maxLines = 1).size.width
+        with(density) { width.toDp() } + nameGap(bar.mark(tab) != null) + 1.dp
+    }
+    return remember(room, icon, style.beside, names, density) {
+        val widths = names.map { TabWidths.of(room, names.size, icon + style.beside, it) }
+        with(density) {
+            BarSizes(
+                room = room.toPx(),
+                icon = icon.toPx(),
+                picked = FloatArray(names.size) { widths[it].picked.toPx() },
+                names = FloatArray(names.size) { i -> names[i]?.takeIf { widths[i].named }?.toPx() ?: 0f },
+            )
+        }
+    }
+}
+
+@Composable
+private fun labelStyle(bar: LookBar, title: String): TextStyle = appLook.fitted(bar.metrics.label, title)
+
+private fun nameGap(badge: Boolean): Dp = if (badge) 16.dp else 8.dp
+
+/**
+ * Reports a finger that moves along the bar, in pixels from the start, null when it is above the bar or gone; [onEnd] where it was let go. A finger that rests on a tab that [holds] something does that instead.
+ */
+@Composable
+private fun Modifier.slideAlong(
+    holds: (Float) -> Boolean,
+    onMove: (Float?) -> Unit,
+    onEnd: (Float) -> Unit,
+): Modifier {
+    val latest by rememberUpdatedState(Triple(holds, onMove, onEnd))
+    val direction = LocalLayoutDirection.current
+    return pointerInput(direction) {
+        fun from(at: Offset): Float? {
+            val x = if (direction == LayoutDirection.Ltr) at.x else size.width - at.x
+            return x.takeIf { at.y > -viewConfiguration.touchSlop * 2 }
+        }
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val time = if (latest.first(from(down.position) ?: 0f)) viewConfiguration.longPressTimeoutMillis else NO_END
+            val moved = withTimeoutOrNull(time) {
+                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+            } ?: return@awaitEachGesture
+            var at = from(moved.position)
+            latest.second(at)
+            try {
+                val isLetGo = drag(moved.id) {
+                    it.consume()
+                    at = from(it.position)
+                    latest.second(at)
+                }
+                if (isLetGo) at?.let(latest.third)
+            } finally {
+                latest.second(null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tab(
+    bar: LookBar,
+    index: Int,
+    style: BarStyle,
+    /** Its space beside the icon, 0 without. */
+    name: Dp,
+    spots: () -> BarSpots,
+    /** Whether the mark is at it, or on the way to it. */
+    isNear: () -> Boolean,
+    /** Whether a finger drags the mark. */
+    isHeld: () -> Boolean,
+    onClick: () -> Unit,
+) {
+    val tab = bar.tabs[index]
+    val isSelected = index == bar.selectedIndex
+    val mark = bar.mark(tab)
+    val title = stringResource(HomeTabs.title(tab))
+    val hold = bar.hold(tab)
+    val touches = remember { MutableInteractionSource() }
+    val iconShare = { spots().run { content(index).let { covered(it, it + icon) } } }
+    val fills by rememberUpdatedState { isNear() && iconShare() > 0.5f }
+    val isFilled by remember { derivedStateOf { fills() } }
+    Box(
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val at = spots()
+                val w = at.start(index + 1).roundToInt() - at.start(index).roundToInt()
+                val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                layout(w, placeable.height) { placeable.place(0, 0) }
+            }
+            .fillMaxHeight()
+            .semantics { selected = isSelected }
+            .combinedClickable(
+                interactionSource = touches,
+                indication = null,
+                role = Role.Tab,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.run,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // The ripple would outlast the press that a drag ends
+        if (!isHeld()) Spacer(Modifier.matchParentSize().clip(style.press).indication(touches, ripple()))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BadgedBox(badge = { if (mark != null) NewBadge(mark) }) {
+                val painter = lookIcon(tab.icon, isFilled)?.let { rememberVectorPainter(it) }
+                    ?: tab.options(isFilled).icon
+                // Icon with a moving tint makes a new layer for each frame, which can miss the frame it is for
+                Spacer(
+                    Modifier
+                        .size(bar.metrics.icon)
+                        .semantics {
+                            contentDescription = title
+                            role = Role.Image
+                        }
+                        .drawBehind {
+                            val share = iconShare()
+                            val tint = ColorFilter.tint(lerp(style.other, style.picked, share))
+                            // Smallest where it fills
+                            scale(1 - 0.6f * share * (1 - share)) { with(painter) { draw(size, colorFilter = tint) } }
+                        },
+                )
+            }
+            if (name > 0.dp) {
+                BasicText(
+                    text = title,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            clip = true
+                            alpha = (size.width / name.toPx()).coerceAtMost(1f)
+                        }
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
+                            layout(spots().name(index).toInt(), placeable.height) { placeable.placeRelative(0, 0) }
+                        }
+                        .padding(start = nameGap(mark != null))
+                        .clearAndSetSemantics {},
+                    color = {
+                        val share = spots().run { (content(index) + icon).let { covered(it, it + name(index)) } }
+                        lerp(style.other, style.picked, share)
+                    },
+                    style = labelStyle(bar, title),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/** How many are new, or a dot: in the accent, like everywhere. */
+@Composable
+internal fun NewBadge(mark: TabMark, modifier: Modifier = Modifier) {
+    val colors = lookColors
+    val count: (@Composable RowScope.() -> Unit)? = if (mark.count == 0) {
+        null
+    } else {
+        { Text(grouped(mark.count), Modifier.semantics { mark.label?.let { contentDescription = it } }) }
+    }
+    Badge(modifier, containerColor = colors.accent, contentColor = colors.onAccent, content = count)
+}
+
+private val TopLevelRoute.icon: LookIcon
+    get() = when (this) {
+        HomeRoute -> LookIcon.HOME
+        TopLevelRoute.Library -> LookIcon.LIBRARY
+        TopLevelRoute.Updates -> LookIcon.UPDATES
+        TopLevelRoute.History -> LookIcon.HISTORY
+        TopLevelRoute.Browse -> LookIcon.BROWSE
+        TopLevelRoute.More -> LookIcon.MORE
+        DownloadsRoute -> LookIcon.DOWNLOAD
+    }
+
+/** The mark at rest in a tab [side] wider and as high: what a touch on it fills. */
+internal data class MarkShape(private val side: Dp, private val height: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        with(density) {
+            val half = height.toPx() / 2
+            val middle = size.height / 2
+            val mark = Rect(side.toPx(), middle - half, size.width - side.toPx(), middle + half)
+            Outline.Rounded(RoundRect(mark, CornerRadius(half)))
+        }
+}
+
+private const val NO_END = Long.MAX_VALUE

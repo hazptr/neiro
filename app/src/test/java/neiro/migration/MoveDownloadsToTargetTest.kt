@@ -1,10 +1,12 @@
 package neiro.migration
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import mihon.domain.migration.models.MigrationFlag
 import org.junit.jupiter.api.Test
@@ -37,7 +39,6 @@ class MoveDownloadsToTargetTest {
         chapterRepository = mockk(relaxed = true),
         sourceManager = mockk(relaxed = true),
         sourcePreferences = mockk { every { migrationFlags } returns mockk { every { get() } answers { flags } } },
-        viewImages = mockk(relaxed = true),
     )
 
     private val current = Manga.create().copy(id = 1, source = 5, title = "Old")
@@ -48,8 +49,6 @@ class MoveDownloadsToTargetTest {
         val planned = runBlocking { move.plan(current, target.copy(source = LocalSource.ID), replace = true) }
         planned.current shouldBe null
         planned.target shouldBe null
-        // The series still moves on: what follows it to the new entry (its view images)
-        planned.replaced?.second?.source shouldBe LocalSource.ID
     }
 
     @Test
@@ -80,5 +79,26 @@ class MoveDownloadsToTargetTest {
         planned.counts.failed shouldBe 5
         planned.keepsOld shouldBe true
         coVerify { ends.end(planned.end!!, 0, 5, false) }
+    }
+
+    @Test
+    fun `downloads the index doesn't know yet are waited for, so the old entry stays with them`() {
+        var known = false
+        coEvery { files.awaitIndex() } answers { known = true }
+        every { downloadManager.getDownloadCount(any<Manga>()) } answers { if (known) 5 else 0 }
+        coEvery { provider.findMangaDir(any(), any()) } returns null
+        val planned = runBlocking { move.plan(current, target, replace = true) }
+        runBlocking { move(planned) }
+        planned.counts.failed shouldBe 5
+        planned.keepsOld shouldBe true
+    }
+
+    @Test
+    fun `a cancel while the index is waited for changes nothing`() {
+        coEvery { files.awaitIndex() } throws CancellationException()
+        val planned = runBlocking { move.plan(current, target, replace = true) }
+        shouldThrow<CancellationException> { runBlocking { move(planned) } }
+        coVerify(exactly = 0) { ends.end(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { downloadManager.cancelQueuedDownloads(any()) }
     }
 }

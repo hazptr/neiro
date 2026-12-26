@@ -5,11 +5,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transform
@@ -283,21 +280,17 @@ class UpdateStore(private val db: NeiroDb) {
     ) { series() }
 
     /** What [read] returns: now, then after each change of the updates or, with [library], of the series. */
-    fun <T> observe(library: Boolean = false, read: suspend () -> T): Flow<T> = callbackFlow {
+    fun <T> observe(library: Boolean = false, read: suspend () -> T): Flow<T> {
         val names = listOf(RUN, RESULT, LAST) + if (library) listOf("manga") else emptyList()
-        // In place before the first read, so no write between them goes unseen
-        val listener = db.onMihonChange(*names.toTypedArray()) { trySend(Unit) }
-        send(Unit)
-        awaitClose { listener.close() }
+        return db.followed(*names.toTypedArray())
+            .transform {
+                emit(read())
+                // A running update writes for every series
+                delay(READ_EVERY)
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
     }
-        .conflate()
-        .transform {
-            emit(read())
-            // A running update writes for every series
-            delay(READ_EVERY)
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.IO)
 
     private fun changed() = db.changed(NeiroTables.UpdateRun, NeiroTables.UpdateResult, NeiroTables.UpdateLast)
 

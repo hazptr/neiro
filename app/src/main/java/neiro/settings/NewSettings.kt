@@ -2,7 +2,6 @@ package neiro.settings
 
 import android.app.Application
 import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.Badge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,7 +21,6 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -37,10 +35,13 @@ import uy.kohesive.injekt.api.get
  * was released with ([since]). Entries a few releases old can go.
  */
 enum class NewSetting(val title: StringResource, val since: Int) {
-    SwipeCategories(MR.strings.neiro_swipe_categories, 3939),
-    ShowAll(MR.strings.neiro_library_show_all, 3939),
-    ShowDefault(MR.strings.neiro_library_show_default, 3939),
-    ShowHidden(MR.strings.neiro_view_reveal, 3939),
+    HomeAdult(MR.strings.neiro_home_adult, 3946),
+    OpensOn(MR.strings.neiro_opens_on, 3946),
+    CoverOpens(MR.strings.neiro_cover_opens, 3946),
+    FoldRead(MR.strings.neiro_story_fold_read, 3946),
+    LoadAhead(MR.strings.neiro_home_load_ahead, 3946),
+    Gestures(MR.strings.neiro_gestures, 3946),
+    AppIcon(MR.strings.neiro_icon, 3946),
     ;
 
     companion object {
@@ -93,12 +94,9 @@ fun MarkNewSettingsSeen() {
     }
 }
 
-/** A dot for the More tab, the way to new settings; null while there are none. */
+/** More is the way to new settings. */
 @Composable
-internal fun newSettingsBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
-    if (tab != TopLevelRoute.More || unseen().isEmpty()) return null
-    return { Badge() }
-}
+internal fun hasNewSettings(): Boolean = unseen().isNotEmpty()
 
 /** A dot after a settings row's [title] when it is a new setting's, or Settings' or Neiro's on the way to one. */
 @Composable

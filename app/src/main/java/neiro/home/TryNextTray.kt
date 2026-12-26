@@ -1,0 +1,303 @@
+package neiro.home
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.tachiyomi.ui.home.HomeRoute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import neiro.discover.TryNextSeries
+import neiro.discover.TryNextSeries.Reason
+import neiro.live.SeriesPlace
+import neiro.look.appLook
+import neiro.tray.CoverTaps
+import neiro.tray.TrayActions
+import neiro.tray.TrayDetails
+import neiro.tray.TrayPanel
+import neiro.tray.TraySeries
+import neiro.tray.TraySizes
+import neiro.tray.TrayState
+import neiro.tray.TrayViewModel
+import neiro.tray.opening
+import neiro.tray.rememberTraySizes
+import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.source.local.isLocal
+import kotlin.math.roundToInt
+
+/** The series of Try next that lies open under the row, at most one, and the way there. */
+@Stable
+internal class TryNextTray(
+    private val model: TrayViewModel,
+    private val scope: CoroutineScope,
+    private val scroll: ScrollState,
+    private val context: Context,
+    private val openPage: (TryNextSeries) -> Unit,
+) {
+    /** What is drawn, also while it closes. Without [known] its room only is there. */
+    class Shown(val series: TryNextSeries, val place: SeriesPlace, val details: TrayDetails?, val known: TraySeries?)
+
+    var shown: Shown? by mutableStateOf(null)
+        private set
+
+    var openId: Long? by mutableStateOf(null)
+        private set
+
+    /** A tap goes to the series page instead ([HomePreferences.libraryCoverToPage]). */
+    var toPage by mutableStateOf(false)
+
+    val share = Animatable(0f)
+    val taps = CoverTaps()
+
+    /** The page's content, which goes along as it scrolls. */
+    var page: LayoutCoordinates? = null
+
+    /** Of the page's content, not scrolled, in pixels: where the row of covers ends, and where the tray does. */
+    var rowFoot by mutableIntStateOf(0)
+    var foot by mutableIntStateOf(0)
+
+    /** The width of the tray's picture and how much of the page the bar covers, in pixels. */
+    var pictureWidth = 0
+    var bar = 0
+
+    private var move: Job? = null
+
+    /** Its place in the row. */
+    var index = 0
+        private set
+
+    /** Where [part] ends in the page's content. */
+    fun footOf(part: LayoutCoordinates): Int {
+        val top = page?.takeIf { it.isAttached }?.localPositionOf(part)?.y ?: 0f
+        return top.roundToInt() + part.size.height
+    }
+
+    /** [row] with the open one where and what it was. */
+    fun listed(row: List<TryNextSeries>): List<TryNextSeries> {
+        val open = shown?.series?.takeIf { it.mangaId == openId } ?: return row
+        return row.keeping(open, index).also { index = it.indexOfFirst { series -> series.mangaId == open.mangaId } }
+    }
+
+    /** Closes it when its series left the [row] for another reason than being added. */
+    suspend fun check(row: List<TryNextSeries>) {
+        val open = shown?.series?.takeIf { it.mangaId == openId } ?: return
+        if (row.any { it.mangaId == open.mangaId }) return
+        val isAdded = open.reason is Reason.Like && model.series(open.mangaId).first().manga.favorite
+        if (!isAdded) close()
+    }
+
+    fun tap(series: TryNextSeries) {
+        if (toPage) return openPage(series)
+        when (taps.tap(series.mangaId, SystemClock.uptimeMillis(), openId)) {
+            CoverTaps.Tap.Twice -> twice(series)
+            CoverTaps.Tap.Closed -> close()
+            CoverTaps.Tap.Opened -> open(series)
+        }
+    }
+
+    /** A second quick tap on the one that lies open. */
+    fun twice() {
+        shown?.let { twice(it.series) }
+    }
+
+    private fun twice(series: TryNextSeries) = model.twice(context, series.mangaId) { openPage(series) }
+
+    fun openPage() {
+        shown?.let { openPage(it.series) }
+    }
+
+    /** Has [series] open as it was. */
+    fun restore(series: TryNextSeries) {
+        openId = series.mangaId
+        shown = follow(series, known = null)
+        move = scope.launch { share.snapTo(1f) }
+    }
+
+    private fun follow(series: TryNextSeries, known: TraySeries?): Shown {
+        val place = model.show(series.mangaId, pictureWidth)
+        val details = (series.reason as? Reason.Like)?.let { model.details(it.suggestion.best) }
+        return Shown(series, place, details, known)
+    }
+
+    private fun open(series: TryNextSeries) {
+        openId = series.mangaId
+        move?.cancel()
+        move = scope.launch {
+            // A few frames; what is open stays until then
+            val known = model.series(series.mangaId).first()
+            val next = follow(series, known)
+            val _ = snapshotFlow { next.place.stand }.first { it != null }
+            shown = next
+            launch { share.animateTo(1f, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing)) }
+            // Once its room is there
+            withFrameNanos {}
+            val foot = snapshotFlow { foot }.first { it > 0 }
+            val lift = foot - (scroll.viewportSize - bar)
+            taps.lifted = lift > scroll.value
+            if (taps.lifted) scroll.animateScrollTo(lift, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing))
+        }
+    }
+
+    /** What there is to say of [shown], as it changes. */
+    fun follow(shown: Shown) = model.series(shown.series.mangaId)
+
+    fun download(series: TraySeries, action: DownloadAction) = model.download(series.manga, action)
+
+    fun close() {
+        if (openId == null) return
+        openId = null
+        taps.lifted = false
+        model.stop()
+        move?.cancel()
+        move = scope.launch {
+            // Its room goes at the end, so the page is at its new foot by then
+            val rest = (scroll.maxValue - (foot - rowFoot)).coerceAtLeast(0)
+            if (scroll.value > rest) {
+                launch { scroll.animateScrollTo(rest, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing)) }
+            }
+            share.animateTo(0f, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing))
+            shown = null
+            foot = 0
+        }
+    }
+}
+
+/** With [open] at [index] when it was a suggestion and, added since, isn't: it would go to another place, or nowhere. */
+internal fun List<TryNextSeries>.keeping(open: TryNextSeries, index: Int): List<TryNextSeries> {
+    val now = find { it.mangaId == open.mangaId }
+    if (now != null && (now.reason is Reason.Like) == (open.reason is Reason.Like)) return this
+    return (this - listOfNotNull(now).toSet()).toMutableList().apply { add(index.coerceIn(0, size), open) }
+}
+
+/** The tray under [row], as it was left; [bar] is how much of the page the tab bar covers. */
+@Composable
+internal fun rememberTryNextTray(
+    row: List<TryNextSeries>,
+    scroll: ScrollState,
+    bar: Dp,
+    onOpenPage: (TryNextSeries) -> Unit,
+): TryNextTray {
+    // The library has one of its own
+    val model = metroViewModel<TrayViewModel>(key = "tryNext")
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val sizes = rememberTraySizes()
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val openPage by rememberUpdatedState(onOpenPage)
+    val toPage by HomePreferences.instance.libraryCoverToPage.collectAsState()
+    val context = LocalContext.current
+    val tray = remember(model, scroll, context) {
+        TryNextTray(model, scope, scroll, context) { openPage(it) }.apply {
+            pictureWidth = with(density) { sizes.picture.roundToPx() }
+            this.toPage = toPage
+            if (!toPage) row.find { it.mangaId == openId }?.let(::restore)
+        }
+    }
+    SideEffect {
+        openId = tray.openId
+        tray.toPage = toPage
+        with(density) {
+            tray.pictureWidth = sizes.picture.roundToPx()
+            tray.bar = bar.roundToPx()
+        }
+    }
+    DisposableEffect(model) { onDispose { model.stop() } }
+    LaunchedEffect(row, tray.shown) { tray.check(row) }
+    LaunchedEffect(toPage) { if (toPage) tray.close() }
+    BackHandler(enabled = tray.openId != null && isCurrentTab(HomeRoute)) { tray.close() }
+    return tray
+}
+
+/** [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. */
+@Composable
+internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, actions: TryNextActions) {
+    val shown = tray.shown ?: return
+    val known by remember(shown) { tray.follow(shown) }.collectAsStateWithLifecycle(shown.known)
+    val sizes = rememberTraySizes()
+    val look = appLook
+    // The bar stays clear of it
+    Box(
+        Modifier
+            .padding(top = look.trayReach + 4.dp)
+            .height(sizes.of(known, isAskedFor = shown.details != null) + GAP)
+            .onGloballyPositioned { tray.foot = tray.footOf(it) },
+    ) {
+        val series = known ?: return@Box
+        key(shown) { Tray(tray, shown, series, sizes, cover, actions) }
+    }
+}
+
+@Composable
+private fun Tray(
+    tray: TryNextTray,
+    shown: TryNextTray.Shown,
+    series: TraySeries,
+    sizes: TraySizes,
+    cover: Density.() -> Float,
+    actions: TryNextActions,
+) {
+    val suggestion = (shown.series.reason as? Reason.Like)?.suggestion?.takeUnless { series.manga.favorite }
+    TrayPanel(
+        series = series,
+        place = shown.place,
+        sizes = sizes,
+        cover = cover,
+        actions = TrayActions(
+            onOpenSeries = tray::openPage,
+            onDownload = if (series.manga.isLocal()) null else ({ tray.download(series, it) }),
+            onAdd = suggestion?.let { { actions.add(it) } },
+            onNotForMe = suggestion?.let { { actions.notForMe(it) } },
+        ),
+        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null), GAP) { tray.share.value },
+        details = shown.details,
+    )
+}
+
+/** The middle of the cover of the series [id], at [index], from the row's start, in pixels; at the [margin] when out of sight. */
+internal fun LazyListState.middleOf(id: Long, index: Int, margin: Float): Float = with(layoutInfo) {
+    val item = visibleItemsInfo.find { it.key == id }
+    val width = viewportEndOffset - viewportStartOffset
+    when {
+        item != null -> (item.offset - viewportStartOffset + item.size / 2f).coerceIn(margin, width - margin)
+        index < firstVisibleItemIndex -> margin
+        else -> width - margin
+    }
+}
+
+private val GAP = 8.dp

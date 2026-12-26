@@ -2,7 +2,6 @@ package neiro.app
 
 import android.app.Dialog
 import android.graphics.Color
-import android.graphics.drawable.AnimatedVectorDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
@@ -24,7 +23,7 @@ import eu.kanade.tachiyomi.R
 
 private const val TAPS = 5
 private const val TAP_GAP = 1000L
-private const val ICON_SCALE = 1.45F
+private const val ICON_SCALE = 1.12F
 
 /** Tapping the logo [TAPS] times in a row writes the brush icon again, full screen. Tap to replay. */
 val splashEgg: Modifier = SplashEggElement
@@ -61,11 +60,12 @@ private class SplashEggNode : DelegatingNode(), CompositionLocalConsumerModifier
 
     private fun show() {
         val context = currentValueOf(LocalContext)
-        val brush = context.getDrawable(R.drawable.neiro_splash) as AnimatedVectorDrawable
+        val face = LauncherIcon.current
+        val brush = face.splash(context)
         val icon = ImageView(context).apply { setImageDrawable(brush) }
         val root = FrameLayout(context).apply {
-            setBackgroundColor(context.getColor(R.color.neiro_splash_background))
-            // the drawable is the splash canvas, about twice the icon: this makes the icon about 70% of the short side
+            setBackgroundColor(context.getColor(face.mark.splashBackground))
+            // the drawable is the splash canvas, larger than the icon: this makes the icon about 70% of the short side
             val metrics = context.resources.displayMetrics
             val size = (minOf(metrics.widthPixels, metrics.heightPixels) * ICON_SCALE).toInt()
             addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))

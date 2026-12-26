@@ -85,6 +85,7 @@ fun MangaScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    neiro.story.storyOf(mangaId)
     if (state is MangaViewModel.State.Loading) {
         LoadingScreen()
         return
@@ -105,11 +106,12 @@ fun MangaScreen(
         }
     }
 
+    val chapterSheet = neiro.chapters.rememberChapterSheetModel(viewModel, successState)
     MangaScreen(
         state = successState,
         snackbarHostState = viewModel.snackbarHostState,
         nextUpdate = successState.manga.expectedNextUpdate,
-        isTabletUi = isTabletUi(),
+        isTabletUi = neiro.look.hasColumns(),
         chapterSwipeStartAction = viewModel.chapterSwipeStartAction,
         chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
         navigateUp = navigator::pop,
@@ -153,7 +155,7 @@ fun MangaScreen(
         },
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,
-        chapterChips = { neiro.chapters.QuickChips(viewModel, successState) },
+        chapterSheet = chapterSheet,
         onRefresh = viewModel::fetchAllFromSource,
         onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
@@ -233,11 +235,9 @@ fun MangaScreen(
                 onDismissRequest = onDismissRequest,
             )
         }
-        MangaViewModel.Dialog.SettingsSheet -> neiro.chapters.ChapterSettingsSheet(
-            viewModel,
-            successState,
-            onDismissRequest,
-        )
+        MangaViewModel.Dialog.SettingsSheet -> chapterSheet.let { (state, actions) ->
+            neiro.chapters.ChapterSheet(state, actions, onDismissRequest)
+        }
         MangaViewModel.Dialog.FullCover -> {
             val vm =
                 assistedMetroViewModel<MangaCoverViewModel, MangaCoverViewModel.Factory> {

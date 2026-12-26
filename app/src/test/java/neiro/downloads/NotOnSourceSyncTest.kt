@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -15,8 +16,13 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
+import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -121,6 +127,44 @@ class NotOnSourceSyncTest {
         row("/c2").read shouldBe true
         row("/c2").bookmark shouldBe true
         marked shouldBe setOf("/c2")
+    }
+
+    @Test
+    fun `a dropped chapter whose download a move takes away while the refresh waits for it stays, state and all`() {
+        // Both ways a refresh renames: onto the chapter listed again under a new URL, and to the row's own name
+        for (again in listOf(true, false)) {
+            // Without its URL in it, a name isn't the row's own, and is the chapter's at the new URL already
+            fake.hashing = again
+            fake.db = emptyList()
+            fake.folders.clear()
+            fake.update(manga) { emptyMap() }
+            start()
+            val taken = fake.folderOf(row("/c2"))!!
+            coEvery { downloadManager.renameChapter(any(), any(), any(), any()) } answers { fake.folders.remove(taken) }
+            coEvery { fake.provider.getMangaDirName(any()) } returns "Orbit Tales"
+            runBlocking(Dispatchers.Default) {
+                val listed = listOfNotNull(s("/c3", 3), s("/c2-new", 2).takeIf { again }, s("/c1", 1))
+                lateinit var refresh: Job
+                DownloadFolders.locks.withFolders(listOf(FolderKey("", "Orbit Tales"))) {
+                    refresh = launch { sync.await(listed, manga, source) }
+                    delay(200)
+                    fake.folders.remove(taken)
+                }
+                refresh.join()
+            }
+            withClue("listed again: $again") {
+                row("/c2").read shouldBe true
+                row("/c2").bookmark shouldBe true
+                marked shouldBe setOf("/c2")
+                fake.folderRenames.shouldBeEmpty()
+                // Back again (a move undone, or its recovery), it is still the row's
+                fake.folders[taken] = mockk()
+                refresh(s("/c3", 3), s("/c1", 1))
+                marked shouldBe setOf("/c2")
+                fake.folderRenames.map { it.first } shouldBe listOf(taken).filterNot { again }
+            }
+            fake.folderRenames.clear()
+        }
     }
 
     @Test

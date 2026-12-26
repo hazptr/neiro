@@ -186,7 +186,7 @@ private fun DownloadingIndicator(
         }
         Icon(
             imageVector = CustomMaterialSymbols.Rounded.DownloadArrow,
-            contentDescription = null,
+            contentDescription = stringResource(MR.strings.ext_downloading),
             modifier = ArrowModifier,
             tint = color,
         )
@@ -212,8 +212,8 @@ private fun DownloadedIndicator(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
-            contentDescription = null,
+            imageVector = neiro.look.lookIcon(neiro.look.LookIcon.CHECK, MaterialSymbols.RoundedFilled.CheckCircle),
+            contentDescription = stringResource(MR.strings.label_downloaded),
             modifier = Modifier.size(IndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )

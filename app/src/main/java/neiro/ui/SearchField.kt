@@ -40,6 +40,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.look.lookField
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -63,14 +64,16 @@ fun SearchField(
     LaunchedEffect(imeVisible) {
         if (!imeVisible && focused) focusManager.clearFocus()
     }
+    val look = lookField(focused)
     val searchTextStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal)
     TextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
+            .padding(horizontal = look?.margin ?: MaterialTheme.padding.medium, vertical = 8.dp)
             .heightIn(min = 56.dp)
+            .then(look?.modifier ?: Modifier)
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused },
         textStyle = searchTextStyle,
@@ -113,7 +116,7 @@ fun SearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(26.dp),
+        shape = look?.shape ?: RoundedCornerShape(26.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
             onSearch = {
@@ -124,8 +127,8 @@ fun SearchField(
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = look?.container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = look?.container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     )
 }

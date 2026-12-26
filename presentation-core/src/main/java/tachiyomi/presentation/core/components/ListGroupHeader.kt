@@ -13,6 +13,7 @@ fun ListGroupHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    if (neiro.look.lookGroupHeading(text, modifier)) return
     Text(
         text = text,
         modifier = modifier

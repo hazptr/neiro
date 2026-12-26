@@ -68,11 +68,18 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     init {
         state.backgroundColor = readerBackgroundColor()
 
-        state.onViewport = { readThrough ->
+        state.onViewport = { lastWhole ->
+            val readThrough = lastWhole.takeUnless { isAboveLanding(it) }
             val pageChanged = readThrough !== lastReadThrough
             if (pageChanged) {
                 lastReadThrough = readThrough
                 readThrough?.let { select(it) }
+            }
+
+            val top = pageAtTop()
+            if (pageChanged || top !== lastTop) {
+                lastTop = top
+                selectMusic(readThrough, top)
             }
 
             val page0 = state.getPage(0)
@@ -97,6 +104,12 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     @Volatile
     private var lastReadThrough: ImagePage? = null
 
+    @Volatile
+    private var lastTop: ViewerPage? = null
+
+    /** Where the last jump went, until the reader has gone back up past it. */
+    private var landing: ViewerPage? = null
+
     /**
      * Mark [imagePage] read - its bottom has cleared the viewport, which is later than
      * onPageChange's "top arrived" and the reason this mode selects from here: scrolling up to
@@ -104,7 +117,49 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
      */
     private fun select(imagePage: ImagePage) {
         val page = readerPageFor(imagePage) ?: return
-        scope.launch { activity.onPageSelected(page) }
+        scope.launch { activity.onPageSelected(page, selectMusic = false) }
+    }
+
+    /**
+     * Whether [imagePage] is the one above the page jumped to, which the jump went past without reading it. It counts as
+     * read through while nothing on screen is, and from the slightest scroll up.
+     */
+    private fun isAboveLanding(imagePage: ImagePage?): Boolean {
+        val landing = landing ?: return false
+        val page = currentPage ?: return false
+        if (page === landing) return imagePage != null && imagePage === state.getPage(-1)
+        if (page.next !== landing) return false
+        if (isSliverAtTop()) return imagePage != null && imagePage === state.getPage(0)
+        this.landing = null
+        return false
+    }
+
+    /**
+     * The page at the top of the screen, past one that only a sliver is left of: after a jump the page sits right at
+     * the top, and the slightest scroll up makes the one above it the current one.
+     */
+    private fun pageAtTop(): ViewerPage? {
+        val page = currentPage ?: return null
+        return if (isSliverAtTop()) page.next ?: page else page
+    }
+
+    private fun isSliverAtTop(): Boolean {
+        val left = state.getPage(0)?.let { state.getPageSlotHeight(it) - state.scrollY } ?: return false
+        return left * state.scale < state.height * SLIVER
+    }
+
+    /**
+     * No music while a transition is on screen, though a short page after it can be read through already. The page
+     * after it plays once the transition has left the screen: it can be far taller, and is read through much later.
+     */
+    private fun selectMusic(readThrough: ImagePage?, top: ViewerPage?) {
+        val topPage = (top as? ViewerReaderPage)?.page
+        val page = when {
+            readThrough == null -> topPage
+            readThrough is TransitionPage -> topPage?.takeIf { it.chapter == readThrough.nextChapter }
+            else -> (readerPageFor(readThrough) ?: topPage)?.takeIf { it.chapter == topPage?.chapter }
+        }
+        scope.launch { if (page != null) activity.onMusicPageSelected(page) else activity.onTransitionSelected() }
     }
 
     private fun readerPageFor(imagePage: ImagePage): ReaderPage? {
@@ -120,6 +175,8 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     override fun destroy() {
         state.onViewport = null
         lastReadThrough = null
+        lastTop = null
+        landing = null
         wasAtEdge = null
         super.destroy()
     }
@@ -134,8 +191,10 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
     override fun moveToPage(page: ReaderPage) {
         super.moveToPage(page)
+        landing = currentPage
         wasAtEdge = null
         lastReadThrough = null
+        lastTop = null
         // Also for a jump to the page already showing, which turns nothing to slide in.
         state.resetScroll()
     }
@@ -147,3 +206,6 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
 /** Long enough to bridge the frames between steps of a scroll. */
 private const val SCROLL_END_DELAY_MS = 100L
+
+/** Of the height of the screen. */
+private const val SLIVER = 0.1f

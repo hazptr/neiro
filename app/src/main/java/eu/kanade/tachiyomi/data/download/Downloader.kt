@@ -500,13 +500,15 @@ class Downloader(
                 return
             }
 
+            val music = chapterAudio.download(tmpDir, download, pageList)
+
             createComicInfoFile(
                 tmpDir,
                 download.manga,
                 download.chapter,
                 download.source,
+                music,
             )
-            chapterAudio.download(tmpDir, download, pageList)
 
             // Only rename the directory if it's downloaded
             neiro.migration.DownloadFolders.series(provider, download.source, download.manga.title) {
@@ -726,6 +728,7 @@ class Downloader(
         manga: Manga,
         chapter: Chapter,
         source: HttpSource,
+        music: ComicInfo.Music?,
     ) {
         val categories = getCategories.await(manga.id).map { it.name.trim() }.takeUnless { it.isEmpty() }
         val urls = getTracks.await(manga.id)
@@ -741,7 +744,7 @@ class Downloader(
             urls,
             categories,
             source.name,
-        )
+        ).copy(music = music)
 
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()

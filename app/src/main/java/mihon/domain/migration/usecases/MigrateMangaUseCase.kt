@@ -43,6 +43,7 @@ class MigrateMangaUseCase(
     private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val moveDownloadsToTarget: neiro.migration.MoveDownloadsToTarget,
+    private val readingLog: neiro.readinglog.ReadingLog,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -133,6 +134,7 @@ class MigrateMangaUseCase(
             }
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+            if (replace) readingLog.merge(listOf(current.id), target.id)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

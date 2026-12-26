@@ -24,7 +24,6 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
-import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
@@ -132,7 +131,7 @@ class MangaViewModel(
     private val setExcludedScanlators: SetExcludedScanlators,
     private val setMangaChapterFlags: SetMangaChapterFlags,
     private val setMangaDefaultChapterFlags: SetMangaDefaultChapterFlags,
-    private val setReadStatus: SetReadStatus,
+    private val readMarks: neiro.undo.ReadMarks,
     private val updateChapter: UpdateChapter,
     private val updateManga: UpdateManga,
     private val getCategories: GetCategories,
@@ -144,6 +143,7 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    private val seriesDownloads: neiro.downloads.SeriesDownloads,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -170,7 +170,7 @@ class MangaViewModel(
         get() = manga?.favorite ?: false
 
     private val allChapters: List<ChapterList.Item>?
-        get() = successState?.chapters
+        get() = successState?.let { state -> state.chapters.filterNot { it.id in state.listed.hidden } }
 
     private val filteredChapters: List<ChapterList.Item>?
         get() = successState?.processedChapters
@@ -747,6 +747,10 @@ class MangaViewModel(
     }
 
     fun runDownloadAction(action: DownloadAction) {
+        val isNext = seriesDownloads.startNext(viewModelScope, manga, action, getUnreadChapters()) {
+            startDownload(it, false)
+        }
+        if (isNext) return
         val chaptersToDownload = when (action) {
             DownloadAction.NEXT_1_CHAPTER -> getUnreadChaptersSorted().take(1)
             DownloadAction.NEXT_5_CHAPTERS -> getUnreadChaptersSorted().take(5)
@@ -785,15 +789,13 @@ class MangaViewModel(
         toggleAllSelection(false)
         if (chapters.isEmpty()) return
         viewModelScope.launch {
+            val trackers = autoTrackState.takeIf { read && successState?.trackingCount != 0 }
+            // One chapter is put back where it was marked
+            val bar = snackbarHostState.takeIf { chapters.size > 1 }
             // The read state is written even if the screen closes, the tracking prompt isn't
-            appScope.launch {
-                val _ = setReadStatus.await(
-                    read = read,
-                    chapters = chapters.toTypedArray(),
-                )
-            }.join()
+            val isKept = readMarks.mark(read, bar, trackers) { chapters }
 
-            if (!read || successState?.hasLoggedInTrackers == false || autoTrackState == AutoTrackState.NEVER) {
+            if (!isKept || trackers != AutoTrackState.ASK) {
                 return@launch
             }
 
@@ -984,8 +986,8 @@ class MangaViewModel(
         val manga = successState?.manga ?: return
         viewModelScope.launch {
             appScope.launch {
-                libraryPreferences.setChapterSettingsDefault(manga)
                 neiro.series.setChapterSettingsAsDefault(manga, applyToExisting)
+                libraryPreferences.setChapterSettingsDefault(manga)
                 if (applyToExisting) {
                     setMangaDefaultChapterFlags.awaitAll()
                 }
@@ -1141,6 +1143,9 @@ class MangaViewModel(
             val downloadedOnly: Boolean = false,
             val listFilter: neiro.uploads.ChapterListFilter.Settings,
         ) : State {
+            /** Neiro: what the title's languages and uploads mode leave of [chapters]. */
+            val listed by lazy { neiro.uploads.ChapterListFilter.list(chapters.fastMap { it.chapter }, listFilter) }
+
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
             }
@@ -1203,16 +1208,11 @@ class MangaViewModel(
             }
 
             val scanlatorFilterActive: Boolean by lazy {
-                excludedScanlators.intersect(availableScanlators).isNotEmpty() ||
-                    neiro.uploads.ChapterListFilter.hidesUploads(chapters, listFilter) { it.chapter }
-            }
-
-            private val languageFilterActive: Boolean by lazy {
-                neiro.uploads.ChapterListFilter.hidesLanguages(chapters, listFilter) { it.chapter }
+                excludedScanlators.intersect(availableScanlators).isNotEmpty()
             }
 
             val filterActive: Boolean
-                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) || languageFilterActive
+                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly)
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.
@@ -1225,7 +1225,7 @@ class MangaViewModel(
                 val bookmarkedFilter = manga.bookmarkedFilter
                 val chapterSort = getChapterSort(manga)
                 return asSequence()
-                    .let { neiro.uploads.ChapterListFilter.apply(it, listFilter) { item -> item.chapter } }
+                    .let { listed.of(it, { item -> item.id }) { item, others -> item.copy(others = others) } }
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
@@ -1248,6 +1248,7 @@ sealed class ChapterList {
         val chapter: Chapter,
         val downloadState: Download.State,
         val selected: Boolean = false,
+        val others: List<Chapter> = emptyList(),
     ) : ChapterList() {
         val id = chapter.id
         val isDownloaded = downloadState == Download.State.DOWNLOADED

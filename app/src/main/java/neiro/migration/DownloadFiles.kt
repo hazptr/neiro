@@ -35,6 +35,8 @@ import neiro.downloads.OpenJournals
 import neiro.downloads.Place
 import neiro.downloads.collisionKey
 import neiro.downloads.validNames
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
@@ -46,10 +48,40 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val PREFIX = ".neiro-"
 
 /**
+ * Runs [settle] on each series folder in [parent] (named by [ref]) that holds a `.neiro-` entry. True when every folder
+ * could be listed and none holds one any more.
+ */
+internal suspend fun walkLeftovers(
+    fs: MoveFs,
+    parent: String,
+    ref: (String) -> FolderRef,
+    settle: suspend (Place) -> Unit,
+): Boolean {
+    fun holds(uri: String): Boolean? = when (val listing = fs.list(uri)) {
+        is Listing.Listed -> listing.nodes.any { it.name.startsWith(PREFIX) }
+        Listing.Missing -> false
+        Listing.Failed -> null
+    }
+    val series = (fs.list(parent) as? Listing.Listed)?.nodes ?: return false
+    var clean = true
+    series.filter { it.isDirectory && !it.name.startsWith(PREFIX) }.forEach { folder ->
+        val uri = fs.child(parent, folder.name)
+        val left = uri?.let(::holds)
+        if (uri != null && left == true) {
+            settle(Place(ref(folder.name), uri))
+            if (holds(uri) != false) clean = false
+        } else if (left == null) {
+            clean = false
+        }
+    }
+    return clean
+}
+
+/**
  * The download folders' file work: the folder locks every writer of a download folder takes ([DownloadFolders]), the
  * one engine any download moves through ([moves], [DownloadMoves]), the recovery of what a stopped move left
  * ([recover]: its journals, then what Neiro up to 0.21.3.36 left, [LegacyLeftovers]), the sweep doing that for every
- * folder once after the app starts, and the download cache kept to what is on disk.
+ * folder after the app starts, and the download cache kept to what is on disk.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -63,6 +95,7 @@ class DownloadFiles(
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
     private val db: NeiroDb,
+    preferenceStore: PreferenceStore,
     ends: MigrationEnds,
     locals: neiro.explorer.LocalEnds,
     @AppCoroutineScope private val scope: CoroutineScope,
@@ -85,6 +118,9 @@ class DownloadFiles(
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, FolderRef>()
 
     private val legacy = LegacyLeftovers(fs, ::chapterNames)
+
+    /** The downloads folder and Local source's as last walked whole with nothing left ([sweepOnce]). */
+    private val walked = preferenceStore.getString(Preference.appStateKey("neiro_downloads_walked"), "")
 
     private val swept = AtomicBoolean(false)
     private val sweepDone = CompletableDeferred<Unit>()
@@ -127,6 +163,9 @@ class DownloadFiles(
         } == true
     }
 
+    /** Waits until the download index can say what a series has ([DownloadCache.awaitIndex]). */
+    internal suspend fun awaitIndex() = downloadCache.awaitIndex()
+
     /** Waits for the sweep after the app started, starting it if it hasn't. */
     internal suspend fun awaitSweep() {
         sweepOnce()
@@ -143,6 +182,7 @@ class DownloadFiles(
         val partners = moves.partners(refs).mapNotNull(::place)
         val all = (places.toList() + partners).distinctBy { it.ref }
         var touched = false
+        walkAgainIfGone(refs + all.map { it.ref })
         all.forEach { recovering[it.uri] = it.ref }
         try {
             moves.recover(all, refs) { touched = true }
@@ -197,7 +237,7 @@ class DownloadFiles(
             .filterNot { it.source.equals(from, ignoreCase = true) }
         val keys = listOf(FolderKey(from, null), FolderKey(to, null)) + others.map(::key)
         return locks.withFolders(keys) {
-            seriesFolders(from).forEach { recover(it) }
+            sourceFolder(from)?.let { uri -> walkLeftovers(fs, uri, { FolderRef(from, it) }) { recover(it) } }
             val result = block()
             if (from != to) {
                 moves.renamed { ref -> if (ref.source.equals(from, ignoreCase = true)) ref.copy(source = to) else ref }
@@ -206,27 +246,11 @@ class DownloadFiles(
         }
     }
 
-    /** The series folders in the source folder [source] that hold a `.neiro-` entry. */
-    private fun seriesFolders(source: String): List<Place> {
-        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return emptyList()
-        val sourceUri = (fs.list(root) as? Listing.Listed)?.nodes
-            ?.firstOrNull { it.isDirectory && it.name.equals(source, ignoreCase = true) }
-            ?.let { fs.child(root, it.name) }
-            ?: return emptyList()
-        return (fs.list(sourceUri) as? Listing.Listed)?.nodes.orEmpty()
-            .filter { it.isDirectory && !it.name.startsWith(PREFIX) }
-            .mapNotNull { series ->
-                val uri = fs.child(sourceUri, series.name) ?: return@mapNotNull null
-                val listed = (fs.list(uri) as? Listing.Listed)?.nodes ?: return@mapNotNull null
-                if (listed.none { it.name.startsWith(PREFIX) }) return@mapNotNull null
-                Place(FolderRef(source, series.name), uri)
-            }
-    }
-
     /**
-     * In the background once per process after the app starts: settles every open journal, then the leftovers in every
-     * series folder of the downloads folder and Local source's, so a move cut short never stays hidden. Each folder is
-     * worked on under its lock. A download folder left empty is removed, and its source folder after it when that is
+     * In the background once per process after the app starts: settles every open journal, then, until one walk of the
+     * downloads folder and Local source's read all of them and left nothing ([walked]), the leftovers in every series
+     * folder: a move of ours is always in the index, so only 0.21.3.36's and those of a lost index are found that way.
+     * Each folder is worked on under its lock. A download folder left empty is removed, and its source folder after it when that is
      * left empty too, unless the download queue may write there ([queued]). Moves wait for it to end.
      */
     fun sweepOnce() {
@@ -251,11 +275,16 @@ class DownloadFiles(
             }
         }
         val root = DownloadLocation.root(storageManager)?.uri?.toString()
-        val sources = root?.let { (fs.list(it) as? Listing.Listed)?.nodes }.orEmpty().filter { it.isDirectory }
+        val localRoot = storageManager.getLocalSourceDirectory()?.uri?.toString()
+        val roots = "$root\n$localRoot"
+        if (walked.get() == roots) return
+        val sources = root?.let { (fs.list(it) as? Listing.Listed)?.nodes }.orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(PREFIX) }
+        var whole = sources.isNotEmpty() && localRoot != null
         sources.forEach { sourceDir ->
-            if (sourceDir.name.startsWith(PREFIX)) return@forEach
             var removed = false
-            seriesFolders(sourceDir.name).forEach { place ->
+            val uri = root?.let { fs.child(it, sourceDir.name) }
+            val clean = uri != null && walkLeftovers(fs, uri, { FolderRef(sourceDir.name, it) }) { place ->
                 withFolders(listOf(place.ref)) {
                     recover(place)
                     if (!queued(place.ref.source, place.ref.series) && removeIfEmptyFolder(place.uri)) {
@@ -264,31 +293,45 @@ class DownloadFiles(
                     }
                 }
             }
-            if (removed) {
+            whole = whole && clean
+            if (removed && uri != null) {
                 locks.withFolders(listOf(FolderKey(sourceDir.name, null))) {
-                    val uri = root?.let { fs.child(it, sourceDir.name) } ?: return@withFolders
                     if (!queued(sourceDir.name, null)) removeIfEmptyFolder(uri)
                 }
             }
         }
         // Local source's folders: To Local's journals and what 0.21.3.36 left there (moves to Local), never removed
-        val localRoot = storageManager.getLocalSourceDirectory()?.uri?.toString()
         if (localRoot != null) {
-            (fs.list(localRoot) as? Listing.Listed)?.nodes.orEmpty()
-                .filter { it.isDirectory && !it.name.startsWith(PREFIX) }
-                .forEach { series ->
-                    val uri = fs.child(localRoot, series.name) ?: return@forEach
-                    val listed = (fs.list(uri) as? Listing.Listed)?.nodes ?: return@forEach
-                    if (listed.none { it.name.startsWith(PREFIX) }) return@forEach
-                    val place = Place(FolderRef.local(series.name), uri)
-                    withFolders(listOf(place.ref)) { recover(place) }
-                }
+            val clean = walkLeftovers(fs, localRoot, FolderRef::local) { place ->
+                withFolders(listOf(place.ref)) { recover(place) }
+            }
+            whole = whole && clean
         }
+        if (whole) walked.set(roots)
+    }
+
+    /** The uri of the source folder [source]; null when it isn't there or can't be read. */
+    private fun sourceFolder(source: String): String? {
+        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return null
+        return (fs.list(root) as? Listing.Listed)?.nodes
+            ?.firstOrNull { it.isDirectory && it.name.equals(source, ignoreCase = true) }
+            ?.let { fs.child(root, it.name) }
+    }
+
+    /**
+     * Before a recovery of [refs]: an open journal whose folder is gone leaves the index then, and only a walk finds it
+     * if the folder was moved elsewhere.
+     */
+    private suspend fun walkAgainIfGone(refs: Collection<FolderRef>) {
+        val gone = moves.openJournals()
+            .any { (it.target in refs || it.origin in refs) && fs.folder(it.target) == FolderAt.Missing }
+        if (gone) walked.delete()
     }
 
     /** Settles the open journal [entry], its folders at [places] (one may be missing). */
     private suspend fun recoverIndexed(entry: OpenJournal, vararg places: Place) {
         var touched = false
+        walkAgainIfGone(listOf(entry.origin, entry.target))
         places.forEach { recovering[it.uri] = it.ref }
         try {
             moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
@@ -318,6 +361,24 @@ class DownloadFiles(
                         provider.getMangaDirName(download.manga.title).equals(mangaDirName, ignoreCase = true)
                     )
         }
+
+    /** [dir]'s entries by name, without our own files in flight and the downloader's temporary folders. */
+    internal fun listed(dir: UniFile): Map<String, UniFile>? = dir.listFiles()?.mapNotNull { file ->
+        file.name?.takeIf(::isListed)?.let { it to file }
+    }?.toMap()
+
+    /** The names [listed] gives for the folder at [uri]. */
+    internal fun listedNames(uri: String): Set<String>? =
+        (fs.list(uri) as? Listing.Listed)?.nodes?.map { it.name }?.filterTo(HashSet(), ::isListed)
+
+    private fun isListed(name: String) = !name.startsWith('.') && !name.endsWith(Downloader.TMP_DIR_SUFFIX)
+
+    /** Cancels the queued downloads of the chapters [ids], which get another file now. */
+    internal suspend fun cancelQueued(ids: Set<Long>) {
+        downloadManager.getQueuedDownloadsByChapterId().filterKeys { it in ids }.values.toList()
+            .takeIf { it.isNotEmpty() }
+            ?.let { downloadManager.cancelQueuedDownloads(it) }
+    }
 
     /** Makes the cache's entry for [manga] match what [dir] holds now (Mihon's renew, without our own files). */
     private suspend fun resync(manga: Manga, dir: UniFile) {
@@ -350,7 +411,12 @@ class DownloadFiles(
         if (sources.isEmpty()) return
         // The cache keys a folder by the name a title gives; a folder name that isn't one is renewed with the rest
         if (provider.getMangaDirName(ref.series) != ref.series) return downloadCache.invalidateCache()
-        val dir = place(ref)?.let { UniFile.fromUri(context, android.net.Uri.parse(it.uri)) }
+        val dir = when (val at = fs.folder(ref)) {
+            is FolderAt.At -> UniFile.fromUri(context, android.net.Uri.parse(at.uri))
+            FolderAt.Missing -> null
+            // Dropped from the cache, its chapters would count as not downloaded, and a refresh would delete their rows
+            FolderAt.Failed -> return
+        }
         sources.forEach { source ->
             val manga = Manga.create().copy(source = source.id, title = ref.series)
             if (dir == null) downloadCache.removeManga(manga) else resync(manga, dir)
@@ -359,7 +425,7 @@ class DownloadFiles(
 
     /**
      * Deletes the folder [ref] once it's empty (or gone), and its source folder after it when that is left empty too,
-     * as [removeIfEmpty] does; none the download queue is about to download into. Call holding the folder's lock.
+     * as a delete does; none the download queue is about to download into. Call holding the folder's lock.
      */
     internal suspend fun removeIfEmpty(ref: FolderRef) {
         if (ref.isLocal || queued(ref.source, ref.series)) return
@@ -387,22 +453,6 @@ class DownloadFiles(
     /** The cache knows an archive by its name without `.cbz`. */
     private fun cacheName(fileName: String) =
         if (fileName.endsWith(".cbz", ignoreCase = true)) fileName.dropLast(4) else fileName
-
-    /**
-     * Deletes [manga]'s download folder once it's empty, and the source's folder after it, like a delete does. Only
-     * ever an empty folder, and none the download queue is about to download into ([queued]). Call holding the
-     * series' folder lock.
-     */
-    internal suspend fun removeIfEmpty(manga: Manga, source: Source, mangaDir: UniFile) {
-        val sourceDirName = provider.getSourceDirName(source)
-        if (queued(sourceDirName, provider.getMangaDirName(manga.title))) return
-        if (!removeIfEmptyFolder(mangaDir.uri.toString())) return
-        downloadCache.removeManga(manga)
-        val sourceDir = provider.findSourceDir(source) ?: return
-        if (!queued(sourceDirName, null) && removeIfEmptyFolder(sourceDir.uri.toString())) {
-            downloadCache.removeSource(source)
-        }
-    }
 }
 
 /** [OpenJournals] in [NeiroTables.OpenJournal]: each write a committed transaction. */

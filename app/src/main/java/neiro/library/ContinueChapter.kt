@@ -1,9 +1,9 @@
 package neiro.library
 
-import neiro.uploads.ChapterUploads
+import neiro.uploads.SameChapter
 import tachiyomi.domain.chapter.model.Chapter
 
-/** Which chapter Continue reading offers. */
+/** Which chapter a series goes on with. */
 internal object ContinueChapter {
 
     /**
@@ -20,17 +20,12 @@ internal object ContinueChapter {
             else -> return null
         }
         val lastRead = all.firstOrNull { it.id == lastId }?.read == true
-        val read = all.filter { it.read && it.isRecognizedNumber }.groupBy { it.chapterNumber }
+        val read = HashSet<Long>()
+        SameChapter.cells(all).forEach { cell -> if (cell.any { it.read }) cell.mapTo(read) { it.id } }
         return rest.firstOrNull { chapter ->
             !chapter.read &&
-                !(lastRead && chapter.isRecognizedNumber && chapter.chapterNumber == lastNumber) &&
-                // The same number by the same group in the same language is another season's chapter, not another upload
-                read[chapter.chapterNumber].orEmpty().none { isOtherUpload(it, chapter) }
+                chapter.id !in read &&
+                !(lastRead && chapter.isRecognizedNumber && chapter.chapterNumber == lastNumber)
         }
     }
-
-    private fun isOtherUpload(a: Chapter, b: Chapter): Boolean = a.language != b.language || groups(a) != groups(b)
-
-    private fun groups(chapter: Chapter): Set<String> =
-        ChapterUploads.groupsOf(chapter).mapTo(HashSet(), ChapterUploads::normalized)
 }

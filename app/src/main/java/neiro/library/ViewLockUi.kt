@@ -2,32 +2,19 @@ package neiro.library
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import androidx.fragment.app.FragmentActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.LockOpen
-import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Opens locked views for the switchers: a view that isn't locked opens at once, a locked one once the device's lock
@@ -51,7 +38,7 @@ internal class ViewUnlocker(
         }
     }
 
-    /** Holding [view]'s tile: All reveals ([reveal]), any other view opens ([open]), then [then] (its menu). */
+    /** Holding [view]: All reveals ([reveal]), any other view opens ([open]), then [then] (its menu). */
     fun hold(view: Category, name: String, then: () -> Unit) {
         if (view.id == LibraryViews.ALL_ID) reveal(then) else open(view, name, then)
     }
@@ -108,25 +95,4 @@ internal tailrec fun Context.fragmentActivity(): FragmentActivity? = when (this)
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.fragmentActivity()
     else -> null
-}
-
-/** [look]'s open lock, as a small round [size] mark: an open padlock, or an eye for a hidden view shown. */
-@Composable
-internal fun OpenedMark(look: ViewLook, size: Dp, modifier: Modifier = Modifier) {
-    val lock = look.opened ?: return
-    val colors = MaterialTheme.colorScheme
-    val (icon, label) = when (lock) {
-        ViewLock.Hidden -> MaterialSymbols.RoundedFilled.VisibilityOff to MR.strings.neiro_view_hidden
-        ViewLock.Locked -> MaterialSymbols.Rounded.LockOpen to MR.strings.neiro_view_lock
-    }
-    Icon(
-        imageVector = icon,
-        contentDescription = stringResource(label),
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .padding(size / 6),
-        tint = colors.onSurfaceVariant,
-    )
 }

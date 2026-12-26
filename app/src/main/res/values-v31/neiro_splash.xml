@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="neiro_splash_icon" type="drawable">@drawable/neiro_splash</item>
+    <item name="neiro_splash_icon" type="drawable">@drawable/neiro_splash_line</item>
 </resources>

@@ -57,6 +57,7 @@ import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.roundedfilled.Keep
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+import neiro.ui.SheetHandle
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -113,7 +114,11 @@ internal fun SourceSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = { SheetHandle() },
+    ) {
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -323,17 +328,15 @@ private fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
     ) {
-        Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.size(56.dp)) {
-            when {
-                source != null -> SourceRowIcon(
-                    source = source,
-                    extension = extension,
-                    step = state.step(extension?.pkgName),
-                    showUpdate = false,
-                    size = 56.dp,
-                )
-                extension != null -> InstalledIcon(extension, size = 56.dp)
-            }
+        when {
+            source != null -> SourceRowIcon(
+                source = source,
+                extension = extension,
+                step = state.step(extension?.pkgName),
+                showUpdate = false,
+                size = 56.dp,
+            )
+            extension != null -> InstalledIcon(extension, size = 56.dp)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -272,7 +272,7 @@ class MigratedRowsTest {
     fun `a row merges onto a listed chapter once that one's download is gone, with its state and history`() {
         refresh(*listing(s("/a21", 21, "Alpha")))
         fake.download(row("/a21"))
-        migrate(old(21, read = true).copy(lastPageRead = 7))
+        migrate(old(21, read = true))
         val rowId = row(rowUrl(21)).id
         val listedId = row("/a21").id
         fake.history +=
@@ -295,7 +295,6 @@ class MigratedRowsTest {
         val listed = row("/a21")
         listed.read shouldBe true
         listed.bookmark shouldBe true
-        listed.lastPageRead shouldBe 7
         fake.history.single { it.chapterId == listedId }.let {
             it.readAt shouldBe Instant.fromEpochMilliseconds(2_000)
             it.readDuration shouldBe 65
@@ -438,7 +437,7 @@ class MigratedRowsTest {
         // The match goes on: the row merges with its state
         mergeTool(21, "/c21", file = placed) shouldBe true
         row("/c21").read shouldBe true
-        row("/c21").lastPageRead shouldBe 7
+        row("/c21").bookmark shouldBe true
         // A rebuild once the folder is idle: nothing lost, 22 still a row with its file
         NotOnSource.ifIdle = { _, block ->
             block()
@@ -500,9 +499,9 @@ class MigratedRowsTest {
     }
 
     @Test
-    fun `a merged row hands its chapter read state, bookmark, progress and history, then goes with its record`() {
+    fun `a merged row hands its chapter bookmark, progress and history, then goes with its record`() {
         refresh(*listing())
-        migrate(old(21).copy(read = true, bookmark = true, lastPageRead = 7), old(22))
+        migrate(old(21).copy(read = false, bookmark = true, lastPageRead = 7), old(22))
         val rowId = row(rowUrl(21)).id
         val listedId = row("/c21").id
         fake.history +=
@@ -513,7 +512,7 @@ class MigratedRowsTest {
         fake.db.none { it.url == rowUrl(21) } shouldBe true
         fake.kept(manga).keys shouldBe setOf(rowUrl(22))
         val listed = row("/c21")
-        listed.read shouldBe true
+        listed.read shouldBe false
         listed.bookmark shouldBe true
         listed.lastPageRead shouldBe 7
         fake.history.single { it.chapterId == listedId }.let {

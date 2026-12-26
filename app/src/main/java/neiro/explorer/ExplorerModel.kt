@@ -107,13 +107,6 @@ object ExplorerModel {
         else -> SourceState.UNKNOWN
     }
 
-    /**
-     * Of the database series [candidates] whose title names a folder, the one it belongs to: a library series first,
-     * then the lowest id.
-     */
-    fun seriesOf(candidates: List<Manga>): Manga? =
-        candidates.minWithOrNull(compareBy<Manga>({ !it.favorite }, { it.id }))
-
     /** [series] in [sort] order (biggest first, or by title), then by title and folder. */
     fun sorted(series: List<ExplorerSeries>, sort: ExplorerSort): List<ExplorerSeries> {
         val byTitle = Comparator<ExplorerSeries> { a, b -> a.title.compareToCaseInsensitiveNaturalOrder(b.title) }
@@ -133,9 +126,9 @@ object ExplorerModel {
     fun activeStatuses(statuses: Set<ExplorerStatus>, series: List<ExplorerSeries>): Set<ExplorerStatus> =
         statuses intersect chips(series)
 
-    /** [series] with one of [statuses] (all when empty), and only [only] when set. */
-    fun filtered(series: List<ExplorerSeries>, statuses: Set<ExplorerStatus>, only: FolderRef? = null) =
-        series.filter { (statuses.isEmpty() || it.status in statuses) && (only == null || it.ref == only) }
+    /** [series] with one of [statuses] (all when empty). */
+    fun filtered(series: List<ExplorerSeries>, statuses: Set<ExplorerStatus>) =
+        series.filter { statuses.isEmpty() || it.status in statuses }
 
     /** Chapters biggest first or by title. */
     fun sortedChapters(chapters: List<ExplorerChapter>, sort: ExplorerSort): List<ExplorerChapter> {

@@ -22,6 +22,7 @@ import tachiyomi.domain.history.repository.HistoryRepository
 @ContributesBinding(AppScope::class)
 class HistoryRepositoryImpl(
     private val database: Database,
+    private val readingLog: neiro.readinglog.ReadingLog,
 ) : HistoryRepository {
 
     override fun getHistory(query: String): Flow<List<HistoryWithRelations>> {
@@ -58,6 +59,7 @@ class HistoryRepositoryImpl(
     }
 
     override suspend fun resetHistory(historyId: Long) {
+        readingLog.removeChapter(historyId)
         try {
             database.historyQueries.resetHistoryById(historyId)
         } catch (e: Exception) {
@@ -66,6 +68,7 @@ class HistoryRepositoryImpl(
     }
 
     override suspend fun resetHistoryByMangaId(mangaId: Long) {
+        readingLog.removeSeries(mangaId)
         try {
             database.historyQueries.resetHistoryByMangaId(mangaId)
         } catch (e: Exception) {
@@ -74,6 +77,7 @@ class HistoryRepositoryImpl(
     }
 
     override suspend fun deleteAllHistory(): Boolean {
+        readingLog.removeAll()
         return try {
             database.historyQueries.removeAllHistory()
             true

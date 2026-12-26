@@ -25,6 +25,8 @@ internal fun Project.android(block: CommonExtension.() -> Unit) {
 fun Project.configureTest() {
     tasks.withType<Test> {
         useJUnitPlatform()
+        // Neiro: else JUnit only warns of a @Test function that returns a value, and leaves it out
+        systemProperty("junit.platform.discovery.issue.severity.critical", "WARNING")
         testLogging {
             events(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED)
         }

@@ -28,7 +28,7 @@
     <target android:name="ring_group">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="500"
+                android:duration="350"
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="rotation"
                 android:valueFrom="360"

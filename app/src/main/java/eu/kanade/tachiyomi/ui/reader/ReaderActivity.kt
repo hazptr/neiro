@@ -127,6 +127,7 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import neiro.bgm.ReaderBgmOverlay
+import neiro.uploads.hasFailedToOpen
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -283,7 +284,7 @@ class ReaderActivity : BaseActivity() {
                 }
 
                 if (isLoadingViewer) {
-                    LoadingScreen()
+                    if (!hasFailedToOpen()) LoadingScreen()
                     return@Box
                 }
 
@@ -311,7 +312,7 @@ class ReaderActivity : BaseActivity() {
 
                 AppBars(state = state)
 
-                ReaderBgmOverlay(viewModel.bgm, state.menuVisible, readerPreferences)
+                ReaderBgmOverlay(viewModel.bgm, state.menuVisible)
             }
 
             if (state.isLoadingAdjacentChapter) {
@@ -329,6 +330,8 @@ class ReaderActivity : BaseActivity() {
                     },
                 )
             }
+
+            neiro.uploads.ReaderUploadsHost()
 
             val onDismissRequest = viewModel::closeDialog
             when (val dialog = state.dialog) {
@@ -400,6 +403,7 @@ class ReaderActivity : BaseActivity() {
             .onEach { if (!it) finish() }
             .launchIn(lifecycleScope)
         neiro.library.LockedSeries.guardReader(this, viewModel.mangaId)
+        neiro.home.HomeReader.attach(this) { viewer }
 
         viewModel.state
             .map { it.initError }
@@ -512,6 +516,7 @@ class ReaderActivity : BaseActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
         }
+        neiro.home.HomeReader.onFinish(this)
     }
 
     @Composable
@@ -852,6 +857,10 @@ class ReaderActivity : BaseActivity() {
      * hides or disables the reader prev/next buttons if there's a prev or next chapter
      */
     private fun setChapters(viewerChapters: ViewerChapters) {
+        if (viewModel.openedChapter == viewerChapters.currChapter.chapter.id) {
+            viewModel.openedChapter = null
+            updateViewer()
+        }
         isLoadingViewer = false
         viewer?.setChapters(viewerChapters)
 
@@ -868,8 +877,9 @@ class ReaderActivity : BaseActivity() {
      */
     private fun setInitialChapterError(error: Throwable) {
         logcat(LogPriority.ERROR, error)
+        if (neiro.uploads.ReaderUploads.offers(this, error, ::setInitialChapterError)) return
         finish()
-        toast(error.message)
+        toast(neiro.app.OfflineErrors.message(this, error))
     }
 
     /**
@@ -909,8 +919,18 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer whenever a [page] is marked as active. It updates the values of the
      * bottom menu and delegates the change to the presenter.
      */
-    fun onPageSelected(page: ReaderPage) {
-        viewModel.onPageSelected(page)
+    fun onPageSelected(page: ReaderPage, selectMusic: Boolean = true) {
+        viewModel.onPageSelected(page, selectMusic)
+    }
+
+    /** Called from the viewer when a chapter transition is selected instead of a page. */
+    fun onTransitionSelected() {
+        viewModel.bgm.onChapterEnd()
+    }
+
+    /** Called from the viewer when the music of [page] is to play, for the long strip, which selects it apart. */
+    fun onMusicPageSelected(page: ReaderPage) {
+        viewModel.bgm.onPageChanged(page)
     }
 
     /**

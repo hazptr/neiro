@@ -10,9 +10,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +37,13 @@ import neiro.downloads.Place
 import neiro.downloads.SeriesRef
 import neiro.downloads.fileName
 import neiro.downloads.isCbz
+import neiro.look.counted
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
 import neiro.migration.MoveKind
 import neiro.migration.MoveProgress
 import neiro.uploads.ChapterUploadsPreferences
-import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.system.ImageUtil
@@ -60,7 +58,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
 import java.io.InputStream
-import java.text.NumberFormat
 import kotlin.math.min
 import kotlin.time.TimeSource
 import ca.mpreg.imagedecoder.ImageDecoder as NativeImageDecoder
@@ -176,7 +173,6 @@ internal object MatchPlan {
 class MatchDownloads(
     private val context: Context,
     private val provider: DownloadProvider,
-    private val downloadManager: DownloadManager,
     private val files: DownloadFiles,
     private val chapterRepository: ChapterRepository,
     private val getManga: GetManga,
@@ -207,7 +203,7 @@ class MatchDownloads(
         val manga = getManga.await(mangaId) ?: return null
         val source = sourceManager.getOrStub(manga.source)
         val dir = provider.findMangaDir(manga.title, source) ?: return null
-        val entries = listed(dir) ?: return null
+        val entries = files.listed(dir) ?: return null
         val all = chapterRepository.getChapterByMangaId(manga.id)
         val shown = chapterRepository.getChapterByMangaId(manga.id, applyScanlatorFilter = true)
             .sortedBy { it.sourceOrder }
@@ -332,7 +328,7 @@ class MatchDownloads(
         )
         // Whatever an interrupted earlier move left is put right first
         files.recover(place)
-        val entries = listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
+        val entries = files.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
         val chapters = chapterRepository.getChapterByMangaId(manga.id)
         val keptFiles = NotOnSource.files(manga, chapters, entries.keys)
         val planned = MatchPlan.of(
@@ -346,11 +342,7 @@ class MatchDownloads(
         // A download of a chapter that gets a file now would land on it, or fail on it
         val targets = chapters.filter { chapter -> planned.files.any { it.match?.chapter == chapter.url } }
             .mapTo(HashSet()) { it.id }
-        downloadManager.getQueuedDownloadsByChapterId()
-            .filterKeys { it in targets }
-            .values.toList()
-            .takeIf { it.isNotEmpty() }
-            ?.let { downloadManager.cancelQueuedDownloads(it) }
+        files.cancelQueued(targets)
         val series = SeriesRef(manga.source, manga.url)
         // A file under its chapter's name already (a row kept when its chapter left, listed again) only merges
         val (here, moving) = planned.files.partition { it.original.equals(it.final, ignoreCase = true) }
@@ -377,21 +369,12 @@ class MatchDownloads(
 
     /** "10 matched · 1 not matched" on the pill. */
     private fun say(matched: Int, failed: Int) {
-        val numbers = NumberFormat.getIntegerInstance()
         val text = listOfNotNull(
-            matched.takeIf { it > 0 }
-                ?.let { context.pluralStringResource(MR.plurals.neiro_match_matched, it, numbers.format(it)) },
-            failed.takeIf { it > 0 }
-                ?.let { context.pluralStringResource(MR.plurals.neiro_match_not_matched, it, numbers.format(it)) },
+            context.counted(MR.plurals.neiro_match_matched, matched),
+            context.counted(MR.plurals.neiro_match_not_matched, failed),
         ).joinToString(" · ")
         if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
     }
-
-    /** [dir]'s entries by name, without our own files in flight and the downloader's temporary folders. */
-    private fun listed(dir: UniFile): Map<String, UniFile>? = dir.listFiles()?.mapNotNull { file ->
-        val name = file.name ?: return@mapNotNull null
-        if (name.startsWith('.') || name.endsWith(Downloader.TMP_DIR_SUFFIX)) null else name to file
-    }?.toMap()
 
     /** [file]'s first page, as the reader orders them; null when it can't be read. */
     private fun firstPage(file: UniFile): FirstPage? = try {

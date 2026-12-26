@@ -7,7 +7,6 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.core.splashscreen.SplashScreen
-import eu.kanade.tachiyomi.R
 
 /**
  * On Android 12+ the splash writes the brush icon. The app's first frame waits until the brush has had its full
@@ -20,7 +19,7 @@ object NeiroSplash {
         if (splashScreen == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (!ValueAnimator.areAnimatorsEnabled()) return
         // the brush started when the launch window appeared, before this activity was created
-        val end = SystemClock.uptimeMillis() + activity.resources.getInteger(R.integer.neiro_splash_duration)
+        val end = SystemClock.uptimeMillis() + activity.resources.getInteger(LauncherIcon.current.mark.splashDuration)
         val content = activity.findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(
             object : ViewTreeObserver.OnPreDrawListener {

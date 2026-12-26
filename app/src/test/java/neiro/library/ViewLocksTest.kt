@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.category.CategoryBackup
 import neiro.category.CategoryParents
+import neiro.category.setParent
 import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
@@ -120,7 +121,7 @@ class ViewLocksTest {
         val repository = CategoryRepositoryImpl(source.database)
         val creator = CategoriesBackupCreator(
             GetCategories(repository),
-            CategoryBackup(CategoryParents(source.db), mockk(relaxed = true), sourceLocks),
+            CategoryBackup(CategoryParents(source.db), sourceLocks),
         )
         val serializer = BackupCategory.serializer()
         val backup = creator().map {
@@ -138,7 +139,7 @@ class ViewLocksTest {
             targetRepository,
             GetCategories(targetRepository),
             mockk(relaxed = true),
-            CategoryBackup(CategoryParents(target.db), mockk(relaxed = true), targetLocks),
+            CategoryBackup(CategoryParents(target.db), targetLocks),
         )(backup)
 
         val ids = targetRepository.getAll().associate { it.name to it.id }

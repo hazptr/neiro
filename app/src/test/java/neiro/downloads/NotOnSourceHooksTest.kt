@@ -19,11 +19,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -243,25 +246,22 @@ class NotOnSourceHooksTest {
     }
 
     @Test
-    fun `the updates screen works out a marked delete once for the question and its dialog`() {
-        val getManga = mockk<tachiyomi.domain.manga.interactor.GetManga> { coEvery { await(manga.id) } returns manga }
-        NotOnSource.graph = { fake.graph(downloadManager, getManga) }
-        val items = listOf(c1, c2).map { chapter ->
-            eu.kanade.tachiyomi.ui.updates.UpdatesItem(
-                update = mockk(relaxed = true) {
-                    every { mangaId } returns manga.id
-                    every { chapterUrl } returns chapter.url
-                },
-                downloadStateProvider = { eu.kanade.tachiyomi.data.download.model.Download.State.DOWNLOADED },
-                downloadProgressProvider = { 0 },
-            )
+    fun `a chapter refresh's rename waits for a move of the series' folder, but not for Local source's`() {
+        every { fake.provider.getSourceDirName(any()) } returns "Moonrise (EN)"
+        every { fake.provider.getMangaDirName(any()) } answers { firstArg() }
+        // Its first look at the folder; it ends there
+        coEvery { fake.provider.getMangaDir(any(), any()) } returns Result.failure(java.io.IOException())
+        fun renameWhileHeld(held: FolderRef, chapter: Chapter): Boolean = runBlocking(Dispatchers.Default) {
+            DownloadFolders.locks.withFolders(listOf(FolderKey(held.source, held.series))) {
+                val rename = launch {
+                    downloadManager.renameChapter(source, manga, chapter, chapter.copy(name = "New ${chapter.name}"))
+                }
+                delay(200)
+                !rename.isCompleted
+            }
         }
-        var asked: List<eu.kanade.tachiyomi.ui.updates.UpdatesItem>? = null
-        runBlocking { NotOnSource.asks(items) { asked = it } } shouldBe true
-        val deleting = runBlocking { NotOnSource.deleting(asked!!) }
-        deleting.map { (item, marked) -> item.update.chapterUrl to marked } shouldBe
-            listOf("/c1" to true, "/c2" to false)
-        coVerify(exactly = 1) { getManga.await(manga.id) }
+        renameWhileHeld(FolderRef("Moonrise (EN)", manga.title), c2) shouldBe true
+        renameWhileHeld(FolderRef.local(manga.title), c1) shouldBe false
     }
 
     /** A kept row whose file the app couldn't see: out of the list, its record hidden. */

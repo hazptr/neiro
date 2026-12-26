@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import neiro.library.DetailFilter
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
@@ -23,10 +24,14 @@ import tachiyomi.presentation.core.components.TriStateItem
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
-/** The library's filters for series whose latest library update failed or skipped them. */
+/** The library's filters for series whose latest library update failed or skipped them, and with them [DetailFilter]'s. */
 @Inject
 @SingleIn(AppScope::class)
-class UpdateFilter(preferenceStore: PreferenceStore, private val store: UpdateStore) {
+class UpdateFilter(
+    preferenceStore: PreferenceStore,
+    private val store: UpdateStore,
+    private val details: DetailFilter,
+) {
 
     val failed: Preference<TriState> =
         preferenceStore.getEnum("pref_neiro_filter_update_failed", TriState.DISABLED)
@@ -40,15 +45,18 @@ class UpdateFilter(preferenceStore: PreferenceStore, private val store: UpdateSt
         val skipped: TriState = TriState.DISABLED,
         val failedIds: Set<Long> = emptySet(),
         val skippedIds: Set<Long> = emptySet(),
+        val details: DetailFilter.Rules = DetailFilter.Rules(),
     ) {
-        fun apply(items: List<LibraryItem>): List<LibraryItem> = items.filter { shows(it.id) }
+        fun apply(items: List<LibraryItem>): List<LibraryItem> =
+            items.filter { shows(it.id) && details.shows(it.libraryManga.manga) }
 
         fun shows(mangaId: Long): Boolean =
             applyFilter(failed) { mangaId in failedIds } && applyFilter(skipped) { mangaId in skippedIds }
     }
 
     /** [flow]'s values with the rules now, again on each change of either; reads no results while both are off. */
-    fun <T> with(flow: Flow<T>): Flow<Pair<T, Rules>> = combine(flow, rules(), ::Pair)
+    fun <T> with(flow: Flow<T>): Flow<Pair<T, Rules>> =
+        combine(flow, rules(), details.rules) { value, rules, details -> value to rules.copy(details = details) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun rules(): Flow<Rules> = combine(failed.changes(), skipped.changes(), ::Pair)
@@ -64,8 +72,8 @@ class UpdateFilter(preferenceStore: PreferenceStore, private val store: UpdateSt
 
     /** Whether any library filter is on: [others], or one of these. */
     fun orActive(others: Flow<Boolean>): Flow<Boolean> =
-        combine(others, failed.changes(), skipped.changes()) { on, failed, skipped ->
-            on || failed != TriState.DISABLED || skipped != TriState.DISABLED
+        combine(others, failed.changes(), skipped.changes(), details.rules) { on, failed, skipped, details ->
+            on || details.states.isNotEmpty() || failed != TriState.DISABLED || skipped != TriState.DISABLED
         }
 }
 

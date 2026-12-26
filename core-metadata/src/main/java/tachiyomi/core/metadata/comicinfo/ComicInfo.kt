@@ -2,11 +2,21 @@ package tachiyomi.core.metadata.comicinfo
 
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.Serializable
+import nl.adaptivity.xmlutil.core.AndroidXmlReader
+import nl.adaptivity.xmlutil.serialization.XML
 import nl.adaptivity.xmlutil.serialization.XmlElement
 import nl.adaptivity.xmlutil.serialization.XmlSerialName
 import nl.adaptivity.xmlutil.serialization.XmlValue
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
 
 const val COMIC_INFO_FILE = "ComicInfo.xml"
+
+fun XML.parseComicInfo(stream: InputStream): ComicInfo {
+    return AndroidXmlReader(stream, StandardCharsets.UTF_8.name()).use {
+        decodeFromReader<ComicInfo>(it)
+    }
+}
 
 fun SManga.getComicInfo() = ComicInfo(
     series = ComicInfo.Series(title),
@@ -84,6 +94,8 @@ private const val COMIC_INFO_MANGA_RIGHT_TO_LEFT = "YesAndRightToLeft"
 fun ComicInfo.Translator.toScanlators(): List<String> =
     value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
+fun ComicInfo.Track.pageIndexes(): List<Int> = pages.orEmpty().split(",").mapNotNull { it.trim().toIntOrNull() }
+
 // https://anansi-project.github.io/docs/comicinfo/schemas/v2.0
 @Suppress("UNUSED")
 @Serializable
@@ -112,6 +124,7 @@ data class ComicInfo(
     val publishingStatus: PublishingStatusTachiyomi?,
     val categories: CategoriesTachiyomi?,
     val source: SourceMihon?,
+    val music: Music? = null,
 ) {
     @XmlElement(false)
     @XmlSerialName("xmlns:xsd", "", "")
@@ -214,6 +227,31 @@ data class ComicInfo(
     @Serializable
     @XmlSerialName("SourceMihon", "http://www.w3.org/2001/XMLSchema", "mh")
     data class SourceMihon(@XmlValue(true) val value: String = "")
+
+    @Serializable
+    @XmlSerialName("Music", "http://www.w3.org/2001/XMLSchema", "mh")
+    data class Music(val tracks: List<Track> = emptyList())
+
+    /**
+     * Read as text only, so a malformed value doesn't fail the whole file.
+     *
+     * @property key what the source identifies the track by.
+     * @property file the track's file in the chapter, or null when it isn't saved.
+     * @property pages the 0-based indexes of the pages it plays on, separated by commas.
+     */
+    @Serializable
+    @XmlSerialName("Track", "http://www.w3.org/2001/XMLSchema", "mh")
+    data class Track(
+        @XmlElement(false)
+        @XmlSerialName("Key", "", "")
+        val key: String? = null,
+        @XmlElement(false)
+        @XmlSerialName("File", "", "")
+        val file: String? = null,
+        @XmlElement(false)
+        @XmlSerialName("Pages", "", "")
+        val pages: String? = null,
+    )
 }
 
 enum class ComicInfoPublishingStatus(

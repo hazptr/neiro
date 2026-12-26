@@ -173,7 +173,9 @@ abstract class SearchViewModel(
 
                     try {
                         val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, defaults.filterList(source))
+                            neiro.names.SearchByName.page(state.value.from, query) {
+                                source.getSearchManga(1, it, defaults.filterList(source))
+                            }
                         }
 
                         val titles = page.mangas

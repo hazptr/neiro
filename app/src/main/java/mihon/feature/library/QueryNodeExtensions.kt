@@ -14,6 +14,7 @@ import mihon.domain.library.model.search.MangaField
 import mihon.domain.library.model.search.NotNode
 import mihon.domain.library.model.search.OrNode
 import mihon.domain.library.model.search.QueryNode
+import neiro.names.SeriesName
 import tachiyomi.source.local.LocalSource
 import kotlin.math.abs
 import kotlin.time.Instant
@@ -38,7 +39,7 @@ private fun GeneralQueryNode.matches(item: LibraryItem): Boolean {
         if (field.fieldOnly) return@any false
 
         when (field) {
-            MangaField.TITLE -> manga.title.contains(value, ignoreCase = true)
+            MangaField.TITLE -> manga.title.contains(value, ignoreCase = true) || SeriesName.hasOther(manga, value)
             MangaField.AUTHOR -> manga.author?.contains(value, ignoreCase = true) ?: false
             MangaField.ARTIST -> manga.artist?.contains(value, ignoreCase = true) ?: false
             MangaField.DESCRIPTION -> manga.description?.contains(value, ignoreCase = true) ?: false
@@ -102,6 +103,7 @@ private fun FieldQueryNode.matches(item: LibraryItem): Boolean {
         }
     }
 
+    if (!match && field == MangaField.TITLE && value.isNotEmpty() && SeriesName.hasOther(manga, value)) return !negated
     return if (negated) !match else match
 }
 

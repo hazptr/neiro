@@ -1,6 +1,10 @@
 package neiro.chapters
 
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.runBlocking
 import neiro.chapters.ChapterSheetSection.DISPLAY
 import neiro.chapters.ChapterSheetSection.GROUPS
 import neiro.chapters.ChapterSheetSection.LANGUAGES
@@ -12,6 +16,9 @@ import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.i18n.MR
 
 class ChapterSheetModelTest {
 
@@ -39,16 +46,11 @@ class ChapterSheetModelTest {
         groupsOwnChoice = false,
         sorting = Manga.CHAPTER_SORTING_SOURCE,
         sortDescending = true,
+        fromPlace = false,
         displayMode = Manga.CHAPTER_DISPLAY_NAME,
         languageDisplay = ChapterLanguageDisplay.NAME,
         thumbnails = true,
     )
-
-    @Test
-    fun `a Show chip cycles off, only, hide and back to off`() {
-        val looks = generateSequence(TriState.DISABLED) { it.next() }.take(4).map(ShowChipState::of).toList()
-        looks shouldBe listOf(ShowChipState.OFF, ShowChipState.ONLY, ShowChipState.HIDE, ShowChipState.OFF)
-    }
 
     @Test
     fun `nothing set is no filter`() {
@@ -56,14 +58,14 @@ class ChapterSheetModelTest {
     }
 
     @Test
-    fun `each Show filter, the language filter and hidden groups count once`() {
+    fun `each Show filter and hidden groups count once, hidden languages don't`() {
         state(
             unread = TriState.ENABLED_IS,
             downloaded = TriState.ENABLED_NOT,
             bookmarked = TriState.ENABLED_NOT,
             hidden = setOf("es-419"),
             groups = GroupsSummary(ChapterUploads.Mode.ONE_PER_CHAPTER, shown = 1, total = 3),
-        ).activeCount shouldBe 5
+        ).activeCount shouldBe 4
     }
 
     @Test
@@ -72,8 +74,30 @@ class ChapterSheetModelTest {
     }
 
     @Test
-    fun `a hidden language the title no longer has doesn't count`() {
-        state(hidden = setOf("ja")).activeCount shouldBe 0
+    fun `the filters are named by what they leave, the opposites by their own names`() {
+        state(hidden = setOf("en")).filterNames shouldBe emptyList()
+        state(unread = TriState.ENABLED_IS, bookmarked = TriState.ENABLED_IS, downloaded = TriState.ENABLED_IS)
+            .filterNames shouldBe listOf(
+            MR.strings.action_filter_unread,
+            MR.strings.label_downloaded,
+            MR.strings.action_filter_bookmarked,
+        )
+        state(unread = TriState.ENABLED_NOT, bookmarked = TriState.ENABLED_NOT, downloaded = TriState.ENABLED_NOT)
+            .filterNames shouldBe listOf(
+            MR.strings.label_read_chapters,
+            MR.strings.neiro_not_downloaded,
+            MR.strings.neiro_not_bookmarked,
+        )
+    }
+
+    @Test
+    fun `Clear turns the Show filters off and leaves the order`() = runBlocking<Unit> {
+        val update = slot<MangaUpdate>()
+        val repository = mockk<MangaRepository> { coEvery { update(capture(update)) } returns true }
+        val order = Manga.CHAPTER_SORT_ASC or Manga.CHAPTER_SORTING_NUMBER
+        val filters = Manga.CHAPTER_SHOW_UNREAD or Manga.CHAPTER_SHOW_NOT_DOWNLOADED or Manga.CHAPTER_SHOW_BOOKMARKED
+        repository.clearFilters(Manga.create().copy(id = 1, chapterFlags = order or filters))
+        update.captured.chapterFlags shouldBe order
     }
 
     @Test
@@ -82,14 +106,12 @@ class ChapterSheetModelTest {
     }
 
     @Test
-    fun `the groups count says how many of how many show`() {
-        fun GroupsSummary.text() = count(all = { "$it shown" }, some = { shown, total -> "$shown of $total shown" })
+    fun `the groups shown are those the title has and doesn't hide`() {
+        fun shown(available: Set<String>, excluded: Set<String>) =
+            GroupsSummary.of(ChapterUploads.Mode.ALL_UPLOADS, available, excluded).let { it.shown to it.total }
 
-        GroupsSummary.of(ChapterUploads.Mode.ALL_UPLOADS, setOf("a", "b", "c"), setOf("b")).text() shouldBe
-            "2 of 3 shown"
-        GroupsSummary.of(ChapterUploads.Mode.ALL_UPLOADS, setOf("a", "b", "c"), emptySet()).text() shouldBe "3 shown"
-        GroupsSummary.of(ChapterUploads.Mode.ALL_UPLOADS, setOf("a"), setOf("gone")).text() shouldBe "1 shown"
-        GroupsSummary.of(ChapterUploads.Mode.ALL_UPLOADS, emptySet(), emptySet()).text() shouldBe null
+        shown(setOf("a", "b", "c"), setOf("b")) shouldBe (2 to 3)
+        shown(setOf("a"), setOf("gone")) shouldBe (1 to 1)
     }
 
     @Test
@@ -107,9 +129,7 @@ class ChapterSheetModelTest {
     }
 
     @Test
-    fun `a sheet of one section is single-section`() {
-        isSingleSection(setOf(SORT)) shouldBe true
-        isSingleSection(ChapterSheetSection.all) shouldBe false
+    fun `a sheet of one section shows that one`() {
         state().sections(setOf(SORT)) shouldBe listOf(SORT)
     }
 
@@ -138,9 +158,26 @@ class ChapterSheetModelTest {
     }
 
     @Test
+    fun `a picked language shows alone, also when it already did`() {
+        val all = listOf("a", "b", "c")
+        only(all, emptySet(), "a") shouldBe setOf("b", "c")
+        only(all, setOf("b", "c"), "a") shouldBe setOf("b", "c")
+        only(all, setOf("a", "gone"), "a") shouldBe setOf("b", "c", "gone")
+    }
+
+    @Test
     fun `groups sort by ranking, then by the site's order, then by name`() {
         val siteOrder = mapOf("late" to 2, "early" to 0, "mid" to 1)
         sortGroupRows(setOf("late", "early", "mid", "Zed", "abe"), listOf("mid"), siteOrder) shouldBe
             listOf("mid", "early", "late", "abe", "Zed")
+    }
+
+    @Test
+    fun `the usual group is the one most listed chapters are by`() {
+        val shows = mapOf("a" to 3, "b" to 40)
+        val one = ChapterUploads.Mode.ONE_PER_CHAPTER
+        usualGroup(one, setOf("A", "B"), shows) shouldBe "B"
+        usualGroup(one, setOf("B"), shows) shouldBe null
+        usualGroup(ChapterUploads.Mode.ALL_UPLOADS, setOf("A", "B"), shows) shouldBe null
     }
 }

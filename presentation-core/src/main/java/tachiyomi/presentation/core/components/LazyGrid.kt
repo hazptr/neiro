@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import neiro.scroll.ScrollLabels
 
 @Composable
 fun FastScrollLazyVerticalGrid(
@@ -30,6 +31,7 @@ fun FastScrollLazyVerticalGrid(
         if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     userScrollEnabled: Boolean = true,
+    labels: ScrollLabels? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     VerticalGridFastScroller(
@@ -40,6 +42,7 @@ fun FastScrollLazyVerticalGrid(
         topContentPadding = topContentPadding,
         bottomContentPadding = bottomContentPadding,
         endContentPadding = endContentPadding,
+        labels = labels,
     ) {
         LazyVerticalGrid(
             columns = columns,

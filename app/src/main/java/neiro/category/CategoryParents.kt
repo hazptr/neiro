@@ -5,10 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -32,14 +29,8 @@ class CategoryParents(private val db: NeiroDb) {
     /** The user categories in their order, each with its parent ([rows]): now, then after each change of either. */
     fun observeRows(): Flow<List<NestRow>> = changes { rows() }
 
-    private fun <T> changes(read: suspend () -> T): Flow<T> = callbackFlow {
-        // A deleted category takes its rows through the table's triggers, inside Mihon's delete. Both listeners are in
-        // place before the first read, so no write between them goes unseen
-        val listener = db.onMihonChange("category", NeiroTables.CategoryParent.name) { trySend(Unit) }
-        send(Unit)
-        awaitClose { listener.close() }
-    }
-        .conflate()
+    // A deleted category takes its rows through the table's triggers, inside Mihon's delete
+    private fun <T> changes(read: suspend () -> T): Flow<T> = db.followed("category", NeiroTables.CategoryParent.name)
         .map { read() }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
@@ -77,30 +68,6 @@ class CategoryParents(private val db: NeiroDb) {
     /** Parent id by child id. */
     suspend fun get(): Map<Long, Long> =
         db.query("SELECT category_id, parent_id FROM $TABLE") { getLong(0)!! to getLong(1)!! }.toMap()
-
-    /**
-     * Nests [categoryId] under [parentId], replacing its parent if it had one. Returns false, changing nothing, when
-     * either category doesn't exist or the nesting breaks a rule ([canNest]).
-     */
-    suspend fun setParent(categoryId: Long, parentId: Long): Boolean = db.transaction {
-        val set = existing(categoryId, parentId) && canNest(categoryId, parentId, get())
-        if (set) {
-            insert(categoryId, parentId)
-            db.changed(NeiroTables.CategoryParent)
-            arrangeOrder()
-        }
-        set
-    }
-
-    /** Makes [categoryId] top-level again. */
-    suspend fun clearParent(categoryId: Long) {
-        db.transaction {
-            if (db.execute("DELETE FROM $TABLE WHERE category_id = ?", categoryId) > 0) {
-                db.changed(NeiroTables.CategoryParent)
-                arrangeOrder()
-            }
-        }
-    }
 
     /** Sets each backed-up category's [BackupCategory.neiroParent] from its [BackupCategory.id]. */
     suspend fun fillBackup(backups: List<BackupCategory>) {
@@ -196,9 +163,5 @@ class CategoryParents(private val db: NeiroDb) {
                 categoryId != parentId &&
                 parentId !in parents &&
                 parents.values.none { it == categoryId }
-
-        /** The categories of [categories] that [categoryId] may be nested under, in their order. */
-        fun parentChoices(categoryId: Long, categories: List<Category>, parents: Map<Long, Long>): List<Category> =
-            categories.filter { canNest(categoryId, it.id, parents) }
     }
 }

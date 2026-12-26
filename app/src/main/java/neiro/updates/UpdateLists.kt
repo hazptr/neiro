@@ -23,10 +23,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +37,8 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
+import neiro.look.SectionHeader
+import neiro.look.lookMargin
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -117,7 +117,7 @@ internal object UpdateLists {
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = lookMargin(16.dp), vertical = 4.dp),
                         )
                     }
                 }
@@ -172,7 +172,7 @@ internal object UpdateLists {
 
 @Composable
 internal fun errorText(error: String?): String =
-    error?.takeIf { it.isNotBlank() } ?: stringResource(MR.strings.neiro_updates_no_error)
+    error?.takeIf { it.isNotBlank() } ?: stringResource(MR.strings.unknown_error)
 
 /** A stored skip reason's text. */
 @Composable
@@ -182,23 +182,8 @@ internal fun skipText(reason: String?): String =
 
 /** A section's title with its [count], and what can be done with all of it. */
 @Composable
-internal fun SectionHeader(title: String, count: Int, action: (@Composable () -> Unit)? = null) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "$title · $count",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        action?.invoke()
-    }
-}
+internal fun SectionHeader(title: String, count: Int, action: @Composable RowScope.() -> Unit = {}) =
+    SectionHeader("$title · $count", Modifier.heightIn(min = 48.dp), action)
 
 /** Updates [series] again; not there where the list can't. */
 @Composable
@@ -236,7 +221,7 @@ private fun GroupRow(
                 }
             }
             .heightIn(min = 56.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = lookMargin(16.dp), end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -270,13 +255,12 @@ internal fun SeriesRow(
     action: StringResource?,
     actions: ResultActions,
     modifier: Modifier = Modifier,
-    detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable { actions.open(series) }
-            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = lookMargin(16.dp), end = 4.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -289,7 +273,11 @@ internal fun SeriesRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = detailColor)
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         if (action != null) RetryButton(action, listOf(series), actions)

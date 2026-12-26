@@ -15,7 +15,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import mihon.core.metro.metroGraph
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.series.setChoiceAsDefault
@@ -196,10 +196,6 @@ object ChapterLanguageFilter {
         if (hidden.isEmpty()) return items
         return items.filter { item -> chapterOf(item).let { it.id == keepId || !hides(it, hidden) } }
     }
-
-    /** Whether the [hidden] languages hide any of [items]. */
-    fun <T> active(items: List<T>, hidden: Set<String>, chapterOf: (T) -> Chapter): Boolean =
-        hidden.isNotEmpty() && items.any { hides(chapterOf(it), hidden) }
 }
 
 /** How [manga]'s chapter rows name their language, following its choice and the default. */

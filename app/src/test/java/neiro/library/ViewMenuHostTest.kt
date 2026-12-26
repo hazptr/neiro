@@ -10,28 +10,28 @@ class ViewMenuHostTest {
     private val shoujo = Category(id = 2, name = "Shoujo", order = 2, flags = 0)
 
     @Test
-    fun `a view's tile menu leaves its All pill's menu shut`() {
+    fun `a view's menu leaves that of All among its subviews shut`() {
         val host = ViewMenuHost()
-        host.open(romance, ViewMenuPlace.Tile)
-        host.isOpen(romance, ViewMenuPlace.Tile) shouldBe true
-        host.isOpen(romance, ViewMenuPlace.Pill) shouldBe false
+        host.open(romance, ViewMenuPlace.Views)
+        host.isOpen(romance, ViewMenuPlace.Views) shouldBe true
+        host.isOpen(romance, ViewMenuPlace.Subviews) shouldBe false
     }
 
     @Test
     fun `opening another menu shuts the one open`() {
         val host = ViewMenuHost()
-        host.open(romance, ViewMenuPlace.Pill)
-        host.open(shoujo, ViewMenuPlace.Pill)
-        host.isOpen(romance, ViewMenuPlace.Pill) shouldBe false
-        host.isOpen(shoujo, ViewMenuPlace.Pill) shouldBe true
+        host.open(romance, ViewMenuPlace.Subviews)
+        host.open(shoujo, ViewMenuPlace.Subviews)
+        host.isOpen(romance, ViewMenuPlace.Subviews) shouldBe false
+        host.isOpen(shoujo, ViewMenuPlace.Subviews) shouldBe true
     }
 
     @Test
     fun `close shuts every place`() {
         val host = ViewMenuHost()
-        host.open(romance, ViewMenuPlace.Tile)
+        host.open(romance, ViewMenuPlace.Views)
         host.close()
-        host.isOpen(romance, ViewMenuPlace.Tile) shouldBe false
+        host.isOpen(romance, ViewMenuPlace.Views) shouldBe false
         host.menuFor shouldBe null
     }
 }

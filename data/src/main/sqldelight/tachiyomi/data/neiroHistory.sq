@@ -1,0 +1,24 @@
+-- Every series read, in the library or not, with its chapters counted as libraryView counts them.
+countRead:
+SELECT
+    manga.id,
+    manga.source_id,
+    manga.remote_url,
+    manga.remote_title,
+    count(*) AS total,
+    coalesce(sum(chapter.user_read), 0) AS readCount,
+    coalesce(sum(chapter.user_bookmark), 0) AS bookmarkCount,
+    max(chapter.remote_date_upload) AS latestUpload,
+    max(chapter.state_date_fetch) AS fetchedAt
+FROM chapter
+JOIN manga
+ON manga.id = chapter.manga_id
+WHERE EXISTS (
+    SELECT 1
+    FROM chapter EC
+    JOIN json_each(iif(json_array_length(EC.remote_scanlators) = 0, '[""]', EC.remote_scanlators)) S
+    WHERE EC.id = chapter.id
+    AND S.value NOT IN (SELECT scanlator FROM excluded_scanlator ES WHERE ES.manga_id = EC.manga_id)
+)
+AND chapter.manga_id IN (SELECT manga_id FROM history WHERE read_at IS NOT NULL)
+GROUP BY chapter.manga_id;

@@ -72,6 +72,8 @@ fun UpdateScreen(
 
     Scaffold(
         topBar = { scrollBehavior ->
+            val selecting = state.selectionMode
+            if (neiro.home.newHeader(selecting, hasActiveFilters, onFilterClicked, onCalendarClicked)) return@Scaffold
             UpdatesAppBar(
                 onCalendarClicked = { onCalendarClicked() },
                 onUpdateLibrary = { scope.launch { val _ = onUpdateLibrary() } },
@@ -239,18 +241,20 @@ private fun UpdatesBottomBar(
         }.takeIf { selected.fastAll { it.update.bookmark } },
         onMarkAsReadClicked = {
             onMultiMarkAsReadClicked(selected, true)
-        }.takeIf { selected.fastAny { !it.update.read } },
+        }.takeIf { selected.fastAny { !it.update.read } } ?: neiro.updates.Unusable,
         onMarkAsUnreadClicked = {
             onMultiMarkAsReadClicked(selected, false)
-        }.takeIf { selected.fastAny { it.update.read || it.update.lastPageRead > 0 } },
+        }.takeIf { selected.fastAny { it.update.read || it.update.lastPageRead > 0 } } ?: neiro.updates.Unusable,
         onDownloadClicked = {
             onDownloadChapter(selected, ChapterDownloadAction.START)
         }.takeIf {
             selected.fastAny { it.downloadStateProvider() != Download.State.DOWNLOADED }
-        },
+        } ?: neiro.updates.Unusable,
         onDeleteClicked = {
             onMultiDeleteClicked(selected)
-        }.takeIf { selected.fastAny { it.downloadStateProvider() == Download.State.DOWNLOADED } },
+        }.takeIf {
+            selected.fastAny { it.downloadStateProvider() == Download.State.DOWNLOADED }
+        } ?: neiro.updates.Unusable,
     )
 }
 

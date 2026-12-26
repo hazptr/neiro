@@ -37,9 +37,8 @@ class DownloadMatcherTest {
         targets: List<Chapter>,
         downloaded: Set<Long> = emptySet(),
         preferred: List<String> = emptyList(),
-        oldLanguage: String? = null,
         targetLanguage: String? = null,
-    ) = MatchInput(old, targets, downloaded, preferred, "Old Source", oldLanguage, targetLanguage)
+    ) = MatchInput(old, targets, downloaded, preferred, "Old Source", targetLanguage)
 
     private fun match(
         old: List<Chapter>,
@@ -47,9 +46,8 @@ class DownloadMatcherTest {
         answers: GroupAnswers = GroupAnswers(),
         downloaded: Set<Long> = emptySet(),
         preferred: List<String> = emptyList(),
-        oldLanguage: String? = null,
         targetLanguage: String? = null,
-    ) = DownloadMatcher.match(input(old, targets, downloaded, preferred, oldLanguage, targetLanguage), answers)
+    ) = DownloadMatcher.match(input(old, targets, downloaded, preferred, targetLanguage), answers)
 
     private fun questions(
         match: DownloadMatch,
@@ -452,13 +450,13 @@ class DownloadMatcherTest {
         val unsure = match(old, targets)
         unsure.reasonOf(old[0]) shouldBe StayReason.UNSURE
         questions(unsure, targets).single().likely.map { it.id }.toSet() shouldBe setOf(11L, 12L)
-        // The old source's language settles it
-        match(old, targets, oldLanguage = "es").targetOf(old[0]) shouldBe 12
+        // The row's language, its old source's, settles it
+        match(listOf(old[0].copy(language = "es")), targets).targetOf(old[0]) shouldBe 12
         // Language fields count like tags
         val fields = listOf(chapter(21, 1.0, "Alpha", language = "en"), chapter(22, 1.0, "Alpha", language = "fr"))
         match(old, fields).reasonOf(old[0]) shouldBe StayReason.UNSURE
         // Several languages for an aggregator source name no language
-        match(old, fields, oldLanguage = "mul").reasonOf(old[0]) shouldBe StayReason.UNSURE
+        match(listOf(old[0].copy(language = "mul")), fields).reasonOf(old[0]) shouldBe StayReason.UNSURE
         // A group's tag says more than a language filled in from the series
         val filled = listOf(chapter(2, 1.0, "Alpha", language = "en"))
         val tagged = listOf(
@@ -475,7 +473,7 @@ class DownloadMatcherTest {
             chapter(11, 1.0, "Beta", language = "es"),
             chapter(12, 1.0, "Gamma", language = "en"),
         )
-        match(old, targets, oldLanguage = "en").targetOf(old[0]) shouldBe 12
+        match(listOf(old[0].copy(language = "en")), targets).targetOf(old[0]) shouldBe 12
         match(old, targets).reasonOf(old[0]) shouldBe StayReason.OTHER_GROUP
     }
 

@@ -11,8 +11,10 @@ import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaRating
 import tachiyomi.domain.manga.model.MangaStats
 import tachiyomi.domain.manga.model.MangaTracker
+import java.util.Locale
 import kotlin.time.Instant
 
 class PreviewMetaTest {
@@ -25,7 +27,6 @@ class PreviewMetaTest {
         manga.shownLinks shouldBe emptyList()
         manga.shownTrackers shouldBe emptyList()
         manga.shownExtraInfo shouldBe emptyList()
-        manga.hasStats shouldBe false
     }
 
     @Test
@@ -57,16 +58,8 @@ class PreviewMetaTest {
         manga.shownLinks shouldBe listOf(ExternalLink("Official", "https://example.test/x"))
         manga.shownTrackers shouldBe listOf(ExternalLink("AniList", "https://anilist.co/manga/30002"))
         manga.shownExtraInfo shouldBe listOf(ExtraInfo("Publisher", "P"), ExtraInfo("Year", "2001"))
-        manga.hasStats shouldBe true
         manga.copy(banner = "content://x").shownBanner shouldBe null
         manga.copy(language = "not a tag").shownLanguage shouldBe null
-    }
-
-    @Test
-    fun `rating shows as a value out of ten`() {
-        ratingValue(92, java.util.Locale.US) shouldBe "9.2"
-        ratingValue(90, java.util.Locale.US) shouldBe "9.0"
-        ratingValue(87, java.util.Locale.GERMANY) shouldBe "8,7"
     }
 
     @Test
@@ -149,6 +142,13 @@ class PreviewMetaTest {
     }
 
     @Test
+    fun `progress says nothing at the very start and end`() {
+        progress(0.004f, Locale.US) shouldBe null
+        progress(0.4f, Locale.US) shouldBe "40%"
+        progress(0.996f, Locale.US) shouldBe null
+    }
+
+    @Test
     fun `rows show their language when the source's chapters mix languages`() {
         fun item(id: Long, language: String?) = ChapterList.Item(
             Chapter.create().copy(id = id, url = "/c/$id", language = language),
@@ -193,25 +193,17 @@ class PreviewMetaTest {
     }
 
     @Test
-    fun `display name adds volume and number unless the name has them`() {
-        fun name(name: String, volume: String?, number: String?) =
-            chapterDisplayName(name, volume, number, volume?.let { "Vol.$it" }, number?.let { "Ch.$it" })
-        name("The Last Light", "5", "48") shouldBe "Vol.5 Ch.48 – The Last Light"
-        name("Vol.11 Ch.97 - Love, Love, Chainsaw.", "11", "97") shouldBe "Vol.11 Ch.97 - Love, Love, Chainsaw."
-        name("Chapter 048", null, "48") shouldBe "Chapter 048"
-        name("Ch.48.5 Extra", null, "48") shouldBe "Ch.48 – Ch.48.5 Extra"
-        name("Cap.31 - Órbita", null, "31") shouldBe "Cap.31 - Órbita"
-        name("Orbit", null, "31") shouldBe "Ch.31 – Orbit"
-        name("Volume 2 Chapter 3", "2", "3") shouldBe "Volume 2 Chapter 3"
-        name("Chapter 3", "2", "3") shouldBe "Chapter 3"
-        name("Extras", "2", null) shouldBe "Vol.2 – Extras"
-        name("Plain", null, null) shouldBe "Plain"
-        name("", "1", "1") shouldBe "Vol.1 Ch.1"
-        // Numbers Mihon read from the name itself
-        name("第48話", null, "48") shouldBe "第48話"
-        name("48화", null, "48") shouldBe "48화"
-        name("Orbit 31", null, "31") shouldBe "Orbit 31"
-        name("Orbit 131", null, "31") shouldBe "Ch.31 – Orbit 131"
-        name("Orbit 31.5", null, "31") shouldBe "Ch.31 – Orbit 31.5"
+    fun `a score is a percentage, and none when nobody gave one`() {
+        percent(87, java.util.Locale.US) shouldBe "87%"
+        percent(100, java.util.Locale.US) shouldBe "100%"
+        fun shown(rating: MangaRating?) = Manga.create().copy(rating = rating).shownRating
+        shown(MangaRating(100)) shouldBe MangaRating(100)
+        listOf(null, MangaRating(0, 12), MangaRating(50, 0), MangaRating(101)).forEach { shown(it) shouldBe null }
+    }
+
+    @Test
+    fun `a script or a region is no other language`() {
+        isSameLanguage("zh-Hant", "ZH") shouldBe true
+        isSameLanguage("ko", "en") shouldBe false
     }
 }

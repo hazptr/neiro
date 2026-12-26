@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,24 +31,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.tachiyomi.extension.model.Extension
-import mihon.core.navigation.ExtensionStoresRoute
-import mihon.core.navigation.LocalNavigator
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.extension.StoreLabel
-import neiro.tour.TourTarget
-import neiro.tour.tourTarget
-import neiro.ui.keepHorizontalSwipes
+import neiro.look.ChoiceWords
+import neiro.look.LookChip
+import neiro.look.PlaceWord
+import neiro.look.SectionHeader
+import neiro.look.WordKind
+import neiro.scroll.ListSection
+import neiro.scroll.rememberSectionLabels
+import neiro.setup.needLines
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -71,7 +76,6 @@ internal fun BrowseHomeContent(
     onGetSources: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val navigator = LocalNavigator.current
     val languageOrder = state.languageOrder
     val groups = remember(
         state.sources,
@@ -105,7 +109,27 @@ internal fun BrowseHomeContent(
     BoxWithConstraints {
         val columns = dockColumns(maxWidth.value.toInt())
         val (dock, overflow) = remember(state.pinned, columns) { splitDock(state.pinned, columns) }
-        FastScrollLazyColumn(contentPadding = contentPadding) {
+        val context = LocalContext.current
+        val labels = rememberSectionLabels(groups, overflow, pinnedOpen, hidden, hiddenOpen) {
+            fun rows(prefix: String, entries: List<SourceEntry>) = entries.map { "$prefix-${it.key}" to it.name }
+            buildList {
+                if (overflow.isNotEmpty()) {
+                    val title = context.stringResource(MR.strings.neiro_browse_more_pinned, overflow.size)
+                    // In the user's own order: no letters
+                    add(ListSection("more-pinned", title, overflow.map { "pinned-${it.id}" to "" }))
+                }
+                groups.forEach {
+                    val title = LocaleHelper.getSourceDisplayName(it.language, context)
+                    add(ListSection("header-${it.language}", title, rows(it.language, it.entries)))
+                }
+                if (hidden.isNotEmpty()) {
+                    val title = context.stringResource(MR.strings.neiro_browse_hidden_count, hidden.size)
+                    add(ListSection("hidden", title, rows("hidden", hidden)))
+                }
+            }
+        }
+        FastScrollLazyColumn(contentPadding = contentPadding, labels = labels) {
+            needLines { it.isAboutSources }
             item(key = "chips", contentType = "chips") {
                 LanguageChips(
                     disabledCount = state.disabled.size,
@@ -119,9 +143,7 @@ internal fun BrowseHomeContent(
             }
             if (dock.isNotEmpty()) {
                 item(key = "dock", contentType = "dock") {
-                    Box(Modifier.tourTarget(TourTarget.PinnedDock)) {
-                        Dock(sources = dock, columns = columns, state = state, actions = actions)
-                    }
+                    Dock(sources = dock, columns = columns, state = state, actions = actions)
                 }
             }
             if (overflow.isNotEmpty()) {
@@ -147,15 +169,12 @@ internal fun BrowseHomeContent(
                     SectionHeader(text = languageName(group.language), modifier = Modifier.animateItem())
                 }
                 items(group.entries, key = { "${group.language}-${it.key}" }, contentType = { "entry" }) { entry ->
-                    val first = group == groups.first() && entry == group.entries.first()
                     EntryRow(
                         entry = entry,
                         state = state,
                         actions = actions,
                         highlight = selected,
-                        modifier = Modifier
-                            .animateItem()
-                            .then(if (first) Modifier.tourTarget(TourTarget.BrowseSource) else Modifier),
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -178,13 +197,11 @@ internal fun BrowseHomeContent(
                     }
                 }
             }
-            item(key = "get-sources", contentType = "get-sources") {
-                if (state.stores.isEmpty()) {
-                    NoStoresCard(onAddStore = { navigator.push(ExtensionStoresRoute) })
-                } else {
-                    Box(Modifier.tourTarget(TourTarget.GetSources)) {
-                        GetSourcesRow(count = offerCount, onClick = onGetSources)
-                    }
+            if (state.stores.isEmpty()) {
+                storeRows()
+            } else {
+                item(key = "get-sources", contentType = "get-sources") {
+                    GetSourcesRow(count = offerCount, onClick = onGetSources)
                 }
             }
         }
@@ -228,47 +245,30 @@ private fun LanguageChips(
     onAdd: () -> Unit,
     onOpenDisabled: () -> Unit,
 ) {
-    LazyRow(
-        modifier = Modifier
-            .tourTarget(TourTarget.LanguageChips)
-            .keepHorizontalSwipes(),
-        contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        if (disabledCount > 0) {
-            item(key = "disabled") {
-                BrowseChip(
-                    text = pluralStringResource(MR.plurals.neiro_browse_disabled_count, disabledCount, disabledCount),
-                    onClick = onOpenDisabled,
-                    warning = true,
-                    leadingIcon = MaterialSymbols.RoundedFilled.Error,
-                )
+    val all = PlaceWord(stringResource(MR.strings.all)) { onSelect(null) }
+    ChoiceWords(
+        words = listOf(all) + languages.map { language ->
+            PlaceWord(languageName(language), onLongClick = { onHide(language) }) {
+                onSelect(language.takeIf { it != selected })
             }
-        }
-        item(key = "all") {
-            BrowseChip(
-                text = stringResource(MR.strings.all),
-                onClick = { onSelect(null) },
-                selected = selected == null,
-            )
-        }
-        items(languages, key = { "language-$it" }) { language ->
-            BrowseChip(
-                text = languageName(language),
-                onClick = { onSelect(language.takeIf { it != selected }) },
-                selected = language == selected,
-                onLongClick = { onHide(language) },
-            )
-        }
-        item(key = "add") {
-            BrowseChip(
-                text = "",
-                onClick = onAdd,
-                leadingIcon = MaterialSymbols.Rounded.Add,
-                contentDescription = stringResource(MR.strings.neiro_browse_add_language),
-            )
-        }
-    }
+        },
+        selected = if (selected == null) 0 else (languages.indexOf(selected) + 1).takeIf { it > 0 },
+        kind = WordKind.FILTERS,
+        before = LookChip(
+            label = pluralStringResource(MR.plurals.neiro_browse_disabled_count, disabledCount, disabledCount),
+            role = Role.Button,
+            onClick = onOpenDisabled,
+            icon = MaterialSymbols.RoundedFilled.Error,
+            warning = true,
+        ).takeIf { disabledCount > 0 },
+        after = LookChip(
+            label = "",
+            role = Role.Button,
+            onClick = onAdd,
+            icon = MaterialSymbols.Rounded.Add,
+            contentDescription = stringResource(MR.strings.neiro_browse_add_language),
+        ),
+    )
 }
 
 /** The pinned sources as large icons in the user's pin order, [columns] per row. */
@@ -321,15 +321,13 @@ internal fun SourceTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Surface(shape = RoundedCornerShape(size * 2 / 7), modifier = Modifier.size(size)) {
-            SourceRowIcon(
-                source = source,
-                extension = extension,
-                step = state.step(pkgName),
-                showUpdate = state.needsUpdate(extension),
-                size = size,
-            )
-        }
+        SourceRowIcon(
+            source = source,
+            extension = extension,
+            step = state.step(pkgName),
+            showUpdate = state.needsUpdate(extension),
+            size = size,
+        )
         Text(
             text = source.name,
             maxLines = 1,
@@ -351,7 +349,6 @@ internal fun EntryRow(
     state: BrowseHomeState,
     actions: BrowseActions,
     modifier: Modifier = Modifier,
-    title: AnnotatedString = AnnotatedString(entry.name),
     highlight: String? = null,
     enabled: Boolean = true,
 ) {
@@ -362,7 +359,7 @@ internal fun EntryRow(
     val needsUpdate = state.needsUpdate(extension)
     val openSheet = { actions.openSheet(first?.let { SheetTarget.Entry(it.id) } ?: SheetTarget.Package(pkgName!!)) }
     BrowseListRow(
-        title = title,
+        title = AnnotatedString(entry.name),
         modifier = modifier,
         enabled = enabled,
         onClick = { if (first != null) actions.openSource(first) else openSheet() },
@@ -443,7 +440,7 @@ private fun GetSourcesRow(count: Int, onClick: () -> Unit) {
             }
         },
         subtitle = {
-            SubtitleText(pluralStringResource(MR.plurals.neiro_browse_more_in_stores, count, count))
+            if (count > 0) SubtitleText(pluralStringResource(MR.plurals.neiro_browse_more_in_stores, count, count))
         },
     )
 }

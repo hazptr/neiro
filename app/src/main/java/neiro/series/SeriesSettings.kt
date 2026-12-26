@@ -35,6 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.library.SeriesKey
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -43,19 +44,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/** A series by Mihon's own key for it, its source and URL. */
-data class SeriesKey(val source: Long, val url: String) {
-    companion object {
-        fun of(manga: Manga) = SeriesKey(manga.source, manga.url)
-
-        /** The `<source>_<url>` key older builds put in preference names; null when it isn't one. */
-        fun parse(titleKey: String): SeriesKey? {
-            val source = titleKey.substringBefore('_', missingDelimiterValue = "").toLongOrNull() ?: return null
-            return SeriesKey(source, titleKey.substringAfter('_'))
-        }
-    }
-}
 
 /**
  * Each series' own Neiro settings, in [NeiroTables.SeriesSetting]: a setting goes with its series (Clear database
@@ -198,7 +186,18 @@ class SeriesSettings internal constructor(
         default: T,
         encode: (T) -> String?,
         decode: (String) -> T,
-    ): Preference<T> = SettingPreference(Slot(SeriesKey.of(manga), name), default, encode, decode)
+    ): Preference<T> = preference(SeriesKey.of(manga), name, default, encode, decode)
+
+    fun <T> preference(
+        key: SeriesKey,
+        name: String,
+        default: T,
+        encode: (T) -> String?,
+        decode: (String) -> T,
+    ): Preference<T> = SettingPreference(Slot(key, name), default, encode, decode)
+
+    /** Emits at once and after every change of any setting. */
+    fun changes(): Flow<Unit> = version.map { }
 
     /** Every setting, as it reads now. */
     fun all(): Map<Slot, String> {
@@ -424,10 +423,13 @@ class SeriesSettings internal constructor(
         const val UPLOADS_MODE = "uploads_mode"
         const val UPLOADS_GROUP_ORDER = "uploads_group_order"
         const val UPLOADS_SEEDED = "uploads_seeded"
+        const val UPLOADS_PICKS = "uploads_picks"
         const val CHAPTER_THUMBNAILS = "chapter_thumbnails"
         const val CHAPTER_LANGUAGE_DISPLAY = "chapter_language_display"
         const val CHAPTER_LANGUAGES_HIDDEN = "chapter_languages_hidden"
         const val UNMATCHED_DISMISSED = "unmatched_dismissed"
+        const val HOME_HIDDEN = "home_hidden"
+        const val CHAPTERS_FROM_PLACE = "chapters_from_place"
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

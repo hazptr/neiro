@@ -1,0 +1,15 @@
+{
+  "uniqueId": "sofia-sans-font",
+  "artifactVersion": "",
+  "name": "Sofia Sans",
+  "description": "Font",
+  "website": "https://github.com/lettersoup/Sofia-Sans",
+  "developers": [
+    {
+      "name": "The Sofia Sans Project Authors"
+    }
+  ],
+  "licenses": [
+    "OFL-1.1-Sofia-Sans"
+  ]
+}

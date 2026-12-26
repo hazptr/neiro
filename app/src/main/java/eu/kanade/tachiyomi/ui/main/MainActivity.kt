@@ -136,6 +136,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import mihon.presentation.core.util.isTabletUi
+import neiro.app.isFromStore
+import neiro.look.waitsForWindow
 import neiro.navigation.neiroEntries
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
@@ -303,10 +305,23 @@ class MainActivity : BaseActivity() {
                         val slideDistance = rememberSlideDistance()
                         NavigatorDisplay(
                             navigator = navigator,
-                            sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
-                            transitionSpec = { materialSharedAxisX(forward = true, slideDistance = slideDistance) },
-                            popTransitionSpec = { materialSharedAxisX(forward = false, slideDistance = slideDistance) },
-                            predictivePopTransitionSpec = { predictiveBackPop() },
+                            sceneStrategies = listOf(
+                                twoPaneStrategy,
+                                overlaySheetSceneStrategy,
+                                neiro.home.rememberBesideStrategy(navigator),
+                            ),
+                            transitionSpec = {
+                                neiro.look.flightTransition(navigator, forward = true)
+                                    ?: materialSharedAxisX(forward = true, slideDistance = slideDistance)
+                            },
+                            popTransitionSpec = {
+                                neiro.look.flightTransition(navigator, forward = false)
+                                    ?: materialSharedAxisX(forward = false, slideDistance = slideDistance)
+                            },
+                            predictivePopTransitionSpec = {
+                                neiro.look.flightLeftByGesture()
+                                predictiveBackPop()
+                            },
                             entryDecorators = listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
@@ -319,8 +334,10 @@ class MainActivity : BaseActivity() {
                             },
                             modifier = Modifier
                                 .padding(contentPadding)
-                                .consumeWindowInsets(contentPadding),
+                                .consumeWindowInsets(contentPadding)
+                                .waitsForWindow(),
                         )
+                        neiro.look.CoverFlightHost(navigator)
 
                         // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {
@@ -361,8 +378,7 @@ class MainActivity : BaseActivity() {
                 neiro.library.LockedSeries.PopOnRelock(navigator)
 
                 if (!isBenchmarkBuildType) {
-                    if (isLaunch) CheckForUpdates()
-                    ShowOnboarding()
+                    if (isLaunch && neiro.setup.isSetUp()) CheckForUpdates()
                 }
             }
         }
@@ -423,7 +439,7 @@ class MainActivity : BaseActivity() {
 
         // App updates
         LaunchedEffect(Unit) {
-            if (!updaterEnabled) return@LaunchedEffect
+            if (!updaterEnabled || context.isFromStore()) return@LaunchedEffect
             // The app can stay open for days now, so a cold start alone rarely checks. The last check is
             // stored, so restarts, process death and recreated activities don't check again early; the wait
             // is capped at the interval so a clock moved backwards can't stall it.
@@ -432,9 +448,9 @@ class MainActivity : BaseActivity() {
                 while (true) {
                     val wait = preferences.lastAppUpdateCheck.get() + interval - System.currentTimeMillis()
                     if (wait > 0) delay(wait.coerceAtMost(interval))
-                    preferences.lastAppUpdateCheck.set(System.currentTimeMillis())
                     try {
                         val result = context.appGraph.updateChecker.checkForUpdate()
+                        preferences.lastAppUpdateCheck.set(System.currentTimeMillis())
                         if (
                             result is GetApplicationRelease.Result.NewUpdate &&
                             result.release.version != preferences.skippedAppUpdate.get() &&
@@ -452,6 +468,8 @@ class MainActivity : BaseActivity() {
                         throw e
                     } catch (e: Exception) {
                         logcat(LogPriority.ERROR, e)
+                        // Not stored, so the app checks again when it next comes to the front
+                        delay(interval)
                     }
                 }
             }

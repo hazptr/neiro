@@ -13,8 +13,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.db.TestDatabase
+import neiro.library.SeriesKey
 import neiro.migration.DbOpenJournals
-import neiro.series.SeriesKey
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.chapter.ChapterRepositoryImpl

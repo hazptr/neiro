@@ -161,4 +161,14 @@ class ChapterIdentityTest {
         ChapterIdentity.same(chapter(1, "2", "Alpha"), chapter(2, "2", "Beta")) shouldBe false
         ChapterIdentity.same(chapter(1, "2", "Alpha"), chapter(2, "3", "Alpha", name = "Chapter 2")) shouldBe false
     }
+
+    @Test
+    fun `a volume in the name counts in other languages too`() {
+        ChapterIdentity.same(
+            chapter(1, "5", "Alpha", name = "Chapitre 5 - Tome 2"),
+            chapter(2, "5", "Alpha", name = "Chapitre 5 - Tome 3"),
+        ) shouldBe false
+        ChapterIdentity.volumeOf(chapter(1, "5", name = "Vol. 2 Chapter 5")) shouldBe
+            ChapterIdentity.volumeOf(chapter(2, "5", name = "Том 2 Глава 5"))
+    }
 }

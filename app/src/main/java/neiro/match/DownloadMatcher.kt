@@ -52,8 +52,8 @@ data class GroupAnswers(
 /**
  * What matching reads: the migrated rows with a download ([old], in list order), the chapters the series lists
  * ([targets], in list order) and which of them are downloaded ([targetDownloaded]), the series' group order
- * ([preferred]), the rows' source for rows without a group ([oldSourceName]), and each side's language for chapters
- * that name none ([oldLanguage], [targetLanguage]).
+ * ([preferred]), the rows' source for rows without a group ([oldSourceName]), and the series' source's language for chapters
+ * that name none ([targetLanguage]; a migrated row carries its old source's).
  */
 class MatchInput(
     val old: List<Chapter>,
@@ -61,9 +61,13 @@ class MatchInput(
     val targetDownloaded: Set<Long> = emptySet(),
     val preferred: List<String> = emptyList(),
     val oldSourceName: String = "",
-    val oldLanguage: String? = null,
     val targetLanguage: String? = null,
-)
+) {
+    /** The words of each of [targets]' names ([DownloadMatcher.words]), by id. */
+    internal val targetWords: Map<Long, Set<String>> by lazy {
+        targets.associate { it.id to DownloadMatcher.words(it.name) }
+    }
+}
 
 /** Where each of [old] goes ([outcomes] by row id). */
 class DownloadMatch(val old: List<Chapter>, val outcomes: Map<Long, MatchOutcome>) {
@@ -99,14 +103,17 @@ data class ChapterQuestion(val old: Chapter, val likely: List<Chapter>, val othe
 
 /**
  * What [DownloadMatcher.decide] worked out: the [moves]; [onNew]: rows that stay because their chapter is downloaded;
- * [prompts]: the old groups with gaps other groups could fill, in order; [questions]: Which chapter? after the groups.
+ * [prompts]: the old groups with gaps other groups could fill, in order; [questions]: Which chapter? after the groups,
+ * worked out when asked for (each compares a row with every free chapter).
  */
 internal class MatchDecision(
     val moves: List<DownloadMove>,
     val onNew: Set<Long>,
     val prompts: List<GroupPrompt>,
-    val questions: List<ChapterQuestion>,
-)
+    questions: Lazy<List<ChapterQuestion>>,
+) {
+    val questions: List<ChapterQuestion> by questions
+}
 
 /**
  * Matches migrated rows to the chapters their series lists, as the user would by hand: the same chapter (number, or
@@ -134,7 +141,7 @@ object DownloadMatcher {
     ): Set<String> = ChapterIdentity.groupKeys(chapter).ifEmpty { setOf(NO_GROUP) }
 
     /** The display name of old group [key] in [old], as the source spells it; null for no group. */
-    private fun oldName(key: String, old: List<Chapter>): String? =
+    internal fun oldName(key: String, old: List<Chapter>): String? =
         if (key == NO_GROUP) null else old.first { oldKey(it) == key }.scanlators.joinToString(" & ")
 
     /** [target] is an upload by one of [keys]. */
@@ -148,7 +155,7 @@ object DownloadMatcher {
         sameLanguage(old, target, input) && sameVolume(old, target)
 
     private fun sameLanguage(old: Chapter, target: Chapter, input: MatchInput): Boolean =
-        ChapterIdentity.sameLanguage(old, target, input.oldLanguage, input.targetLanguage)
+        ChapterIdentity.sameLanguage(old, target, null, input.targetLanguage)
 
     /** The same volume where both name one (laxer than [ChapterIdentity.sameVolume]: the user confirms). */
     private fun sameVolume(old: Chapter, target: Chapter): Boolean {
@@ -157,9 +164,9 @@ object DownloadMatcher {
         return oldVolume == targetVolume
     }
 
-    /** The order the chapter list (One per chapter) shows uploads of one chapter in. */
+    /** Which of several uploads that fit comes first: the preferred group's, then the site's order. */
     private fun shownOrder(preferred: List<String>) = compareBy<Chapter> {
-        ChapterUploads.preferenceRank(ChapterUploads.groupsOf(it), preferred)
+        ChapterUploads.preferenceRank(it.scanlators, preferred)
     }.thenBy { it.sourceOrder }
 
     /** [targets] by chapter number and by name, for [sameChapter]. */
@@ -181,14 +188,15 @@ object DownloadMatcher {
      * shows the number ("Chapter 5: The Fight" and "Chapter 5"). A number the app filled in for a chapter whose name
      * has none ("Festival" as 40.5) doesn't count.
      */
-    private fun looksLike(old: Chapter, target: Chapter): Boolean {
+    private fun looksLike(old: Chapter, target: Chapter, targetWords: Set<String>): Boolean {
         if (isExtra(old.name) != isExtra(target.name)) return false
         val oldNumber = old.number?.trim()?.lowercase()
         val targetNumber = target.number?.trim()?.lowercase()
         val lettered = listOf(oldNumber, targetNumber).any { it != null && it.lastOrNull()?.isLetter() == true }
         if (lettered && oldNumber != targetNumber) return false
         val oldWords = words(old.name)
-        return closeness(oldWords, words(target.name)) >= CLOSE || formatNumber(target.chapterNumber) in oldWords
+        return closeness(oldWords, targetWords) >= CLOSE ||
+            ChapterIdentity.formatNumber(target.chapterNumber) in oldWords
     }
 
     /**
@@ -196,7 +204,7 @@ object DownloadMatcher {
      * one's fallback: its own group's uploads of its chapter; for a row without a group, the only upload of its
      * chapter; then each of its group's [answers] fallbacks in order. Of a group's uploads of the chapter, one of
      * another language or volume is another chapter; one with the same name wins, else one that looks like it
-     * ([looksLike]), the one the chapter list shows first ([MatchInput.preferred]). It asks instead
+     * ([looksLike]), the preferred group's ([MatchInput.preferred]) or the site's first. It asks instead
      * ([StayReason.UNSURE]) when none looks like it, the uploads are in several languages and the row names none, or
      * (unnumbered, matched by name) more than one upload or row has the name. When one of the uploads it would take is
      * downloaded, or another row took them all, it stays; so does one no group of it or its fallbacks uploaded when
@@ -226,13 +234,13 @@ object DownloadMatcher {
             val (fits, otherVolume) = sameLanguage.partition { sameVolume(chapter, it) }
             if (fits.isEmpty()) return suggest(chapter, otherVolume)
             val languages = fits.mapNotNullTo(HashSet()) { ChapterIdentity.languageOf(it, input.targetLanguage) }
-            if (ChapterIdentity.languageOf(chapter, input.oldLanguage) == null && languages.size > 1) {
+            if (ChapterIdentity.languageOf(chapter, null) == null && languages.size > 1) {
                 return suggest(chapter, fits)
             }
             val name = normalizedName(chapter.name)
             val alike = when {
                 chapter.isRecognizedNumber -> fits.filter { normalizedName(it.name) == name }
-                    .ifEmpty { fits.filter { looksLike(chapter, it) } }
+                    .ifEmpty { fits.filter { looksLike(chapter, it, input.targetWords.getValue(it.id)) } }
                 fits.size == 1 && (oldKey(chapter) to name) !in sharedNames -> fits
                 else -> emptyList()
             }
@@ -308,7 +316,7 @@ object DownloadMatcher {
             val names = HashMap<String, String?>()
             unmatched.forEach { chapter ->
                 index.sameChapter(chapter).filter { sameEdition(chapter, it, input) }.forEach { upload ->
-                    val groups = ChapterUploads.groupsOf(upload).filter { it.isNotBlank() }
+                    val groups = upload.scanlators.filter { it.isNotBlank() }
                     val keyed = groups.map { ChapterUploads.normalized(it) to it }.ifEmpty { listOf(NO_GROUP to null) }
                     keyed.forEach { (candidate, name) ->
                         if (tried.any { ChapterIdentity.sameGroupKey(it, candidate) }) return@forEach
@@ -353,7 +361,7 @@ object DownloadMatcher {
             val outcome = match.outcomes[old.id] as? MatchOutcome.Stay ?: return@mapNotNull null
             if (outcome.reason != StayReason.UNSURE && outcome.reason != StayReason.NO_CHAPTER) return@mapNotNull null
             val oldWords = words(old.name)
-            val close = free.associate { it.id to closeness(oldWords, words(it.name)) }
+            val close = free.associate { it.id to closeness(oldWords, input.targetWords.getValue(it.id)) }
             val suggestedIds = outcome.suggested.mapTo(HashSet()) { it.id }
             val likely = free.filter { target ->
                 val unnumbered = !old.isRecognizedNumber && !target.isRecognizedNumber
@@ -391,16 +399,18 @@ object DownloadMatcher {
             answers = if (pick != null) answers.fallback(prompt.key, pick) else answers.leave(prompt.key)
             match = match(input, answers)
         }
-        val questions = chapterQuestions(input, match, answers)
+        val (matched, answered) = match to answers
+        val questions = lazy { chapterQuestions(input, matched, answered) }
         val byId = input.targets.associateBy { it.id }
-        val taken = match.moves.mapTo(HashSet()) { it.target.id }
-        val picked = questions.mapNotNull { question ->
+        val taken = matched.moves.mapTo(HashSet()) { it.target.id }
+        val asked = if (choices.picks.isEmpty()) emptyList() else questions.value
+        val picked = asked.mapNotNull { question ->
             val target = choices.picks[question.old.id]?.let(byId::get) ?: return@mapNotNull null
             DownloadMove(question.old, target).takeIf { target.id !in input.targetDownloaded && taken.add(target.id) }
         }
         return MatchDecision(
-            moves = match.moves + picked,
-            onNew = match.staying(StayReason.DOWNLOADED).mapTo(HashSet()) { it.id },
+            moves = matched.moves + picked,
+            onNew = matched.staying(StayReason.DOWNLOADED).mapTo(HashSet()) { it.id },
             prompts = prompts,
             questions = questions,
         )
@@ -426,7 +436,7 @@ object DownloadMatcher {
         }
         return input.targets.filter { it.id !in input.targetDownloaded }.sortedWith(
             compareBy<Chapter> { tier(it) }
-                .thenByDescending { closeness(rowWords, words(it.name)) }
+                .thenByDescending { closeness(rowWords, input.targetWords.getValue(it.id)) }
                 .thenBy { numberDistance(row, it) }
                 .then(shownOrder(input.preferred)),
         )
@@ -444,19 +454,23 @@ object DownloadMatcher {
         "afterword", "gaiden", "interlude", "oneshot", "番外",
     )
 
-    /** "Vol. 2", "Volume 02": a volume in a chapter's name, left out of its words. */
-    private val volumeInName = Regex("\\b(?:vol|volume)\\.?\\s*(\\d+(?:\\.\\d+)?)\\b", RegexOption.IGNORE_CASE)
-
     /** A number ("7", "40.5", "19a") or a run of letters. */
     private val token = Regex("\\p{N}+(?:\\.\\p{N}+)?(?:\\p{L}(?!\\p{L}))?|\\p{L}+")
 
     /** [name]'s words in order, lowercase, the volume left out, numbers written one way ("007" is "7"). */
-    private fun tokens(name: String): List<String> = token.findAll(volumeInName.replace(name.lowercase(), " "))
+    private fun tokens(name: String): List<String> = token
+        .findAll(ChapterIdentity.volumeInName.replace(name.lowercase(), " "))
         .map { match ->
             val text = match.value
             if (!text.first().isDigit()) return@map text
             val number = text.toChapterNumber()
-            if (number >= 0 && text.last().isDigit()) formatNumber(number) else text.trimStart('0').ifEmpty { "0" }
+            if (number >= 0 &&
+                text.last().isDigit()
+            ) {
+                ChapterIdentity.formatNumber(number)
+            } else {
+                text.trimStart('0').ifEmpty { "0" }
+            }
         }
         .toList()
 
@@ -484,11 +498,4 @@ object DownloadMatcher {
     private fun normalizedName(name: String): String = name.trim().lowercase().replace(whitespace, " ")
 
     private val whitespace = Regex("\\s+")
-
-    private fun formatNumber(number: Double): String =
-        if (number % 1.0 == 0.0) {
-            number.toLong().toString()
-        } else {
-            number.toBigDecimal().stripTrailingZeros().toPlainString()
-        }
 }

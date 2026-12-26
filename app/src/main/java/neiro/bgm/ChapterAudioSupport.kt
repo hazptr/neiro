@@ -1,34 +1,37 @@
 package neiro.bgm
 
 import android.content.Context
-import android.net.Uri
+import android.webkit.MimeTypeMap
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.cache.BgmCache
-import eu.kanade.tachiyomi.data.download.BGM_FILE_PREFIX
-import eu.kanade.tachiyomi.data.download.BGM_INFO_FILE
-import eu.kanade.tachiyomi.data.download.BgmInfo
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
-import eu.kanade.tachiyomi.util.storage.DiskUtil
-import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import logcat.LogPriority
-import mihon.core.archive.ArchiveReader
 import mihon.core.archive.archiveReader
-import tachiyomi.core.common.util.system.ImageUtil
+import nl.adaptivity.xmlutil.serialization.XML
+import tachiyomi.core.common.storage.extension
+import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
+import tachiyomi.core.metadata.comicinfo.ComicInfo
+import tachiyomi.core.metadata.comicinfo.pageIndexes
+import tachiyomi.core.metadata.comicinfo.parseComicInfo
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.source.local.LocalSource
+import tachiyomi.source.local.io.Format
 import java.io.InputStream
+import java.util.Locale
 
 /**
  * Everything background music needs from Mihon's page loaders and downloader, in one Neiro-owned
@@ -42,7 +45,7 @@ class ChapterAudioSupport(
     val bgmCache: BgmCache,
     private val readerPreferences: ReaderPreferences,
     private val downloadPreferences: DownloadPreferences,
-    private val json: Json,
+    private val xml: XML,
 ) {
 
     /**
@@ -55,240 +58,138 @@ class ChapterAudioSupport(
      */
     fun preload(scope: CoroutineScope, page: ReaderPage, source: HttpSource) {
         if (!readerPreferences.bgmEnabled.get()) return
-        val track = BgmTrack.online(page) ?: return
+        val track = BgmTrack.online(page, source.id) ?: return
         scope.launch { bgmCache.warm(track, source) }
     }
 
-    /** Pages of a downloaded chapter, with the music its sidecar recorded attached again. */
-    suspend fun attachOffline(pages: List<ReaderPage>, chapterPath: UniFile?): List<ReaderPage> =
-        attachBgm(pages, chapterPath)
-
-    /** Stores the chapter's music next to its downloaded images. */
-    suspend fun download(tmpDir: UniFile, download: Download, pageList: List<Page>) =
-        downloadChapterAudio(tmpDir, download, pageList)
-
-    /** Music files and their sidecar, which must not count as downloaded pages. */
-    fun isAudioFile(fileName: String): Boolean = fileName == BGM_INFO_FILE || fileName.startsWith(BGM_FILE_PREFIX)
-
     /**
-     * Re-attaches the background music a [BgmInfo] sidecar recorded for this chapter.
-     *
-     * Almost no chapters carry a sidecar, so a miss here must be silent and cheap. Past that
-     * point, a warning is worth it: a sidecar that won't parse or a track file that has gone
-     * missing means a chapter that should have music will just play silently instead, with
-     * nothing in the UI to say why.
+     * Music files, also those of Neiro up to 0.21.3.45 (`bgm_…`, listed in `bgm.json`), which must not count as
+     * downloaded pages.
      */
-    private suspend fun attachBgm(pages: List<ReaderPage>, chapterPath: UniFile?): List<ReaderPage> {
-        // Checked first, before any archive or network I/O: a user with audio off should never
-        // pay for a sidecar read or a track fetch just for opening a chapter.
-        if (!readerPreferences.bgmEnabled.get()) return pages
-        chapterPath ?: return pages
-        val isArchive = chapterPath.isFile
-        val info = readBgmInfo(chapterPath, isArchive) ?: return pages
-        if (info.cues.isEmpty()) return pages
+    fun isAudioFile(fileName: String): Boolean =
+        fileName.startsWith(TRACK_PREFIX) || fileName.startsWith("bgm_") || fileName == "bgm.json"
 
-        // Resolve each cued track once rather than once per page. Track ids are the pages' music keys (their URLs in
-        // older downloads); only the file matters.
-        val filenames = info.cues.values.toSet().associateWith { info.files[it] }
-        val entries = if (isArchive) archiveEntryNames(chapterPath, filenames.values.filterNotNull().toSet()) else null
-        val resolved = filenames.mapNotNull { (trackId, filename) ->
-            filename ?: return@mapNotNull null
-            val url = if (entries != null) {
-                entries[filename]?.let { archiveTrackUri(chapterPath.uri, it) }
-                    ?: run {
-                        logcat(LogPriority.WARN) { "[BGM] track entry $filename missing from $chapterPath" }
-                        null
-                    }
-            } else {
-                findTrackInDirectory(chapterPath, filename)
-            } ?: return@mapNotNull null
-            trackId to url
-        }.toMap()
-        if (resolved.isEmpty()) return pages
-
-        // The stored file in place of the source's key: the reader plays a downloaded chapter's from storage
-        pages.forEach { page -> page.musicKey = info.cues[page.name]?.let(resolved::get) }
-        return pages
+    /** [attachOffline] for [chapter] if [source] is Local source, whose page loaders are Mihon's own. */
+    fun attachLocal(pages: List<ReaderPage>, source: Source, chapter: Chapter): List<ReaderPage> {
+        if (source !is LocalSource || !chapter.hasMusic) return pages
+        return when (val format = source.getFormat(chapter.toSChapter())) {
+            is Format.Directory -> attachOffline(pages, format.file)
+            is Format.Archive -> attachOffline(pages, format.file)
+            is Format.Epub -> pages
+        }
     }
 
-    private fun readBgmInfo(chapterPath: UniFile, isArchive: Boolean): BgmInfo? {
-        val raw = try {
-            if (isArchive) {
+    /**
+     * Pages of a chapter on disk, with the background music saved beside them attached again. A track that isn't saved
+     * keeps only its key, so it streams.
+     *
+     * Almost no chapters have any, so a miss here must be silent and cheap. Past that point, a warning is worth it: a
+     * list that won't parse or a track file that has gone missing has nothing in the UI to say why.
+     */
+    fun attachOffline(pages: List<ReaderPage>, chapterPath: UniFile?): List<ReaderPage> {
+        val images = pages.filterNot { isAudioFile(it.name.orEmpty()) }
+        // Checked before any I/O: a user with audio off should never pay for reading the list just for opening a
+        // chapter.
+        if (chapterPath == null || !readerPreferences.bgmEnabled.get()) return images
+        try {
+            if (chapterPath.isFile) {
                 chapterPath.archiveReader(context).use { reader ->
-                    reader.getEntryStream(BGM_INFO_FILE)?.use { it.bufferedReader().readText() }
+                    // By base name, as a cbz can wrap its files in a top-level folder
+                    val entries = reader.useEntries { entries ->
+                        entries.filter { it.isFile }.map { it.name }.associateBy { it.substringAfterLast('/') }
+                    }
+                    attach(
+                        images,
+                        open = { name -> entries[name]?.let(reader::getInputStream) },
+                        uriOf = { name -> entries[name]?.let { archiveTrackUri(chapterPath.uri, it) } },
+                    )
                 }
             } else {
-                chapterPath.findFile(BGM_INFO_FILE)?.openInputStream()?.use { it.bufferedReader().readText() }
-            } ?: return null
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "[BGM] failed to read $BGM_INFO_FILE" }
-            return null
-        }
-
-        val info = try {
-            json.decodeFromString(BgmInfo.serializer(), raw)
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "[BGM] malformed $BGM_INFO_FILE" }
-            return null
-        }
-
-        // A newer sidecar is a format this build would read wrong rather than not at all.
-        if (info.version > BgmInfo.VERSION) {
-            logcat(LogPriority.WARN) {
-                "[BGM] sidecar version ${info.version} is newer than supported (${BgmInfo.VERSION})"
+                attach(
+                    images,
+                    open = { name -> chapterPath.findFile(name)?.openInputStream() },
+                    uriOf = { name -> chapterPath.findFile(name)?.uri?.toString() },
+                )
             }
-            return null
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "[BGM] failed to read the music saved in $chapterPath" }
         }
-        return info
+        return images
     }
 
-    /** Directory case: the track is already a plain file, so the player can open it by uri. */
-    private fun findTrackInDirectory(chapterPath: UniFile, filename: String): String? {
-        val file = chapterPath.findFile(filename)
-        if (file == null) {
-            logcat(LogPriority.WARN) { "[BGM] track file $filename missing from $chapterPath" }
-            return null
+    private fun attach(pages: List<ReaderPage>, open: (String) -> InputStream?, uriOf: (String) -> String?) {
+        val music = open(COMIC_INFO_FILE)?.use(xml::parseComicInfo)?.music
+        music?.tracks.orEmpty().forEach { track ->
+            val uri = track.file?.let(uriOf)
+            if (uri == null) logcat(LogPriority.WARN) { "[BGM] no file of track ${track.key} (${track.file})" }
+            track.pageIndexes().mapNotNull(pages::getOrNull).forEach { page ->
+                page.musicKey = track.key ?: uri
+                page.musicFile = uri
+            }
         }
-        return file.uri.toString()
     }
 
     /**
-     * CBZ case: the archive entry each of [filenames] is stored under, for [ArchiveTrackDataSource]
-     * to stream from. Matched by basename when the cbz wraps its files in a top-level folder.
-     */
-    private fun archiveEntryNames(chapterFile: UniFile, filenames: Set<String>): Map<String, String> = try {
-        chapterFile.archiveReader(context).use { reader ->
-            reader.useEntries { entries ->
-                val byName = mutableMapOf<String, String>()
-                entries.filter { it.isFile }.forEach { entry ->
-                    val base = entry.name.substringAfterLast('/')
-                    // An exact match wins over a basename match found earlier
-                    if (entry.name in filenames) {
-                        byName[entry.name] = entry.name
-                    } else if (base in filenames) {
-                        byName.putIfAbsent(base, entry.name)
-                    }
-                }
-                byName
-            }
-        }
-    } catch (e: Exception) {
-        logcat(LogPriority.WARN, e) { "[BGM] failed to list the downloaded archive" }
-        emptyMap()
-    }
-
-    /**
-     * Downloads the chapter's background music, if the source attached any, and writes a
-     * [BgmInfo] sidecar mapping each downloaded image file to the track that plays over it.
+     * Downloads the chapter's background music, if the source attached any, and returns what to list of it in the
+     * chapter's ComicInfo.xml.
      *
-     * A track that fails to download is logged and skipped rather than propagated: music is
+     * A track that fails to download is logged and listed without a file rather than propagated: music is
      * secondary to the pages, and losing it must never fail an otherwise-complete chapter.
      *
      * @param tmpDir the temporary directory of the download.
      * @param download the download the pages belong to.
      * @param pageList the chapter's page list.
      */
-    private suspend fun downloadChapterAudio(tmpDir: UniFile, download: Download, pageList: List<Page>) {
+    suspend fun download(tmpDir: UniFile, download: Download, pageList: List<Page>): ComicInfo.Music? {
         // Checked first, before any network I/O: a user with audio off must not pay for track
         // downloads they will never hear.
         // Two separate questions: whether the reader plays audio at all, and whether it is
         // worth the extra bytes in a download. Tracks add roughly a fifth to a chapter.
-        if (!readerPreferences.bgmEnabled.get() || !downloadPreferences.downloadBgm.get()) return
+        if (!readerPreferences.bgmEnabled.get() || !downloadPreferences.downloadBgm.get()) return null
 
-        // One per key: the first page cueing it builds its request
-        val tracks = pageList.mapNotNull(BgmTrack::online).distinctBy { it.id }
-        if (tracks.isEmpty()) return
+        val pagesByTrack = pageList.indices.filter { pageList[it].musicKey != null }.groupBy { pageList[it].musicKey }
+        if (pagesByTrack.isEmpty()) return null
+        val tracks = pagesByTrack.entries.mapIndexed { i, (key, pages) ->
+            // The first page cueing it builds its request
+            val track = BgmTrack.online(pageList[pages.first()], download.source.id)!!
+            val name = "$TRACK_PREFIX%02d".format(Locale.ENGLISH, i + 1)
+            ComicInfo.Track(key, store(track, download.source, tmpDir, name), pages.joinToString(","))
+        }
+        return ComicInfo.Music(tracks)
+    }
 
-        val source = download.source
-        val files = mutableMapOf<String, String>()
-        for (track in tracks) {
-            // Content-addressed rather than positional: download.pages is null after a restart
-            // and gets re-fetched, so track order is not stable across retries. Naming by ordinal
-            // would relabel a file that is already on disk out from under a sidecar that still
-            // points at it under its old name.
-            val filename = BGM_FILE_PREFIX + DiskUtil.hashKeyForDisk(track.id)
-
-            // tmpDir is reused across retries; a track already stored from a previous attempt
-            // shouldn't be re-fetched
-            if (tmpDir.findFile(filename) != null) {
-                files[track.id] = filename
-                continue
-            }
-
-            // Read through the shared cache, so whatever of the track the reader already streamed
-            // is not fetched a second time here. Streamed to the file, never held in memory.
+    /** Saves [track] as [name] plus its type's extension and returns the file's name, or null when it fails. */
+    private suspend fun store(track: BgmTrack, source: HttpSource, tmpDir: UniFile, name: String): String? = try {
+        // tmpDir is reused across retries; a track already stored from a previous attempt shouldn't be re-fetched
+        val stored = tmpDir.listFiles().orEmpty()
+            .firstOrNull { it.nameWithoutExtension == name && it.extension != "tmp" }
+        if (stored != null) {
+            stored.name
+        } else {
+            tmpDir.findFile("$name.tmp")?.delete()
+            val file = tmpDir.createFile("$name.tmp")!!
             try {
-                val tmpFile = tmpDir.createFile("$filename.tmp")!!
-                val stored = try {
-                    tmpFile.openOutputStream().use { output -> bgmCache.copyTo(track, source, output) }
-                } catch (e: Exception) {
-                    tmpFile.delete()
-                    throw e
-                }
-                if (!stored) {
-                    tmpFile.delete()
-                    continue
-                }
-                tmpFile.renameTo(filename)
-                files[track.id] = filename
+                // Read through the shared cache, so whatever of the track the reader already streamed
+                // is not fetched a second time here. Streamed to the file, never held in memory.
+                val mimeType = file.openOutputStream().use { bgmCache.copyTo(track, source, it) }
+                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "audio"
+                check(file.renameTo("$name.$extension")) { "Couldn't rename $name" }
             } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                // Best-effort: log and move on, a dead track must not sink the whole chapter
-                logcat(LogPriority.WARN, e) { "[BGM] failed to store track ${track.id}" }
+                file.delete()
+                throw e
             }
+            // The storage provider may change the extension to match the file's type
+            file.name
         }
-
-        // Nothing made it to disk, so there's nothing worth describing
-        if (files.isEmpty()) return
-
-        // Guarded end to end: downloadChapter turns any escaping throwable into Download.State.ERROR,
-        // and a chapter with every page already on disk must not be marked failed just because its
-        // sidecar could not be built or written.
-        try {
-            // Excluded up front rather than left for isImage() to reject: ComicInfo.xml and the
-            // track files above are always present by now, and isImage() opens a stream to sniff
-            // the header, which used to throw for at least one of them and marked an otherwise
-            // fully downloaded chapter as errored.
-            val knownNonImages = setOf(COMIC_INFO_FILE, BGM_INFO_FILE, NOMEDIA_FILE) + files.values
-            val imageFiles = tmpDir.listFiles().orEmpty()
-                .filter { file ->
-                    val name = file.name.orEmpty()
-                    file.isFile && name !in knownNonImages && !name.endsWith(".tmp") &&
-                        ImageUtil.isImage(name) { file.openInputStream() }
-                }
-
-            // Cued by the source page each file was produced from, not by position: a tall image
-            // splits into several files sharing one numeric prefix, and all of them inherit that
-            // page's track.
-            val cues = imageFiles.mapNotNull { file ->
-                val name = file.name.orEmpty()
-                val pageIndex = name.takeWhile(Char::isDigit).toIntOrNull()?.minus(1)
-                    ?: return@mapNotNull null
-                val trackId = pageList.getOrNull(pageIndex)?.musicKey?.takeIf { it in files }
-                    ?: return@mapNotNull null
-                name to trackId
-            }.toMap()
-
-            if (cues.isEmpty()) return
-
-            tmpDir.createFile(BGM_INFO_FILE)!!.openOutputStream().use {
-                it.write(json.encodeToString(BgmInfo.serializer(), BgmInfo(files = files, cues = cues)).toByteArray())
-            }
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-            logcat(LogPriority.WARN, e) { "[BGM] failed to write $BGM_INFO_FILE" }
-        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "[BGM] failed to store track ${track.id}" }
+        null
     }
-}
 
-/**
- * [ArchiveReader.getInputStream] matches on the full entry name, which misses whenever the cbz
- * wraps its pages in a top-level folder. Widen to a basename match on that miss.
- */
-private fun ArchiveReader.getEntryStream(name: String): InputStream? {
-    getInputStream(name)?.let { return it }
-    val fallback = useEntries { entries ->
-        entries.firstOrNull { it.isFile && it.name.substringAfterLast('/') == name }
+    private companion object {
+        /** Mihon's name for the tracks of a download. */
+        const val TRACK_PREFIX = "music_"
     }
-    return fallback?.let { getInputStream(it.name) }
 }

@@ -15,19 +15,15 @@ internal fun offeredSources(
 }
 
 /** A library entry as far as offering it goes. */
-internal data class OfferCandidate(val mangaId: Long, val sourceId: Long)
+data class OfferCandidate(val mangaId: Long, val sourceId: Long)
 
 /** The entries of [entries] a migrator with [version] is offered, in their order. */
-internal fun <T> entriesToOffer(
-    entries: List<T>,
-    candidate: (T) -> OfferCandidate,
+internal fun entriesToOffer(
+    entries: List<OfferCandidate>,
     sources: Set<Long>,
     versions: Map<Long, Int>,
     version: Int,
-): List<T> = entries.filter {
-    val c = candidate(it)
-    c.sourceId in sources && (versions[c.mangaId] ?: 0) < version
-}
+): List<OfferCandidate> = entries.filter { it.sourceId in sources && (versions[it.mangaId] ?: 0) < version }
 
 /**
  * An offered entry and the url the migrator resolved it to in the target source, or null when it stays as it is.

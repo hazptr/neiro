@@ -31,12 +31,16 @@ import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderAt
 import neiro.downloads.FolderRef
+import neiro.downloads.KeptDeletes
+import neiro.downloads.KeptRow
 import neiro.downloads.Listing
 import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
+import neiro.look.counted
 import neiro.migration.DownloadCounts
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
@@ -45,7 +49,6 @@ import neiro.migration.MoveDownloadsToTarget
 import neiro.migration.MoveKind
 import neiro.migration.MoveProgress
 import neiro.migration.downloadsMessage
-import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -62,7 +65,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.IOException
-import java.text.NumberFormat
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -172,6 +174,7 @@ class DownloadsExplorer(
             folder(indexed.ref).names += indexed.entries.keys.map { it.cacheName }
         }
 
+        val records = NotOnSource.store.all()
         val candidates = seriesByFolder(folders.values.flatMapTo(HashSet()) { it.ids })
         folders.values.mapNotNull { folder ->
             val ref = folder.ref
@@ -187,11 +190,11 @@ class DownloadsExplorer(
             val manga = pick?.let { getManga.await(it.first) }
             val names = folder.names.map { sized.diskName(it) }
             val chapterOf = HashMap<String, Chapter>()
-            var kept = emptyMap<String, neiro.downloads.KeptRow>()
+            var kept = emptyMap<String, KeptRow>()
             if (manga != null) {
                 val chapters = chapterRepository.getChapterByMangaId(manga.id).sortedBy { it.sourceOrder }
-                kept = NotOnSource.keptNow(manga)
-                migrate.downloads(manga, chapters, names).forEach { (chapter, file) ->
+                kept = records[SeriesKey.of(manga)].orEmpty().filterValues { it.hidden == null }
+                migrate.downloads(manga, chapters, names, kept).forEach { (chapter, file) ->
                     chapterOf[collisionKey(file)] = chapter
                 }
             }
@@ -243,36 +246,37 @@ class DownloadsExplorer(
      * chapters it doesn't have (downloaded since the last index rebuild) are listed again. True when anything changed.
      */
     suspend fun measureMissing(series: List<ExplorerSeries>): Boolean = withContext(Dispatchers.IO) {
-        if (!indexed()) {
-            scan()
-            return@withContext true
-        }
+        if (!indexed()) return@withContext scan()
         val missing = series.filter { !it.sizeKnown }
         if (missing.isEmpty()) return@withContext false
-        missing.forEach { refreshSizes(it.ref) }
+        refreshSizes(missing.map { it.ref })
         true
     }
 
-    /** Reads the whole downloads folder for the size index: after each download index rebuild. */
-    suspend fun scan() = withContext(Dispatchers.IO) {
+    /** The download index was rebuilt: the sizes are read again, if they ever were ([measureMissing] reads the first). */
+    fun indexRebuilt() = start { if (!indexed() || !scan()) changed() }
+
+    /** Reads the whole downloads folder for the size index; false when it can't be read, and nothing changed. */
+    suspend fun scan(): Boolean = withContext(Dispatchers.IO) {
         working.withLock {
-            val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return@withLock
-            val scanned = SizeIndex.scan(files.fs, root, index.read()) ?: return@withLock
-            index.write(scanned)
+            val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return@withContext false
+            index.write(SizeIndex.scan(files.fs, root, index.read()) ?: return@withContext false)
         }
         changed()
+        true
     }
 
     /** The download index rebuilt from disk (Mihon's "Reindex downloads"), and the size index after it. */
     fun reindex() = downloadCache.invalidateCache()
 
-    /** Lists the folders [refs] again for the size index. */
-    private suspend fun refreshSizes(vararg refs: FolderRef) {
-        refs.forEach { ref ->
-            val at = files.place(ref)
-            val folder = at?.let { SizeIndex.folder(files.fs, it.uri, ref, index.read()?.of(ref)) }
-            if (at == null || folder != null) index.update { it.with(ref, folder) }
+    /** Lists the folders [refs] again for the size index, which is written once. */
+    private fun refreshSizes(refs: Collection<FolderRef>) {
+        val known = index.read()
+        val listed = refs.mapNotNull { ref ->
+            val at = files.place(ref) ?: return@mapNotNull ref to null
+            SizeIndex.folder(files.fs, at.uri, ref, known?.of(ref))?.let { ref to it }
         }
+        if (listed.isNotEmpty()) index.update { listed.fold(it) { sizes, (ref, folder) -> sizes.with(ref, folder) } }
     }
 
     /** The library's series, each with its source's name, for Move to…'s picker; Local's take no downloads. */
@@ -345,7 +349,7 @@ class DownloadsExplorer(
                         )
                         if (manga != null && keptGoing != null) {
                             val became = moved.became(chapterRepository.getChapterByMangaId(target.id))
-                            NotOnSource.onDownloadsDeleted(manga, keptGoing, downloadCache::addChapter, became)
+                            keptMoved(manga, keptGoing, moved.outcomes, became)
                         }
                     } catch (e: Exception) {
                         logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref" }
@@ -357,7 +361,7 @@ class DownloadsExplorer(
                 }
             }
             counts += batch
-            refreshSizes(ref, targetPlace.ref)
+            refreshSizes(listOf(ref, targetPlace.ref))
         }
         say(downloadsMessage(context, counts))
     }
@@ -429,7 +433,9 @@ class DownloadsExplorer(
                             val localChapters = mangaRepository.getMangaByUrlAndSourceId(name, LocalSource.ID)
                                 ?.let { chapterRepository.getChapterByMangaId(it.id) }.orEmpty()
                             val became = ToLocalPlan.became(name, finals, chapterOf, localChapters)
-                            NotOnSource.onDownloadsDeleted(manga, keptGoing, downloadCache::addChapter, became)
+                            val settled = finals.keys.zip(outcomes)
+                                .mapNotNull { (file, outcome) -> chapterOf[file]?.let { it.id to outcome } }.toMap()
+                            keptMoved(manga, keptGoing, settled, became)
                         }
                     } catch (e: Exception) {
                         logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref to Local" }
@@ -448,21 +454,32 @@ class DownloadsExplorer(
                     }
                 }
             }
-            refreshSizes(ref)
+            refreshSizes(listOf(ref))
         }
-        val numbers = NumberFormat.getIntegerInstance()
         say(
             listOfNotNull(
-                context.pluralStringResource(MR.plurals.neiro_explorer_to_local_done, placed, numbers.format(placed))
-                    .takeIf { placed > 0 },
-                context.pluralStringResource(
-                    MR.plurals.neiro_migration_downloads_not_moved,
-                    failed,
-                    numbers.format(failed),
-                )
-                    .takeIf { failed > 0 },
+                context.counted(MR.plurals.neiro_explorer_to_local_done, placed),
+                context.counted(MR.plurals.neiro_migration_downloads_not_moved, failed),
             ).joinToString(" · ").ifEmpty { null },
         )
+    }
+
+    /**
+     * After a move of [manga]'s downloads: each kept row ([keptGoing]) whose download is where it should be goes, its
+     * history to the chapter it [became], and so does one whose file is gone for good ([Outcome.GONE]). Every other one
+     * stays, with its read state and history, whatever its file is called now: a download left in flight goes back to
+     * it at a later recovery, and one whose new chapter isn't there yet has nothing to hand them to.
+     */
+    private suspend fun keptMoved(
+        manga: Manga,
+        keptGoing: KeptDeletes,
+        outcomes: Map<Long, Outcome?>,
+        became: Map<Long, Chapter>,
+    ) {
+        val left = outcomes.filter { (id, outcome) ->
+            outcome == Outcome.GONE || (outcome == Outcome.PLACED && id in became)
+        }.keys
+        NotOnSource.onDownloadsDeleted(manga, keptGoing.only(left), downloadCache::addChapter, became)
     }
 
     private val _deleting = MutableStateFlow(emptySet<ExplorerEntry>())
@@ -500,12 +517,14 @@ class DownloadsExplorer(
                         }
                     }
                 }
-                selections.forEach { selection ->
-                    deleteSelection(selection, mark)
-                    tally.settle(selection.series.ref)
-                    messages.progress(tally.progress())
-                    refreshSizes(selection.series.ref)
-                    changed()
+                try {
+                    selections.forEach { selection ->
+                        deleteSelection(selection, mark)
+                        tally.settle(selection.series.ref)
+                        messages.progress(tally.progress())
+                    }
+                } finally {
+                    refreshSizes(selections.map { it.series.ref })
                 }
             } finally {
                 logcat(LogPriority.INFO) { "Deleted ${tally.deleted} of ${tally.total} in ${began.elapsedNow()}" }
@@ -587,25 +606,16 @@ class DownloadsExplorer(
 
     /** "Deleted 1.2 GB" (or how many, when a size is unknown), and how many stayed. */
     private fun deletedMessage(tally: DeleteTally): String? {
-        val numbers = NumberFormat.getIntegerInstance()
-        val deleted = tally.deleted
-        val failed = tally.failed
-        return listOfNotNull(
-            when {
-                deleted == 0 -> null
-                tally.sizeKnown -> context.stringResource(
-                    MR.strings.neiro_explorer_deleted_size,
-                    Formatter.formatShortFileSize(context, tally.freed),
-                )
-                else -> context.pluralStringResource(
-                    MR.plurals.neiro_explorer_deleted,
-                    deleted,
-                    numbers.format(deleted),
-                )
-            },
-            context.pluralStringResource(MR.plurals.neiro_explorer_not_deleted, failed, numbers.format(failed))
-                .takeIf { failed > 0 },
-        ).joinToString(" · ").ifEmpty { null }
+        val deleted = if (tally.deleted > 0 && tally.sizeKnown) {
+            context.stringResource(
+                MR.strings.neiro_explorer_deleted_size,
+                Formatter.formatShortFileSize(context, tally.freed),
+            )
+        } else {
+            context.counted(MR.plurals.neiro_explorer_deleted, tally.deleted)
+        }
+        return listOfNotNull(deleted, context.counted(MR.plurals.neiro_explorer_not_deleted, tally.failed))
+            .joinToString(" · ").ifEmpty { null }
     }
 
     /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */

@@ -12,7 +12,7 @@ object ChapterUploads {
         /** Every upload the source lists. */
         ALL_UPLOADS,
 
-        /** One upload per chapter number: the most preferred group's, else the first in the site's order. */
+        /** One upload per chapter ([SameChapter]), chosen by [UploadChoice]. */
         ONE_PER_CHAPTER,
     }
 
@@ -20,9 +20,6 @@ object ChapterUploads {
     const val UNKNOWN = ""
 
     fun normalized(group: String): String = group.trim().lowercase()
-
-    /** The groups [chapter] credits, as the source lists them. */
-    fun groupsOf(chapter: Chapter): List<String> = chapter.scanlators
 
     /** [chapter]'s groups as Mihon's scanlator filter knows them: [UNKNOWN] for a chapter that credits none. */
     fun filterGroupsOf(chapter: Chapter): List<String> = chapter.scanlators.ifEmpty { listOf(UNKNOWN) }
@@ -44,7 +41,7 @@ object ChapterUploads {
         if (blocked.isEmpty()) return emptySet()
         val names = blocked.mapTo(HashSet(), ::normalized)
         return chapters.asSequence()
-            .flatMap { groupsOf(it) }
+            .flatMap { it.scanlators }
             .filterTo(HashSet()) { it !in alreadySeeded && normalized(it) in names }
     }
 
@@ -62,7 +59,7 @@ object ChapterUploads {
     fun orderFromDownloads(downloaded: List<Chapter>, preferred: List<String>): List<String> {
         val counts = LinkedHashMap<String, Pair<String, Int>>()
         downloaded.sortedBy { it.sourceOrder }.forEach { chapter ->
-            distinctGroups(groupsOf(chapter)).forEach { group ->
+            distinctGroups(chapter.scanlators).forEach { group ->
                 val key = normalized(group)
                 counts[key] = (counts[key]?.first ?: group) to ((counts[key]?.second ?: 0) + 1)
             }
@@ -78,34 +75,5 @@ object ChapterUploads {
     fun preferenceRank(groups: List<String>, preferred: List<String>): Int {
         val names = groups.mapTo(HashSet(), ::normalized)
         return preferred.indexOfFirst { normalized(it) in names }.takeIf { it >= 0 } ?: preferred.size
-    }
-
-    /**
-     * One upload per chapter number, in [items]' order: the one by the most [preferred] group, else the
-     * first in the site's order (`sourceOrder`), a chapter the source still lists before one it no longer does
-     * ([notOnSource]); chapter [keepId] (being opened) always wins its number. Chapters without a recognised number
-     * are each their own chapter and always kept.
-     */
-    fun <T> onePerChapter(
-        items: List<T>,
-        chapterOf: (T) -> Chapter,
-        preferred: List<String>,
-        groupsOf: (Chapter) -> List<String> = ::filterGroupsOf,
-        keepId: Long? = null,
-        notOnSource: (Chapter) -> Boolean = { false },
-    ): List<T> {
-        val kept = items.withIndex()
-            .filter { chapterOf(it.value).isRecognizedNumber }
-            .groupBy { chapterOf(it.value).chapterNumber }
-            .values
-            .mapTo(HashSet()) { same ->
-                same.firstOrNull { chapterOf(it.value).id == keepId }?.index
-                    ?: same.minWith(
-                        compareBy<IndexedValue<T>> { preferenceRank(groupsOf(chapterOf(it.value)), preferred) }
-                            .thenBy { notOnSource(chapterOf(it.value)) }
-                            .thenBy { chapterOf(it.value).sourceOrder },
-                    ).index
-            }
-        return items.filterIndexed { index, item -> !chapterOf(item).isRecognizedNumber || index in kept }
     }
 }

@@ -48,16 +48,5 @@ class RelatedTitlesSheetStateTest {
             mapOf(keyword to Result.Success(titles("/k")))
     }
 
-    @Test
-    fun `the source chip refreshes only when something can fetch its list`() {
-        val state = State(canRefresh = true, sourceRefreshable = false)
-
-        state.canRefresh(Chip.Source) shouldBe false
-        state.canRefresh(keyword) shouldBe true
-        state.copy(sourceRefreshable = true).canRefresh(Chip.Source) shouldBe true
-        state.copy(canRefresh = false).canRefresh(keyword) shouldBe false
-        state.canRefresh(null) shouldBe false
-    }
-
     private fun titles(vararg urls: String) = urls.map { Manga.create().copy(url = it, source = 1) }
 }

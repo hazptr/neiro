@@ -30,7 +30,6 @@ object HiddenSeries {
     private class Sets(
         val hidden: Set<Long>,
         val locked: Set<Long>,
-        val hiddenBySource: Map<Long, Int>,
         val hiddenKeys: Set<SeriesKey>,
     )
 
@@ -48,16 +47,15 @@ object HiddenSeries {
     val hiddenKeys: Flow<Set<SeriesKey>> = known.map { it.hiddenKeys }.distinctUntilChanged()
 
     /**
-     * Publishes the series [hidden] now, the series of every locked view, [locked] ([hidden] is a subset), how many
-     * of [hidden] each source has, [hiddenBySource], and [hidden] by source and url, [hiddenKeys].
+     * Publishes the series [hidden] now, the series of every locked view, [locked] ([hidden] is a subset), and
+     * [hidden] by source and url, [hiddenKeys].
      */
     fun publish(
         hidden: Set<Long>,
         locked: Set<Long>,
-        hiddenBySource: Map<Long, Int> = emptyMap(),
         hiddenKeys: Set<SeriesKey> = emptySet(),
     ) {
-        state.value = Sets(hidden, locked, hiddenBySource, hiddenKeys)
+        state.value = Sets(hidden, locked, hiddenKeys)
     }
 
     /** Forgets what was published, as before the locks are read. For tests. */
@@ -117,7 +115,7 @@ object HiddenSeries {
      * counts by source (migration, Browse).
      */
     fun <T> sourceCounts(items: Flow<List<Pair<T, Long>>>, sourceId: (T) -> Long): Flow<List<Pair<T, Long>>> =
-        combine(items, known.map { it.hiddenBySource }.distinctUntilChanged()) { list, hidden ->
+        combine(items, hiddenKeys.map { keys -> keys.groupingBy { it.source }.eachCount() }) { list, hidden ->
             if (hidden.isEmpty()) {
                 list
             } else {
@@ -164,7 +162,9 @@ object HiddenSeries {
     private val LOCKS_WAIT = 10.seconds
 }
 
-/** A series as a source lists it: [source] and [url], which name it before it has a library id. */
+/** A series by Mihon's own key for it, its [source] and [url], which name it before it has a library id. */
 data class SeriesKey(val source: Long, val url: String) {
-    constructor(manga: Manga) : this(manga.source, manga.url)
+    companion object {
+        fun of(manga: Manga) = SeriesKey(manga.source, manga.url)
+    }
 }

@@ -83,6 +83,8 @@ class HistoryViewModel(
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
+    val selection = neiro.history.HistorySelection()
+
     private val history = searchQuery
         .flatMapLatest { query ->
             getHistory.subscribe(query ?: "")
@@ -96,6 +98,8 @@ class HistoryViewModel(
                 .flowOn(Dispatchers.Default)
         }
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
+
+    val find = neiro.history.HistoryFind(history, viewModelScope + subscriberGate)
 
     val state: StateFlow<State> = combine(
         searchQuery,
@@ -120,13 +124,17 @@ class HistoryViewModel(
     }
 
     suspend fun getNextChapter(): Chapter? {
-        return getNextChapters.await(onlyUnread = false).firstOrNull()
+        return getNextChapters.await(onlyUnread = false)
+            .let { neiro.uploads.ShownUploads.next(it) }
             ?.takeUnless { neiro.library.HiddenSeries.awaitIsHidden(it.mangaId) }
     }
 
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {
         viewModelScope.launch {
-            sendNextChapterEvent(getNextChapters.await(mangaId, chapterId, onlyUnread = false))
+            sendNextChapterEvent(
+                getNextChapters.await(mangaId, chapterId, onlyUnread = false)
+                    .let { neiro.uploads.ShownUploads.only(mangaId, it, keepId = chapterId) },
+            )
         }
     }
 
@@ -144,6 +152,13 @@ class HistoryViewModel(
     fun removeAllFromHistory(mangaId: Long) {
         viewModelScope.launch {
             removeHistory.await(mangaId)
+        }
+    }
+
+    fun removeSelected(picked: List<HistoryWithRelations>, all: Boolean) {
+        selection.clear()
+        viewModelScope.launch {
+            picked.forEach { if (all) removeHistory.await(it.mangaId) else removeHistory.await(it) }
         }
     }
 
@@ -269,6 +284,7 @@ class HistoryViewModel(
     sealed interface Dialog {
         data object DeleteAll : Dialog
         data class Delete(val history: HistoryWithRelations) : Dialog
+        data class DeleteSelected(val picked: List<HistoryWithRelations>, val series: Boolean = false) : Dialog
         data class DuplicateManga(val manga: Manga, val duplicates: List<MangaWithChapterCount>) : Dialog
         data class ChangeCategory(
             val manga: Manga,

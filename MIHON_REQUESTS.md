@@ -24,3 +24,5 @@ Mihon feature requests that Neiro has.
 | Failed library updates in the app | [#132](https://github.com/mihonapp/mihon/issues/132), [#2158](https://github.com/mihonapp/mihon/issues/2158) |
 | Cancelling a library update in the app | [#2388](https://github.com/mihonapp/mihon/issues/2388) |
 | Updates grouped by series | [#171](https://github.com/mihonapp/mihon/issues/171), [#2412](https://github.com/mihonapp/mihon/issues/2412), [#4139](https://github.com/mihonapp/mihon/issues/4139) |
+| Selecting several in History | [#323](https://github.com/mihonapp/mihon/issues/323), [#1941](https://github.com/mihonapp/mihon/issues/1941) |
+| Filtering History | [#3605](https://github.com/mihonapp/mihon/issues/3605) |

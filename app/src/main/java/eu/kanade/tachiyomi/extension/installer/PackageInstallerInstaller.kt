@@ -63,6 +63,8 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                         return
                     }
                     userAction.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    // A question the user left stays open, and would come up in place of this one
+                    userAction.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     try {
                         service.startActivity(userAction)
                     } catch (e: ActivityNotFoundException) {

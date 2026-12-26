@@ -1,10 +1,11 @@
 package neiro.downloads
 
 import logcat.LogPriority
+import neiro.library.SeriesKey
 import neiro.preview.languageTag
-import neiro.series.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
 
 /**
  * Kept rows a migration brings onto a series: downloads of the old entry that aren't exactly one of the new entry's
@@ -27,17 +28,7 @@ object MigratedRows {
     suspend fun addRows(series: SeriesRef, folder: String, rows: List<MovedRow>, restored: Boolean): Boolean {
         if (rows.isEmpty()) return true
         val graph = NotOnSource.graph()
-        val manga = graph.mangaRepository.getMangaByUrlAndSourceId(series.url, series.sourceId) ?: run {
-            logcat(LogPriority.WARN) { "Rows not added: the series ${series.url} is gone" }
-            return true
-        }
-        if (restored) {
-            val dir = graph.downloadProvider.findMangaDir(manga.title, graph.sourceManager.getOrStub(manga.source))
-            if (dir?.uri?.toString() != folder) {
-                logcat(LogPriority.WARN) { "Rows not added to ${manga.title}: the journal isn't in its folder" }
-                return true
-            }
-        }
+        val manga = seriesFor(series, folder, restored) ?: return true
         val store = graph.keptChapters
         val added = store.transaction {
             val records = store.of(SeriesKey.of(manga))
@@ -53,6 +44,26 @@ object MigratedRows {
         }
         logcat(LogPriority.INFO) { "Added $added migrated rows to ${manga.title}" }
         return true
+    }
+
+    /**
+     * The series a journal's rows go to, null when it's gone; for a [restored] journal also when [folder], where the
+     * journal is, isn't its download folder.
+     */
+    internal suspend fun seriesFor(series: SeriesRef, folder: String, restored: Boolean): Manga? {
+        val graph = NotOnSource.graph()
+        val manga = graph.mangaRepository.getMangaByUrlAndSourceId(series.url, series.sourceId)
+        val here = manga != null && (
+            !restored || graph.downloadProvider
+                .findMangaDir(manga.title, graph.sourceManager.getOrStub(manga.source))?.uri?.toString() == folder
+            )
+        if (!here) {
+            logcat(LogPriority.WARN) {
+                "Rows of ${series.url} left out: " +
+                    if (manga == null) "it's gone" else "the journal isn't in its folder"
+            }
+        }
+        return manga.takeIf { here }
     }
 
     /**

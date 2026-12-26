@@ -1,7 +1,7 @@
 package neiro.downloads
 
 import logcat.LogPriority
-import neiro.series.SeriesKey
+import neiro.library.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 
 /**
@@ -22,17 +22,7 @@ object MatchedRows {
     suspend fun match(series: SeriesRef, folder: String, matches: List<MatchedFile>, restored: Boolean): Boolean {
         if (matches.isEmpty()) return true
         val graph = NotOnSource.graph()
-        val manga = graph.mangaRepository.getMangaByUrlAndSourceId(series.url, series.sourceId) ?: run {
-            logcat(LogPriority.WARN) { "Rows not matched: the series ${series.url} is gone" }
-            return true
-        }
-        if (restored) {
-            val dir = graph.downloadProvider.findMangaDir(manga.title, graph.sourceManager.getOrStub(manga.source))
-            if (dir?.uri?.toString() != folder) {
-                logcat(LogPriority.WARN) { "Rows of ${manga.title} not matched: the journal isn't in its folder" }
-                return true
-            }
-        }
+        val manga = MigratedRows.seriesFor(series, folder, restored) ?: return true
         val store = graph.keptChapters
         val key = SeriesKey.of(manga)
         val (merged, kept) = store.transaction {

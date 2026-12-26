@@ -1,0 +1,194 @@
+package neiro.story
+
+import android.os.Build
+import android.view.RoundedCorner
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.DownloadDropdownMenu
+import eu.kanade.presentation.util.formatChapterNumber
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.roundedfilled.Favorite
+import neiro.chapters.rememberNearbyChapters
+import neiro.home.movingCoverColors
+import neiro.look.Foot
+import neiro.look.FootSide
+import neiro.look.Hold
+import neiro.look.MainButton
+import neiro.look.Widths
+import neiro.look.appLook
+import neiro.look.isWide
+import neiro.look.lookColors
+import neiro.look.windowWidth
+import neiro.place.SeriesStand
+import neiro.uploads.ChapterUploads
+import neiro.uploads.SameChapter
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.sqrt
+
+/** Mihon's own button for reading is never shown. */
+const val FOOT_READS = true
+
+/** The bar at the page's foot: the library, reading, downloads. Nothing while selecting, whose actions stand there. */
+@Composable
+fun StoryFoot(story: Story) {
+    if (story.state.isAnySelected) return
+    val favorite = story.manga.favorite
+    val actions = story.actions
+    var downloads by remember { mutableStateOf(false) }
+    appLook.foot(
+        Foot(
+            start = FootSide(
+                label = stringResource(if (favorite) MR.strings.in_library else MR.strings.action_add),
+                icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+                onClick = actions.onLibrary,
+                onLongClick = actions.onCategories,
+                active = favorite,
+            ),
+            button = storyButton(story),
+            text = when (story.model.stand?.kind) {
+                // A few frames until it is known
+                null -> ""
+                SeriesStand.Kind.EMPTY -> withoutChapters(story)
+                else -> stringResource(MR.strings.neiro_story_up_to_date)
+            },
+            end = actions.onDownload?.takeIf { story.state.chapters.isNotEmpty() }?.let { onDownload ->
+                FootSide(
+                    label = stringResource(MR.strings.manga_download),
+                    icon = MaterialSymbols.Rounded.Download,
+                    onClick = { downloads = true },
+                    menu = {
+                        DownloadDropdownMenu(
+                            expanded = downloads,
+                            onDismissRequest = { downloads = false },
+                            onDownloadClicked = onDownload,
+                        )
+                    },
+                )
+            },
+            corner = cornerRoom(),
+        ),
+        // The chapters behind it take no taps through it
+        Modifier.pointerInput(Unit) {}.windowInsetsPadding(
+            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+        ).fillMaxWidth().then(
+            if (isWide()) Modifier.wrapContentWidth(Alignment.End).width(Widths.foot(windowWidth())) else Modifier,
+        ),
+    )
+}
+
+/** "40 hidden" for a series whose languages or groups are all hidden. */
+@Composable
+private fun withoutChapters(story: Story): String {
+    val sheet = story.sheet.first
+    val hidden = remember(story.state.chapters, sheet.groups.mode) {
+        chaptersIn(story.state.chapters.map { it.chapter }, sheet.groups.mode)
+    }
+    return when {
+        hidden > 0 -> pluralStringResource(MR.plurals.neiro_languages_hidden, hidden, hidden)
+        // Mihon doesn't hand out the chapters of hidden groups
+        sheet.hiddenGroups.isNotEmpty() -> stringResource(MR.strings.neiro_uploads_is_hidden)
+        else -> stringResource(MR.strings.neiro_live_no_chapters)
+    }
+}
+
+/** How many chapters the list of [uploads] has in [mode] with none of them hidden. */
+internal fun chaptersIn(uploads: List<Chapter>, mode: ChapterUploads.Mode): Int =
+    if (mode == ChapterUploads.Mode.ONE_PER_CHAPTER) SameChapter.cells(uploads).size else uploads.size
+
+@Composable
+private fun storyButton(story: Story): MainButton? {
+    val context = LocalContext.current
+    val stand = story.model.stand ?: return null
+    val onRead = { story.model.read(context) }
+    val hold = rememberNearbyChapters(story.manga.id, onRead)
+    return readButton(stand, story.manga.asMangaCover(), hold, onRead)
+}
+
+/** What the round corners at the screen's foot take of each side, where the lowest words of the bar stand. */
+@Composable
+private fun cornerRoom(): Dp {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0.dp
+    val density = LocalDensity.current
+    // Only read again with other insets, as after a turn of the screen
+    val foot = WindowInsets.navigationBars.getBottom(density) + with(density) { 6.dp.roundToPx() }
+    val insets = LocalView.current.rootWindowInsets ?: return 0.dp
+    val radius = listOf(RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT)
+        .maxOf { insets.getRoundedCorner(it)?.radius ?: 0 }
+    val over = (radius - foot).coerceAtLeast(0).toFloat()
+    return with(density) { (radius - sqrt(radius * radius - over * over)).toDp() }
+}
+
+/** The button that reads the series of [cover] on from where it [stand]s; null where there is nothing to read. */
+@Composable
+internal fun readButton(stand: SeriesStand, cover: MangaCover, hold: Hold? = null, onClick: () -> Unit): MainButton? {
+    if (stand.isMissing) return notDownloadedButton()
+    val number = stand.chapter?.let(::numberOf)
+    val (label, together) = when (stand.kind) {
+        SeriesStand.Kind.EMPTY, SeriesStand.Kind.UP_TO_DATE -> return null
+        SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_story_read_again) to null
+        SeriesStand.Kind.NOT_STARTED -> stringResource(MR.strings.neiro_story_read) to
+            number?.let { stringResource(MR.strings.neiro_story_read_numbered, it) }
+        SeriesStand.Kind.MIDDLE -> stringResource(MR.strings.neiro_home_continue) to
+            number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) }
+    }
+    val colors = movingCoverColors(cover)
+    return MainButton(
+        label = label,
+        number = number.takeIf { together != null },
+        together = together ?: label,
+        container = colors.container,
+        content = colors.content,
+        onClick = onClick,
+        hold = hold,
+    )
+}
+
+/** Where only downloaded chapters may be read and there is none. */
+@Composable
+internal fun notDownloadedButton(): MainButton {
+    val label = stringResource(MR.strings.neiro_not_downloaded)
+    val colors = lookColors
+    return MainButton(
+        label = label,
+        number = null,
+        together = label,
+        container = lerp(colors.bg, colors.ink, 0.12f),
+        content = colors.mid,
+        onClick = {},
+        enabled = false,
+    )
+}
+
+internal fun numberOf(chapter: Chapter): String? =
+    chapter.chapterNumber.takeIf { chapter.isRecognizedNumber }?.let(::formatChapterNumber)

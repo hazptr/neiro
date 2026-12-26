@@ -114,15 +114,18 @@ object SourceMigratorRunner {
         }
         val store = graph.migratorStore
         val offered = entriesToOffer(
-            entries = graph.mangaRepository.getFavorites(),
-            candidate = { OfferCandidate(it.id, it.source) },
+            entries = store.entries(),
             sources = sources,
             versions = store.versions(extension.pkgName),
             version = version,
-        )
+        ).map { graph.mangaRepository.getMangaById(it.mangaId) }
         if (offered.isEmpty()) return
 
-        val results = migrator.migrate(offered.map { SourceMigrator.Entry(it.source, it.toSManga()) })
+        val entries = offered.map { manga ->
+            // Mihon's leaves the strategy out, which a migrator handing the entry back would reset
+            SourceMigrator.Entry(manga.source, manga.toSManga().apply { update_strategy = manga.updateStrategy })
+        }
+        val results = migrator.migrate(entries)
         check(results.size == offered.size) { "Migrator $version returned ${results.size} of ${offered.size} entries" }
         val resolved = offered.zip(results) { manga, result -> manga.resolve(result) }
         val occupants = resolved.mapNotNull { it.targetUrl }.distinct().associateWith { url ->

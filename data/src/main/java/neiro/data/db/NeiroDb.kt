@@ -139,6 +139,14 @@ class NeiroDb(
         return AutoCloseable { driver.removeListener(*names, listener = queryListener) }
     }
 
+    /** Emits at once and whenever Mihon's queries on [tables] are told of a change ([onMihonChange]); bursts conflate. */
+    fun followed(vararg tables: String): Flow<Unit> = callbackFlow {
+        // In place before the first signal, so no write between them goes unseen
+        val listener = onMihonChange(*tables) { trySend(Unit) }
+        trySend(Unit)
+        awaitClose { listener.close() }
+    }.conflate()
+
     /** Emits after each [changed] call naming one of [tables], not on collection; bursts may conflate. */
     fun changes(vararg tables: NeiroTable): Flow<Unit> = callbackFlow {
         val names = tables.map { it.name }.toTypedArray()

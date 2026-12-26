@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,15 +30,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,14 +72,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Photo
-import mihon.icons.materialsymbols.rounded.Search
-import neiro.uploads.ChapterUploads
+import neiro.chapters.ChapterPicker
+import neiro.chapters.ChoiceRow
+import neiro.chapters.groupLabel
+import neiro.look.Checkbox
+import neiro.look.RadioButton
+import neiro.look.lookSheetShape
+import neiro.story.numberOf
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -142,14 +143,12 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
                     title = data.title,
                     subtitle = pluralStringResource(MR.plurals.neiro_match_downloads, rows, rows),
                 )
-                SheetBody {
-                    SeriesCards(
-                        data = data,
-                        state = state,
-                        onToggle = { oldKey, candidate -> update { sheet.toggle(it, oldKey, candidate) } },
-                        onPick = { oldId, target -> update { it.pick(oldId, target) } },
-                    )
-                }
+                SheetCards(
+                    data = data,
+                    state = state,
+                    onToggle = { oldKey, candidate -> update { sheet.toggle(it, oldKey, candidate) } },
+                    onPick = { oldId, target -> update { it.pick(oldId, target) } },
+                )
                 SheetButtons(
                     onCancel = onDismiss,
                     matches = state.moves.size,
@@ -182,7 +181,7 @@ private fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
             .statusBarsPadding()
             // Room above the sheet, except on a short (landscape) screen, where the cards need it
             .padding(top = if (tall) 48.dp else 0.dp),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = lookSheetShape(or = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -209,18 +208,6 @@ private fun SheetHeader(title: String, subtitle: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun ColumnScope.SheetBody(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
 }
 
 /** Cancel, Match all (when [showAll]) and Match N. */
@@ -259,27 +246,33 @@ private fun SheetButtons(
     }
 }
 
-/** The cards of [state]. */
+/** The cards of [state], a Which chapter? card's first page read only once it is in view. */
 @Composable
-private fun SeriesCards(
+private fun ColumnScope.SheetCards(
     data: MatchSheetData,
     state: SheetState,
     onToggle: (oldKey: String, candidate: String) -> Unit,
     onPick: (oldId: Long, target: Long?) -> Unit,
 ) {
-    state.cards.forEach { card ->
-        GroupCardView(
-            card = card,
-            oldSourceName = data.sheet.input.oldSourceName,
-            onToggle = { candidate -> onToggle(card.key, candidate) },
-        )
-    }
-    state.chapters.forEach { card ->
-        ChapterCardView(
-            card = card,
-            preview = data.preview,
-            onPick = { target -> onPick(card.question.old.id, target) },
-        )
+    LazyColumn(
+        modifier = Modifier.weight(1f, fill = false),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(state.cards, key = { it.key }) { card ->
+            GroupCardView(
+                card = card,
+                oldSourceName = data.sheet.input.oldSourceName,
+                onToggle = { candidate -> onToggle(card.key, candidate) },
+            )
+        }
+        items(state.chapters, key = { it.question.old.id }) { card ->
+            ChapterCardView(
+                card = card,
+                preview = data.preview,
+                onPick = { target -> onPick(card.question.old.id, target) },
+            )
+        }
     }
 }
 
@@ -522,7 +515,7 @@ private fun DrawScope.stripes(colour: Color, left: Float, right: Float) {
 private fun StripLabels(blocks: List<StripBlock>) {
     val marks = remember(blocks) {
         val ends = runs(blocks, separate = false).map { it.second }
-        (listOf(0, blocks.lastIndex) + ends).distinct().sorted().filter { label(blocks[it].chapter) != null }
+        (listOf(0, blocks.lastIndex) + ends).distinct().sorted().filter { numberOf(blocks[it].chapter) != null }
     }
     val style = MaterialTheme.typography.labelSmall
     val colour = MaterialTheme.colorScheme.onSurfaceVariant
@@ -531,7 +524,7 @@ private fun StripLabels(blocks: List<StripBlock>) {
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         content = {
             marks.forEach { index ->
-                Text(text = label(blocks[index].chapter).orEmpty(), style = style, color = colour, maxLines = 1)
+                Text(text = numberOf(blocks[index].chapter).orEmpty(), style = style, color = colour, maxLines = 1)
             }
         },
     ) { measurables, constraints ->
@@ -555,13 +548,6 @@ private fun StripLabels(blocks: List<StripBlock>) {
             }
         }
     }
-}
-
-/** [chapter]'s number as shown, null when it has none. */
-private fun label(chapter: Chapter): String? {
-    if (!chapter.isRecognizedNumber) return null
-    val number = chapter.chapterNumber
-    return if (number % 1.0 == 0.0) number.toLong().toString() else number.toString()
 }
 
 /** A Which chapter? card: the row's download, then the chapters it could go to. */
@@ -694,7 +680,7 @@ private fun CandidateCard(chapter: Chapter, selected: Boolean, onClick: () -> Un
                     .background(if (selected) colours.surfaceContainerLowest else colours.surfaceContainerHighest),
             ) {
                 Text(
-                    text = label(chapter).orEmpty(),
+                    text = numberOf(chapter).orEmpty(),
                     style = MaterialTheme.typography.headlineMedium,
                     color = if (selected) colours.primary else colours.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center),
@@ -722,113 +708,6 @@ private fun CandidateCard(chapter: Chapter, selected: Boolean, onClick: () -> Un
         )
     }
 }
-
-/** More, and Match to chapter…: every chapter on offer, in order, with search; [title] above when set. */
-@Composable
-internal fun ChapterPicker(
-    chapters: List<Chapter>,
-    selected: Long?,
-    onDismiss: () -> Unit,
-    onPick: (Chapter) -> Unit,
-    title: String? = null,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(chapters, query) {
-        val wanted = query.trim()
-        chapters.filter { chapter ->
-            wanted.isEmpty() ||
-                chapter.name.contains(wanted, ignoreCase = true) ||
-                ChapterUploads.groupsOf(chapter).any { it.contains(wanted, ignoreCase = true) }
-        }
-    }
-    AdaptiveSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(vertical = 16.dp)) {
-            if (title != null) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
-            }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(MR.strings.action_search)) },
-                leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            LazyColumn(modifier = Modifier.weight(1f, fill = false).selectableGroup()) {
-                if (shown.isEmpty()) {
-                    item(key = "empty") {
-                        Text(
-                            text = stringResource(MR.strings.neiro_match_no_chapters),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
-                }
-                items(shown, key = { it.id }) { chapter ->
-                    ChoiceRow(
-                        selected = chapter.id == selected,
-                        title = chapter.name,
-                        subtitle = groupLabel(chapter),
-                        onClick = { onPick(chapter) },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChoiceRow(
-    selected: Boolean,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .then(modifier),
-    ) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(end = 12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-/** [chapter]'s groups as the source credits them, or No group. */
-@Composable
-internal fun groupLabel(chapter: Chapter): String =
-    ChapterUploads.groupsOf(chapter).joinToString(" & ").ifBlank {
-        stringResource(MR.strings.neiro_match_no_group)
-    }
 
 /** Keeps the choices over a recreation: one string per ticked group, in order, or picked chapter. */
 private val ChoicesSaver = Saver<SheetChoices?, ArrayList<String>>(

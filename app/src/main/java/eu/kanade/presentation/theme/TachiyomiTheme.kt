@@ -66,16 +66,19 @@ private fun BaseTachiyomiTheme(
                 isAmoled = isAmoled,
             )
         },
-        content = content,
+        content = { neiro.look.PickedLook(appTheme, isAmoled, content) },
     )
 }
 
-/** The colours [TachiyomiTheme] has on [context], for a plain view. */
-fun themeColorScheme(context: Context): ColorScheme {
+/** The colours [TachiyomiTheme] has on [context], for a plain view, or would have with [appTheme]. */
+fun themeColorScheme(
+    context: Context,
+    appTheme: AppTheme = context.appGraph.uiPreferences.appTheme.get(),
+): ColorScheme {
     val uiPreferences = context.appGraph.uiPreferences
     return getThemeColorScheme(
         context = context,
-        appTheme = uiPreferences.appTheme.get(),
+        appTheme = appTheme,
         isDark = context.isNightMode(),
         isAmoled = uiPreferences.themeDarkAmoled.get(),
     )

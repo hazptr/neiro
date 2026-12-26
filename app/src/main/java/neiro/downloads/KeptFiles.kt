@@ -66,9 +66,6 @@ internal class KeptFiles(
     fun fileOf(chapter: Chapter): String? =
         if (chapter.url in keptUrls) keptFiles[chapter.url] else mihonFile(chapter)?.takeUnless(::isKept)
 
-    /** The row [name]'s file belongs to: a kept row, else the first listed chapter that finds it. */
-    fun rowOf(name: String): Chapter? = keptByFile[name] ?: listedFinding(name).firstOrNull()
-
     /** Whether the file [name] is a kept row's. */
     fun isKept(name: String?): Boolean = name != null && name in keptByFile
 

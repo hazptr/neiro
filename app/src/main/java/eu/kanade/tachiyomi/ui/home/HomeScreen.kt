@@ -139,10 +139,7 @@ fun HomeScreen() {
     val tabNavigator = rememberNavigator(neiro.home.startTab())
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
-    val neiroHome = neiro.home.neiroHome(tabNavigator, TABS, { t, s -> NavigationSuiteItem(t, tabNavigator, s) }) {
-        tabBadge(it)
-    }
-    if (neiroHome) return
+    if (neiro.home.neiroHome(tabNavigator)) return
     val tabletUi = isTabletUi()
     val navigationSuiteType = if (tabletUi) {
         NavigationSuiteType.NavigationRail

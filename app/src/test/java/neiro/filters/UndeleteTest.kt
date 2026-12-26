@@ -39,7 +39,7 @@ class UndeleteTest {
     }
 
     @Test
-    fun `a name taken meanwhile gets the first free alternative, compared like the database`() {
+    fun `a name taken meanwhile gets the first free alternative, whatever the case of its ASCII letters`() {
         deleted.undeleted(listOf("ROMANCE"), hasDefault = false, alternativeName = alternative).name shouldBe
             "Romance (restored)"
         deleted.undeleted(listOf("romance", "Romance (Restored)"), hasDefault = false, alternativeName = alternative)

@@ -1,6 +1,7 @@
 package neiro.explorer
 
 import neiro.downloads.KeptRow
+import neiro.downloads.NotOnSourcePlan
 import neiro.downloads.Place
 import neiro.downloads.collisionKey
 import neiro.migration.DownloadOrigin
@@ -49,19 +50,8 @@ internal object ExplorerOrigins {
         )
     }
 
-    /**
-     * What Move to… hands the listed chapters it merges downloads onto ([plan]'s merges), as Mihon's migration carries
-     * chapters: read state and bookmark added, progress forward on an unread chapter; never less read.
-     */
+    /** What Move to… hands the listed chapters it merges downloads onto ([plan]'s merges). */
     fun carried(plan: MigrationPlan): List<ChapterUpdate> = plan.merges.mapNotNull { (old, onto) ->
-        val read = old.read && !onto.read
-        val bookmark = old.bookmark && !onto.bookmark
-        val progress = !old.read && !onto.read && old.lastPageRead > onto.lastPageRead
-        if (!read && !bookmark && !progress) return@mapNotNull null
-        ChapterUpdate(onto.id) {
-            if (read) this.read = true
-            if (bookmark) this.bookmark = true
-            if (progress) lastPageRead = old.lastPageRead
-        }
+        NotOnSourcePlan.carried(onto, old.read, old.bookmark, old.lastPageRead)
     }
 }

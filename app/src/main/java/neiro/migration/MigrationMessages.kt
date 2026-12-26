@@ -7,12 +7,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import mihon.core.navigation.Navigator
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** A line for the result pill; [action]: a button at its end ([label]) that runs [onClick], which the pill then hides. */
 class MigrationMessage(val text: String, val action: Action? = null) {
-    class Action(val label: String, val onClick: () -> Unit)
+    class Action(val label: String, val onClick: (Navigator) -> Unit)
 }
 
 /** What the file work does with downloads. */

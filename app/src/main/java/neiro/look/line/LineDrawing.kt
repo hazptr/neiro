@@ -1,0 +1,314 @@
+package neiro.look.line
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import neiro.look.BarSpots
+import neiro.look.LookEasing
+import neiro.look.PictureEdge
+import neiro.look.Rail
+import neiro.look.RailMark
+import neiro.look.SideSpots
+import neiro.look.TraySpots
+import neiro.look.WordSpots
+import neiro.look.fromStart
+import neiro.look.lookColors
+import neiro.look.onSpot
+
+// The places the one line goes in Line's parts
+
+/** Along the picture's foot, thick up to how much is read; beside the page only its inner corner is round. */
+@Composable
+internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
+    if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
+    val rule = lookColors.rule
+    val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LookEasing), label = "read")
+    return Modifier.drawWithContent {
+        drawContent()
+        fromStart { way(read, size.height, color, rule, 6.dp) }
+    }
+}
+
+/** Under the covers, swelling under the marked one. */
+@Composable
+internal fun lineStripMark(place: Density.() -> Rect): Modifier {
+    val colors = lookColors
+    return Modifier.meetsEdges(colors.rule) { size.height - 4.dp.toPx() }.drawBehind {
+        fromStart {
+            val cy = size.height - 4.dp.toPx()
+            restLine(0f, size.width, cy, colors.rule)
+            val at = place()
+            val centre = at.center.x
+            val from = centre - at.width
+            val to = centre + at.width
+            val swell = Path().apply {
+                line(from.coerceAtLeast(0f), to.coerceAtMost(size.width), cy, 3.dp.toPx()) {
+                    swell(it, centre, LineThin.toPx() / 2, 4.dp.toPx(), 26.dp.toPx())
+                }
+            }
+            val (rule, ink) = colors.rule to colors.ink
+            drawPath(
+                swell,
+                Brush.horizontalGradient(0f to rule, 0.2f to ink, 0.8f to ink, 1f to rule, startX = from, endX = to),
+            )
+        }
+    }
+}
+
+/**
+ * The tray's upper edge: swollen under the cover, and on past it round the corner and down into the button, thick all
+ * the way there. Without a button it runs out to both sides.
+ */
+@Composable
+internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
+    val colors = lookColors
+    return Modifier.drawBehind {
+        drawRect(colors.bg)
+        fromStart {
+            val at = spots()
+            val half = TrayLine.toPx() / 2
+            val round = 22.dp.toPx()
+            val side = size.width - TraySide.toPx()
+            val turn = if (at.button == null) size.width else side - round
+            val swell = Path().apply {
+                line(0f, turn, 0f, 3.dp.toPx()) { x ->
+                    // At rest where the screen ends, thick where it goes on
+                    val from = LineThin.toPx() / 2
+                    val plain = if (x < at.cover ||
+                        at.button != null
+                    ) {
+                        from + (half - from) * (x / at.cover).coerceAtMost(1f)
+                    } else {
+                        from
+                    }
+                    maxOf(plain, swell(x, at.cover, plain, 6.dp.toPx(), 34.dp.toPx()))
+                }
+            }
+            drawPath(swell, colors.ink)
+            if (at.button == null) return@fromStart
+            val down = Path().apply {
+                moveTo(turn - 1f, 0f)
+                quadraticTo(side, 0f, side, round)
+                lineTo(side, at.button - round)
+                // Level where it meets the button's end, at the page's margin
+                quadraticTo(side, at.button, size.width - LineMargin.toPx() - 1f, at.button)
+            }
+            drawPath(down, colors.ink, style = Stroke(half * 2))
+        }
+    }
+}
+
+/** How thick the line is on its way round the tray. */
+internal val TrayLine = 3.dp
+
+/** How far from the screen's side it goes down. */
+private val TraySide = 8.dp
+
+/** Under the words, swelling under the one shown; [minor] ones have only a stroke of it. */
+@Composable
+internal fun lineWordTrack(minor: Boolean, spots: Density.() -> WordSpots): Modifier {
+    val colors = lookColors
+    val joined = if (minor) Modifier else Modifier.meetsEdges(colors.rule) { size.height - WordLine.toPx() }
+    return joined.drawBehind {
+        fromStart {
+            val at = spots()
+            val beside = (WordGap / 2).toPx()
+            if (!at.isShown) {
+                if (!minor) restLine(0f, size.width, size.height - WordLine.toPx(), colors.rule)
+                return@fromStart
+            }
+            if (minor) {
+                val y = size.height - 9.dp.toPx()
+                val from = Offset(at.from + beside, y)
+                drawLine(colors.ink, from, Offset(at.to - beside, y), 2.dp.toPx(), StrokeCap.Round)
+                return@fromStart
+            }
+            wordLine(at.from + beside, at.to - beside, colors)
+        }
+    }
+}
+
+/**
+ * Down a list: thick where chapters are read, meeting its neighbours halfway, swollen at the one to go on with, broken
+ * where some are missing, round where it ends.
+ */
+@Composable
+internal fun lineRail(rail: Rail, x: Dp): Modifier {
+    val colors = lookColors
+    val read = rail.color.takeOrElse { colors.mid }
+    return Modifier.drawWithCache {
+        val cross = x.toPx()
+        val middle = size.height / 2
+        val from = if (rail.above) 0f else middle
+        val to = if (rail.below) size.height else middle
+        val thin = LineThin.toPx() / 2
+        val thick = 2.5.dp.toPx()
+        fun half(done: Boolean) = if (done) thick else thin
+        val own = half(rail.done)
+        val bend = 14.dp.toPx()
+        val isHere = rail.mark == RailMark.HERE
+        val isPicked = rail.mark == RailMark.PICKED
+        val aside = cross + 24.dp.toPx()
+        val branch = if (isPicked || rail.mark == RailMark.BRANCH) {
+            // As wide as the line where it leaves it
+            val half = if (isPicked) 1.5.dp.toPx() else thin
+            val turn = cross + (aside - cross) * 0.3f
+            Path().apply {
+                moveTo(cross - own, 0f)
+                cubicTo(cross - own, middle + half, turn, middle + half, aside, middle + half)
+                lineTo(aside, middle - half)
+                cubicTo(turn, middle - half, cross + own, middle - half, cross + own, 0f)
+                close()
+            }
+        } else {
+            null
+        }
+        val path = Path()
+        val isColoured = isHere || rail.done || rail.doneAbove || rail.doneBelow
+        if (isColoured) {
+            path.line(from, to, cross, 1.5.dp.toPx(), vertical = true) { y ->
+                val plain = when {
+                    rail.above && y < bend -> meet(half(rail.doneAbove), own, y / bend)
+                    rail.below && y > size.height - bend ->
+                        meet(half(rail.doneBelow), own, (size.height - y) / bend)
+                    else -> own
+                }
+                if (isHere) maxOf(plain, swell(y, middle, 0f, 8.dp.toPx(), 11.dp.toPx())) else plain
+            }
+        }
+        onDrawBehind {
+            fromStart {
+                if (rail.mark == RailMark.GAP) {
+                    val gap = 8.dp.toPx()
+                    restLine(from, middle - gap, cross, colors.rule, vertical = true)
+                    restLine(middle + gap, to, cross, colors.rule, vertical = true)
+                    return@fromStart
+                }
+                val shown = if (isColoured) read else colors.rule
+                if (branch != null) {
+                    // From under the line to the upload, which is a bead when it is the one listed. The line ends in the
+                    // last one
+                    val color = if (isPicked) colors.ink else colors.rule
+                    drawPath(branch, if (rail.below) color else shown)
+                    drawCircle(color, (if (isPicked) 6.dp else 2.5.dp).toPx(), Offset(aside, middle))
+                    if (!rail.below) return@fromStart
+                }
+                if (isColoured) drawPath(path, shown) else restLine(from, to, cross, shown, vertical = true)
+                if (branch != null) return@fromStart
+                val end = maxOf(own, 2.5.dp.toPx())
+                if (!rail.above && rail.done) drawCircle(shown, end, Offset(cross, from))
+                if (!rail.below) drawCircle(shown, end, Offset(cross, to))
+            }
+        }
+    }
+}
+
+/** Between two thicknesses, eased, [part] of the way from halfway between them to [own]. */
+private fun meet(other: Float, own: Float, part: Float): Float {
+    val eased = part * part * (3 - 2 * part)
+    val half = (other + own) / 2
+    return half + (own - half) * eased
+}
+
+/** From the bar's bead to the sides of its tab. */
+internal val BeadOut = 10.dp
+
+/** How much higher the bar's bead is than an icon. */
+internal val BeadOver = 22.dp
+
+/** Along the bar from tab to tab, up to each icon and on after it, and open into a bead at the one shown. */
+@Composable
+internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
+    val colors = lookColors
+    // Drawn once, not again for every frame that scrolls behind it
+    val sides = Modifier.drawBehind {
+        restLine(-OFF_SCREEN.toPx(), 0f, center.y, colors.rule)
+        restLine(size.width, size.width + OFF_SCREEN.toPx(), center.y, colors.rule)
+    }
+    return sides.meetsEdges(colors.rule, reaches = true) {
+        center.y
+    }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
+        fromStart {
+            val at = spots()
+            var drawn = 0f
+            repeat(at.count) { index ->
+                val content = at.content(index)
+                val beside = 5.dp.toPx()
+                restLine(drawn, content - beside, center.y, colors.rule)
+                drawn = content + at.icon + at.name(index) + beside
+            }
+            restLine(drawn, size.width, center.y, colors.rule)
+            val out = BeadOut.toPx()
+            val height = at.icon + BeadOver.toPx() + 6.dp.toPx() * at.held
+            val thin = LineThin.toPx() / 2
+            drawPath(
+                beadPath(at.from + out, at.to - out, center.y, height, 12.dp.toPx(), thin, thin, overlap = 2.dp.toPx()),
+                colors.ink,
+            )
+        }
+    }
+}
+
+/** The bar's edge is the line, swollen beside the row shown; half of that lies over the page. */
+@Composable
+internal fun lineSideTrack(spots: Density.() -> SideSpots): Modifier {
+    val colors = lookColors
+    return Modifier.drawBehind {
+        drawRect(colors.bg)
+        fromStart {
+            restLine(0f, size.height, size.width, colors.rule, vertical = true)
+            val peak = 7.dp.toPx()
+            val spread = 16.dp.toPx()
+            onSpot(spots(), over = peak) { at ->
+                val swell = Path().apply {
+                    line(at.middle - spread * 3, at.middle + spread * 3, size.width, 2.dp.toPx(), vertical = true) {
+                        swell(it, at.middle, LineThin.toPx() / 2, peak, spread)
+                    }
+                }
+                drawPath(swell, colors.ink)
+            }
+        }
+    }
+}
+
+/** How far something is read, as the line itself; 5 high. */
+@Composable
+internal fun Way(share: Float, modifier: Modifier) {
+    val colors = lookColors
+    Box(
+        modifier.height(5.dp).drawWithCache {
+            val thin = LineThin.toPx()
+            val peak = 4.5.dp.toPx()
+            val way = wayPath(size.width, share, size.height / 2, thin, peak)
+            val end = if (way == null) 0f else (size.width * share.coerceAtMost(1f)).coerceAtLeast(peak * 1.5f)
+            onDrawBehind {
+                fromStart {
+                    restLine(end, size.width, size.height / 2, colors.rule)
+                    if (way != null) drawPath(way, colors.ink)
+                }
+            }
+        },
+    )
+}

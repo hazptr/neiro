@@ -1,30 +1,18 @@
 package neiro.library
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,44 +20,51 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.CategoryDeleteDialog
 import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.components.CheckMenuItem
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.DropdownMenuItem
-import eu.kanade.presentation.components.NestedMenuItem
 import eu.kanade.presentation.components.RadioMenuItem
-import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.ui.library.LibraryViewModel
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
-import mihon.icons.materialsymbols.rounded.Image
 import mihon.icons.materialsymbols.rounded.Lock
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Shuffle
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.domain.category.interactor.DeleteCategory
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.RenameCategory
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.service.LibraryPreferences
-import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** Where a view's menu hangs: a view shows as its tile and as its subviews' All pill at once, each with its own menu. */
-internal enum class ViewMenuPlace { Tile, Pill }
+/**
+ * Where a view's menu hangs: a view is among the views and as All among its own subviews at once, and in the sheet of
+ * all, each with its own menu. At the side it says the whole name, which may be cut there.
+ */
+internal enum class ViewMenuPlace { Views, Subviews, Sheet, Side }
 
-/** The view whose menu is open and where, and the dialog its menu opened, for the tiles and pills of one switcher. */
+/** The view whose menu is open and where, and the dialog its menu opened, for the views of one switcher. */
 @Stable
 internal class ViewMenuHost {
     var menuFor by mutableStateOf<Long?>(null)
@@ -77,7 +72,6 @@ internal class ViewMenuHost {
     var menuAt by mutableStateOf<ViewMenuPlace?>(null)
         private set
     var dialog by mutableStateOf<ViewDialog?>(null)
-    internal var pickPicture: (Long) -> Unit = {}
     internal var changeLock: (view: Category, name: String, lock: ViewLock?) -> Unit = { _, _, _ -> }
 
     fun open(view: Category, place: ViewMenuPlace) {
@@ -96,37 +90,19 @@ internal class ViewMenuHost {
 internal sealed interface ViewDialog {
     val view: Category
 
-    data class ChooseSeries(override val view: Category) : ViewDialog
     data class Rename(override val view: Category) : ViewDialog
     data class Delete(override val view: Category) : ViewDialog
 }
 
-/** A [ViewMenuHost], with the dialogs and the photo picker its menus open. */
+/** A [ViewMenuHost], with the dialogs its menus open. */
 @Composable
 internal fun rememberViewMenu(): ViewMenuHost {
     val host = remember { ViewMenuHost() }
     val context = LocalContext.current
     val graph = remember { context.metroGraph<ViewMenuGraph>() }
-    var pictureFor by rememberSaveable { mutableStateOf<Long?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        graph.viewLocks.pickerReturned(picked = uri != null)
-        val viewId = pictureFor ?: return@rememberLauncherForActivityResult
-        pictureFor = null
-        if (uri == null) return@rememberLauncherForActivityResult
-        graph.appScope.launch {
-            if (!graph.viewImages.setPicture(context, viewId, uri)) {
-                withContext(Dispatchers.Main) { context.toast(MR.strings.neiro_view_image_failed) }
-            }
-        }
-    }
     // The switcher's, so the device-lock prompt outlives the menu that asked for it
     val unlocker = rememberViewUnlocker()
     host.changeLock = unlocker::change
-    host.pickPicture = { viewId ->
-        pictureFor = viewId
-        graph.viewLocks.pickerLaunched()
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
     val locks by remember { graph.viewLocks.state }.collectAsStateWithLifecycle(graph.viewLocks.current)
     // A view that locks again takes its menu and dialogs with it
     LaunchedEffect(locks, host.menuFor, host.dialog) {
@@ -134,10 +110,6 @@ internal fun rememberViewMenu(): ViewMenuHost {
         host.dialog?.takeIf { locks.isClosed(it.view.id) }?.let { host.dialog = null }
     }
     when (val dialog = host.dialog) {
-        is ViewDialog.ChooseSeries -> ChooseSeriesDialog(
-            view = dialog.view,
-            onDismissRequest = { host.dialog = null },
-        )
         is ViewDialog.Rename -> {
             val categories by remember { graph.getCategories.subscribe() }.collectAsStateWithLifecycle(emptyList())
             CategoryRenameDialog(
@@ -163,51 +135,27 @@ internal fun rememberViewMenu(): ViewMenuHost {
 }
 
 /**
- * [view]'s menu at [place], anchored there, while [host] has it open there: Cover; Library updates (not for All, whose
- * update is the whole library), Mihon's Global update categories for the view; Rename and Delete for a user category.
+ * [view]'s menu at [place], anchored there, while [host] has it open there: update it, or a random series of it; Library
+ * updates (not for All, whose update is the whole library), Mihon's Global update categories for the view; Rename and
+ * Delete for a user category.
  */
 @Composable
 internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) {
     if (!host.isOpen(view, place)) return
     val context = LocalContext.current
     val graph = remember { context.metroGraph<ViewMenuGraph>() }
-    val looks by remember { context.metroGraph<LibraryMosaicsGraph>().libraryMosaics.looks }
-        .collectAsStateWithLifecycle()
     val close = host::close
     DropdownMenu(expanded = true, onDismissRequest = close) {
-        val image = looks.images[view.id]
-        NestedMenuItem(
-            text = { Text(stringResource(MR.strings.neiro_view_cover)) },
-            icon = MaterialSymbols.Rounded.Image,
-            children = { closeCover ->
-                RadioMenuItem(
-                    text = { Text(stringResource(MR.strings.neiro_view_cover_automatic)) },
-                    isChecked = image == null,
-                ) {
-                    closeCover()
-                    close()
-                    graph.appScope.launch { graph.viewImages.setAutomatic(view.id) }
-                }
-                RadioMenuItem(
-                    text = { Text(stringResource(MR.strings.neiro_view_cover_series)) },
-                    isChecked = image is ViewImage.Series,
-                ) {
-                    closeCover()
-                    close()
-                    host.dialog = ViewDialog.ChooseSeries(view)
-                }
-                RadioMenuItem(
-                    text = { Text(stringResource(MR.strings.neiro_view_cover_device)) },
-                    isChecked = image is ViewImage.Picture,
-                ) {
-                    closeCover()
-                    close()
-                    host.pickPicture(view.id)
-                }
-            },
-        )
+        if (place == ViewMenuPlace.Side) {
+            Text(
+                text = viewName(view),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        ViewActions(view, close)
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
         if (view.id != LibraryViews.ALL_ID) {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
             Text(
                 text = stringResource(MR.strings.neiro_view_updates),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -229,9 +177,9 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
                     LibraryViewUpdate.set(view.id, option, graph.libraryPreferences)
                 }
             }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         if (view.isSystemCategory || view.id == LibraryViews.ALL_ID) {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
             val hidden = view.id in LibraryViews.instance.withoutTileNow
             CheckMenuItem(
                 text = { Text(stringResource(MR.strings.neiro_view_hide)) },
@@ -244,7 +192,6 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
                 leadingIcon = { MenuIcon(MaterialSymbols.RoundedFilled.VisibilityOff) },
             )
         } else {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
             LockItems(view, close, host.changeLock)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             DropdownMenuItem(
@@ -265,6 +212,50 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
             )
         }
     }
+}
+
+/** What can be done with [view]'s series: update them, or open one at random, of those a search or filter leaves. */
+@Composable
+private fun ViewActions(view: Category, close: () -> Unit) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val library = metroViewModel<LibraryViewModel>()
+    val category = LibraryViews.updateCategory(view)
+    DropdownMenuItem(
+        text = {
+            val label = if (category == null) MR.strings.action_update_library else MR.strings.action_update_category
+            Text(stringResource(label))
+        },
+        icon = MaterialSymbols.Rounded.Refresh,
+        onClick = {
+            close()
+            library.viewModelScope.launch {
+                val message = when {
+                    !LibraryUpdateWorker.startNow(context.workManager, category) -> MR.strings.update_already_running
+                    category == null -> MR.strings.updating_library
+                    else -> MR.strings.updating_category
+                }
+                context.toast(message)
+            }
+        },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(MR.strings.action_open_random_manga)) },
+        icon = MaterialSymbols.Rounded.Shuffle,
+        onClick = {
+            close()
+            library.viewModelScope.launch {
+                // From the side the library may not have been shown yet
+                val state = library.state.first { !it.isLoading }
+                val series = state.getItemsForCategoryId(view.id).randomOrNull()
+                if (series == null) {
+                    context.toast(MR.strings.information_no_entries_found)
+                } else {
+                    navigator.push(MangaRoute(series.id))
+                }
+            }
+        },
+    )
 }
 
 /**
@@ -305,55 +296,6 @@ private fun MenuIcon(icon: ImageVector) {
     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(MenuDefaults.LeadingIconSize))
 }
 
-/** The covers of [view]'s series to pick its image from, by title. */
-@Composable
-private fun ChooseSeriesDialog(view: Category, onDismissRequest: () -> Unit) {
-    val context = LocalContext.current
-    val graph = remember { context.metroGraph<ViewMenuGraph>() }
-    val looks by remember { context.metroGraph<LibraryMosaicsGraph>().libraryMosaics.looks }
-        .collectAsStateWithLifecycle()
-    val series = remember(looks, view.id) { looks.series(view.id).sortedBy { it.manga.title.lowercase() } }
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) }
-        },
-        title = { Text(stringResource(MR.strings.neiro_view_cover_series)) },
-        text = {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(88.dp),
-                modifier = Modifier.heightIn(max = 480.dp),
-            ) {
-                items(series, key = { it.id }) { item ->
-                    Column(
-                        Modifier
-                            .padding(4.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        MangaCover.Book(
-                            data = item.manga.asMangaCover(),
-                            modifier = Modifier.fillMaxWidth(),
-                            contentDescription = item.manga.title,
-                            onClick = {
-                                onDismissRequest()
-                                graph.appScope.launch { graph.viewImages.setSeries(view.id, item.manga) }
-                            },
-                        )
-                        Text(
-                            text = item.manga.title,
-                            modifier = Modifier.padding(top = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
-
 /**
  * The names a new or renamed category can't take: [shown], the categories listed, and those of the views closed now, so
  * a hidden view's name is refused with the same message as any other taken name.
@@ -373,7 +315,6 @@ fun takenCategoryNames(shown: List<String>): List<String> {
 @ContributesTo(AppScope::class)
 interface ViewMenuGraph {
     @AppCoroutineScope val appScope: CoroutineScope
-    val viewImages: ViewImages
     val getCategories: GetCategories
     val renameCategory: RenameCategory
     val deleteCategory: DeleteCategory

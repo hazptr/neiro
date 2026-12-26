@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.readinglog.ReadingLog
 
 /**
  * The highest source migrator version each library entry went through, per extension package, in
@@ -13,7 +14,13 @@ import neiro.data.db.NeiroTables
  */
 @Inject
 @SingleIn(AppScope::class)
-class MigratorStore(private val db: NeiroDb) {
+class MigratorStore(private val db: NeiroDb, private val readingLog: ReadingLog) {
+
+    /** The library's entries, the oldest first. */
+    suspend fun entries(): List<OfferCandidate> =
+        db.query("SELECT id, source_id FROM manga WHERE user_favorite_at IS NOT NULL ORDER BY id") {
+            OfferCandidate(getLong(0)!!, getLong(1)!!)
+        }
 
     /** Versions by manga id for [extension]'s migrators. */
     suspend fun versions(extension: String): Map<Long, Int> =
@@ -42,18 +49,20 @@ class MigratorStore(private val db: NeiroDb) {
 
     /**
      * Moves entry rows to their url in [sourceId], as one transaction. Each goes through a placeholder url first, so
-     * entries swapping urls don't clash on Mihon's unique (source, url) key.
+     * entries swapping urls don't clash on Mihon's unique (source, url) key. Their sittings follow ([ReadingLog]).
      */
     suspend fun move(sourceId: Long, urls: Map<Long, String>) {
         if (urls.isEmpty()) return
-        db.transaction {
-            urls.keys.forEach { id ->
-                db.execute("UPDATE manga SET remote_url = ? WHERE id = ?", "neiro-migrating:$id", id)
+        readingLog.moving(urls.keys) {
+            db.transaction {
+                urls.keys.forEach { id ->
+                    db.execute("UPDATE manga SET remote_url = ? WHERE id = ?", "neiro-migrating:$id", id)
+                }
+                urls.forEach { (id, url) ->
+                    db.execute("UPDATE manga SET source_id = ?, remote_url = ? WHERE id = ?", sourceId, url, id)
+                }
+                db.mihonChanged("manga")
             }
-            urls.forEach { (id, url) ->
-                db.execute("UPDATE manga SET source_id = ?, remote_url = ? WHERE id = ?", sourceId, url, id)
-            }
-            db.mihonChanged("manga")
         }
     }
 }

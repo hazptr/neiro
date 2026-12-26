@@ -48,6 +48,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.sample
+import neiro.scroll.ScrollLabels
+import neiro.scroll.ScrollerPadding
+import neiro.scroll.scroller
 import tachiyomi.presentation.core.components.Scroller.STICKY_HEADER_KEY_PREFIX
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -67,9 +70,12 @@ fun VerticalFastScroller(
     topContentPadding: Dp = Dp.Hairline,
     bottomContentPadding: Dp = Dp.Hairline,
     endContentPadding: Dp = Dp.Hairline,
+    labels: ScrollLabels? = null,
     content: @Composable () -> Unit,
 ) {
     val position = remember(listState) { ListThumbPosition(listState) }
+    val padding = ScrollerPadding(topContentPadding, bottomContentPadding, endContentPadding)
+    if (scroller(position, listState, labels, thumbAllowed, padding, modifier, content)) return
     FastScrollerLayout(
         modifier = modifier,
         content = content,
@@ -100,9 +106,12 @@ fun VerticalGridFastScroller(
     topContentPadding: Dp = Dp.Hairline,
     bottomContentPadding: Dp = Dp.Hairline,
     endContentPadding: Dp = Dp.Hairline,
+    labels: ScrollLabels? = null,
     content: @Composable () -> Unit,
 ) {
     val position = remember(state) { GridThumbPosition(state) }
+    val padding = ScrollerPadding(topContentPadding, bottomContentPadding, endContentPadding)
+    if (scroller(position, state, labels, thumbAllowed, padding, modifier, content)) return
     FastScrollerLayout(
         modifier = modifier,
         content = content,
@@ -256,7 +265,7 @@ private fun FastScrollerThumb(
     )
 }
 
-private abstract class ThumbPosition {
+internal abstract class ThumbPosition {
     var trackTop = 0f
         private set
     var trackHeight = 0f
@@ -265,7 +274,7 @@ private abstract class ThumbPosition {
         private set
     var reveal = false
         private set
-    protected var scrollRange = 0
+    var scrollRange = 0
         private set
     private var lastScrollOffset = -1
 
@@ -275,6 +284,9 @@ private abstract class ThumbPosition {
 
     /** Scrolls so that [indicator] reports [offset]. */
     protected abstract suspend fun scrollToOffset(offset: Int)
+
+    /** Where the item at [index] begins, from the start of the content; null where that can't be told. */
+    open fun startOf(index: Int): Int? = null
 
     /** Called while placing the thumb; returns whether the thumb should be shown. */
     fun update(
@@ -319,11 +331,14 @@ private class ListThumbPosition(private val state: LazyListState) : ThumbPositio
     override val afterContentPadding get() = state.layoutInfo.afterContentPadding
     override val isScrollInProgress get() = state.isScrollInProgress
 
+    override fun startOf(index: Int): Int? =
+        indicator.startOf(index)?.let { state.layoutInfo.beforeContentPadding + it }
+
     override suspend fun scrollToOffset(offset: Int) {
         if (state.layoutInfo.totalItemsCount == 0) return
         val startOffset = if (state.layoutInfo.reverseLayout) scrollRange - offset else offset
         val (index, itemOffset) = indicator.itemAt(startOffset)
-        state.scrollToItem(index = index, scrollOffset = itemOffset)
+        state.requestScrollToItem(index = index, scrollOffset = itemOffset)
     }
 }
 
@@ -360,6 +375,12 @@ private class MeasuredListScrollIndicatorState(private val state: LazyListState)
             start += size
         }
         return 0 to 0
+    }
+
+    fun startOf(index: Int): Int? {
+        sync()
+        if (index !in sizes.indices) return null
+        return (0..<index).sumOf { sizeAt(it) }
     }
 
     private fun sizeAt(index: Int) = sizes[index].takeIf { it != 0 } ?: estimatedSize
@@ -446,7 +467,7 @@ private class GridThumbPosition(private val state: LazyGridState) : ThumbPositio
         val line = startOffset / lineSize
         val index = (reference.index + (line - reference.row) * layoutInfo.maxSpan)
             .coerceIn(0, layoutInfo.totalItemsCount - 1)
-        state.scrollToItem(index = index, scrollOffset = startOffset - line * lineSize)
+        state.requestScrollToItem(index = index, scrollOffset = startOffset - line * lineSize)
     }
 }
 

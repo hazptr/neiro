@@ -7,10 +7,10 @@ import android.util.Log
 import android.util.SparseArray
 import android.util.SparseBooleanArray
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import eu.kanade.tachiyomi.data.cache.BgmCache
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -31,7 +31,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -112,6 +111,7 @@ class BgmCacheTest {
                     .code(206)
                     .message("Partial Content")
                     .header("Content-Range", "bytes $from-$to/${track.size}")
+                    .header("Content-Type", "audio/mpeg; charset=binary")
                     .body(track.copyOfRange(from, to + 1).toResponseBody("audio/mpeg".toMediaType()))
                     .build()
             }
@@ -126,7 +126,7 @@ class BgmCacheTest {
         val bytes = ByteArray(1_455_174) { it.toByte() }
         val source = RangeSource(bytes)
         val cache = BgmCache(lazyOf(simpleCache))
-        val track = BgmTrack.online(Page(musicKey = "theme"))!!
+        val track = BgmTrack.online(Page(musicKey = "theme"), source.id)!!
 
         val warm = async(Dispatchers.IO) { cache.warm(track, source) }
         source.firstFetchStarted.await(10, TimeUnit.SECONDS) shouldBe true
@@ -171,7 +171,8 @@ class BgmCacheTest {
         val bytes = ByteArray(1_455_174) { it.toByte() }
         val source = RangeSource(bytes)
         val cache = BgmCache(lazyOf(simpleCache))
-        val audio = ChapterAudioSupport(mockk(), cache, ReaderPreferences(InMemoryPreferenceStore()), mockk(), Json)
+        val audio =
+            ChapterAudioSupport(mockk(), cache, ReaderPreferences(InMemoryPreferenceStore()), mockk(), mockk())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         audio.preload(scope, ReaderPage(0, musicKey = "theme"), source)
@@ -183,9 +184,39 @@ class BgmCacheTest {
         scope.coroutineContext.job.children.toList().joinAll()
 
         source.ranges.toList() shouldBe listOf("bytes=0-1048575")
-        simpleCache.isCached(cache.keyOf("theme"), 0, 1_048_576) shouldBe true
+        simpleCache.isCached(cache.keyOf("${source.id}/theme"), 0, 1_048_576) shouldBe true
         scope.cancel()
     }
+
+    @Test
+    fun `a download copies the whole track and tells its type`() = runBlocking<Unit> {
+        val bytes = ByteArray(200_000) { it.toByte() }
+        val source = RangeSource(bytes).apply { release.countDown() }
+        val track = BgmTrack.online(Page(musicKey = "theme"), source.id)!!
+        val saved = ByteArrayOutputStream()
+
+        BgmCache(lazyOf(simpleCache)).copyTo(track, source, saved) shouldBe "audio/mpeg"
+
+        saved.toByteArray().contentEquals(bytes) shouldBe true
+    }
+
+    @Test
+    fun `stored bytes that turn out not to be music are fetched again, those of other failures are kept`() =
+        runBlocking<Unit> {
+            val source = RangeSource(ByteArray(1_455_174)).apply { release.countDown() }
+            val cache = BgmCache(lazyOf(simpleCache))
+            val track = BgmTrack.online(Page(musicKey = "theme"), source.id)!!
+            cache.warm(track, source)
+
+            cache.dropUnplayable(track.id, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+            cache.dropUnplayable(track.id, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)
+            cache.warm(track, source)
+            source.ranges.size shouldBe 1
+
+            cache.dropUnplayable(track.id, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)
+            cache.warm(track, source)
+            source.ranges.size shouldBe 2
+        }
 
     /**
      * The few Android classes a real [SimpleCache] and its http reads use, so the test runs on Media3's own span

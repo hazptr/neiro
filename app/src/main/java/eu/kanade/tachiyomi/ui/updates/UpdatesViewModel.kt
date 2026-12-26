@@ -16,7 +16,6 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
-import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.updates.UpdatesUiModel
 import eu.kanade.tachiyomi.data.download.DownloadCache
@@ -75,7 +74,7 @@ class UpdatesViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val updateChapter: UpdateChapter,
-    private val setReadStatus: SetReadStatus,
+    private val readMarks: neiro.undo.ReadMarks,
     private val getUpdates: GetUpdates,
     private val getManga: GetManga,
     private val getChapter: GetChapter,
@@ -173,7 +172,9 @@ class UpdatesViewModel(
                     hideExcludedScanlators = it.filterExcludedScanlators,
                     includedCategories = it.filterIncludedCategories,
                     excludedCategories = it.filterExcludedCategories,
-                ).let(neiro.library.HiddenSeries::updates).distinctUntilChanged()
+                ).let(
+                    neiro.library.HiddenSeries::updates,
+                ).let(neiro.uploads.ShownUploads::updates).distinctUntilChanged()
             },
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
@@ -307,13 +308,10 @@ class UpdatesViewModel(
      * @param read whether to mark chapters as read or unread.
      */
     fun markUpdatesRead(updates: List<UpdatesItem>, read: Boolean) {
-        appScope.launch {
-            val _ = setReadStatus.await(
-                read = read,
-                chapters = updates
-                    .mapNotNull { getChapter.await(it.update.chapterId) }
-                    .toTypedArray(),
-            )
+        viewModelScope.launch {
+            val _ = readMarks.mark(read, snackbarHostState) {
+                updates.mapNotNull { getChapter.await(it.update.chapterId) }
+            }
         }
         toggleAllSelection(false)
     }
@@ -457,6 +455,7 @@ class UpdatesViewModel(
 
     fun resetNewUpdatesCount() {
         libraryPreferences.newUpdatesCount.set(0)
+        neiro.updates.NewChapters.instance.seen()
     }
 
     private fun getUpdatesItemPreferenceFlow(): Flow<ItemPreferences> {

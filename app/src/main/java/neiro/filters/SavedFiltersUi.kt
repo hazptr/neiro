@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -127,8 +128,10 @@ fun SaveFilterBar(
     val selected = state.selected
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
-    val nameState = remember(selected?.id) { TextFieldState(selected?.name.orEmpty()) }
-    // The list may not have caught up with a save yet, so a name the database refused counts as taken too
+    val nameState = rememberSaveable(selected?.id, saver = TextFieldState.Saver) {
+        TextFieldState(selected?.name.orEmpty())
+    }
+    // The list may not have caught up with a save yet, so a name the store refused counts as taken too
     var refused by remember(selected?.id) { mutableStateOf(emptySet<String>()) }
     // Set by saving a copy, for the copy's name to be ready to type over once it's saved
     var selectName by remember { mutableStateOf(false) }
@@ -462,8 +465,8 @@ private fun ReorderableCollectionItemScope.ListingListItem(
 
 @Composable
 private fun moveActions(onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?): List<CustomAccessibilityAction> {
-    val moveUpLabel = stringResource(MR.strings.neiro_filters_move_up)
-    val moveDownLabel = stringResource(MR.strings.neiro_filters_move_down)
+    val moveUpLabel = stringResource(MR.strings.neiro_move_up)
+    val moveDownLabel = stringResource(MR.strings.neiro_move_down)
     return listOfNotNull(
         onMoveUp?.let { CustomAccessibilityAction(moveUpLabel) { it().let { true } } },
         onMoveDown?.let { CustomAccessibilityAction(moveDownLabel) { it().let { true } } },
@@ -481,7 +484,9 @@ private fun RenameField(
     onRename: (name: String, onResult: (SaveResult) -> Unit) -> Unit,
     onDone: () -> Unit,
 ) {
-    val state = remember { TextFieldState(savedSearch.name, TextRange(0, savedSearch.name.length)) }
+    val state = rememberSaveable(saver = TextFieldState.Saver) {
+        TextFieldState(savedSearch.name, TextRange(0, savedSearch.name.length))
+    }
     val focusRequester = remember { FocusRequester() }
     var refused by remember { mutableStateOf(emptySet<String>()) }
     var wasFocused by remember { mutableStateOf(false) }
@@ -542,9 +547,9 @@ private fun ReorderableCollectionItemScope.SavedFiltersListItem(
     onDragStarted: () -> Unit,
     onDragStopped: () -> Unit,
 ) {
-    var renaming by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     val clickLabel =
-        stringResource(if (expanded) MR.strings.neiro_filters_sheet_collapse else MR.strings.neiro_filters_rename)
+        stringResource(if (expanded) MR.strings.neiro_sheet_collapse else MR.strings.neiro_filters_rename)
     val colors = MaterialTheme.colorScheme
     val defaultLabel = stringResource(
         if (savedSearch.isDefault) MR.strings.neiro_filters_remove_default else MR.strings.neiro_filters_set_default,

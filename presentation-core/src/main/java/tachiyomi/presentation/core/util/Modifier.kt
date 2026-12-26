@@ -29,6 +29,7 @@ import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 @Composable
 fun Modifier.selectedBackground(isSelected: Boolean): Modifier {
     if (!isSelected) return this
+    neiro.look.lookSelected()?.let { return this.then(it) }
     val alpha = if (isSystemInDarkTheme()) 0.16f else 0.22f
     val color = MaterialTheme.colorScheme.secondary.copy(alpha = alpha)
     return this.drawBehind { drawRect(color) }

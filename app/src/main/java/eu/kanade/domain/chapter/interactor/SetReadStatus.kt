@@ -27,7 +27,7 @@ class SetReadStatus(
     }
 
     suspend fun await(read: Boolean, vararg chapters: Chapter): Result {
-        val chaptersToUpdate = chapters.filter {
+        val chaptersToUpdate = neiro.uploads.ShownUploads.marked(read, chapters).filter {
             when (read) {
                 true -> !it.read
                 false -> it.read || it.lastPageRead > 0
@@ -45,6 +45,8 @@ class SetReadStatus(
             logcat(LogPriority.ERROR, e)
             return Result.InternalError(e)
         }
+
+        if (neiro.undo.ReadMarks.holds(chaptersToUpdate)) return Result.Success
 
         if (read && downloadPreferences.removeAfterMarkedAsRead.get()) {
             chaptersToUpdate

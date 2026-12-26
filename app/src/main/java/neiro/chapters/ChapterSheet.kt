@@ -1,10 +1,9 @@
 package neiro.chapters
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -21,15 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -62,7 +56,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
@@ -70,11 +63,14 @@ import eu.kanade.presentation.manga.SetAsDefaultDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.ArrowDownward
-import mihon.icons.materialsymbols.rounded.ArrowDropDown
 import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Group
 import mihon.icons.materialsymbols.rounded.RestartAlt
+import neiro.look.LookChip
+import neiro.look.Switch
+import neiro.look.appLook
+import neiro.look.lookSegments
 import neiro.preview.ChapterLanguageDisplay
 import neiro.uploads.ChapterUploads
 import tachiyomi.core.common.preference.TriState
@@ -85,7 +81,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 /**
  * The series page's chapter settings as one bottom sheet of [sections] (those that apply to the title). With more than
  * one it has a title and a footer, and rests collapsed to Groups, Show and Languages or fully open. A single section's
- * sheet fits its content, titled with the section's name, and closes with Done. Changes apply at once.
+ * sheet fits its content, titled with the section's name, and closes with Done; that of Groups opens at [groupAt].
+ * Changes apply at once.
  */
 @Composable
 fun ChapterSheet(
@@ -93,11 +90,11 @@ fun ChapterSheet(
     actions: ChapterSheetActions,
     onDismissRequest: () -> Unit,
     sections: Set<ChapterSheetSection> = ChapterSheetSection.all,
+    groupAt: String? = null,
 ) {
     var showSetAsDefault by rememberSaveable { mutableStateOf(false) }
     var showGroups by rememberSaveable { mutableStateOf(false) }
-    var showQuickChips by rememberSaveable { mutableStateOf(false) }
-    if (isSingleSection(sections)) {
+    if (sections.size == 1) {
         val section = sections.single()
         StopsSheet(
             onDismissRequest = onDismissRequest,
@@ -111,11 +108,11 @@ fun ChapterSheet(
             },
             body = {
                 if (section == ChapterSheetSection.GROUPS) {
-                    GroupListSection(state, actions)
+                    GroupListSection(state, actions, groupAt)
                 } else if (section in state.sections(sections)) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         CompositionLocalProvider(LocalSectionHeading provides false) {
-                            SectionContent(section, state, actions, onOpenGroups = {}, onOpenQuickChips = {})
+                            SectionContent(section, state, actions, onOpenGroups = {})
                         }
                     }
                 }
@@ -147,13 +144,7 @@ fun ChapterSheet(
                                 }
                             },
                         ) {
-                            SectionContent(
-                                section,
-                                state,
-                                actions,
-                                onOpenGroups = { showGroups = true },
-                                onOpenQuickChips = { showQuickChips = true },
-                            )
+                            SectionContent(section, state, actions, onOpenGroups = { showGroups = true })
                         }
                     }
                 }
@@ -171,9 +162,6 @@ fun ChapterSheet(
             sections = setOf(ChapterSheetSection.GROUPS),
         )
     }
-    if (showQuickChips) {
-        QuickChipsSheet(onDismissRequest = { showQuickChips = false })
-    }
     if (showSetAsDefault) {
         SetAsDefaultDialog(
             onDismissRequest = { showSetAsDefault = false },
@@ -182,27 +170,20 @@ fun ChapterSheet(
     }
 }
 
-/**
- * [section]'s content in the full sheet, where Groups is the row that opens [onOpenGroups] and Display ends with the
- * row that opens [onOpenQuickChips].
- */
+/** [section]'s content in the full sheet, where Groups is the row that opens [onOpenGroups]. */
 @Composable
 private fun SectionContent(
     section: ChapterSheetSection,
     state: ChapterSheetState,
     actions: ChapterSheetActions,
     onOpenGroups: () -> Unit,
-    onOpenQuickChips: () -> Unit,
 ) {
     when (section) {
         ChapterSheetSection.SHOW -> ShowSection(state, actions)
         ChapterSheetSection.LANGUAGES -> LanguagesSection(state, actions)
         ChapterSheetSection.GROUPS -> GroupsRow(state, onClick = onOpenGroups)
         ChapterSheetSection.SORT -> SortSection(state, actions)
-        ChapterSheetSection.DISPLAY -> {
-            DisplaySection(state, actions)
-            QuickChipsRow(onClick = onOpenQuickChips)
-        }
+        ChapterSheetSection.DISPLAY -> DisplaySection(state, actions)
     }
 }
 
@@ -220,31 +201,16 @@ internal val ChapterSheetSection.title: StringResource
 fun ShowSection(state: ChapterSheetState, actions: ChapterSheetActions) {
     Section(ChapterSheetSection.SHOW) {
         ScrollingChipRow {
-            UnreadChip(state, actions)
-            DownloadedChip(state, actions)
-            BookmarkedChip(state, actions)
+            ShowChip(MR.strings.action_filter_unread, state.unread, onClick = actions.onUnread)
+            ShowChip(
+                MR.strings.label_downloaded,
+                state.downloaded,
+                onClick = actions.onDownloaded,
+                enabled = !state.downloadedLocked,
+            )
+            ShowChip(MR.strings.action_filter_bookmarked, state.bookmarked, onClick = actions.onBookmarked)
         }
     }
-}
-
-@Composable
-internal fun UnreadChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
-    ShowChip(MR.strings.action_filter_unread, state.unread, onClick = actions.onUnread, enabled = enabled)
-}
-
-@Composable
-internal fun DownloadedChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
-    ShowChip(
-        MR.strings.label_downloaded,
-        state.downloaded,
-        onClick = actions.onDownloaded,
-        enabled = enabled && !state.downloadedLocked,
-    )
-}
-
-@Composable
-internal fun BookmarkedChip(state: ChapterSheetState, actions: ChapterSheetActions, enabled: Boolean = true) {
-    ShowChip(MR.strings.action_filter_bookmarked, state.bookmarked, onClick = actions.onBookmarked, enabled = enabled)
 }
 
 /** One chip per language of the title, checked while its chapters show; a long press shows only that language. */
@@ -288,32 +254,12 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
             ChapterUploads.Mode.ONE_PER_CHAPTER -> MR.strings.neiro_uploads_mode_one
         },
     )
-    val count = groups.count(
-        all = { stringResource(MR.strings.neiro_chapters_groups_all_shown, it) },
-        some = { shown, total -> stringResource(MR.strings.neiro_chapters_groups_shown, shown, total) },
-    )
-    LinkRow(
-        icon = MaterialSymbols.Rounded.Group,
-        title = stringResource(MR.strings.neiro_chapters_groups),
-        subtitle = listOfNotNull(mode, count).joinToString(" · "),
-        onClick = onClick,
-    )
-}
-
-/** The Display section's last row: the quick chips shown, opening [QuickChipsSheet]. */
-@Composable
-private fun QuickChipsRow(onClick: () -> Unit) {
-    LinkRow(
-        icon = null,
-        title = stringResource(MR.strings.neiro_quick_chips),
-        subtitle = quickChipsSummary(rememberQuickChipChoice()),
-        onClick = onClick,
-    )
-}
-
-/** A row with [title] and [subtitle] that opens more with [onClick]. */
-@Composable
-private fun LinkRow(icon: ImageVector?, title: String, subtitle: String, onClick: () -> Unit) {
+    val count = when {
+        groups.total == 0 -> null
+        groups.shown < groups.total ->
+            stringResource(MR.strings.neiro_chapters_groups_shown, groups.shown, groups.total)
+        else -> stringResource(MR.strings.neiro_chapters_groups_all_shown, groups.total)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -323,13 +269,15 @@ private fun LinkRow(icon: ImageVector?, title: String, subtitle: String, onClick
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Icon(
+            imageVector = MaterialSymbols.Rounded.Group,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(text = stringResource(MR.strings.neiro_chapters_groups), style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = subtitle,
+                text = listOfNotNull(mode, count).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -347,8 +295,15 @@ private fun LinkRow(icon: ImageVector?, title: String, subtitle: String, onClick
 fun SortSection(state: ChapterSheetState, actions: ChapterSheetActions) {
     Section(ChapterSheetSection.SORT, action = { SectionAction(ChapterSheetSection.SORT, state, actions) }) {
         ScrollingChipRow {
+            SheetChip(
+                label = stringResource(MR.strings.neiro_story_from_place),
+                selected = state.fromPlace,
+                role = Role.RadioButton,
+                modifier = Modifier.semantics { selected = state.fromPlace },
+                onClick = { if (!state.fromPlace) actions.onFromPlace() },
+            )
             SortModes.forEach { (label, mode) ->
-                val selected = state.sorting == mode
+                val selected = !state.fromPlace && state.sorting == mode
                 SheetChip(
                     label = stringResource(label),
                     selected = selected,
@@ -402,8 +357,8 @@ fun DisplaySection(state: ChapterSheetState, actions: ChapterSheetActions) {
  */
 @Composable
 private fun SectionAction(section: ChapterSheetSection, state: ChapterSheetState, actions: ChapterSheetActions) {
-    if (section != ChapterSheetSection.SORT) return
-    FilledTonalIconButton(onClick = { actions.onSort(state.sorting) }, modifier = Modifier.size(32.dp)) {
+    if (section != ChapterSheetSection.SORT || state.fromPlace) return
+    FilledTonalIconButton(onClick = { actions.onDirection(!state.sortDescending) }, modifier = Modifier.size(32.dp)) {
         Icon(
             imageVector = sortDirectionIcon(state.sortDescending),
             contentDescription = stringResource(sortDirectionLabel(state.sortDescending)),
@@ -477,7 +432,8 @@ internal fun ScrollingChipRow(
                 }
             }
             .horizontalScroll(scroll)
-            .padding(horizontal = contentPadding),
+            // TalkBack wants a chip at the foot or top of what scrolls brought further in first, and stops there for good
+            .padding(horizontal = contentPadding, vertical = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         content()
@@ -488,43 +444,43 @@ private val FADE_WIDTH = 24.dp
 
 @Composable
 internal fun ShowChip(label: StringResource, state: TriState, onClick: (TriState) -> Unit, enabled: Boolean = true) {
-    val look = ShowChipState.of(state)
     val description = stringResource(
-        when (look) {
-            ShowChipState.OFF -> MR.strings.neiro_chapters_off
-            ShowChipState.ONLY -> MR.strings.neiro_chapters_only
-            ShowChipState.HIDE -> MR.strings.neiro_chapters_hide
+        when (state) {
+            TriState.DISABLED -> MR.strings.neiro_chapters_off
+            TriState.ENABLED_IS -> MR.strings.neiro_chapters_only
+            TriState.ENABLED_NOT -> MR.strings.neiro_chapters_hide
         },
     )
-    val colors = MaterialTheme.colorScheme
-    val hide = look == ShowChipState.HIDE
     SheetChip(
         label = stringResource(label),
-        selected = look != ShowChipState.OFF,
+        selected = state != TriState.DISABLED,
         role = Role.Button,
         modifier = Modifier.semantics { stateDescription = description },
         onClick = { onClick(state.next()) },
         enabled = enabled,
-        struckThrough = hide,
-        containerColor = if (hide) colors.errorContainer else colors.secondaryContainer,
-        contentColor = if (hide) colors.onErrorContainer else colors.onSecondaryContainer,
+        struckThrough = state == TriState.ENABLED_NOT,
     )
 }
 
 @Composable
-private fun <T> Segmented(
-    label: StringResource,
+internal fun <T> Segmented(
+    label: StringResource?,
     options: List<Pair<StringResource, T>>,
     selected: T,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = stringResource(label),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 6.dp),
-    )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    if (label != null) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
+    val index = options.indexOfFirst { it.second == selected }
+    if (lookSegments(options.map { stringResource(it.first) }, index, modifier) { onSelect(options[it].second) }) return
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (text, value) ->
             SegmentedButton(
                 selected = value == selected,
@@ -537,7 +493,7 @@ private fun <T> Segmented(
 }
 
 @Composable
-internal fun TitleRow(title: String, activeCount: Int, action: @Composable () -> Unit = {}) {
+private fun TitleRow(title: String, activeCount: Int, action: @Composable () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -589,9 +545,8 @@ private fun Footer(onReset: () -> Unit, onUseForAll: () -> Unit) {
 }
 
 /**
- * A filter chip. With an [icon], shown while [selected] (always with [alwaysShowIcon]), the chip keeps its width either
- * way: the icon's room becomes padding while it's off. Without one, [selected] shows by fill alone. A [dropdown] chip
- * ends with an arrow. Takes a long press when [onLongClick] is given.
+ * A filter chip, in 48 of height. With an [icon], shown while [selected] (always with [alwaysShowIcon]), the chip keeps
+ * its width either way where it can. Takes a long press when [onLongClick] is given.
  */
 @Composable
 internal fun SheetChip(
@@ -603,56 +558,25 @@ internal fun SheetChip(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     alwaysShowIcon: Boolean = false,
-    dropdown: Boolean = false,
     struckThrough: Boolean = false,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = FilterChipDefaults.shape,
-        color = if (selected) containerColor else Color.Transparent,
-        contentColor = if (selected) contentColor else colors.onSurfaceVariant,
-        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier
-            .padding(vertical = 8.dp)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .clip(FilterChipDefaults.shape)
-            .combinedClickable(
-                enabled = enabled,
-                role = role,
-                onLongClickLabel = onLongClickLabel,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .then(modifier),
-    ) {
-        // With the icon: 8 + 18 + 8 before the label and 16 after; while it's off, the same 50 split evenly
-        val showIcon = icon != null && (selected || alwaysShowIcon)
-        val (start, end) = when {
-            icon == null -> 16.dp to 16.dp
-            showIcon -> 8.dp to 16.dp
-            else -> 25.dp to 25.dp
-        }
-        Row(
-            modifier = Modifier
-                .height(FilterChipDefaults.Height)
-                .padding(start = start, end = if (dropdown) 8.dp else end),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showIcon) Icon(icon, null, Modifier.size(FilterChipDefaults.IconSize))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                textDecoration = if (struckThrough) TextDecoration.LineThrough else null,
-                maxLines = 1,
-            )
-            if (dropdown) Icon(MaterialSymbols.Rounded.ArrowDropDown, null, Modifier.size(FilterChipDefaults.IconSize))
-        }
-    }
+) = Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+    appLook.chip(
+        LookChip(
+            label = label,
+            role = role,
+            onClick = onClick,
+            selected = selected,
+            modifier = modifier,
+            enabled = enabled,
+            icon = icon.takeIf { selected || alwaysShowIcon },
+            hasIconRoom = icon != null,
+            struckThrough = struckThrough,
+            onLongClick = onLongClick,
+            onLongClickLabel = onLongClickLabel,
+        ),
+    )
 }
 
 /** Done, after Groups' Use defaults and Show all where they apply. */
@@ -670,27 +594,22 @@ private fun SingleSectionFooter(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (section == ChapterSheetSection.GROUPS) {
-            if (state.groupsOwnChoice) {
+        // Under each other where large text leaves no room beside Done
+        FlowRow(modifier = Modifier.weight(1f)) {
+            if (section == ChapterSheetSection.GROUPS && state.groupsOwnChoice) {
                 TextButton(onClick = actions.onGroupsUseDefaults) {
                     Text(text = stringResource(MR.strings.neiro_uploads_use_defaults))
                 }
-            }
-            val rows = state.groupRows.orEmpty()
-            if (rows.any { it in state.hiddenGroups }) {
-                TextButton(onClick = { actions.onGroupsHidden(state.hiddenGroups - rows.toSet()) }) {
-                    Text(text = stringResource(MR.strings.neiro_uploads_show_all))
+                TextButton(onClick = actions.onGroupsAsDefault) {
+                    Text(text = stringResource(MR.strings.set_chapter_settings_as_default))
                 }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
         FilledTonalButton(onClick = onDone) {
             Text(text = stringResource(MR.strings.neiro_done))
         }
     }
 }
-
-private const val DISABLED_ALPHA = 0.38f
 
 internal val SheetInset = 24.dp
 

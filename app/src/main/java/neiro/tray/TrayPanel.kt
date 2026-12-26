@@ -1,0 +1,427 @@
+package neiro.tray
+
+import android.graphics.Rect
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.DownloadDropdownMenu
+import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.util.relativeTimeSpanString
+import eu.kanade.tachiyomi.util.system.animatorDurationScale
+import neiro.home.HomeChoice
+import neiro.home.KeptPicture
+import neiro.home.LoadedPicture
+import neiro.live.PlacePage
+import neiro.live.SeriesPlace
+import neiro.live.isSold
+import neiro.look.TraySpots
+import neiro.look.appLook
+import neiro.look.lookColors
+import neiro.look.lookCoverShape
+import neiro.place.SeriesStand
+import neiro.preview.appLocale
+import neiro.preview.firstOf
+import neiro.preview.nextDay
+import neiro.preview.scoreText
+import neiro.preview.statusText
+import neiro.preview.translatedFrom
+import neiro.story.Quiet
+import neiro.story.Word
+import neiro.story.plainDescription
+import neiro.story.readButton
+import neiro.ui.RefreshLineIndicator
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.roundToInt
+import kotlin.time.Clock
+
+/** What is known of a series before its [SeriesPlace] is: [read] of its [total] chapters, its source's [language]. */
+@Immutable
+class TraySeries(
+    val manga: Manga,
+    val read: Int,
+    val total: Int,
+    val lastRead: Long?,
+    val language: String,
+    /** Whether it is read page by page: of a long strip no page shows. */
+    val isPaged: Boolean,
+) {
+
+    /** Where it likely stands, for the few frames until that is known. */
+    internal val guess: SeriesStand.Kind
+        get() = when {
+            total == 0 -> SeriesStand.Kind.EMPTY
+            read == 0 && lastRead == null -> SeriesStand.Kind.NOT_STARTED
+            read < total -> SeriesStand.Kind.MIDDLE
+            manga.status in HomeChoice.FINISHED -> SeriesStand.Kind.FINISHED
+            else -> SeriesStand.Kind.UP_TO_DATE
+        }
+
+    internal val isStarted: Boolean
+        get() = guess != SeriesStand.Kind.NOT_STARTED && guess != SeriesStand.Kind.EMPTY
+
+    /** Whether its tray shows the page it is at; without one it is as low as what it says. */
+    internal val hasPage: Boolean
+        get() = isPaged && isStarted
+
+    /** What it is about, else its tags. */
+    internal val about: String? =
+        plainDescription(manga.description).ifEmpty { null } ?: manga.genre?.joinToString(" · ")?.ifEmpty { null }
+}
+
+/** What can be done from a tray besides reading; those left out aren't offered. */
+class TrayActions(
+    val onOpenSeries: () -> Unit,
+    val onDownload: ((DownloadAction) -> Unit)? = null,
+    val onAdd: (() -> Unit)? = null,
+    val onNotForMe: (() -> Unit)? = null,
+)
+
+/**
+ * What a tray, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
+ * as much of it in sight as it is open. It grows out of the row over it.
+ */
+@Composable
+internal fun Modifier.opening(height: Dp, gap: Dp, share: () -> Float): Modifier {
+    val reach = appLook.trayReach
+    return layout { measurable, constraints ->
+        val full = height.roundToPx()
+        val placeable = measurable.measure(constraints.copy(minHeight = full, maxHeight = full))
+        layout(placeable.width, ((full + gap.roundToPx()) * share()).roundToInt()) { placeable.place(0, 0) }
+    }.drawWithContent {
+        val open = share()
+        clipRect(top = -reach.toPx() * open, bottom = (height + gap).toPx() * open) {
+            this@drawWithContent.drawContent()
+        }
+    }
+}
+
+/**
+ * A series opened under its cover, whose middle is at [cover], in pixels from the start: its page, and reading on. One
+ * not started or read as a long strip has no page there: what is over the button is all there is.
+ * [details] is of one that isn't in the library.
+ */
+@Composable
+internal fun TrayPanel(
+    series: TraySeries,
+    place: SeriesPlace,
+    sizes: TraySizes,
+    cover: Density.() -> Float,
+    actions: TrayActions,
+    modifier: Modifier = Modifier,
+    details: TrayDetails? = null,
+) {
+    val look = appLook
+    val context = LocalContext.current
+    val picture = remember(place) { PictureSpot() }
+    val stand = place.stand
+    val kind = stand?.kind ?: series.guess
+    val onRead = { place.read(context, picture.window) }
+    val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
+    val hasButton = button != null
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var buttonAt by remember { mutableFloatStateOf(0f) }
+    val name = series.manga.title
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(sizes.of(series, isAskedFor = details != null))
+            .then(look.trayEdge { TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }) })
+            .onPlaced { root = it }
+            .semantics { paneTitle = name }
+            .padding(horizontal = look.margin, vertical = TRAY_PAD),
+        horizontalArrangement = Arrangement.spacedBy(TRAY_PAD),
+    ) {
+        if (series.hasPage) {
+            TrayPicture(place, picture, onRead, Modifier.width(sizes.picture).fillMaxHeight())
+        }
+        val isAsking = details?.state == TrayDetails.State.Asking
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Name(name, actions.onOpenSeries)
+            Column(Modifier.weight(1f)) {
+                if (series.hasPage) {
+                    Standing(series, kind, actions)
+                } else {
+                    InShort(series, kind, details, actions.onOpenSeries)
+                }
+            }
+            val onDownload = actions.onDownload.takeIf { !series.hasPage && kind == SeriesStand.Kind.MIDDLE }
+            if (!series.hasPage && button == null && actions.onAdd == null && !isAsking) return@Column
+            Row(Modifier.heightIn(min = TRAY_BUTTON), verticalAlignment = Alignment.CenterVertically) {
+                onDownload?.let { Box(Modifier.offset(x = (-12).dp)) { DownloadWord(it) } }
+                actions.onAdd?.let { Word(stringResource(MR.strings.action_add), it, Modifier.offset(x = (-12).dp)) }
+                actions.onNotForMe?.let {
+                    Word(stringResource(MR.strings.neiro_try_next_not_for_me), it, Modifier.offset(x = (-12).dp))
+                }
+                if (button != null) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        look.trayButton(
+                            button,
+                            Modifier.widthIn(max = MOST_BUTTON).onPlaced {
+                                val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it)
+                                    ?: return@onPlaced
+                                buttonAt = at.y + it.size.height / 2f
+                            },
+                        )
+                    }
+                } else if (isAsking) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        WorkLine(Modifier.width(96.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Name(name: String, onClick: () -> Unit) {
+    val shown = "$name ›"
+    val style = appLook.fitted(MaterialTheme.typography.titleLarge, shown)
+    Text(
+        text = shown,
+        style = style,
+        autoSize = TextAutoSize.StepBased(style.fontSize * 0.7f, style.fontSize, 1.sp),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = stringResource(MR.strings.neiro_live_series_page), onClick = onClick)
+            .semantics {
+                contentDescription = name
+                heading()
+            },
+    )
+}
+
+/** How far it is read, and what else to do with it. */
+@Composable
+private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, actions: TrayActions) {
+    Quiet(stringResource(MR.strings.neiro_read_of, series.read, series.total), Modifier.padding(top = 2.dp))
+    val isMiddle = kind == SeriesStand.Kind.MIDDLE
+    if (isMiddle) {
+        series.lastRead?.let { Quiet(stringResource(MR.strings.neiro_tray_last_read, relativeTimeSpanString(it))) }
+        // Its text in line with what is over it
+        Row(Modifier.offset(x = (-12).dp)) {
+            ChaptersWord(actions.onOpenSeries)
+            actions.onDownload?.let { DownloadWord(it) }
+        }
+        return
+    }
+    val isFinished = kind == SeriesStand.Kind.FINISHED
+    val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
+    Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
+    series.manga.expectedNextUpdate?.takeIf {
+        !isFinished
+    }?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }?.let {
+        Quiet(stringResource(MR.strings.neiro_story_next_around, it))
+    }
+    Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
+}
+
+/** Without a page: where it stands and what it is about, from edge to edge. */
+@Composable
+private fun ColumnScope.InShort(
+    series: TraySeries,
+    kind: SeriesStand.Kind,
+    details: TrayDetails?,
+    onOpenSeries: () -> Unit,
+) {
+    val facts = if (series.isStarted) startedFacts(series, kind) else newFacts(series, kind, details)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Quiet(facts.joinToString(" · "), Modifier.weight(1f))
+        // The line keeps its height; the word is as large to the touch as elsewhere
+        Box(Modifier.height(0.dp).wrapContentHeight(unbounded = true).offset(x = 12.dp)) {
+            if (details?.state is TrayDetails.State.Failed) {
+                Word(stringResource(MR.strings.action_retry), details::load)
+            } else {
+                ChaptersWord(onOpenSeries)
+            }
+        }
+    }
+    val text = series.about ?: return
+    Text(
+        text = text,
+        style = appLook.fitted(MaterialTheme.typography.bodyMedium, text),
+        maxLines = TraySizes.linesOf(series),
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = LOW_GAP).weight(1f, fill = false),
+    )
+}
+
+@Composable
+private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind): List<String> = listOfNotNull(
+    stringResource(MR.strings.neiro_read_of, series.read, series.total),
+    when (kind) {
+        SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_tray_finished)
+        SeriesStand.Kind.UP_TO_DATE -> stringResource(MR.strings.neiro_story_up_to_date)
+        else -> series.lastRead?.let { relativeTimeSpanString(it) }
+    },
+    series.manga.expectedNextUpdate?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
+        ?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }
+        ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
+)
+
+@Composable
+private fun newFacts(series: TraySeries, kind: SeriesStand.Kind, details: TrayDetails?): List<String> {
+    val manga = series.manga
+    val state = details?.state
+    val chapters = when {
+        state is TrayDetails.State.Failed ->
+            stringResource(if (state.offline) MR.strings.neiro_story_offline else MR.strings.neiro_live_failed)
+        kind != SeriesStand.Kind.EMPTY ->
+            pluralStringResource(MR.plurals.manga_num_chapters, series.total, series.total)
+        state == TrayDetails.State.Asking -> null
+        else -> stringResource(MR.strings.neiro_live_no_chapters)
+    }
+    return listOfNotNull(
+        stringResource(MR.strings.in_library).takeIf { manga.favorite && details != null },
+        chapters,
+        statusText(manga.status),
+        scoreText(manga),
+        translatedFrom(manga, series.language),
+        manga.author?.let(::firstOf),
+    )
+}
+
+/** To the series' page, where its chapters are. */
+@Composable
+private fun ChaptersWord(onClick: () -> Unit) =
+    Word(stringResource(MR.strings.chapters) + " ›", onClick, color = lookColors.accent)
+
+@Composable
+private fun DownloadWord(onDownload: (DownloadAction) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        Word(stringResource(MR.strings.manga_download), { isOpen = true })
+        DownloadDropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }, onDownloadClicked = onDownload)
+    }
+}
+
+/** Where a tray's picture is in the window, which the reader opens from; null while not all of it is in sight. */
+private class PictureSpot {
+    var window: Rect? = null
+}
+
+/** The page the series is at; what is in its way stands in its place, so nothing beside it moves. */
+@Composable
+private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Unit, modifier: Modifier) {
+    val page = place.page
+    val click = when {
+        page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
+        else -> Modifier.clickable(
+            onClickLabel = stringResource(MR.strings.neiro_home_continue),
+            role = Role.Button,
+            onClick = onRead,
+        )
+    }
+    Box(
+        modifier
+            .onGloballyPositioned {
+                val seen = it.boundsInWindow()
+                spot.window = seen.takeIf { rect -> rect.height >= it.size.height * 0.98f }?.run {
+                    Rect(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
+                }
+            }
+            .clip(lookCoverShape(MaterialTheme.shapes.small))
+            .background(lookColors.ink.copy(alpha = 0.08f))
+            .then(click),
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(
+            page.takeIf { it is PlacePage.Kept || it is PlacePage.Live },
+            animationSpec = tween(180),
+            label = "trayPage",
+        ) {
+            when (it) {
+                is PlacePage.Kept -> KeptPicture(it.image, it.crop, Modifier.fillMaxSize())
+                is PlacePage.Live -> LoadedPicture(it.image, Modifier.fillMaxSize())
+                else -> Spacer(Modifier.fillMaxSize())
+            }
+        }
+        when (page) {
+            is PlacePage.Loading -> if (page.asking) {
+                WorkLine(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            }
+            PlacePage.Ask -> Word(stringResource(MR.strings.neiro_story_show_page), { place.load(asked = true) })
+            is PlacePage.None -> NoPage(place, page)
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun NoPage(
+    place: SeriesPlace,
+    page: PlacePage.None,
+) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
+    val message = when {
+        page.offline -> MR.strings.neiro_story_offline
+        isLocked -> MR.strings.neiro_view_locked
+        page.error != null -> MR.strings.neiro_live_failed
+        else -> return@Column
+    }
+    Quiet(stringResource(message))
+    Word(stringResource(MR.strings.action_retry), { place.load(asked = true) })
+}
+
+/** The source is being asked. */
+@Composable
+private fun WorkLine(modifier: Modifier) {
+    val context = LocalContext.current
+    RefreshLineIndicator(reducedMotion = remember { context.animatorDurationScale == 0f }, modifier)
+}
+
+private val MOST_BUTTON = 400.dp

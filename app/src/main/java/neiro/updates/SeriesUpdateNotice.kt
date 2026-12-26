@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -34,11 +33,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import eu.kanade.tachiyomi.ui.manga.MangaViewModel
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MigrationConfigRoute
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -46,7 +40,6 @@ import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.UpdateDisabled
-import neiro.related.ExistingOnly
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -58,7 +51,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * it works.
  */
 @Composable
-fun SeriesUpdateNotice(manga: Manga) {
+fun SeriesUpdateNotice(manga: Manga, refreshing: Boolean, onRefresh: () -> Unit) {
     val result by produceState<SeriesResult?>(null, manga.id) {
         val store = updatesGraph().updateStore
         store.observe { store.last(manga.id) }.collect { value = it }
@@ -70,14 +63,6 @@ fun SeriesUpdateNotice(manga: Manga) {
     // Keeps its text while it closes
     var last by remember(manga.id) { mutableStateOf<SeriesResult?>(null) }
     if (shown != null && last != shown) last = shown
-    val owner = LocalViewModelStoreOwner.current
-    val page = remember(owner, shown != null) {
-        owner?.let { runCatching { ViewModelProvider.create(it, ExistingOnly)[MangaViewModel::class] }.getOrNull() }
-    }
-    val refreshing by remember(page) {
-        page?.state?.map { (it as? MangaViewModel.State.Success)?.isRefreshingData == true } ?: flowOf(false)
-    }.collectAsState(initial = false)
-    val refresh = { page?.fetchAllFromSource() ?: Unit }
     AnimatedVisibility(
         visible = shown != null,
         enter = fadeIn() + expandVertically(),
@@ -87,9 +72,9 @@ fun SeriesUpdateNotice(manga: Manga) {
             if (it.status ==
                 SeriesStatus.Failed
             ) {
-                Failed(it, !refreshing, refresh)
+                Failed(it, !refreshing, onRefresh)
             } else {
-                Skipped(it, !refreshing, refresh)
+                Skipped(it, !refreshing, onRefresh)
             }
         }
     }

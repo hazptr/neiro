@@ -52,6 +52,7 @@ fun ReaderError(
                 Text(stringResource(MR.strings.action_open_in_web_view))
             }
         }
+        neiro.uploads.OtherUploadsButton(chapter = null, buttonModifier)
     }
 }
 

@@ -28,7 +28,7 @@ object HiddenListings {
      */
     fun paging(pages: Flow<PagingData<StateFlow<Manga>>>): Flow<PagingData<StateFlow<Manga>>> =
         combine(pages, HiddenSeries.hiddenKeys) { data, keys ->
-            if (keys.isEmpty()) data else data.filter { SeriesKey(it.value) !in keys }
+            if (keys.isEmpty()) data else data.filter { SeriesKey.of(it.value) !in keys }
         }
 }
 
@@ -48,7 +48,7 @@ class HiddenSearchResults(scope: CoroutineScope, state: MutableStateFlow<SearchV
     /** [titles], what [sourceId] answered, without the series hidden now. */
     suspend fun visible(sourceId: Long, titles: List<Manga>): List<Manga> {
         answers[sourceId] = titles
-        return HiddenSeries.awaitListed(titles, ::SeriesKey)
+        return HiddenSeries.awaitListed(titles) { SeriesKey.of(it) }
     }
 
     private fun refilter(
@@ -57,7 +57,7 @@ class HiddenSearchResults(scope: CoroutineScope, state: MutableStateFlow<SearchV
     ): Map<Source, SearchItemResult> = items.mapValues { (source, result) ->
         val answer = answers[source.id]
         if (result is SearchItemResult.Success && answer != null) {
-            result.copy(result = HiddenSeries.listed(answer, keys, ::SeriesKey))
+            result.copy(result = HiddenSeries.listed(answer, keys) { SeriesKey.of(it) })
         } else {
             result
         }

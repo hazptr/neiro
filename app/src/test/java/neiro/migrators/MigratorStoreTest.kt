@@ -12,6 +12,7 @@ import mihon.data.database.DatabaseRepositoryImpl
 import neiro.db.TestDatabase
 import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_VERSIONS
+import neiro.readinglog.ReadingLog
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -28,10 +29,19 @@ class MigratorStoreTest {
 
     private fun open(t: TestDatabase = TestDatabase()) = t.also { opened += it }
 
-    private fun TestDatabase.store() = MigratorStore(db)
+    private fun TestDatabase.store() = MigratorStore(db, ReadingLog(db))
 
     @AfterEach
     fun tearDown() = opened.forEach { it.close() }
+
+    @Test
+    fun `entries are those in the library`() = runTest {
+        val t = open()
+        t.manga(3, source = 7, favorite = true)
+        t.manga(1, source = 9, favorite = true)
+        t.manga(2)
+        t.store().entries() shouldBe listOf(OfferCandidate(1, 9), OfferCandidate(3, 7))
+    }
 
     @Test
     fun `versions are kept per entry and extension and only go up`() = runTest {

@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.rounded.Autorenew
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.DriveFileMove
 import mihon.icons.materialsymbols.rounded.Folder
@@ -61,8 +65,10 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
+import neiro.look.FilterChip
 import neiro.match.MatchRequest
 import neiro.match.matchGraph
+import neiro.names.SeriesName
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -71,6 +77,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.selectedBackground
 
 /** The downloads explorer's series list; [mangaId]: only that library series' folder. */
 @Serializable
@@ -112,6 +119,9 @@ private fun size(bytes: Long, known: Boolean): String {
     return if (known) Formatter.formatShortFileSize(context, bytes) else "…"
 }
 
+/** A folder as the list and its saved selection name it. */
+private val FolderRef.key: String get() = "$source/$series"
+
 /** The series list: sort, status filters, selection and the verbs. */
 @Composable
 fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
@@ -119,11 +129,11 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     val explorer = remember { explorerGraph().downloadsExplorer }
     val all by rememberExplorerSeries(explorer)
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.SIZE) }
-    var statuses by remember { mutableStateOf(emptySet<ExplorerStatus>()) }
+    var statuses by rememberSaveable { mutableStateOf(emptySet<ExplorerStatus>()) }
     var only by rememberSaveable { mutableStateOf(route.mangaId) }
-    var selected by remember { mutableStateOf(emptySet<FolderRef>()) }
+    var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
-    val busy = deleting.mapTo(HashSet()) { it.ref }
+    val busy = deleting.mapTo(HashSet()) { it.ref.key }
     val list = all
     val shown = list?.let { series ->
         ExplorerModel.sorted(
@@ -132,14 +142,18 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
             sort,
         )
     }
-    val selections = shown.orEmpty().filter { it.ref in selected && it.ref !in busy }.map { ExplorerSelection(it) }
+    val selections = shown.orEmpty().filter {
+        it.ref.key in selected && it.ref.key !in busy
+    }.map { ExplorerSelection(it) }
     // The filter chip keeps the series' name once its downloads have gone
     var onlyTitle by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(list, deleting) {
-        val present = list.orEmpty().mapTo(HashSet()) { it.ref }
+        // Not loaded yet: what a recreated screen had is kept
+        if (list == null) return@LaunchedEffect
+        val present = list.mapTo(HashSet()) { it.ref.key }
         selected = selected.filterTo(HashSet()) { it in present && it !in busy }
-        if (list != null) statuses = ExplorerModel.activeStatuses(statuses, list)
-        list.orEmpty().firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
+        statuses = ExplorerModel.activeStatuses(statuses, list)
+        list.firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
     }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
 
@@ -175,7 +189,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = shown.orEmpty().map { it.ref }.filterTo(HashSet()) { it !in busy }
+                                    selected = shown.orEmpty().map { it.ref.key }.filterTo(HashSet()) { it !in busy }
                                 },
                             ),
                         )
@@ -212,22 +226,23 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                     )
                 }
             }
-            items(shown, key = { "${it.ref.source}/${it.ref.series}" }) { series ->
-                val isSelected = series.ref in selected
-                val isBusy = series.ref in busy
+            items(shown, key = { it.ref.key }) { series ->
+                val key = series.ref.key
+                val isSelected = key in selected
+                val isBusy = key in busy
                 Row(
                     modifier = Modifier.selectable(
                         enabled = !isBusy,
                         onClick = {
                             if (selected.isNotEmpty()) {
-                                selected = if (isSelected) selected - series.ref else selected + series.ref
+                                selected = if (isSelected) selected - key else selected + key
                             } else {
                                 navigator.push(
                                     ExplorerSeriesRoute(series.ref.source, series.ref.series, series.manga?.id),
                                 )
                             }
                         },
-                        onLongClick = { selected = if (isSelected) selected - series.ref else selected + series.ref },
+                        onLongClick = { selected = if (isSelected) selected - key else selected + key },
                     ),
                 ) {
                     ExplorerRow(
@@ -258,7 +273,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     val explorer = remember { explorerGraph().downloadsExplorer }
     val all by rememberExplorerSeries(explorer)
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.NAME) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
     val series = all?.firstOrNull {
         it.ref.source.equals(route.source, ignoreCase = true) && it.ref.series.equals(route.series, ignoreCase = true)
@@ -267,7 +282,8 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     val busy = series?.let { s -> deleting.filter { it.ref == s.ref }.mapTo(HashSet()) { it.key } }.orEmpty()
     val chosen = chapters.orEmpty().filter { collisionKey(it.file) in selected && collisionKey(it.file) !in busy }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
-    LaunchedEffect(series, deleting) {
+    LaunchedEffect(all, deleting) {
+        if (all == null) return@LaunchedEffect
         val present = series?.chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
         selected = selected.filterTo(HashSet()) { it in present && it !in busy }
     }
@@ -375,9 +391,12 @@ private fun ExplorerRow(title: String, supporting: String, status: String?, sele
                 )
             }
         },
-        modifier = if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier,
+        modifier = (if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier).selectedBackground(selected),
+        // The mark is behind it
         colors = if (selected) {
-            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+            )
         } else {
             ListItemDefaults.colors()
         },
@@ -404,7 +423,20 @@ private fun Chips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (only != null) {
-            FilterChip(selected = true, onClick = onClearOnly, label = { Text(only, maxLines = 1) })
+            FilterChip(
+                selected = true,
+                onClick = onClearOnly,
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(only, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(
+                            MaterialSymbols.Rounded.Close,
+                            contentDescription = stringResource(MR.strings.action_reset),
+                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                        )
+                    }
+                },
+            )
         }
         FilterChip(
             selected = sort == ExplorerSort.SIZE,
@@ -465,7 +497,7 @@ private class Verbs(
     }
 
     @Composable
-    fun actions(selections: List<ExplorerSelection>) = persistentListOf<AppBar.AppBarAction>().builder().apply {
+    fun actions(selections: List<ExplorerSelection>) = persistentListOf<AppBar.OverflowAction>().builder().apply {
         if (opens(selections)) {
             add(
                 AppBar.OverflowAction(
@@ -523,25 +555,7 @@ private class Verbs(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                if (opens(selections)) {
-                    TextButton(onClick = { open(selections.single()) }) {
-                        Text(stringResource(MR.strings.neiro_explorer_open))
-                    }
-                }
-                if (matches(selections)) {
-                    TextButton(onClick = { match(selections.single()) }) {
-                        Text(stringResource(MR.strings.neiro_explorer_match))
-                    }
-                }
-                TextButton(onClick = { showPicker(selections) }) {
-                    Text(stringResource(MR.strings.neiro_explorer_move_to))
-                }
-                TextButton(onClick = { toLocal(selections) }) {
-                    Text(stringResource(MR.strings.neiro_explorer_to_local))
-                }
-                TextButton(onClick = { showDelete(selections) }) {
-                    Text(stringResource(MR.strings.action_delete))
-                }
+                actions(selections).forEach { TextButton(onClick = it.onClick) { Text(it.title) } }
             }
         }
     }
@@ -633,7 +647,8 @@ private fun MoveToDialog(
     var query by rememberSaveable { mutableStateOf("") }
     val shown = library.orEmpty()
         .filter { (manga, _) ->
-            manga.id !in exclude && (query.isBlank() || manga.title.contains(query.trim(), ignoreCase = true))
+            val text = query.trim()
+            manga.id !in exclude && (manga.title.contains(text, ignoreCase = true) || SeriesName.hasOther(manga, text))
         }
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.title })
     AlertDialog(
@@ -660,6 +675,7 @@ private fun MoveToDialog(
                                 onClick = { onPick(manga) },
                                 onLongClick = { onPick(manga) },
                             ),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                     }
                 }
