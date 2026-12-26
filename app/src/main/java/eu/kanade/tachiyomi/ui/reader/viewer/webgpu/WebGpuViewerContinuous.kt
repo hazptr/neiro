@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import neiro.reader.HighQualityReader
 import neiro.reader.StripReading
 import kotlin.math.max
 
@@ -198,6 +199,22 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         val isOpening = currentPage == null
         super.setChapters(chapters)
         if (isOpening) (currentPage as? ViewerReaderPage)?.let { reading.landedOn(it.page) }
+    }
+
+    override fun pageAt(offset: Offset): ReaderPage? {
+        val pressed = HighQualityReader.stripPageAt(
+            x = offset.x,
+            y = offset.y,
+            scale = state.scale,
+            offsetX = state.offsetX,
+            scrollY = state.scrollY,
+            height = state.height,
+            pages = (0..ImageViewerContinuousState.MAX_VISIBLE_PAGES).asSequence().map(state::getPage)
+                .takeWhile { it != null }.filterNotNull(),
+            pageHeight = state::getPageHeight,
+            slotHeight = state::getPageSlotHeight,
+        )
+        return pressed?.let { (viewerPageFor(it) as? ViewerReaderPage)?.page }
     }
 
     override fun moveToPage(page: ReaderPage) {

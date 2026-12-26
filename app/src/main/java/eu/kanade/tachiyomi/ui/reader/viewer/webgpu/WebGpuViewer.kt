@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import neiro.reader.HighQualityReader
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
@@ -754,6 +755,15 @@ open class WebGpuViewer(
         return spreadPartner(readerPage) ?: readerPage
     }
 
+    /** The page at [offset], given as a fraction of the screen. */
+    protected open fun pageAt(offset: Offset): ReaderPage? {
+        val anchor = currentPage?.let(::getSpreadAnchor) as? ViewerReaderPage ?: return null
+        val partner = spreadPartner(anchor) ?: return anchor.page
+        val spread = viewerState.getPage(0) ?: return anchor.page
+        val isOnLeft = HighQualityReader.isOnLeftPage(offset.x, spread.scale, spread.x)
+        return if (isOnLeft == (anchor.spreadPosition == SpreadPosition.LEFT)) anchor.page else partner.page
+    }
+
     private fun buildSpreadPage(page: ViewerPage): ImagePage {
         if (page !is ViewerReaderPage) {
             return page.imagePage
@@ -820,9 +830,9 @@ open class WebGpuViewer(
                 activity.onViewerTap(offset)
             }
 
-            onLongTap = { _ ->
+            onLongTap = { offset ->
                 if (activity.viewModel.state.value.menuVisible || general.longTapEnabled) {
-                    (currentPage as? ViewerReaderPage)?.let { activity.onPageLongTap(it.page) }
+                    pageAt(offset)?.let { activity.onPageLongTap(it) }
                 }
             }
         }
