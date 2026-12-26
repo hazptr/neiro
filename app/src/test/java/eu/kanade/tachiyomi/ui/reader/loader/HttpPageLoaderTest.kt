@@ -45,10 +45,11 @@ class HttpPageLoaderTest {
         coEvery { isImageInCache(any()) } returns true
         coEvery { putImage(any(), any(), any()) } returns File("page")
     }
+    private var streamsPages = false
     private val chapter = ReaderChapter(Chapter.create())
     private val scope = CoroutineScope(Dispatchers.IO)
     private val loader =
-        HttpPageLoader(chapter, source, cache, mockk(relaxed = true), scope, { true }, { true })
+        HttpPageLoader(chapter, source, cache, mockk(relaxed = true), scope, { true }, { streamsPages }, { true })
 
     private fun download(index: Int) = downloads.computeIfAbsent(index) { CompletableDeferred() }
 
@@ -95,6 +96,29 @@ class HttpPageLoaderTest {
         settled()
         loader.onPageSelected(pages[1])
         settled().sorted() shouldBe (0..4).toList()
+    }
+
+    @Test
+    fun `every page loading can be read while it downloads, for a viewer that does`() = runBlocking<Unit> {
+        streamsPages = true
+        val pages = open()
+        loader.onPageSelected(pages[0])
+        settled()
+        (pages[0].downloadStream != null) shouldBe true
+        pages[0].load()
+        settled()
+        (1..5).all { pages[it].downloadStream != null } shouldBe true
+        // Not a second copy of what is in the cache, nor of what waits
+        pages[0].downloadStream shouldBe null
+        pages[6].downloadStream shouldBe null
+    }
+
+    @Test
+    fun `the standard viewer keeps no copy of a download`() = runBlocking<Unit> {
+        val pages = open()
+        loader.onPageSelected(pages[0])
+        settled()
+        pages[0].downloadStream shouldBe null
     }
 
     @Test

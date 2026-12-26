@@ -3,11 +3,11 @@ package neiro.home
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Picture
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -71,16 +71,16 @@ internal class PageShot(
         val small: Bitmap
         val smallWidth = width / SMALLER
         val smallHeight = height / SMALLER
-        if (draw is Source.Commands && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // The pages are bitmaps in graphics memory, which only the renderer can draw
-            small = Bitmap.createBitmap(draw.picture, smallWidth, smallHeight, Bitmap.Config.HARDWARE)
-            drawn = Bitmap.createBitmap(draw.picture, width, height, Bitmap.Config.HARDWARE)
-        } else {
-            drawn = when (draw) {
-                is Source.Pixels -> draw.bitmap() ?: return null
-                is Source.Commands -> createBitmap(width, height).also { Canvas(it).drawPicture(draw.picture) }
+        when (draw) {
+            is Source.Commands -> {
+                // The pages are bitmaps in graphics memory, which only the renderer can draw
+                small = Bitmap.createBitmap(draw.picture, smallWidth, smallHeight, Bitmap.Config.HARDWARE)
+                drawn = Bitmap.createBitmap(draw.picture, width, height, Bitmap.Config.HARDWARE)
             }
-            small = drawn.scale(smallWidth, smallHeight)
+            is Source.Pixels -> {
+                drawn = draw.bitmap() ?: return null
+                small = drawn.scale(smallWidth, smallHeight)
+            }
         }
         val pixels = readable(small)
         val crop = contentOf(smallWidth, smallHeight) { x, y -> pixels[x, y] } ?: return null
@@ -164,7 +164,10 @@ internal class PageShot(
             )
         }
 
-        /** The high quality renderer draws on a surface of its own, which only the system can copy. */
+        /**
+         * The high quality renderer draws on a surface of its own, which only the system can copy: a [SurfaceView] from
+         * Android 14, a [TextureView] before.
+         */
         private fun surface(viewer: WebGpuViewer, chapter: ReaderChapter): PageShot? {
             val current = viewer.currentPage as? WebGpuViewer.ViewerReaderPage ?: return null
             val pages = chapter.pages ?: return null
@@ -174,14 +177,25 @@ internal class PageShot(
                 return PageShot(current.page.index, share, topOf(strip, current.page), draw = null)
             }
             val decor = viewer.activity.window.decorView as ViewGroup
-            val view = decor.descendants.filterIsInstance<SurfaceView>()
-                .firstOrNull { it.isShown && it.width > 0 && it.holder.surface.isValid } ?: return null
+            val view = decor.descendants.firstOrNull {
+                val hasPicture = when (it) {
+                    is SurfaceView -> it.holder.surface.isValid
+                    is TextureView -> it.isAvailable
+                    else -> false
+                }
+                hasPicture && it.isShown && it.width > 0
+            } ?: return null
             val scale = scaleOf(view.width, view.height)
             val width = (view.width * scale).roundToInt()
             val height = (view.height * scale).roundToInt()
             val bitmap = createBitmap(width, height)
             val done = CompletableFuture<Boolean>()
-            PixelCopy.request(view, bitmap, { done.complete(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
+            if (view is SurfaceView) {
+                val handler = Handler(Looper.getMainLooper())
+                PixelCopy.request(view, bitmap, { done.complete(it == PixelCopy.SUCCESS) }, handler)
+            } else {
+                done.complete((view as TextureView).getBitmap(bitmap) != null)
+            }
             return PageShot(
                 page = current.page.index,
                 share = current.page.number.toDouble() / pages.size,

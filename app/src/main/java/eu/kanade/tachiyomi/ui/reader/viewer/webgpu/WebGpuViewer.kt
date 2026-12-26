@@ -66,7 +66,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import neiro.reader.FirstFrame
+import neiro.reader.FirstFrameReader
+import neiro.reader.HighQualityReader
+import neiro.reader.HighQualityReader.showsTransition
 import tachiyomi.core.common.util.system.logcat
+import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
 import java.util.TreeSet
@@ -632,7 +637,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(prevChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (showsTransition(prevChapter, page.chapter, general.alwaysShowChapterTransition)) {
                         getPage(prevChapter, page.chapter, currentPage)
                     } else {
                         prevChapter.pages?.lastOrNull()?.let { getPage(it, currentPage) }
@@ -649,7 +654,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(nextChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (showsTransition(page.chapter, nextChapter, general.alwaysShowChapterTransition)) {
                         getPage(page.chapter, nextChapter, currentPage)
                     } else {
                         nextChapter.pages?.firstOrNull()?.let { getPage(it, currentPage) }
@@ -754,6 +759,15 @@ open class WebGpuViewer(
         return spreadPartner(readerPage) ?: readerPage
     }
 
+    /** The page at [offset], given as a fraction of the screen. */
+    protected open fun pageAt(offset: Offset): ReaderPage? {
+        val anchor = currentPage?.let(::getSpreadAnchor) as? ViewerReaderPage ?: return null
+        val partner = spreadPartner(anchor) ?: return anchor.page
+        val spread = viewerState.getPage(0) ?: return anchor.page
+        val isOnLeft = HighQualityReader.isOnLeftPage(offset.x, spread.scale, spread.x)
+        return if (isOnLeft == (anchor.spreadPosition == SpreadPosition.LEFT)) anchor.page else partner.page
+    }
+
     private fun buildSpreadPage(page: ViewerPage): ImagePage {
         if (page !is ViewerReaderPage) {
             return page.imagePage
@@ -820,9 +834,9 @@ open class WebGpuViewer(
                 activity.onViewerTap(offset)
             }
 
-            onLongTap = { _ ->
+            onLongTap = { offset ->
                 if (activity.viewModel.state.value.menuVisible || general.longTapEnabled) {
-                    (currentPage as? ViewerReaderPage)?.let { activity.onPageLongTap(it.page) }
+                    pageAt(offset)?.let { activity.onPageLongTap(it) }
                 }
             }
         }
@@ -1200,7 +1214,8 @@ open class WebGpuViewer(
                     val status = page.page.status
                     if (pageInCache(page) && status is Page.State.Error && !page.streaming) {
                         val old = page.imagePage
-                        if (old is ProgressPage) {
+                        if (old is ProgressPage || old === page.preview) {
+                            page.preview = null
                             page.imagePage = ErrorPage(this@WebGpuViewer, page, status.error)
                             cleanupImage(old)
                             viewerState.invalidate()
@@ -1259,7 +1274,9 @@ open class WebGpuViewer(
             val started = SystemClock.uptimeMillis()
             var done = false
             try {
-                buildPage(page, ImageDecoder.open(input), streaming = false) { false }
+                val first = FirstFrameReader(input)
+                if (first.isAnimation()) showFirstFrame(page, first)
+                buildPage(page, ImageDecoder.open(first.whole()), streaming = false) { false }
                 done = true
             } finally {
                 val ms = SystemClock.uptimeMillis() - started
@@ -1283,6 +1300,20 @@ open class WebGpuViewer(
             if (!pageInCache(page) || page.isDecoded || page.streamedFrom?.get() === live) return
             page.streamedFrom = WeakReference(live)
         }
+        // Off the one streaming thread, which it would hold until the whole animation is in
+        scope.launch(Dispatchers.IO) {
+            try {
+                val reader = live.reader()
+                val first = FirstFrameReader(reader) { awaitBytes(page, reader) }
+                if (first.isAnimation()) reader.use { showFirstFrame(page, first) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.DEBUG) { "No first frame while downloading: ${e.message}" }
+            } catch (e: OutOfMemoryError) {
+                logcat(LogPriority.WARN) { "First frame ran out of memory" }
+            }
+        }
         scope.launch(streamDispatcher) {
             val claimed = synchronized(lock) {
                 val ok = pageInCache(page) && !page.isDecoded && page.page.status == Page.State.DownloadImage
@@ -1293,6 +1324,9 @@ open class WebGpuViewer(
             // Paced by the download, so this is mostly how long that took.
             val started = SystemClock.uptimeMillis()
             try {
+                // Its first frame shows by itself; the rest waits for the whole file
+                val head = live.reader()
+                if (FirstFrameReader(head) { awaitBytes(page, head) }.isAnimation()) return@launch
                 live.reader().use { reader ->
                     // available() 0 stops the read after the header.
                     val headerOnly = object : FilterInputStream(reader) {
@@ -1352,6 +1386,59 @@ open class WebGpuViewer(
                     }
                 }
             }
+        }
+    }
+
+    /** Waits for something to read; false once [page] is unwanted. */
+    private fun awaitBytes(page: ViewerReaderPage, reader: DownloadStream.Reader): Boolean {
+        while (reader.available() == 0 && !reader.ended) {
+            if (!synchronized(lock) { pageInCache(page) }) return false
+            reader.await(1, STREAM_WAIT_MS)
+        }
+        return true
+    }
+
+    /** Puts the first frame of an animation in the placeholder's place, for the whole one to go on from. */
+    private suspend fun showFirstFrame(page: ViewerReaderPage, first: FirstFrameReader) {
+        if (!synchronized(lock) { pageInCache(page) && page.imagePage is ProgressPage }) return
+        val file = first.cut() ?: return
+        val dec = ImageDecoder.open(ByteArrayInputStream(file))
+        val single = try {
+            if (dec.isHdr) return
+            dec.decodeNext().use { f ->
+                // The ring says more than an empty page
+                if (FirstFrame.isBlank(f.image)) return
+                ImagePage.ImageSingle(
+                    Image(
+                        f.image,
+                        f.width,
+                        f.height,
+                        createMipMaps = false,
+                        backgroundColor = if (general.automaticBackground) null else readerBackgroundColor(),
+                    ),
+                )
+            }
+        } finally {
+            dec.close()
+        }
+        single.highQuality = false
+        single.isPlaceholder = true
+        val installed = synchronized(lock) {
+            val old = page.imagePage
+            (pageInCache(page) && old is ProgressPage && !old.destroyed).also { ok ->
+                if (!ok) return@also
+                page.preview = single
+                page.imagePage = single
+                cleanupImage(old)
+                if (old.isOnScreen) single.fadeIn()
+                if (!isDualPageMode() && !applyWideZoomIfNeeded(single)) applyFitModeAnchor(single)
+                viewerState.invalidate()
+            }
+        }
+        if (installed) {
+            logcat(LogPriority.INFO) { "First frame of ${pageName(page)}" }
+        } else {
+            single.cleanup()
         }
     }
 
@@ -1526,6 +1613,13 @@ open class WebGpuViewer(
 
             // The preview's textures become the image, or frame 0; one since replaced or freed
             // (a settings reset) leaves a fresh image to install instead.
+            val first = page.preview as? ImagePage.ImageSingle
+            if (animated && !dec.isHdr && first?.image?.width == firstFrame.width &&
+                first.image?.height == firstFrame.height
+            ) {
+                // From showFirstFrame
+                preview = first
+            }
             val shown = preview?.takeIf { synchronized(lock) { page.imagePage === it && !it.destroyed } }
             // Only a page the reader hasn't zoomed re-homes for its trim, unless a crop resizes it.
             val placed = shown?.let { Triple(it.x, it.y, it.scale) }

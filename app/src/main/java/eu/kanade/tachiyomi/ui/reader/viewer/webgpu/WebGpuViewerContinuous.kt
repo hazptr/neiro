@@ -8,10 +8,13 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuous
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelInput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import neiro.reader.HighQualityReader
+import neiro.reader.StripReading
 import kotlin.math.max
 
 class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = false) :
@@ -69,7 +72,7 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         state.backgroundColor = readerBackgroundColor()
 
         state.onViewport = { lastWhole ->
-            val readThrough = lastWhole.takeUnless { isAboveLanding(it) }
+            val readThrough = lastWhole.takeIf { isReadThrough(it) }
             val pageChanged = readThrough !== lastReadThrough
             if (pageChanged) {
                 lastReadThrough = readThrough
@@ -107,8 +110,7 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     @Volatile
     private var lastTop: ViewerPage? = null
 
-    /** Where the last jump went, until the reader has gone back up past it. */
-    private var landing: ViewerPage? = null
+    private val reading = StripReading()
 
     /**
      * Mark [imagePage] read - its bottom has cleared the viewport, which is later than
@@ -117,21 +119,26 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
      */
     private fun select(imagePage: ImagePage) {
         val page = readerPageFor(imagePage) ?: return
+        reading.read(page)
         scope.launch { activity.onPageSelected(page, selectMusic = false) }
     }
 
-    /**
-     * Whether [imagePage] is the one above the page jumped to, which the jump went past without reading it. It counts as
-     * read through while nothing on screen is, and from the slightest scroll up.
-     */
-    private fun isAboveLanding(imagePage: ImagePage?): Boolean {
-        val landing = landing ?: return false
-        val page = currentPage ?: return false
-        if (page === landing) return imagePage != null && imagePage === state.getPage(-1)
-        if (page.next !== landing) return false
-        if (isSliverAtTop()) return imagePage != null && imagePage === state.getPage(0)
-        this.landing = null
-        return false
+    private fun isReadThrough(imagePage: ImagePage?): Boolean {
+        val top = currentPage
+        return reading.counts(
+            item = imagePage?.let { if (it is TransitionPage) it.item() else viewerPageFor(it)?.item() },
+            isAbove = imagePage != null && imagePage === state.getPage(-1),
+            top = top?.item(),
+            isSliver = isSliverAtTop(),
+            next = { top?.next?.item() },
+        )
+    }
+
+    private fun TransitionPage.item() = StripReading.Item.Transition(prevChapter)
+
+    private fun ViewerPage.item(): StripReading.Item = when (this) {
+        is ViewerReaderPage -> StripReading.Item.Page(page)
+        else -> StripReading.Item.Transition(prevChapter)
     }
 
     /**
@@ -165,7 +172,7 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
     private fun readerPageFor(imagePage: ImagePage): ReaderPage? {
         // Off the page itself: a transition page is never currentPage (the scroll walk stops
         // before it), so it is the first thing a preload evicts.
-        if (imagePage is TransitionPage) return imagePage.prevChapter?.pages?.lastOrNull()
+        if (imagePage is TransitionPage) return reading.endOf(imagePage.prevChapter)
 
         // Only an image page needs the lookup - nothing on it names its ReaderPage. Evicted
         // means scrolled well clear of, so there is no progress left to report.
@@ -176,7 +183,6 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         state.onViewport = null
         lastReadThrough = null
         lastTop = null
-        landing = null
         wasAtEdge = null
         super.destroy()
     }
@@ -189,9 +195,31 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
     override fun moveLeft() = scrollByHalfPage(-1)
 
+    override fun setChapters(chapters: ViewerChapters) {
+        val isOpening = currentPage == null
+        super.setChapters(chapters)
+        if (isOpening) (currentPage as? ViewerReaderPage)?.let { reading.landedOn(it.page) }
+    }
+
+    override fun pageAt(offset: Offset): ReaderPage? {
+        val pressed = HighQualityReader.stripPageAt(
+            x = offset.x,
+            y = offset.y,
+            scale = state.scale,
+            offsetX = state.offsetX,
+            scrollY = state.scrollY,
+            height = state.height,
+            pages = (0..ImageViewerContinuousState.MAX_VISIBLE_PAGES).asSequence().map(state::getPage)
+                .takeWhile { it != null }.filterNotNull(),
+            pageHeight = state::getPageHeight,
+            slotHeight = state::getPageSlotHeight,
+        )
+        return pressed?.let { (viewerPageFor(it) as? ViewerReaderPage)?.page }
+    }
+
     override fun moveToPage(page: ReaderPage) {
         super.moveToPage(page)
-        landing = currentPage
+        reading.landedOn(page)
         wasAtEdge = null
         lastReadThrough = null
         lastTop = null
