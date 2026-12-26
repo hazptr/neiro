@@ -1,0 +1,445 @@
+package neiro.pictures
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import eu.kanade.core.preference.PreferenceMutableState
+import eu.kanade.core.preference.asState
+import eu.kanade.presentation.history.HistoryScreen
+import eu.kanade.presentation.history.HistoryUiModel
+import eu.kanade.presentation.library.components.LibraryContent
+import eu.kanade.presentation.manga.MangaScreen
+import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
+import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
+import eu.kanade.presentation.reader.appbars.ReaderAppBars
+import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.presentation.updates.UpdateScreen
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.history.HistoryViewModel
+import eu.kanade.tachiyomi.ui.home.HomeRoute
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.updates.UpdatesItem
+import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import mihon.core.navigation.rememberNavigator
+import neiro.chapters.ChapterSheetActions
+import neiro.chapters.ChapterSheetState
+import neiro.chapters.GroupsSummary
+import neiro.discover.TryNextSeries
+import neiro.home.Away
+import neiro.home.HomeActions
+import neiro.home.HomeContent
+import neiro.home.HomeLayout
+import neiro.home.HomePage
+import neiro.home.HomeSeries
+import neiro.home.HomeTabs
+import neiro.home.LocalHomeWords
+import neiro.home.NewSeries
+import neiro.home.OpensOn
+import neiro.home.PageCrop
+import neiro.home.PageImages
+import neiro.home.SavedPage
+import neiro.home.TryNextActions
+import neiro.library.LibraryViews
+import neiro.library.SeriesKey
+import neiro.look.TabMark
+import neiro.look.hasColumns
+import neiro.preview.ChapterLanguageDisplay
+import neiro.settings.NeiroSettingsScreen
+import neiro.setup.SetupFirst
+import neiro.setup.SetupLibrary
+import neiro.uploads.ChapterListFilter
+import neiro.uploads.ChapterUploads
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.TriState
+import tachiyomi.domain.history.model.HistoryWithRelations
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.updates.model.UpdatesWithRelations
+import tachiyomi.presentation.core.components.material.Scaffold
+import java.io.File
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+
+typealias Screen = @Composable () -> Unit
+
+/** What is drawn, by the name it is asked for. A new one is a composable that gets its state from [Shelf]. */
+internal val screens: Map<String, Screen> = linkedMapOf(
+    "series" to { Series(Shelf.reading, Shelf.READING, Shelf.READ) },
+    "series-found" to { Series(Shelf.found, Shelf.FOUND, read = 0) },
+    "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
+    "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
+    "home" to { Tab(HomeRoute) { Home() } },
+    "library" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid) } },
+    "library-covers" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.CompactGrid) } },
+    "library-list" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } },
+    "updates" to { Tab(TopLevelRoute.Updates) { Updates() } },
+    "history" to { Tab(TopLevelRoute.History) { History(message = null) } },
+    "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
+    "settings" to { SettingsMainScreen.Content() },
+    "settings-neiro" to { NeiroSettingsScreen.Content() },
+    "settings-appearance" to { SettingsAppearanceScreen.Content() },
+    "reader" to { Reader() },
+)
+
+/** [content] as [tab], with the app's bar and Home's words. */
+@Composable
+private fun Tab(tab: TopLevelRoute, content: Screen) {
+    val bar = HomeTabs.parse("")
+    HomeLayout(
+        tabNavigator = rememberNavigator(tab),
+        tabs = bar,
+        words = HomeTabs.words(bar),
+        mark = { if (it == TopLevelRoute.Browse) TabMark(3, "3") else null },
+        need = null,
+    ) { if (it == tab) content() }
+}
+
+@Composable
+private fun SetUp(library: SetupLibrary) = SetupFirst(
+    places = OpensOn.entries,
+    opensOn = OpensOn.READING,
+    onOpensOn = {},
+    listsInBar = false,
+    onListsInBar = {},
+    onStart = {},
+    library = library,
+)
+
+@Composable
+private fun Series(manga: Manga, count: Int, read: Int) {
+    val chapters = remember { Shelf.chapters(manga, count, read) }
+    val groups = chapters.flatMap { it.chapter.scanlators }.toSet()
+    val state = remember {
+        MangaViewModel.State.Success(
+            manga = manga,
+            source = Shelf.source,
+            sourceName = Shelf.source.name,
+            isFromSource = false,
+            chapters = chapters,
+            availableScanlators = groups,
+            excludedScanlators = emptySet(),
+            listFilter = ChapterListFilter.Settings(
+                hiddenLanguages = emptySet(),
+                mode = ChapterUploads.Mode.ALL_UPLOADS,
+                order = emptyList(),
+                keptUrls = emptySet(),
+            ),
+        )
+    }
+    val sheet = ChapterSheetState(
+        unread = TriState.DISABLED,
+        downloaded = TriState.DISABLED,
+        downloadedLocked = false,
+        bookmarked = TriState.DISABLED,
+        languages = emptyList(),
+        hiddenLanguages = emptySet(),
+        groups = GroupsSummary(ChapterUploads.Mode.ALL_UPLOADS, groups.size, groups.size),
+        groupRows = groups.toList(),
+        hiddenGroups = emptySet(),
+        groupsOwnChoice = false,
+        sorting = Manga.CHAPTER_SORTING_SOURCE,
+        sortDescending = true,
+        fromPlace = true,
+        displayMode = Manga.CHAPTER_DISPLAY_NAME,
+        languageDisplay = ChapterLanguageDisplay.NAME,
+        thumbnails = false,
+    )
+    val noActions = ChapterSheetActions(
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    )
+    MangaScreen(
+        state = state,
+        snackbarHostState = remember { SnackbarHostState() },
+        nextUpdate = manga.nextUpdate,
+        isTabletUi = hasColumns(),
+        chapterSwipeStartAction = LibraryPreferences.ChapterSwipeAction.Disabled,
+        chapterSwipeEndAction = LibraryPreferences.ChapterSwipeAction.Disabled,
+        navigateUp = {},
+        onChapterClicked = {},
+        onDownloadChapter = { _, _ -> },
+        downloadProgressProvider = { 0 },
+        onAddToLibraryClicked = {},
+        onWebViewClicked = {},
+        onWebViewLongClicked = {},
+        onTrackingClicked = {},
+        onTagSearch = {},
+        onFilterButtonClicked = {},
+        chapterSheet = sheet to noActions,
+        onRefresh = {},
+        onContinueReading = {},
+        onSearch = { _, _ -> },
+        onCoverClicked = {},
+        onShareClicked = {},
+        onDownloadActionClicked = {},
+        onEditCategoryClicked = {},
+        onEditFetchIntervalClicked = {},
+        onMigrateClicked = {},
+        onEditNotesClicked = {},
+        onMultiBookmarkClicked = { _, _ -> },
+        onMultiMarkAsReadClicked = { _, _ -> },
+        onMarkPreviousAsReadClicked = {},
+        onMultiDeleteClicked = {},
+        onChapterSwipe = { _, _ -> },
+        onChapterSelected = { _, _, _ -> },
+        onAllChapterSelected = {},
+        onInvertSelection = {},
+    )
+}
+
+/** Series being read, the first left on a page, then one with a break, one with nothing left. */
+private val homeContent = HomeContent(
+    reading = (0..7).map { at ->
+        val series = Shelf.series(at)
+        val chapter = series.id * 1_000 + 15
+        HomeSeries(
+            mangaId = series.id,
+            key = SeriesKey(series.source, series.url),
+            title = series.title,
+            cover = series.asMangaCover(),
+            chapterId = chapter,
+            chapterNumber = 15.0,
+            chapterName = "Chapter 15: The Shifting Reef",
+            page = if (at % 2 == 0) savedPage(series.id, chapter) else null,
+            pageShape = if (at % 2 == 0) 2 / 3f else null,
+            lastNumber = 14.0,
+            left = 9 - at,
+            minutes = 6,
+            away = if (at == 2) Away(5, Away.Unit.entries.last()) else null,
+            newCount = at % 3,
+            isUpToDate = at == 7,
+            expected = if (at == 7) (Shelf.now + 2.days).toEpochMilliseconds() else null,
+        )
+    },
+    complete = true,
+)
+
+private fun savedPage(manga: Long, chapter: Long): SavedPage {
+    val file = File(System.getProperty("java.io.tmpdir"), "neiro-page-$manga.webp")
+    val picture = Drawn.picture("https://neiro.invalid/page/0")
+    file.outputStream().use { picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
+    PageImages.keep(8)
+    PageImages.put(file, picture)
+    return SavedPage(manga, chapter, share = 0.4, page = 11, top = null, PageCrop.FULL, file, savedAt = 0)
+}
+
+@Composable
+private fun Home() = Scaffold { padding ->
+    HomePage(
+        content = homeContent,
+        alsoNew = remember {
+            MutableStateFlow(
+                (8..12).map { at ->
+                    val series = Shelf.series(at)
+                    val numbers = 20.0..20.0 + at % 3
+                    NewSeries(
+                        series.id,
+                        series.title,
+                        series.asMangaCover(),
+                        1 + at % 3,
+                        0,
+                        numbers,
+                        Shelf.now - at.hours,
+                    )
+                },
+            )
+        },
+        scroll = LocalHomeWords.current?.scroll ?: rememberScrollState(),
+        padding = padding,
+        actions = remember { HomeActions({ _, _, _ -> }, {}, {}, {}, {}, {}) },
+        onUpdate = {},
+        tryNext = (13..20).map { at ->
+            val series = Shelf.series(at)
+            val reason =
+                if (at % 2 == 0) TryNextSeries.Reason.NotStarted(at * 7) else TryNextSeries.Reason.Stopped(at * 1.0)
+            TryNextSeries(series.id, SeriesKey(series.source, series.url), series.title, series.asMangaCover(), reason)
+        },
+        tryNextActions = remember { TryNextActions({}, {}, {}, {}) },
+        added = remember { emptyFlow() },
+        onAdded = {},
+    )
+}
+
+@Composable
+private fun Library(mode: LibraryDisplayMode) {
+    val views = remember {
+        val all = listOf(LibraryViews.all(LibrarySort.default)) + Shelf.categories
+        LibraryViews.instance.build(
+            all.associateWith { view -> Shelf.library.filter { view.id in it.libraryManga.categories }.map { it.id } },
+            all,
+        )
+    }
+    val scope = rememberCoroutineScope()
+    val preferences = remember { InMemoryPreferenceStore() }
+    val display = remember {
+        val preference = preferences.getObjectFromString("mode", mode, { "" }, { mode })
+        preference.asState(scope)
+    }
+    val columns: PreferenceMutableState<Int> = remember { preferences.getInt("columns", 0).asState(scope) }
+    Scaffold { padding ->
+        LibraryContent(
+            categories = views.keys.toList(),
+            searchQuery = null,
+            selection = emptySet(),
+            contentPadding = padding,
+            currentPage = 0,
+            hasActiveFilters = false,
+            showPageTabs = true,
+            onChangeCurrentPage = {},
+            onClickManga = {},
+            onContinueReadingClicked = {},
+            onToggleSelection = { _, _ -> },
+            onToggleRangeSelection = { _, _ -> },
+            onRefresh = { false },
+            onGlobalSearchClicked = {},
+            getItemCountForCategory = { views[it]?.size },
+            getDisplayMode = { display },
+            getColumnsForOrientation = { columns },
+            getItemsForCategory = { view -> Shelf.library.filter { it.id in views[view].orEmpty() } },
+        )
+    }
+}
+
+@Composable
+private fun Updates() = UpdateScreen(
+    state = remember {
+        UpdatesViewModel.State(
+            isLoading = false,
+            items = Shelf.library.take(9).flatMapIndexed { at, item ->
+                Shelf.chapters(item.libraryManga.manga, count = 30, read = 28).take(1 + at % 3).map { (chapter) ->
+                    val manga = item.libraryManga.manga
+                    val update = UpdatesWithRelations(
+                        mangaId = manga.id,
+                        mangaTitle = manga.title,
+                        chapterId = chapter.id,
+                        chapterName = chapter.name,
+                        scanlator = chapter.scanlator,
+                        chapterUrl = chapter.url,
+                        read = at == 4,
+                        bookmark = chapter.bookmark,
+                        lastPageRead = if (at == 3) 7 else 0,
+                        sourceId = manga.source,
+                        dateFetch = Shelf.now - (at * 9).hours,
+                        coverData = manga.asMangaCover(),
+                    )
+                    UpdatesItem(update, { Download.State.NOT_DOWNLOADED }, { 0 })
+                }
+            },
+        )
+    },
+    snackbarHostState = remember { SnackbarHostState() },
+    lastUpdated = (Shelf.now - 2.hours).toEpochMilliseconds(),
+    onClickCover = {},
+    onSelectAll = {},
+    onInvertSelection = {},
+    onCalendarClicked = {},
+    onUpdateLibrary = { false },
+    onDownloadChapter = { _, _ -> },
+    onMultiBookmarkClicked = { _, _ -> },
+    onMultiMarkAsReadClicked = { _, _ -> },
+    onMultiDeleteClicked = {},
+    onUpdateSelected = { _, _, _ -> },
+    onOpenChapter = {},
+    onFilterClicked = {},
+    hasActiveFilters = false,
+)
+
+@Composable
+private fun History(message: String?, action: String? = null) {
+    val snackbars = remember { SnackbarHostState() }
+    if (message != null) {
+        LaunchedEffect(Unit) { val _ = snackbars.showSnackbar(message, action, duration = SnackbarDuration.Indefinite) }
+    }
+    HistoryScreen(
+        state = remember {
+            val items = (0..11).map { at ->
+                val series = Shelf.series(at)
+                HistoryWithRelations(
+                    id = at.toLong(),
+                    chapterId = at.toLong(),
+                    mangaId = series.id,
+                    title = series.title,
+                    chapterNumber = if (at == 5) -1.0 else 14.5 + at * 40,
+                    readAt = Shelf.now - (at * 7).hours,
+                    readDuration = 60_000,
+                    coverData = series.asMangaCover().copy(isMangaFavorite = at != 3),
+                )
+            }
+            val days = items.groupBy { it.readAt!!.toLocalDateTime(TimeZone.currentSystemDefault()).date }
+            HistoryViewModel.State(
+                list = days.flatMap { (day, all) ->
+                    listOf(HistoryUiModel.Header(day)) + all.map(HistoryUiModel::Item)
+                },
+            )
+        },
+        snackbarHostState = snackbars,
+        onSearchQueryChange = {},
+        onClickCover = {},
+        onClickResume = { _, _ -> },
+        onClickFavorite = {},
+        onDialogChange = {},
+    )
+}
+
+@Composable
+private fun Reader() = Box(Modifier.fillMaxSize()) {
+    Image(
+        bitmap = remember { Drawn.picture("https://neiro.invalid/page/0").asImageBitmap() },
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Fit,
+    )
+    ReaderAppBars(
+        visible = true,
+        mangaTitle = Shelf.reading.title,
+        chapterTitle = "Chapter 15: Which Has the Longest Name of All of Them",
+        navigateUp = {},
+        onClickTopAppBar = {},
+        bookmarked = true,
+        onToggleBookmarked = {},
+        onOpenInWebView = {},
+        onOpenInBrowser = {},
+        onShare = {},
+        chapterNavigatorType = ChapterNavigatorType.HORIZONTAL_RTL,
+        verticalNavigatorHeight = 0.6f,
+        onNextChapter = {},
+        enabledNext = true,
+        onPreviousChapter = {},
+        enabledPrevious = false,
+        currentPage = 12,
+        totalPages = 148,
+        onPageIndexChange = {},
+        onPageIndexChangeFinished = {},
+        showAutoScrollControls = false,
+        onAutoScrollFaster = {},
+        onStartAutoScroll = {},
+        onAutoScrollSlower = {},
+        readingMode = ReadingMode.RIGHT_TO_LEFT,
+        onClickReadingMode = {},
+        orientation = ReaderOrientation.FREE,
+        onClickOrientation = {},
+        cropEnabled = true,
+        onClickCropBorder = {},
+        onClickSettings = {},
+    )
+}

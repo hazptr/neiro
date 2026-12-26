@@ -1,0 +1,218 @@
+package neiro.pictures
+
+import android.app.Application
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.manga.ChapterList
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.todayIn
+import neiro.db.TestDatabase
+import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterStats
+import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaRating
+import tachiyomi.domain.manga.model.MangaStats
+import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.source.model.StubSource
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+
+/**
+ * The series in the pictures: books old enough to be anyone's, one with a made up name far too long, some in other
+ * scripts. Chapter names, groups and texts are made up.
+ */
+internal object Shelf {
+
+    /** Today at half past nine: some of the app asks for the day where the pictures' own clock doesn't reach. */
+    val now: Instant = Clock.System.todayIn(TimeZone.UTC).atTime(9, 30).toInstant(TimeZone.UTC)
+
+    val source = StubSource(id = 1, language = "en", name = "Shelf")
+
+    private val titles = listOf(
+        "Twenty Thousand Leagues Under the Seas",
+        "Moby-Dick; or, The Whale",
+        "Carmilla",
+        "I Was the Third Lighthouse Keeper's Apprentice, but the Sea Monster Keeps Asking Me for Cooking Lessons",
+        "吾輩は猫である",
+        "The Count of Monte Cristo",
+        "Frankenstein; or, The Modern Prometheus",
+        "Emma",
+        "西遊記",
+        "The Strange Case of Dr Jekyll and Mr Hyde",
+        "ألف ليلة وليلة",
+        "Alice's Adventures in Wonderland",
+        "홍길동전",
+        "Rip Van Winkle",
+        "Around the World in Eighty Days",
+        "The Time Machine",
+        "The Wonderful Wizard of Oz",
+        "Dracula",
+        "A Princess of Mars",
+        "Война и мир",
+        "Treasure Island",
+        "Donaudampfschifffahrtsgesellschaft",
+        "The Invisible Man",
+        "Little Women",
+    )
+
+    private val names = listOf(
+        "The Shifting Reef",
+        "",
+        "An Unknown Species of Whale",
+        "At Random",
+        "Which Has the Longest Name of All of Them, as Its Author Was Paid by the Word",
+        "Ned Land",
+        "",
+        "Full Steam",
+    )
+
+    /** The one whose page is shown: in the middle of it, with everything a source can give. */
+    val reading = series(0).copy(
+        author = "Jules Verne",
+        artist = "Alphonse de Neuville",
+        description = "In the year 1866 the whole maritime population was troubled by a thing at sea: long, spindle " +
+            "shaped, sometimes phosphorescent, and much larger and faster than a whale. A professor, his servant and " +
+            "a harpooner set out to find it, and are found by it.\n\nWhat follows is a journey through every ocean, " +
+            "with a host who has sworn off the land and will not say why.",
+        genre = listOf("Adventure", "Science fiction", "Sea", "Classic", "Mystery", "Seinen", "Full color"),
+        altTitles = listOf("Vingt mille lieues sous les mers", "海底二万里"),
+        status = MangaStatus.Ongoing,
+        banner = "https://neiro.invalid/banner/0",
+        rating = MangaRating(87, 1_904),
+        stats = MangaStats(views = 1_250_000, likes = 48_200, followers = 9_310),
+        nextUpdate = now + 3.days,
+        language = "en",
+        originalLanguage = "fr",
+    )
+
+    /** Not in the library, and hardly anything known of it. */
+    val found = series(3).copy(favoriteAt = null, description = null, thumbnailUrl = null)
+
+    val categories = listOf("Reading", "Someday, when there is more time", "Finished")
+        .mapIndexed { at, name -> Category(id = at + 1L, name = name, order = at.toLong(), flags = 0) }
+
+    val library: List<LibraryItem> = titles.indices.map { at ->
+        val total = 12L + at * 17 % 230
+        val read = if (at % 5 == 4) 0 else total * (at * 3 % 11) / 10
+        val unread = (total - read).coerceAtLeast(0)
+        val downloads = if (at % 3 == 0) at * 4 else 0
+        LibraryItem(
+            libraryManga = LibraryManga(
+                manga = series(at),
+                categories = listOf(1L + at % 3),
+                totalChapters = total,
+                readCount = total - unread,
+                bookmarkCount = 0,
+                latestUpload = now - at.days,
+                chapterFetchedAt = now - (at * 2).days,
+                lastRead = (now - (at * 3 % 7).days).takeIf { read > 0 },
+            ),
+            downloadCount = downloads,
+            unreadCount = unread,
+            isLocal = at == 7,
+            sourceName = source.name,
+            sourceLanguage = "en",
+            badges = LibraryItem.Badges(downloads, unread, at == 7, if (at % 4 == 0) "en" else ""),
+        )
+    }
+
+    fun series(at: Int): Manga = Manga.create().copy(
+        id = at + 1L,
+        source = source.id,
+        url = "/series/$at",
+        title = titles[at],
+        favoriteAt = now - (400 - at).days,
+        thumbnailUrl = "https://neiro.invalid/cover/$at",
+        initialized = true,
+    )
+
+    /** The chapters of [series], the newest first, [read] of them read; the one after them is begun. */
+    fun chapters(series: Manga, count: Int, read: Int): List<ChapterList.Item> = (count downTo 1).map { number ->
+        val name = names[number % names.size]
+        val shown = if (number == count - 2) "$number.5" else "$number"
+        ChapterList.Item(
+            chapter = Chapter.create().copy(
+                id = series.id * 1_000 + number,
+                mangaId = series.id,
+                url = "${series.url}/$number",
+                name = if (name.isEmpty()) "Chapter $shown" else "Chapter $shown: $name",
+                number = shown,
+                volume = if (number < 9) "1" else "2",
+                sourceOrder = (count - number).toLong(),
+                read = number <= read,
+                bookmark = number % 6 == 0,
+                lastPageRead = if (read > 0 && number == read + 1) 11 else 0,
+                dateUpload = now - ((count - number) * 7).days,
+                dateFetch = now - ((count - number) * 7).days,
+                scanlators = listOf(if (number % 5 == 0) "Night Harbour Scans" else "Tidewater"),
+                stats = ChapterStats(views = number * 1_204L, likes = number * 31L),
+                hasMusic = number == read + 2,
+            ),
+            downloadState = if (number in read..read + 3) Download.State.DOWNLOADED else Download.State.NOT_DOWNLOADED,
+        )
+    }
+
+    /** Whether [text] is, or has, one of the names here: those may be longer than their place. */
+    fun isName(text: String): Boolean =
+        (
+            titles + names.filter { it.isNotEmpty() }.map { it.take(40) } + categories.map { it.name } +
+                reading.genre!!.first() +
+                reading.description!!.take(40) + reading.altTitles!!.first()
+            ).any { it in text }
+
+    /** Puts the library into the [app]'s database, for what the app looks up itself. */
+    fun fill(app: Application) = runBlocking {
+        TestDatabase(app.getDatabasePath("tachiyomi.db").apply { parentFile!!.mkdirs() }).use { db ->
+            categories.forEach { db.category(it.id, it.name) }
+            library.forEach { item ->
+                val series = item.libraryManga.manga
+                // The app's own local source: any other would be missing
+                db.manga(series.id, series.url, source = 0, favorite = series.id != found.id)
+                db.exec(
+                    "UPDATE manga SET remote_title = ?, remote_cover = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
+                    series.title,
+                    series.thumbnailUrl,
+                    series.id,
+                )
+                db.exec("INSERT INTO manga_category VALUES (?, ?)", series.id, item.libraryManga.categories.single())
+            }
+            (chapters(reading, READING, READ) + chapters(found, FOUND, read = 0)).forEach { (chapter) ->
+                db.exec(
+                    """
+                    INSERT INTO chapter(id, manga_id, remote_url, remote_name, remote_number, remote_scanlators,
+                        remote_order, remote_memo, remote_content_access, remote_stats, remote_has_music, user_read,
+                        user_bookmark, user_last_page_read, state_date_fetch)
+                    VALUES (?, ?, ?, ?, ?, '[]', ?, CAST('{}' AS BLOB), 0, '{}', 0, ?, 0, ?, 0)
+                    """,
+                    chapter.id,
+                    chapter.mangaId,
+                    chapter.url,
+                    chapter.name,
+                    chapter.number,
+                    chapter.sourceOrder,
+                    if (chapter.read) 1 else 0,
+                    chapter.lastPageRead,
+                )
+                if (chapter.mangaId != reading.id || chapter.chapterNumber > READ + 1) return@forEach
+                val at = now - 2.hours - (READ + 1 - chapter.chapterNumber.toInt()).days
+                db.exec(
+                    "INSERT INTO history(manga_id, chapter_id, read_at, read_duration) VALUES (?, ?, ?, 60000)",
+                    chapter.mangaId,
+                    chapter.id,
+                    at.toEpochMilliseconds(),
+                )
+            }
+        }
+    }
+
+    const val READING = 24
+    const val READ = 14
+    const val FOUND = 5
+}

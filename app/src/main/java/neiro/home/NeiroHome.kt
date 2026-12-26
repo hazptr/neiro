@@ -274,13 +274,14 @@ private fun TabContent(tab: TopLevelRoute) {
 private val LocalHomeTabNavigator = compositionLocalOf<Navigator?> { null }
 
 @Composable
-private fun HomeLayout(
+internal fun HomeLayout(
     tabNavigator: Navigator,
     tabs: List<TopLevelRoute>,
     words: List<TopLevelRoute>,
     mark: @Composable (TopLevelRoute) -> TabMark?,
     /** What runs, over the bar. */
     need: Need?,
+    content: @Composable (TopLevelRoute) -> Unit = { TabContent(it) },
 ) {
     val resultEventBus = LocalResultEventBus.current
     val preferences = HomePreferences.instance
@@ -355,7 +356,7 @@ private fun HomeLayout(
                     LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
                 ) {
-                    if (tab != HomeRoute && tab in words) HomeList { TabContent(tab) } else TabContent(tab)
+                    if (tab != HomeRoute && tab in words) HomeList { content(tab) } else content(tab)
                 }
             }
             if (words.size > 1 && HomeRoute in tabs) {

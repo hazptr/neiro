@@ -540,3 +540,44 @@ tasks.withType<Test>().configureEach {
     dependsOn(neiroSqliteNativesSync)
     systemProperty("java.library.path", neiroLibraryPath.get())
 }
+
+// Pictures of the app's screens, drawn on this machine (src/pictures, neiro.pictures.Pictures). Only with
+// -Pneiro.pictures, so no other build or test pays for it. The task builds them and writes what starts them, a Java
+// argument file: nothing waits for Gradle while they are drawn
+if (providers.gradleProperty("neiro.pictures").isPresent) {
+    android {
+        testOptions.unitTests.isIncludeAndroidResources = true
+        sourceSets.getByName("test").kotlin.directories.add("src/pictures/java")
+    }
+    val androidJar = configurations.create("neiroPicturesAndroid") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+    dependencies {
+        androidJar(neiro.robolectric.android)
+        testImplementation(neiro.robolectric)
+        testImplementation(neiro.junit4)
+    }
+    val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")
+    val androidJarSync = tasks.register<Sync>("neiroPicturesAndroid") {
+        from(androidJar)
+        into(androidJarDir)
+    }
+    tasks.register("neiroPictures") {
+        val classes = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
+        val properties = mapOf(
+            "java.library.path" to neiroSqliteLibraryPath.path,
+            "robolectric.offline" to "true",
+            "robolectric.dependency.dir" to androidJarDir.get().asFile.path,
+        )
+        val file = layout.buildDirectory.file("neiro/pictures.args")
+        dependsOn(androidJarSync, neiroSqliteNativesSync)
+        inputs.files(classes)
+        inputs.property("properties", properties)
+        outputs.file(file)
+        doLast {
+            val lines = properties.map { (key, value) -> "-D$key=$value" } + "-cp" + classes.asPath
+            file.get().asFile.writeText(lines.joinToString("\n", postfix = "\n") { "\"$it\"" })
+        }
+    }
+}
