@@ -3,8 +3,16 @@ package neiro.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -15,9 +23,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.launch
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.abs
 import kotlin.math.sign
 import androidx.compose.material3.SnackbarHost as MaterialSnackbarHost
@@ -25,7 +39,34 @@ import androidx.compose.material3.SnackbarHost as MaterialSnackbarHost
 /** Every bar of the app that says something for a while; it can be swiped away to either side and down. */
 @Composable
 fun SnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) =
-    MaterialSnackbarHost(hostState, modifier) { data -> Snackbar(data, Modifier.swipeAway(data::dismiss)) }
+    MaterialSnackbarHost(hostState, modifier) { data -> Bar(data) }
+
+/** Material's, which leaves nothing over and under a text of three lines. */
+@Composable
+private fun Bar(data: SnackbarData) {
+    val visuals = data.visuals
+    Snackbar(
+        modifier = Modifier.swipeAway(data::dismiss).padding(12.dp),
+        action = visuals.actionLabel?.let { label ->
+            {
+                val colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)
+                TextButton(onClick = data::performAction, colors = colors) { Text(label) }
+            }
+        },
+        dismissAction = if (visuals.withDismissAction) {
+            {
+                IconButton(onClick = data::dismiss) {
+                    Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_close))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        // Grows with the text; at the usual size a bar of two lines is as high as Material's
+        Text(visuals.message, Modifier.padding(vertical = with(LocalDensity.current) { 6.sp.toDp() }))
+    }
+}
 
 @Composable
 private fun Modifier.swipeAway(onAway: () -> Unit): Modifier {
