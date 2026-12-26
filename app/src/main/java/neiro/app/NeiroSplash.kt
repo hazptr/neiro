@@ -5,6 +5,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.core.splashscreen.SplashScreen
 
@@ -24,7 +25,11 @@ object NeiroSplash {
         content.viewTreeObserver.addOnPreDrawListener(
             object : ViewTreeObserver.OnPreDrawListener {
                 override fun onPreDraw(): Boolean {
-                    if (SystemClock.uptimeMillis() < end) return false
+                    if (SystemClock.uptimeMillis() < end) {
+                        // Compose lays out what changed when it draws: this way it is done by the time it may
+                        ((content as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.requestLayout()
+                        return false
+                    }
                     content.viewTreeObserver.removeOnPreDrawListener(this)
                     return true
                 }

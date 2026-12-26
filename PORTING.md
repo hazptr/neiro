@@ -131,7 +131,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's notifiers and `LogoHeader` take `neiro.app.neiroMark` where they had `ic_mihon`, `LogoHeader` with `neiro.app.neiroInk()` for its tint.
   One `neiro.app.NeiroSplash.letBrushFinish` call right after Mihon's `setSplashScreenExitAnimation` in
   `MainActivity` holds the first frame on Android 12+ until the brush is done. Neiro sets no exit listener
-  there, like Mihon: the system fades the splash out itself. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
+  there, like Mihon: the system fades the splash out itself. While it holds the frame it asks the content for its layout, so
+  what loads meanwhile is composed by then. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
   `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after each Mihon merge, and check the hook still sits after Mihon's call.
   The entries, drawings, colors and themes (`ic_launcher*`, `ic_mihon`, `neiro_mark_*`, `neiro_splash_<mark>`, `neiro_splash_still`,
   `neiro_splash_themes.xml`, `values*/neiro_icon.xml`, `app/src/icons`) are generated outside the repo: `python3 src/app.py <this checkout>`
