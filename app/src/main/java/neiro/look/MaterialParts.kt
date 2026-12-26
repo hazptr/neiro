@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
@@ -62,6 +63,15 @@ internal object MaterialParts : AppLookParts() {
         autoSize = titleSize(MaterialTheme.typography.titleLarge),
         maxLines = if (onOneLine) 1 else 3,
         overflow = TextOverflow.Ellipsis,
+    )
+
+    @Composable
+    override fun headerTitle(text: String) = HeaderTitle(
+        style = MaterialTheme.typography.titleLarge.copy(
+            color = MaterialTheme.colorScheme.onBackground,
+            lineHeight = 1.27.em,
+        ),
+        largest = 32.sp,
     )
 
     @Composable

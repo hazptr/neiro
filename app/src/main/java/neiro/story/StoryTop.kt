@@ -1,9 +1,6 @@
 package neiro.story
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,82 +9,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
-import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.util.system.openInBrowser
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
-import mihon.icons.materialsymbols.rounded.Book
-import mihon.icons.materialsymbols.rounded.CopyAll
-import mihon.icons.materialsymbols.rounded.Link
-import mihon.icons.materialsymbols.rounded.Person
 import neiro.downloads.rememberHiddenDownloads
-import neiro.gestures.Gesture
-import neiro.home.HomeMenuBox
-import neiro.home.HomeMenuItem
-import neiro.home.movingCoverColors
-import neiro.look.CoverFlights
-import neiro.look.PictureEdge
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.match.UnmatchedChips
 import neiro.place.SeriesStand
-import neiro.preview.BannerPicture
 import neiro.preview.appLocale
-import neiro.preview.compactCount
-import neiro.preview.contentRatingLabel
-import neiro.preview.firstOf
 import neiro.preview.nextDay
-import neiro.preview.percent
-import neiro.preview.progress
-import neiro.preview.rememberBanner
-import neiro.preview.shownAltTitles
-import neiro.preview.shownExtraInfo
-import neiro.preview.shownLinks
-import neiro.preview.shownRating
-import neiro.preview.shownTrackers
-import neiro.preview.statItems
-import neiro.preview.statusText
-import neiro.preview.translatedFrom
 import neiro.related.SeriesRelatedRow
 import neiro.updates.SeriesUpdateNotice
 import neiro.uploads.ChapterUploads
-import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.asMangaCover
-import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -102,7 +49,7 @@ fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
         item(key = key, contentType = key) { content() }
         count++
     }
-    if (bar != null) part("story-about") { Column { StoryIntro(story, bar, INTRO_LINES) } }
+    if (bar != null) part("story-about") { StoryHeader(story, bar, isPane = false) }
     part("story-facts") {
         Column {
             StoryFacts(story)
@@ -138,219 +85,9 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 @Composable
 fun StoryPane(story: Story, bar: Dp) {
     Column {
-        StoryIntro(story, bar, PANE_LINES)
+        StoryHeader(story, bar, isPane = true)
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)
-    }
-}
-
-/** Opens About; [onHold] is what [held] does. */
-@Composable
-private fun Modifier.aboutClick(story: Story, held: Gesture, onHold: () -> Unit): Modifier = combinedClickable(
-    onClickLabel = stringResource(MR.strings.preview_about),
-    onLongClickLabel = stringResource(held.does),
-    onLongClick = onHold,
-    onClick = { story.view.aboutOpen = true },
-)
-
-/** [content] on the modifier that opens About and, held, the menu of what there is to copy. */
-@Composable
-private fun CopyBox(story: Story, modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
-    val items = remember(story.manga, story.actions) {
-        copied(story.manga).map { (label, icon, text) -> HomeMenuItem(label, icon) { story.actions.onCopy(text) } } +
-            listOfNotNull(
-                story.actions.onCopyLink?.let {
-                    HomeMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
-                },
-            )
-    }
-    HomeMenuBox(items, modifier, title = MR.strings.copy) { openMenu ->
-        content(Modifier.fillMaxWidth().aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu))
-    }
-}
-
-/** What there is to copy of [manga], by its name. */
-internal fun copied(manga: Manga): List<Triple<StringResource, ImageVector, String>> = listOf(
-    Triple(MR.strings.title, MaterialSymbols.Rounded.Book, manga.title),
-    Triple(MR.strings.neiro_copy_names, MaterialSymbols.Rounded.CopyAll, manga.shownAltTitles.joinToString("\n")),
-    Triple(MR.strings.author, MaterialSymbols.Rounded.Person, manga.author.orEmpty().trim()),
-    Triple(
-        MR.strings.neiro_copy_description,
-        MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
-        plainDescription(manga.description),
-    ),
-).filter { (_, _, text) -> text.isNotBlank() }
-
-/** "Nila Harrow · Ongoing · Moon Press · From Korean · Teen ›" */
-@Composable
-private fun facts(story: Story): String = listOfNotNull(
-    story.manga.author?.let(::firstOf),
-    statusText(story.manga.status),
-    story.state.sourceName,
-    translatedFrom(story.manga, story.state.source.legacyLang),
-    story.manga.contentRating?.let { stringResource(contentRatingLabel(it)) },
-).joinToString(" · ") + " ›"
-
-/** The series under its banner: its cover and names, how others like it, what it is about in [lines], and links. */
-@Composable
-private fun StoryIntro(story: Story, bar: Dp, lines: Int) {
-    val view = story.view
-    val manga = story.manga
-    val banner = rememberBanner(manga)
-    if (banner != null) {
-        val color = movingCoverColors(manga.asMangaCover()).container
-        val edge = appLook.pictureEdge(PictureEdge.FOOT, story.model.share, color)
-        BannerPicture(banner, Modifier.fillMaxWidth().height(bar + BANNER_UNDER_BAR).then(edge))
-    }
-    val coverLabel = stringResource(MR.strings.manga_cover)
-    Column(Modifier.padding(top = if (banner != null) 12.dp else bar + INTRO_TOP)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = appLook.margin),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            appLook.cover(
-                manga.asMangaCover(),
-                manga.title,
-                Modifier
-                    .width(INTRO_COVER)
-                    .onGloballyPositioned {
-                        val scrolled = view.scrolled()
-                        if (scrolled == Float.MAX_VALUE) return@onGloballyPositioned
-                        view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
-                    }
-                    .drawWithContent { if (!CoverFlights.hidesPage(manga.id)) drawContent() }
-                    .semantics { contentDescription = coverLabel }
-                    .clickable(
-                        role = Role.Button,
-                        onClick = story.actions.onCover,
-                    ),
-            )
-            CopyBox(story, Modifier.weight(1f)) { about ->
-                Column(
-                    about.heightIn(min = INTRO_COVER),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val title = Modifier.aboutClick(story, Gesture.PAGE_TITLE) { story.actions.onCopy(manga.title) }
-                    appLook.title(manga.title, title, onOneLine = false)
-                    remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() }?.let { Quiet(it) }
-                    Quiet(facts(story), maxLines = 3)
-                    if (story.stands == SeriesStand.Kind.MIDDLE) PlaceLine(story)
-                    if (story.stands == SeriesStand.Kind.FINISHED) {
-                        story.model.tracks.firstNotNullOfOrNull { it.score }?.let {
-                            Quiet(stringResource(MR.strings.neiro_story_your_score, it), color = lookColors.ink)
-                        }
-                    }
-                }
-            }
-        }
-        Numbers(story)
-        Description(story, lines)
-        Links(manga)
-    }
-}
-
-/** How others like the series, in numbers: "87%" over "1.2K votes", and those who follow it. */
-@Composable
-private fun Numbers(story: Story) {
-    val manga = story.manga
-    val locale = appLocale()
-    val rating = manga.shownRating
-    val numbers = listOfNotNull(
-        rating?.let {
-            val votes = it.votes
-            val label = if (votes != null && votes > 0) {
-                val count = remember(votes, locale) { compactCount(votes.toLong(), locale) }
-                pluralStringResource(MR.plurals.neiro_story_votes, votes, count)
-            } else {
-                stringResource(MR.strings.preview_rating)
-            }
-            percent(it.score, locale) to label
-        },
-    ) + statItems(manga.stats).map { compactCount(it.count, locale) to stringResource(it.label) }
-    if (numbers.isEmpty()) return
-    CopyBox(story) { about ->
-        Row(
-            about
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = appLook.margin)
-                .padding(top = 14.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-        ) {
-            numbers.forEach { (number, label) ->
-                Column(Modifier.semantics(mergeDescendants = true) {}) {
-                    Text(
-                        text = number,
-                        style = appLook.fitted(MaterialTheme.typography.titleLarge, number),
-                        maxLines = 1,
-                    )
-                    Quiet(label, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-    }
-}
-
-/** Where else the series is: its trackers' pages and the links its source has. */
-@Composable
-private fun Links(manga: Manga) {
-    val context = LocalContext.current
-    val links = remember(manga.externalLinks, manga.trackers) {
-        (manga.shownLinks + manga.shownTrackers).filter { it.url.isNotEmpty() }.distinctBy { it.url }
-    }
-    if (links.isEmpty()) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = appLook.margin - 12.dp),
-    ) {
-        links.forEach { Word("${it.label} ↗", { context.openInBrowser(it.url) }, Modifier.widthIn(max = 220.dp)) }
-    }
-}
-
-/** "Chapter 63 · 40%" */
-@Composable
-private fun PlaceLine(story: Story) {
-    val number = story.model.stand?.chapter?.let(::numberOf) ?: return
-    val progress = progress(story.model.share, appLocale())
-    val chapter = stringResource(MR.strings.display_mode_chapter, number)
-    Quiet(listOfNotNull(chapter, progress).joinToString(" · "), color = lookColors.ink)
-}
-
-/** The first lines of what the series is about, its tags and what else its source says; a tap opens the rest. */
-@Composable
-private fun Description(story: Story, lines: Int) {
-    val manga = story.manga
-    val text = remember(manga.description) { plainDescription(manga.description) }
-    val tags = manga.genre.orEmpty()
-    val extra = manga.shownExtraInfo.take(EXTRA_LINES)
-    if (text.isEmpty() && tags.isEmpty() && extra.isEmpty()) return
-    CopyBox(story) { about ->
-        Column(
-            about.padding(horizontal = appLook.margin, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (text.isNotEmpty()) {
-                Text(
-                    text = text,
-                    style = appLook.fitted(MaterialTheme.typography.bodyMedium, text),
-                    maxLines = lines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (tags.isNotEmpty()) Quiet(tags.joinToString(" · "))
-            extra.forEach { line ->
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(lookColors.mid)) { append("${line.label}  ") }
-                        append(line.value)
-                    },
-                    style = appLook.fitted(MaterialTheme.typography.bodyMedium, line.label + line.value),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -522,17 +259,3 @@ internal fun Quiet(
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
 )
-
-private val INTRO_COVER = 132.dp
-private val INTRO_TOP = 4.dp
-private val BANNER_UNDER_BAR = 96.dp
-private const val INTRO_LINES = 4
-private const val PANE_LINES = 8
-private const val EXTRA_LINES = 3
-
-/** Where a cover lands on the page of a series before that has said so: [start] from the side, under the bar. */
-internal fun Density.landing(start: Dp, statusBar: Dp, width: Int, isLtr: Boolean): Rect {
-    val size = Size(INTRO_COVER.toPx(), INTRO_COVER.toPx() * 1.5f)
-    val left = if (isLtr) start.toPx() else width - start.toPx() - size.width
-    return Rect(Offset(left, (statusBar + BAR + INTRO_TOP).toPx()), size)
-}

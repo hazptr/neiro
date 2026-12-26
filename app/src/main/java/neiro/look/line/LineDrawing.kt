@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
@@ -36,19 +37,45 @@ import neiro.look.WordSpots
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.onSpot
+import neiro.story.HEADER_COVER
 
 // The places the one line goes in Line's parts
 
-/** Along the picture's foot, thick up to how much is read; beside the page only its inner corner is round. */
+/**
+ * Along the picture's foot, thick up to how much is read, or swelling behind the series' cover; beside the page only its
+ * inner corner is round.
+ */
 @Composable
 internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
     if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
     val rule = lookColors.rule
+    if (edge == PictureEdge.HEADER) {
+        return Modifier.drawWithContent {
+            drawContent()
+            fromStart { headerLine(color, rule) }
+        }
+    }
     val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LookEasing), label = "read")
     return Modifier.drawWithContent {
         drawContent()
         fromStart { way(read, size.height, color, rule, 6.dp) }
     }
+}
+
+private fun DrawScope.headerLine(color: Color, rule: Color) {
+    val cy = size.height
+    restLine(0f, size.width, cy, rule)
+    val centre = (LineMargin + HEADER_COVER / 2).toPx()
+    val spread = 68.dp.toPx()
+    val from = centre - spread * 2.5f
+    val to = centre + spread * 2.5f
+    val swell = Path().apply {
+        line(from.coerceAtLeast(0f), to.coerceAtMost(size.width), cy, 3.dp.toPx()) {
+            swell(it, centre, LineThin.toPx() / 2, 7.dp.toPx(), spread)
+        }
+    }
+    val along = Brush.horizontalGradient(0f to rule, 0.2f to color, 0.8f to color, 1f to rule, startX = from, endX = to)
+    drawPath(swell, along)
 }
 
 /** Under the covers, swelling under the marked one. */
