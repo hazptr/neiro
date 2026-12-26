@@ -1,5 +1,6 @@
 package neiro.scroll
 
+import androidx.compose.ui.unit.dp
 import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
@@ -23,6 +24,18 @@ class ScrubTest {
         scrub.at shouldBe (450f plusOrMinus 0.01f)
         scrub.go(-450f)
         scrub.at shouldBe (0f plusOrMinus 0.01f)
+    }
+
+    @Test
+    fun `at once on the thumb, by going up or down round it`() {
+        Grip.of(aside = 12.dp, off = 0.dp) shouldBe Grip.FIRM
+        Grip.of(aside = 24.dp, off = 8.dp) shouldBe Grip.FIRM
+        Grip.of(aside = 40.dp, off = 0.dp) shouldBe Grip.LOOSE
+        Grip.of(aside = 12.dp, off = 24.dp) shouldBe Grip.LOOSE
+        Grip.of(aside = 64.dp, off = 28.dp) shouldBe Grip.LOOSE
+        Grip.of(aside = 65.dp, off = 0.dp) shouldBe Grip.NONE
+        Grip.of(aside = 12.dp, off = 29.dp) shouldBe Grip.NONE
+        Grip.of(aside = (-1).dp, off = 0.dp) shouldBe Grip.NONE
     }
 
     @Test

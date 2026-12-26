@@ -113,12 +113,12 @@ private fun Modifier.scrubs(state: ScrollerState, list: ScrollableState, padding
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val taken = aside(down)
-            if (!state.isAt(taken, down.position.y)) return@awaitEachGesture
+            val grip = state.gripAt(taken, down.position.y)
+            if (grip == Grip.NONE) return@awaitEachGesture
             var last = down
-            if (taken <= THUMB_SIDE.toPx()) {
+            if (grip == Grip.FIRM) {
                 down.consume()
             } else {
-                // A button may lie there: only a finger that goes up or down is meant for the thumb
                 last = awaitVertical(down) ?: return@awaitEachGesture
             }
             scope.launch { list.stopScroll(MutatePriority.UserInput) }
@@ -283,9 +283,6 @@ private fun ScrollLabel(state: ScrollerState) {
         )
     }
 }
-
-/** How much of the end side a finger takes the thumb by at once; what lies under rows' buttons is further in. */
-private val THUMB_SIDE = 24.dp
 
 /** The width a look has for the thumb, the track and the mark. */
 private val STRIP = 48.dp
