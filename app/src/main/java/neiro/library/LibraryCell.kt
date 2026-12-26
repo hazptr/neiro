@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.library.components.DownloadsBadge
 import eu.kanade.presentation.library.components.LanguageBadge
 import eu.kanade.presentation.library.components.UnreadBadge
@@ -51,6 +55,7 @@ import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.look.lookSelected
+import neiro.look.wholeWords
 import neiro.story.Quiet
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.manga.model.MangaCover
@@ -71,6 +76,8 @@ internal class CellActions(
     val onRead: () -> Unit,
     /** Null without the button on the covers. */
     val onContinue: (() -> Unit)?,
+    /** Whether others have it. */
+    val hasContinue: Boolean,
 )
 
 /** Whether a series has its name beside its cover, with gestures of its own. */
@@ -123,7 +130,7 @@ internal fun LibraryCell(
         .combinedClickable(onLongClick = actions.onSelect, onClick = actions.onPage)
         .clearAndSetSemantics {}
     when (displayMode) {
-        LibraryDisplayMode.List -> ListCell(item, share, isSelected, cover, name, actions.onContinue)
+        LibraryDisplayMode.List -> ListCell(item, share, isSelected, cover, name, actions)
         LibraryDisplayMode.ComfortableGrid -> Column {
             CellCover(item, share, isSelected, actions.onContinue, cover)
             Column(name.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp)) {
@@ -134,7 +141,7 @@ internal fun LibraryCell(
         }
         else -> Column {
             CellCover(item, share, isSelected, actions.onContinue, cover) {
-                if (displayMode == LibraryDisplayMode.CompactGrid) NameOnCover(title)
+                if (displayMode == LibraryDisplayMode.CompactGrid) NameOnCover(title, actions.onContinue != null)
                 BadgeGroup(Modifier.align(Alignment.TopStart).padding(4.dp)) {
                     val badges = item.badges
                     DownloadsBadge(badges.downloadCount)
@@ -154,7 +161,7 @@ private fun ListCell(
     isSelected: Boolean,
     cover: Modifier,
     name: Modifier,
-    onContinue: (() -> Unit)?,
+    actions: CellActions,
 ) {
     val margin = appLook.margin
     Row(
@@ -170,7 +177,13 @@ private fun ListCell(
             Facts(item)
             appLook.progress(share, Modifier.fillMaxWidth().padding(top = 6.dp))
         }
-        if (onContinue != null) ContinueMark(onContinue, Modifier.padding(end = margin - 8.dp))
+        val end = Modifier.padding(end = margin - 8.dp)
+        if (actions.onContinue != null) {
+            ContinueMark(actions.onContinue, end)
+        } else if (actions.hasContinue) {
+            // The others' lines are as long
+            Spacer(end.width(MARK_TOUCH))
+        }
     }
 }
 
@@ -232,30 +245,43 @@ private fun CellName(title: String) = Text(
 )
 
 @Composable
-private fun BoxScope.NameOnCover(title: String) = Text(
+private fun BoxScope.NameOnCover(title: String, isBesideMark: Boolean) = Text(
     text = title,
     modifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-        .padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 5.dp),
+        .padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 5.dp)
+        .then(if (isBesideMark) Modifier.clearOfMark() else Modifier),
     color = Color.White,
     style = appLook.fitted(MaterialTheme.typography.labelMedium, title),
+    autoSize = if (isBesideMark) wholeWords(appLook.fitted(MaterialTheme.typography.labelMedium, title)) else null,
     maxLines = 2,
     overflow = TextOverflow.Ellipsis,
 )
+
+/** Before [ContinueMark], or over it where only a few letters fit there. */
+private fun Modifier.clearOfMark() = layout { measurable, constraints ->
+    val mark = 34.dp.roundToPx()
+    val beside = constraints.maxWidth - mark
+    val isOver = beside < 12.sp.toPx() * 5
+    val wide = if (isOver) constraints.maxWidth else beside
+    val name = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+    layout(constraints.maxWidth, name.height + if (isOver) mark else 0) { name.placeRelative(0, 0) }
+}
 
 /** What there is to read and what is on the device; in the accent when some came in since it was last read. */
 @Composable
 private fun Facts(item: LibraryItem) {
     val badges = item.badges
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // On a second line where the text is large
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (badges.unreadCount > 0) {
             Quiet(
                 text = "${badges.unreadCount} ${stringResource(MR.strings.unread).lowercase()}",
-                modifier = Modifier.weight(1f, fill = false),
                 color = if (item.hasNew) lookColors.accent else lookColors.mid,
                 style = MaterialTheme.typography.bodySmall,
+                autoSize = wholeWords(MaterialTheme.typography.bodySmall, onOneLine = true),
             )
         }
         if (badges.downloadCount > 0) {
@@ -283,7 +309,7 @@ private val LibraryItem.hasNew: Boolean
 /** Reads on from here; the touch area is larger than the mark. */
 @Composable
 private fun ContinueMark(onClick: () -> Unit, modifier: Modifier) = Box(
-    modifier.size(44.dp).clickable(role = Role.Button, onClick = onClick),
+    modifier.size(MARK_TOUCH).clickable(role = Role.Button, onClick = onClick),
     contentAlignment = Alignment.Center,
 ) {
     Icon(
@@ -293,6 +319,8 @@ private fun ContinueMark(onClick: () -> Unit, modifier: Modifier) = Box(
         tint = lookColors.ink,
     )
 }
+
+private val MARK_TOUCH = 44.dp
 
 /** How wide a cover is in the list. */
 internal val LIST_COVER = 44.dp

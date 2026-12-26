@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.downloads.rememberHiddenDownloads
 import neiro.look.appLook
+import neiro.look.asPart
 import neiro.look.lookColors
 import neiro.match.UnmatchedChips
 import neiro.place.SeriesStand
@@ -100,7 +102,7 @@ private fun StoryFacts(story: Story) {
         Modifier.fillMaxWidth().padding(start = appLook.margin, end = appLook.margin - 12.dp).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val text = whatComes(story)
+        val text = whatComes(story).asPart()
         Text(
             text = text,
             style = appLook.fitted(MaterialTheme.typography.titleMedium, text),
@@ -136,10 +138,10 @@ private fun GroupLine(story: Story) {
         usual?.ifEmpty { stringResource(MR.strings.unknown) } ?: stringResource(MR.strings.neiro_uploads_mode_all)
     val coverage = usual?.let { sheet.facts?.coverage?.get(ChapterUploads.normalized(it)) }
     val rest = if (usual == null) {
-        " · " + pluralStringResource(MR.plurals.neiro_uploads_groups, total, total)
+        " · " + pluralStringResource(MR.plurals.neiro_uploads_groups, total, total).asPart()
     } else {
         coverage?.let { " " + stringResource(MR.strings.neiro_uploads_coverage, it.chapters, it.total) }.orEmpty() +
-            " · " + pluralStringResource(MR.plurals.neiro_uploads_more_groups, total - 1, total - 1)
+            " · " + pluralStringResource(MR.plurals.neiro_uploads_more_groups, total - 1, total - 1).asPart()
     }
     OpeningLine(story, onClick = { story.view.openGroups() }) {
         LineName(name)
@@ -187,7 +189,7 @@ private fun FilteredLine(story: Story) = Row(
     ) {
         val names = story.sheet.first.filterNames.map { stringResource(it) }
         LineName(names.joinToString(", "), Modifier.weight(1f, fill = false))
-        Quiet(" · " + pluralStringResource(MR.plurals.neiro_story_filtered, count, count))
+        Quiet(" · " + pluralStringResource(MR.plurals.neiro_story_filtered, count, count).asPart())
     }
     Word(stringResource(MR.strings.neiro_story_clear), story.sheet.second.onClearFilters)
 }
@@ -251,11 +253,13 @@ internal fun Quiet(
     color: Color = lookColors.mid,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     maxLines: Int = 1,
+    autoSize: TextAutoSize? = null,
 ) = Text(
     text = text,
     modifier = modifier,
     color = color,
     style = appLook.fitted(style, text),
+    autoSize = autoSize,
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
 )
