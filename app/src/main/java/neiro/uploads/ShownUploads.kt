@@ -107,12 +107,8 @@ object ShownUploads {
     suspend fun withCopies(mangaIds: Collection<Long>): Set<Long> = mangaIds.chunked(CHUNK).flatMapTo(HashSet()) {
         graph.neiroDb.query(
             """
-            SELECT DISTINCT manga_id FROM (
-                SELECT manga_id FROM chapter
-                WHERE manga_id IN (${it.joinToString()}) AND remote_number IS NOT NULL
-                GROUP BY manga_id, remote_number
-                HAVING COUNT(*) > 1
-            )
+            SELECT manga_id FROM chapter WHERE manga_id IN (${it.joinToString()})
+            GROUP BY manga_id HAVING COUNT(remote_number) > COUNT(DISTINCT remote_number)
             """,
         ) { getLong(0)!! }
     }

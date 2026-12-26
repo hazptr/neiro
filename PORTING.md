@@ -591,7 +591,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   unused. Mihon's `onContinueReadingClicked` only says whether the button shows.
   `searchQuery` goes through `neiro.library.typed` in place of `debounce`: only typing waits. The sources of the
   library are `neiro.library.LibrarySources.named` (constructor parameter `sources`), from the database, as
-  `sourceManager.getOrStub` waits for the extensions.
+  `sourceManager.getOrStub` waits for the extensions. The two library queries of `MangaRepositoryImpl` are
+  `neiroLibrary.sq`'s, `libraryView.sq` with a shortcut for series without excluded scanlators: port what Mihon changes
+  there (`NeiroLibraryQueryTest` compares the two).
   `LibraryTab`'s change-category `onConfirm` ends with `sayMoved`. `DeleteLibraryMangaDialog` starts with its box ticked
   when it is the only one.
   `LibraryTab`'s refresh lambda maps the view to the category to update (`LibraryViews.updateCategory`: All = the
