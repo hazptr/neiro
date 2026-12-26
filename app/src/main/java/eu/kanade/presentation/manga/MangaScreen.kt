@@ -380,10 +380,12 @@ private fun MangaScreenSmallImpl(
             enabled = !isAnySelected,
             behind = neiro.story.clockHeight(),
         ) {
+            neiro.story.StoryBanner(story)
             val layoutDirection = LocalLayoutDirection.current
             VerticalFastScroller(
                 listState = chapterListState,
                 topContentPadding = topPadding,
+                bottomContentPadding = contentPadding.calculateBottomPadding(),
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
                 labels = neiro.story.storyLabels(story),
             ) {
@@ -500,7 +502,7 @@ fun MangaScreenLargeImpl(
         topBar = {
             if (neiro.story.StoryBar(story, true, Modifier.onSizeChanged { topBarHeight = it.height })) return@Scaffold
             MangaToolbar(
-                modifier = Modifier.onSizeChanged { topBarHeight = it.height }.then(neiro.story.overPane()),
+                modifier = Modifier.onSizeChanged { topBarHeight = it.height }.then(neiro.story.overPane(story)),
                 title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
@@ -534,7 +536,7 @@ fun MangaScreenLargeImpl(
                 fillFraction = 1f,
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, neiro.story.overChapters(story)) },
         floatingActionButton = {
             if (neiro.story.FOOT_READS) return@Scaffold
             val isFABVisible = state.hasUnreadChapters && !isAnySelected
@@ -566,11 +568,13 @@ fun MangaScreenLargeImpl(
                 end = insetPadding.calculateEndPadding(layoutDirection),
             ),
         ) {
+            neiro.story.StoryBanner(story)
             TwoPanelBox(
                 modifier = Modifier.padding(
                     start = contentPadding.calculateStartPadding(layoutDirection),
                     end = contentPadding.calculateEndPadding(layoutDirection),
                 ),
+                isSwapped = story.isAtEnd,
                 startContent = {
                     Column(
                         modifier = Modifier
@@ -584,6 +588,7 @@ fun MangaScreenLargeImpl(
                     VerticalFastScroller(
                         listState = chapterListState,
                         topContentPadding = contentPadding.calculateTopPadding(),
+                        bottomContentPadding = contentPadding.calculateBottomPadding(),
                         labels = neiro.story.storyLabels(story),
                     ) {
                         LazyColumn(
@@ -612,6 +617,8 @@ fun MangaScreenLargeImpl(
                                 thumbnailsShown = thumbnailsShown,
                                 notOnSource = notOnSource,
                             )
+
+                            neiro.story.storyTail(this, story)
                         }
                     }
                 },

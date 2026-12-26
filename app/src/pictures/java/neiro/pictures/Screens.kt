@@ -1,6 +1,8 @@
 package neiro.pictures
 
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +13,17 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.presentation.history.HistoryScreen
@@ -51,6 +58,7 @@ import neiro.home.HomeActions
 import neiro.home.HomeContent
 import neiro.home.HomeLayout
 import neiro.home.HomePage
+import neiro.home.HomePreferences
 import neiro.home.HomeSeries
 import neiro.home.HomeTabs
 import neiro.home.LocalHomeWords
@@ -101,6 +109,11 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-found" to { Series(Shelf.found, Shelf.FOUND, read = 0) },
     "series-plain" to { Series(Shelf.plain, Shelf.READING, Shelf.READ) },
     "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
+    "series-scrolled" to { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } },
+    "series-done" to { Series(Shelf.reading, count = 3, read = 3) },
+    "series-right" to { AtEnd { Series(Shelf.reading, Shelf.READING, Shelf.READ) } },
+    "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
+    "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
     "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
     "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
@@ -220,6 +233,45 @@ private fun Series(manga: Manga, count: Int, read: Int) {
         onAllChapterSelected = {},
         onInvertSelection = {},
     )
+}
+
+/** [content] with a series at the end and its chapters first. */
+@Composable
+private fun AtEnd(content: Screen) {
+    val seriesAtEnd = HomePreferences.instance.seriesAtEnd
+    remember { seriesAtEnd.set(true) }
+    DisposableEffect(Unit) { onDispose { seriesAtEnd.delete() } }
+    content()
+}
+
+/** [content] after a finger has gone up a third of it, beside a series' cover where there is room for two sides. */
+@Composable
+private fun Scrolled(content: Screen) {
+    val view = LocalView.current
+    val atEnd = HomePreferences.instance.seriesAtEnd.get()
+    val x = if ((LocalLayoutDirection.current == LayoutDirection.Ltr) != atEnd) 0.6f else 0.4f
+    LaunchedEffect(view) {
+        repeat(5) { withFrameNanos {} }
+        val began = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Float) {
+            val now = SystemClock.uptimeMillis()
+            val event = MotionEvent.obtain(began, now, action, view.width * x, view.height * y, 0)
+            view.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 0.75f)
+        repeat(10) {
+            withFrameNanos {}
+            touch(MotionEvent.ACTION_MOVE, 0.72f - it * 0.03f)
+        }
+        // Held for a moment, so it stops there
+        repeat(10) {
+            withFrameNanos {}
+            touch(MotionEvent.ACTION_MOVE, 0.45f)
+        }
+        touch(MotionEvent.ACTION_UP, 0.45f)
+    }
+    content()
 }
 
 /** The line over the chapters for each place a series can be at. */

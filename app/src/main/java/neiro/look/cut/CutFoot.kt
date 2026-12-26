@@ -13,7 +13,7 @@ import neiro.look.FootAction
 import neiro.look.FootText
 import neiro.look.lookColors
 
-/** Three panels from edge to edge, the button in the middle. */
+/** Three panels from edge to edge, the button in the middle; the one at the chapters leans there too. */
 @Composable
 internal fun CutFoot(foot: Foot, modifier: Modifier) {
     val colors = lookColors
@@ -29,7 +29,7 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
             FOOT_SIDE + lean,
             colors.accent,
             CutType.small,
-            Modifier.panel(colors.tone, start = false),
+            Modifier.panel(colors.tone, start = foot.isStartInside),
             isLow = true,
         )
         val button = foot.button
@@ -55,7 +55,7 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
             FOOT_SIDE + lean,
             colors.accent,
             CutType.small,
-            Modifier.panel(colors.tone, end = false),
+            Modifier.panel(colors.tone, end = foot.isEndInside),
             isLow = true,
         )
     }

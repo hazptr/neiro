@@ -32,6 +32,9 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
     /** In a window with the room: a series opens beside the app's places, not over them. */
     val seriesBeside = preferenceStore.getBoolean("pref_neiro_series_beside", false)
 
+    /** Where a series' chapters stand beside it: they come first. */
+    val seriesAtEnd = preferenceStore.getBoolean("pref_neiro_series_at_end", false)
+
     /** How big the tab bar's tabs and icons are. */
     val tabBarSize = preferenceStore.getEnum("pref_neiro_tab_bar_size", TabBarSize.DEFAULT)
 

@@ -66,6 +66,8 @@ data class ChapterRow(
     /** Whether the chapters listed right above and below it are read; null where there is none, or some are missing. */
     val readAbove: Boolean? = null,
     val readBelow: Boolean? = null,
+    /** The line that ties it to them is at its end. */
+    val isRailAtEnd: Boolean = false,
     /** The other uploads of the chapter, which the row stands for. */
     val uploads: SeriesUploads? = null,
     /** Whether they are listed under it, and what turns that. */

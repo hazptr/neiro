@@ -16,7 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,7 +44,7 @@ import neiro.look.lookColors
 
 /**
  * The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. [inRow] it
- * is lower and only a swell of the line behind it.
+ * is lower and only a swell of the line behind it, [isTurned] the line comes from the end.
  */
 @Composable
 internal fun LineButton(
@@ -55,6 +58,7 @@ internal fun LineButton(
     enabled: Boolean = true,
     hold: Hold? = null,
     inRow: Boolean = false,
+    isTurned: Boolean = false,
 ) {
     val rule = lookColors.rule
     val source = remember { MutableInteractionSource() }
@@ -65,7 +69,7 @@ internal fun LineButton(
             .fillMaxWidth()
             .then(if (inRow) Modifier else Modifier.meetsEdges(rule) { center.y })
             .drawBehind {
-                fromStart {
+                fromStart(isTurned) {
                     lineBead(
                         left = side.toPx(),
                         right = size.width - side.toPx(),
@@ -183,26 +187,44 @@ internal fun DrawScope.lineBead(
     }
 }
 
-/** [LineButton] from edge to edge, with an action at either side on its line. */
+/** [LineButton] from edge to edge, with an action at either side on its line, which comes from the chapters beside it. */
 @Composable
 internal fun LineFoot(foot: Foot, modifier: Modifier) {
     val colors = lookColors
     val button = foot.button
     val run = 20.dp
-    Box(
-        modifier = Modifier
+    val rail = foot.rail
+    var high by remember { mutableIntStateOf(0) }
+    val ground = if (rail != null) {
+        Modifier.curvesInto(rail, foot.isAtEnd) { FootTop.toPx() + high / 2f }
+    } else {
+        Modifier
             .background(colors.bg)
             .meetsEdges(colors.rule) { LineThin.toPx() / 2 }
             .drawBehind {
                 // Across the top at rest, so the list ends at something
                 fromStart { restLine(0f, size.width, LineThin.toPx() / 2, colors.rule) }
             }
+    }
+    Box(
+        modifier = ground
             .then(modifier)
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(top = FootTop, bottom = 6.dp),
     ) {
         val side = FOOT_SIDE + foot.corner
-        if (button == null) {
+        if (button == null && rail != null) {
+            Box(
+                modifier = Modifier
+                    .onSizeChanged { high = it.height }
+                    .fillMaxWidth()
+                    .heightIn(min = 58.dp)
+                    .padding(horizontal = side),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (foot.text.isNotEmpty()) FootText(foot.text, Modifier.background(colors.bg))
+            }
+        } else if (button == null) {
             FootText(foot.text, Modifier.align(Alignment.Center).padding(horizontal = side))
         } else {
             LineButton(
@@ -211,7 +233,8 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 onColor = button.content,
                 onClick = button.onClick,
                 // On a tablet the button is narrower than the screen, the line isn't
-                modifier = Modifier.drawBehind {
+                modifier = Modifier.onSizeChanged { high = it.height }.drawBehind {
+                    if (rail != null) return@drawBehind
                     restLine(-OFF_SCREEN.toPx(), 0f, center.y, colors.rule)
                     restLine(size.width, size.width + OFF_SCREEN.toPx(), center.y, colors.rule)
                 },
@@ -219,14 +242,21 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 run = run,
                 enabled = button.enabled,
                 hold = button.hold,
+                isTurned = foot.isStartInside,
             )
         }
-        val ground = if (button == null) Color.Unspecified else colors.bg
+        val under = if (button == null && rail == null) Color.Unspecified else colors.bg
         val style = MaterialTheme.typography.labelMedium
-        FootAction(foot, false, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopStart), ground)
-        FootAction(foot, true, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopEnd), ground)
+        // The library's stays on the thick end of the line
+        val (first, last) = if (foot.isStartInside) foot.end to foot.start else foot.start to foot.end
+        val start = Modifier.align(Alignment.TopStart)
+        val end = Modifier.align(Alignment.TopEnd)
+        FootAction(foot, false, FOOT_SIDE, colors.accent, style, start, under, side = first)
+        FootAction(foot, true, FOOT_SIDE, colors.accent, style, end, under, side = last)
     }
 }
+
+private val FootTop = 8.dp
 
 /** Farther than a button or the bar is from the screen's side. */
 internal val OFF_SCREEN = 2000.dp

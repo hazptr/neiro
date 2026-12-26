@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -55,12 +56,18 @@ internal fun rememberBanner(source: Long, url: String?): Banner? {
 }
 
 @Composable
-internal fun BannerPicture(banner: Banner, modifier: Modifier, onShown: () -> Unit = {}) {
+internal fun BannerPicture(
+    banner: Banner,
+    modifier: Modifier,
+    alignment: Alignment = Alignment.Center,
+    onShown: () -> Unit = {},
+) {
     val context = LocalContext.current
     AsyncImage(
         // As its thumbnails, with the source's own client
         model = remember(banner) { ImageRequest.Builder(context).data(banner.image).crossfade(true).build() },
         contentDescription = null,
+        alignment = alignment,
         contentScale = ContentScale.Crop,
         onSuccess = { onShown() },
         onError = { Banner.failed(banner.image, offline = !context.isOnline()) },

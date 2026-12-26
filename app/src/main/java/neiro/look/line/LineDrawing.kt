@@ -46,13 +46,13 @@ import neiro.story.HEADER_COVER
  * inner corner is round.
  */
 @Composable
-internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
+internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier {
     if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
     val rule = lookColors.rule
     if (edge == PictureEdge.HEADER) {
         return Modifier.drawWithContent {
             drawContent()
-            fromStart { headerLine(color, rule) }
+            fromStart { headerLine(color, rule, side) }
         }
     }
     val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LookEasing), label = "read")
@@ -62,10 +62,10 @@ internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color): Mod
     }
 }
 
-private fun DrawScope.headerLine(color: Color, rule: Color) {
+private fun DrawScope.headerLine(color: Color, rule: Color, side: Dp) {
     val cy = size.height
     restLine(0f, size.width, cy, rule)
-    val centre = (LineMargin + HEADER_COVER / 2).toPx()
+    val centre = (side + LineMargin + HEADER_COVER / 2).toPx()
     val spread = 68.dp.toPx()
     val from = centre - spread * 2.5f
     val to = centre + spread * 2.5f
@@ -226,7 +226,7 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
             }
         }
         onDrawBehind {
-            fromStart {
+            fromStart(isTurned = rail.isAtEnd) {
                 if (rail.mark == RailMark.GAP) {
                     val gap = 8.dp.toPx()
                     restLine(from, middle - gap, cross, colors.rule, vertical = true)

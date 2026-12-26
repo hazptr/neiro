@@ -89,9 +89,15 @@ internal object MaterialParts : AppLookParts() {
         MaterialButton(button, modifier.fillMaxWidth(), PaddingValues(horizontal = 8.dp))
 
     @Composable
-    override fun foot(foot: Foot, modifier: Modifier) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    override fun foot(foot: Foot, modifier: Modifier) {
+        val ground = if (foot.isBeside) {
+            Modifier.footGround()
+        } else {
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+        }
         Row(
-            modifier.padding(top = 8.dp, end = if (foot.end == null) margin + foot.corner else 0.dp, bottom = 8.dp),
+            ground.then(modifier)
+                .padding(top = 8.dp, end = if (foot.end == null) margin + foot.endCorner else 0.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FootAction(foot, false, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
@@ -110,7 +116,7 @@ internal object MaterialParts : AppLookParts() {
 
     /** In line with the chapters' names. */
     @Composable
-    override fun uploadStart(): Dp = margin + numberWidth() + 8.dp
+    override fun uploadStart(rail: Rail): Dp = margin + numberWidth() + 8.dp
 
     @Composable
     override fun upload(
@@ -124,7 +130,7 @@ internal object MaterialParts : AppLookParts() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Under the chapters' numbers; it has 2 round it
-        Box(Modifier.width(uploadStart()).padding(start = margin - 2.dp)) {
+        Box(Modifier.width(uploadStart(rail)).padding(start = margin - 2.dp)) {
             RadioButton(selected = isShown, onClick = null)
         }
         content()
@@ -138,7 +144,7 @@ internal object MaterialParts : AppLookParts() {
     override fun progress(share: Float, modifier: Modifier) = Unit
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier {
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier {
         if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 16.dp))
         val background = MaterialTheme.colorScheme.background
         return Modifier.drawWithContent {

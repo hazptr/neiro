@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -25,6 +27,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import neiro.downloads.rememberHiddenDownloads
+import neiro.home.movingCoverColors
+import neiro.look.Rail
 import neiro.look.appLook
 import neiro.look.asPart
 import neiro.look.lookColors
@@ -32,6 +36,8 @@ import neiro.match.UnmatchedChips
 import neiro.related.SeriesRelatedRow
 import neiro.updates.SeriesUpdateNotice
 import neiro.uploads.ChapterUploads
+import neiro.uploads.RAIL
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -43,7 +49,11 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
         item(key = key, contentType = key) { content() }
         count++
     }
-    if (!isPane) part("story-about") { StoryHeader(story, isPane = false) }
+    if (isPane) {
+        part("story-banner") { BannerRoom(story) }
+    } else {
+        part("story-about") { StoryHeader(story, isPane = false) }
+    }
     if (story.state.chapters.isNotEmpty()) part("story-facts") { StoryFacts(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
     part("story-notes") {
@@ -60,6 +70,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
     part("story-unmatched") {
         Column { UnmatchedChips(story.state, enabled = !story.state.isAnySelected) }
     }
+    val aboveLine = count
     if (story.list.folded.isNotEmpty()) part("story-fold") { FoldLine(story) }
     // With volumes there either way: folding goes by where the first chapter is
     if (story.list.lead.isNotEmpty() || story.list.hasVolumes) {
@@ -68,7 +79,26 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
         }
     }
     story.view.chaptersAt = count
+    story.view.lineAt = if (story.list.folded.isNotEmpty() || story.list.isLed) aboveLine else count
 }
+
+/** Where the chapters stand beside the series: their line goes on after the last one, into the foot's. */
+fun storyTail(list: LazyListScope, story: Story) = with(list) {
+    if (story.list.items.isEmpty()) return@with
+    item(key = LINE_END, contentType = LINE_END) {
+        val cover = movingCoverColors(story.manga.asMangaCover())
+        val rail = Rail(
+            above = true,
+            below = true,
+            doneAbove = story.list.endsRead,
+            color = cover.container,
+            isAtEnd = story.isAtEnd,
+        )
+        Spacer(appLook.rail(rail, appLook.margin + RAIL).fillMaxWidth().height(appLook.railRoom))
+    }
+}
+
+internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
@@ -76,7 +106,7 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
     item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
 }
 
-/** The page's left side where the screen has room for two. */
+/** The series' own side where the screen has room for two. */
 @Composable
 fun StoryPane(story: Story) {
     Column {
