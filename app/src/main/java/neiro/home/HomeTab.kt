@@ -112,8 +112,7 @@ fun HomeTab() {
     val graph = remember { context.metroGraph<HomeUiGraph>() }
     val data = graph.homeData
     val content by data.content.collectAsStateWithLifecycle()
-    // What waits is read after what is on screen first
-    val tryNext = if (content != null) graph.tryNext.row.collectAsStateWithLifecycle().value else null
+    val tryNext by graph.tryNext.row.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
     val words = LocalHomeWords.current
     val scroll = words?.scroll ?: rememberScrollState()

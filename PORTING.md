@@ -160,7 +160,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Strings `action_related_titles`, `related_titles_*`.
 - **Tests:** one property in Mihon's `configureTest` (build-logic's `Project.kt`) makes JUnit's discovery warnings fail the
   build, as for a `@Test` function that returns a value, which JUnit otherwise leaves out.
-- **Suggestions** (`neiro.discover`): no hook of their own. `neiroHome` and `Restore` start `DiscoverFill`,
+- **Suggestions** (`neiro.discover`): no hook of their own. `KeptRow` has the day's row for a start, by the same gates as
+  `Discovery`: one added there goes there too. `neiroHome` and `Restore` start `DiscoverFill`,
   `PreviewSourceHooks.onUpdate` tells `DiscoverFetch` of each update. What they send is in the privacy policy.
 - **Covers after a restore:** `neiro.covers.LibraryCoversWorker` (its work is `CoverLoading`) stores the library's missing covers through Mihon's
   `MangaCoverFetcher`, on the connections the automatic library update may use. Two hooks, one line each:
