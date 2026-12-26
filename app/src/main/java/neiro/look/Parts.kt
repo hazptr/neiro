@@ -301,4 +301,6 @@ internal data class BarStyle(
     val maxWidth: Dp = Dp.Infinity,
     /** Over the page, clear of its sides and foot; else it has the page's ground, from side to side. */
     val floats: Boolean = false,
+    /** The mark has the accent: what is new gets the colors of the tab shown there, or it wouldn't be seen. */
+    val hasAccentMark: Boolean = false,
 )

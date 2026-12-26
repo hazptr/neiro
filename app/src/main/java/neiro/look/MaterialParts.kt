@@ -264,16 +264,18 @@ internal object MaterialParts : AppLookParts() {
     override fun barStyle(metrics: BarMetrics) = BarStyle(
         height = metrics.touch + INSET * 2,
         beside = 48.dp,
-        picked = MaterialTheme.colorScheme.onSecondaryContainer,
+        // The secondary colors of some themes are all but gray
+        picked = MaterialTheme.colorScheme.onPrimary,
         other = MaterialTheme.colorScheme.onSurfaceVariant,
         press = MarkShape(INSET, metrics.touch),
         maxWidth = 480.dp,
         floats = true,
+        hasAccentMark = true,
     )
 
     @Composable
     override fun barTrack(spots: () -> BarSpots): Modifier {
-        val pill = MaterialTheme.colorScheme.secondaryContainer
+        val pill = MaterialTheme.colorScheme.primary
         return Modifier
             .shadow(3.dp, CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -297,9 +299,9 @@ internal object MaterialParts : AppLookParts() {
             placeColor = scheme.onSurface,
             here = scheme.onSurface,
             viewColor = scheme.onSurfaceVariant,
-            marked = scheme.onSecondaryContainer,
-            markedCount = scheme.onSecondaryContainer,
-            markedNew = scheme.onSecondaryContainer,
+            marked = scheme.onPrimary,
+            markedCount = scheme.onPrimary,
+            markedNew = scheme.onPrimary,
         )
     }
 
@@ -315,7 +317,7 @@ internal object MaterialParts : AppLookParts() {
                 val pill = Size(size.width - at.inset - side * 2, row.foot - row.top - side)
                 val left = side + if (layoutDirection == LayoutDirection.Ltr) at.inset else 0f
                 val round = CornerRadius(minOf(pill.height / 2, 21.dp.toPx()))
-                drawRoundRect(scheme.secondaryContainer, Offset(left, row.top + side / 2), pill, round)
+                drawRoundRect(scheme.primary, Offset(left, row.top + side / 2), pill, round)
             }
         }
     }

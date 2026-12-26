@@ -282,7 +282,7 @@ private fun Tab(
         // The ripple would outlast the press that a drag ends
         if (!isHeld()) Spacer(Modifier.matchParentSize().clip(style.press).indication(touches, ripple()))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BadgedBox(badge = { if (mark != null) NewBadge(mark) }) {
+            BadgedBox(badge = { if (mark != null) NewBadge(mark, isInverted = isFilled && style.hasAccentMark) }) {
                 val painter = lookIcon(tab.icon, isFilled)?.let { rememberVectorPainter(it) }
                     ?: tab.options(isFilled).icon
                 // Icon with a moving tint makes a new layer for each frame, which can miss the frame it is for
@@ -328,16 +328,21 @@ private fun Tab(
     }
 }
 
-/** How many are new, or a dot: in the accent, like everywhere. */
+/** How many are new, or a dot: in the accent, like everywhere, or [isInverted] on something in the accent. */
 @Composable
-internal fun NewBadge(mark: TabMark, modifier: Modifier = Modifier) {
+internal fun NewBadge(mark: TabMark, modifier: Modifier = Modifier, isInverted: Boolean = false) {
     val colors = lookColors
     val count: (@Composable RowScope.() -> Unit)? = if (mark.count == 0) {
         null
     } else {
         { Text(grouped(mark.count), Modifier.semantics { mark.label?.let { contentDescription = it } }) }
     }
-    Badge(modifier, containerColor = colors.accent, contentColor = colors.onAccent, content = count)
+    Badge(
+        modifier = modifier,
+        containerColor = if (isInverted) colors.onAccent else colors.accent,
+        contentColor = if (isInverted) colors.accent else colors.onAccent,
+        content = count,
+    )
 }
 
 private val TopLevelRoute.icon: LookIcon
