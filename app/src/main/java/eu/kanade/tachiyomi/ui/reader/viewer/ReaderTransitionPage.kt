@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +56,7 @@ fun ReaderTransitionPage(
                 modifier = Modifier.padding(statusPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator()
+                neiro.reader.SmallLoading()
                 Text(
                     text = stringResource(MR.strings.transition_pages_loading),
                     color = MaterialTheme.colorScheme.onBackground,

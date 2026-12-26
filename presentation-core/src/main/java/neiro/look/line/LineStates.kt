@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -37,7 +39,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import neiro.look.LoadingColors
+import neiro.look.LoadingFill
+import neiro.look.LoadingMark
+import neiro.look.LoadingSign
+import neiro.look.LookColors
+import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.partOf
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import kotlin.math.PI
@@ -100,7 +109,6 @@ private fun hang(at: Float): Float = sin(PI * at).toFloat()
 /** A swell going along the line; a load that is over at once shows nothing. */
 @Composable
 internal fun LineLoading(modifier: Modifier) {
-    val colors = lookColors
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(150)
@@ -108,11 +116,20 @@ internal fun LineLoading(modifier: Modifier) {
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (!shown) return@BoxWithConstraints
-        TravellingLine(
-            color = colors.ink,
-            rule = colors.rule,
-            modifier = Modifier.offset(y = maxHeight * 0.36f - 10.dp).fillMaxWidth().height(24.dp),
-        )
+        LoadingSign(Modifier.offset(y = maxHeight * 0.36f - 2.dp))
+    }
+}
+
+/** A swell going along the line, which gets thick from the start as far as it is there. */
+internal class LineLoadingMark : LoadingMark() {
+    override val width = null
+    override val height = 8.dp
+
+    override fun colors(look: LookColors, scheme: ColorScheme) = LoadingColors(look.ink, look.rule)
+
+    override fun DrawScope.draw(time: Long?, fill: LoadingFill, colors: LoadingColors) = fromStart {
+        way(fill.share, center.y, colors.done, colors.rest, 4.5.dp)
+        if (time != null || fill.known == 0f) travellingSwell(time.partOf(LINE_WORK_MS), center.y, colors.done)
     }
 }
 

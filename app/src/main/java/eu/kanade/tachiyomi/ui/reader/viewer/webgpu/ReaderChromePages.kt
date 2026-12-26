@@ -37,7 +37,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderThemedContent
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
+import neiro.reader.PageLoading
 import tachiyomi.source.local.isLocal
 
 /** The side padding `PagerTransitionHolder` gave the same transition view. */
@@ -50,8 +50,8 @@ private const val STRIP_TRANSITION_VERTICAL_PADDING = 128
 /** How much of the viewport `WebtoonPageHolder` gave its error layout. */
 private const val STRIP_ERROR_HEIGHT_FRACTION = 0.8f
 
-/** The top margin `WebtoonPageHolder` gave its spinner, as a fraction of the viewport. */
-private const val STRIP_PROGRESS_TOP_FRACTION = 0.25f
+/** The top margin `WebtoonPageHolder` gives its spinner, as a fraction of the viewport. */
+private const val STRIP_PROGRESS_TOP_FRACTION = 0f
 
 /**
  * The reader's own chapter and page chrome, as composables, in the reader's theme.
@@ -138,11 +138,10 @@ class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
     @Composable
     override fun PageContent() {
         if (viewer !is WebGpuViewerContinuous) {
-            CombinedCircularProgressIndicator(progress = { progress })
+            PageLoading(this, progress = { progress })
             return
         }
-        // WebtoonPageHolder centred its spinner below a quarter-height top margin, which puts it
-        // at five eighths of the slot rather than halfway down.
+        // As WebtoonPageHolder centres its spinner below that margin.
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -150,7 +149,8 @@ class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
                     .padding(top = maxHeight * STRIP_PROGRESS_TOP_FRACTION),
                 contentAlignment = Alignment.Center,
             ) {
-                CombinedCircularProgressIndicator(
+                PageLoading(
+                    page = this@ProgressPage,
                     progress = { progress },
                     modifier = Modifier.onGloballyPositioned { contentBounds = it.boundsInRoot().roundToIntRect() },
                 )

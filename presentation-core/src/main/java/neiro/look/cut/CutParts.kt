@@ -95,6 +95,7 @@ import mihon.icons.custommaterialsymbols.cut.Search
 import mihon.icons.custommaterialsymbols.cut.Updates
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import neiro.look.LoadingSign
 import neiro.look.LookField
 import neiro.look.LookIcon
 import neiro.look.LookMark
@@ -436,10 +437,7 @@ internal object CutParts : LookParts() {
 
     @Composable
     override fun loading(modifier: Modifier): Boolean {
-        val colors = lookColors
-        Box(modifier.fillMaxSize().progressSemantics(), contentAlignment = Alignment.Center) {
-            WorkingPanels(colors.ink, colors.tone)
-        }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingSign() }
         return true
     }
 

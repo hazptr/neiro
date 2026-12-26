@@ -25,7 +25,7 @@ import logcat.LogPriority
 import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
-import neiro.reader.LoadingRing as ReaderProgressIndicator
+import neiro.reader.PageLoadingView as ReaderProgressIndicator
 
 /**
  * Holder of the webtoon reader for a single page of a chapter.
@@ -235,7 +235,7 @@ class WebtoonPageHolder(
 
         val progress = ReaderProgressIndicator(context).apply {
             updateLayoutParams<FrameLayout.LayoutParams> {
-                updateMargins(top = parentHeight / 4)
+                updateMargins(top = 0)
             }
         }
         progressContainer.addView(progress)

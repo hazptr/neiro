@@ -8,7 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -28,9 +28,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import neiro.look.LoadingColors
+import neiro.look.LoadingFill
+import neiro.look.LoadingMark
 import neiro.look.LookColors
 import neiro.look.LookEasing
 import neiro.look.fromStart
+import neiro.look.partOf
 import kotlin.math.min
 
 // What everything in Cut is drawn from: the panel, the gutter between two, the long cut, the split bar
@@ -184,36 +189,61 @@ fun Modifier.splitBar(part: Float, done: Color, rest: Color): Modifier = drawWit
 internal fun ThreePanels(filled: () -> Float, done: Color, rest: Color, modifier: Modifier) {
     Spacer(
         modifier.drawWithCache {
-            val lean = leanPx(size.height)
-            val gap = Gutter.toPx()
-            // The width each takes in the row, without its lean
-            val step = (size.width - lean + gap) / 3
-            val panels =
-                List(3) { i -> Path().apply { panel(i * step, 0f, i * step + step - gap + lean, size.height, lean) } }
             val part = Path()
             onDrawBehind {
                 fromStart {
-                    panels.forEachIndexed { i, panel ->
-                        drawPath(panel, rest)
-                        val share = (filled() - i).coerceIn(0f, 1f)
-                        if (share <= 0f) return@forEachIndexed
-                        part.rewind()
-                        part.panel(i * step, 0f, i * step + (step - gap) * share + lean, size.height, lean)
-                        drawPath(part, done)
-                    }
+                    threePanels(3f, rest, part)
+                    threePanels(filled(), done, part)
                 }
             }
         },
     )
 }
 
+/** The panels of [ThreePanels] up to [filled]; [path] is used for them. */
+private fun DrawScope.threePanels(filled: Float, color: Color, path: Path) {
+    val lean = leanPx(size.height)
+    val gap = Gutter.toPx()
+    // The width each takes in the row, without its lean
+    val step = (size.width - lean + gap) / 3
+    path.rewind()
+    for (i in 0..2) {
+        val share = (filled - i).coerceAtMost(1f)
+        if (share <= 0f) break
+        path.panel(i * step, 0f, i * step + (step - gap) * share + lean, size.height, lean)
+    }
+    drawPath(path, color)
+}
+
+/**
+ * Three panels filled one after another, again and again; fainter once it is known how much is
+ * there, which fills them over that.
+ */
+internal class CutLoadingMark : LoadingMark() {
+    override val width = 56.dp
+    override val height = 40.dp
+
+    private val path = Path()
+
+    override fun colors(look: LookColors, scheme: ColorScheme) = LoadingColors(look.ink, look.tone)
+
+    override fun DrawScope.draw(time: Long?, fill: LoadingFill, colors: LoadingColors) = fromStart {
+        threePanels(3f, colors.rest, path)
+        val round = time.partOf(CUT_WORK_MS) ?: if (fill.known == 0f) 1f else 0f
+        threePanels(round * 3, colors.done.copy(alpha = lerp(1f, 0.3f, fill.known)), path)
+        threePanels(fill.share * 3, colors.done, path)
+    }
+}
+
+private const val CUT_WORK_MS = 900
+
 /** [ThreePanels] while something of unknown length goes on; all filled with animations off. */
 @Composable
-internal fun WorkingPanels(done: Color, rest: Color, modifier: Modifier = Modifier.size(56.dp, 40.dp)) {
+internal fun WorkingPanels(done: Color, rest: Color, modifier: Modifier) {
     val filled by rememberInfiniteTransition(label = "panels").animateFloat(
         initialValue = 0f,
         targetValue = 3f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(CUT_WORK_MS, easing = LinearEasing)),
         label = "panels",
     )
     ThreePanels({ filled }, done, rest, modifier)

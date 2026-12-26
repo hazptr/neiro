@@ -1,6 +1,7 @@
 package neiro.look
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -23,6 +24,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.themeColorScheme
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.util.system.isNightMode
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import mihon.app.di.appGraph
@@ -73,7 +75,25 @@ internal fun isOwnTheme(appTheme: AppTheme): Boolean {
     val theme = remember { context.appGraph.uiPreferences.appTheme }
     val unpicked by remember { theme.changes().filter { it == AppTheme.MONET }.map { !theme.isSet() } }
         .collectAsState(remember { !theme.isSet() })
-    return appTheme == AppTheme.DEFAULT || (unpicked && appTheme == AppTheme.MONET)
+    return isOwnTheme(appTheme, unpicked)
+}
+
+private fun isOwnTheme(appTheme: AppTheme, unpicked: Boolean) =
+    appTheme == AppTheme.DEFAULT || (unpicked && appTheme == AppTheme.MONET)
+
+/** The sign that something loads in the look picked, and its colours on [context], for a plain view. */
+internal fun loadingOn(context: Context): Pair<LoadingMark, LoadingColors> {
+    val look = LookPreferences.instance.look.get()
+    val preferences = context.appGraph.uiPreferences
+    val appTheme = preferences.appTheme.get()
+    val mark = look.loading()
+    return mark to look.loadingColors(
+        mark = mark,
+        theme = themeColorScheme(context, appTheme),
+        defaultTheme = isOwnTheme(appTheme, unpicked = !preferences.appTheme.isSet()),
+        dark = context.isNightMode(),
+        black = preferences.themeDarkAmoled.get(),
+    )
 }
 
 /** [content] in a [look] and [theme] that may not be the ones picked, for what shows them. [isOwn]: in the look's colours. */
