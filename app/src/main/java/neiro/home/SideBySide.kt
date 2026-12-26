@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.min
 import neiro.discover.TryNextSeries
 import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.asHighAs
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.preview.Banner
@@ -166,6 +167,7 @@ private fun SeriesRow(
                         Column(Modifier.nameClick(item, actions).padding(top = 10.dp, bottom = 10.dp)) {
                             Text(
                                 text = item.title,
+                                modifier = Modifier.asHighAs(look.rowTitle),
                                 style = look.fitted(look.rowTitle, item.title),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

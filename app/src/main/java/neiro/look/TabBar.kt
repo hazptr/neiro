@@ -22,6 +22,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -335,7 +336,10 @@ internal fun NewBadge(mark: TabMark, modifier: Modifier = Modifier) {
     val count: (@Composable RowScope.() -> Unit)? = if (mark.count == 0) {
         null
     } else {
-        { Text(grouped(mark.count), Modifier.semantics { mark.label?.let { contentDescription = it } }) }
+        {
+            val said = Modifier.semantics { mark.label?.let { contentDescription = it } }
+            Text(grouped(mark.count), said.asHighAs(LocalTextStyle.current))
+        }
     }
     Badge(modifier, containerColor = colors.accent, contentColor = colors.onAccent, content = count)
 }
