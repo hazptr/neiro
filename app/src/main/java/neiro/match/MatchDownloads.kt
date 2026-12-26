@@ -38,6 +38,7 @@ import neiro.downloads.SeriesRef
 import neiro.downloads.fileName
 import neiro.downloads.isCbz
 import neiro.look.counted
+import neiro.look.dotted
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
@@ -372,7 +373,7 @@ class MatchDownloads(
         val text = listOfNotNull(
             context.counted(MR.plurals.neiro_match_matched, matched),
             context.counted(MR.plurals.neiro_match_not_matched, failed),
-        ).joinToString(" · ")
+        ).dotted()
         if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
     }
 

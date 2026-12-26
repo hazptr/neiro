@@ -66,6 +66,7 @@ import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
 import neiro.look.FilterChip
+import neiro.look.dotted
 import neiro.match.MatchRequest
 import neiro.match.matchGraph
 import neiro.names.SeriesName
@@ -255,7 +256,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                                 series.chapters.size,
                             ),
                             size(series.bytes, series.sizeKnown),
-                        ).joinToString(" · "),
+                        ).dotted(),
                         status = statusLabel(series.status),
                         selected = isSelected,
                         busy = isBusy,
@@ -300,7 +301,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                         },
                         subtitle = series?.takeIf { selected.isEmpty() }?.let {
                             listOfNotNull(it.sourceName, statusLabel(it.status), size(it.bytes, it.sizeKnown))
-                                .joinToString(" · ")
+                                .dotted()
                         },
                     )
                 },

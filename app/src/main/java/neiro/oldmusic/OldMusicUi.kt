@@ -30,6 +30,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.SectionHeader
+import neiro.look.dotted
 import neiro.look.lookMargin
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
@@ -141,7 +142,7 @@ private fun FailedRow(item: FailedChapter, onClick: (() -> Unit)?) {
         )
         val needed = item.needed.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }
         Text(
-            listOfNotNull(item.title, needed).joinToString(" · "),
+            listOfNotNull(item.title, needed).dotted(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

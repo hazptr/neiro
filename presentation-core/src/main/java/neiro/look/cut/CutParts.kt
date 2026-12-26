@@ -1,7 +1,6 @@
 package neiro.look.cut
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -99,10 +98,12 @@ import neiro.look.LookField
 import neiro.look.LookIcon
 import neiro.look.LookMark
 import neiro.look.LookParts
+import neiro.look.MovingLine
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.mirrored
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
@@ -333,7 +334,7 @@ internal object CutParts : LookParts() {
         } else if (navigateUp != null) {
             IconButton(onClick = navigateUp) {
                 Icon(
-                    navigationIcon ?: CustomMaterialSymbols.Cut.Back,
+                    navigationIcon ?: MirroredBack,
                     contentDescription = stringResource(MR.strings.action_bar_up_description),
                 )
             }
@@ -358,15 +359,7 @@ internal object CutParts : LookParts() {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            subtitle?.let {
-                Text(
-                    text = it,
-                    modifier = Modifier.basicMarquee(repeatDelayMillis = 2_000),
-                    color = lookColors.mid,
-                    style = CutType.small,
-                    maxLines = 1,
-                )
-            }
+            subtitle?.let { MovingLine(it, CutType.small, lookColors.mid) }
         }
         return true
     }
@@ -494,9 +487,9 @@ internal object CutParts : LookParts() {
                 .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (text != null) {
-                Text(text, color = contentColor, style = CutType.label, maxLines = 1)
-            } else if (icon != null) {
+            // An icon stands as high as the numbers beside it
+            Text(text.orEmpty(), color = contentColor, style = CutType.label, maxLines = 1)
+            if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = contentColor)
             }
         }
@@ -722,11 +715,13 @@ internal object CutParts : LookParts() {
             LookIcon.DOWNLOAD -> Download
             LookIcon.BOOKMARK -> Bookmark
             LookIcon.FAVOURITE -> FavouriteOff
-            LookIcon.BACK -> Back
+            LookIcon.BACK -> MirroredBack
             LookIcon.CHECK -> Check
         }
     }
 }
+
+private val MirroredBack: ImageVector by lazy { CustomMaterialSymbols.Cut.Back.mirrored() }
 
 /** A heading between groups. */
 @Composable

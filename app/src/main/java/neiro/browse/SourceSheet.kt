@@ -57,6 +57,7 @@ import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.roundedfilled.Keep
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+import neiro.look.dotted
 import neiro.ui.SheetHandle
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
@@ -364,7 +365,7 @@ private fun SheetHeader(
                             version,
                             // A disabled one's banner says why
                             if (extension is Extension.Loaded && reason != null) reason.label() else null,
-                        ).joinToString(" · "),
+                        ).dotted(),
                     )
                 }
             }

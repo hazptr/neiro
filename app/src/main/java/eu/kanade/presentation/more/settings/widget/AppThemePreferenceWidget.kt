@@ -110,6 +110,7 @@ private fun AppThemesList(
                     maxLines = 2,
                     minLines = 2,
                     style = MaterialTheme.typography.bodyMedium,
+                    autoSize = neiro.look.wholeWords(MaterialTheme.typography.bodyMedium),
                 )
             }
         }

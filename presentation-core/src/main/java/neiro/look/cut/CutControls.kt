@@ -55,6 +55,7 @@ import neiro.look.LookColors
 import neiro.look.LookMark
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.wholeWords
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 
 /** [tabs] in one strip without gaps that takes the width it is given; the one picked is cut out of it in ink. */
@@ -120,6 +121,7 @@ private fun CutTab(
                 text = text,
                 color = content,
                 style = CutType.rowSmall.fitted(text),
+                autoSize = wholeWords(CutType.rowSmall.fitted(text), onOneLine = true),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

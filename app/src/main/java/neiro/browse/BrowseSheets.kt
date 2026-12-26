@@ -42,6 +42,7 @@ import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Security
+import neiro.look.dotted
 import neiro.ui.TitledSheet
 import neiro.ui.heightLock
 import tachiyomi.i18n.MR
@@ -162,7 +163,7 @@ private fun DisabledRow(item: DisabledItem, onClick: () -> Unit) {
                         item.inLibrary?.takeIf { it > 0 }?.let {
                             pluralStringResource(MR.plurals.neiro_browse_in_library, it, it)
                         },
-                    ).joinToString(" · "),
+                    ).dotted(),
                 )
             }
         },
@@ -245,7 +246,7 @@ internal fun AddLanguageSheet(
                         listOfNotNull(
                             local,
                             pluralStringResource(MR.plurals.neiro_browse_source_count, option.sources, option.sources),
-                        ).joinToString(" · "),
+                        ).dotted(),
                     )
                 }
             }

@@ -175,6 +175,7 @@ internal fun LibraryViewList(
             opensPage = coverToPage,
             onRead = read,
             onContinue = read.takeIf { hasContinue && item.unreadCount > 0 && !selecting },
+            hasContinue = hasContinue,
         )
         val isOpen = beside?.open == series.manga.id
         Box(if (isOpen) modifier.openMark(mark) else modifier) {

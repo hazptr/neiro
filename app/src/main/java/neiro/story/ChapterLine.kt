@@ -26,10 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -56,6 +59,8 @@ import neiro.look.LookIcon
 import neiro.look.Rail
 import neiro.look.RailMark
 import neiro.look.appLook
+import neiro.look.asPart
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookListHeading
@@ -199,20 +204,23 @@ fun ChapterLine(
                 }
             }
             val picked = stringResource(MR.strings.neiro_uploads_picked).takeIf { row.isPicked }
-            val facts =
-                listOfNotNull(who ?: scanlator.takeIf { row.isPicked }, picked, share ?: readProgress) +
+            val group = who ?: scanlator.takeIf { row.isPicked }
+            val rest =
+                listOfNotNull(picked, share ?: readProgress) +
                     rowFacts(row, title, shownDate.takeIf { isNamed || row.unlocksAt == null })
+            val facts = listOfNotNull(group) + rest
             if (!isNamed || facts.isNotEmpty() || row.views != null || row.likes != null) {
                 // The counts under the facts where both don't fit
                 FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
                     if (!isNamed || facts.isNotEmpty()) {
-                        Quiet(
-                            text = facts.joinToString(" · "),
-                            modifier = Modifier.padding(end = if (facts.isEmpty()) 0.dp else 8.dp).semantics {
-                                if (!isNamed) contentDescription = (listOf(title) + facts).joinToString()
-                            },
+                        val said = (listOf(title) + facts).joinToString()
+                        Facts(
+                            group = group,
+                            rest = rest,
                             color = quiet,
-                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(end = if (facts.isEmpty()) 0.dp else 8.dp).then(
+                                if (isNamed) Modifier else Modifier.clearAndSetSemantics { contentDescription = said },
+                            ),
                         )
                     }
                     if (hasMarks && !isNamed) Marks(row, bookmark, Modifier.padding(end = 8.dp))
@@ -241,6 +249,47 @@ fun ChapterLine(
     }
     return true
 }
+
+/**
+ * The [group] a chapter is by and the [rest] on one line. A long name gives way, not the date; where little of it would
+ * be left it is on a line of its own.
+ */
+@Composable
+private fun Facts(group: String?, rest: List<String>, color: Color, modifier: Modifier) {
+    val style = MaterialTheme.typography.bodySmall
+    if (group == null || rest.isEmpty()) {
+        return Quiet(group?.asPart() ?: rest.dotted(), modifier, color, style, maxLines = 2)
+    }
+    Layout(
+        content = {
+            Quiet(group.asPart(), color = color, style = style)
+            Quiet(" · ", color = color, style = style)
+            Quiet(rest.dotted(), color = color, style = style, maxLines = 2)
+        },
+        modifier = modifier,
+    ) { (name, dot, facts), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val between = dot.measure(loose)
+        val after = facts.measure(loose)
+        val room = constraints.maxWidth - between.width - after.width
+        val isStacked = room < minOf(name.maxIntrinsicWidth(loose.maxHeight), LEAST_NAME.roundToPx())
+        val first = name.measure(if (isStacked) loose else loose.copy(maxWidth = room))
+        if (isStacked) {
+            layout(maxOf(first.width, after.width), first.height + after.height) {
+                first.placeRelative(0, 0)
+                after.placeRelative(0, first.height)
+            }
+        } else {
+            layout(first.width + between.width + after.width, maxOf(first.height, after.height)) {
+                first.placeRelative(0, 0)
+                between.placeRelative(first.width, 0)
+                after.placeRelative(first.width + between.width, 0)
+            }
+        }
+    }
+}
+
+private val LEAST_NAME = 56.dp
 
 @Composable
 private fun Modifier.storyRail(row: ChapterRow, read: Boolean, cover: CoverColors?): Modifier {
@@ -336,7 +385,7 @@ internal fun StoryLineRow(story: Story, line: StoryLine) {
                 text = listOfNotNull(
                     "${numbers.first()}–${numbers.last()}".takeIf { numbers.size > 1 },
                     stringResource(why, groups),
-                ).joinToString(" · "),
+                ).dotted(),
                 onClickLabel = stringResource(MR.strings.neiro_chapters_groups),
                 end = stringResource(MR.strings.neiro_story_unfold),
                 onClick = { story.view.openGroups(at = line.groups.firstOrNull() ?: ChapterUploads.UNKNOWN) },
@@ -391,7 +440,7 @@ internal fun FoldLine(story: Story) {
     ListLine(
         rail = Rail(above = false, below = true, done = true, doneBelow = next, color = cover.container),
         number = null,
-        text = said.joinToString(" · "),
+        text = said.dotted(),
         onClickLabel = action,
         end = action,
         onClick = story::toggleFold,

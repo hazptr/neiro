@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -89,7 +90,11 @@ private fun ActionPanel(action: PanelAction, modifier: Modifier) {
             style = CutType.label.fitted(action.label),
             textAlign = TextAlign.Center,
             // A single word gets smaller before it breaks
-            autoSize = TextAutoSize.StepBased(CutType.label.fontSize * 0.7f, CutType.label.fontSize, 0.5.sp),
+            autoSize = TextAutoSize.StepBased(
+                CutType.label.fontSize * (0.7f / LocalDensity.current.fontScale.coerceAtLeast(1f)),
+                CutType.label.fontSize,
+                0.5.sp,
+            ),
             maxLines = if (' ' in action.label) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )

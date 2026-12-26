@@ -64,6 +64,7 @@ import neiro.live.SeriesPlace
 import neiro.live.isSold
 import neiro.look.TraySpots
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.place.SeriesStand
@@ -117,7 +118,7 @@ class TraySeries(
 
     /** What it is about, else its tags. */
     internal val about: String? =
-        plainDescription(manga.description).ifEmpty { null } ?: manga.genre?.joinToString(" · ")?.ifEmpty { null }
+        plainDescription(manga.description).ifEmpty { null } ?: manga.genre?.dotted()?.ifEmpty { null }
 }
 
 /** What can be done from a tray besides reading; those left out aren't offered. */
@@ -280,7 +281,7 @@ private fun ColumnScope.InShort(
 ) {
     val facts = if (series.isStarted) startedFacts(series, kind) else newFacts(series, kind, details)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Quiet(facts.joinToString(" · "), Modifier.weight(1f))
+        Quiet(facts.dotted(), Modifier.weight(1f))
         // The line keeps its height; the word is as large to the touch as elsewhere
         Box(Modifier.height(0.dp).wrapContentHeight(unbounded = true).offset(x = 12.dp)) {
             if (details?.state is TrayDetails.State.Failed) {

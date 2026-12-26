@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -22,6 +23,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -32,8 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.VectorGroup
-import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -75,6 +75,7 @@ import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.mirrored
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 
 internal object LineParts : LookParts() {
@@ -212,17 +213,17 @@ internal object LineParts : LookParts() {
         val colors = lookColors
         // Only what is new or on the device has a colour of its own
         val tint = if (color == MaterialTheme.colorScheme.tertiary) colors.accent else colors.ink
-        val inside = modifier.background(colors.bg).height(20.dp).padding(horizontal = 6.dp)
-        if (icon != null) {
-            Icon(icon, null, inside.size(14.dp), tint)
-        } else {
+        val inside = modifier.background(colors.bg).heightIn(min = 20.dp).padding(horizontal = 6.dp)
+        Box(inside, contentAlignment = Alignment.TopCenter) {
+            // An icon stands as high as the numbers beside it
             Text(
                 text = text.orEmpty(),
-                modifier = inside.padding(top = 1.dp),
+                modifier = Modifier.padding(top = 1.dp),
                 color = tint,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
             )
+            if (icon != null) Icon(icon, null, Modifier.align(Alignment.Center).size(14.dp), tint)
         }
         return true
     }
@@ -417,29 +418,7 @@ internal object LineParts : LookParts() {
     }
 }
 
-/** The icon with the arrow the other way in right-to-left layouts; the packs' own icons don't turn. */
-private val MirroredBack: ImageVector by lazy {
-    val icon = CustomMaterialSymbols.Line.Back
-    ImageVector.Builder(
-        name = icon.name,
-        defaultWidth = icon.defaultWidth,
-        defaultHeight = icon.defaultHeight,
-        viewportWidth = icon.viewportWidth,
-        viewportHeight = icon.viewportHeight,
-        autoMirror = true,
-    ).apply { addPaths(icon.root) }.build()
-}
-
-private fun ImageVector.Builder.addPaths(group: VectorGroup) {
-    group.forEach { node ->
-        when (node) {
-            is VectorGroup -> addPaths(node)
-            is VectorPath -> {
-                val _ = addPath(node.pathData, node.pathFillType, fill = node.fill)
-            }
-        }
-    }
-}
+private val MirroredBack: ImageVector by lazy { CustomMaterialSymbols.Line.Back.mirrored() }
 
 /** Round corners, less on small covers. */
 val LineCoverShape = object : Shape {

@@ -58,6 +58,7 @@ import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.Share
 import neiro.library.HiddenSeries
+import neiro.look.dotted
 import neiro.look.lookMargin
 import neiro.ui.SnackbarHost
 import neiro.updates.UpdateLists.failures
@@ -321,7 +322,7 @@ private fun runTime(run: RunSummary): String {
     val time = DateFormat.getTimeFormat(context).format(Date(run.startedAt))
     val duration = run.activeMillis.takeIf { it >= 1000 }?.milliseconds?.toDurationString(context, fallback = "")
     return listOfNotNull("${relativeDateText(started)}, $time", duration?.takeIf { it.isNotEmpty() })
-        .joinToString(" · ")
+        .dotted()
 }
 
 @Composable
@@ -331,7 +332,7 @@ private fun runCounts(run: RunSummary, live: Boolean): String = listOfNotNull(
     run.newChapters.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_updates_new_count, it) },
     run.failed.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_updates_failed_count, it) },
     run.skipped.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_updates_skipped_count, it) },
-).joinToString(" · ")
+).dotted()
 
 @Composable
 fun UpdateRunScreen(route: UpdateRunRoute) {

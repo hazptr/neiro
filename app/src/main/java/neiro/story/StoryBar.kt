@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -21,12 +21,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,10 +72,11 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
     val view = story.view
     val list = view.list ?: return false
     val top = clockHeight()
-    val foot = with(LocalDensity.current) { (top + BAR).toPx() }
+    // Higher where the text is large
+    var foot by with(LocalDensity.current) { remember(top, this) { mutableFloatStateOf((top + BAR).toPx()) } }
     SideEffect { view.barHeight = foot.roundToInt() }
     // 0 over the picture, 1 once its foot has come up to the bar's
-    val covered by remember(solid, view, foot) {
+    val covered by remember(solid, view, top) {
         derivedStateOf {
             if (solid) return@derivedStateOf 1f
             // Not known yet after a turn of the screen in the middle of the list
@@ -82,16 +86,20 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
             (1f - left / foot.coerceAtMost(view.frame.bottom - foot).coerceAtLeast(1f)).coerceIn(0f, 1f)
         }
     }
-    val isCovered by remember(solid, view, foot) { derivedStateOf { covered > 0.9f } }
+    val isCovered by remember(solid, view, top) { derivedStateOf { covered > 0.9f } }
     val ground = lookColors.bg
     if (!solid) ClockVeil(top, ground, view::scrolled) { view.frame.bottom }
     // Whole before the name comes, which would stand on what goes under it
-    Box(modifier.drawBehind { drawRect(ground, alpha = (covered / 0.6f).coerceAtMost(1f)) }) {
+    Box(
+        modifier
+            .onSizeChanged { foot = it.height.toFloat() }
+            .drawBehind { drawRect(ground, alpha = (covered / 0.6f).coerceAtMost(1f)) },
+    ) {
         Row(
             modifier = Modifier
                 .then(if (isCovered) scrollToTopOnTap(list) else Modifier)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-                .height(BAR)
+                .heightIn(min = BAR)
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -216,5 +224,5 @@ private fun StorySheets(story: Story) {
 @Composable
 fun clockHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-/** The bar's height under the status bar. */
+/** The bar's height under the status bar, at least. */
 internal val BAR = 64.dp

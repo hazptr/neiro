@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.grouped
 import neiro.preview.appLocale
 import neiro.preview.nextDay
@@ -76,7 +77,7 @@ private fun chapterLine(series: HomeSeries): List<String> {
 
 /** [parts] in one line, then without the last of them, and so on. */
 internal fun shorter(parts: List<String>): List<String> =
-    parts.indices.reversed().map { parts.take(it + 1).joinToString(" · ") }
+    parts.indices.reversed().map { parts.take(it + 1).dotted() }
 
 /** "3 weeks ago" */
 @Composable
