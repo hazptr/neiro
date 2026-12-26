@@ -166,6 +166,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `LibraryCovers.onRestored` last in `BackupRestorer.restore`'s `libraryEntries` block, and `LibraryCovers.onSources` after
   `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. What it sends is in the
   privacy policy.
+- **Covers fade in** only when they were downloaded just now: `App`'s image loader has
+  `transitionFactory(neiro.covers.DownloadedFade(...))` in place of `crossfade(...)`, and `MangaCoverFetcher.fileLoader` a
+  `dataSource` parameter, `NETWORK` for a library cover it has just stored.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
   `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of

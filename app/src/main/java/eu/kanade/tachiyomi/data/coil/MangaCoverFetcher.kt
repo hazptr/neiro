@@ -80,7 +80,7 @@ class MangaCoverFetcher(
         }
     }
 
-    private fun fileLoader(file: File): FetchResult {
+    private fun fileLoader(file: File, dataSource: DataSource = DataSource.DISK): FetchResult {
         return SourceFetchResult(
             source = ImageSource(
                 file = file.toOkioPath(),
@@ -88,7 +88,7 @@ class MangaCoverFetcher(
                 diskCacheKey = diskCacheKey,
             ),
             mimeType = "image/*",
-            dataSource = DataSource.DISK,
+            dataSource = dataSource,
         )
     }
 
@@ -140,7 +140,7 @@ class MangaCoverFetcher(
                 // Read from cover cache after library manga cover updated
                 val responseCoverCache = writeResponseToCoverCache(response, libraryCoverCacheFile)
                 if (responseCoverCache != null) {
-                    return fileLoader(responseCoverCache)
+                    return fileLoader(responseCoverCache, DataSource.NETWORK)
                 }
 
                 // Read from disk cache
