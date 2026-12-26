@@ -39,12 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onPlaced
@@ -70,6 +64,8 @@ import mihon.icons.materialsymbols.rounded.RestartAlt
 import neiro.look.LookChip
 import neiro.look.Switch
 import neiro.look.appLook
+import neiro.look.dotted
+import neiro.look.fadesOn
 import neiro.look.lookSegments
 import neiro.preview.ChapterLanguageDisplay
 import neiro.uploads.ChapterUploads
@@ -277,7 +273,7 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = stringResource(MR.strings.neiro_chapters_groups), style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = listOfNotNull(mode, count).joinToString(" · "),
+                text = listOfNotNull(mode, count).dotted(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -410,27 +406,7 @@ internal fun ScrollingChipRow(
     val scroll = rememberScrollState()
     Row(
         modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val fade = FADE_WIDTH.toPx()
-                if (scroll.value > 0) {
-                    drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                if (scroll.value < scroll.maxValue) {
-                    drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color.Black, Color.Transparent),
-                            startX = size.width - fade,
-                            endX = size.width,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
+            .fadesOn(scroll)
             .horizontalScroll(scroll)
             // TalkBack wants a chip at the foot or top of what scrolls brought further in first, and stops there for good
             .padding(horizontal = contentPadding, vertical = 1.dp),
@@ -439,8 +415,6 @@ internal fun ScrollingChipRow(
         content()
     }
 }
-
-private val FADE_WIDTH = 24.dp
 
 @Composable
 internal fun ShowChip(label: StringResource, state: TriState, onClick: (TriState) -> Unit, enabled: Boolean = true) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -134,7 +135,9 @@ internal fun PlaceWords(
         )
     }
     val height = style.height.takeOrElse { if (kind == WordKind.MINOR) MINOR_HEIGHT else WORDS_HEIGHT }
-    Row(modifier.fillMaxWidth().height(height).then(track), verticalAlignment = Alignment.CenterVertically) {
+    // Chips have a ground of their own, which large text makes higher
+    val high = if (style.isChips) Modifier.heightIn(min = height) else Modifier.height(height)
+    Row(modifier.fillMaxWidth().then(high).then(track), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Row(
                 modifier = Modifier
@@ -144,6 +147,8 @@ internal fun PlaceWords(
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
                     .keepHorizontalSwipes(scroll)
+                    // At the screen's side a cut word says it, not beside something
+                    .fadesOn(scroll) { end() > 0 }
                     .horizontalScroll(scroll)
                     .padding(start = style.start, end = if (side == null) style.start else style.gap)
                     .selectableGroup(),
