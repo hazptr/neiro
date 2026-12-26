@@ -72,13 +72,13 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun getLibraryManga(): List<LibraryManga> {
-        return database.libraryViewQueries
+        return database.neiroLibraryQueries
             .library(MangaMapper::mapLibraryManga)
             .awaitAsList()
     }
 
     override fun getLibraryMangaAsFlow(): Flow<List<LibraryManga>> {
-        return database.libraryViewQueries
+        return database.neiroLibraryQueries
             .library(MangaMapper::mapLibraryManga)
             .subscribeToList()
     }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import neiro.home.HomeChoice
@@ -50,19 +52,21 @@ data class TryNextSeries(
 
 /**
  * Home's Try next row: suggestions ([Discovery]) and the user's own series that wait. The same order all day, also after
- * a restart, but the day's first suggestions go in at once. Empty when there is nothing, and then there is no row.
+ * a restart, but the day's first suggestions go in at once. After a start it is the one kept ([KeptRow]) until it is
+ * worked out, which begins once Home shows. Empty when there is nothing, and then there is no row.
  */
 @SingleIn(AppScope::class)
 class TryNext internal constructor(
     suggestions: Flow<List<Suggestion>?>,
     home: Flow<HomeContent?>,
     preferenceStore: PreferenceStore,
+    private val kept: KeptRow?,
     private val today: () -> Long,
 ) {
 
     @Inject
-    constructor(discovery: Discovery, homeData: HomeData, preferenceStore: PreferenceStore) :
-        this(discovery.suggestions, homeData.content, preferenceStore, HomeChoice::today)
+    constructor(discovery: Discovery, homeData: HomeData, preferenceStore: PreferenceStore, keptRow: KeptRow) :
+        this(discovery.suggestions, homeData.content, preferenceStore, keptRow, HomeChoice::today)
 
     /**
      * The day (since 1970), with "own" while nothing new was in the row, then the name of each series that was in it on
@@ -71,13 +75,21 @@ class TryNext internal constructor(
     private val shown = preferenceStore.getString(Preference.appStateKey("neiro_try_next"), "")
 
     /** Null until read the first time. */
-    val row: StateFlow<List<TryNextSeries>?> =
-        combine(suggestions.filterNotNull(), home.filterNotNull()) { new, home ->
-            if (home.complete) row(new, home) else null
+    val row: StateFlow<List<TryNextSeries>?> = follow(suggestions, home)
+        .flowOn(Dispatchers.IO)
+        .stateIn(CoroutineScope(SupervisorJob()), SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun follow(suggestions: Flow<List<Suggestion>?>, home: Flow<HomeContent?>) = flow {
+        if (row.value == null) kept?.read(today())?.let { emit(it) }
+        // What waits is read after what is on screen first
+        val _ = home.filterNotNull().first()
+        combine(suggestions.filterNotNull(), home.filterNotNull(), ::Pair).collect { (new, home) ->
+            if (!home.complete) return@collect
+            val now = row(new, home)
+            emit(now)
+            kept?.keep(today(), now)
         }
-            .filterNotNull()
-            .flowOn(Dispatchers.IO)
-            .stateIn(CoroutineScope(SupervisorJob()), SharingStarted.WhileSubscribed(5_000), null)
+    }
 
     private fun row(suggestions: List<Suggestion>, home: HomeContent): List<TryNextSeries> {
         val new = suggestions.map {
@@ -103,10 +115,10 @@ class TryNext internal constructor(
         return row
     }
 
-    private fun of(manga: Manga, reason: TryNextSeries.Reason) =
-        TryNextSeries(manga.id, SeriesKey.of(manga), manga.title, manga.asMangaCover(), reason)
-
     internal companion object {
+        fun of(manga: Manga, reason: TryNextSeries.Reason) =
+            TryNextSeries(manga.id, SeriesKey.of(manga), manga.title, manga.asMangaCover(), reason)
+
         /**
          * Two of [new], one of [own], the best first, and the other when one runs out. Those in [before], the names in
          * the row earlier today, keep their order in front.

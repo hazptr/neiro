@@ -70,7 +70,9 @@ data class DiscoverGates(
     val adultSources: Set<Long>,
     val showAdult: Boolean,
 ) {
-    fun allow(manga: Manga) = manga.id !in locked && (showAdult || !HomeChoice.isAdult(manga, adultSources))
+    fun allow(manga: Manga) = manga.id !in locked && allowAge(manga)
+
+    fun allowAge(manga: Manga) = showAdult || !HomeChoice.isAdult(manga, adultSources)
 }
 
 /**

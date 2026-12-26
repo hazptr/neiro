@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -100,6 +99,7 @@ class LibraryViewModel(
     private val views: neiro.library.LibraryViews,
     private val updateFilter: neiro.updates.UpdateFilter,
     private val seriesDownloads: neiro.downloads.SeriesDownloads,
+    private val sources: neiro.library.LibrarySources,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -149,7 +149,7 @@ class LibraryViewModel(
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
-        searchQuery.debounce(0.25.seconds),
+        neiro.library.typed(searchQuery),
         views.of(getCategories),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
@@ -429,9 +429,7 @@ class LibraryViewModel(
             getLibraryItemPreferencesFlow(),
             downloadCache.changes.pausedWhileUnsubscribed(),
         ) { libraryManga, preferences, _ ->
-            val sources = libraryManga
-                .mapTo(mutableSetOf()) { it.manga.source }
-                .associateWith { sourceManager.getOrStub(it) }
+            val sources = sources.named(libraryManga.mapTo(mutableSetOf()) { it.manga.source })
             val downloadCounts = downloadManager.getDownloadCounts(libraryManga.map { it.manga })
             libraryManga.map { manga ->
                 val source = sources.getValue(manga.manga.source)

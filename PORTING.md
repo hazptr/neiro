@@ -131,7 +131,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's notifiers and `LogoHeader` take `neiro.app.neiroMark` where they had `ic_mihon`, `LogoHeader` with `neiro.app.neiroInk()` for its tint.
   One `neiro.app.NeiroSplash.letBrushFinish` call right after Mihon's `setSplashScreenExitAnimation` in
   `MainActivity` holds the first frame on Android 12+ until the brush is done. Neiro sets no exit listener
-  there, like Mihon: the system fades the splash out itself. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
+  there, like Mihon: the system fades the splash out itself. While it holds the frame it asks the content for its layout, so
+  what loads meanwhile is composed by then. `SPLASH_MIN_DURATION` is 0 (Mihon's 500), for Android 11 and older. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
   `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after each Mihon merge, and check the hook still sits after Mihon's call.
   The entries, drawings, colors and themes (`ic_launcher*`, `ic_mihon`, `neiro_mark_*`, `neiro_splash_<mark>`, `neiro_splash_still`,
   `neiro_splash_themes.xml`, `values*/neiro_icon.xml`, `app/src/icons`) are generated outside the repo: `python3 src/app.py <this checkout>`
@@ -159,13 +160,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Strings `action_related_titles`, `related_titles_*`.
 - **Tests:** one property in Mihon's `configureTest` (build-logic's `Project.kt`) makes JUnit's discovery warnings fail the
   build, as for a `@Test` function that returns a value, which JUnit otherwise leaves out.
-- **Suggestions** (`neiro.discover`): no hook of their own. `neiroHome` and `Restore` start `DiscoverFill`,
+- **Suggestions** (`neiro.discover`): no hook of their own. `KeptRow` has the day's row for a start, by the same gates as
+  `Discovery`: one added there goes there too. `neiroHome` and `Restore` start `DiscoverFill`,
   `PreviewSourceHooks.onUpdate` tells `DiscoverFetch` of each update. What they send is in the privacy policy.
 - **Covers after a restore:** `neiro.covers.LibraryCoversWorker` (its work is `CoverLoading`) stores the library's missing covers through Mihon's
   `MangaCoverFetcher`, on the connections the automatic library update may use. Two hooks, one line each:
   `LibraryCovers.onRestored` last in `BackupRestorer.restore`'s `libraryEntries` block, and `LibraryCovers.onSources` after
   `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. What it sends is in the
   privacy policy.
+- **Covers fade in** only when they were downloaded just now: `App`'s image loader has
+  `transitionFactory(neiro.covers.DownloadedFade(...))` in place of `crossfade(...)`, and `MangaCoverFetcher.fileLoader` a
+  `dataSource` parameter, `NETWORK` for a library cover it has just stored.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
   `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
@@ -589,6 +594,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   for a moment. `LibraryContent` starts with
   `if (neiro.library.libraryViewContent(...)) { return }`, which is always true: Mihon's pager and tabs after it are
   unused. Mihon's `onContinueReadingClicked` only says whether the button shows.
+  `searchQuery` goes through `neiro.library.typed` in place of `debounce`: only typing waits. The sources of the
+  library are `neiro.library.LibrarySources.named` (constructor parameter `sources`), from the database, as
+  `sourceManager.getOrStub` waits for the extensions. The two library queries of `MangaRepositoryImpl` are
+  `neiroLibrary.sq`'s, `libraryView.sq` with a shortcut for series without excluded scanlators: port what Mihon changes
+  there (`NeiroLibraryQueryTest` compares the two). `neiroHome` creates the view model
+  once Home shows (`LibraryAhead`), so the list is there before the tab is opened.
   `LibraryTab`'s change-category `onConfirm` ends with `sayMoved`. `DeleteLibraryMangaDialog` starts with its box ticked
   when it is the only one.
   `LibraryTab`'s refresh lambda maps the view to the category to update (`LibraryViews.updateCategory`: All = the

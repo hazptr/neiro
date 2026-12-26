@@ -44,7 +44,7 @@ class TryNextTest {
 
     /** The row as a newly started app reads it. */
     private fun row(new: List<Suggestion>, home: HomeContent) = runBlocking {
-        val row = TryNext(MutableStateFlow(new), MutableStateFlow(home), preferences) { today }.row
+        val row = TryNext(MutableStateFlow(new), MutableStateFlow(home), preferences, kept = null) { today }.row
         withTimeout(10.seconds) { row.filterNotNull().first() }
     }
 
@@ -121,7 +121,7 @@ class TryNextTest {
     fun `nothing before both are read`() = runBlocking<Unit> {
         val new = MutableStateFlow<List<Suggestion>?>(null)
         val home = MutableStateFlow<HomeContent?>(HomeContent())
-        val row = TryNext(new, home, preferences) { today }.row
+        val row = TryNext(new, home, preferences, kept = null) { today }.row
         withTimeoutOrNull(300.milliseconds) { row.filterNotNull().first() } shouldBe null
         new.value = new(101L..101L)
         withTimeoutOrNull(300.milliseconds) { row.filterNotNull().first() } shouldBe null
