@@ -382,7 +382,7 @@ internal fun FoldLine(story: Story) {
     val unread = folded.size - read
     val said = listOfNotNull(
         stringResource(MR.strings.neiro_story_count_read, read).takeIf { read > 0 },
-        stringResource(MR.strings.neiro_story_count_unread, unread).takeIf { unread > 0 },
+        pluralStringResource(MR.plurals.neiro_story_unread, unread, unread).takeIf { unread > 0 },
     )
     val isOpen = story.view.foldOpen
     val cover = movingCoverColors(story.manga.asMangaCover())

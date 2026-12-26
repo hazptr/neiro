@@ -133,11 +133,8 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
 /** "63 of 120" */
 @Composable
 internal fun readOf(story: Story): String {
-    val (read, all) = remember(story.state.chapters, story.state.listed) {
-        val shown = story.state.chapters.filterNot { it.id in story.state.listed.hidden }
-        shown.count { it.chapter.read } to shown.size
-    }
-    return stringResource(MR.strings.neiro_uploads_coverage, read, all)
+    val chapters = story.state.counted()
+    return stringResource(MR.strings.neiro_uploads_coverage, chapters.count { it.read }, chapters.size)
 }
 
 /**

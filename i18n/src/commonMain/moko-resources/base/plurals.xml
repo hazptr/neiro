@@ -214,8 +214,12 @@
         <item quantity="other">%d hidden</item>
     </plurals>
     <plurals name="neiro_story_filtered">
-        <item quantity="one">%d filtered</item>
-        <item quantity="other">%d filtered</item>
+        <item quantity="one">%d hidden</item>
+        <item quantity="other">%d hidden</item>
+    </plurals>
+    <plurals name="neiro_story_unread">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
     </plurals>
     <plurals name="neiro_chapters_missing">
         <item quantity="one">%d missing</item>

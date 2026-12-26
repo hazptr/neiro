@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.uploads.ShownUploads
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -72,8 +73,12 @@ class ReadMarks(
         chapters: suspend () -> List<Chapter>,
     ): Boolean = mark(read, trackers == AutoTrackState.ALWAYS, chapters) { count ->
         val duration = if (trackers == AutoTrackState.ASK) SnackbarDuration.Short else SnackbarDuration.Long
-        val said = if (read) MR.strings.neiro_story_count_read else MR.strings.neiro_story_count_unread
-        bar?.offerUndo(context, context.stringResource(said, count), duration) == true
+        val said = if (read) {
+            context.stringResource(MR.strings.neiro_story_count_read, count)
+        } else {
+            context.pluralStringResource(MR.plurals.neiro_story_unread, count, count)
+        }
+        bar?.offerUndo(context, said, duration) == true
     }
 
     /** [undo]: whether the mark of so many chapters is to be taken back. */

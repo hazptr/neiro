@@ -22,7 +22,9 @@ import neiro.place.SeriesStand
 import neiro.preview.ChapterLanguages
 import neiro.related.rememberSeriesRelated
 import neiro.uploads.SeriesUploads
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.source.local.isLocal
 import kotlin.time.Instant
 
 /** What the series page can do besides reading, from Mihon's screen; null where the series has no such thing. */
@@ -111,6 +113,13 @@ class Story internal constructor(
 /** How many chapters the Show filters take off the list; not those whose languages or other uploads aren't listed. */
 internal val MangaViewModel.State.Success.filteredOut: Int
     get() = chapters.size - listed.hidden.size - processedChapters.size
+
+/** The chapters whose numbers the page says: all that may be listed, whatever its filters hide. */
+@Composable
+internal fun MangaViewModel.State.Success.counted(): List<Chapter> = remember(chapters, listed, downloadedOnly) {
+    val isAnyRead = !downloadedOnly || manga.isLocal()
+    chapters.filter { it.id !in listed.hidden && (isAnyRead || it.isDownloaded) }.map { it.chapter }
+}
 
 /** What the page remembers while it is open. */
 @Stable

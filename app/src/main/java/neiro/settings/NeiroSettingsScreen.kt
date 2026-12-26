@@ -236,7 +236,7 @@ data object NeiroSettingsScreen : SearchableSettings {
                 preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = ChapterOrderPreferences.instance.byDefault,
-                        title = stringResource(MR.strings.neiro_story_from_place),
+                        title = stringResource(MR.strings.neiro_story_from_place_default),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = ChapterOrderPreferences.instance.foldRead,

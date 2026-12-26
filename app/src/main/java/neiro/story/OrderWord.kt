@@ -34,6 +34,7 @@ import neiro.chapters.ChapterSheetSection
 import neiro.chapters.sortModeLabel
 import neiro.library.SeriesKey
 import neiro.look.LookIcon
+import neiro.look.lookColors
 import neiro.look.lookIcon
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -48,40 +49,36 @@ internal fun rememberFromPlace(manga: Manga): Boolean {
     return changes.collectAsState(remember(changes) { preferences.isFromPlace(manga) }).value
 }
 
-/** "From 63": how the chapters are ordered, and the way to change that. */
+/** Always "Sort": the numbers under it show how the chapters are ordered, its menu says it. */
 @Composable
-internal fun OrderWord(story: Story) {
+internal fun SortWord(story: Story) {
     val (sheet, actions) = story.sheet
     var isOpen by remember { mutableStateOf(false) }
     var isSorting by rememberSaveable { mutableStateOf(false) }
-    val place = story.model.stand?.chapter?.takeIf { story.list.here == it.id }?.let(::numberOf)
     val byTime = sheet.sorting != Manga.CHAPTER_SORTING_ALPHABET
+    val fromPlace = stringResource(MR.strings.neiro_story_from_place)
     val newest = stringResource(MR.strings.neiro_story_newest)
     val oldest = stringResource(MR.strings.neiro_story_oldest)
+    val order = when {
+        sheet.fromPlace -> fromPlace
+        !byTime -> stringResource(sortModeLabel(sheet.sorting))
+        sheet.sortDescending -> newest
+        else -> oldest
+    }
     Box {
-        Word(
-            text = when {
-                sheet.fromPlace && place != null -> stringResource(MR.strings.neiro_story_from, place)
-                sheet.fromPlace -> stringResource(MR.strings.action_sort)
-                !byTime -> stringResource(sortModeLabel(sheet.sorting))
-                sheet.sortDescending -> newest
-                else -> oldest
-            },
-            enabled = !story.state.isAnySelected,
-            onClick = { isOpen = true },
-        )
+        LineWord(stringResource(MR.strings.action_sort), order, enabled = !story.state.isAnySelected) { isOpen = true }
         ChoiceMenu(
             isOpen = isOpen,
             onDismissRequest = { isOpen = false },
             choices = buildList {
-                val fromPlace = stringResource(MR.strings.neiro_story_from_place)
                 add(Choice(fromPlace, sheet.fromPlace) { actions.onFromPlace() })
                 if (byTime) {
                     add(Choice(newest, !sheet.fromPlace && sheet.sortDescending) { actions.onDirection(true) })
                     add(Choice(oldest, !sheet.fromPlace && !sheet.sortDescending) { actions.onDirection(false) })
                 }
-                val other = stringResource(MR.strings.neiro_story_other_order)
-                add(Choice(other, !sheet.fromPlace && !byTime) { isSorting = true })
+                val isOther = !sheet.fromPlace && !byTime
+                val other = if (isOther) order else stringResource(MR.strings.neiro_story_other_order)
+                add(Choice(other, isOther) { isSorting = true })
             },
         )
     }
@@ -115,19 +112,23 @@ internal fun ChoiceMenu(isOpen: Boolean, onDismissRequest: () -> Unit, choices: 
 internal fun GoToButton(story: Story) {
     if (story.state.processedChapters.size <= LONG_LIST) return
     var isGoing by rememberSaveable { mutableStateOf(false) }
-    IconButton(onClick = { isGoing = true }, enabled = !story.state.isAnySelected) {
-        Icon(
-            lookIcon(LookIcon.SEARCH, MaterialSymbols.Rounded.Search),
-            contentDescription = stringResource(MR.strings.neiro_story_go_to),
-            modifier = Modifier.size(20.dp),
-        )
-    }
+    GoToIcon(enabled = !story.state.isAnySelected) { isGoing = true }
     if (isGoing) {
         GoToChapter(onDismissRequest = { isGoing = false }) { number ->
             isGoing = false
             story.goTo(number)
         }
     }
+}
+
+@Composable
+internal fun GoToIcon(enabled: Boolean, onClick: () -> Unit) = IconButton(onClick, Modifier.size(48.dp), enabled) {
+    Icon(
+        lookIcon(LookIcon.SEARCH, MaterialSymbols.Rounded.Search),
+        contentDescription = stringResource(MR.strings.neiro_story_go_to),
+        modifier = Modifier.size(20.dp),
+        tint = if (enabled) lookColors.ink else lookColors.done,
+    )
 }
 
 @Composable
