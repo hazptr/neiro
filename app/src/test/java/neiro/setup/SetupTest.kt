@@ -10,6 +10,7 @@ import neiro.home.HomePreferences
 import neiro.look.Look
 import neiro.look.LookPreferences
 import neiro.series.FakeSharedPreferences
+import neiro.updates.RunningUpdate
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 
@@ -176,6 +177,14 @@ class SetupTest {
         val facts = NeedFacts(missing = listOf(1, 2), seen = setOf(1, 2))
         needs(facts) shouldBe emptyList()
         needs(facts.copy(listed = setOf(2))) shouldBe listOf(Need.Missing(listOf(2)))
+    }
+
+    @Test
+    fun `a library update is said after what else runs, and waits for nothing`() {
+        val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), noFolder = true)
+        needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.NoFolder)
+        needs(updating.copy(restoring = 0.4f)).filter { it.isNow } shouldBe
+            listOf(Need.Restoring(0.4f), Need.Updating(12, 40))
     }
 
     @Test

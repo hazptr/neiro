@@ -212,7 +212,8 @@ private fun SetUpHome(
                     else -> null
                 }
             },
-            need = needs.firstOrNull { it.isNow },
+            // New says itself how far an update is
+            need = needs.firstOrNull { it.isNow && !(it is Need.Updating && current == TopLevelRoute.Updates) },
         )
     }
 }

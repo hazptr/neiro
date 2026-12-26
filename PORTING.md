@@ -610,6 +610,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `MoreScreen.kt`: `NeedRow` for `TextPreferenceWidget` on Data and storage and on Settings; `FittedScaffold` for `Scaffold`
     and `FittedLogo` for `LogoHeader`, so the list fits without scrolling; `BasePreferenceWidget`'s vertical padding
     goes through `neiro.more.rowPadding`.
+  - `SettingsDataScreen.kt`: `RestoringLine` first in the backup group, one line.
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.

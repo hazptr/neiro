@@ -60,6 +60,7 @@ import neiro.oldmusic.OldMusicLine
 import neiro.oldmusic.action
 import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
+import neiro.updates.LibraryUpdatesRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -100,6 +101,7 @@ private fun settling(need: Need?): () -> Unit {
             Need.Stopped -> if (!graph.restore.again()) pick()
             is Need.BadFile -> details = need.problem
             is Need.Getting -> graph.missingSources.cancel()
+            is Need.Updating -> navigator.push(LibraryUpdatesRoute)
             Need.Unreachable -> graph.missingSources.missing.value?.let(graph.missingSources::get)
             is Need.NotAllowed -> graph.missingSources.get(need.sources)
             is Need.Missing -> graph.missingSources.get(need.sources)
@@ -189,6 +191,12 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
     }
 }
 
+/** The restore running now, in the settings it was started from. */
+@Composable
+fun RestoringLine() {
+    currentNeeds().firstOrNull { it is Need.Restoring }?.let { NeedLine(it) }
+}
+
 /** How high the line over the tabs is, 0 while there is none: the result pill goes over it. */
 internal val needLineHeight = mutableIntStateOf(0)
 
@@ -265,6 +273,10 @@ internal fun needText(need: Need): String = when (need) {
     Need.Stopped -> stringResource(MR.strings.neiro_restore_stopped)
     is Need.BadFile -> stringResource(need.problem.kind.title)
     is Need.Getting -> stringResource(MR.strings.neiro_sources_getting, need.done, need.total)
+    is Need.Updating -> listOf(
+        stringResource(MR.strings.neiro_updates_running),
+        stringResource(MR.strings.neiro_updates_progress, need.done, need.total),
+    ).joinToString(" · ")
     Need.Unreachable -> stringResource(MR.strings.neiro_sources_unreachable)
     is Need.NotAllowed -> stringResource(MR.strings.neiro_sources_not_allowed)
     is Need.Missing -> missing(need.sources)
@@ -290,7 +302,7 @@ private val Need.action: StringResource
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
         is Need.Missing -> MR.strings.neiro_sources_get
         is Need.NoStore -> MR.strings.neiro_browse_add_store
-        is Need.Elsewhere, is Need.NotRestored -> MR.strings.neiro_setup_show
+        is Need.Elsewhere, is Need.NotRestored, is Need.Updating -> MR.strings.neiro_setup_show
         Need.NoFolder -> MR.strings.neiro_setup_choose
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
@@ -300,6 +312,7 @@ private val Need.share: Float?
     get() = when (this) {
         is Need.Restoring -> share
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
+        is Need.Updating -> done / total.coerceAtLeast(1).toFloat()
         is Need.OldMusic -> (line as? OldMusicLine.Running)?.share
         else -> null
     }

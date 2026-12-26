@@ -271,7 +271,7 @@ private fun WayTile(way: Way, content: SmallAppContent?, width: Dp, modifier: Mo
 private fun Foot(isOpen: Boolean, tabNavigator: Navigator, onBack: () -> Unit, onStart: () -> Unit) {
     val need = currentNeeds().firstOrNull {
         // The app says the ones under way itself
-        it !is Need.Restoring && it !is Need.LoggedOut && !(isOpen && it.isNow)
+        it !is Need.Restoring && it !is Need.Updating && it !is Need.LoggedOut && !(isOpen && it.isNow)
     }
     val choices: @Composable () -> Unit = {
         Column {
