@@ -36,6 +36,7 @@ class ChapterLoader(
     private val isBeingRead: (ReaderChapter) -> Boolean,
     private val manga: Manga,
     private val source: Source,
+    private val streamsPages: () -> Boolean = { false },
 ) {
 
     /**
@@ -121,6 +122,7 @@ class ChapterLoader(
                 chapterAudio,
                 appScope,
                 canLoadAhead,
+                streamsPages,
             ) {
                 isBeingRead(chapter)
             }

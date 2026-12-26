@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.loader
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
@@ -33,6 +34,8 @@ internal class HttpPageLoader(
     private val chapterAudio: ChapterAudioSupport,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
+    /** Whether the viewer reads pages while they download. */
+    private val streamsPages: () -> Boolean,
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
@@ -251,6 +254,8 @@ internal class HttpPageLoader(
             val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
                 // Together, so a viewer can't attach a stream after this took the page's
                 val live = synchronized(page) {
+                    // Also for a page loaded ahead of what the viewer asks for, which it may come to before it's in
+                    if (page.downloadStream == null && streamsPages()) page.downloadStream = DownloadStream()
                     page.status = Page.State.DownloadImage
                     page.downloadStream
                 }

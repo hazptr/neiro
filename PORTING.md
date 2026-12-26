@@ -808,6 +808,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro.reader.HighQualityReader`.
   `ViewerReaderPage.prev` and `next` ask its `showsTransition`.
   `WebGpuViewerSettings` takes the crop setting of the mode. For Mihon too: once it has its own fixes, take those.
+- **First frame of an animation, high quality reader:** `imagedecoder` opens a GIF or an animated WebP only with the whole
+  file in. `neiro.reader.FirstFrame` cuts the first frame out as a file of its own, which `WebGpuViewer.showFirstFrame`
+  shows until the whole one goes on from it in `decodeInto` (`startStreamDecode`, `decodeReaderPage`). `HttpPageLoader`
+  gives every page it loads a `downloadStream` (`streamsPages`, from `ReaderViewModel` through `ChapterLoader`), also the
+  ones the viewer hasn't asked for yet.
 - **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
   (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`

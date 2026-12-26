@@ -386,6 +386,7 @@ class ReaderViewModel(
                     { it === activeChapter },
                     manga,
                     source,
+                    streamsPages = basePreferences.highQualityRenderer::get,
                 )
 
                 chapterList = loadChapterList()
