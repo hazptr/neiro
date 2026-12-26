@@ -5,6 +5,35 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 10
+Needs Android 10 or newer.
+
+### Added
+- Hold the description to copy the title, the link or the text.
+- A line that tells when a restore or a library update is running.
+- The setup asks about notifications. Neiro settings can turn them on later.
+- Swipe messages at the bottom away.
+
+### Changed
+- Series page: the cover sits at the top, over the banner, and there is no button row anymore.
+- The line over the chapters says how many are unread, next to search, Sort and Filter.
+- The library and Try next open much faster.
+- Covers load by themselves after a restore.
+- Search in History looks like the one in the library and Browse.
+- Material: the tab bar follows the theme's color.
+- The scroll bar is easier to grab.
+- Gestures that can't be changed show as disabled.
+
+### Fixed
+- Animated pages staying black until they were fully loaded, in the high quality reader.
+- Opening a chapter marking the previous one as read, in the high quality long strip.
+- Holding a page picking the wrong one, in the high quality long strip.
+- The note about missing chapters not showing, in the high quality reader.
+- Crop borders in the reader's sheet not changing the long strip, in the high quality reader.
+- Home missing the page you stopped at from the high quality reader, before Android 14.
+- Dates hidden by long group names in the chapter list.
+- Cut off text with a large font, and mixed up lines in right to left languages.
+
 ## Next 9
 The same as 0.21.3.46. From here on Next updates itself.
 
