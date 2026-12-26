@@ -444,7 +444,7 @@ internal object CutParts : LookParts() {
     }
 
     @Composable
-    override fun pull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier): Boolean {
+    override fun pull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier): Boolean {
         val shown by remember(state, refreshing) { derivedStateOf { refreshing || state.distanceFraction > 0f } }
         if (!shown) return true
         val colors = lookColors

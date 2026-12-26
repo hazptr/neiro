@@ -486,7 +486,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   that until someone picks. `ui/manga/MangaScreen` calls
   `neiro.story.storyOf(mangaId)` before it knows the series, so both load at once. What Mihon adds to the toolbar's menu
   goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
-  `PullRefresh`'s `indicatorPadding` (the picture goes to the top), the tablet selection bar's half width.
+  `PullRefresh`'s `indicatorPadding` (the picture goes to the top; `behind` says how much of it the clock covers), the tablet selection bar's half width.
 - **Undo for read marks:** `neiro.undo.ReadMarks` marks and offers Undo (`offerUndo`, Home's Hide too). Deleting the
   downloads and telling the trackers waits until the bar is gone; what waited when the app was closed is finished by
   `NeiroStartup`. `UpdatesViewModel`, `LibraryViewModel` and `MangaViewModel` have a `readMarks` parameter in place of

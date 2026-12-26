@@ -378,6 +378,7 @@ private fun MangaScreenSmallImpl(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
+            behind = neiro.story.clockHeight(),
         ) {
             val layoutDirection = LocalLayoutDirection.current
             VerticalFastScroller(

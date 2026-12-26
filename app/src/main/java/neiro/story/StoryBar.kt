@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -71,7 +72,7 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
     if (story.state.isAnySelected) return false
     val view = story.view
     val list = view.list ?: return false
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val top = clockHeight()
     val foot = with(LocalDensity.current) { (top + BAR).toPx() }
     SideEffect { view.barHeight = foot.roundToInt() }
     // 0 over the picture, 1 once its foot has come up to the bar's
@@ -215,6 +216,10 @@ private fun StorySheets(story: Story) {
     }
     RelatedTitlesSheetHost(story.manga, story.state.source, story.state.isRefreshingData, story.actions.onRefresh)
 }
+
+/** The height of the status bar, which the page's picture goes under. */
+@Composable
+fun clockHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
 /** The bar's height under the status bar. */
 internal val BAR = 64.dp
