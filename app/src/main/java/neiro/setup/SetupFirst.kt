@@ -68,10 +68,12 @@ internal fun SetupFirst(
     listsInBar: Boolean,
     onListsInBar: (Boolean) -> Unit,
     onStart: (withSeries: Boolean) -> Unit,
+    /** Null until it's known. */
+    library: SetupLibrary? = remember { Setup.instance }.library.collectAsStateWithLifecycle().value,
 ) {
     val context = LocalContext.current
     val setup = remember { Setup.instance }
-    val library = setup.library.collectAsStateWithLifecycle().value ?: return
+    if (library == null) return
     LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
     val restore = remember { Restore.instance }
     val restoring = seenFor(library.isRestoring)

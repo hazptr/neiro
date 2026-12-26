@@ -287,7 +287,7 @@ private fun rememberHomePager(content: HomeContent, scroll: ScrollState, row: Sc
 }
 
 @Composable
-private fun HomePage(
+internal fun HomePage(
     content: HomeContent,
     alsoNew: StateFlow<List<NewSeries>?>,
     scroll: ScrollState,

@@ -1,0 +1,90 @@
+package neiro.pictures
+
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+
+/**
+ * What a program can tell of what [view] shows: words of the app that are cut off, text that leaves the screen at its
+ * sides or lies over other text of the same row, and what is smaller than a finger. Names from [Shelf] may be cut.
+ */
+internal fun findings(view: View): List<String> {
+    val roots = view.all().filterIsInstance<RootForTest>()
+    val dp = view.resources.displayMetrics.density
+    return roots.toList().flatMap { root ->
+        val owner = root.semanticsOwner
+        texts(owner.unmergedRootSemanticsNode, dp) + targets(owner.rootSemanticsNode, dp)
+    }.distinct()
+}
+
+private fun View.all(): Sequence<View> = sequence {
+    yield(this@all)
+    if (this@all is ViewGroup) for (at in 0..<childCount) yieldAll(getChildAt(at).all())
+}
+
+private fun SemanticsNode.all(): Sequence<SemanticsNode> = sequence {
+    yield(this@all)
+    children.forEach { yieldAll(it.all()) }
+}
+
+private class Text(val node: SemanticsNode, val text: String, val layout: TextLayoutResult) {
+    val row = generateSequence(node.parent) { it.parent }.firstOrNull { it.config.isMergingSemanticsOfDescendants }
+
+    /** Where it is, also where that is off the screen. */
+    val place = node.positionInRoot.let { Rect(it.x, it.y, it.x + node.size.width, it.y + node.size.height) }
+}
+
+private fun texts(root: SemanticsNode, dp: Float): List<String> {
+    val width = root.size.width
+    val texts = root.all().mapNotNull { node ->
+        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") ?: return@mapNotNull null
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        layouts.firstOrNull()?.let { Text(node, text, it) }
+    }.filter { !it.node.boundsInRoot.isEmpty }.toList()
+    val cut = texts.filter { it.layout.isCut && !Shelf.isName(it.text) }
+        .map { "cut\t${it.text}" }
+    val outside = texts.filter { text ->
+        val isScrolled = generateSequence(text.node) { it.parent }
+            .any { SemanticsProperties.HorizontalScrollAxisRange in it.config }
+        !isScrolled && !Shelf.isName(text.text) && (text.place.left < -dp || text.place.right > width + dp)
+    }.map { "outside\t${it.text}" }
+    val over = texts.filter { it.row != null }.groupBy { it.row!!.id }.values.flatMap { row ->
+        row.flatMapIndexed { at, one ->
+            // The same words shorter: a row that tries how much of them fits
+            row.drop(at + 1).filter { !it.text.startsWith(one.text) && !one.text.startsWith(it.text) }
+                .filter { it.place.deflate(dp).overlaps(one.place.deflate(dp)) }
+                .map { "over\t${one.text} | ${it.text}" }
+        }
+    }
+    return cut + outside + over
+}
+
+/**
+ * Not `hasVisualOverflow`, which is also true of a text in more room than it needs. A line may be a bit taller than its
+ * place, as Arabic is: that much is empty.
+ */
+private val TextLayoutResult.isCut: Boolean
+    get() = multiParagraph.didExceedMaxLines || multiParagraph.height - size.height > getLineBottom(0) * 0.15f ||
+        (0..<lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + 1 }
+
+private fun targets(root: SemanticsNode, dp: Float): List<String> = root.all()
+    .filter { SemanticsActions.OnClick in it.config && SemanticsProperties.Disabled !in it.config }
+    // Partly scrolled away
+    .filter { it.boundsInRoot.width >= it.size.width - 1 && it.boundsInRoot.height >= it.size.height - 1 }
+    .mapNotNull { node ->
+        val (width, height) = with(node.touchBoundsInRoot) { width / dp to height / dp }
+        if (width >= 47.5f && height >= 47.5f) return@mapNotNull null
+        val name = (
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+            ).joinToString(" ")
+        "small\t${name.ifEmpty { "(no name)" }} ${width.toInt()}x${height.toInt()}"
+    }
+    .toList()
