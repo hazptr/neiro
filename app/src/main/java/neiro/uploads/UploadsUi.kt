@@ -31,6 +31,7 @@ import neiro.downloads.ChapterIdentity
 import neiro.look.Rail
 import neiro.look.RailMark
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.story.Word
@@ -145,7 +146,7 @@ internal fun UploadLine(
             )
             if (small.isNotEmpty()) {
                 Text(
-                    text = small.joinToString(" · "),
+                    text = small.dotted(),
                     modifier = Modifier.alpha(0.7f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,

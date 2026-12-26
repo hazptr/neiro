@@ -59,6 +59,7 @@ import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.extension.StoreLabel
 import neiro.look.LookChip
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookMargin
 import neiro.look.lookTag
 import neiro.preview.languageCode
@@ -329,7 +330,7 @@ internal fun StoreLine(extension: Extension, facts: List<String>) {
         is Extension.Installed -> extension.store
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val text = (listOfNotNull(store?.name) + facts).joinToString(" · ")
+        val text = (listOfNotNull(store?.name) + facts).dotted()
         if (store != null) {
             StoreLabel(store) { SubtitleText(text) }
         } else {

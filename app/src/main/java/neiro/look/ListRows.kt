@@ -187,7 +187,7 @@ fun historyRow(
             null
         }
         Text(
-            text = listOfNotNull(chapter, readAt).joinToString(" · "),
+            text = listOfNotNull(chapter, readAt).dotted(),
             style = MaterialTheme.typography.bodySmall,
             color = colors.mid,
         )

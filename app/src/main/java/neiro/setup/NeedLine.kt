@@ -54,6 +54,7 @@ import neiro.browse.MigrateSourcesRoute
 import neiro.downloads.DownloadLocation
 import neiro.look.LinearProgressIndicator
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.oldmusic.OldMusicGraph
 import neiro.oldmusic.OldMusicLine
@@ -276,7 +277,7 @@ internal fun needText(need: Need): String = when (need) {
     is Need.Updating -> listOf(
         stringResource(MR.strings.neiro_updates_running),
         stringResource(MR.strings.neiro_updates_progress, need.done, need.total),
-    ).joinToString(" · ")
+    ).dotted()
     Need.Unreachable -> stringResource(MR.strings.neiro_sources_unreachable)
     is Need.NotAllowed -> stringResource(MR.strings.neiro_sources_not_allowed)
     is Need.Missing -> missing(need.sources)

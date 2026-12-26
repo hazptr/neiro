@@ -52,6 +52,7 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.home.onHome
 import neiro.library.HiddenSeries
+import neiro.look.dotted
 import neiro.look.lookCard
 import neiro.look.lookMargin
 import neiro.look.lookProgress
@@ -198,7 +199,7 @@ internal fun UpdateCard(
                             stringResource(MR.strings.neiro_updates_progress, running.done, running.total),
                             running.failed.takeIf { it > 0 }
                                 ?.let { stringResource(MR.strings.neiro_updates_failed_count, it) },
-                        ).joinToString(" · "),
+                        ).dotted(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -244,7 +245,7 @@ internal fun UpdateCard(
                         text = listOfNotNull(
                             relativeTimeSpanString(stopped.startedAt),
                             UpdateSchedule.stopLabel(stopped.reason)?.let { stringResource(it) },
-                        ).joinToString(" · "),
+                        ).dotted(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

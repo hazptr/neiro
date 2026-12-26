@@ -27,6 +27,7 @@ import eu.kanade.presentation.manga.components.MangaNotesDisplay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.preview.SeriesAboutSheet
 import neiro.preview.appLocale
@@ -56,7 +57,7 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
         onDismissRequest = onDismissRequest,
         head = { Names(story, ::away) },
     ) {
-        val tracks = story.model.tracks.map { listOfNotNull(it.name, it.lastRead, it.score).joinToString(" · ") }
+        val tracks = story.model.tracks.map { listOfNotNull(it.name, it.lastRead, it.score).dotted() }
         Fact(MR.strings.manga_tracking_tab, tracks.ifEmpty { listOf("–") }.joinToString("\n"), away(actions.onTracking))
         actions.onInterval?.let { onInterval ->
             val locale = appLocale()

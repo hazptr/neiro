@@ -45,6 +45,7 @@ import mihon.icons.materialsymbols.rounded.Star
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.uploads.ChapterUploads
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -193,7 +194,7 @@ private fun ReorderableCollectionItemScope.GroupRow(
                 }
                 if (coverage != null) appLook.coverage(coverage.runs, Modifier.fillMaxWidth().padding(vertical = 3.dp))
                 Text(
-                    text = facts.joinToString(" · "),
+                    text = facts.dotted(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -280,7 +281,7 @@ private fun Together(state: ChapterSheetState) {
         together.hidden.ifEmpty { null }?.let { stringResource(MR.strings.neiro_uploads_hidden, it) },
     )
     Text(
-        text = parts.joinToString(" · "),
+        text = parts.dotted(),
         style = MaterialTheme.typography.bodyMedium,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,

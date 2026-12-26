@@ -49,6 +49,7 @@ import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.WordKind
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.grouped
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
@@ -264,7 +265,7 @@ private fun ActiveFiltersChip(enabled: Boolean) {
             is FilterLabel.Language -> languageName(label.tag, appLocale())
         }
         if (filter.excluded) stringResource(MR.strings.neiro_library_filter_not, name) else name
-    }.joinToString(" · ")
+    }.dotted()
     Surface(
         onClick = { LibraryChrome.actions?.onFilter?.invoke() },
         modifier = Modifier.padding(horizontal = appLook.margin, vertical = 6.dp),

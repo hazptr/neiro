@@ -82,6 +82,7 @@ import neiro.look.CoverFlights
 import neiro.look.HeaderTitle
 import neiro.look.PictureEdge
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.rememberStill
@@ -221,13 +222,13 @@ private fun headerFacts(story: Story): HeaderFacts {
         title = manga.title.ifBlank { stringResource(MR.strings.unknown_title) },
         otherName = remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() },
         author = manga.author?.let(::firstOf),
-        state = listOfNotNull(statusText(manga.status), story.state.sourceName).joinToString(" · ") + " ›",
+        state = listOfNotNull(statusText(manga.status), story.state.sourceName).dotted() + " ›",
         score = story.model.tracks.takeIf { story.stands == SeriesStand.Kind.FINISHED }
             ?.firstNotNullOfOrNull { it.score }
             ?.let { stringResource(MR.strings.neiro_story_your_score, it) },
         numbers = listOfNotNull(rating) + stats,
-        tags = manga.genre.orEmpty().map(String::trim).filter(String::isNotEmpty).joinToString(" · "),
-        origin = origin.joinToString(" · "),
+        tags = manga.genre.orEmpty().map(String::trim).filter(String::isNotEmpty).dotted(),
+        origin = origin.dotted(),
         extra = manga.shownExtraInfo.take(EXTRA_LINES),
         description = remember(manga.description) { plainDescription(manga.description) },
         links = remember(manga.externalLinks, manga.trackers) {

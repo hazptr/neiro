@@ -41,6 +41,7 @@ import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.look.counted
+import neiro.look.dotted
 import neiro.migration.DownloadCounts
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
@@ -460,7 +461,7 @@ class DownloadsExplorer(
             listOfNotNull(
                 context.counted(MR.plurals.neiro_explorer_to_local_done, placed),
                 context.counted(MR.plurals.neiro_migration_downloads_not_moved, failed),
-            ).joinToString(" · ").ifEmpty { null },
+            ).dotted().ifEmpty { null },
         )
     }
 
@@ -615,7 +616,7 @@ class DownloadsExplorer(
             context.counted(MR.plurals.neiro_explorer_deleted, tally.deleted)
         }
         return listOfNotNull(deleted, context.counted(MR.plurals.neiro_explorer_not_deleted, tally.failed))
-            .joinToString(" · ").ifEmpty { null }
+            .dotted().ifEmpty { null }
     }
 
     /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */
