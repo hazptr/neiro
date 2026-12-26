@@ -13,6 +13,9 @@ internal const val MULTI = "all"
 /** The group of sources without a language of their own: the Local source. */
 internal const val OTHER = "other"
 
+/** What stands for a language where the list shows the updates waiting for the user. */
+internal const val UPDATES = "neiro:updates"
+
 /** One row of Browse's main list. */
 @Immutable
 internal sealed interface SourceEntry {
@@ -130,6 +133,20 @@ internal fun sourcelessEntries(
         val sameAs = ext.sources.firstNotNullOfOrNull { extensionOf[it.id]?.second }
         SourceEntry.NoSources(ext.pkgName, ext.name, sameAs)
     }
+
+/** The one row of [extension], which may have several in the list or none. */
+internal fun BrowseHomeState.updateEntry(extension: Extension.Installed): SourceEntry {
+    val pkgName = extension.pkgName
+    val rows = (extension as? Extension.Loaded)?.sources.orEmpty()
+        .mapNotNull { entryOf[it.id] }
+        .filter { it.pkgName == pkgName }
+        .distinctBy { it.key }
+    return when (rows.size) {
+        0 -> sourceless.find { it.pkgName == pkgName } ?: SourceEntry.NoSources(pkgName, extension.name)
+        1 -> rows.single()
+        else -> SourceEntry.Multi(pkgName, extension.name, rows.flatMap { it.sources })
+    }
+}
 
 /** Each source's row in [groups], by source id. */
 internal fun entriesBySource(groups: List<SourceGroup>): Map<Long, SourceEntry> = buildMap {

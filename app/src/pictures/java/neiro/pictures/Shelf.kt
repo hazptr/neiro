@@ -2,6 +2,8 @@ package neiro.pictures
 
 import android.app.Application
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import kotlinx.coroutines.runBlocking
@@ -9,6 +11,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.todayIn
+import mihon.domain.extension.model.ContentWarning
+import mihon.domain.extension.model.ExtensionStore
+import neiro.browse.BrowseHomeState
+import neiro.browse.entriesBySource
+import neiro.browse.groupSources
 import neiro.db.TestDatabase
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
@@ -18,6 +25,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRating
 import tachiyomi.domain.manga.model.MangaStats
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.model.StubSource
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -172,10 +180,93 @@ internal object Shelf {
         )
     }
 
+    private val store = ExtensionStore(
+        indexUrl = "https://neiro.invalid/store",
+        name = "Bookshop",
+        badgeLabel = "Bookshop",
+        signingKey = "",
+        contact = ExtensionStore.Contact("https://neiro.invalid", null),
+        isLegacy = false,
+        extensionListUrl = null,
+        iconUrl = null,
+    )
+
+    private fun extension(id: Long, name: String, vararg languages: String, hasUpdate: Boolean = false) =
+        Extension.Loaded(
+            name = name,
+            pkgName = "shelf.$id",
+            versionName = "1.7.1",
+            versionCode = 1,
+            libVersion = 1.7,
+            lang = languages.singleOrNull() ?: "all",
+            contentWarning = if (id == 5L) ContentWarning.MIXED else ContentWarning.SAFE,
+            isShared = true,
+            signatures = emptyList(),
+            pkgFactory = null,
+            sources = languages.mapIndexed { at, language -> StubSource(id * 100 + at, language, name) },
+            hasUpdate = hasUpdate,
+            store = store,
+        )
+
+    /** Two of the four updates are of extensions the list doesn't have: one in another language, one that can't load. */
+    val browse: BrowseHomeState = run {
+        val loaded = listOf(
+            extension(1, "The Lending Library", "en", hasUpdate = true),
+            extension(2, "Quayside Books", "en"),
+            extension(3, "Reading Room for Travellers on the Night Train", "en", "fr", "ja", "de", hasUpdate = true),
+            extension(4, "貸本屋", "ja", hasUpdate = true),
+            extension(5, "Cabinet de lecture", "fr"),
+            extension(6, "Atlas", "en"),
+        )
+        val broken = Extension.NotLoaded(
+            name = "Old Annex",
+            pkgName = "shelf.7",
+            versionName = "1.2.3",
+            versionCode = 1,
+            isShared = true,
+            contentWarning = ContentWarning.SAFE,
+            signatures = emptyList(),
+            hasUpdate = true,
+            store = store,
+            reason = Extension.NotLoaded.Reason.UnsupportedLibVersion,
+        )
+        val sources = loaded.flatMap { extension ->
+            extension.sources.map { Source(it.id, it.language, it.name, supportsLatest = true, isStub = false) }
+        }
+        val extensionOf = loaded.flatMap { extension ->
+            extension.sources.map { it.id to (extension.pkgName to extension.name) }
+        }.toMap()
+        val languages = setOf("en", "fr")
+        BrowseHomeState(
+            isLoading = false,
+            sources = sources,
+            extensionOf = extensionOf,
+            languageOrder = listOf("en", "fr"),
+            entryOf = entriesBySource(
+                groupSources(sources, extensionOf, languages + "ja" + "de", emptySet(), null, listOf("en", "fr")),
+            ),
+            loaded = loaded.associateBy { it.pkgName },
+            installed = loaded + broken,
+            stores = listOf(store),
+            enabledLanguages = languages,
+            pinned = sources.filter { it.id == 100L || it.id == 500L },
+        )
+    }
+
+    val browseUpdating = browse.copy(
+        steps = mapOf(
+            "shelf.1" to InstallStep.Pending,
+            "shelf.3" to InstallStep.Pending,
+            "shelf.4" to InstallStep.Pending,
+            "shelf.7" to InstallStep.Installing,
+        ),
+    )
+
     /** Whether [text] is, or has, one of the names here: those may be longer than their place. */
     fun isName(text: String): Boolean =
         (
             titles + names.filter { it.isNotEmpty() }.map { it.take(40) } + categories.map { it.name } +
+                browse.installed.map { it.name } +
                 reading.genre!!.first() +
                 reading.description!!.take(40) + reading.altTitles!!.first()
             ).any { it in text }

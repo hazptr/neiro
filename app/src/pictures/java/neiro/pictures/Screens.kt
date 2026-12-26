@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import eu.kanade.core.preference.PreferenceMutableState
@@ -42,6 +44,9 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import mihon.core.navigation.rememberNavigator
+import neiro.browse.BrowseActions
+import neiro.browse.BrowseHomeContent
+import neiro.browse.UPDATES
 import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.GroupsSummary
@@ -75,6 +80,7 @@ import neiro.story.LineWord
 import neiro.story.SeriesFact
 import neiro.story.clockHeight
 import neiro.story.text
+import neiro.ui.SearchField
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -110,6 +116,9 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "library-list" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } },
     "updates" to { Tab(TopLevelRoute.Updates) { Updates() } },
     "history" to { Tab(TopLevelRoute.History) { History(message = null) } },
+    "browse" to { Tab(TopLevelRoute.Browse) { Browse(selected = null) } },
+    "browse-updates" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES) } },
+    "browse-updating" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES, isRunning = true) } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
@@ -406,6 +415,30 @@ private fun Updates() = UpdateScreen(
     onFilterClicked = {},
     hasActiveFilters = false,
 )
+
+@Composable
+private fun Browse(selected: String?, isRunning: Boolean = false) = Scaffold { padding ->
+    Column(Modifier.padding(padding)) {
+        SearchField(
+            query = "",
+            onQueryChange = {},
+            placeholder = stringResource(MR.strings.neiro_browse_search_hint),
+            menu = emptyList(),
+            focusRequester = remember { FocusRequester() },
+        )
+        BrowseHomeContent(
+            state = if (isRunning) Shelf.browseUpdating else Shelf.browse,
+            selected = selected,
+            actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
+            onSelect = {},
+            onHideLanguage = {},
+            onAddLanguage = {},
+            onOpenDisabled = {},
+            onGetSources = {},
+            contentPadding = PaddingValues(),
+        )
+    }
+}
 
 @Composable
 private fun History(message: String?, action: String? = null) {
