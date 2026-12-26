@@ -1,6 +1,10 @@
 package neiro.library
 
+import eu.kanade.tachiyomi.source.Source
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -9,6 +13,10 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.repository.StubSourceRepository
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.source.local.LocalSource
 
 class LibraryStartTest {
 
@@ -46,5 +54,21 @@ class LibraryStartTest {
         searches shouldBe emptyList()
         advanceTimeBy(251)
         searches shouldBe listOf(250L to "one")
+    }
+
+    @Test
+    fun `sources seen before are named without the extensions`() = runTest {
+        val local = mockk<LocalSource>()
+        val seen = StubSource(1, "en", "Seen")
+        val new = mockk<Source>()
+        val stored = mockk<StubSourceRepository> {
+            coEvery { getStubSource(any()) } returns null
+            coEvery { getStubSource(1) } returns seen
+        }
+        val loaded = mockk<SourceManager> { coEvery { getOrStub(2) } returns new }
+        val sources = LibrarySources(stored, local, loaded)
+        sources.named(setOf(0, 1)) shouldBe mapOf(0L to local, 1L to seen)
+        coVerify(exactly = 0) { loaded.getOrStub(any()) }
+        sources.named(setOf(1, 2)) shouldBe mapOf(1L to seen, 2L to new)
     }
 }

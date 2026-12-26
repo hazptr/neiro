@@ -589,7 +589,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   for a moment. `LibraryContent` starts with
   `if (neiro.library.libraryViewContent(...)) { return }`, which is always true: Mihon's pager and tabs after it are
   unused. Mihon's `onContinueReadingClicked` only says whether the button shows.
-  `searchQuery` goes through `neiro.library.typed` in place of `debounce`: only typing waits.
+  `searchQuery` goes through `neiro.library.typed` in place of `debounce`: only typing waits. The sources of the
+  library are `neiro.library.LibrarySources.named` (constructor parameter `sources`), from the database, as
+  `sourceManager.getOrStub` waits for the extensions.
   `LibraryTab`'s change-category `onConfirm` ends with `sayMoved`. `DeleteLibraryMangaDialog` starts with its box ticked
   when it is the only one.
   `LibraryTab`'s refresh lambda maps the view to the category to update (`LibraryViews.updateCategory`: All = the

@@ -99,6 +99,7 @@ class LibraryViewModel(
     private val views: neiro.library.LibraryViews,
     private val updateFilter: neiro.updates.UpdateFilter,
     private val seriesDownloads: neiro.downloads.SeriesDownloads,
+    private val sources: neiro.library.LibrarySources,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -428,9 +429,7 @@ class LibraryViewModel(
             getLibraryItemPreferencesFlow(),
             downloadCache.changes.pausedWhileUnsubscribed(),
         ) { libraryManga, preferences, _ ->
-            val sources = libraryManga
-                .mapTo(mutableSetOf()) { it.manga.source }
-                .associateWith { sourceManager.getOrStub(it) }
+            val sources = sources.named(libraryManga.mapTo(mutableSetOf()) { it.manga.source })
             val downloadCounts = downloadManager.getDownloadCounts(libraryManga.map { it.manga })
             libraryManga.map { manga ->
                 val source = sources.getValue(manga.manga.source)
