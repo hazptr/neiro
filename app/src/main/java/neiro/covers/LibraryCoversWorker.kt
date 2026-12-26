@@ -6,15 +6,16 @@ import androidx.work.WorkerParameters
 import coil3.fetch.SourceFetchResult
 import coil3.imageLoader
 import coil3.request.Options
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
+import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
  * Stores the library's covers that aren't yet, through Mihon's fetcher and undecoded ([CoverLoading]). Android ends it
@@ -24,7 +25,7 @@ import uy.kohesive.injekt.api.get
 class LibraryCoversWorker(private val context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val getManga = Injekt.get<GetManga>()
+        val getManga = context.metroGraph<LibraryCoversGraph>().getManga
         CoverLoading(
             library = context.appGraph.getFavorites::await,
             current = getManga::await,
@@ -40,4 +41,9 @@ class LibraryCoversWorker(private val context: Context, params: WorkerParameters
         val (fetcher) = loader.components.newFetcher(manga.asMangaCover(), Options(context), loader)!!
         (fetcher.fetch() as? SourceFetchResult)?.source?.close()
     }
+}
+
+@ContributesTo(AppScope::class)
+interface LibraryCoversGraph {
+    val getManga: GetManga
 }
