@@ -62,8 +62,11 @@ fun SearchField(
     // Back with the keyboard up only closes the keyboard; the field lets go of focus then too, so no cursor stays
     var focused by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
+    var wasImeVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeVisible) {
-        if (!imeVisible && focused) focusManager.clearFocus()
+        // Not while it is still on its way up
+        if (!imeVisible && wasImeVisible && focused) focusManager.clearFocus()
+        wasImeVisible = imeVisible
     }
     val look = lookField(focused)
     val searchTextStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal)
