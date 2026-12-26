@@ -45,7 +45,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** The full-width rounded search field at the top of Browse, with the screen's actions inside. */
+/** The full-width search field at the top of a tab, with the screen's actions inside. [onBack]: what its arrow leaves. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchField(
@@ -56,6 +56,7 @@ fun SearchField(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     onSearch: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     // Back with the keyboard up only closes the keyboard; the field lets go of focus then too, so no cursor stays
@@ -81,12 +82,12 @@ fun SearchField(
             Text(text = placeholder, style = searchTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         leadingIcon = {
-            if (query.isEmpty()) {
+            if (query.isEmpty() && onBack == null) {
                 Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null)
             } else {
                 IconButton(
                     onClick = {
-                        onQueryChange("")
+                        if (onBack == null) onQueryChange("") else onBack()
                         focusManager.clearFocus()
                     },
                 ) {

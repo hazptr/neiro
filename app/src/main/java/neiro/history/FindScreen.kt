@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,12 +25,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -42,7 +48,6 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
@@ -60,6 +65,7 @@ import neiro.look.lookCoverShape
 import neiro.scroll.monthLabels
 import neiro.story.Quiet
 import neiro.story.Word
+import neiro.ui.SearchField
 import neiro.ui.SnackbarHost
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.core.common.preference.TriState
@@ -113,11 +119,7 @@ private fun FindScreen(
                     val search = stringResource(MR.strings.action_search)
                     val count = stringResource(MR.strings.neiro_history_find, grouped(shown.size))
                     field.SaveableStateProvider(FIELD) {
-                        SearchToolbar(
-                            searchQuery = asked.query,
-                            onChangeSearchQuery = find::search,
-                            placeholderText = if (shown.isEmpty()) search else count,
-                        )
+                        FindField(asked, if (shown.isEmpty()) search else count, find::search)
                     }
                 }
                 FindWords(asked, shown.size, enabled = !selection.isOn) {
@@ -150,6 +152,32 @@ private fun FindScreen(
             }
         }
     }
+}
+
+/** The field of the library and Browse, with the keyboard up when it opens. */
+@Composable
+private fun FindField(asked: Asked, placeholder: String, onSearch: (String?) -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    var text by rememberSaveable { mutableStateOf(asked.query) }
+    var isNew by rememberSaveable { mutableStateOf(asked.query.isEmpty()) }
+    LaunchedEffect(Unit) {
+        if (isNew) focusRequester.requestFocus()
+        isNew = false
+    }
+    SearchField(
+        query = text,
+        placeholder = placeholder,
+        onQueryChange = {
+            text = it
+            onSearch(it)
+        },
+        menu = emptyList(),
+        focusRequester = focusRequester,
+        modifier = Modifier.windowInsetsPadding(
+            WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+        ),
+        onBack = { onSearch(null) },
+    )
 }
 
 @Composable
