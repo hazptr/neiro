@@ -34,6 +34,8 @@ import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** What a chapter row shows of the tachiyomix 1.7 members Mihon stores on the chapter. */
@@ -43,6 +45,8 @@ data class ChapterRow(
     val locked: Boolean,
     /** When a scheduled chapter unlocks, epoch milliseconds. */
     val unlocksAt: Long?,
+    /** Whether its date is worth showing; not the one [isDatedByApp] made up for a chapter still to come. */
+    val isDated: Boolean,
     val note: String?,
     /** The chapter's language, only when it tells the row apart ([ChapterLanguages]). */
     val languageName: String?,
@@ -111,9 +115,11 @@ internal fun rememberChapterRow(
 /** The row facts of [chapter] at [now] (epoch milliseconds); [languageName] names its language, or null for none. */
 internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> String?): ChapterRow {
     val unlockAt = (chapter.contentAccess as? ContentAccess.Scheduled)?.unlockAt?.toEpochMilliseconds()
+    val unlocksAt = unlockAt?.takeIf { it > now }
     return ChapterRow(
         locked = !chapter.isReadable(Instant.fromEpochMilliseconds(now)),
-        unlocksAt = unlockAt?.takeIf { it > now },
+        unlocksAt = unlocksAt,
+        isDated = unlocksAt == null || !chapter.isDatedByApp,
         note = chapter.note?.trim()?.takeIf(String::isNotEmpty),
         languageName = languageTag(chapter.language)?.let(languageName),
         volume = knownNumber(chapter.volume),
@@ -123,6 +129,10 @@ internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> S
         hasMusic = chapter.hasMusic,
     )
 }
+
+/** Its source gave no date, so Mihon took the time it was first listed (`SyncChaptersWithSource`). */
+private val Chapter.isDatedByApp: Boolean
+    get() = dateUpload?.let { dateFetch - it in Duration.ZERO..1.minutes } ?: false
 
 /**
  * The languages of a series' chapters, from its source's chapters (its kept rows when it has no others): each row
