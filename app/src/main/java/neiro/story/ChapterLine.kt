@@ -60,6 +60,7 @@ import neiro.look.Rail
 import neiro.look.RailMark
 import neiro.look.appLook
 import neiro.look.asPart
+import neiro.look.besideRail
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookIcon
@@ -103,6 +104,7 @@ fun rememberRow(story: Story, item: ChapterList.Item): ChapterRow {
         credit = creditOf(item.chapter, sheet.usualGroup, sheet.groupsOffered, sheet.facts?.isOnly(item.id) == true),
         cover = if (isHere || item.chapter.read) story.manga.asMangaCover() else null,
         isHere = isHere,
+        isRailAtEnd = story.isAtEnd,
         share = if (isHere) story.model.share else 0f,
         readAbove = list.readAbove(item.id),
         // Beside the series the line goes on after the last one
@@ -167,7 +169,7 @@ fun ChapterLine(
             .fillMaxWidth()
             .heightIn(min = if (isNamed || thumbnail != null) 56.dp else 48.dp)
             // The download mark has 8 round it
-            .padding(start = look.margin + look.railRoom, end = look.margin - 8.dp),
+            .besideRail(row.isRailAtEnd, end = look.margin - 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val number = ChapterNumber(
@@ -177,6 +179,7 @@ fun ChapterLine(
             share = row.share,
             container = cover?.container ?: colors.ink,
             content = cover?.content ?: colors.bg,
+            isRailAtEnd = row.isRailAtEnd,
         )
         look.chapterNumber(number)
         if (thumbnail != null) Thumbnail(thumbnail, thumbnailRatio, isQuiet)
@@ -303,6 +306,7 @@ private fun Modifier.storyRail(row: ChapterRow, read: Boolean, cover: CoverColor
         doneBelow = row.readBelow ?: read,
         mark = if (row.isHere) RailMark.HERE else RailMark.NONE,
         color = cover?.container ?: lookColors.mid,
+        isAtEnd = row.isRailAtEnd,
     )
     return then(look.rail(rail, look.margin + RAIL))
 }
@@ -365,7 +369,7 @@ fun MissingLine(story: Story, missing: ChapterList.MissingCount): Boolean {
  */
 @Composable
 internal fun StoryLineRow(story: Story, line: StoryLine) {
-    val rail = Rail(above = true, below = true, mark = RailMark.GAP)
+    val rail = Rail(above = true, below = true, mark = RailMark.GAP, isAtEnd = story.isAtEnd)
     when (line) {
         is StoryLine.Volume -> VolumeLine(story, line)
         is StoryLine.Missing -> ListLine(
@@ -400,14 +404,22 @@ private fun VolumeLine(story: Story, line: StoryLine.Volume) {
     val look = appLook
     val rail = line.readAbove?.let {
         val color = movingCoverColors(story.manga.asMangaCover()).container
-        Rail(above = true, below = true, done = line.read, doneAbove = it, doneBelow = line.read, color = color)
+        Rail(
+            above = true,
+            below = true,
+            done = line.read,
+            doneAbove = it,
+            doneBelow = line.read,
+            color = color,
+            isAtEnd = story.isAtEnd,
+        )
     }
     Box(
         modifier = Modifier
             .then(if (rail != null) look.rail(rail, look.margin + RAIL) else Modifier)
             .fillMaxWidth()
             .heightIn(min = 40.dp)
-            .padding(start = look.margin + look.railRoom, end = look.margin),
+            .besideRail(story.isAtEnd),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -439,7 +451,14 @@ internal fun FoldLine(story: Story) {
     val next = (story.list.items.firstOrNull() as? ChapterList.Item)?.chapter?.read ?: true
     val action = stringResource(if (isOpen) MR.strings.neiro_story_fold else MR.strings.neiro_story_unfold)
     ListLine(
-        rail = Rail(above = false, below = true, done = true, doneBelow = next, color = cover.container),
+        rail = Rail(
+            above = false,
+            below = true,
+            done = true,
+            doneBelow = next,
+            color = cover.container,
+            isAtEnd = story.isAtEnd,
+        ),
         number = null,
         text = said.dotted(),
         onClickLabel = action,
@@ -465,7 +484,7 @@ private fun ListLine(
             .combinedClickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(start = look.margin + look.railRoom, end = look.margin),
+            .besideRail(rail.isAtEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {

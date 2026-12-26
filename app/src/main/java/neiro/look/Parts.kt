@@ -1,6 +1,7 @@
 package neiro.look
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -83,9 +84,12 @@ internal abstract class Parts {
     @Composable
     abstract fun progress(share: Float, modifier: Modifier)
 
-    /** Goes on a picture that starts at the screen's top corner: its [edge] to the page, [share] of it read. */
+    /**
+     * Goes on a picture that starts at the screen's top corner: its [edge] to the page, [share] of it read. The cover on
+     * a [PictureEdge.HEADER] is at the start of what begins at [side].
+     */
     @Composable
-    abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier
+    abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp = 0.dp): Modifier
 
     /** How far the picture behind a series' cover goes down from the cover's top. */
     open val headerPicture: Dp = 76.dp
@@ -125,7 +129,7 @@ internal abstract class Parts {
     @Composable
     abstract fun trayButton(button: MainButton, modifier: Modifier)
 
-    /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x]. */
+    /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x] from its side. */
     @Composable
     open fun rail(rail: Rail, x: Dp): Modifier = Modifier
 
@@ -136,9 +140,9 @@ internal abstract class Parts {
     @Composable
     abstract fun chapterNumber(number: ChapterNumber)
 
-    /** Where the text of an [upload] starts, from the list's edge. */
+    /** Where the text of an [upload] with this [rail] starts, from the list's edge. */
     @Composable
-    abstract fun uploadStart(): Dp
+    abstract fun uploadStart(rail: Rail): Dp
 
     /**
      * One of the uploads under a chapter, [isShown] when it is the one listed; its [rail] is at [x]. The [content] takes
@@ -222,7 +226,8 @@ internal class TraySpots(val cover: Float, val button: Float?)
 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]
- * is what the screen's round corners take of each side. [rail] is null where no chapters are beside it.
+ * is what the screen's round corners take of each side. [rail] is null where no chapters are beside it; they are at its
+ * end, or at its start when the series [isAtEnd].
  */
 internal class Foot(
     val start: FootSide,
@@ -231,12 +236,16 @@ internal class Foot(
     val end: FootSide?,
     val corner: Dp = 0.dp,
     val rail: FootRail? = null,
+    val isAtEnd: Boolean = false,
 ) {
-    /** At the foot of the series' side, its end within the page. */
+    /** At the foot of the series' side, one of its own sides within the page. */
     val isBeside: Boolean get() = rail != null
+    val isStartInside: Boolean get() = isBeside && isAtEnd
+    val isEndInside: Boolean get() = isBeside && !isAtEnd
 
-    /** What a round corner takes at its end. */
-    val endCorner: Dp get() = if (isBeside) 0.dp else corner
+    /** What the round corners take at its sides. */
+    val startCorner: Dp get() = if (isStartInside) 0.dp else corner
+    val endCorner: Dp get() = if (isEndInside) 0.dp else corner
 }
 
 /**
@@ -267,7 +276,7 @@ internal enum class PictureEdge { FOOT, END, HEADER }
 
 /**
  * Where a row's line goes: [above] and [below] its middle; [done] is read, [doneAbove] and [doneBelow] its neighbours.
- * [color] is the series'.
+ * [color] is the series'. [isAtEnd]: at the rows' end, everything the other way round.
  */
 @Immutable
 internal data class Rail(
@@ -278,7 +287,19 @@ internal data class Rail(
     val doneBelow: Boolean = false,
     val mark: RailMark = RailMark.NONE,
     val color: Color = Color.Unspecified,
+    val isAtEnd: Boolean = false,
 )
+
+/** A row's sides: the look's margin, or [end], and the room of the line, which [isAtEnd] or at the start. */
+@Composable
+internal fun Modifier.besideRail(isAtEnd: Boolean, end: Dp = appLook.margin): Modifier {
+    val look = appLook
+    val room = look.railRoom
+    return padding(
+        start = if (isAtEnd) look.margin else look.margin + room,
+        end = if (isAtEnd) end + room else end,
+    )
+}
 
 /**
  * What a row's line does there: reading goes on [HERE], a [GAP] where chapters are missing, or an upload off to the side
@@ -295,6 +316,7 @@ internal class ChapterNumber(
     val share: Float = 0f,
     val container: Color = Color.Unspecified,
     val content: Color = Color.Unspecified,
+    val isRailAtEnd: Boolean = false,
 )
 
 /** The bar's sizes as set by the user. */

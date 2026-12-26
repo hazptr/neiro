@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
+import neiro.home.HomePreferences
 import neiro.look.hasColumns
 import neiro.look.isLow
 import neiro.place.SeriesStand
@@ -35,6 +36,7 @@ import neiro.related.rememberSeriesRelated
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.isLocal
 import kotlin.time.Instant
 
@@ -75,6 +77,8 @@ class Story internal constructor(
     internal val languages: ChapterLanguages,
     /** Null too where it isn't shown. */
     internal val banner: Banner?,
+    /** The chapters are beside the series and come first. */
+    val isAtEnd: Boolean,
 ) {
     internal val manga: Manga get() = state.manga
 
@@ -308,5 +312,7 @@ fun rememberStory(
     val languages = remember(state.chapterListItems, kept) { ChapterLanguages.of(state.chapterListItems, kept) }
     // On a phone on its side it would take a third of the chapters' height
     val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
-    return Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner)
+    val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
+    val isAtEnd = atEnd && hasColumns()
+    return Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner, isAtEnd)
 }

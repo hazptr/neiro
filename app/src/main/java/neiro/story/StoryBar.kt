@@ -110,7 +110,7 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     val shown = animateFloatAsState(if (isShown) 1f else 0f, storyFade(BAR_MS), label = "bar")
     SideEffect { view.bar = shown }
     val isThere by remember(shown) { derivedStateOf { shown.value > 0f } }
-    Box(modifier.then(if (isPane) overPane() else Modifier).fillMaxWidth().height(top + high)) {
+    Box(modifier.then(if (isPane) overPane(story) else Modifier).fillMaxWidth().height(top + high)) {
         if (isThere) Bar(story, isPane, list, Modifier.graphicsLayer { alpha = shown.value }.background(ground))
         // At the bar's foot, or the status bar's
         RefreshLine(
@@ -176,7 +176,7 @@ internal fun hasClock(): Boolean = LocalPaneWidth.current == null
 
 /** [besideChapters] and [underClock]. */
 @Composable
-fun overPane(): Modifier = Modifier.underClock(clockHeight()).besideChapters()
+fun overPane(story: Story): Modifier = Modifier.underClock(clockHeight()).besideChapters(story.isAtEnd)
 
 /** The page knows it only as high as the [clock], so what is under it stays where it is when it comes. */
 private fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->

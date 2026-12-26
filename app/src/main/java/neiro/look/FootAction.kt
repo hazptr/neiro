@@ -40,7 +40,8 @@ private val FOOT_ICON_TOP = 18.dp
 /**
  * The action at the start or the [isEnd] of [foot], [width] wide and as much wider as the screen's corner takes;
  * without one the button has the room. [ground] is behind its icon, for a line that goes by there. A long label is on
- * two lines, on one where the foot [isLow], and smaller where it doesn't fit.
+ * two lines, on one where the foot [isLow], and smaller where it doesn't fit. [side] is another one where they stand the
+ * other way round.
  */
 @Composable
 internal fun FootAction(
@@ -52,9 +53,10 @@ internal fun FootAction(
     modifier: Modifier = Modifier,
     ground: Color = Color.Unspecified,
     isLow: Boolean = false,
+    side: FootSide? = if (isEnd) foot.end else foot.start,
 ) {
-    val side = (if (isEnd) foot.end else foot.start) ?: return
-    val corner = if (isEnd) foot.endCorner else foot.corner
+    if (side == null) return
+    val corner = if (isEnd) foot.endCorner else foot.startCorner
     val color = if (side.active) active else MaterialTheme.colorScheme.onBackground
     Box(modifier.width(width + corner)) {
         Column(

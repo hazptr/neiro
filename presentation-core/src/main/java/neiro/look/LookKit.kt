@@ -16,9 +16,9 @@ import androidx.compose.ui.unit.LayoutDirection
 /** How things move: off at once and slowly to their place, never past it. */
 val LookEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-/** Runs [draw] mirrored in right-to-left layouts, so everything starts where reading does. */
-inline fun DrawScope.fromStart(draw: DrawScope.() -> Unit) {
-    if (layoutDirection == LayoutDirection.Ltr) {
+/** Runs [draw] mirrored in right-to-left layouts, so everything starts where reading does; [isTurned] where it ends. */
+inline fun DrawScope.fromStart(isTurned: Boolean = false, draw: DrawScope.() -> Unit) {
+    if ((layoutDirection == LayoutDirection.Ltr) != isTurned) {
         draw()
     } else {
         drawContext.canvas.save()

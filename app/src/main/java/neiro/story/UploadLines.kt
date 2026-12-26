@@ -112,6 +112,7 @@ private fun Uploads(
         doneAbove = read,
         doneBelow = read,
         color = container,
+        isAtEnd = story.isAtEnd,
     )
     if (row.isPicked) {
         LineWord(rail(isLast = false), stringResource(MR.strings.neiro_uploads_automatic)) { pick(null) }
@@ -213,7 +214,10 @@ private fun LineWord(rail: Rail, text: String, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(start = look.uploadStart(), end = look.margin),
+            .padding(
+                start = look.uploadStart(rail),
+                end = look.margin + if (rail.isAtEnd) look.railRoom else 0.dp,
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(

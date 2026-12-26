@@ -97,6 +97,7 @@ fun StoryFoot(story: Story) {
         },
         corner = cornerRoom(),
         rail = if (hasColumns()) story.view::rail else null,
+        isAtEnd = story.isAtEnd,
     )
     // Beside the chapters it leaves them their side down to the screen's foot, all but dimmed under three buttons
     val sides = if (hasColumns()) {
@@ -108,7 +109,7 @@ fun StoryFoot(story: Story) {
                 val high = buttons.getBottom(this).toFloat()
                 drawRect(bg, Offset(0f, size.height - high), Size(size.width, high))
             }
-            .besideChapters()
+            .besideChapters(story.isAtEnd)
     } else {
         Modifier
     }

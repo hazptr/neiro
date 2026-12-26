@@ -44,7 +44,7 @@ import neiro.look.lookColors
 
 /**
  * The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. [inRow] it
- * is lower and only a swell of the line behind it.
+ * is lower and only a swell of the line behind it, [isTurned] the line comes from the end.
  */
 @Composable
 internal fun LineButton(
@@ -58,6 +58,7 @@ internal fun LineButton(
     enabled: Boolean = true,
     hold: Hold? = null,
     inRow: Boolean = false,
+    isTurned: Boolean = false,
 ) {
     val rule = lookColors.rule
     val source = remember { MutableInteractionSource() }
@@ -68,7 +69,7 @@ internal fun LineButton(
             .fillMaxWidth()
             .then(if (inRow) Modifier else Modifier.meetsEdges(rule) { center.y })
             .drawBehind {
-                fromStart {
+                fromStart(isTurned) {
                     lineBead(
                         left = side.toPx(),
                         right = size.width - side.toPx(),
@@ -195,7 +196,7 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
     val rail = foot.rail
     var high by remember { mutableIntStateOf(0) }
     val ground = if (rail != null) {
-        Modifier.curvesInto(rail) { FootTop.toPx() + high / 2f }
+        Modifier.curvesInto(rail, foot.isAtEnd) { FootTop.toPx() + high / 2f }
     } else {
         Modifier
             .background(colors.bg)
@@ -241,12 +242,17 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 run = run,
                 enabled = button.enabled,
                 hold = button.hold,
+                isTurned = foot.isStartInside,
             )
         }
         val under = if (button == null && rail == null) Color.Unspecified else colors.bg
         val style = MaterialTheme.typography.labelMedium
-        FootAction(foot, false, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopStart), under)
-        FootAction(foot, true, FOOT_SIDE, colors.accent, style, Modifier.align(Alignment.TopEnd), under)
+        // The library's stays on the thick end of the line
+        val (first, last) = if (foot.isStartInside) foot.end to foot.start else foot.start to foot.end
+        val start = Modifier.align(Alignment.TopStart)
+        val end = Modifier.align(Alignment.TopEnd)
+        FootAction(foot, false, FOOT_SIDE, colors.accent, style, start, under, side = first)
+        FootAction(foot, true, FOOT_SIDE, colors.accent, style, end, under, side = last)
     }
 }
 

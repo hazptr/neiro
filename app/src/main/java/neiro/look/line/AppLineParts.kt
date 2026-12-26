@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import eu.kanade.presentation.manga.components.MangaCover
 import neiro.look.AppLookParts
 import neiro.look.BarMetrics
@@ -49,6 +51,7 @@ import neiro.look.WordSpots
 import neiro.look.WordStyle
 import neiro.look.coverageBar
 import neiro.look.lookColors
+import neiro.look.numberWidth
 import neiro.look.titleSize
 import neiro.ui.SheetInset
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
@@ -118,7 +121,8 @@ internal object AppLineParts : AppLookParts() {
     override fun progress(share: Float, modifier: Modifier) = Way(share, modifier)
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color) = linePictureEdge(edge, share, color)
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp) =
+        linePictureEdge(edge, share, color, side)
 
     @Composable
     override fun stripMark(place: Density.() -> Rect) = lineStripMark(place)
@@ -142,10 +146,17 @@ internal object AppLineParts : AppLookParts() {
         @Composable get() = RoundedCornerShape(8.dp)
 
     @Composable
-    override fun chapterNumber(number: ChapterNumber) = NumberText(number)
+    override fun chapterNumber(number: ChapterNumber) {
+        val colors = lookColors
+        // The line that swells there is far off
+        val isColored = number.isHere && number.isRailAtEnd && isReadable(number.container, colors.bg)
+        NumberText(number, if (isColored) number.container else colors.ink)
+    }
 
+    /** Beside the hook, or in line with the chapters' names. */
     @Composable
-    override fun uploadStart(): Dp = margin + railRoom + 22.dp
+    override fun uploadStart(rail: Rail): Dp =
+        if (rail.isAtEnd) margin + numberWidth() + 8.dp else margin + railRoom + UploadHook
 
     @Composable
     override fun upload(
@@ -155,7 +166,10 @@ internal object AppLineParts : AppLookParts() {
         modifier: Modifier,
         content: @Composable RowScope.() -> Unit,
     ) = Row(
-        modifier.then(lineRail(rail, x)).heightIn(min = 52.dp).padding(start = uploadStart(), end = margin - 8.dp),
+        modifier.then(lineRail(rail, x)).heightIn(min = 52.dp).padding(
+            start = uploadStart(rail),
+            end = margin - 8.dp + if (rail.isAtEnd) railRoom + UploadHook else 0.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -248,3 +262,10 @@ internal object AppLineParts : AppLookParts() {
         return true
     }
 }
+
+/** How far an upload's words are from the line it hangs on. */
+private val UploadHook = 22.dp
+
+/** Text in [color] on [ground]. */
+private fun isReadable(color: Color, ground: Color) =
+    ColorUtils.calculateContrast(color.toArgb(), ground.toArgb()) >= 4.5

@@ -532,6 +532,7 @@
     <string name="neiro_side_categories_under">Under Library</string>
     <string name="neiro_side_categories_top">At the top</string>
     <string name="neiro_side_categories_header">In the library</string>
+    <string name="neiro_series_side">Series side</string>
     <string name="neiro_series_beside">Series beside the library</string>
     <string name="neiro_tab_bar_size">Tab bar size</string>
     <string name="neiro_tab_bar_size_large">Large</string>

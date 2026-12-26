@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +58,7 @@ import neiro.home.HomeActions
 import neiro.home.HomeContent
 import neiro.home.HomeLayout
 import neiro.home.HomePage
+import neiro.home.HomePreferences
 import neiro.home.HomeSeries
 import neiro.home.HomeTabs
 import neiro.home.LocalHomeWords
@@ -109,6 +111,9 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
     "series-scrolled" to { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } },
     "series-done" to { Series(Shelf.reading, count = 3, read = 3) },
+    "series-right" to { AtEnd { Series(Shelf.reading, Shelf.READING, Shelf.READ) } },
+    "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
+    "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
     "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
     "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
@@ -230,11 +235,21 @@ private fun Series(manga: Manga, count: Int, read: Int) {
     )
 }
 
+/** [content] with a series at the end and its chapters first. */
+@Composable
+private fun AtEnd(content: Screen) {
+    val seriesAtEnd = HomePreferences.instance.seriesAtEnd
+    remember { seriesAtEnd.set(true) }
+    DisposableEffect(Unit) { onDispose { seriesAtEnd.delete() } }
+    content()
+}
+
 /** [content] after a finger has gone up a third of it, beside a series' cover where there is room for two sides. */
 @Composable
 private fun Scrolled(content: Screen) {
     val view = LocalView.current
-    val x = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 0.6f else 0.4f
+    val atEnd = HomePreferences.instance.seriesAtEnd.get()
+    val x = if ((LocalLayoutDirection.current == LayoutDirection.Ltr) != atEnd) 0.6f else 0.4f
     LaunchedEffect(view) {
         repeat(5) { withFrameNanos {} }
         val began = SystemClock.uptimeMillis()

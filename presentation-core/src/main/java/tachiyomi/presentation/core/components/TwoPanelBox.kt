@@ -21,6 +21,7 @@ fun TwoPanelBox(
     endContent: @Composable BoxScope.() -> Unit,
     modifier: Modifier = Modifier,
     contentWindowInsets: WindowInsets = WindowInsets(0),
+    isSwapped: Boolean = false,
 ) {
     val direction = LocalLayoutDirection.current
     val padding = contentWindowInsets.asPaddingValues()
@@ -32,13 +33,13 @@ fun TwoPanelBox(
         val secondWidth = width - firstWidth
         Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(if (isSwapped) Alignment.TopEnd else Alignment.TopStart)
                 .width(firstWidth + startPadding),
             content = startContent,
         )
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(if (isSwapped) Alignment.TopStart else Alignment.TopEnd)
                 .width(secondWidth + endPadding),
             content = endContent,
         )

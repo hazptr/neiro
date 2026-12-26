@@ -87,8 +87,14 @@ fun storyTail(list: LazyListScope, story: Story) = with(list) {
     if (story.list.items.isEmpty()) return@with
     item(key = LINE_END, contentType = LINE_END) {
         val cover = movingCoverColors(story.manga.asMangaCover())
-        val rail = Rail(above = true, below = true, doneAbove = story.list.endsRead, color = cover.container)
-        Spacer(appLook.rail(rail, appLook.margin + RAIL).height(appLook.railRoom))
+        val rail = Rail(
+            above = true,
+            below = true,
+            doneAbove = story.list.endsRead,
+            color = cover.container,
+            isAtEnd = story.isAtEnd,
+        )
+        Spacer(appLook.rail(rail, appLook.margin + RAIL).fillMaxWidth().height(appLook.railRoom))
     }
 }
 
@@ -100,7 +106,7 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
     item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
 }
 
-/** The page's left side where the screen has room for two. */
+/** The series' own side where the screen has room for two. */
 @Composable
 fun StoryPane(story: Story) {
     Column {

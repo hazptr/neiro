@@ -502,7 +502,7 @@ fun MangaScreenLargeImpl(
         topBar = {
             if (neiro.story.StoryBar(story, true, Modifier.onSizeChanged { topBarHeight = it.height })) return@Scaffold
             MangaToolbar(
-                modifier = Modifier.onSizeChanged { topBarHeight = it.height }.then(neiro.story.overPane()),
+                modifier = Modifier.onSizeChanged { topBarHeight = it.height }.then(neiro.story.overPane(story)),
                 title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
@@ -574,6 +574,7 @@ fun MangaScreenLargeImpl(
                     start = contentPadding.calculateStartPadding(layoutDirection),
                     end = contentPadding.calculateEndPadding(layoutDirection),
                 ),
+                isSwapped = story.isAtEnd,
                 startContent = {
                     Column(
                         modifier = Modifier

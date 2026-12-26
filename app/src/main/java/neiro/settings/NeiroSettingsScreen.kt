@@ -9,6 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
@@ -101,6 +103,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         }
         val changeLook = rememberLookChange()
         val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val isAtSide = home.tabsAtSide.collectAsState().value && isWide()
         val chaptersFromPlace by ChapterOrderPreferences.instance.byDefault.collectAsState()
         return listOf(
@@ -141,6 +144,15 @@ data object NeiroSettingsScreen : SearchableSettings {
                         preference = home.tabsAtSide,
                         title = stringResource(MR.strings.neiro_tabs_at_side),
                         visible = isWide(),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = home.seriesAtEnd,
+                        visible = isWide(),
+                        entries = mapOf(
+                            isRtl to stringResource(MR.strings.nav_zone_left),
+                            !isRtl to stringResource(MR.strings.nav_zone_right),
+                        ),
+                        title = stringResource(MR.strings.neiro_series_side),
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = home.sideCategories,

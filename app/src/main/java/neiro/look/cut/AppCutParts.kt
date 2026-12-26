@@ -137,7 +137,7 @@ internal object AppCutParts : AppLookParts() {
         Spacer(modifier.height(6.dp).splitBar(share, lookColors.ink, lookColors.tone))
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier =
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier =
         Modifier.clip(
             when (edge) {
                 PictureEdge.FOOT, PictureEdge.HEADER -> LongCutShape
@@ -260,7 +260,7 @@ internal object AppCutParts : AppLookParts() {
     override fun chapterNumber(number: ChapterNumber) = CutNumber(number)
 
     @Composable
-    override fun uploadStart(): Dp = margin + 74.dp
+    override fun uploadStart(rail: Rail): Dp = margin + 74.dp
 
     /** Panels stacked under the chapter's name, the one listed in ink. */
     @Composable
@@ -275,7 +275,7 @@ internal object AppCutParts : AppLookParts() {
         CompositionLocalProvider(LocalContentColor provides if (isShown) colors.bg else colors.ink) {
             Row(
                 Modifier
-                    .padding(start = uploadStart() - 20.dp, end = 8.dp, bottom = 4.dp)
+                    .padding(start = uploadStart(rail) - 20.dp, end = 8.dp, bottom = 4.dp)
                     .panel(if (isShown) colors.ink else colors.tone)
                     .then(modifier)
                     .heightIn(min = 48.dp)

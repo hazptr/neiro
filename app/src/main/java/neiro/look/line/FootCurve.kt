@@ -30,10 +30,10 @@ import kotlin.math.round
 /**
  * Goes on a bar at the foot of the series' side: the chapters' line beside it, at their [rail], curves into the bar's,
  * [cy] from its top. The rows know nothing of it: what they draw is covered from the curve on, and narrows to the thin
- * line over it.
+ * line over it. [isTurned]: the chapters are at the bar's start.
  */
 @Composable
-internal fun Modifier.curvesInto(rail: FootRail, cy: Density.() -> Float): Modifier {
+internal fun Modifier.curvesInto(rail: FootRail, isTurned: Boolean, cy: Density.() -> Float): Modifier {
     val colors = lookColors
     val density = LocalDensity.current
     var height by remember { mutableFloatStateOf(0f) }
@@ -63,11 +63,11 @@ internal fun Modifier.curvesInto(rail: FootRail, cy: Density.() -> Float): Modif
         val blend = 16.dp.toPx()
         val blendIn = Brush.verticalGradient(listOf(colors.rule.copy(alpha = 0f), colors.rule), -blend, 0f)
         onDrawWithContent {
-            fromStart { restLine(0f, size.width, middle, colors.rule) }
+            fromStart(isTurned) { restLine(0f, size.width, middle, colors.rule) }
             drawContent()
             val part = joined.value
             if (part == 0f) return@onDrawWithContent
-            fromStart {
+            fromStart(isTurned) {
                 // What is left of the bar's own line past where the curve comes in
                 drawRect(colors.bg, Offset(end, middle - thin), Size(size.width - end, thin * 2), part)
                 drawPath(cover, colors.bg, part)

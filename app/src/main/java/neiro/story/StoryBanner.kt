@@ -48,7 +48,7 @@ fun StoryBanner(story: Story) {
     val top = if (!hasClock() && lookColors.bg.luminance() > 0.5f) clock else 0.dp
     val picking = animateFloatAsState(if (story.state.isAnySelected) 1f else 0f, storyFade(BAR_MS), label = "picking")
     val color = movingCoverColors(story.manga.asMangaCover()).container
-    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color)
+    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color, seriesStart(story.isAtEnd))
     // Wide and low it shows about half of the picture: heads are over the middle
     val part = if (hasColumns()) BiasAlignment(0f, -0.33f) else Alignment.Center
     Crossfade(

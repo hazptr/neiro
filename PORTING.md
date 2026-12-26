@@ -492,7 +492,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `bottomContentPadding`, as the foot lies over the list. In the tablet's the foot is under the first column only:
   `storyTail` follows `sharedChapterItems` (Line's rail on to the foot's), and `SnackbarHost` gets `overChapters(story)`. The
   status bar's signs are white on a banner: a line in `MainActivity`'s `statusBarBackgroundColor`
-  (`CoverFlights.isClockOnBanner`). `neiro.story`'s `TwoSides.kt` has `TwoPanelBox`'s widths: a change there goes there too. The
+  (`CoverFlights.isClockOnBanner`). `neiro.story`'s `TwoSides.kt` has `TwoPanelBox`'s widths: a change there goes there too;
+  its `isSwapped` (off for others) puts the series at the end (`Story.isAtEnd`, the setting "Series side"). The
   chapters: `sharedChapterItems` gets `story.list.items` (`StoryList`: from your place, those before it folded while
   `foldRead` is on; for
   display only, so whatever counts, marks or downloads keeps going by Mihon's `processedChapters`), `MissingLine` first
