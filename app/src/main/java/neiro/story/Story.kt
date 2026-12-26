@@ -72,6 +72,9 @@ class Story internal constructor(
     internal val isRead: Boolean
         get() = stands == SeriesStand.Kind.UP_TO_DATE || stands == SeriesStand.Kind.FINISHED
 
+    /** Whether related series are at the page's top; else they follow the last chapter, which can be far away. */
+    internal fun showsRelated(beside: Boolean): Boolean = related.isNotEmpty() && (beside || isRead)
+
     /** How many chapters the series' Show filters take off the list. */
     internal val filtered: Int
         get() = if (sheet.first.downloadedLocked) 0 else state.filteredOut

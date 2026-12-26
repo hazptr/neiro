@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,12 +35,10 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.UpIcon
-import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
 import mihon.icons.materialsymbols.rounded.EditNote
 import mihon.icons.materialsymbols.rounded.HourglassEmpty
-import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Share
@@ -53,7 +50,6 @@ import neiro.home.ClockVeil
 import neiro.look.CoverLands
 import neiro.look.appLook
 import neiro.look.lookColors
-import neiro.preview.shownLinks
 import neiro.related.RelatedTitlesSheetHost
 import neiro.related.neiroMangaOverflowActions
 import neiro.ui.RefreshLine
@@ -123,7 +119,7 @@ fun StoryBar(story: Story, solid: Boolean, modifier: Modifier = Modifier): Boole
                     maxLines = 1,
                 )
             }
-            Box(solidGround) { AppBarActions(menu(story)) }
+            Box(solidGround) { AppBarActions(menu(story, beside = solid)) }
         }
         // At the bar's foot, or the screen's top while the picture is there
         RefreshLine(
@@ -144,12 +140,13 @@ internal fun readOf(story: Story): String {
     return stringResource(MR.strings.neiro_uploads_coverage, read, all)
 }
 
-/** What can be done with the series, all but reading, the library and downloads, which stand at the foot. */
+/**
+ * What can be done with the series, all but what the page itself has: reading, the library and downloads at its foot,
+ * the links under the description, and related series where they are [beside] the chapters or over them.
+ */
 @Composable
-private fun menu(story: Story): List<AppBar.OverflowAction> {
+private fun menu(story: Story, beside: Boolean): List<AppBar.OverflowAction> {
     val actions = story.actions
-    val context = LocalContext.current
-    val links = remember(story.manga.externalLinks) { story.manga.shownLinks.take(LINKS) }
     return listOfNotNull(
         AppBar.OverflowAction(
             title = stringResource(MR.strings.manga_tracking_tab),
@@ -163,9 +160,7 @@ private fun menu(story: Story): List<AppBar.OverflowAction> {
                 it,
             )
         },
-    ) + links.map {
-        AppBar.OverflowAction(it.label, MaterialSymbols.Rounded.Link, { context.openInBrowser(it.url) })
-    } + neiroMangaOverflowActions(story.state) + listOfNotNull(
+    ) + neiroMangaOverflowActions(story.state, hasRelated = story.showsRelated(beside)) + listOfNotNull(
         actions.onCategories?.let {
             AppBar.OverflowAction(
                 stringResource(MR.strings.action_edit_categories),
@@ -223,6 +218,3 @@ fun clockHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPa
 
 /** The bar's height under the status bar. */
 internal val BAR = 64.dp
-
-/** How many of the source's links the menu takes; About has them all. */
-private const val LINKS = 4

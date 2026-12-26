@@ -112,7 +112,7 @@ fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
     if (story.sheet.first.languagesOffered) part("story-languages") { LanguageLine(story) }
     if (story.sheet.first.groupsOffered) part("story-groups") { GroupLine(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
-    if (bar != null && story.isRead) {
+    if (bar != null && story.showsRelated(beside = false)) {
         part("story-like-this") { LikeThis(story) }
     }
     part("story-unmatched") {
