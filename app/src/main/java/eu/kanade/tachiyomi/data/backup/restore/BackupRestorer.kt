@@ -83,6 +83,7 @@ class BackupRestorer(
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to invalidate download cache after restore" }
             }
+            neiro.covers.LibraryCovers.onRestored(context)
         }
 
         val time = System.currentTimeMillis() - startTime

@@ -58,6 +58,7 @@ class AndroidSourceManager(
                         }
                     }
                     sourcesMapFlow.value = mutableMap
+                    neiro.covers.LibraryCovers.onSources(mutableMap.keys)
                 }
         }
 

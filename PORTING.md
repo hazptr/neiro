@@ -161,6 +161,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   build, as for a `@Test` function that returns a value, which JUnit otherwise leaves out.
 - **Suggestions** (`neiro.discover`): no hook of their own. `neiroHome` and `Restore` start `DiscoverFill`,
   `PreviewSourceHooks.onUpdate` tells `DiscoverFetch` of each update. What they send is in the privacy policy.
+- **Covers after a restore:** `neiro.covers.LibraryCoversWorker` (its work is `CoverLoading`) stores the library's missing covers through Mihon's
+  `MangaCoverFetcher`, on the connections the automatic library update may use. Two hooks, one line each:
+  `LibraryCovers.onRestored` last in `BackupRestorer.restore`'s `libraryEntries` block, and `LibraryCovers.onSources` after
+  `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. What it sends is in the
+  privacy policy.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
   `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
