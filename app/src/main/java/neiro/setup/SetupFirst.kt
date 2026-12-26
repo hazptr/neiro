@@ -81,6 +81,7 @@ internal fun SetupFirst(
             it !is Need.Restoring && it !is Need.Updating && it !is Need.LoggedOut && it !is Need.OldMusic
         }
     val pick = rememberRestorePicker()
+    val notificationsFirst = rememberNotificationsFirst()
     val changeLook = rememberLookChange()
     val look = appLook
     Scaffold { padding ->
@@ -161,14 +162,14 @@ internal fun SetupFirst(
                             together = stringResource(MR.strings.neiro_setup_start),
                             container = lookColors.accent,
                             content = lookColors.onAccent,
-                            onClick = { onStart(hasSeries) },
+                            onClick = { notificationsFirst { onStart(hasSeries) } },
                         ),
                         Modifier.padding(top = 16.dp, bottom = 8.dp),
                     )
                 }
                 AnimatedVisibility(!hasSeries) {
                     TextButton(
-                        onClick = { if (restoring) restore.cancel() else pick() },
+                        onClick = { if (restoring) restore.cancel() else notificationsFirst(pick) },
                         modifier = Modifier.padding(start = look.margin - 12.dp).heightIn(min = 48.dp),
                     ) {
                         Text(

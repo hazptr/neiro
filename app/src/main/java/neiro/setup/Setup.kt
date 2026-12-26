@@ -89,7 +89,7 @@ class Setup(
     /** Mihon's flag for its onboarding, so an update from any Neiro has it. */
     private val inside = basePreferences.shownOnboardingFlow
 
-    /** On for new installs until they were asked. */
+    /** On for new installs until setup asked ([rememberNotificationsFirst]). */
     val askNotifications = preferenceStore.getBoolean(ASK_NOTIFICATIONS, false)
 
     /** Null until it's known. Read again after each change of either, so a restore's end never meets the library from before it. */
@@ -154,8 +154,7 @@ class Setup(
 
         /**
          * The first start decides what the app starts as. An update keeps what it had, so it stays with Material, the
-         * look closest to it, and with its tabs. A new install starts on Line and asks once for notifications
-         * ([AskNotifications]).
+         * look closest to it, and with its tabs. A new install starts on Line, and its setup asks for notifications.
          */
         fun onAppStart(preferenceStore: PreferenceStore, basePreferences: BasePreferences) {
             val look = LookPreferences(preferenceStore).look

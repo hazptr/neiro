@@ -40,6 +40,7 @@ import neiro.look.isWide
 import neiro.look.rememberLookChange
 import neiro.look.title
 import neiro.look.windowWidth
+import neiro.setup.notificationsPreference
 import neiro.story.ChapterOrderPreferences
 import neiro.thumbnails.ChapterThumbnailsGraph
 import tachiyomi.i18n.MR
@@ -114,6 +115,7 @@ data object NeiroSettingsScreen : SearchableSettings {
                 },
             ),
             iconPreference { showIcon = true },
+            notificationsPreference(),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.neiro_gestures),
                 onClick = { navigator.push(GesturesScreen) },

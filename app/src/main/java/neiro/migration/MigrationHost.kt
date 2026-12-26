@@ -66,7 +66,6 @@ import neiro.downloads.DownloadFolderHost
 import neiro.look.LookChangeHost
 import neiro.match.MatchSheetHost
 import neiro.oldmusic.OldMusicHost
-import neiro.setup.AskNotifications
 import neiro.setup.needLineHeight
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -75,7 +74,7 @@ import java.text.NumberFormat
 /**
  * The pill over whatever screen is open with the progress of a migration's, a match's or a delete's file work and the
  * result it ends with, the Match sheet ([MatchSheetHost]), and the one recovery sweep after app start
- * ([DownloadFiles.sweepOnce]), the prompts for a download folder ([DownloadFolderHost]) and for notifications ([AskNotifications]), and a change of
+ * ([DownloadFiles.sweepOnce]), the prompt for a download folder ([DownloadFolderHost]), a change of
  * look ([LookChangeHost]), and the conversion of old music ([OldMusicHost]). Composed by MainActivity.
  */
 @Composable
@@ -84,7 +83,6 @@ fun MigrationHost() {
     ResultPill(messages)
     MatchSheetHost()
     DownloadFolderHost()
-    AskNotifications()
     LookChangeHost()
     OldMusicHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }

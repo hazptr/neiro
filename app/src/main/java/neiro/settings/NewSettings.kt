@@ -42,6 +42,7 @@ enum class NewSetting(val title: StringResource, val since: Int) {
     LoadAhead(MR.strings.neiro_home_load_ahead, 3946),
     Gestures(MR.strings.neiro_gestures, 3946),
     AppIcon(MR.strings.neiro_icon, 3946),
+    Notifications(MR.strings.neiro_notifications, 3947),
     ;
 
     companion object {

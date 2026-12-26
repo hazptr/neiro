@@ -841,6 +841,7 @@
     <string name="neiro_gesture_look">Next look</string>
     <string name="neiro_gesture_nearby">Nearby chapters</string>
     <string name="neiro_gestures">Gestures</string>
+    <string name="neiro_notifications">Notifications</string>
     <string name="neiro_gesture_nothing">Nothing</string>
     <string name="neiro_gesture_top">To the top</string>
     <string name="neiro_gesture_sort">Sort and filter</string>
