@@ -222,7 +222,7 @@ internal class TraySpots(val cover: Float, val button: Float?)
 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]
- * is what the screen's round corners take of each side.
+ * is what the screen's round corners take of each side. [rail] is null where no chapters are beside it.
  */
 internal class Foot(
     val start: FootSide,
@@ -230,7 +230,20 @@ internal class Foot(
     val text: String,
     val end: FootSide?,
     val corner: Dp = 0.dp,
-)
+    val rail: FootRail? = null,
+) {
+    /** At the foot of the series' side, its end within the page. */
+    val isBeside: Boolean get() = rail != null
+
+    /** What a round corner takes at its end. */
+    val endCorner: Dp get() = if (isBeside) 0.dp else corner
+}
+
+/**
+ * The line of the chapters beside a [Foot]: from the middle of the first row that has it to where it ends, up from the
+ * screen's foot in negative pixels; infinite beyond the screen, null without rows. Changes with every frame that scrolls.
+ */
+internal typealias FootRail = () -> ClosedFloatingPointRange<Float>?
 
 /** [menu] opens at it. */
 internal class FootSide(

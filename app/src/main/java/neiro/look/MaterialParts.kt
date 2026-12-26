@@ -89,9 +89,15 @@ internal object MaterialParts : AppLookParts() {
         MaterialButton(button, modifier.fillMaxWidth(), PaddingValues(horizontal = 8.dp))
 
     @Composable
-    override fun foot(foot: Foot, modifier: Modifier) = Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    override fun foot(foot: Foot, modifier: Modifier) {
+        val ground = if (foot.isBeside) {
+            Modifier.footGround()
+        } else {
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+        }
         Row(
-            modifier.padding(top = 8.dp, end = if (foot.end == null) margin + foot.corner else 0.dp, bottom = 8.dp),
+            ground.then(modifier)
+                .padding(top = 8.dp, end = if (foot.end == null) margin + foot.endCorner else 0.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FootAction(foot, false, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)

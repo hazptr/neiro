@@ -2,6 +2,7 @@ package neiro.story
 
 import android.os.Build
 import android.view.RoundedCorner
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -9,19 +10,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -39,11 +42,9 @@ import neiro.look.Foot
 import neiro.look.FootSide
 import neiro.look.Hold
 import neiro.look.MainButton
-import neiro.look.Widths
 import neiro.look.appLook
-import neiro.look.isWide
+import neiro.look.hasColumns
 import neiro.look.lookColors
-import neiro.look.windowWidth
 import neiro.place.SeriesStand
 import neiro.uploads.ChapterUploads
 import neiro.uploads.SameChapter
@@ -65,46 +66,62 @@ fun StoryFoot(story: Story) {
     val favorite = story.manga.favorite
     val actions = story.actions
     var downloads by remember { mutableStateOf(false) }
-    appLook.foot(
-        Foot(
-            start = FootSide(
-                label = stringResource(if (favorite) MR.strings.in_library else MR.strings.action_add),
-                icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
-                onClick = actions.onLibrary,
-                onLongClick = actions.onCategories,
-                active = favorite,
-            ),
-            button = storyButton(story),
-            text = when (story.model.stand?.kind) {
-                // A few frames until it is known
-                null -> ""
-                SeriesStand.Kind.EMPTY -> withoutChapters(story)
-                else -> stringResource(MR.strings.neiro_story_up_to_date)
-            },
-            end = actions.onDownload?.takeIf { story.state.chapters.isNotEmpty() }?.let { onDownload ->
-                FootSide(
-                    label = stringResource(MR.strings.manga_download),
-                    icon = MaterialSymbols.Rounded.Download,
-                    onClick = { downloads = true },
-                    menu = {
-                        DownloadDropdownMenu(
-                            expanded = downloads,
-                            onDismissRequest = { downloads = false },
-                            onDownloadClicked = onDownload,
-                        )
-                    },
-                )
-            },
-            corner = cornerRoom(),
+    val foot = Foot(
+        start = FootSide(
+            label = stringResource(if (favorite) MR.strings.in_library else MR.strings.action_add),
+            icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+            onClick = actions.onLibrary,
+            onLongClick = actions.onCategories,
+            active = favorite,
         ),
-        // The chapters behind it take no taps through it
-        Modifier.pointerInput(Unit) {}.windowInsetsPadding(
-            WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-        ).fillMaxWidth().then(
-            if (isWide()) Modifier.wrapContentWidth(Alignment.End).width(Widths.foot(windowWidth())) else Modifier,
-        ),
+        button = storyButton(story),
+        text = when (story.model.stand?.kind) {
+            // A few frames until it is known
+            null -> ""
+            SeriesStand.Kind.EMPTY -> withoutChapters(story)
+            else -> stringResource(MR.strings.neiro_story_up_to_date)
+        },
+        end = actions.onDownload?.takeIf { story.state.chapters.isNotEmpty() }?.let { onDownload ->
+            FootSide(
+                label = stringResource(MR.strings.manga_download),
+                icon = MaterialSymbols.Rounded.Download,
+                onClick = { downloads = true },
+                menu = {
+                    DownloadDropdownMenu(
+                        expanded = downloads,
+                        onDismissRequest = { downloads = false },
+                        onDownloadClicked = onDownload,
+                    )
+                },
+            )
+        },
+        corner = cornerRoom(),
+        rail = if (hasColumns()) story.view::rail else null,
     )
+    // Beside the chapters it leaves them their side down to the screen's foot, all but dimmed under three buttons
+    val sides = if (hasColumns()) {
+        val buttons = WindowInsets.tappableElement
+        val bg = lookColors.bg.copy(alpha = 0.8f)
+        Modifier
+            .onSizeChanged { story.view.footHeight = it.height }
+            .drawBehind {
+                val high = buttons.getBottom(this).toFloat()
+                drawRect(bg, Offset(0f, size.height - high), Size(size.width, high))
+            }
+            .besideChapters()
+    } else {
+        Modifier
+    }
+    Box(sides) {
+        appLook.foot(
+            foot,
+            // What is behind it takes no taps through it
+            Modifier.pointerInput(Unit) {}.windowInsetsPadding(
+                WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            ).fillMaxWidth(),
+        )
+    }
 }
 
 /** "40 hidden" for a series whose languages or groups are all hidden. */

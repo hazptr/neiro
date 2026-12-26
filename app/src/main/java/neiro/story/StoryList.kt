@@ -54,12 +54,18 @@ internal class StoryList private constructor(
         listOfNotNull(volumes?.over(items.first(), readAbove = folded.last().read))
     }
 
+    /** Whether the line starts in [lead]: a volume that is the first of all has none. */
+    val isLed: Boolean = lead.any { it !is StoryLine.Volume || it.readAbove != null }
+
+    /** Whether the line is thick where the last row ends. */
+    val endsRead: Boolean
+        get() = (items.lastOrNull() as? ChapterList.Item)?.let { it.chapter.read && after(it.id).isEmpty() } ?: false
+
     /** Whether volumes stand over their chapters. */
     val hasVolumes: Boolean get() = volumes != null
 
     init {
         val first = items.firstOrNull() as? ChapterList.Item
-        val isLed = lead.any { it !is StoryLine.Volume || it.readAbove != null }
         if (first != null && (folded.isNotEmpty() || isLed)) {
             above[first.id] = if (isLed) first.chapter.read else folded.last().read
         }

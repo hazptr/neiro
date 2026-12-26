@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
@@ -24,8 +25,12 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
+import neiro.look.hasColumns
+import neiro.look.isLow
 import neiro.place.SeriesStand
+import neiro.preview.Banner
 import neiro.preview.ChapterLanguages
+import neiro.preview.rememberBanner
 import neiro.related.rememberSeriesRelated
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.chapter.model.Chapter
@@ -68,6 +73,8 @@ class Story internal constructor(
     /** The series' kept rows, by URL. */
     val kept: Map<String, KeptRow>,
     internal val languages: ChapterLanguages,
+    /** Null too where it isn't shown. */
+    internal val banner: Banner?,
 ) {
     internal val manga: Manga get() = state.manga
 
@@ -196,6 +203,12 @@ internal class StoryView(
     /** Where the first chapter is in the list. */
     var chaptersAt = 0
 
+    /** Where the chapters' line starts in the list. */
+    var lineAt = 0
+
+    /** How high [StoryFoot] is, in pixels. */
+    var footHeight by mutableIntStateOf(0)
+
     /** What the bar covers of the list, in pixels. */
     var barHeight = 0
 
@@ -211,6 +224,31 @@ internal class StoryView(
         pane?.let { return it.value.toFloat() }
         val list = list ?: return 0f
         return if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+    }
+
+    /** [scrolled], or how far the chapters beside the series have where that is further: the banner over both goes by it. */
+    fun gone(): Float {
+        if (pane == null) return scrolled()
+        val first = list?.layoutInfo?.visibleItemsInfo?.firstOrNull() ?: return scrolled()
+        return maxOf(scrolled(), if (first.index == 0) -first.offset.toFloat() else Float.MAX_VALUE)
+    }
+
+    /** The [neiro.look.FootRail] of the list. */
+    fun rail(): ClosedFloatingPointRange<Float>? {
+        val layout = list?.layoutInfo ?: return null
+        val rows = layout.visibleItemsInfo
+        val seen = rows.firstOrNull() ?: return null
+        val foot = layout.viewportStartOffset + layout.viewportSize.height
+        val end = rows.last()
+        return when {
+            layout.totalItemsCount <= chaptersAt -> null
+            seen.index > lineAt -> Float.NEGATIVE_INFINITY
+            else -> rows.firstOrNull { it.index == lineAt }?.let { it.offset + it.size / 2f - foot }
+                ?: Float.POSITIVE_INFINITY
+        }?.let { start ->
+            val last = if (end.key == LINE_END) (end.offset + end.size - foot).toFloat() else Float.POSITIVE_INFINITY
+            start..maxOf(start, last)
+        }
     }
 
     companion object {
@@ -268,5 +306,7 @@ fun rememberStory(
     SideEffect { view.keepPlace(list) }
     val kept = rememberNotOnSource(state.manga)
     val languages = remember(state.chapterListItems, kept) { ChapterLanguages.of(state.chapterListItems, kept) }
-    return Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages)
+    // On a phone on its side it would take a third of the chapters' height
+    val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
+    return Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner)
 }

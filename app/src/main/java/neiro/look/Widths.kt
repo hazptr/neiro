@@ -53,8 +53,13 @@ internal fun wholeWindow(): DpSize =
 fun hasColumns(): Boolean {
     if (LocalPaneWidth.current != null) return windowWidth() >= 720.dp
     val window = wholeWindow()
-    return isTabletUi() || (window.width >= Widths.WIDE && window.height < 480.dp)
+    return isTabletUi() || (window.width >= Widths.WIDE && isLow())
 }
+
+/** A phone on its side. */
+@Composable
+@ReadOnlyComposable
+internal fun isLow(): Boolean = wholeWindow().height < 480.dp
 
 /** The window has room for two things side by side: a tablet, a phone on its side, but not half a screen. */
 @Composable

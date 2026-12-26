@@ -30,7 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,16 +42,15 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getTextLayoutResult
@@ -86,7 +85,6 @@ import mihon.icons.materialsymbols.rounded.Person
 import neiro.gestures.Gesture
 import neiro.home.HomeMenu
 import neiro.home.HomeMenuItem
-import neiro.home.movingCoverColors
 import neiro.look.CoverFlights
 import neiro.look.HeaderTitle
 import neiro.look.PictureEdge
@@ -95,15 +93,13 @@ import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.rememberStill
+import neiro.look.windowWidth
 import neiro.place.SeriesStand
-import neiro.preview.Banner
-import neiro.preview.BannerPicture
 import neiro.preview.appLocale
 import neiro.preview.compactCount
 import neiro.preview.contentRatingLabel
 import neiro.preview.firstOf
 import neiro.preview.percent
-import neiro.preview.rememberBanner
 import neiro.preview.shownAltTitles
 import neiro.preview.shownExtraInfo
 import neiro.preview.shownLinks
@@ -139,30 +135,22 @@ private data class HeaderFacts(
     val extra: List<ExtraInfo>,
     val description: String,
     val links: List<ExternalLink>,
-    val banner: Banner?,
+    val hasBanner: Boolean,
 ) {
     /** What there is, whatever it says: a refresh with new numbers changes them where they are. */
     val known: List<Any?>
         get() = listOf(
-            title, banner, otherName != null, author != null, numbers.size, tags.isEmpty(), origin.isEmpty(),
+            title, hasBanner, otherName != null, author != null, numbers.size, tags.isEmpty(), origin.isEmpty(),
             extra.size, description.isEmpty(), links.isEmpty(),
         )
 }
 
-/** The series on its banner: its cover, beside it all there is room for and the menu, which scroll with it. */
+/** The series on its [banner][StoryBanner]: its cover, beside it all there is room for and the menu, which scroll with it. */
 @Composable
 internal fun StoryHeader(story: Story, isPane: Boolean) {
     val facts = headerFacts(story)
     val still = rememberStill()
     val clock = clockHeight()
-    val isLight = lookColors.bg.luminance() > 0.5f
-    // Dark signs can't stand on it, and white ones not on the page beside it
-    val pictureTop = if (isLight && !hasClock(isPane)) clock else 0.dp
-    val banner = facts.banner?.image
-    // One that came to nothing, or a new address
-    LaunchedEffect(banner) { if (story.view.banner != banner) story.view.banner = null }
-    val isDrawn = banner != null && banner == story.view.banner
-    val lit = animateFloatAsState(if (isDrawn) 1f else 0f, if (still) snap() else tween(CHANGE_MS), label = "lit")
     Box(Modifier.semantics { isTraversalGroup = true }) {
         // What comes in late takes its place without a jump
         AnimatedContent(
@@ -179,7 +167,7 @@ internal fun StoryHeader(story: Story, isPane: Boolean) {
             label = "header",
         ) { shown ->
             Column(Modifier.padding(top = clock + COVER_TOP)) {
-                HeaderText(story, shown, isPane, over = clock + COVER_TOP - pictureTop, shade = lit::value)
+                HeaderText(story, shown, isPane)
                 Links(shown.links)
             }
         }
@@ -195,18 +183,27 @@ internal fun StoryHeader(story: Story, isPane: Boolean) {
                     traversalIndex = -2f
                 },
         ) {
-            CompositionLocalProvider(LocalContentColor provides lerp(lookColors.ink, Color.White, lit.value)) {
-                StoryMenu(story, isPane)
-            }
+            CompositionLocalProvider(LocalContentColor provides menuColor(story)) { StoryMenu(story, isPane) }
         }
     }
 }
 
-/** Darkens a banner evenly, in every theme, for the white signs on it. */
-private fun Modifier.bannerShade(shade: () -> Float): Modifier = drawWithContent {
-    drawContent()
-    fun black(alpha: Float) = Color.Black.copy(alpha = alpha * shade())
-    drawRect(Brush.verticalGradient(0f to black(0.6f), 0.65f to black(0.4f), 1f to black(0f)))
+/** White on the banner, which leaves from behind the menu when the chapters beside it scroll. */
+@Composable
+private fun menuColor(story: Story): Color {
+    val view = story.view
+    val look = appLook
+    val density = LocalDensity.current
+    val width = windowWidth()
+    val isOnBanner by remember(view, look, density, width) {
+        val foot = with(density) {
+            (look.headerPicture - MENU_FOOT - look.pictureCut(PictureEdge.HEADER, width) / 2).toPx()
+        }
+        derivedStateOf { view.gone() - view.scrolled() < foot }
+    }
+    val on by animateFloatAsState(if (isOnBanner) 1f else 0f, storyFade(BAR_MS), label = "menu")
+    val lit by bannerLight(story)
+    return lerp(lookColors.ink, Color.White, lit * on)
 }
 
 @Composable
@@ -271,7 +268,7 @@ private fun headerFacts(story: Story): HeaderFacts {
         links = remember(manga.externalLinks, manga.trackers) {
             (manga.shownLinks + manga.shownTrackers).filter { it.url.isNotEmpty() }.distinctBy { it.url }
         },
-        banner = rememberBanner(manga),
+        hasBanner = story.banner != null,
     )
 }
 
@@ -286,27 +283,19 @@ private class HeaderPart(
 )
 
 /**
- * What is known about the series: names and numbers beside the cover, what there is to read under it. The banner reaches [over]
- * this, behind the cover, under its [shade]. A tap anywhere opens About, and holding it what there is to copy.
+ * What is known about the series: names and numbers beside the cover, what there is to read under it. A tap anywhere opens
+ * About, and holding it what there is to copy.
  */
 @Composable
-private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: Dp, shade: () -> Float) {
+private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean) {
     val margin = appLook.margin
     var isMenuOpen by remember { mutableStateOf(false) }
     val openMenu = { isMenuOpen = true }
     val parts = headerParts(story, facts, openMenu)
     val texts = headerTexts(story, facts, isPane, openMenu)
     val title = rememberHeaderTitle(facts.title)
-    val pictureFoot = appLook.headerPicture
     Layout(
         contents = listOf(
-            {
-                facts.banner?.let {
-                    val color = movingCoverColors(story.manga.asMangaCover()).container
-                    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color)
-                    BannerPicture(it, edge.bannerShade(shade)) { story.view.banner = it.image }
-                }
-            },
             {
                 val copyTitle = { story.actions.onCopy(story.manga.title) }
                 Spacer(title.modifier.aboutClick(story, Gesture.PAGE_TITLE, copyTitle))
@@ -329,15 +318,15 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
         ),
         modifier = Modifier.fillMaxWidth().aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu),
     ) { boxes, constraints ->
-        val (bannerBox, titleBox, nameBox, stateBoxes, besideBoxes) = boxes
-        val (underBoxes, menuBox) = boxes.drop(5)
+        val (titleBox, nameBox, stateBoxes, besideBoxes, underBoxes) = boxes
+        val menuBox = boxes.last()
         val width = constraints.maxWidth
         val start = (margin + HEADER_COVER + BESIDE_COVER).roundToPx()
         val beside = Constraints(maxWidth = (width - start - margin.roundToPx()).coerceAtLeast(0))
         val coverHeight = (HEADER_COVER * 1.5f).roundToPx()
         val gap = 8.dp.roundToPx()
-        val hasBanner = bannerBox.isNotEmpty()
-        val room = HeaderRoom(coverHeight, (if (hasBanner) UNDER_BANNER else UNDER_MENU).roundToPx(), isLow = hasBanner)
+        val from = if (facts.hasBanner) UNDER_BANNER else UNDER_MENU
+        val room = HeaderRoom(coverHeight, from.roundToPx(), isLow = facts.hasBanner)
 
         val state = stateBoxes.map { it.measure(beside) }
         val underTitle = 4.dp.roundToPx()
@@ -368,11 +357,9 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
         val foot = room.foot(used)
         val belowTop = foot + 12.dp.roundToPx()
         val end = if (below.isEmpty()) foot else belowTop + below.sumOf { it.height } + gap * (below.size - 1)
-        val picture = bannerBox.map { it.measure(Constraints.fixed(width, (over + pictureFoot).roundToPx())) }
         val menu = menuBox.first().measure(Constraints())
         // Links have room of their own over them
         layout(width, end + if (facts.links.isEmpty()) gap else 0) {
-            picture.forEach { it.place(0, -over.roundToPx()) }
             var y = room.top(used)
             titlePart.placeRelative(start, y)
             y += title.height + underTitle
@@ -593,13 +580,16 @@ private val BESIDE_COVER = 16.dp
 /** Where names start at the earliest, from the cover's top: clear of the menu, and of the foot of a banner in every look. */
 private val UNDER_MENU = 44.dp
 private val UNDER_BANNER = 84.dp
+
+/** What the menu's dots need of a banner's height under the cover's top. */
+private val MENU_FOOT = 16.dp
 private const val LINES = 4
 private const val PANE_LINES = 8
 private const val EXTRA_LINES = 3
 
 /** Of a title larger than usual. */
 private const val GROWN_LINES = 3
-private const val CHANGE_MS = 220
+internal const val CHANGE_MS = 220
 private const val LEAVE_MS = 90
 
 /** Where a cover lands on the page of a series before that has said so: [start] from the side. */

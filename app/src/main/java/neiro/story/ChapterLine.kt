@@ -105,7 +105,8 @@ fun rememberRow(story: Story, item: ChapterList.Item): ChapterRow {
         isHere = isHere,
         share = if (isHere) story.model.share else 0f,
         readAbove = list.readAbove(item.id),
-        readBelow = list.readBelow(item.id),
+        // Beside the series the line goes on after the last one
+        readBelow = list.readBelow(item.id) ?: false.takeIf { story.view.pane != null },
         volume = row.volume.takeUnless { list.hasVolumes },
     )
 }

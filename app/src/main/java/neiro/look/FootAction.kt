@@ -16,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
@@ -51,7 +54,7 @@ internal fun FootAction(
     isLow: Boolean = false,
 ) {
     val side = (if (isEnd) foot.end else foot.start) ?: return
-    val corner = foot.corner
+    val corner = if (isEnd) foot.endCorner else foot.corner
     val color = if (side.active) active else MaterialTheme.colorScheme.onBackground
     Box(modifier.width(width + corner)) {
         Column(
@@ -120,3 +123,15 @@ internal fun FootText(text: String, modifier: Modifier) = Text(
     maxLines = 2,
     overflow = TextOverflow.Ellipsis,
 )
+
+/** Behind a [Foot] beside the chapters: the page's own color, fading in over it, with no edge towards them. */
+@Composable
+internal fun Modifier.footGround(): Modifier {
+    val bg = lookColors.bg
+    return drawBehind {
+        val fade = 20.dp.toPx()
+        val brush = Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg), -fade, 0f)
+        drawRect(brush, Offset(0f, -fade), Size(size.width, fade))
+        drawRect(bg)
+    }
+}

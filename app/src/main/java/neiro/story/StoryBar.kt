@@ -1,9 +1,6 @@
 package neiro.story
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +11,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.IconButton
@@ -34,14 +33,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.UpIcon
@@ -62,7 +62,6 @@ import neiro.look.LocalPaneWidth
 import neiro.look.PictureEdge
 import neiro.look.appLook
 import neiro.look.lookColors
-import neiro.look.rememberStill
 import neiro.look.windowWidth
 import neiro.related.RelatedTitlesSheetHost
 import neiro.related.neiroMangaOverflowActions
@@ -73,8 +72,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * The bar with Back, the series' name, how far it is read and the menu. It comes in once the header's own menu has left the
- * screen; until then only the clock gets a ground when something goes under it. [isPane]: it stands over the series
- * alone, which the chapters are beside. False while selecting, when Mihon's toolbar shows.
+ * screen, or the series has scrolled to its end before that; until then only the clock gets a ground when something goes
+ * under it. [isPane]: it stands over the series alone, which the chapters are beside. False while selecting, when Mihon's
+ * toolbar shows.
  */
 @Composable
 fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Boolean {
@@ -89,27 +89,28 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     // The header's menu stands right under the clock
     val isShown by remember(view, density, top) {
         val menuFoot = with(density) { (top + MENU).toPx() }
-        derivedStateOf { view.scrolled() >= menuFoot }
+        val least = with(density) { MENU.toPx() / 2 }
+        derivedStateOf {
+            view.scrolled() >= minOf(menuFoot, view.pane?.maxValue?.toFloat() ?: menuFoot).coerceAtLeast(least)
+        }
     }
-    val isOnBanner = isClockOnBanner(view, isPane) && !isSelecting && !isShown
+    val isOnBanner = isClockOnBanner(view) && !isSelecting && !isShown
     SideEffect { view.isClockOnBanner = isOnBanner }
     val ground = lookColors.bg
-    if (isPane) {
-        ClockVeil(top, Modifier.besidePane(), { ground }) { list.leftTop(density) }
+    if (isPane || !isSelecting) {
+        val onBanner = animateFloatAsState(if (isOnBanner) 1f else 0f, storyFade(BAR_MS), label = "clock")
+        ClockVeil(top, Modifier.fillMaxWidth().underClock(top), { lerp(ground, Color.Black, onBanner.value) }) {
+            // Whole when the cover comes under it
+            fun under(way: Float) = (way / with(density) { COVER_TOP.toPx() }).coerceAtMost(1f)
+            lerp(under(view.gone()), under(view.scrolled()) * ON_BANNER, onBanner.value)
+        }
     }
     if (isSelecting) return false
 
-    val shown =
-        animateFloatAsState(if (isShown) 1f else 0f, if (rememberStill()) snap() else tween(BAR_MS), label = "bar")
+    val shown = animateFloatAsState(if (isShown) 1f else 0f, storyFade(BAR_MS), label = "bar")
     SideEffect { view.bar = shown }
     val isThere by remember(shown) { derivedStateOf { shown.value > 0f } }
     Box(modifier.then(if (isPane) overPane() else Modifier).fillMaxWidth().height(top + high)) {
-        val veil by animateColorAsState(if (isOnBanner) Color.Black else ground, tween(BAR_MS), label = "clock")
-        ClockVeil(top, Modifier.fillMaxWidth(), { veil }) {
-            // Whole when the cover comes under it
-            val under = (view.scrolled() / with(density) { COVER_TOP.toPx() }).coerceAtMost(1f)
-            if (isOnBanner) under * ON_BANNER else under
-        }
         if (isThere) Bar(story, isPane, list, Modifier.graphicsLayer { alpha = shown.value }.background(ground))
         // At the bar's foot, or the status bar's
         RefreshLine(
@@ -154,73 +155,33 @@ private fun Bar(story: Story, isPane: Boolean, list: LazyListState, modifier: Mo
 @Composable
 internal fun StoryMenu(story: Story, beside: Boolean) = Box { AppBarActions(menu(story, beside)) }
 
-/** Whether the status bar's signs go by the header's banner: until the middle of its slanted or fading foot is up there. */
+/** Whether the status bar's signs go by the banner: until the middle of its slanted or fading foot is up there. */
 @Composable
-private fun isClockOnBanner(view: StoryView, isPane: Boolean): Boolean {
-    if (view.banner == null || !hasClock(isPane) || clockHeight() == 0.dp) return false
+private fun isClockOnBanner(view: StoryView): Boolean {
+    if (view.banner == null || !hasClock() || clockHeight() == 0.dp) return false
     val look = appLook
     val density = LocalDensity.current
     val width = windowWidth()
     val isOn by remember(view, look, density, width) {
         val foot =
             with(density) { (COVER_TOP + look.headerPicture - look.pictureCut(PictureEdge.HEADER, width) / 2).toPx() }
-        derivedStateOf { view.scrolled() < foot }
+        derivedStateOf { view.gone() < foot }
     }
     return isOn
 }
 
-/** Whether the series has all of the status bar over it, so its signs may go by its banner. */
+/** Whether the page has all of the status bar over it, so its signs may go by its banner. */
 @Composable
-internal fun hasClock(isPane: Boolean): Boolean = !isPane && LocalPaneWidth.current == null
+internal fun hasClock(): Boolean = LocalPaneWidth.current == null
 
-/** 0 at the top of the list, 1 once its first line has begun to leave. */
-private fun LazyListState.leftTop(density: Density): Float = if (firstVisibleItemIndex > 0) {
-    1f
-} else {
-    (firstVisibleItemScrollOffset / with(density) { COVER_TOP.toPx() }).coerceAtMost(1f)
-}
-
-/**
- * As wide as the series beside its chapters, [Mihon's own][tachiyomi.presentation.core.components.TwoPanelBox] measure.
- * The page knows it only as high as the status bar, so the chapters stay where they are when it comes.
- */
+/** [besideChapters] and [underClock]. */
 @Composable
-fun overPane(): Modifier {
-    val top = clockHeight()
-    val sides = paneSides()
-    return Modifier
-        .layout { measurable, constraints ->
-            val width = sides.width(this, constraints.maxWidth)
-            val bar = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-            layout(constraints.maxWidth, minOf(bar.height, top.roundToPx())) { bar.placeRelative(0, 0) }
-        }
-        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.End))
-}
+fun overPane(): Modifier = Modifier.underClock(clockHeight()).besideChapters()
 
-/** The rest of the width, no higher to the page either. */
-@Composable
-private fun Modifier.besidePane(): Modifier {
-    val top = clockHeight()
-    val sides = paneSides()
-    return layout { measurable, constraints ->
-        val start = sides.width(this, constraints.maxWidth)
-        val rest = constraints.maxWidth - start
-        val veil = measurable.measure(constraints.copy(minWidth = rest, maxWidth = rest))
-        layout(constraints.maxWidth, minOf(veil.height, top.roundToPx())) { veil.placeRelative(start, 0) }
-    }
-}
-
-private class PaneSides(private val start: Dp, private val end: Dp) {
-    fun width(density: Density, window: Int): Int = with(density) {
-        start.roundToPx() + ((window - start.roundToPx() - end.roundToPx()) / 2).coerceAtMost(PANE_MOST.roundToPx())
-    }
-}
-
-@Composable
-private fun paneSides(): PaneSides {
-    val sides = WindowInsets.systemBars.asPaddingValues()
-    val direction = LocalLayoutDirection.current
-    return PaneSides(sides.calculateStartPadding(direction), sides.calculateEndPadding(direction))
+/** The page knows it only as high as the [clock], so what is under it stays where it is when it comes. */
+private fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->
+    val bar = measurable.measure(constraints)
+    layout(bar.width, minOf(bar.height, clock.roundToPx())) { bar.place(0, 0) }
 }
 
 /** "63 of 120" */
@@ -320,12 +281,9 @@ private val MENU = 48.dp
 /** From the side of the screen to the menu, in the bar as in the header. */
 internal val MENU_SIDE = 8.dp
 
-/** As TwoPanelBox has it. */
-private val PANE_MOST = 450.dp
-
 /** How far a cover on the page is under the status bar. */
 internal val COVER_TOP = 8.dp
 
 /** A black ground on a banner is a shade darker than the rest of it, not a bar. */
 private const val ON_BANNER = 0.85f
-private const val BAR_MS = 150
+internal const val BAR_MS = 150

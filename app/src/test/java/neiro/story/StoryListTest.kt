@@ -177,4 +177,14 @@ class StoryListTest {
         ChapterOrderPreferences.rule(true, byDefault = false, hasOwnSort = true) shouldBe true
         ChapterOrderPreferences.rule(false, byDefault = true, hasOwnSort = false) shouldBe false
     }
+
+    @Test
+    fun `the line ends as thick as the last row leaves it`() {
+        fun ends(vararg rows: ChapterList) = list(stand = null, listed = rows.toList(), descending = false)
+        ends(row(1), row(2)).endsRead shouldBe true
+        ends(row(1), row(9)).endsRead shouldBe false
+        ends().endsRead shouldBe false
+        // Nothing listed follows it: whoever shows it says where its line goes on
+        ends(row(1), row(2)).readBelow(2) shouldBe null
+    }
 }
