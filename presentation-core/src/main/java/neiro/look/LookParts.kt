@@ -1,6 +1,7 @@
 package neiro.look
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.pager.PagerState
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tachiyomi.core.common.preference.TriState
@@ -76,9 +78,16 @@ abstract class LookParts {
         scrollBehavior: TopAppBarScrollBehavior?,
     ): Boolean = false
 
-    /** A header's plain title. */
+    /** A header's plain title. Material's is Mihon's, but for a [subtitle] that goes the other way than the layout. */
     @Composable
-    open fun title(title: String?, subtitle: String?, modifier: Modifier): Boolean = false
+    open fun title(title: String?, subtitle: String?, modifier: Modifier): Boolean {
+        if (subtitle == null || !isTurned(subtitle)) return false
+        Column(modifier) {
+            title?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            MovingLine(subtitle, MaterialTheme.typography.bodyMedium)
+        }
+        return true
+    }
 
     /** The top of a bottom sheet, above its content. */
     @Composable

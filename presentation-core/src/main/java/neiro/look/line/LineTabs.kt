@@ -13,8 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -61,6 +64,8 @@ internal fun LineTabRow(
         val target = middle - scroll.viewportSize / 2
         scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue))
     }
+    // Right to left the words are at the other end of a row they don't fill
+    var rowAt by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
@@ -79,7 +84,7 @@ internal fun LineTabRow(
                     return@drawBehind restLine(0f, size.width, size.height - WordLine.toPx(), colors.rule)
                 }
                 val part = at - first
-                val offset = if (rtl) (scroll.maxValue - scroll.value) else scroll.value
+                val offset = (if (rtl) (scroll.maxValue - scroll.value) else scroll.value) - rowAt
                 val from = a.first + (b.first - a.first) * part - offset
                 val to = a.second + (b.second - a.second) * part - offset
                 wordLine(from, to, colors)
@@ -88,7 +93,9 @@ internal fun LineTabRow(
             .selectableGroup(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = margin - WordGap / 2),
+            modifier = Modifier
+                .onPlaced { rowAt = it.positionInParent().x }
+                .padding(horizontal = margin - WordGap / 2),
         ) {
             tabs.forEachIndexed { index, tab ->
                 val on = index == selected

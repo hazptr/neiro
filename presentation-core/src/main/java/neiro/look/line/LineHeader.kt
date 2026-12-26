@@ -1,6 +1,5 @@
 package neiro.look.line
 
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
@@ -37,6 +36,7 @@ import androidx.compose.ui.util.lerp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import neiro.look.LookIcon
+import neiro.look.MovingLine
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import tachiyomi.i18n.MR
@@ -118,16 +118,7 @@ internal fun LineTitle(title: String?, subtitle: String?, modifier: Modifier) {
             title?.let {
                 Text(it, style = LineType.group, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            subtitle?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.mid,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.basicMarquee(repeatDelayMillis = 2_000),
-                )
-            }
+            subtitle?.let { MovingLine(it, MaterialTheme.typography.bodySmall, colors.mid) }
         }
         return
     }

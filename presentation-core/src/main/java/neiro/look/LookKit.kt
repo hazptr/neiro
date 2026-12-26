@@ -5,6 +5,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 
@@ -30,4 +33,25 @@ inline fun DrawScope.fromStart(draw: DrawScope.() -> Unit) {
 fun rememberStill(): Boolean {
     val resolver = LocalContext.current.contentResolver
     return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+/** This icon the other way round in right-to-left layouts; the packs' own icons don't turn. */
+internal fun ImageVector.mirrored(): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = defaultWidth,
+    defaultHeight = defaultHeight,
+    viewportWidth = viewportWidth,
+    viewportHeight = viewportHeight,
+    autoMirror = true,
+).apply { addPaths(root) }.build()
+
+private fun ImageVector.Builder.addPaths(group: VectorGroup) {
+    group.forEach { node ->
+        when (node) {
+            is VectorGroup -> addPaths(node)
+            is VectorPath -> {
+                val _ = addPath(node.pathData, node.pathFillType, fill = node.fill)
+            }
+        }
+    }
 }
