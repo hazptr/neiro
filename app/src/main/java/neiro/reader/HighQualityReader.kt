@@ -1,9 +1,18 @@
 package neiro.reader
 
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.viewer.calculateChapterGap
 import kotlin.math.abs
 
 /** What the high quality reader decides the way the standard one does. */
 object HighQualityReader {
+
+    /** Whether a transition stands between two chapters, as in `viewerItems`. */
+    fun showsTransition(from: ReaderChapter, to: ReaderChapter, always: Boolean): Boolean =
+        always ||
+            from.state !is ReaderChapter.State.Loaded ||
+            to.state !is ReaderChapter.State.Loaded ||
+            calculateChapterGap(to, from) > 0
 
     /**
      * The page of a strip at [x] and [y], fractions of the screen; null beside the pages and in the gap between two.

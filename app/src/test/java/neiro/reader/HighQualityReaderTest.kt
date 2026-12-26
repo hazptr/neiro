@@ -1,9 +1,43 @@
 package neiro.reader
 
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.viewer.viewerItems
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
 
 class HighQualityReaderTest {
+
+    private fun chapter(number: Double, isLoaded: Boolean = true) =
+        ReaderChapter(Chapter.create().copy(id = (number * 10).toLong(), number = number.toString())).also { chapter ->
+            if (isLoaded) {
+                chapter.state = ReaderChapter.State.Loaded(listOf(ReaderPage(0).also { it.chapter = chapter }))
+            }
+        }
+
+    @Test
+    fun `transitions show where the standard reader has them`() {
+        val current = chapter(5.0)
+        for (always in listOf(true, false)) {
+            for (isLoaded in listOf(true, false)) {
+                for (previous in listOf(4.0, 4.5, 3.0, -1.0).map { chapter(it, isLoaded) }) {
+                    for (next in listOf(5.5, 6.0, 7.0, -1.0).map { chapter(it, isLoaded) }) {
+                        val items = viewerItems(ViewerChapters(current, previous, next), always)
+                        withClue("${previous.chapter.chapterNumber} ${next.chapter.chapterNumber} $isLoaded $always") {
+                            HighQualityReader.showsTransition(previous, current, always) shouldBe
+                                items.any { it is ChapterTransition.Prev }
+                            HighQualityReader.showsTransition(current, next, always) shouldBe
+                                items.any { it is ChapterTransition.Next }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /** Three pages of 300, 1000 and 500 pixels, 50 apart, on a screen of 1000 with 100 of the first above it. */
     private fun pageAt(x: Float, y: Float, scale: Float = 1f, offsetX: Float = 0f) = HighQualityReader.stripPageAt(

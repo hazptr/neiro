@@ -806,6 +806,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `moveToPage` go through `neiro.reader.StripReading`, so a chapter only opened doesn't mark the one before as read.
   `WebGpuViewer.onLongTap` asks `pageAt` for the page under the finger, which `WebGpuViewerContinuous` overrides; the sums are in
   `neiro.reader.HighQualityReader`.
+  `ViewerReaderPage.prev` and `next` ask its `showsTransition`.
 - **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
   (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`

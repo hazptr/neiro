@@ -67,6 +67,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import neiro.reader.HighQualityReader
+import neiro.reader.HighQualityReader.showsTransition
 import tachiyomi.core.common.util.system.logcat
 import java.io.FilterInputStream
 import java.lang.ref.WeakReference
@@ -633,7 +634,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(prevChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (showsTransition(prevChapter, page.chapter, general.alwaysShowChapterTransition)) {
                         getPage(prevChapter, page.chapter, currentPage)
                     } else {
                         prevChapter.pages?.lastOrNull()?.let { getPage(it, currentPage) }
@@ -650,7 +651,7 @@ open class WebGpuViewer(
                         preloadChapterThenRetry(nextChapter)
                     }
 
-                    if (general.alwaysShowChapterTransition) {
+                    if (showsTransition(page.chapter, nextChapter, general.alwaysShowChapterTransition)) {
                         getPage(page.chapter, nextChapter, currentPage)
                     } else {
                         nextChapter.pages?.firstOrNull()?.let { getPage(it, currentPage) }
