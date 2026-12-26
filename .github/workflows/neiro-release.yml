@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - v*
+      - next-*
 
 env:
   MIHON_GITHUB_RELEASE: true
@@ -41,21 +42,29 @@ jobs:
           # Mihon's version from its line in app/build.gradle.kts, plus the Neiro release from neiro.properties
           mihon=$(sed -n 's/^ *versionName = "\([0-9.]*\)"$/\1/p' app/build.gradle.kts | head -1)
           release=$(sed -n 's/^release=\([0-9]*\)$/\1/p' neiro.properties)
-          version="$mihon.$release"
-          if [ "$tag" != "v$version" ]; then
-            echo "Tag $tag does not match versionName $version" >&2
+          next=$(sed -n 's/^next=\([0-9]*\)$/\1/p' neiro.properties)
+          case "$tag" in
+            next-*) expected="next-$next" section="Next $next" name="Neiro Next $next" type=next ;;
+            *) expected="v$mihon.$release" section="$mihon.$release" name="Neiro $tag" type=release ;;
+          esac
+          if [ "$tag" != "$expected" ]; then
+            echo "Tag $tag does not match $expected" >&2
             exit 1
           fi
+          {
+            echo "SECTION=$section"
+            echo "RELEASE_NAME=$name"
+            echo "BUILD_TYPE=$type"
+          } >> "$GITHUB_ENV"
 
       - name: Release notes
         run: |
           set -e
-          version="${GITHUB_REF_NAME#v}"
           # The section for this version: from its heading up to the next one
-          awk -v v="## $version" '$0 == v { found = 1; next } found && /^## / { exit } found' NEIRO_CHANGES.md \
+          awk -v v="## $SECTION" '$0 == v { found = 1; next } found && /^## / { exit } found' NEIRO_CHANGES.md \
             | sed -e '/./,$!d' > notes.md
           if [ ! -s notes.md ]; then
-            echo "NEIRO_CHANGES.md has no section for $version" >&2
+            echo "NEIRO_CHANGES.md has no section for $SECTION" >&2
             exit 1
           fi
           cat notes.md
@@ -66,7 +75,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
 
       - name: Build
-        run: ./gradlew assembleRelease -Pdist=github
+        run: ./gradlew ":app:assemble${BUILD_TYPE^}" -Pdist=github
         env:
           storeFile: ${{ runner.temp }}/neiro.keystore
           storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -76,11 +85,11 @@ jobs:
       - name: Rename APKs
         run: |
           set -e
-          out=app/build/outputs/apk/release
+          out="app/build/outputs/apk/$BUILD_TYPE"
           tag="${GITHUB_REF_NAME}"
-          mv "$out/app-universal-release.apk" "neiro-$tag.apk"
+          mv "$out/app-universal-$BUILD_TYPE.apk" "neiro-$tag.apk"
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            mv "$out/app-$abi-release.apk" "neiro-$abi-$tag.apk"
+            mv "$out/app-$abi-$BUILD_TYPE.apk" "neiro-$abi-$tag.apk"
           done
           sha256sum neiro-*.apk > SHA256SUMS
 
@@ -102,7 +111,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ github.ref_name }}
-          name: Neiro ${{ github.ref_name }}
+          name: ${{ env.RELEASE_NAME }}
+          prerelease: ${{ env.BUILD_TYPE == 'next' }}
           body_path: release-body.md
           files: |
             neiro-*.apk

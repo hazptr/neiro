@@ -5,7 +5,14 @@ on:
       - main
     paths:
       - 'site/**'
+      - 'fdroid/**'
+      - 'fastlane/metadata/android/en-US/**'
+      - '.github/scripts/fdroid-repo.sh'
       - '.github/workflows/pages.yml'
+  # The F-Droid repository is part of the site and gets each release
+  workflow_run:
+    workflows: [Neiro release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +26,10 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'hazptr/neiro'
+    if: >-
+      github.repository == 'hazptr/neiro' &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,13 +41,29 @@ jobs:
           python3 - <<'PY'
           import hashlib, pathlib, re
           site = pathlib.Path("site")
-          for page in site.rglob("*.html"):
-              html = page.read_text()
+
+          def version(file, link):
               def versioned(m):
-                  digest = hashlib.sha256((page.parent / m.group(2)).read_bytes()).hexdigest()[:10]
-                  return f'{m.group(1)}{m.group(2)}?v={digest}"'
-              page.write_text(re.sub(r'((?:href|src)=")((?:\.\./)*assets/[\w./-]+\.(?:css|js))(?:\?v=\w+)?"', versioned, html))
+                  digest = hashlib.sha256((file.parent / m.group(2)).read_bytes()).hexdigest()[:10]
+                  return f'{m.group(1)}{m.group(2)}?v={digest}{m.group(3)}'
+              file.write_text(re.sub(link, versioned, file.read_text()))
+
+          # The styles first, as the pages' links have the hash of what is in them then
+          for style in site.rglob("*.css"):
+              version(style, r'(url\()([\w-][\w./-]*\.\w+)(\))')
+          for page in site.rglob("*.html"):
+              version(page, r'((?:href|src)=")((?:\.\./)*assets/[\w./-]+)(")')
           PY
+
+      - name: F-Droid repository
+        run: |
+          pipx install fdroidserver==2.4.6
+          .github/scripts/fdroid-repo.sh site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+          FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

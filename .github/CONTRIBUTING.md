@@ -1,4 +1,4 @@
-Looking to report a bug or ask for a feature? Open an [issue](https://github.com/hazptr/neiro/issues). Please report problems with Neiro here, not to Mihon.
+Looking to report a bug or ask for a feature? Open an [issue](https://github.com/hazptr/neiro/issues).
 
 ---
 

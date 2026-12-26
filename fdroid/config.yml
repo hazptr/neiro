@@ -1,0 +1,11 @@
+repo_url: https://hazptr.github.io/neiro/fdroid/repo
+repo_name: Neiro
+repo_description: Releases of Neiro, a manga reader for Android.
+repo_icon: icon.png
+archive_older: 0
+keystore: keystore.p12
+repo_keyalias: neiro-fdroid
+keystorepass: {env: FDROID_KEY_PASSWORD}
+keypass: {env: FDROID_KEY_PASSWORD}
+# F-Droid's own limits, but the whole notes of a release instead of the first 500 characters
+char_limits: {author: 256, name: 50, summary: 80, description: 4000, video: 256, whatsNew: 5000}
