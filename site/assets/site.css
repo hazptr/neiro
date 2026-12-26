@@ -1,0 +1,113 @@
+/* The pictures: only the ones of the look that is on are loaded */
+:root { --home: url(app/line-light-home.webp); --library: url(app/line-light-library.webp); --open-one: url(app/line-light-open.webp); --series: url(app/line-light-series.webp); --chapters: url(app/line-light-chapters.webp); --about: url(app/line-light-about.webp); --tablet: url(app/line-light-tablet.webp); }
+:root:has(#look-cut:checked) { --home: url(app/cut-light-home.webp); --library: url(app/cut-light-library.webp); --open-one: url(app/cut-light-open.webp); --series: url(app/cut-light-series.webp); --chapters: url(app/cut-light-chapters.webp); --about: url(app/cut-light-about.webp); --tablet: url(app/cut-light-tablet.webp); }
+:root:has(#look-material:checked) { --home: url(app/material-light-home.webp); --library: url(app/material-light-library.webp); --open-one: url(app/material-light-open.webp); --series: url(app/material-light-series.webp); --chapters: url(app/material-light-chapters.webp); --about: url(app/material-light-about.webp); --tablet: url(app/material-light-tablet.webp); }
+@media (prefers-color-scheme: dark) {
+    :root { --home: url(app/line-dark-home.webp); --library: url(app/line-dark-library.webp); --open-one: url(app/line-dark-open.webp); --series: url(app/line-dark-series.webp); --chapters: url(app/line-dark-chapters.webp); --about: url(app/line-dark-about.webp); --tablet: url(app/line-dark-tablet.webp); }
+    :root:has(#look-cut:checked) { --home: url(app/cut-dark-home.webp); --library: url(app/cut-dark-library.webp); --open-one: url(app/cut-dark-open.webp); --series: url(app/cut-dark-series.webp); --chapters: url(app/cut-dark-chapters.webp); --about: url(app/cut-dark-about.webp); --tablet: url(app/cut-dark-tablet.webp); }
+    :root:has(#look-material:checked) { --home: url(app/material-dark-home.webp); --library: url(app/material-dark-library.webp); --open-one: url(app/material-dark-open.webp); --series: url(app/material-dark-series.webp); --chapters: url(app/material-dark-chapters.webp); --about: url(app/material-dark-about.webp); --tablet: url(app/material-dark-tablet.webp); }
+}
+.home { background-image: var(--home); } .library { background-image: var(--library); } .open-one { background-image: var(--open-one); }
+.series { background-image: var(--series); } .chapters { background-image: var(--chapters); } .about { background-image: var(--about); } .tablet { background-image: var(--tablet); aspect-ratio: 1280 / 800; }
+:root:has(#look-cut:checked) .shot.tablet { --wedge: 0.05; aspect-ratio: 1280 / calc(800 + 1280 * var(--wedge)); clip-path: polygon(0 calc(100% * 1280 * var(--wedge) / (800 + 1280 * var(--wedge))), 100% 0, 100% 100%, 0 100%); }
+
+/* The front is the icon itself, as large as the window */
+.front { --high: clamp(580px, 100svh, 820px); position: relative; background: var(--teal); color: #fff; min-height: var(--high); overflow: clip; display: grid; grid-template: auto 1fr / 44% minmax(0, 1fr) auto; column-gap: clamp(20px, 3vw, 48px); padding: 0 clamp(20px, 5vw, 88px) 0 0; }
+nav { grid-area: 1 / 1 / 2 / 4; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0 clamp(6px, 2vw, 26px); padding: 10px 0; position: relative; z-index: 3; }
+nav a { min-height: 48px; display: inline-flex; align-items: center; padding: 0 8px; text-decoration: none; }
+nav a:hover, footer a:hover { text-decoration: underline; }
+.mark { position: absolute; top: 0; left: calc(22% + 6px); translate: -50% 0; height: 100%; aspect-ratio: 1; background: var(--mark) center / 100% 100% no-repeat; }
+.mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* Swell's line goes on to both edges of the window: one outline, no pieces */
+:root:has(#look-cut:checked) .run, :root:has(#look-material:checked) .run { display: none; }
+.say { grid-area: 2 / 2; align-self: end; position: relative; z-index: 2; padding: 0 0 clamp(96px, 15svh, 130px); display: grid; gap: 18px; justify-items: start; }
+.word { width: min(100%, 330px); aspect-ratio: var(--word-box); background: var(--word) left center / contain no-repeat; }
+.what { font: var(--head); font-size: 23px; }
+:root:has(#look-cut:checked) .what { font-size: 30px; }
+:root:has(#look-material:checked) .what { font-size: 20px; }
+.go { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin: 8px 0 4px 18px; --btn: #fff; --btn-ink: #00594f; }
+:root:has(#look-cut:checked) .go, :root:has(#look-material:checked) .go { margin-left: 0; gap: 12px 24px; }
+.go .btn { min-width: 0; padding: 0 30px; }
+.go .second { min-height: 48px; display: inline-flex; align-items: center; font: var(--head); }
+.front .shot { grid-area: 2 / 3; align-self: end; width: min(23vw, 40svh, 330px); margin-bottom: 104px; z-index: 2; --rim: #14211f; }
+:root:has(#look-material:checked) .front .shot { --rim: #00564c; }
+.small { font-size: 16px; }
+
+main > section { max-width: 1240px; margin: 0 auto; padding: clamp(56px, 8vw, 104px) clamp(20px, 5vw, 40px) 0; }
+main h2 { margin-bottom: clamp(22px, 3vw, 36px); }
+.does { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px clamp(24px, 4vw, 56px); }
+.does h3 { margin-bottom: 10px; padding-top: 14px; position: relative; }
+/* Line: a rule that swells over each heading */
+.does h3::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9px; translate: 0 -50%; background: linear-gradient(var(--rule), var(--rule)) center / 100% 1.5px no-repeat; }
+.does h3::after { content: ""; position: absolute; left: 0; width: 92px; top: 0; height: 9px; translate: 0 -50%; background: var(--ink); clip-path: polygon(0 42%, 25% 20%, 50% 0, 75% 20%, 100% 42%, 100% 58%, 75% 80%, 50% 100%, 25% 80%, 0 58%); }
+:root:has(#look-cut:checked) .does h3 { display: table; margin-left: -4px; padding: 7px 26px 8px 16px; background: var(--ink); color: var(--bg); clip-path: polygon(8px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+:root:has(#look-cut:checked) .does h3::before, :root:has(#look-cut:checked) .does h3::after, :root:has(#look-material:checked) .does h3::before, :root:has(#look-material:checked) .does h3::after { display: none; }
+:root:has(#look-material:checked) .does { background: var(--panel); border-radius: 32px; padding: clamp(24px, 3vw, 40px); }
+:root:has(#look-material:checked) .does h3 { color: var(--accent); padding: 0; }
+.does li { padding: 5px 0; }
+.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 270px)); justify-content: space-between; gap: 34px clamp(26px, 4vw, 60px); padding: 5px; }
+.shots figcaption { margin-top: 16px; font: var(--head); }
+.shots .wide { grid-column: 1 / -1; }
+:root:has(#look-material:checked) .shots { padding: 9px; }
+/* Cut: the screens stand on a slanted band across the window */
+:root:has(#look-cut:checked) .shots { padding-block: 84px 74px; background: var(--panel); box-shadow: 0 0 0 100vmax var(--panel); clip-path: polygon(-100vw 56px, 200vw -20px, 200vw calc(100% - 46px), -100vw calc(100% + 26px)); }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(24px, 5vw, 72px); }
+.two p + p { margin-top: 14px; }
+.links a { display: inline-flex; min-height: 48px; align-items: center; margin-right: 26px; font: var(--head); font-size: 18px; color: var(--accent); }
+footer { max-width: 1240px; margin: 0 auto; padding: 72px clamp(20px, 5vw, 40px) 24px; color: var(--mid); font-size: 15px; }
+footer p + p { margin-top: 10px; }
+footer p { max-width: 100ch; }
+
+/* The launch. Without a script the mark is simply there. Swell's line then grows from where the launch leaves it */
+.playing .mark { background: none; }
+.run { clip-path: inset(0 -100vw); transition: clip-path 0.5s cubic-bezier(0.2, 0, 0, 1); }
+.playing .run { clip-path: inset(0 21%); opacity: 0; transition: none; }
+@media (prefers-reduced-motion: reduce) { .run { transition: none; } }
+
+@media (max-width: 999px) {
+    .front { min-height: 0; grid-template: auto clamp(230px, 46vw, 400px) auto / minmax(0, 1fr) auto; padding: 0 clamp(20px, 5vw, 48px) 56px; }
+    nav { grid-area: 1 / 1 / 2 / 3; justify-content: flex-start; margin-left: -8px; }
+    .mark { height: clamp(286px, 54vw, 480px); left: 50%; top: 40px; }
+    .say { grid-area: 3 / 1; padding: 0 0 0; align-self: center; }
+    /* no room to run off the window, so Cut stands as it does at launch */
+    :root:has(#look-cut:checked) { --mark: url(svg/cut/mark.svg); }
+    .front .shot { grid-area: 3 / 2; width: min(34vw, 270px); margin: 0 5px 0 0; }
+}
+@media (max-width: 720px) {
+    .front { grid-template-columns: minmax(0, 1fr); }
+    .front .shot { grid-area: 4 / 1; width: min(74vw, 300px); margin: 44px auto 0; }
+    nav { grid-area: 1 / 1; }
+    .front { grid-template-rows: auto 206px auto; }
+    .mark { height: 270px; top: 34px; }
+    .word { width: min(74%, 300px); }
+    .does, .two { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+    .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 6px 25px 20px; gap: 26px; scrollbar-width: thin; }
+    .shots figure { flex: 0 0 min(68vw, 270px); scroll-snap-align: center; }
+    .shots .wide { flex-basis: min(86vw, 560px); align-self: end; }
+}
+@media (max-width: 330px) {
+    .front { grid-template-rows: auto 126px auto; }
+    .mark { height: 190px; }
+    nav { gap: 0; font-size: 15px; }
+    nav a { padding: 0 7px; }
+    .say { gap: 10px; }
+    .what { font-size: 19px; }
+    .go { margin-block: 2px 0; }
+}
+
+/* A page of text: Line's look, no switch */
+.doc { padding-bottom: 0; }
+.doc header { background: var(--teal); color: #fff; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding: 14px clamp(20px, 5vw, 88px); }
+.doc nav { padding: 0; margin-left: -8px; }
+.doc .word { width: 150px; }
+.doc article { max-width: 720px; margin: 0 auto; padding: clamp(40px, 6vw, 72px) 20px 0; overflow-wrap: break-word; }
+.doc h1 { margin-bottom: 12px; }
+.doc h2 { font-size: 27px; margin: 48px 0 14px; }
+.doc p + p { margin-top: 16px; }
+.doc .updated { color: var(--mid); font-size: 15px; }
+.doc li { padding-left: 20px; position: relative; }
+.doc li + li { margin-top: 12px; }
+.doc li::before { content: ""; position: absolute; left: 0; top: 0.68em; width: 9px; height: 5px; border-radius: 50%; background: var(--accent); }
+.doc code { font: 15px/1 ui-monospace, monospace; }
+.doc article a { color: var(--accent); }
+.doc footer { max-width: 720px; padding: 56px 20px 32px; }

@@ -1,0 +1,77 @@
+/* The three looks as variables. One radio is on; nothing here needs a script. Shared by the website and the brand page. */
+@font-face { font-family: Line; src: url(fonts/line.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: Cut; src: url(fonts/cut.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: "Cut Title"; src: url(fonts/cut-title.woff2) format("woff2"); font-weight: 700 900; font-style: italic; font-display: swap; }
+@font-face { font-family: Material; src: url(fonts/material.woff2) format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Material; src: url(fonts/material-title.woff2) format("woff2"); font-weight: 700 900; font-display: swap; }
+:root {
+    color-scheme: light dark;
+    --teal: #00796b; --open: #00564c;
+    --bead: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 52' preserveAspectRatio='none'%3E%3Cpath d='M0 25C16 25 21 0 46 0H194C219 0 224 25 240 25V27C224 27 219 52 194 52H46C21 52 16 27 0 27Z'/%3E%3C/svg%3E");
+    --bg: light-dark(#f5f8f7, #101615); --ink: light-dark(#14211f, #e9f0ee); --mid: light-dark(#4e605c, #9dafab);
+    --panel: light-dark(#e4ecea, #1a2321); --rule: light-dark(#97a19f, #6b7573); --accent: light-dark(#00796b, #5fd3c0);
+    --text: 450 17px/1.55 Line, sans-serif; --title: 750 clamp(30px, 3.4vw, 44px)/1.1 Line, sans-serif; --head: 700 20px/1.25 Line, sans-serif;
+    --round: 26px; --word: url(svg/swell/wordmark-on-tile.svg); --word-box: 215.6 / 74; --mark: none;
+}
+:root:has(#look-cut:checked) {
+    --bg: light-dark(#fff, #131517); --ink: light-dark(#15181a, #f0f2f2); --mid: light-dark(#565e62, #a2aaae);
+    --panel: light-dark(#e6e9ea, #24282b); --rule: transparent; --accent: light-dark(#c22f1d, #ff7a5c);
+    --text: 450 17px/1.5 Cut, sans-serif; --title: italic 900 clamp(38px, 4.4vw, 58px)/1 "Cut Title", sans-serif; --head: italic 800 25px/1.1 "Cut Title", sans-serif;
+    --round: 2px; --word: url(svg/cut/wordmark-on-tile.svg); --word-box: 189.436 / 70; --mark: url(svg/cut/ic_launcher_foreground.svg);
+}
+:root:has(#look-material:checked) {
+    --bg: light-dark(#fbf8ff, #121318); --ink: light-dark(#1b1b21, #e3e1e9); --mid: light-dark(#46464f, #c6c5d0);
+    --panel: light-dark(#eae7ef, #26272d); --rule: transparent; --accent: light-dark(#4b5c92, #b4c5ff);
+    --text: 500 16px/1.6 Material, sans-serif; --title: 800 clamp(29px, 3.3vw, 42px)/1.15 Material, sans-serif; --head: 800 19px/1.3 Material, sans-serif;
+    --round: 30px; --word: url(svg/once/wordmark-on-tile.svg); --word-box: 200.862 / 72; --mark: url(svg/once/ic_launcher_foreground.svg);
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 20px; }
+:root:has(#look-material:checked) body { letter-spacing: -0.015em; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--text); overflow-x: clip; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+h1, h2, h3, p, ul, figure { margin: 0; padding: 0; }
+h1, h2 { font: var(--title); text-wrap: balance; }
+h3 { font: var(--head); }
+ul { list-style: none; }
+a { color: inherit; text-underline-offset: 4px; }
+svg { display: block; }
+::selection { background: var(--teal); color: #fff; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 4px; }
+
+/* The switch is the app's own tab bar, drawn as each look draws it */
+.looks { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 0 calc(10px + env(safe-area-inset-bottom)); border: 0; min-width: 0; display: flex; justify-content: center; pointer-events: none; }
+/* Line: the bar is the line, across the whole window; the other two float */
+.looks::before { content: ""; position: absolute; inset: -6px 0 0; background: linear-gradient(var(--rule), var(--rule)) left 0 bottom calc(37px + env(safe-area-inset-bottom)) / 100% 1.5px no-repeat var(--bg); }
+:root:has(#look-cut:checked) .looks::before, :root:has(#look-material:checked) .looks::before { display: none; }
+.looks legend, .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.looks .bar { position: relative; display: flex; width: min(100% - 28px, 420px); height: 56px; pointer-events: auto; }
+.looks label { position: relative; flex: 1; display: grid; place-items: center; cursor: pointer; font: var(--head); font-size: 17px; }
+.looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.looks span { position: relative; }
+.looks label:has(:checked) { color: var(--bg); }
+.looks label:has(:focus-visible) span { outline: 3px solid currentColor; outline-offset: 4px; }
+.looks label:has(:checked)::before { content: ""; position: absolute; background: var(--ink); inset: 5px -10px; -webkit-mask: var(--bead) center / 100% 100% no-repeat; mask: var(--bead) center / 100% 100% no-repeat; }
+.looks label:not(:has(:checked)) span { background: var(--bg); padding: 2px 12px; }
+:root:has(#look-cut:checked) .looks .bar { background: var(--panel); }
+:root:has(#look-cut:checked) .looks label span { background: none; font-size: 21px; }
+:root:has(#look-cut:checked) .looks label:has(:checked)::before { inset: 0 -7px; -webkit-mask: none; mask: none; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+:root:has(#look-material:checked) .looks .bar { background: var(--panel); border-radius: 28px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.22); }
+:root:has(#look-material:checked) .looks label span { background: none; font-size: 15px; }
+:root:has(#look-material:checked) .looks label:has(:checked) { color: var(--ink); }
+:root:has(#look-material:checked) .looks label:has(:checked)::before { inset: 5px; border-radius: 23px; -webkit-mask: none; mask: none; background: color-mix(in srgb, var(--panel), var(--accent) 34%); }
+
+/* The main button, as the app's Continue */
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 210px; padding: 0 34px; text-decoration: none; font: var(--head); color: var(--btn-ink, #fff); isolation: isolate; }
+.btn::before { content: ""; position: absolute; z-index: -1; inset: 0 -18px; background: var(--btn, var(--teal)); -webkit-mask: var(--bead) center / 100% 100% no-repeat; mask: var(--bead) center / 100% 100% no-repeat; }
+:root:has(#look-cut:checked) .btn { font-size: 25px; }
+:root:has(#look-cut:checked) .btn::before { inset: 0; -webkit-mask: none; mask: none; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
+:root:has(#look-material:checked) .btn { font-size: 16px; }
+:root:has(#look-material:checked) .btn::before { inset: 0; -webkit-mask: none; mask: none; border-radius: 27px; }
+.btn:hover::before { filter: brightness(0.92); }
+
+/* A picture of the app. The frame is the look's */
+.shot { position: relative; background: var(--panel) center top / cover no-repeat; border-radius: 28px; box-shadow: 0 0 0 5px var(--rim, var(--ink)); aspect-ratio: 412 / 915; }
+/* Cut's slant is a wedge on top of the picture (--wedge: its share of the width), so it takes nothing off the screen */
+:root:has(#look-cut:checked) .shot { --wedge: 0.09; aspect-ratio: 412 / calc(915 + 412 * var(--wedge)); border-radius: 0; box-shadow: none; background-color: var(--rim, var(--ink)); background-position: center bottom; background-size: 100% auto; clip-path: polygon(0 calc(100% * 412 * var(--wedge) / (915 + 412 * var(--wedge))), 100% 0, 100% 100%, 0 100%); }
+:root:has(#look-material:checked) .shot { border-radius: 34px; box-shadow: 0 0 0 9px var(--rim, var(--panel)); }
+@media (prefers-reduced-motion: no-preference) { body, .looks .bar { transition: background-color 0.25s; } }

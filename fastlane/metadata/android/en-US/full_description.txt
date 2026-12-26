@@ -1,9 +1,44 @@
-Features:
-* Read your way with customizable viewing modes, including traditional right-to-left, left-to-right, and long strip for webtoons.
-* Organize your collection into custom categories, see unread badges, and get automatic updates when new chapters drop.
-* Sync your reading progress automatically with popular services like MangaBaka, MyAnimeList, AniList, Kitsu, and more.
-* Download chapters for offline reading and easily back up your entire library and settings for safe keeping or device migration.
-* Enjoy a beautiful Material You interface with full theme customization, including a strict True Dark mode.
-* And much more...
+Neiro reads manga, webtoons and comics. You add what it reads from as extensions, or open files on your device.
 
-The developer of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+Home
+- Opens on the page you stopped on
+- New chapters and history
+- Suggestions from the series you read
+
+Chapters
+- One row per chapter, or every upload
+- Switch to another group's upload while reading
+- Preferred groups and blocked groups
+- Missing chapters are marked
+- Music, for sources that have it
+
+Library
+- Categories inside categories, with a lock
+- Filter by score, age rating or original language
+- Failed updates with the reason, and a retry
+
+Sources and downloads
+- Saved filters, and search inside long filter lists
+- Moving a series to another source keeps its downloads
+- Downloads by series, with sizes
+- Extensions update themselves
+
+Looks
+- Line, Cut and Material, each with its own icon
+- Pick the icon and its color
+- Light, dark and black
+- Phones and tablets
+
+Also
+- Offline reading
+- 10+ trackers
+- Scheduled updates
+- Local files and backups
+
+No analytics and no crash reports.
+
+Neiro comes without any sources.
+
+Neiro has nothing to do with the sites that extensions read from, and hosts no content.
+
+Comics in the pictures: Pepper&Carrot by David Revoy (CC BY 4.0, cropped). Wuffle by Piti Yindee (CC0). Little Nemo and Rarebit Fiend by Winsor McCay, Krazy Kat by George Herriman, prints and books by Hokusai, Kuniyoshi and Yoshitoshi, Tokyo Puck by Kitazawa Rakuten, Kodomo no Kuni by Takehisa Yumeji: public domain.
