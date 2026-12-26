@@ -9,7 +9,7 @@ Manga reader for Android
 
 [**Download**](https://github.com/hazptr/neiro/releases/latest) · [F-Droid](https://fdroid.link/#https://hazptr.github.io/neiro/fdroid/repo?fingerprint=71C1BD1851EC6CA6848389F410A9AF008B7E3B880FED5E25EDB0949548E110AA) · [Website](https://hazptr.github.io/neiro/) · [Discord](https://discord.gg/rxsk7k2S3s)
 
-Android 8.0 or newer
+Android 10 or newer
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screens-dark.webp">

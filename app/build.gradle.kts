@@ -463,6 +463,8 @@ val neiroNext = neiroProperty("next")
 android {
     defaultConfig {
         applicationId = "app.neiro"
+        // Android 10; Mihon's is lower
+        minSdk = 29
         // versionCode is Mihon's times 100 plus the Neiro release, so it keeps rising across Mihon bumps
         versionCode = versionCode!! * 100 + neiroRelease
         versionName = "$versionName.$neiroRelease"

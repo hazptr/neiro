@@ -2,7 +2,6 @@ package neiro.app
 
 import android.app.Dialog
 import android.graphics.Color
-import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -82,11 +81,9 @@ private class SplashEggNode : DelegatingNode(), CompositionLocalConsumerModifier
                 @Suppress("DEPRECATION")
                 window.statusBarColor = Color.TRANSPARENT
                 @Suppress("DEPRECATION")
-                window.navigationBarColor = context.getColor(R.color.neiro_splash_navigation_bar)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    window.attributes = window.attributes.apply {
-                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
+                window.navigationBarColor = Color.TRANSPARENT
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
                 WindowCompat.getInsetsController(window, root).apply {
                     isAppearanceLightStatusBars = context.resources.getBoolean(R.bool.lightStatusBar)

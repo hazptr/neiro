@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Android 8.0 has no dark navigation buttons, so the light splash needs a scrim behind them. -->
-    <color name="neiro_splash_navigation_bar">#66000000</color>
+<resources>
     <!-- Below Android 12 the splash shows the icon without animating it, so it shows the last frame. -->
     <item name="neiro_splash_icon" type="drawable">@drawable/neiro_splash_still</item>
 
@@ -10,8 +8,8 @@
     <style name="Theme.Neiro.SplashScreen" parent="Theme.SplashScreen">
         <item name="postSplashScreenTheme">@style/Theme.Tachiyomi</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/neiro_splash_navigation_bar</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/lightStatusBar</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/lightNavigationBar</item>
+        <item name="android:windowLightNavigationBar">@bool/lightNavigationBar</item>
     </style>
 </resources>
