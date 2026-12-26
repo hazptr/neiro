@@ -654,7 +654,8 @@ private fun SharedMangaBottomActionMenu(
             onDownloadChapter!!(selected.toList(), ChapterDownloadAction.START)
         }.takeIf {
             onDownloadChapter != null &&
-                selected.fastAny { it.downloadState != Download.State.DOWNLOADED && it.chapter.url !in notOnSource }
+                selected.fastAny { it.downloadState != Download.State.DOWNLOADED && it.chapter.url !in notOnSource } &&
+                neiro.downloads.LockedChapters.without(selected.fastMap { it.chapter }, asked = true).isNotEmpty()
         },
         onDeleteClicked = {
             onMultiDeleteClicked(selected.fastMap { it.chapter })

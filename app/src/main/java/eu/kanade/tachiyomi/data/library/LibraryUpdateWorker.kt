@@ -106,6 +106,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
+    private lateinit var openedChapters: neiro.downloads.OpenedChapters
+
     override suspend fun doWork(): Result {
         graph.inject(this)
 
@@ -125,6 +127,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         setForegroundSafely()
 
+        openedChapters = neiro.downloads.OpenedChapters(context)
         libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
@@ -286,9 +289,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                     manga,
                                 ) {
                                     try {
+                                        val locked = openedChapters.locked(manga)
                                         val newChapters = updateManga(manga, updateDetails, fetchWindow)
                                             .sortedByDescending { it.sourceOrder }
                                         neiro.updates.UpdateRuns.instance.checked(manga, newChapters.size)
+                                        openedChapters.toDownload(manga, locked).takeIf { it.isNotEmpty() }?.let {
+                                            downloadChapters(manga, it)
+                                            hasDownloads.store(true)
+                                        }
 
                                         if (newChapters.isNotEmpty()) {
                                             val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
@@ -339,6 +347,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 downloadManager.startDownloads()
             }
         }
+        // Only chapters that opened
+        if (newUpdates.isEmpty() && hasDownloads.load()) downloadManager.startDownloads()
 
         val failures = neiro.updates.UpdateRuns.instance.failures(failedUpdates)
         if (failures > 0) {

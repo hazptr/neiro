@@ -23,6 +23,7 @@ Needs Android 10 or newer.
 - Material: the tab bar follows the theme's color.
 - The scroll bar is easier to grab.
 - Gestures that can't be changed show as disabled.
+- Locked chapters are left out of downloads. If new chapters download by themselves, they do once they open.
 
 ### Fixed
 - Animated pages staying black until they were fully loaded, in the high quality reader.

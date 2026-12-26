@@ -14,6 +14,7 @@ import neiro.place.Place
 import neiro.place.PlaceReader
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 
 class SeriesDownloadsTest {
@@ -53,5 +54,13 @@ class SeriesDownloadsTest {
         next(DownloadAction.UNREAD_CHAPTERS) shouldBe false
         next(DownloadAction.BOOKMARKED_CHAPTERS) shouldBe false
         picked shouldBe null
+    }
+
+    @Test
+    fun `locked chapters don't count as next ones`() = runBlocking<Unit> {
+        val withLocked = chapters.map { if (it.id in 6L..7L) it.copy(contentAccess = ContentAccess.Locked) else it }
+        coEvery { places.of(any(), any()) } returns Place(next = withLocked[3], ahead = withLocked.drop(3))
+        downloads.start(manga, DownloadAction.NEXT_5_CHAPTERS)
+        coVerify { manager.downloadChapters(manga, listOf(4L, 8, 9).map { chapters[it.toInt() - 1] }, any()) }
     }
 }

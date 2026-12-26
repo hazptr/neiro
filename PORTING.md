@@ -661,6 +661,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `drive_file_move`, `library_books`, `extension`,
   `checklist`, `check_box`, `toggle_on`, `toggle_off`, `cookie`, `saved_search`, `vertical_align_top`,
   `vertical_align_bottom`, `restart_alt`, `keyboard_double_arrow_up`, `keyboard_double_arrow_down`, `playlist_remove`.
+- **Locked chapters:** `neiro.downloads.LockedChapters` keeps what its source won't give yet out of the queue: one `.let`
+  in `Downloader.queueChapters` after `NotOnSource.withoutMarked`, one line in `DownloadManager.downloadFromChapterId`, and
+  the selection bar's Download in Mihon's `MangaScreen` takes one more condition. `OpenedChapters` downloads the ones a
+  library update finds open: in `LibraryUpdateWorker` it is made in `doWork` before `lastUpdatedTimestamp` is set, asked
+  before and after `updateManga`, and one line starts the downloads when there are no new chapters.
 - **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may
   write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
   all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the

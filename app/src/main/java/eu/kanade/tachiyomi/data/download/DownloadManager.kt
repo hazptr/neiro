@@ -115,6 +115,7 @@ class DownloadManager(
         val chapter = getChapter.await(chapterId) ?: return null
         val manga = getManga.await(chapter.mangaId) ?: return null
         if (chapter.url in neiro.downloads.NotOnSource.kept(manga)) return null
+        if (neiro.downloads.LockedChapters.without(listOf(chapter), asked = true).isEmpty()) return null
         val source = sourceManager.get(manga.source) as? HttpSource ?: return null
 
         return Download(source, manga, chapter)
