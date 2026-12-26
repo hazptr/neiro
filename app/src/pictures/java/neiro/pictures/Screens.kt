@@ -3,10 +3,13 @@ package neiro.pictures
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -61,10 +64,17 @@ import neiro.library.LibraryViews
 import neiro.library.SeriesKey
 import neiro.look.TabMark
 import neiro.look.hasColumns
+import neiro.look.lookColors
 import neiro.preview.ChapterLanguageDisplay
 import neiro.settings.NeiroSettingsScreen
 import neiro.setup.SetupFirst
 import neiro.setup.SetupLibrary
+import neiro.story.FactLine
+import neiro.story.GoToIcon
+import neiro.story.LineWord
+import neiro.story.SeriesFact
+import neiro.story.clockHeight
+import neiro.story.text
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -76,7 +86,9 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -87,6 +99,9 @@ typealias Screen = @Composable () -> Unit
 internal val screens: Map<String, Screen> = linkedMapOf(
     "series" to { Series(Shelf.reading, Shelf.READING, Shelf.READ) },
     "series-found" to { Series(Shelf.found, Shelf.FOUND, read = 0) },
+    "series-plain" to { Series(Shelf.plain, Shelf.READING, Shelf.READ) },
+    "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
+    "series-line" to { FactLines() },
     "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
     "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
     "home" to { Tab(HomeRoute) { Home() } },
@@ -205,6 +220,34 @@ private fun Series(manga: Manga, count: Int, read: Int) {
         onAllChapterSelected = {},
         onInvertSelection = {},
     )
+}
+
+/** The line over the chapters for each place a series can be at. */
+@Composable
+private fun FactLines() = Surface(Modifier.fillMaxSize()) {
+    Column(Modifier.padding(top = clockHeight())) {
+        FactLineOf(SeriesFact.Chapters(48))
+        FactLineOf(SeriesFact.Unread(10), isFiltered = true)
+        FactLineOf(SeriesFact.Next("Wednesday"))
+        FactLineOf(SeriesFact.Chapters(1), isLong = false)
+        FactLineOf(SeriesFact.Unread(1_204), enabled = false)
+        FactLineOf(null)
+        FactLineOf(SeriesFact.Unread(10), sort = "Sortierung")
+    }
+}
+
+@Composable
+private fun FactLineOf(
+    fact: SeriesFact?,
+    isLong: Boolean = true,
+    isFiltered: Boolean = false,
+    enabled: Boolean = true,
+    sort: String = stringResource(MR.strings.action_sort),
+) = FactLine(fact?.text().orEmpty()) {
+    if (isLong) GoToIcon(enabled) {}
+    LineWord(sort, state = "", enabled = enabled) {}
+    val filter = stringResource(MR.strings.action_filter)
+    LineWord(filter, state = "", if (isFiltered) lookColors.accent else lookColors.ink, enabled) {}
 }
 
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */

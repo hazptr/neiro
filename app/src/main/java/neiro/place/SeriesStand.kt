@@ -13,17 +13,9 @@ data class SeriesStand(
     val page: Int = 0,
     /** Where the series begins, for reading it again. */
     val first: Chapter? = null,
-    /** The unread chapters from [chapter] on, in reading order: what comes next. */
-    val ahead: List<Chapter> = emptyList(),
     /** Only downloaded chapters may be read and there is none to go on with. */
     val isMissing: Boolean = false,
 ) {
-    /** How many of the chapters [ahead] are among those [listed], in whichever upload. */
-    fun left(listed: List<Chapter>): Int {
-        val numbers = listed.mapTo(HashSet(), ::numberOrId)
-        return ahead.count { numberOrId(it) in numbers }
-    }
-
     enum class Kind { NOT_STARTED, MIDDLE, UP_TO_DATE, FINISHED, EMPTY }
 
     companion object {
@@ -33,7 +25,6 @@ data class SeriesStand(
         fun of(place: Place, complete: Boolean): SeriesStand {
             val next = place.target
             val anchor = place.anchor
-            val ahead = place.downloaded ?: place.ahead
             val start = place.downloaded?.firstOrNull() ?: place.first
             return when {
                 next != null -> SeriesStand(
@@ -41,7 +32,6 @@ data class SeriesStand(
                     chapter = next,
                     page = if (next.read) 0 else next.lastPageRead,
                     first = place.first,
-                    ahead = ahead,
                     isMissing = place.isMissing,
                 )
                 // With every chapter hidden there is nowhere to stand
@@ -53,7 +43,7 @@ data class SeriesStand(
                     isMissing = complete && place.isMissing,
                 )
                 start != null ->
-                    SeriesStand(Kind.NOT_STARTED, start, start.lastPageRead, start, ahead, place.isMissing)
+                    SeriesStand(Kind.NOT_STARTED, start, start.lastPageRead, start, place.isMissing)
                 else -> SeriesStand(Kind.EMPTY)
             }
         }

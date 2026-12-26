@@ -303,7 +303,7 @@ private fun MangaScreenSmallImpl(
 
     Scaffold(
         topBar = {
-            if (neiro.story.StoryBar(story, solid = false)) return@Scaffold
+            if (neiro.story.StoryBar(story, isPane = false)) return@Scaffold
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
@@ -396,7 +396,7 @@ private fun MangaScreenSmallImpl(
                         bottom = contentPadding.calculateBottomPadding(),
                     ),
                 ) {
-                    neiro.story.storyItems(this, story, topPadding)
+                    neiro.story.storyItems(this, story, isPane = false)
 
                     sharedChapterItems(
                         story = story,
@@ -500,7 +500,7 @@ fun MangaScreenLargeImpl(
         topBar = {
             if (neiro.story.StoryBar(story, true, Modifier.onSizeChanged { topBarHeight = it.height })) return@Scaffold
             MangaToolbar(
-                modifier = Modifier.onSizeChanged { topBarHeight = it.height },
+                modifier = Modifier.onSizeChanged { topBarHeight = it.height }.then(neiro.story.overPane()),
                 title = state.manga.title,
                 hasFilters = state.filterActive,
                 navigateUp = navigateUp,
@@ -574,10 +574,10 @@ fun MangaScreenLargeImpl(
                 startContent = {
                     Column(
                         modifier = Modifier
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(story.paneScroll())
                             .padding(bottom = contentPadding.calculateBottomPadding()),
                     ) {
-                        neiro.story.StoryPane(story, contentPadding.calculateTopPadding())
+                        neiro.story.StoryPane(story)
                     }
                 },
                 endContent = {
@@ -594,7 +594,7 @@ fun MangaScreenLargeImpl(
                                 bottom = contentPadding.calculateBottomPadding(),
                             ),
                         ) {
-                            neiro.story.storyItems(this, story, bar = null)
+                            neiro.story.storyItems(this, story, isPane = true)
 
                             sharedChapterItems(
                                 story = story,

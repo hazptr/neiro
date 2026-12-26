@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,16 @@ internal val LocalLookColors = staticCompositionLocalOf<LookColors?> { null }
 /** The look's colours here. */
 val lookColors: LookColors
     @Composable get() = LocalLookColors.current ?: LookColors.of(MaterialTheme.colorScheme)
+
+/** The look's colours for what stands on a darkened picture, while [isOnPicture]. */
+@Composable
+fun PictureColors(isOnPicture: Boolean, content: @Composable () -> Unit) {
+    val colors = lookColors
+    CompositionLocalProvider(
+        LocalLookColors provides if (isOnPicture) colors.copy(bg = Color.Black, ink = Color.White) else colors,
+        content = content,
+    )
+}
 
 /** One look's theme and parts. */
 abstract class LookStyle {

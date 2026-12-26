@@ -55,13 +55,14 @@ internal fun rememberBanner(source: Long, url: String?): Banner? {
 }
 
 @Composable
-internal fun BannerPicture(banner: Banner, modifier: Modifier) {
+internal fun BannerPicture(banner: Banner, modifier: Modifier, onShown: () -> Unit = {}) {
     val context = LocalContext.current
     AsyncImage(
         // As its thumbnails, with the source's own client
         model = remember(banner) { ImageRequest.Builder(context).data(banner.image).crossfade(true).build() },
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        onSuccess = { onShown() },
         onError = { Banner.failed(banner.image, offline = !context.isOnline()) },
         modifier = modifier.background(lookColors.ink.copy(alpha = 0.08f)),
     )

@@ -145,7 +145,9 @@ internal object AppCutParts : AppLookParts() {
             },
         )
 
-    override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.FOOT) longCut(width) else 0.dp
+    override val headerPicture: Dp = 84.dp
+
+    override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.END) 0.dp else longCut(width)
 
     /** Ink round the inside of the cover. */
     @Composable

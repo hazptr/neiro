@@ -7,14 +7,14 @@ import org.junit.jupiter.api.Test
 
 class HeaderPlanTest {
 
-    private val plain = HeaderRoom(cover = 198, banner = null, gap = 8)
-    private val banner = HeaderRoom(cover = 198, banner = 16..48, gap = 8)
+    private val plain = HeaderRoom(cover = 198, from = 44, isLow = false)
+    private val banner = HeaderRoom(cover = 198, from = 84, isLow = true)
 
     @Test
     fun `parts go beside the cover in order while they fit`() {
-        // Title, author and status take 100
-        besideCover(plain.height, used = 100, parts = listOf(22, 52, 26)) shouldBe listOf(true, true, false)
-        besideCover(banner.height, used = 100, parts = listOf(22, 52, 26)) shouldBe listOf(true, false, false)
+        // Title, author and status take 80
+        besideCover(plain.height, used = 80, parts = listOf(22, 52, 26)) shouldBe listOf(true, true, false)
+        besideCover(banner.height, used = 80, parts = listOf(22, 52, 26)) shouldBe listOf(true, false, false)
     }
 
     @Test
@@ -57,7 +57,7 @@ class HeaderPlanTest {
                                 val used = names + parts.filterIndexed { i, _ -> fits[i] }.sumOf { it ?: 999 }
                                 used shouldBeAtMost room.height
                                 room.top(used) + used shouldBeAtMost 198
-                                room.top(used) shouldBeAtLeast if (room === banner) room.under(used) + 8 else 0
+                                room.top(used) shouldBeAtLeast if (room === banner) 84 else 44
                                 // No room left that a part could have had
                                 parts.zip(fits).forEach { (height, isBeside) ->
                                     if (height != null && !isBeside) height shouldBeAtLeast room.height - used + 1
@@ -71,30 +71,27 @@ class HeaderPlanTest {
     }
 
     @Test
-    fun `names stand in the middle of the cover, under the banner's foot with one`() {
-        plain.top(98) shouldBe 50
-        plain.top(198) shouldBe 0
-        banner.under(98) shouldBe 48
-        banner.top(98) shouldBe 78
-        banner.top(142) shouldBe 56
-    }
-
-    @Test
-    fun `the banner gives way to names that need more, and they end level with the cover`() {
-        banner.under(157) shouldBe 33
-        banner.top(157) + 157 shouldBe 198
-        banner.under(174) shouldBe 16
-        banner.foot(174) shouldBe 198
-    }
-
-    @Test
-    fun `names larger than the cover push what is under it down`() {
-        banner.under(260) shouldBe 16
-        banner.top(260) shouldBe 24
-        banner.foot(260) shouldBe 284
-        plain.top(260) shouldBe 0
-        plain.foot(260) shouldBe 260
+    fun `without a banner names stand in the middle of what the menu leaves`() {
+        plain.height shouldBe 154
+        plain.top(98) shouldBe 72
+        plain.top(154) shouldBe 44
         plain.foot(90) shouldBe 198
+    }
+
+    @Test
+    fun `under a banner names end level with the cover`() {
+        banner.height shouldBe 114
+        banner.top(98) shouldBe 100
+        banner.top(114) shouldBe 84
+        banner.foot(98) shouldBe 198
+    }
+
+    @Test
+    fun `names with too little room push what is under them down, never up into the menu or the banner`() {
+        plain.top(260) shouldBe 44
+        plain.foot(260) shouldBe 304
+        banner.top(260) shouldBe 84
+        banner.foot(260) shouldBe 344
     }
 
     private val sizes = TitleSizes(floor = 15f, least = 22.5f, normal = 30f, largest = 44f)

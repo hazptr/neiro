@@ -92,6 +92,19 @@ internal object Shelf {
         originalLanguage = "fr",
     )
 
+    /** The same without a banner. */
+    val plain = reading.copy(banner = null)
+
+    /** With a name far too long on a banner. */
+    val long = series(3).copy(
+        author = reading.author,
+        altTitles = listOf("Third Lighthouse"),
+        status = MangaStatus.Ongoing,
+        banner = "https://neiro.invalid/banner/3",
+        genre = reading.genre,
+        description = reading.description,
+    )
+
     /** Not in the library, and hardly anything known of it. */
     val found = series(3).copy(favoriteAt = null, description = null, thumbnailUrl = null)
 

@@ -87,6 +87,9 @@ internal abstract class Parts {
     @Composable
     abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color): Modifier
 
+    /** How far the picture behind a series' cover goes down from the cover's top. */
+    open val headerPicture: Dp = 76.dp
+
     /** How much of a picture [width] wide its [edge] takes off its foot at most. */
     open fun pictureCut(edge: PictureEdge, width: Dp): Dp = 0.dp
 

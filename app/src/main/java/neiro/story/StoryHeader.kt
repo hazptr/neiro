@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,20 +24,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -140,12 +149,20 @@ private data class HeaderFacts(
         )
 }
 
-/** The series under its banner: its cover, and beside it all there is room for. [bar] is the height of what is over it. */
+/** The series on its banner: its cover, beside it all there is room for and the menu, which scroll with it. */
 @Composable
-internal fun StoryHeader(story: Story, bar: Dp, isPane: Boolean) {
+internal fun StoryHeader(story: Story, isPane: Boolean) {
     val facts = headerFacts(story)
-    fun top(facts: HeaderFacts) = bar + if (isPane && facts.banner != null) PANE_BANNER else HEADER_TOP
     val still = rememberStill()
+    val clock = clockHeight()
+    val isLight = lookColors.bg.luminance() > 0.5f
+    // Dark signs can't stand on it, and white ones not on the page beside it
+    val pictureTop = if (isLight && !hasClock(isPane)) clock else 0.dp
+    val banner = facts.banner?.image
+    // One that came to nothing, or a new address
+    LaunchedEffect(banner) { if (story.view.banner != banner) story.view.banner = null }
+    val isDrawn = banner != null && banner == story.view.banner
+    val lit = animateFloatAsState(if (isDrawn) 1f else 0f, if (still) snap() else tween(CHANGE_MS), label = "lit")
     Box(Modifier.semantics { isTraversalGroup = true }) {
         // What comes in late takes its place without a jump
         AnimatedContent(
@@ -161,15 +178,35 @@ internal fun StoryHeader(story: Story, bar: Dp, isPane: Boolean) {
             contentKey = HeaderFacts::known,
             label = "header",
         ) { shown ->
-            Column(Modifier.padding(top = top(shown))) {
-                // In the pane the bar has a ground of its own
-                HeaderText(story, shown, isPane, over = if (isPane) PANE_BANNER else top(shown))
+            Column(Modifier.padding(top = clock + COVER_TOP)) {
+                HeaderText(story, shown, isPane, over = clock + COVER_TOP - pictureTop, shade = lit::value)
                 Links(shown.links)
             }
         }
-        val coverTop by animateDpAsState(top(facts), if (still) snap() else tween(CHANGE_MS), label = "cover")
-        HeaderCover(story, Modifier.padding(start = appLook.margin, top = coverTop))
+        HeaderCover(story, Modifier.padding(start = appLook.margin, top = clock + COVER_TOP))
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = clock, end = MENU_SIDE)
+                // Never beside the bar's
+                .graphicsLayer { alpha = 1f - story.view.bar.value }
+                .semantics {
+                    isTraversalGroup = true
+                    traversalIndex = -2f
+                },
+        ) {
+            CompositionLocalProvider(LocalContentColor provides lerp(lookColors.ink, Color.White, lit.value)) {
+                StoryMenu(story, isPane)
+            }
+        }
     }
+}
+
+/** Darkens a banner evenly, in every theme, for the white signs on it. */
+private fun Modifier.bannerShade(shade: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    fun black(alpha: Float) = Color.Black.copy(alpha = alpha * shade())
+    drawRect(Brush.verticalGradient(0f to black(0.6f), 0.65f to black(0.4f), 1f to black(0f)))
 }
 
 @Composable
@@ -250,22 +287,24 @@ private class HeaderPart(
 
 /**
  * What is known about the series: names and numbers beside the cover, what there is to read under it. The banner reaches [over]
- * this, behind the cover. A tap anywhere opens About, and holding it what there is to copy.
+ * this, behind the cover, under its [shade]. A tap anywhere opens About, and holding it what there is to copy.
  */
 @Composable
-private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: Dp) {
+private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: Dp, shade: () -> Float) {
     val margin = appLook.margin
     var isMenuOpen by remember { mutableStateOf(false) }
     val openMenu = { isMenuOpen = true }
     val parts = headerParts(story, facts, openMenu)
     val texts = headerTexts(story, facts, isPane, openMenu)
     val title = rememberHeaderTitle(facts.title)
+    val pictureFoot = appLook.headerPicture
     Layout(
         contents = listOf(
             {
                 facts.banner?.let {
                     val color = movingCoverColors(story.manga.asMangaCover()).container
-                    BannerPicture(it, appLook.pictureEdge(PictureEdge.HEADER, 0f, color))
+                    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color)
+                    BannerPicture(it, edge.bannerShade(shade)) { story.view.banner = it.image }
                 }
             },
             {
@@ -297,8 +336,8 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
         val beside = Constraints(maxWidth = (width - start - margin.roundToPx()).coerceAtLeast(0))
         val coverHeight = (HEADER_COVER * 1.5f).roundToPx()
         val gap = 8.dp.roundToPx()
-        val banner = if (bannerBox.isEmpty()) null else BANNER_LEAST.roundToPx()..BANNER_MOST.roundToPx()
-        val room = HeaderRoom(coverHeight, banner, gap)
+        val hasBanner = bannerBox.isNotEmpty()
+        val room = HeaderRoom(coverHeight, (if (hasBanner) UNDER_BANNER else UNDER_MENU).roundToPx(), isLow = hasBanner)
 
         val state = stateBoxes.map { it.measure(beside) }
         val underTitle = 4.dp.roundToPx()
@@ -329,9 +368,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, over: 
         val foot = room.foot(used)
         val belowTop = foot + 12.dp.roundToPx()
         val end = if (below.isEmpty()) foot else belowTop + below.sumOf { it.height } + gap * (below.size - 1)
-        val picture = bannerBox.map {
-            it.measure(Constraints.fixed(width, over.roundToPx() + room.under(used)))
-        }
+        val picture = bannerBox.map { it.measure(Constraints.fixed(width, (over + pictureFoot).roundToPx())) }
         val menu = menuBox.first().measure(Constraints())
         // Links have room of their own over them
         layout(width, end + if (facts.links.isEmpty()) gap else 0) {
@@ -474,6 +511,8 @@ private class HeaderTitleText(
     val modifier = Modifier
         .semantics {
             heading()
+            // Before the menu and the cover
+            traversalIndex = -3f
             text = AnnotatedString(this@HeaderTitleText.text)
             getTextLayoutResult { results -> layout?.let(results::add) ?: false }
         }
@@ -549,13 +588,11 @@ internal fun copied(manga: Manga): List<Triple<StringResource, ImageVector, Stri
 ).filter { (_, _, text) -> text.isNotBlank() }
 
 internal val HEADER_COVER = 132.dp
-private val HEADER_TOP = 4.dp
-private val PANE_BANNER = 40.dp
 private val BESIDE_COVER = 16.dp
 
-/** How far the banner goes down behind the cover. */
-private val BANNER_LEAST = 16.dp
-private val BANNER_MOST = 48.dp
+/** Where names start at the earliest, from the cover's top: clear of the menu, and of the foot of a banner in every look. */
+private val UNDER_MENU = 44.dp
+private val UNDER_BANNER = 84.dp
 private const val LINES = 4
 private const val PANE_LINES = 8
 private const val EXTRA_LINES = 3
@@ -565,9 +602,9 @@ private const val GROWN_LINES = 3
 private const val CHANGE_MS = 220
 private const val LEAVE_MS = 90
 
-/** Where a cover lands on the page of a series before that has said so: [start] from the side, under the bar. */
+/** Where a cover lands on the page of a series before that has said so: [start] from the side. */
 internal fun Density.landing(start: Dp, statusBar: Dp, width: Int, isLtr: Boolean): Rect {
     val size = Size(HEADER_COVER.toPx(), HEADER_COVER.toPx() * 1.5f)
     val left = if (isLtr) start.toPx() else width - start.toPx() - size.width
-    return Rect(Offset(left, (statusBar + BAR + HEADER_TOP).toPx()), size)
+    return Rect(Offset(left, (statusBar + COVER_TOP).toPx()), size)
 }

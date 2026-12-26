@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,16 +23,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.downloads.rememberHiddenDownloads
 import neiro.look.appLook
 import neiro.look.asPart
 import neiro.look.lookColors
 import neiro.match.UnmatchedChips
-import neiro.place.SeriesStand
-import neiro.preview.appLocale
-import neiro.preview.nextDay
 import neiro.related.SeriesRelatedRow
 import neiro.updates.SeriesUpdateNotice
 import neiro.uploads.ChapterUploads
@@ -41,27 +36,25 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
-/**
- * What stands above the chapters: the series, and what is to come. [bar] is the height of what stands over the top; null
- * where the series stands beside the chapters ([StoryPane]).
- */
-fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
+/** What stands above the chapters: the series, unless it is beside them ([isPane], [StoryPane]), and how many there are. */
+fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) {
     var count = 0
     fun part(key: String, content: @Composable () -> Unit) {
         item(key = key, contentType = key) { content() }
         count++
     }
-    if (bar != null) part("story-about") { StoryHeader(story, bar, isPane = false) }
-    part("story-facts") {
+    if (!isPane) part("story-about") { StoryHeader(story, isPane = false) }
+    if (story.state.chapters.isNotEmpty()) part("story-facts") { StoryFacts(story) }
+    if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
+    part("story-notes") {
         Column {
-            StoryFacts(story)
-            if (bar != null) SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
+            HiddenDownloads(story)
+            if (!isPane) SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         }
     }
     if (story.sheet.first.languagesOffered) part("story-languages") { LanguageLine(story) }
     if (story.sheet.first.groupsOffered) part("story-groups") { GroupLine(story) }
-    if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
-    if (bar != null && story.showsRelated(beside = false)) {
+    if (!isPane && story.showsRelated(beside = false)) {
         part("story-like-this") { LikeThis(story) }
     }
     part("story-unmatched") {
@@ -85,41 +78,19 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 
 /** The page's left side where the screen has room for two. */
 @Composable
-fun StoryPane(story: Story, bar: Dp) {
+fun StoryPane(story: Story) {
     Column {
-        StoryHeader(story, bar, isPane = true)
+        StoryHeader(story, isPane = true)
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)
     }
 }
 
-/** How much is to come, and the filters. */
+/** "12 downloaded hidden": those the filters or hidden groups keep off the list. */
 @Composable
-private fun StoryFacts(story: Story) {
-    val state = story.state
-    if (state.chapters.isEmpty()) return
-    Row(
-        Modifier.fillMaxWidth().padding(start = appLook.margin, end = appLook.margin - 12.dp).heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val text = whatComes(story).asPart()
-        Text(
-            text = text,
-            style = appLook.fitted(MaterialTheme.typography.titleMedium, text),
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        GoToButton(story)
-        OrderWord(story)
-        Word(
-            text = stringResource(MR.strings.action_filter),
-            color = if (state.filterActive) MaterialTheme.colorScheme.primary else lookColors.ink,
-            enabled = !state.isAnySelected,
-            onClick = story.actions.onFilter,
-        )
-    }
-    val hidden = rememberHiddenDownloads(state)
+private fun HiddenDownloads(story: Story) {
+    if (story.state.chapters.isEmpty()) return
+    val hidden = rememberHiddenDownloads(story.state)
     if (hidden > 0) {
         Quiet(
             text = pluralStringResource(MR.plurals.neiro_downloads_hidden, hidden, hidden),
@@ -176,7 +147,7 @@ internal fun LineName(text: String, modifier: Modifier = Modifier) = Text(
     overflow = TextOverflow.Ellipsis,
 )
 
-/** "Unread · 62 filtered · Clear": the series' own filters, and the chapters they hide. */
+/** "Unread · 62 hidden · Clear": the series' own filters, and the chapters they hide. */
 @Composable
 private fun FilteredLine(story: Story) = Row(
     Modifier.fillMaxWidth().padding(start = appLook.margin, end = appLook.margin - 12.dp),
@@ -217,27 +188,6 @@ internal fun Word(
         maxLines = 1,
         overflow = TextOverflow.MiddleEllipsis,
     )
-}
-
-/** "Next 58", "Up to date · Next around Friday" or how many chapters there are. */
-@Composable
-private fun whatComes(story: Story): String {
-    val all = story.state.processedChapters.size
-    val total = pluralStringResource(MR.plurals.manga_num_chapters, all, all)
-    return when (story.stands) {
-        SeriesStand.Kind.MIDDLE -> {
-            // A few frames until it is known
-            val stand = story.model.stand ?: return ""
-            if (stand.isMissing) return stringResource(MR.strings.neiro_not_downloaded)
-            stringResource(MR.strings.neiro_story_next, stand.left(story.state.processedChapters.map { it.chapter }))
-        }
-        SeriesStand.Kind.UP_TO_DATE -> {
-            val locale = appLocale()
-            val next = story.nextUpdate?.let { nextDay(it.toEpochMilliseconds(), locale) } ?: return total
-            stringResource(MR.strings.neiro_story_next_around, next)
-        }
-        else -> total
-    }
 }
 
 @Composable

@@ -73,27 +73,15 @@ class SeriesStandTest {
     }
 
     @Test
-    fun `what is left counts a chapter in whichever upload is listed`() {
-        fun upload(id: Long, number: Int?) = chapter(id).copy(number = number?.toString())
-        val ahead = listOf(upload(1, 63), upload(2, 64), upload(3, 65), upload(4, null))
-        val stand = SeriesStand(Kind.MIDDLE, ahead.first(), ahead = ahead)
-        stand.left(ahead) shouldBe 4
-        // Another group's upload picked for the first: the list goes on with the group before
-        stand.left(listOf(upload(1, 63), upload(12, 64), upload(13, 65), upload(4, null))) shouldBe 4
-        // Filtered off the list
-        stand.left(listOf(upload(12, 64), upload(5, null))) shouldBe 1
-    }
-
-    @Test
     fun `with Downloaded only on every button opens a downloaded chapter`() {
         val downloaded = listOf(chapter(4, page = 2), chapter(6))
         SeriesStand.of(
             Place(first, chapter(2), listOf(chapter(2)), downloaded, first = first),
             complete = false,
         ) shouldBe
-            SeriesStand(Kind.MIDDLE, chapter(4, page = 2), 2, first, downloaded)
+            SeriesStand(Kind.MIDDLE, chapter(4, page = 2), 2, first)
         SeriesStand.of(Place(first = chapter(1), downloaded = downloaded), complete = false) shouldBe
-            SeriesStand(Kind.NOT_STARTED, chapter(4, page = 2), 2, chapter(4, page = 2), downloaded)
+            SeriesStand(Kind.NOT_STARTED, chapter(4, page = 2), 2, chapter(4, page = 2))
         val finished = Place(anchor = chapter(9, read = true), first = first, downloaded = downloaded)
         SeriesStand.of(finished, complete = true).first?.id shouldBe 4
     }
@@ -102,7 +90,7 @@ class SeriesStandTest {
     fun `without a downloaded one it stays where it is and has nothing to open`() {
         val none = emptyList<Chapter>()
         val middle = SeriesStand.of(Place(first, chapter(2), listOf(chapter(2)), none, first = first), complete = false)
-        middle shouldBe SeriesStand(Kind.MIDDLE, chapter(2), 0, first, none, isMissing = true)
+        middle shouldBe SeriesStand(Kind.MIDDLE, chapter(2), 0, first, isMissing = true)
         SeriesStand.of(Place(first = chapter(1), downloaded = none), complete = false).isMissing shouldBe true
         val read = Place(anchor = first, first = first, downloaded = none)
         SeriesStand.of(read, complete = true).isMissing shouldBe true

@@ -143,13 +143,15 @@ internal object MaterialParts : AppLookParts() {
         val background = MaterialTheme.colorScheme.background
         return Modifier.drawWithContent {
             drawContent()
-            val top = size.height - 48.dp.toPx()
+            val top = size.height - PictureFade.toPx()
             drawRect(
                 Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = top),
                 topLeft = Offset(0f, top),
             )
         }
     }
+
+    override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.HEADER) PictureFade else 0.dp
 
     @Composable
     override fun stripMark(place: Density.() -> Rect): Modifier {
@@ -365,3 +367,6 @@ private fun MaterialButton(
         }
     }
 }
+
+/** Where a picture's foot turns into the page. */
+private val PictureFade = 48.dp

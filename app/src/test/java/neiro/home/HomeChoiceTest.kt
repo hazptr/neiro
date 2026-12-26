@@ -5,7 +5,6 @@ import kotlinx.datetime.TimeZone
 import neiro.library.SeriesKey
 import neiro.place.Place
 import neiro.place.ReadMark
-import neiro.place.SeriesStand
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.ContentRating
@@ -93,7 +92,6 @@ class HomeChoiceTest {
         val place = place(chapters(4, read = 0, fetched = 0))
         place.next shouldBe null
         place.ahead.map { it.id } shouldBe listOf(1L, 2L, 3L, 4L)
-        SeriesStand.of(place, complete = false).ahead shouldBe place.ahead
         HomeChoice.newChapters(candidate(place, lastRead = 1), now) shouldBe emptyList()
     }
 
