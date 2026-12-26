@@ -479,9 +479,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   name, the facts, the foot with the main button, the About sheet. The scaffold, the lazy list, selection, swipes and
   what a row can do are Mihon's. Hooks in presentation's `MangaScreen.kt`: `MangaScreen` builds one `Story` from its own parameters and
   passes it to both layouts (one parameter each), which call `story.follow(chapterListState)`, `StoryBar` first in
-  `topBar` (Mihon's toolbar follows only while selecting), `StoryFoot` first in `bottomBar`, `FOOT_READS` first in
+  `topBar` (Mihon's toolbar follows only while selecting; in the tablet layout its modifier ends in `overPane()`, so it stands
+  over the series alone and the chapters don't move), `StoryFoot` first in `bottomBar`, `FOOT_READS` first in
   `floatingActionButton`, and in the list `storyItems` (in place of the info box, action row, description and
-  `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`. The
+  `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`, scrolled by `story.paneScroll()`. The
+  status bar's signs are white on a banner: a line in `MainActivity`'s `statusBarBackgroundColor`
+  (`CoverFlights.isClockOnBanner`). `overPane` has `TwoPanelBox`'s widths: a change there goes here too. The
   chapters: `sharedChapterItems` gets `story.list.items` (`StoryList`: from your place, those before it folded while
   `foldRead` is on; for
   display only, so whatever counts, marks or downloads keeps going by Mihon's `processedChapters`), `MissingLine` first

@@ -50,6 +50,7 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
+import mihon.core.navigation.TrackInfoDialogRoute
 import mihon.presentation.core.util.isTabletUi
 import neiro.story.StoryView
 import neiro.story.landing
@@ -76,8 +77,15 @@ internal object CoverFlights {
     private class Origin(val cover: MangaCover, val share: Float, val place: LayoutCoordinates)
 
     private val origins = mutableMapOf<Any, Origin>()
-    private var header: StoryView? = null
+    private var header: StoryView? by mutableStateOf(null)
     private var headerOf = 0L
+
+    /** The series whose page is in front, from the moment it is asked for. */
+    var inFront by mutableStateOf<Long?>(null)
+
+    /** Whether the status bar's signs stand on a series' banner, which is dark in every theme. */
+    val isClockOnBanner: Boolean
+        get() = header?.takeIf { headerOf == inFront }?.isClockOnBanner == true
 
     /** The series whose page a cover opened, and how many screens there were then. */
     private var opened: Pair<Long, Int>? = null
@@ -274,7 +282,11 @@ fun CoverFlightHost(navigator: Navigator) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val landing = with(density) { landing(margin, statusBar, window.width, isLtr) }.takeUnless { still || tablet }
-    SideEffect { CoverFlights.landing = landing }
+    val inFront = (navigator.routes.lastOrNull { it !is TrackInfoDialogRoute } as? MangaRoute)?.mangaId
+    SideEffect {
+        CoverFlights.landing = landing
+        CoverFlights.inFront = inFront
+    }
     LaunchedEffect(navigator.current, navigator.routes.size) { CoverFlights.moved(navigator) }
 
     val flight = CoverFlights.current ?: return

@@ -1,10 +1,15 @@
 package neiro.story
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
@@ -14,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
@@ -104,6 +110,17 @@ class Story internal constructor(
         }
     }
 
+    /** The scroll state of the series beside its chapters. */
+    @Composable
+    fun paneScroll(): ScrollState {
+        val scroll = rememberScrollState()
+        DisposableEffect(view, scroll) {
+            view.pane = scroll
+            onDispose { view.pane = null }
+        }
+        return scroll
+    }
+
     /** Says which list the page is in. */
     fun follow(list: LazyListState) {
         view.list = list
@@ -131,6 +148,18 @@ internal class StoryView(
     opened: List<Long> = emptyList(),
 ) {
     var list: LazyListState? = null
+
+    /** What the series itself scrolls in where it stands beside its chapters. */
+    var pane: ScrollState? by mutableStateOf(null)
+
+    /** The last banner that was drawn: the header's menu is white from then on. */
+    var banner: ChapterThumbnailImage? by mutableStateOf(null)
+
+    /** Whether the status bar's signs stand on it. */
+    var isClockOnBanner by mutableStateOf(false)
+
+    /** How much of the bar is there, 0 to 1: the header has the menu until then. */
+    var bar: State<Float> by mutableStateOf(mutableFloatStateOf(0f))
     var aboutOpen by mutableStateOf(aboutOpen)
 
     /** Whether the chapters before your place are listed. */
@@ -179,6 +208,7 @@ internal class StoryView(
 
     /** How far the top of the page has scrolled, in pixels; infinite once it has left the list. */
     fun scrolled(): Float {
+        pane?.let { return it.value.toFloat() }
         val list = list ?: return 0f
         return if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
     }

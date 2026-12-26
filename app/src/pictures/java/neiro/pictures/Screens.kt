@@ -99,6 +99,8 @@ typealias Screen = @Composable () -> Unit
 internal val screens: Map<String, Screen> = linkedMapOf(
     "series" to { Series(Shelf.reading, Shelf.READING, Shelf.READ) },
     "series-found" to { Series(Shelf.found, Shelf.FOUND, read = 0) },
+    "series-plain" to { Series(Shelf.plain, Shelf.READING, Shelf.READ) },
+    "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
     "series-line" to { FactLines() },
     "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
     "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },

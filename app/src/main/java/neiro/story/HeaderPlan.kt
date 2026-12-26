@@ -3,22 +3,15 @@ package neiro.story
 import kotlin.math.ceil
 
 /**
- * The room beside the cover of a series' page, in pixels from the cover's top. A [banner] reaches that far down behind the
- * cover, less where the names need more; they keep [gap] from it.
+ * The room beside the cover of a series' page, in pixels from the cover's top: names start [from] there at the earliest,
+ * under the menu or the banner's foot. [isLow]: they end level with the cover, as under a banner; else they stand in the middle.
  */
-internal class HeaderRoom(private val cover: Int, private val banner: IntRange?, private val gap: Int) {
+internal class HeaderRoom(private val cover: Int, private val from: Int, private val isLow: Boolean) {
 
-    /** What there is with the banner at its lowest. */
-    val height: Int = cover - (banner?.let { it.last + gap } ?: 0)
+    val height: Int = cover - from
 
-    /** How far down the banner goes beside names [used] high: they end level with the cover. */
-    fun under(used: Int): Int = banner?.let { (cover - gap - used).coerceIn(it) } ?: 0
-
-    /** Where names [used] high start: in the middle of what the banner leaves. */
-    fun top(used: Int): Int {
-        val from = if (banner == null) 0 else under(used) + gap
-        return from + ((cover - from - used) / 2).coerceAtLeast(0)
-    }
+    /** Where names [used] high start. */
+    fun top(used: Int): Int = from + ((height - used) / if (isLow) 1 else 2).coerceAtLeast(0)
 
     /** Where the cover and names [used] high have both ended. */
     fun foot(used: Int): Int = maxOf(cover, top(used) + used)

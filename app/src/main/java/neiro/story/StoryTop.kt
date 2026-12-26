@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.downloads.rememberHiddenDownloads
 import neiro.look.appLook
@@ -35,28 +34,25 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
-/**
- * What stands above the chapters: the series, and how many there are. [bar] is the height of what stands over the top; null
- * where the series stands beside the chapters ([StoryPane]).
- */
-fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
+/** What stands above the chapters: the series, unless it is beside them ([isPane], [StoryPane]), and how many there are. */
+fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) {
     var count = 0
     fun part(key: String, content: @Composable () -> Unit) {
         item(key = key, contentType = key) { content() }
         count++
     }
-    if (bar != null) part("story-about") { StoryHeader(story, bar, isPane = false) }
+    if (!isPane) part("story-about") { StoryHeader(story, isPane = false) }
     if (story.state.chapters.isNotEmpty()) part("story-facts") { StoryFacts(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
     part("story-notes") {
         Column {
             HiddenDownloads(story)
-            if (bar != null) SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
+            if (!isPane) SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         }
     }
     if (story.sheet.first.languagesOffered) part("story-languages") { LanguageLine(story) }
     if (story.sheet.first.groupsOffered) part("story-groups") { GroupLine(story) }
-    if (bar != null && story.showsRelated(beside = false)) {
+    if (!isPane && story.showsRelated(beside = false)) {
         part("story-like-this") { LikeThis(story) }
     }
     part("story-unmatched") {
@@ -80,9 +76,9 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 
 /** The page's left side where the screen has room for two. */
 @Composable
-fun StoryPane(story: Story, bar: Dp) {
+fun StoryPane(story: Story) {
     Column {
-        StoryHeader(story, bar, isPane = true)
+        StoryHeader(story, isPane = true)
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)
     }
