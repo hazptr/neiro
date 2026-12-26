@@ -37,7 +37,7 @@ private val FOOT_ICON_TOP = 18.dp
 /**
  * The action at the start or the [isEnd] of [foot], [width] wide and as much wider as the screen's corner takes;
  * without one the button has the room. [ground] is behind its icon, for a line that goes by there. A long label is on
- * two lines, or smaller where the foot [isLow].
+ * two lines, on one where the foot [isLow], and smaller where it doesn't fit.
  */
 @Composable
 internal fun FootAction(
@@ -62,8 +62,8 @@ internal fun FootAction(
                 .padding(start = if (isEnd) 0.dp else corner, end = if (isEnd) corner else 0.dp)
                 // With a line behind it the icon is level with the button's middle
                 .padding(
-                    start = 4.dp,
-                    end = 4.dp,
+                    start = 8.dp,
+                    end = 8.dp,
                     top = if (ground.isSpecified) FOOT_ICON_TOP else 6.dp,
                     bottom = if (ground.isSpecified) 0.dp else 6.dp,
                 ),
@@ -88,7 +88,7 @@ internal fun FootAction(
                 color = color,
                 style = if (isTwo) style.copy(lineHeight = 1.15.em) else style,
                 autoSize = TextAutoSize.StepBased(
-                    style.fontSize * (0.75f / if (isLow) LocalDensity.current.fontScale.coerceAtLeast(1f) else 1f),
+                    style.fontSize * (0.75f / LocalDensity.current.fontScale.coerceAtLeast(1f)),
                     style.fontSize,
                     0.5.sp,
                 ),
