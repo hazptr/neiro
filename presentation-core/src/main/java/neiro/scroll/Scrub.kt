@@ -1,5 +1,7 @@
 package neiro.scroll
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /**
@@ -66,6 +68,27 @@ class Scrub(at: Float, private val hold: Float) {
          */
         fun place(row: Int, top: Float, range: Int, length: Float): Float =
             if (range <= 0) 0f else ((row - top) / range).coerceIn(0f, 1f) * length
+    }
+}
+
+/** How a finger that comes down takes the thumb. */
+enum class Grip {
+    /** At once. */
+    FIRM,
+
+    /** By going up or down: a row's button may lie there, which a tap is for. */
+    LOOSE,
+    NONE,
+    ;
+
+    companion object {
+        /** [aside] from the side of the list, and [off] the thumb's top or foot. */
+        fun of(aside: Dp, off: Dp): Grip = when {
+            aside < 0.dp -> NONE
+            aside <= 24.dp && off <= 8.dp -> FIRM
+            aside <= 64.dp && off <= 28.dp -> LOOSE
+            else -> NONE
+        }
     }
 }
 

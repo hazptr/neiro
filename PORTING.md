@@ -457,8 +457,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the words on Home and return false in a tab and while selecting. An action Mihon adds to one of the
   bars goes there too; New's refresh is in the list's heading (`UpdatesHeader`). Selecting in History is
   `neiro.history`: `HistoryViewModel` has the `selection`, `removeSelected` and `Dialog.DeleteSelected`, `HistoryScreen` the
-  bar and `PickingHistory` round its list, `HistoryItem` `historyRow` for its `clickable`, `historyCover` on its cover and
-  no buttons while `isPickingHistory`. History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`):
+  bar and `PickingHistory` round its list; the rows are `neiro.look.historyRow` in every look (first in `HistoryItem`, whose own
+  row after it isn't used). History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`):
   `HistoryTab` wraps its `HistoryScreen` in `HistoryOrFind` and gives it `find::search` for `onSearchQueryChange`, so Mihon's
   `searchQuery` stays null and its search in the database isn't reached. Find's Unread counts by `neiroHistory.sq`, whose
   condition is `libraryView.sq`'s: a change there goes there too. `DownloadQueueScreen`'s `navigateUp`
@@ -486,7 +486,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   that until someone picks. `ui/manga/MangaScreen` calls
   `neiro.story.storyOf(mangaId)` before it knows the series, so both load at once. What Mihon adds to the toolbar's menu
   goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
-  `PullRefresh`'s `indicatorPadding` (the picture goes to the top), the tablet selection bar's half width.
+  `PullRefresh`'s `indicatorPadding` (the picture goes to the top; `behind` says how much of it the clock covers), the tablet selection bar's half width.
+- **Snackbars** can be swiped away: `SnackbarHost` is imported from `neiro.ui` instead of `androidx.compose.material3`, in
+  every file that uses it.
 - **Undo for read marks:** `neiro.undo.ReadMarks` marks and offers Undo (`offerUndo`, Home's Hide too). Deleting the
   downloads and telling the trackers waits until the bar is gone; what waited when the app was closed is finished by
   `NeiroStartup`. `UpdatesViewModel`, `LibraryViewModel` and `MangaViewModel` have a `readMarks` parameter in place of
@@ -543,12 +545,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
     in `UpIcon`. `TabbedDialog` (in its `Row`, before the tab row, with the overflow menu repeated):
     `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
-  - `HistoryItem`, `ReaderAppBars` (all its parameters, in order; a parameter
+  - `ReaderAppBars` (all its parameters, in order; a parameter
     Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
     `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`:
     `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`.
     `ChapterDownloadIndicator`: `lookIcon` round the
-    downloaded mark; it and the downloading one have a `contentDescription`, as `HistoryItem`'s cover does.
+    downloaded mark; it and the downloading one have a `contentDescription`.
   - `MainActivity.kt`: a cover's flight from the library into its series page (`neiro.look.CoverFlight.kt`): the three
     transition specs of `NavigatorDisplay` (`flightTransition(...) ?:` before Mihon's, `flightLeftByGesture` first in
     the predictive one) and `CoverFlightHost` after it.
@@ -608,6 +610,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `MoreScreen.kt`: `NeedRow` for `TextPreferenceWidget` on Data and storage and on Settings; `FittedScaffold` for `Scaffold`
     and `FittedLogo` for `LogoHeader`, so the list fits without scrolling; `BasePreferenceWidget`'s vertical padding
     goes through `neiro.more.rowPadding`.
+  - `SettingsDataScreen.kt`: `RestoringLine` first in the backup group, one line.
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.
@@ -788,6 +791,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has.
+- **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
+  the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its ring is (`contentBounds`), so the
   renderer captures only that; `TransitionPage` does the same for its text.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its

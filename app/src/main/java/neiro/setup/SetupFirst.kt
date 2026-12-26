@@ -77,7 +77,9 @@ internal fun SetupFirst(
     val restoring = seenFor(library.isRestoring)
     val hasSeries = !library.isEmpty && !restoring
     val needs = currentNeeds()
-        .filter { it !is Need.Restoring && it !is Need.LoggedOut && it !is Need.OldMusic }
+        .filter {
+            it !is Need.Restoring && it !is Need.Updating && it !is Need.LoggedOut && it !is Need.OldMusic
+        }
     val pick = rememberRestorePicker()
     val changeLook = rememberLookChange()
     val look = appLook

@@ -118,9 +118,9 @@ internal class ScrollerState(
         return Scrub.place(row, with(density) { padding.top.toPx() }, position.scrollRange, position.trackHeight)
     }
 
-    /** Whether a finger [aside] from the end side and [y] down is on the thumb, or next to it. */
-    fun isAt(aside: Float, y: Float): Boolean = with(density) {
-        isShown && aside in 0f..TOUCH.toPx() && y > top - OVER.toPx() && y < top + thumbHeight + OVER.toPx()
+    /** What a finger [aside] from the end side and [y] down has of the thumb. */
+    fun gripAt(aside: Float, y: Float): Grip = with(density) {
+        if (!isShown) Grip.NONE else Grip.of(aside.toDp(), maxOf(top - y, y - top - thumbHeight, 0f).toDp())
     }
 
     fun grab(aside: Float) {
@@ -168,10 +168,6 @@ internal class ScrollerState(
 
     companion object {
         val THUMB = 48.dp
-
-        /** How far from the side a finger can take the thumb, and how far over and under it. */
-        val TOUCH = 48.dp
-        private val OVER = 8.dp
 
         /** How far away the finger has to be for each slower speed. */
         private val STEP = 64.dp

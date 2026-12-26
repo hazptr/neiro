@@ -3,6 +3,7 @@ package neiro.story
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.manga.components.MangaNotesDisplay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import neiro.look.appLook
@@ -61,7 +63,12 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
             val next = story.nextUpdate?.let { nextDay(it.toEpochMilliseconds(), locale) }
             Fact(MR.strings.neiro_story_interval, next ?: "–", away(onInterval))
         }
-        Fact(MR.strings.action_notes, story.manga.notes.trim().ifEmpty { "–" }, away(actions.onNotes))
+        val notes = story.manga.notes.trim()
+        if (notes.isEmpty()) {
+            Fact(MR.strings.action_notes, "–", away(actions.onNotes))
+        } else {
+            Fact(MR.strings.action_notes, away(actions.onNotes)) { Box(it) { MangaNotesDisplay(notes, Modifier) } }
+        }
         actions.onWebView?.let {
             Fact(MR.strings.action_open_in_web_view, "›", away(it), onLongClick = actions.onCopyLink)
         }
@@ -136,6 +143,14 @@ private fun Fact(
     value: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+) = Fact(label, onClick, onLongClick) { Text(value, it, style = MaterialTheme.typography.bodyMedium) }
+
+@Composable
+private fun Fact(
+    label: StringResource,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    value: @Composable (Modifier) -> Unit,
 ) = Row(
     modifier = Modifier
         .fillMaxWidth()
@@ -151,5 +166,5 @@ private fun Fact(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Quiet(stringResource(label), Modifier.weight(0.42f), maxLines = 2)
-    Text(value, Modifier.weight(0.58f), style = MaterialTheme.typography.bodyMedium)
+    value(Modifier.weight(0.58f))
 }

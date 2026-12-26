@@ -10,9 +10,12 @@ import mihon.icons.materialsymbols.rounded.Storage
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** Neiro's entries in the series page's menu. */
+/** Neiro's entries in the series page's menu, without related series where the page [hasRelated] itself. */
 @Composable
-internal fun neiroMangaOverflowActions(success: MangaViewModel.State.Success): List<AppBar.OverflowAction> {
+internal fun neiroMangaOverflowActions(
+    success: MangaViewModel.State.Success,
+    hasRelated: Boolean,
+): List<AppBar.OverflowAction> {
     val sheet = rememberRelatedTitlesSheet(success.manga.id)
     val navigator = LocalNavigator.current
 
@@ -21,7 +24,7 @@ internal fun neiroMangaOverflowActions(success: MangaViewModel.State.Success): L
             title = stringResource(MR.strings.action_related_titles),
             icon = MaterialSymbols.Rounded.LibraryBooks,
             onClick = sheet::open,
-        ).takeIf { RelatedTitlesSupport.capabilities(success.source).any },
+        ).takeIf { !hasRelated && RelatedTitlesSupport.capabilities(success.source).any },
         AppBar.OverflowAction(
             title = stringResource(MR.strings.neiro_explorer_manage),
             icon = MaterialSymbols.Rounded.Storage,

@@ -190,8 +190,8 @@ internal object LineParts : LookParts() {
     }
 
     @Composable
-    override fun pull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier): Boolean {
-        LinePull(state, refreshing, modifier)
+    override fun pull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier): Boolean {
+        LinePull(state, refreshing, behind, modifier)
         return true
     }
 

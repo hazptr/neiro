@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -90,9 +91,10 @@ abstract class LookParts {
     @Composable
     open fun loading(modifier: Modifier): Boolean = false
 
-    /** What follows a pull to refresh; [modifier] puts it at the top centre of what's pulled. */
+    /** What follows a pull to refresh; [modifier] puts it at the top centre of what's pulled, whose top is [behind]
+     * the clock. */
     @Composable
-    open fun pull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier): Boolean = false
+    open fun pull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier): Boolean = false
 
     /** A line for work of unknown length; [still]: animations are off. */
     @Composable
@@ -347,8 +349,8 @@ fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modi
 fun lookLoading(modifier: Modifier): Boolean = LocalLookParts.current.loading(modifier)
 
 @Composable
-fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier): Boolean =
-    LocalLookParts.current.pull(state, refreshing, modifier)
+fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier, behind: Dp = 0.dp): Boolean =
+    LocalLookParts.current.pull(state, refreshing, behind, modifier)
 
 @Composable
 fun lookWorkLine(still: Boolean, modifier: Modifier): Boolean = LocalLookParts.current.workLine(still, modifier)

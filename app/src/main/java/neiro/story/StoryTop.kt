@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -45,9 +46,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
+import mihon.icons.materialsymbols.rounded.Book
+import mihon.icons.materialsymbols.rounded.CopyAll
+import mihon.icons.materialsymbols.rounded.Link
+import mihon.icons.materialsymbols.rounded.Person
 import neiro.downloads.rememberHiddenDownloads
 import neiro.gestures.Gesture
+import neiro.home.HomeMenuBox
+import neiro.home.HomeMenuItem
 import neiro.home.movingCoverColors
 import neiro.look.CoverFlights
 import neiro.look.PictureEdge
@@ -102,7 +112,7 @@ fun storyItems(list: LazyListScope, story: Story, bar: Dp?) = with(list) {
     if (story.sheet.first.languagesOffered) part("story-languages") { LanguageLine(story) }
     if (story.sheet.first.groupsOffered) part("story-groups") { GroupLine(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
-    if (bar != null && story.isRead) {
+    if (bar != null && story.showsRelated(beside = false)) {
         part("story-like-this") { LikeThis(story) }
     }
     part("story-unmatched") {
@@ -134,14 +144,42 @@ fun StoryPane(story: Story, bar: Dp) {
     }
 }
 
-/** Opens About; held, copies the name. */
+/** Opens About; [onHold] is what [held] does. */
 @Composable
-private fun Modifier.aboutClick(story: Story): Modifier = combinedClickable(
+private fun Modifier.aboutClick(story: Story, held: Gesture, onHold: () -> Unit): Modifier = combinedClickable(
     onClickLabel = stringResource(MR.strings.preview_about),
-    onLongClickLabel = stringResource(Gesture.PAGE_TITLE.does),
-    onLongClick = { story.actions.onCopy(story.manga.title) },
+    onLongClickLabel = stringResource(held.does),
+    onLongClick = onHold,
     onClick = { story.view.aboutOpen = true },
 )
+
+/** [content] on the modifier that opens About and, held, the menu of what there is to copy. */
+@Composable
+private fun CopyBox(story: Story, modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
+    val items = remember(story.manga, story.actions) {
+        copied(story.manga).map { (label, icon, text) -> HomeMenuItem(label, icon) { story.actions.onCopy(text) } } +
+            listOfNotNull(
+                story.actions.onCopyLink?.let {
+                    HomeMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
+                },
+            )
+    }
+    HomeMenuBox(items, modifier, title = MR.strings.copy) { openMenu ->
+        content(Modifier.fillMaxWidth().aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu))
+    }
+}
+
+/** What there is to copy of [manga], by its name. */
+internal fun copied(manga: Manga): List<Triple<StringResource, ImageVector, String>> = listOf(
+    Triple(MR.strings.title, MaterialSymbols.Rounded.Book, manga.title),
+    Triple(MR.strings.neiro_copy_names, MaterialSymbols.Rounded.CopyAll, manga.shownAltTitles.joinToString("\n")),
+    Triple(MR.strings.author, MaterialSymbols.Rounded.Person, manga.author.orEmpty().trim()),
+    Triple(
+        MR.strings.neiro_copy_description,
+        MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
+        plainDescription(manga.description),
+    ),
+).filter { (_, _, text) -> text.isNotBlank() }
 
 /** "Nila Harrow · Ongoing · Moon Press · From Korean · Teen ›" */
 @Composable
@@ -187,17 +225,20 @@ private fun StoryIntro(story: Story, bar: Dp, lines: Int) {
                         onClick = story.actions.onCover,
                     ),
             )
-            Column(
-                Modifier.weight(1f).heightIn(min = INTRO_COVER).aboutClick(story),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                appLook.title(manga.title, Modifier, onOneLine = false)
-                remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() }?.let { Quiet(it) }
-                Quiet(facts(story), maxLines = 3)
-                if (story.stands == SeriesStand.Kind.MIDDLE) PlaceLine(story)
-                if (story.stands == SeriesStand.Kind.FINISHED) {
-                    story.model.tracks.firstNotNullOfOrNull { it.score }?.let {
-                        Quiet(stringResource(MR.strings.neiro_story_your_score, it), color = lookColors.ink)
+            CopyBox(story, Modifier.weight(1f)) { about ->
+                Column(
+                    about.heightIn(min = INTRO_COVER),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val title = Modifier.aboutClick(story, Gesture.PAGE_TITLE) { story.actions.onCopy(manga.title) }
+                    appLook.title(manga.title, title, onOneLine = false)
+                    remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() }?.let { Quiet(it) }
+                    Quiet(facts(story), maxLines = 3)
+                    if (story.stands == SeriesStand.Kind.MIDDLE) PlaceLine(story)
+                    if (story.stands == SeriesStand.Kind.FINISHED) {
+                        story.model.tracks.firstNotNullOfOrNull { it.score }?.let {
+                            Quiet(stringResource(MR.strings.neiro_story_your_score, it), color = lookColors.ink)
+                        }
                     }
                 }
             }
@@ -227,23 +268,23 @@ private fun Numbers(story: Story) {
         },
     ) + statItems(manga.stats).map { compactCount(it.count, locale) to stringResource(it.label) }
     if (numbers.isEmpty()) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .aboutClick(story)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = appLook.margin)
-            .padding(top = 14.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
-    ) {
-        numbers.forEach { (number, label) ->
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(
-                    text = number,
-                    style = appLook.fitted(MaterialTheme.typography.titleLarge, number),
-                    maxLines = 1,
-                )
-                Quiet(label, style = MaterialTheme.typography.labelMedium)
+    CopyBox(story) { about ->
+        Row(
+            about
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = appLook.margin)
+                .padding(top = 14.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            numbers.forEach { (number, label) ->
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    Text(
+                        text = number,
+                        style = appLook.fitted(MaterialTheme.typography.titleLarge, number),
+                        maxLines = 1,
+                    )
+                    Quiet(label, style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
@@ -284,32 +325,31 @@ private fun Description(story: Story, lines: Int) {
     val tags = manga.genre.orEmpty()
     val extra = manga.shownExtraInfo.take(EXTRA_LINES)
     if (text.isEmpty() && tags.isEmpty() && extra.isEmpty()) return
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .aboutClick(story)
-            .padding(horizontal = appLook.margin, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (text.isNotEmpty()) {
-            Text(
-                text = text,
-                style = appLook.fitted(MaterialTheme.typography.bodyMedium, text),
-                maxLines = lines,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (tags.isNotEmpty()) Quiet(tags.joinToString(" · "))
-        extra.forEach { line ->
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(lookColors.mid)) { append("${line.label}  ") }
-                    append(line.value)
-                },
-                style = appLook.fitted(MaterialTheme.typography.bodyMedium, line.label + line.value),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+    CopyBox(story) { about ->
+        Column(
+            about.padding(horizontal = appLook.margin, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    style = appLook.fitted(MaterialTheme.typography.bodyMedium, text),
+                    maxLines = lines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (tags.isNotEmpty()) Quiet(tags.joinToString(" · "))
+            extra.forEach { line ->
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(lookColors.mid)) { append("${line.label}  ") }
+                        append(line.value)
+                    },
+                    style = appLook.fitted(MaterialTheme.typography.bodyMedium, line.label + line.value),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

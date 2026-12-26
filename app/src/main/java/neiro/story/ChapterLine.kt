@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Lock
+import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.home.CoverColors
@@ -143,7 +144,7 @@ fun ChapterLine(
     val quiet = if (read) colors.done else colors.mid
     val name = remember(title, row.number) { titleWithout(title, row.number) }
     // With nothing but its number for a name, the date is what tells it apart
-    val shownDate = date.takeIf { it != stringResource(MR.strings.not_applicable) }
+    val shownDate = date.takeIf { row.isDated && it != stringResource(MR.strings.not_applicable) }
     val text = name.ifEmpty { shownDate ?: title }
     val cover = row.cover?.let { movingCoverColors(it) }
     val unread = stringResource(MR.strings.unread)
@@ -189,7 +190,14 @@ fun ChapterLine(
                     Mark(icon, MR.strings.action_filter_bookmarked)
                 }
                 if (row.hasMusic) Mark(MaterialSymbols.RoundedFilled.MusicNote, MR.strings.preview_music)
-                if (row.locked) Mark(MaterialSymbols.Rounded.Lock, MR.strings.preview_locked)
+                if (row.locked) {
+                    val icon = if (row.unlocksAt != null) {
+                        MaterialSymbols.Rounded.Schedule
+                    } else {
+                        MaterialSymbols.Rounded.Lock
+                    }
+                    Mark(icon, MR.strings.preview_locked)
+                }
             }
             // Where the share says nothing, the page
             val share = if (row.isHere) progress(row.share, appLocale()) else null

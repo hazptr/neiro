@@ -855,6 +855,7 @@
     <string name="neiro_gesture_hold_category">Hold a category</string>
     <string name="neiro_gesture_hold_in_library">Hold In library</string>
     <string name="neiro_gesture_hold_title">Hold the title</string>
+    <string name="neiro_gesture_hold_description">Hold the description</string>
     <string name="neiro_gesture_tap_title">Tap the title</string>
     <string name="neiro_gesture_hold_chapter">Hold a chapter</string>
     <string name="neiro_gesture_swipe_chapter">Swipe a chapter</string>
@@ -864,6 +865,9 @@
     <string name="neiro_gesture_slide_scroller">Hold the scroll bar, slide away</string>
     <string name="neiro_gesture_scroll_finer">Scroll finer</string>
     <string name="neiro_live_failed">Didn\'t load</string>
+    <string name="neiro_copy_names">Other names</string>
+    <string name="neiro_copy_description">Description</string>
+    <string name="neiro_copy_link">Link</string>
     <string name="preview_other_titles">Other titles</string>
     <string name="preview_content_everyone">All ages</string>
     <string name="preview_content_teen">Teen</string>

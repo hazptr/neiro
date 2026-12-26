@@ -1,5 +1,6 @@
 package eu.kanade.presentation.history.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,8 +27,6 @@ import eu.kanade.tachiyomi.util.lang.toTimestampString
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
-import neiro.history.historyCover
-import neiro.history.historyRow
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -47,7 +46,7 @@ fun HistoryItem(
     onClickFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val look = neiro.look.lookHistoryRow(
+    val drawn = neiro.look.historyRow(
         history,
         timeFormatter,
         onClickCover,
@@ -56,18 +55,18 @@ fun HistoryItem(
         onClickFavorite,
         modifier,
     )
-    if (look) return
+    if (drawn) return
     Row(
         modifier = modifier
-            .historyRow(history.mangaId, onClickResume)
+            .clickable(onClick = onClickResume)
             .height(HistoryItemHeight)
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MangaCover.Book(
-            modifier = Modifier.fillMaxHeight().historyCover(history.mangaId, onClickCover),
+            modifier = Modifier.fillMaxHeight(),
             data = history.coverData,
-            contentDescription = history.title,
+            onClick = onClickCover,
         )
         Column(
             modifier = Modifier
@@ -100,7 +99,6 @@ fun HistoryItem(
             )
         }
 
-        if (neiro.history.isPickingHistory()) return@Row
         if (!history.coverData.isMangaFavorite) {
             IconButton(onClick = onClickFavorite) {
                 Icon(

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -115,9 +116,9 @@ internal fun LineLoading(modifier: Modifier) {
     }
 }
 
-/** The line bends under the finger, and rings out when it's let go. */
+/** The line bends under the finger, and rings out when it's let go: as deep below what it is [behind] as anywhere. */
 @Composable
-internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier) {
+internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier) {
     val colors = lookColors
     val haptic = LocalHapticFeedback.current
     // How deep it was when let go, and the ms since
@@ -141,7 +142,8 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, modifier: 
             val t = ring.value
             val ringing = t < RING_MS
             if (!ringing && (state.isAnimating || state.distanceFraction <= 0f || refreshing)) return@Canvas
-            fun depth(fraction: Float) = (fraction * PULL.toPx() * 0.35f).coerceAtMost(44.dp.toPx())
+            fun depth(fraction: Float) =
+                (fraction * PULL.toPx() * 0.35f).coerceAtMost(DEEPEST.toPx()) * (1 + behind / DEEPEST)
             val depth = if (ringing) {
                 depth(released) * exp(-t / 110f) * cos(2 * PI * t / 170f).toFloat()
             } else {
@@ -172,4 +174,5 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, modifier: 
 }
 
 private val PULL = 80.dp * 1.6f
+private val DEEPEST = 44.dp
 private const val RING_MS = 450

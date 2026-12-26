@@ -13,12 +13,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
  * The series page's (and Browse's) pull to refresh, in place of Mihon's `PullRefresh`: the same gesture and indicator, but the
  * indicator only follows the finger. Released past the threshold, it starts the refresh and goes away; the page's
- * progress line shows the refresh. No pull starts while a refresh runs.
+ * progress line shows the refresh. No pull starts while a refresh runs. [behind]: how much of the content's top is
+ * under the clock.
  */
 @Composable
 fun SeriesPullRefresh(
@@ -27,6 +29,7 @@ fun SeriesPullRefresh(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     indicatorPadding: PaddingValues = PaddingValues(0.dp),
+    behind: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val state = rememberPullToRefreshState()
@@ -39,13 +42,13 @@ fun SeriesPullRefresh(
         ),
     ) {
         content()
-        PullIndicator(state, Modifier.align(Alignment.TopCenter).padding(indicatorPadding))
+        PullIndicator(state, behind, Modifier.align(Alignment.TopCenter).padding(indicatorPadding))
     }
 }
 
 @Composable
-private fun PullIndicator(state: PullToRefreshState, modifier: Modifier) {
-    if (neiro.look.lookPull(state, refreshing = false, modifier)) return
+private fun PullIndicator(state: PullToRefreshState, behind: Dp, modifier: Modifier) {
+    if (neiro.look.lookPull(state, refreshing = false, modifier, behind)) return
     PullToRefreshDefaults.Indicator(
         modifier = modifier,
         isRefreshing = false,

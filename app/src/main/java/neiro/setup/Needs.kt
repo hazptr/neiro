@@ -20,6 +20,8 @@ import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
 import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
+import neiro.updates.RunningUpdate
+import neiro.updates.UpdateRuns
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.backup.service.BackupPreferences
@@ -32,6 +34,7 @@ sealed interface Need {
     data object Stopped : Need
     data class BadFile(val problem: FileProblem) : Need
     data class Getting(val done: Int, val total: Int) : Need
+    data class Updating(val done: Int, val total: Int) : Need
     data object Unreachable : Need
 
     /** The app may not install [sources]. */
@@ -47,12 +50,12 @@ sealed interface Need {
 
     /** It is under way, or answers what the user just did: said wherever they are. */
     val isNow: Boolean get() = this is Restoring || this is Getting || this is BadFile ||
-        (this is OldMusic && line.isNow)
+        this is Updating || (this is OldMusic && line.isNow)
 
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
-            is Restoring, Stopped, is BadFile, is NotRestored, NoFolder, is OldMusic, is LoggedOut -> false
+            is Restoring, Stopped, is BadFile, is Updating, is NotRestored, NoFolder, is OldMusic, is LoggedOut -> false
         }
 
     val isAboutStorage: Boolean
@@ -71,6 +74,7 @@ internal data class NeedFacts(
     /** The missing ones the user was shown no store has. */
     val seen: Set<Long> = emptySet(),
     val getting: Getting = Getting(),
+    val updating: RunningUpdate? = null,
     val notRestored: Int = 0,
     val noFolder: Boolean = false,
     val oldMusic: OldMusicLine? = null,
@@ -103,6 +107,7 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
             if (elsewhere.isNotEmpty()) add(Need.Elsewhere(elsewhere))
         }
     }
+    facts.updating?.let { add(Need.Updating(it.done, it.total)) }
     if (facts.notRestored > 0) add(Need.NotRestored(facts.notRestored))
     if (facts.noFolder) add(Need.NoFolder)
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
@@ -124,6 +129,7 @@ class Needs(
     trackers: TrackerManager,
     db: NeiroDb,
     oldMusic: OldMusic,
+    updates: UpdateRuns,
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
 
@@ -189,8 +195,10 @@ class Needs(
             noFolder,
             loggedOut,
             // One question at a time
-            combine(oldMusic.line, setup.stage) { line, stage -> line.takeIf { stage == SetupStage.DONE } },
-        ) { restore, sources, noFolder, loggedOut, oldMusic ->
+            combine(oldMusic.line, setup.stage, updates.running) { line, stage, updating ->
+                NeedFacts(oldMusic = line.takeIf { stage == SetupStage.DONE }, updating = updating)
+            },
+        ) { restore, sources, noFolder, loggedOut, atWork ->
             needs(
                 sources.copy(
                     restoring = restore.restoring,
@@ -198,7 +206,8 @@ class Needs(
                     problem = restore.problem,
                     notRestored = restore.notRestored,
                     noFolder = noFolder,
-                    oldMusic = oldMusic,
+                    oldMusic = atWork.oldMusic,
+                    updating = atWork.updating,
                     loggedOut = loggedOut,
                 ),
             )

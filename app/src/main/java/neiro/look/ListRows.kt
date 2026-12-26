@@ -136,9 +136,9 @@ private fun TouchRow(
     )
 }
 
-/** What was read, by its cover. */
+/** What was read, by its cover, in every look the size it has in Updates. Always true: Mihon's row isn't used. */
 @Composable
-fun lookHistoryRow(
+fun historyRow(
     history: HistoryWithRelations,
     timeFormatter: DateTimeFormatter,
     onClickCover: () -> Unit,
@@ -147,7 +147,6 @@ fun lookHistoryRow(
     onClickFavorite: () -> Unit,
     modifier: Modifier,
 ): Boolean {
-    if (LocalLook.current == Look.MATERIAL) return false
     val colors = lookColors
     val pick = rememberPick(history.mangaId)
     val toggle = pick?.toggle

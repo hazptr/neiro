@@ -106,6 +106,7 @@ class PreviewMetaTest {
         row shouldBe ChapterRow(
             locked = true,
             unlocksAt = null,
+            isDated = true,
             note = "Premium",
             languageName = "Spanish",
             volume = null,
@@ -139,6 +140,24 @@ class PreviewMetaTest {
             it.unlocksAt shouldBe null
         }
         chapterRow(chapter.copy(contentAccess = ContentAccess.Unlocked), 0) { null }.locked shouldBe false
+    }
+
+    @Test
+    fun `a chapter still to come has a date only when its source gave one`() {
+        val fetched = Instant.fromEpochMilliseconds(500_000_040)
+        fun dated(at: Long, access: ContentAccess) = chapterRow(
+            Chapter.create().copy(
+                dateFetch = fetched,
+                dateUpload = Instant.fromEpochMilliseconds(at),
+                contentAccess = access,
+            ),
+            now = 600_000_000,
+        ) { null }.isDated
+        val scheduled = ContentAccess.Scheduled(Instant.fromEpochMilliseconds(900_000_000))
+        dated(500_000_000, scheduled) shouldBe false
+        dated(400_000_000, scheduled) shouldBe true
+        dated(900_000_000, scheduled) shouldBe true
+        dated(500_000_000, ContentAccess.Open) shouldBe true
     }
 
     @Test

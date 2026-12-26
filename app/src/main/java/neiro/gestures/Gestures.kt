@@ -62,6 +62,7 @@ enum class Gesture(val title: StringResource, val does: StringResource, vararg v
         MR.strings.action_copy_to_clipboard,
         MR.strings.neiro_live_series_page,
     ),
+    PAGE_DESCRIPTION(MR.strings.neiro_gesture_hold_description, MR.strings.copy, MR.strings.neiro_live_series_page),
     CHAPTER(MR.strings.neiro_gesture_hold_chapter, MR.strings.neiro_match_select, MR.strings.neiro_live_series_page),
     READER_TITLE_TAP(
         MR.strings.neiro_gesture_tap_title,
