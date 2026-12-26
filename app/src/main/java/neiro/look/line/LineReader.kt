@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -188,6 +189,7 @@ private fun RowScope.Tool(icon: ImageVector, name: StringResource, onClick: () -
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = lookColors.ink)
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         BasicText(
             text = stringResource(name),
             modifier = Modifier.padding(top = 2.dp),
@@ -195,7 +197,7 @@ private fun RowScope.Tool(icon: ImageVector, name: StringResource, onClick: () -
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             // Four names side by side: smaller rather than cut off where the text is large
-            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp / scale, maxFontSize = 13.sp, stepSize = 0.5.sp),
         )
     }
 }
