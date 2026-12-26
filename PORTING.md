@@ -544,7 +544,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`ListRows`), section titles (`SectionHeader`). `AppLookParts` adds the reader's menu, which each look still lays out
   itself; `MaterialParts` is Material's. Each look is in its own package (`line`, `cut`). A hook in Mihon's files
   draws its part and returns true, or returns false and Mihon's code goes on, so with Material every hook is false and the
-  code below it is Mihon's. Hooks, one call each unless said otherwise:
+  code below it is Mihon's (but `lookTitle` draws a chapter's name that goes the other way than the layout, which would
+  start at its end). Hooks, one call each unless said otherwise:
   - `TachiyomiTheme`: `BaseTachiyomiTheme`'s `content` goes through `PickedLook` (always the same calls, so a change of
     look keeps every screen's state).
   - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
@@ -569,6 +570,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     use only needs the import changed (grep for `material3.` and the name). They take the parameters used so far.
   - `SectionCard` (presentation-core) and `ExtensionPill`: `lookSection`, `lookTag` first.
     `AppThemeModePreferenceWidget`'s and `DownloadQueueScreen`'s title content: `lookSegments`, `lookTitle` first.
+  - `neiro.look.wholeWords` as the `autoSize` of `AppThemePreferenceWidget`'s names and of
+    `AppThemeModePreferenceWidget`'s, there with `maxLines = 1`: a word gets smaller instead of breaking.
   - The icons are SVGs in `icons/custom-material-symbols` (`line`, `cut`), two more nested packs in its build file, which
     presentation-core now depends on. Strings `neiro_look_*`. The looks' fonts (presentation-core's `res/font`) have
     their licences in `app/config`, which `aboutLibraries` in `app/build.gradle.kts` adds to the licences screen.

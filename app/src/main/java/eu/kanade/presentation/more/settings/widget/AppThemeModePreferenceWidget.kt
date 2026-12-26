@@ -45,7 +45,7 @@ internal fun AppThemeModePreferenceWidget(
                             options.size,
                         ),
                     ) {
-                        Text(stringResource(labelRes))
+                        Text(stringResource(labelRes), maxLines = 1, autoSize = neiro.look.wholeWords())
                     }
                 }
             }
