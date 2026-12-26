@@ -13,9 +13,11 @@ Needs Android 10 or newer.
 - A line that tells when a restore or a library update is running.
 - The setup asks about notifications. Neiro settings can turn them on later.
 - Swipe messages at the bottom away.
+- Tablets: the series can be on the left or the right of its chapters.
 
 ### Changed
 - Series page: the cover sits at the top, over the banner, and there is no button row anymore.
+- Tablets: the banner goes over the whole series page, and Continue sits under the series.
 - The line over the chapters says how many are unread, next to search, Sort and Filter.
 - The library and Try next open much faster.
 - Covers load by themselves after a restore.
@@ -27,6 +29,8 @@ Needs Android 10 or newer.
 - Locked chapters are left out of downloads. If new chapters download by themselves, they do once they open.
 
 ### Fixed
+- "Neiro isn't responding" after leaving the app with an extension's install question open.
+- Black lines between pages, in the high quality long strip.
 - Animated pages staying black until they were fully loaded, in the high quality reader.
 - Opening a chapter marking the previous one as read, in the high quality long strip.
 - Holding a page picking the wrong one, in the high quality long strip.
