@@ -91,6 +91,7 @@ import mihon.core.navigation.Navigator
 import neiro.discover.DiscoverGraph
 import neiro.gestures.rememberTabHolds
 import neiro.library.AllViewsSheet
+import neiro.library.LibraryAhead
 import neiro.library.LocalViewsAtSide
 import neiro.library.rememberSideTree
 import neiro.look.BarMetrics
@@ -192,6 +193,7 @@ private fun SetUpHome(
         // From one of Home's lists to Reading first
         if (place != current) tabNavigator.replaceAll(HomeRoute) else tabNavigator.pop()
     }
+    LibraryAhead()
     val needs = currentNeeds()
     CompositionLocalProvider(LocalHomeTabNavigator provides tabNavigator) {
         HomeLayout(
