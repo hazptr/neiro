@@ -9,6 +9,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -16,14 +17,15 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.screen.SettingsLibraryScreen
+import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import neiro.home.HomePreferences
 import neiro.home.HomeTabs
 import neiro.library.hasName
-import neiro.look.lookColors
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -117,21 +119,23 @@ data object GesturesScreen : SearchableSettings {
     private fun fixed(place: StringResource, without: Gesture? = null) =
         Gesture.entries.filter { place in it.places && it != without }.map { row(stringResource(it.title), it.does) }
 
-    /** One that can't change, on one line; those that can have what they do under them. */
+    /** One that can't change, on one line and disabled; those that can have what they do under them. */
     @Composable
     private fun row(title: String, does: StringResource): Preference.PreferenceItem<out Any, out Any> {
         val text = stringResource(does)
-        return Preference.PreferenceItem.TextPreference(
-            title = title,
-            widget = {
-                Text(
-                    text = text,
-                    modifier = Modifier.widthIn(max = 160.dp).padding(start = 8.dp),
-                    color = lookColors.mid,
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-        )
+        return Preference.PreferenceItem.CustomPreference(title) {
+            TextPreferenceWidget(
+                title = title,
+                enabled = false,
+                widget = {
+                    Text(
+                        text = text,
+                        modifier = Modifier.widthIn(max = 160.dp).padding(start = 8.dp).alpha(DISABLED_ALPHA),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+            )
+        }
     }
 }
