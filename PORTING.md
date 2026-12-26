@@ -457,8 +457,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the words on Home and return false in a tab and while selecting. An action Mihon adds to one of the
   bars goes there too; New's refresh is in the list's heading (`UpdatesHeader`). Selecting in History is
   `neiro.history`: `HistoryViewModel` has the `selection`, `removeSelected` and `Dialog.DeleteSelected`, `HistoryScreen` the
-  bar and `PickingHistory` round its list, `HistoryItem` `historyRow` for its `clickable`, `historyCover` on its cover and
-  no buttons while `isPickingHistory`. History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`):
+  bar and `PickingHistory` round its list; the rows are `neiro.look.historyRow` in every look (first in `HistoryItem`, whose own
+  row after it isn't used). History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`):
   `HistoryTab` wraps its `HistoryScreen` in `HistoryOrFind` and gives it `find::search` for `onSearchQueryChange`, so Mihon's
   `searchQuery` stays null and its search in the database isn't reached. Find's Unread counts by `neiroHistory.sq`, whose
   condition is `libraryView.sq`'s: a change there goes there too. `DownloadQueueScreen`'s `navigateUp`
@@ -543,12 +543,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
     in `UpIcon`. `TabbedDialog` (in its `Row`, before the tab row, with the overflow menu repeated):
     `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
-  - `HistoryItem`, `ReaderAppBars` (all its parameters, in order; a parameter
+  - `ReaderAppBars` (all its parameters, in order; a parameter
     Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
     `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`:
     `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`.
     `ChapterDownloadIndicator`: `lookIcon` round the
-    downloaded mark; it and the downloading one have a `contentDescription`, as `HistoryItem`'s cover does.
+    downloaded mark; it and the downloading one have a `contentDescription`.
   - `MainActivity.kt`: a cover's flight from the library into its series page (`neiro.look.CoverFlight.kt`): the three
     transition specs of `NavigatorDisplay` (`flightTransition(...) ?:` before Mihon's, `flightLeftByGesture` first in
     the predictive one) and `CoverFlightHost` after it.
