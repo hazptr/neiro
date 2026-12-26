@@ -73,9 +73,8 @@ object LibraryCovers {
             if (isWifi) addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             if (isUnmetered) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         }.build()
-        // The type is for Android 8, which can't ask for Wi-Fi
-        val type = if (isUnmetered || isWifi) NetworkType.UNMETERED else NetworkType.CONNECTED
-        return Constraints.Builder().setRequiredNetworkRequest(network, type).build()
+        // The type only counts before Android 9
+        return Constraints.Builder().setRequiredNetworkRequest(network, NetworkType.CONNECTED).build()
     }
 }
 
