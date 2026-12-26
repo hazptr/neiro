@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +59,7 @@ import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.Share
 import neiro.library.HiddenSeries
 import neiro.look.lookMargin
+import neiro.ui.SnackbarHost
 import neiro.updates.UpdateLists.failures
 import neiro.updates.UpdateLists.skips
 import tachiyomi.core.common.i18n.stringResource

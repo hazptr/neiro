@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import neiro.downloads.DownloadLocation
 import neiro.extension.ExtensionAutoUpdates
+import neiro.ui.SnackbarHost
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.Source

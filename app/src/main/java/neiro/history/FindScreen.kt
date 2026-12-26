@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import neiro.look.lookCoverShape
 import neiro.scroll.monthLabels
 import neiro.story.Quiet
 import neiro.story.Word
+import neiro.ui.SnackbarHost
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.i18n.MR

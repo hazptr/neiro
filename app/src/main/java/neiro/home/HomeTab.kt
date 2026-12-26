@@ -29,7 +29,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -88,6 +87,7 @@ import neiro.look.lookColors
 import neiro.preview.SeriesPullRefresh
 import neiro.setup.emptyLibraryActions
 import neiro.tray.coverTaps
+import neiro.ui.SnackbarHost
 import neiro.undo.ReadMarks
 import neiro.undo.offerUndo
 import neiro.updates.UpdateNotices
