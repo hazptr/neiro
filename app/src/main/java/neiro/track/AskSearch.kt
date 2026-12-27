@@ -16,7 +16,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
-import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -26,6 +25,7 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.presentation.core.util.isTabletUi
+import neiro.settings.NeiroSettingsScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 
@@ -81,7 +81,7 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long? = null, onTrackin
                         "${stringResource(MR.strings.neiro_start_tracking)}: ${stringResource(start.title)}"
                     }
                     say(message, context.stringResource(MR.strings.label_settings)) {
-                        navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+                        navigator.openSettings(NeiroSettingsScreen, isTabletUi)
                     }
                 }
             }

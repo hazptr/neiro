@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 @SingleIn(AppScope::class)
 class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
 
-    // It takes 30 searches a minute, five at once
+    // Its limit for searches, 30 a minute and five at once, which lookups by id are kept to
     private val client by lazy {
         networkHelper.client.newBuilder().rateLimit(permits = 5, period = 15.seconds).build()
     }
@@ -42,15 +42,6 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         val path = Site.entries.find { it.tracker == tracker }?.path ?: return emptyList()
         val theirs = if (tracker == MangaTracker.MangaUpdates) id.toLongOrNull()?.toString(BASE_36) ?: id else id
         return get(url("source/$path").addPathSegment(theirs).build(), ById.serializer())?.data?.series.orEmpty()
-    }
-
-    suspend fun byTitle(title: String): List<Entry> {
-        val url = url("series/search")
-            .addQueryParameter("q", title)
-            .addQueryParameter("type_not", "novel")
-            .addQueryParameter("limit", "25")
-            .build()
-        return get(url, Found.serializer())?.data.orEmpty()
     }
 
     private suspend fun single(id: String): Entry? =
@@ -89,16 +80,10 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     private class Single(val data: Entry)
 
     @Serializable
-    private class Found(val data: List<Entry>)
-
-    @Serializable
     data class Entry(
         val id: Long,
         val type: String,
         @SerialName("merged_with") val mergedWith: Long? = null,
-        val titles: List<Title>? = null,
-        val authors: List<String>? = null,
-        val artists: List<String>? = null,
         val source: Map<String, SourceId?> = emptyMap(),
     ) {
         /** Its id on each tracker that has it. */
@@ -111,9 +96,6 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
                 }
             }
     }
-
-    @Serializable
-    data class Title(val title: String)
 
     @Serializable
     data class SourceId(val id: JsonPrimitive? = null)

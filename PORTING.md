@@ -870,8 +870,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
   for a status, number, date and unlinking are Mihon's.
 - **Start tracking:** `pref_neiro_start_tracking` is Ask, Automatic or Off (`StartTracking`). `neiro.track.TrackFinder` finds a
-  series' entries for both: by the ids its source names, those `MangaBakaCatalog` has for them, or an exact name and
-  author (`SameSeries`). `AutoTracking` links in `AutoTrackingWorker`: what was picked under Ask, or by itself a series
+  series' entries for both, only from the ids its source names: with none, nothing is looked up. With Match other trackers
+  (`pref_neiro_match_trackers`, off) `MangaBakaCatalog` gives the ids on the user's other trackers for them (`SameSeries`),
+  which is never asked while that is off. `AutoTracking` links in `AutoTrackingWorker`: what was picked under Ask, or by itself a series
   in the library with a read chapter. It never goes through `Tracker.register`: Mihon's `bind`
   sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
@@ -884,7 +885,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  - The setting in `SettingsTrackingScreen`, and `MarkNewSettingsSeen` in `AppNavGraph`'s entry for that screen.
   Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, all of them once it was skipped), as is
   when it was asked about (`TRACKING_ASKED`), so they are in backups.
 - **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page

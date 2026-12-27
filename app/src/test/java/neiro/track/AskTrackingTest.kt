@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonPrimitive
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.FakeSharedPreferences
@@ -58,7 +59,6 @@ class AskTrackingTest {
     private var manga = Manga.create().copy(
         id = 1,
         title = "Harbour",
-        author = "Aoi Mori",
         url = "/1",
         favoriteAt = now - 100.days,
         trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"),
@@ -155,6 +155,15 @@ class AskTrackingTest {
         unmockkObject(AutoTrackingWorker.Companion)
         unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
     }
+
+    private fun catalogEntry(aniList: Int, mal: Int) = MangaBakaCatalog.Entry(
+        id = 9,
+        type = "manga",
+        source = mapOf(
+            "anilist" to MangaBakaCatalog.SourceId(JsonPrimitive(aniList)),
+            "my_anime_list" to MangaBakaCatalog.SourceId(JsonPrimitive(mal)),
+        ),
+    )
 
     private fun comesUp(at: Instant = now) = runBlocking { ask.comesUp(1, at) }
 
@@ -307,7 +316,7 @@ class AskTrackingTest {
         coEvery { mal.search(any()) } throws IOException()
         find()!!.trackers.map { it.state } shouldBe listOf(FoundOn.State.THERE, FoundOn.State.NO_ANSWER)
 
-        manga = manga.copy(title = "Other")
+        manga = manga.copy(trackers = manga.trackers + (MangaTracker.AniList to "7"))
         coEvery { mal.search(any()) } coAnswers { awaitCancellation() }
         val began = Clock.System.now()
         find()!!.trackers.map { it.state } shouldBe listOf(FoundOn.State.THERE, FoundOn.State.NO_ANSWER)
@@ -315,13 +324,44 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `what isn't sure is not found, and not looked for again`() {
-        manga = manga.copy(trackers = emptyMap())
-        coEvery { catalog.byTitle(any()) } returns emptyList()
+    fun `without an id from the source nothing is asked, whatever the switch says`() {
+        for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
+            manga = manga.copy(trackers = named)
+            for (isOn in listOf(false, true)) {
+                auto.matchOthers.set(isOn)
+                find().shouldBeNull()
+                runBlocking { ask.isOffered(1) } shouldBe false
+            }
+        }
+        askedFor(0)
+        coVerify(exactly = 0) { mal.search(any()) }
+        coVerify(exactly = 0) { catalog.byId(any(), any()) }
+    }
+
+    @Test
+    fun `other trackers come in with the switch on, and go with it`() {
+        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
+        coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(catalogEntry(5, 6))
+        find()!!.trackers shouldBe listOf(FoundOn(2, FoundOn.State.THERE, "5"))
+        coVerify(exactly = 0) { catalog.byId(any(), any()) }
+        coVerify(exactly = 0) { mal.search(any()) }
+
+        auto.matchOthers.set(true)
+        find()!!.trackers shouldBe
+            listOf(FoundOn(2, FoundOn.State.THERE, "5"), FoundOn(1, FoundOn.State.THERE, "6"))
+
+        auto.matchOthers.set(false)
+        find()!!.trackers.map { it.trackerId } shouldBe listOf(2L)
+        coVerify(exactly = 1) { catalog.byId(any(), any()) }
+    }
+
+    @Test
+    fun `an id that leads nowhere offers nothing, and isn't followed again`() {
+        coEvery { aniList.search(any()) } returns emptyList()
+        coEvery { mal.search(any()) } returns emptyList()
         repeat(2) { find().shouldBeNull() }
         runBlocking { ask.known(1) }.shouldBeNull()
-        coVerify(exactly = 1) { catalog.byTitle(any()) }
-        askedFor(0)
+        askedFor(1)
     }
 
     @Test
@@ -333,13 +373,13 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `what was found is known from then on, until the series says something else`() {
+    fun `what was found is known from then on, until the source names another id`() {
         runBlocking { ask.known(1) }.shouldBeNull()
         val found = find()
         find() shouldBe found
         runBlocking { ask.known(1) } shouldBe found
         askedFor(1)
-        manga = manga.copy(author = "Someone")
+        manga = manga.copy(trackers = manga.trackers + (MangaTracker.AniList to "7"))
         runBlocking { ask.known(1) }.shouldBeNull()
     }
 
@@ -406,19 +446,21 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `picking another entry looks for the others by it`() = runBlocking<Unit> {
+    fun `picking another entry leaves the others alone with the switch off`() = runBlocking<Unit> {
+        val offer = ask.offer(1, find()!!, AskedBy.ADDING)!!
+        offer.search(2)
+        offer.pick(ask, entry(2, "Harbour lights"))
+        offer.found.title shouldBe "Harbour lights"
+        offer.selected.map { it.trackerId to it.id } shouldBe listOf(2L to "42", 1L to "6")
+        coVerify(exactly = 0) { catalog.byId(any(), any()) }
+    }
+
+    @Test
+    fun `picking another entry looks for the others by it with the switch on`() = runBlocking<Unit> {
+        auto.matchOthers.set(true)
         val offer = ask.offer(1, find()!!, AskedBy.ADDING)!!
         offer.toggle(2)
-        coEvery { catalog.byId(MangaTracker.AniList, "42") } returns listOf(
-            MangaBakaCatalog.Entry(
-                id = 9,
-                type = "manga",
-                source = mapOf(
-                    "anilist" to MangaBakaCatalog.SourceId(kotlinx.serialization.json.JsonPrimitive(42)),
-                    "my_anime_list" to MangaBakaCatalog.SourceId(kotlinx.serialization.json.JsonPrimitive(60)),
-                ),
-            ),
-        )
+        coEvery { catalog.byId(MangaTracker.AniList, "42") } returns listOf(catalogEntry(42, 60))
         offer.search(2)
         offer.pick(ask, entry(2, "Harbour lights"))
         offer.searching.shouldBeNull()
@@ -429,7 +471,7 @@ class AskTrackingTest {
 
     @Test
     fun `picking one that wasn't found leaves the others as they are`() = runBlocking<Unit> {
-        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"))
+        auto.matchOthers.set(true)
         coEvery { mal.search("id:6") } returns emptyList()
         coEvery { catalog.byId(any(), any()) } returns emptyList()
         val offer = ask.offer(1, find()!!, AskedBy.ADDING)!!

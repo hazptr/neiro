@@ -51,8 +51,7 @@ class AskOffer(val manga: Manga, val place: Double?, found: Found, val by: Asked
         val trackerId = searching ?: return
         searching = null
         left -= trackerId
-        val isOther = found.trackers.any { it.trackerId == trackerId && it.isThere }
-        asking = found.trackers.filter { isOther || !it.isThere }.mapTo(HashSet()) { it.trackerId }
+        asking = ask.others(found, trackerId).toSet() + trackerId
         try {
             found = ask.pick(manga, found, trackerId, entry)
         } finally {

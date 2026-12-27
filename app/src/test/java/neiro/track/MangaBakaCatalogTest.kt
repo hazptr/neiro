@@ -32,7 +32,6 @@ class MangaBakaCatalogTest {
     )
 
     private fun entry(id: Int, merged: Int? = null) = """{"id":$id,"type":"manga","state":"active","merged_with":$merged,
-        "titles":[{"title":"Harbour","language":"en"}],"authors":null,"artists":["A B"],
         "source":{"anilist":{"id":5,"rating":9.1},"anime_planet":{"id":"harbour"},"kitsu":{"id":null},
         "manga_updates":{"id":"pb8uwds"},"my_anime_list":null}}"""
 
@@ -62,7 +61,7 @@ class MangaBakaCatalogTest {
     fun `what it doesn't know is nothing, a failure is a failure`() = runBlocking<Unit> {
         catalog.byId(MangaTracker.AniList, "6") shouldBe emptyList()
         catalog.byId(MangaTracker.Hikka, "x") shouldBe emptyList()
-        answers["series/search"] = 429 to "{}"
-        shouldThrow<HttpException> { catalog.byTitle("Harbour") }.code shouldBe 429
+        answers["source/anilist/7"] = 429 to "{}"
+        shouldThrow<HttpException> { catalog.byId(MangaTracker.AniList, "7") }.code shouldBe 429
     }
 }

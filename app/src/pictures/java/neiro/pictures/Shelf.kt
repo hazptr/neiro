@@ -311,9 +311,13 @@ internal object Shelf {
                 // The app's own local source: any other would be missing
                 db.manga(series.id, series.url, source = 0, favorite = series.id != found.id)
                 db.exec(
-                    "UPDATE manga SET remote_title = ?, remote_cover = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
+                    """
+                    UPDATE manga SET remote_title = ?, remote_cover = ?, remote_trackers = ?, remote_memo = CAST('{}' AS BLOB)
+                    WHERE id = ?
+                    """,
                     series.title,
                     series.thumbnailUrl,
+                    """{"myanimelist":"1","anilist":"2","mangaupdates":"7"}""",
                     series.id,
                 )
                 db.exec("INSERT INTO manga_category VALUES (?, ?)", series.id, item.libraryManga.categories.single())

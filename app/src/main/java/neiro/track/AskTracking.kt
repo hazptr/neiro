@@ -22,7 +22,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.library.SeriesKey
-import neiro.names.SeriesName
 import neiro.network.FailedAnswers
 import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.Preference
@@ -122,9 +121,16 @@ class AskTracking(
     }
 
     /**
-     * [before] with what the user picked, [entry] of the tracker [trackerId]: the others are looked for by it, all of
-     * them when [trackerId] had another one.
+     * The other trackers of [found] that are looked for by an entry picked on [trackerId]: all of them when that had
+     * another one, else those without one. None unless trackers are matched.
      */
+    fun others(found: Found, trackerId: Long): List<Long> {
+        if (!finder.matchOthers.get()) return emptyList()
+        val isOther = found.trackers.any { it.trackerId == trackerId && it.isThere }
+        return found.trackers.filter { it.trackerId != trackerId && (isOther || !it.isThere) }.map { it.trackerId }
+    }
+
+    /** [before] with what the user picked, [entry] of the tracker [trackerId], and what [others] have for it. */
     suspend fun pick(
         manga: Manga,
         before: Found,
@@ -134,11 +140,11 @@ class AskTracking(
         val site = TrackFinder.trackerOf(trackerId)!!
         val id = TrackFinder.idOf(site, entry)
         val isOther = before.trackers.any { it.trackerId == trackerId && it.isThere }
-        val wanted = before.trackers.filter { it.trackerId != trackerId && (isOther || !it.isThere) }
-            .mapNotNull { on -> finder.loggedIn(on.trackerId)?.let { TrackFinder.trackerOf(on.trackerId)!! to it } }
+        val wanted = others(before, trackerId)
+            .mapNotNull { other -> finder.loggedIn(other)?.let { TrackFinder.trackerOf(other)!! to it } }
             .toMap()
         val ids = try {
-            finder.idsBy(site, id)
+            if (wanted.isEmpty()) emptyMap() else finder.idsBy(site, id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -215,15 +221,9 @@ class AskTracking(
         }
     }
 
-    /** What is known of [manga] and which [trackers] are asked: with something else of it they are asked again. */
+    /** The ids the source names for [manga] and which [trackers] are asked: with others they are asked again. */
     internal fun aboutOf(manga: Manga, trackers: Collection<Tracker>): Int =
-        listOf(
-            SeriesName.all(manga),
-            manga.author,
-            manga.artist,
-            manga.trackers.mapKeys { it.key.key },
-            trackers.map { it.id }.sorted(),
-        ).hashCode()
+        listOf(manga.trackers.mapKeys { it.key.key }, trackers.map { it.id }.sorted()).hashCode()
 
     /** What [tracker] said: its [entry] with [id], and that on the user's list. */
     private class Answer(

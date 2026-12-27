@@ -43,9 +43,9 @@ class AutoTrackingTest {
     private var manga = Manga.create().copy(
         id = 1,
         title = "Harbour",
-        author = "Aoi Mori",
         url = "/1",
         favoriteAt = Instant.fromEpochSeconds(1),
+        trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"),
     )
     private var isRead = true
     private var tracked = emptyList<Track>()
@@ -108,7 +108,6 @@ class AutoTrackingTest {
         mockkObject(AutoTrackingWorker.Companion)
         every { AutoTrackingWorker.start(any()) } just runs
         coEvery { catalog.byId(any(), any()) } returns emptyList()
-        coEvery { catalog.byTitle(any()) } returns emptyList()
     }
 
     @AfterEach
@@ -120,13 +119,18 @@ class AutoTrackingTest {
     private fun entry(aniList: Int, mal: Int?) = MangaBakaCatalog.Entry(
         id = 9,
         type = "manga",
-        titles = listOf(MangaBakaCatalog.Title("harbour")),
-        authors = listOf("MORI Aoi"),
         source = mapOf(
             "anilist" to MangaBakaCatalog.SourceId(JsonPrimitive(aniList)),
             "my_anime_list" to mal?.let { MangaBakaCatalog.SourceId(JsonPrimitive(it)) },
         ),
     )
+
+    private fun linkedOn(tracker: Long, id: Long) = mockk<Track> {
+        every { trackerId } returns tracker
+        every { remoteId } returns id
+    }
+
+    private fun asked(count: Int) = coVerify(exactly = count) { catalog.byId(any(), any()) }
 
     private fun starts(count: Int) = verify(exactly = count) { AutoTrackingWorker.start(any()) }
 
@@ -186,64 +190,79 @@ class AutoTrackingTest {
 
     @Test
     fun `the source's ids are enough`() = runBlocking<Unit> {
+        auto.matchOthers.set(true)
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to " 5 ", MangaTracker.MyAnimeList to "6"))
         auto.onRead(1)
         auto.run() shouldBe true
         linked shouldBe listOf(2L to "id:5", 1L to "id:6")
-        coVerify(exactly = 0) { catalog.byId(any(), any()) }
+        asked(0)
     }
 
     @Test
-    fun `an id the source names, or the user linked, gives the others`() = runBlocking<Unit> {
+    fun `without an id from the source nothing is looked up, also when the user linked another tracker`() =
+        runBlocking<Unit> {
+            auto.matchOthers.set(true)
+            for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
+                manga = manga.copy(trackers = named)
+                auto.onRead(1)
+            }
+            manga = manga.copy(trackers = emptyMap())
+            tracked = listOf(linkedOn(2, 5))
+            auto.onRead(1)
+            starts(0)
+            auto.run() shouldBe true
+            linked.shouldBeEmpty()
+            asked(0)
+        }
+
+    @Test
+    fun `an id the source names gives the others only with the switch on`() = runBlocking<Unit> {
         coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
         auto.onRead(1)
         auto.run() shouldBe true
-        linked shouldBe listOf(2L to "id:5", 1L to "id:6")
+        linked shouldBe listOf(2L to "id:5")
+        asked(0)
+
+        tracked = listOf(linkedOn(2, 5))
+        auto.onRead(1)
+        starts(1)
 
         linked.clear()
-        manga = manga.copy(trackers = emptyMap())
-        tracked = listOf(
-            mockk {
-                every { trackerId } returns 2
-                every { remoteId } returns 5
-            },
-        )
-        auto.onRead(1)
-        auto.run() shouldBe true
-        linked shouldBe listOf(1L to "id:6")
-        coVerify(exactly = 0) { catalog.byTitle(any()) }
-    }
-
-    @Test
-    fun `the title gives what no id does, and a series it doesn't settle is asked for once`() = runBlocking<Unit> {
-        coEvery { catalog.byTitle("Harbour") } returns listOf(entry(aniList = 5, mal = null))
-        auto.onRead(1)
-        auto.run() shouldBe true
-        linked shouldBe listOf(2L to "id:5")
-
-        coEvery { catalog.byTitle("Other") } returns listOf(entry(aniList = 5, mal = 6))
-        manga = manga.copy(title = "Other")
-        repeat(3) {
+        auto.matchOthers.set(true)
+        repeat(2) {
             auto.onRead(1)
             auto.run() shouldBe true
         }
-        linked.size shouldBe 1
-        coVerify(exactly = 1) { catalog.byTitle("Other") }
+        linked shouldBe listOf(1L to "id:6", 1L to "id:6")
+        asked(1)
     }
 
     @Test
-    fun `without an author the title isn't asked for`() = runBlocking<Unit> {
-        manga = manga.copy(author = null)
+    fun `an id on a tracker the user isn't on counts with the switch on`() = runBlocking<Unit> {
+        coEvery { catalog.byId(MangaTracker.Kitsu, "3") } returns listOf(entry(aniList = 5, mal = 6))
+        manga = manga.copy(trackers = mapOf(MangaTracker.Kitsu to "3"))
+        auto.onRead(1)
+        starts(0)
+        auto.matchOthers.set(true)
+        auto.onRead(1)
+        auto.run() shouldBe true
+        linked shouldBe listOf(2L to "id:5", 1L to "id:6")
+    }
+
+    @Test
+    fun `where the user linked another entry than the source names the others stay out`() = runBlocking<Unit> {
+        auto.matchOthers.set(true)
+        coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
+        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
+        tracked = listOf(linkedOn(2, 7))
         auto.onRead(1)
         auto.run() shouldBe true
         linked.shouldBeEmpty()
-        coVerify(exactly = 0) { catalog.byTitle(any()) }
     }
 
     @Test
     fun `a tracker unlinked by hand stays out, also after a migration`() = runBlocking<Unit> {
-        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"))
         auto.onUnlinked(1, 2)
         auto.onRead(1)
         auto.run() shouldBe true
@@ -260,24 +279,20 @@ class AutoTrackingTest {
 
     @Test
     fun `offline it waits and goes on later`() = runBlocking<Unit> {
-        coEvery { catalog.byTitle(any()) } throws IOException()
+        auto.matchOthers.set(true)
+        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
+        coEvery { catalog.byId(any(), any()) } throws IOException()
         auto.onRead(1)
         auto.run() shouldBe false
         linked.shouldBeEmpty()
 
-        coEvery { catalog.byTitle(any()) } returns listOf(entry(aniList = 5, mal = 6))
+        coEvery { catalog.byId(any(), any()) } returns listOf(entry(aniList = 5, mal = 6))
         coEvery { mal.search(any()) } throws IOException()
         auto.run() shouldBe false
         linked shouldBe listOf(2L to "id:5")
 
-        tracked = listOf(
-            mockk {
-                every { trackerId } returns 2
-                every { remoteId } returns 5
-            },
-        )
+        tracked = listOf(linkedOn(2, 5))
         coEvery { mal.search("id:6") } returns listOf(TrackSearch().apply { title = "back" })
-        coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
         auto.run() shouldBe true
         linked shouldBe listOf(2L to "id:5", 1L to "back")
         auto.run() shouldBe true
@@ -285,7 +300,6 @@ class AutoTrackingTest {
 
     @Test
     fun `an entry a tracker no longer has isn't tried again`() = runBlocking<Unit> {
-        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"))
         coEvery { aniList.search(any()) } throws HttpException(404)
         auto.onRead(1)
         auto.run() shouldBe true

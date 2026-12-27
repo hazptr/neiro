@@ -93,7 +93,7 @@ internal val askSome = found(
 
 /** Logged in to the trackers with [ids], as long as this is shown. */
 @Composable
-private fun LoggedIn(ids: List<Long>, content: Screen) {
+internal fun LoggedIn(ids: List<Long>, content: Screen) {
     val trackers = RuntimeEnvironment.getApplication().appGraph.trackerManager
     remember { ids.forEach { trackers.get(it)!!.saveCredentials("reader", "secret") } }
     DisposableEffect(Unit) { onDispose { ids.forEach { trackers.get(it)!!.saveCredentials("", "") } } }

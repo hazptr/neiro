@@ -41,7 +41,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** How a series gets onto the trackers the user is logged in to. */
+/** How a series whose source names it on a tracker gets onto those the user is logged in to. */
 enum class StartTracking(val title: StringResource) {
     /** What is found is shown where the series is, and linked when the user says so ([AskTracking]). */
     ASK(MR.strings.neiro_tracking_ask),
@@ -53,7 +53,7 @@ enum class StartTracking(val title: StringResource) {
 
 /**
  * Links series to their entries on trackers without anyone waiting for it: those the user picked ([track]), and with
- * [StartTracking.AUTOMATIC] any in the library with a read chapter. One already on the user's list stays as it is
+ * [StartTracking.AUTOMATIC] those in the library with a read chapter whose source names an id. One already on the user's list stays as it is
  * ([ListEntry]). A tracker unlinked by hand isn't linked to that series again.
  */
 @Inject
@@ -70,6 +70,7 @@ class AutoTracking(
     preferenceStore: PreferenceStore,
 ) {
     val start = preferenceStore.getEnum("pref_neiro_start_tracking", StartTracking.ASK)
+    val matchOthers get() = finder.matchOthers
 
     /** The series still to be looked at, by id. */
     private val waiting = preferenceStore.getStringSet(

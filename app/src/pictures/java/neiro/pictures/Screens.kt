@@ -247,6 +247,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
     "settings-appearance" to { AppearanceScreen.Content() },
+    "settings-neiro-trackers" to { LoggedIn(listOf(1, 2)) { NeiroSettingsScreen.Content() } },
     "reader" to { Reader() },
 )
 
