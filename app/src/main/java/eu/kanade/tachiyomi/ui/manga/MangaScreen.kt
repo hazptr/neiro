@@ -85,8 +85,8 @@ fun MangaScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    neiro.story.storyOf(mangaId)
-    if (state is MangaViewModel.State.Loading) {
+    val isStoryKnown = neiro.story.storyOf(mangaId).isKnown
+    if (state is MangaViewModel.State.Loading || !isStoryKnown) {
         LoadingScreen(neiro.look.afterOpening())
         return
     }

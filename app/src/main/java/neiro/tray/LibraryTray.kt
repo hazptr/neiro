@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import neiro.home.HomePreferences
+import neiro.live.SeriesPlace
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.source.local.isLocal
 
@@ -44,7 +45,7 @@ class LibraryTray(
     val isMoving: Boolean get() = model.state.isMoving
 
     /** The trays among [items], in their order, with the place of each one's series. */
-    fun placed(items: List<LibraryItem>): List<Pair<Tray, Int>> = model.state.trays
+    fun placed(items: List<LibraryItem>): List<Pair<Tray<SeriesPlace>, Int>> = model.state.trays
         .mapNotNull { open -> items.indexOfFirst { it.id == open.id }.takeIf { it >= 0 }?.let { open to it } }
         .sortedBy { it.second }
 
@@ -59,7 +60,7 @@ class LibraryTray(
                 val height = sizes.of(known(series)).roundToPx() + gap.roundToPx()
                 // The change is there for the very next frame
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    model.state.open(place, rows, items.map { it.id }, height, above(), onAbove)
+                    model.state.open(id, place, rows, items.map { it.id }, { height }, above(), onAbove)
                 }
             }
         }
@@ -151,7 +152,13 @@ class LibraryTray(
      * of the row by [Tray.share].
      */
     @Composable
-    fun Content(tray: Tray, item: LibraryItem, cover: Density.(Float) -> Float, gap: Dp, modifier: Modifier) {
+    fun Content(
+        tray: Tray<SeriesPlace>,
+        item: LibraryItem,
+        cover: Density.(Float) -> Float,
+        gap: Dp,
+        modifier: Modifier,
+    ) {
         val series = item.libraryManga
         val manga = series.manga
         val width = remember(tray) { floatArrayOf(0f) }
@@ -159,7 +166,7 @@ class LibraryTray(
         val height = sizes.of(known)
         TrayPanel(
             series = known,
-            place = tray.place,
+            place = tray.content,
             sizes = sizes,
             cover = { cover(width[0]) },
             actions = remember(manga) {
@@ -186,12 +193,13 @@ fun rememberLibraryTray(above: () -> Int, onAbove: () -> Unit, onOpenSeries: (Lo
     val open = rememberUpdatedState(onOpenSeries)
     // The app was closed with it open. The list comes back at its place, which counts the tray
     val _ = rememberSaveable(
-        saver = Saver<TrayState, LongArray>(
+        saver = Saver<TrayState<SeriesPlace>, LongArray>(
             save = { state -> state.openId?.let { longArrayOf(it, state.span.toLong()) } },
             restore = { (id, span) ->
                 model.state.also {
                     if (it.openId == null) {
-                        it.restore(model.show(id, with(density) { sizes.picture.roundToPx() }), span.toInt())
+                        val place = model.show(id, with(density) { sizes.picture.roundToPx() })
+                        it.restore(id, place, span.toInt())
                     }
                 }
             },

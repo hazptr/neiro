@@ -22,7 +22,7 @@ import kotlin.time.Instant
 internal fun libraryLabels(
     items: List<LibraryItem>,
     sort: LibrarySort.Type,
-    trays: List<Pair<Tray, Int>>,
+    trays: List<Pair<Tray<*>, Int>>,
     covered: () -> Int,
 ): ScrollLabels {
     val day = rememberDayText()

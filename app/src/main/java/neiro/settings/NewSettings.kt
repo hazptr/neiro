@@ -52,7 +52,7 @@ enum class NewSetting(val title: StringResource, val since: Int, val page: Setti
     Look(MR.strings.neiro_look, 3947, SettingsPage.APPEARANCE),
     AppIcon(MR.strings.neiro_icon, 3947, SettingsPage.APPEARANCE),
     HideBars(MR.strings.neiro_hide_bars, 3947),
-    AutoTracking(MR.strings.neiro_auto_tracking, 3947, SettingsPage.TRACKING),
+    StartTracking(MR.strings.neiro_start_tracking, 3947, SettingsPage.TRACKING),
     ;
 
     companion object {

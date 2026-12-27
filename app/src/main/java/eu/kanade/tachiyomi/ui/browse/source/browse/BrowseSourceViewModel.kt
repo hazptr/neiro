@@ -236,6 +236,7 @@ class BrowseSourceViewModel(
             }
 
             updateManga.await(update)
+            if (!manga.favorite) neiro.track.AutoTracking.instance.onAdded(manga.id)
         }
     }
 

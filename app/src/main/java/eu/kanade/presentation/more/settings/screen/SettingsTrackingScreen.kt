@@ -138,9 +138,11 @@ data object SettingsTrackingScreen : SearchableSettings {
                     .associateWith { stringResource(it.titleRes) },
                 title = stringResource(MR.strings.pref_auto_update_manga_on_mark_read),
             ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = neiro.track.AutoTracking.instance.isOn,
-                title = stringResource(MR.strings.neiro_auto_tracking),
+            Preference.PreferenceItem.ListPreference(
+                preference = neiro.track.AutoTracking.instance.start,
+                entries = neiro.track.StartTracking.entries.associateWith { stringResource(it.title) },
+                title = stringResource(MR.strings.neiro_start_tracking),
+                visible = neiro.track.hasTracker(trackerManager),
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.services),

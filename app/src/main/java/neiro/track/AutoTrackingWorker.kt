@@ -18,10 +18,14 @@ import java.util.concurrent.TimeUnit
 class AutoTrackingWorker(private val context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val tracking = context.metroGraph<AutoTrackingGraph>().autoTracking
         when {
-            context.metroGraph<AutoTrackingGraph>().autoTracking.run() -> Result.success()
+            tracking.run() -> Result.success()
             runAttemptCount + 1 < TRIES -> Result.retry()
-            else -> Result.failure()
+            else -> {
+                tracking.giveUp()
+                Result.failure()
+            }
         }
     }
 

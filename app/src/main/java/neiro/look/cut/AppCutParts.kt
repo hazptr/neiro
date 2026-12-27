@@ -1,15 +1,22 @@
 package neiro.look.cut
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -28,6 +35,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -57,6 +65,7 @@ import neiro.look.coverageBar
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.onSpot
+import neiro.tray.TRAY_BUTTON
 import neiro.ui.SheetInset
 import kotlin.math.min
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
@@ -258,6 +267,30 @@ internal object AppCutParts : AppLookParts() {
         modifier = modifier.fillMaxWidth(),
         enabled = button.enabled,
     )
+
+    @Composable
+    override fun trayButtons(no: String, onNo: () -> Unit, button: MainButton, modifier: Modifier) =
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gutterOf(TRAY_BUTTON)) {
+            Box(
+                Modifier
+                    .clickable(role = Role.Button, onClick = onNo)
+                    .panel(lookColors.tone, start = false)
+                    .fillMaxHeight()
+                    .widthIn(min = 96.dp)
+                    .padding(start = 12.dp, end = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(no, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+            CutMainButton(
+                label = button.label,
+                number = null,
+                container = button.container,
+                content = button.content,
+                onClick = button.onClick,
+                modifier = modifier.weight(1f),
+                height = TRAY_BUTTON,
+                between = true,
+            )
+        }
 
     @Composable
     override fun wordStyle(kind: WordKind) = WordStyle(

@@ -1,6 +1,7 @@
 package neiro.story
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
@@ -35,6 +37,9 @@ import neiro.preview.Banner
 import neiro.preview.ChapterLanguages
 import neiro.preview.rememberBanner
 import neiro.related.rememberSeriesRelated
+import neiro.track.AskOnPage
+import neiro.track.PageTracking
+import neiro.track.Touches
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -83,6 +88,8 @@ class Story internal constructor(
     val isAtEnd: Boolean,
 ) {
     internal val manga: Manga get() = state.manga
+
+    internal val tracking: PageTracking get() = model.tracking!!
 
     /** Until it is known, which takes a few frames, as far as the chapters tell. */
     internal val stands: SeriesStand.Kind
@@ -222,6 +229,22 @@ internal class StoryView(
     /** Where the chapters' line starts in the list. */
     var lineAt = 0
 
+    val touches = Touches()
+
+    /** What stands under the cover, the room it takes with a tray open, and where that ends. */
+    var underCover: LayoutCoordinates? = null
+    var trayRoom = 0
+    var trayEnd = 0
+
+    private val scrolls: ScrollableState? get() = pane ?: list
+
+    val isScrolling: Boolean get() = scrolls?.isScrollInProgress == true
+
+    /** Moves the series up by [by] pixels at once. */
+    fun scroll(by: Float) {
+        val _ = scrolls?.dispatchRawDelta(by)
+    }
+
     /** How high [StoryFoot] is, in pixels. */
     var footHeight by mutableIntStateOf(0)
 
@@ -329,5 +352,7 @@ fun rememberStory(
     val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
-    return Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner, isAtEnd)
+    val story = Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner, isAtEnd)
+    AskOnPage(story)
+    return story
 }

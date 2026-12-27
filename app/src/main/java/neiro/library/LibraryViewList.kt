@@ -301,12 +301,12 @@ private fun LazyGridItemScope.shuffled(shuffle: ViewShuffle, id: Long, index: In
 }
 
 /** [count] series in runs of [series], with a [tray] after the row, [span] across, of each one that is [open]. */
-private inline fun withTrays(
+internal inline fun <T> withTrays(
     count: Int,
     span: Int,
-    open: List<Pair<Tray, Int>>,
+    open: List<Pair<Tray<T>, Int>>,
     series: (from: Int, until: Int) -> Unit,
-    tray: (Tray, at: Int) -> Unit,
+    tray: (Tray<T>, at: Int) -> Unit,
 ) {
     var from = 0
     open.forEach { (opened, at) ->
@@ -320,14 +320,14 @@ private inline fun withTrays(
 }
 
 /** The middle of the cover in [column] of [span], in pixels from the start of a list [width] wide. */
-private fun LibraryGrid.middle(column: Int, span: Int, width: Float, density: Density): Float = with(density) {
+internal fun LibraryGrid.middle(column: Int, span: Int, width: Float, density: Density): Float = with(density) {
     val between = between.toPx()
     val cell = (width - padding.toPx() * 2 - between * (span - 1)) / span
     padding.toPx() + (cell + between) * column + cell / 2
 }
 
 /** Spreads the element [padding] past both sides, over the grid's own padding, so a row scrolls edge to edge. */
-private fun Modifier.edgeToEdge(padding: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.edgeToEdge(padding: Dp): Modifier = layout { measurable, constraints ->
     val extra = (padding * 2).roundToPx()
     val width = constraints.maxWidth + extra
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))

@@ -7,7 +7,7 @@ class TrayStateTest {
 
     @Test
     fun `two quick taps are a double tap, two slow ones aren't`() {
-        val state = TrayState()
+        val state = TrayState<Unit>()
         state.tap(1, 1000) shouldBe CoverTaps.Tap.Opened
         state.tap(1, 1200) shouldBe CoverTaps.Tap.Twice
         // The third starts over
@@ -17,7 +17,7 @@ class TrayStateTest {
 
     @Test
     fun `quick taps on two covers open the second`() {
-        val state = TrayState()
+        val state = TrayState<Unit>()
         state.tap(1, 1000) shouldBe CoverTaps.Tap.Opened
         state.tap(2, 1100) shouldBe CoverTaps.Tap.Opened
     }

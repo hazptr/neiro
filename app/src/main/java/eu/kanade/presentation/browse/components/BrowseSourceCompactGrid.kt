@@ -26,8 +26,11 @@ fun BrowseSourceCompactGrid(
     onMangaClick: (Manga) -> Unit,
     onMangaLongClick: (Manga) -> Unit,
 ) {
+    val ask = neiro.track.rememberAskInGrid(mangaList)
     LazyVerticalGrid(
         columns = columns,
+        state = ask.grid,
+        modifier = ask.touches.on,
         contentPadding = contentPadding + PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),
         horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
@@ -38,7 +41,7 @@ fun BrowseSourceCompactGrid(
             }
         }
 
-        items(count = mangaList.itemCount) { index ->
+        ask.items(this, count = mangaList.itemCount) { index ->
             val manga by mangaList[index]?.collectAsState() ?: return@items
             BrowseSourceCompactGridItem(
                 manga = manga,

@@ -869,9 +869,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   isn't private). Mihon's composables of the same names, in `presentation/track`, aren't shown: compare them after a
   merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
   for a status, number, date and unlinking are Mihon's.
-- **Automatic tracking:** `neiro.track.AutoTracking` (`pref_neiro_auto_tracking`, off by default) links a series in the library
-  with a read chapter to the trackers logged in to, in `AutoTrackingWorker`: by the ids its source names, those
-  `MangaBakaCatalog` has for them, or an exact name and author (`SameSeries`). It never goes through `Tracker.register`: Mihon's `bind`
+- **Start tracking:** `pref_neiro_start_tracking` is Ask, Automatic or Off (`StartTracking`). `neiro.track.TrackFinder` finds a
+  series' entries for both: by the ids its source names, those `MangaBakaCatalog` has for them, or an exact name and
+  author (`SameSeries`). `AutoTracking` links in `AutoTrackingWorker`: what was picked under Ask, or by itself a series
+  in the library with a read chapter. It never goes through `Tracker.register`: Mihon's `bind`
   sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
@@ -880,10 +881,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
     (the next update would delete it).
   - Triggers: `onRead` last in `ReaderViewModel.writeChapterProgress` (`autoTracking` in its constructor), `onAdded` in
-    `UpdateManga.awaitUpdateFavorite`, `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
+    `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
+    many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  - The switch in `SettingsTrackingScreen`, and `MarkNewSettingsSeen` in `AppNavGraph`'s entry for that screen.
-  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`), so they are in backups.
+  - The setting in `SettingsTrackingScreen`, and `MarkNewSettingsSeen` in `AppNavGraph`'s entry for that screen.
+  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, all of them once it was skipped), as is
+  when it was asked about (`TRACKING_ASKED`), so they are in backups.
+- **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
+  `PageTracking` opens it in the header (`UnderCover`, which also has the row); Browse and Home put it in their lists
+  (`AskInList`, `TryNextTray`) with the library's `TrayState`. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages`
+  line and `story.view.touches.on` on both lists, `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check,
+  or the row would push the page. `BrowseSourceComfortableGrid`, `BrowseSourceCompactGrid` and `BrowseSourceList` take
+  `state`, `modifier` and `items` from `ask`, `BrowseSourceScreen` has one `TrackMessages` line.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and
