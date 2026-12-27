@@ -954,7 +954,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Back closes the keyboard first:** `neiro.ui.BackHidesKeyboard()`, one line after `MigrationHost` in `MainActivity`; a sheet with a
   search of its own is another window and needs its own (`FilterSheet`).
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
-  the picture closes it, as any tap does in the standard one.
+  the picture closes it, as any tap does in the standard one. `key(state)` round it shows a changed cover at once.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
   renderer captures only that; `TransitionPage` does the same for its text.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
