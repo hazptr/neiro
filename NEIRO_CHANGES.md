@@ -17,8 +17,12 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Library: the pull to update starts right under the search, as in Browse.
 - Holding the series page's header highlights all of it.
 - Tabs open at once, also with a large library or many extensions, and fill in from the top.
+- A series opens at once and fills in as its text and chapters are ready.
 
 ### Fixed
+- The opening of a series stuttering, most of all on tablets.
+- Back during that opening going to Home.
+- Line: the series page's pull to refresh is the size of the other ones.
 - The filter sheet staying tall after closing one of its groups.
 - Some series' banners missing.
 - The cover viewer showing the old cover after a change.

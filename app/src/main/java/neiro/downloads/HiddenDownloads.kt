@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.story.ChapterWork
 import tachiyomi.domain.manga.model.Manga
 
 /** How many downloaded chapters of [all] the chapter filters leave out of [shown]. */
@@ -35,21 +36,14 @@ suspend fun excludedDownloads(manga: Manga, shown: Set<Long>): Int = NotOnSource
 }
 
 /**
- * How many downloaded chapters of [state]'s series (kept ones the source no longer lists included) the active chapter
+ * How many downloaded chapters of [manga] (kept ones the source no longer lists included) the active chapter
  * filters and the series' excluded groups hide.
  */
 @Composable
-fun rememberHiddenDownloads(state: MangaViewModel.State.Success): Int {
-    val filtered = remember(state.chapters, state.processedChapters) {
-        // A listed chapter's other uploads are behind its mark
-        val others = state.processedChapters.flatMapTo(HashSet()) { item -> item.others.map { it.id } }
-        val alone = state.chapters.filterNot { it.id in others }
-        hiddenDownloads(alone, state.processedChapters, ChapterList.Item::id, ChapterList.Item::isDownloaded)
-    }
+internal fun rememberHiddenDownloads(manga: Manga, work: ChapterWork): Int {
     // Excluded groups' chapters never reach the list
-    val ids = remember(state.chapters) { state.chapters.mapTo(HashSet()) { it.id } }
-    val excluded by produceState(0, state.manga.id, ids) {
-        value = withContext(Dispatchers.IO) { excludedDownloads(state.manga, ids) }
+    val excluded by produceState(0, manga.id, work.ids) {
+        value = withContext(Dispatchers.IO) { excludedDownloads(manga, work.ids) }
     }
-    return filtered + excluded
+    return work.hiddenDownloads + excluded
 }

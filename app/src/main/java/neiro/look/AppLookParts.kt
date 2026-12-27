@@ -18,6 +18,10 @@ internal abstract class AppLookParts : Parts() {
     /** How a series' page comes out of the list. */
     @Composable
     abstract fun opening(): OpeningPart
+
+    /** How that page fills in. */
+    @Composable
+    abstract fun arrival(): ArrivalPart
 }
 
 internal val Look.appParts: AppLookParts

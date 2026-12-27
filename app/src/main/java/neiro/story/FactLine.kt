@@ -22,7 +22,6 @@ import neiro.look.lookListHeading
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.nextDay
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -37,14 +36,14 @@ internal sealed interface SeriesFact {
     data class Next(val day: String) : SeriesFact
 
     companion object {
-        /** Of a series that [stands] there, by the [chapters] the page counts; null when they are none. */
-        fun of(stands: SeriesStand.Kind, chapters: List<Chapter>, nextDay: String?): SeriesFact? {
-            val unread = chapters.count { !it.read }
+        /** Of a series that [stands] there, by the [chapters] the page counts, so many [read]; null when they are none. */
+        fun of(stands: SeriesStand.Kind, chapters: Int, read: Int, nextDay: String?): SeriesFact? {
+            val unread = chapters - read
             return when {
-                chapters.isEmpty() -> null
+                chapters == 0 -> null
                 stands == SeriesStand.Kind.MIDDLE && unread > 0 -> Unread(unread)
                 stands == SeriesStand.Kind.UP_TO_DATE && nextDay != null -> Next(nextDay)
-                else -> Chapters(chapters.size)
+                else -> Chapters(chapters)
             }
         }
     }
@@ -63,7 +62,7 @@ internal fun StoryFacts(story: Story) {
     val state = story.state
     val locale = appLocale()
     val nextDay = story.nextUpdate?.let { nextDay(it.toEpochMilliseconds(), locale) }
-    val fact = SeriesFact.of(story.stands, state.counted(), nextDay)
+    val fact = SeriesFact.of(story.stands, story.work.count, story.work.read, nextDay)
     // For a few frames only its place is known
     FactLine(fact?.text().orEmpty(), isKnown = story.model.stand != null) {
         GoToButton(story)

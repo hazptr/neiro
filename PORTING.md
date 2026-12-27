@@ -296,7 +296,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series". Its Groups row opens the same sheet with only the Groups section (One per chapter, the group list with
   visibility and drag order), which replaces Mihon's `ScanlatorFilterDialog`. Changes apply at once. Each section is its
   own composable over `ChapterSheetState` and `ChapterSheetActions`; `ChapterSheet` takes the sections to show. Hooks:
-  `ui/manga/MangaScreen` makes the sheet's model once (`rememberChapterSheetModel(viewModel, successState)`, which sets
+  `ui/manga/MangaScreen` draws from `rememberChapterWork(state)` alone (all that takes longer the more chapters there
+  are, worked out off the main thread; `StoryWaits()` in place of `LoadingScreen` until the first is there; `successState` is its
+  `state`, only the dialog comes from Mihon's) and makes the sheet's model once (`rememberChapterSheetModel(viewModel, chapterWork)`, which sets
   through `MangaViewModel`'s setters) for the page (presentation's `MangaScreen` takes it as one parameter, `chapterSheet`)
   and for its `Dialog.SettingsSheet` branch. `MangaViewModel`'s
   `mangaAndChapters` combines
@@ -508,7 +510,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `floatingActionButton`, and in the list `storyItems` (in place of the info box, action row, description and
   `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`, scrolled by `story.paneScroll()`. In
   both layouts `StoryBanner` comes first in the pull to refresh, behind the list or `TwoPanelBox`, and the scroller has a
-  `bottomContentPadding`, as the foot lies over the list. In the tablet's the foot is under the first column only:
+  `bottomContentPadding`, as the foot lies over the list. While a series opens out of its cover its page is only the banner, the
+  bars and placeholders; once it is in its place it is built piece by piece (`Arrival`): `story.rows` are the
+  `chapters` of `sharedChapterItems`, and `story.listArrives(isPane)` goes on both lists' modifiers. In the tablet's the foot is under the first column only:
   `storyTail` follows `sharedChapterItems` (Line's rail on to the foot's), and `SnackbarHost` gets `overChapters(story)`. The
   status bar's signs are white on a banner: `ClockOnBanner` in `MainActivity`, after
   Mihon's `enableEdgeToEdge` effect. `neiro.story`'s `TwoSides.kt` has `TwoPanelBox`'s widths: a change there goes there too;
@@ -606,7 +610,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
     and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
     moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is
-    opened from has it; `afterOpening()` on `MangaScreen`'s `LoadingScreen`. `OpeningScreen` finds its screen by
+    opened from has it. `OpeningScreen` finds its screen by
     `NavEntry.contentKey` starting with the route's name, as Navigation makes it.
   - presentation-core: `AdaptiveSheet` (`lookSheetTop` above the phone sheet's content), `HeadingItem` and
     `TriStateItem` in `SettingsItems.kt`, `ListGroupHeader`, `Badges.kt` (both `Badge`s and `BadgeGroup`'s default shape),

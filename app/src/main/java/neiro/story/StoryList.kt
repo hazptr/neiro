@@ -44,6 +44,12 @@ internal class StoryList private constructor(
     private val lines: Map<Any, List<StoryLine>>,
     private val volumes: VolumeLines?,
 ) {
+    private val foldedKeys = folded.mapTo(HashSet<Any?>()) { "chapter-${it.id}" }
+
+    /** Where the chapter reading goes on with is among those listed; null when it isn't. */
+    val placeIndex: Int? =
+        items.indexOfFirst { it is ChapterList.Item && it.id == here }.takeIf { here != null && it >= 0 }
+
     private val above = HashMap<Long, Boolean>()
     private val below = HashMap<Long, Boolean>()
 
@@ -98,7 +104,7 @@ internal class StoryList private constructor(
     /** Whether the row [key] left the page when reading went on: a chapter folded now. */
     fun isLeftBehind(key: Any?): Boolean = when {
         items.size == ordered.size -> false
-        else -> folded.any { "chapter-${it.id}" == key }
+        else -> key in foldedKeys
     }
 
     fun at(missing: ChapterList.MissingCount): List<StoryLine> = lines[missing.id].orEmpty()

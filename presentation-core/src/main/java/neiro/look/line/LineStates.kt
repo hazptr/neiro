@@ -44,6 +44,7 @@ import neiro.look.LoadingFill
 import neiro.look.LoadingMark
 import neiro.look.LoadingSign
 import neiro.look.LookColors
+import neiro.look.LookEasing
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.partOf
@@ -133,7 +134,10 @@ internal class LineLoadingMark : LoadingMark() {
     }
 }
 
-/** The line bends under the finger, and rings out when it's let go: as deep below what it is [behind] as anywhere. */
+/**
+ * The line bends under the finger, and rings out when it's let go. Where the page goes up [behind] the clock it comes
+ * down from the top edge to the clock's foot first, and hangs from there as from a header.
+ */
 @Composable
 internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier) {
     val colors = lookColors
@@ -159,25 +163,33 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp
             val t = ring.value
             val ringing = t < RING_MS
             if (!ringing && (state.isAnimating || state.distanceFraction <= 0f || refreshing)) return@Canvas
-            fun depth(fraction: Float) =
-                (fraction * PULL.toPx() * 0.35f).coerceAtMost(DEEPEST.toPx()) * (1 + behind / DEEPEST)
+            fun depth(fraction: Float) = (fraction * PULL.toPx() * 0.35f).coerceAtMost(DEEPEST.toPx())
+            fun foot(fraction: Float) = behind.toPx() * (fraction * (PULL / DOWN)).coerceIn(0f, 1f)
             val depth = if (ringing) {
                 depth(released) * exp(-t / 110f) * cos(2 * PI * t / 170f).toFloat()
             } else {
                 depth(state.distanceFraction)
             }
-            if (abs(depth) < 0.5f) return@Canvas
+            val foot = if (ringing) {
+                foot(released) * (1 - LookEasing.transform(((t - UP_FROM) / UP_MS).coerceIn(0f, 1f)))
+            } else {
+                foot(state.distanceFraction)
+            }
+            if (abs(depth) < 0.5f && foot < 0.5f) return@Canvas
             // The header comes down with the line
             val cloth = Path().apply {
                 moveTo(0f, 0f)
                 val steps = 48
-                for (i in 0..steps) lineTo(size.width * i / steps, depth.coerceAtLeast(0f) * hang(i / steps.toFloat()))
+                for (i in 0..steps) {
+                    lineTo(size.width * i / steps, foot + depth.coerceAtLeast(-foot) * hang(i / steps.toFloat()))
+                }
+                lineTo(size.width, 0f)
                 close()
             }
             drawPath(cloth, colors.bg)
             drawPath(
                 Path().apply {
-                    line(0f, size.width, 0f, 4.dp.toPx(), bend = { depth * hang(it / size.width) }) {
+                    line(0f, size.width, foot, 4.dp.toPx(), bend = { depth * hang(it / size.width) }) {
                         LineThin.toPx() / 2 + 0.5.dp.toPx() * hang(it / size.width)
                     }
                 },
@@ -193,3 +205,8 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp
 private val PULL = 80.dp * 1.6f
 private val DEEPEST = 44.dp
 private const val RING_MS = 450
+
+/** How far the finger goes until the line is at the clock's foot, and when it goes back up after it is let go. */
+private val DOWN = 24.dp
+private const val UP_FROM = 120
+private const val UP_MS = 200f

@@ -187,10 +187,8 @@ private fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, cons
 
 /** "63 of 120" */
 @Composable
-internal fun readOf(story: Story): String {
-    val chapters = story.state.counted()
-    return stringResource(MR.strings.neiro_uploads_coverage, chapters.count { it.read }, chapters.size)
-}
+internal fun readOf(story: Story): String =
+    stringResource(MR.strings.neiro_uploads_coverage, story.work.read, story.work.count)
 
 /**
  * What can be done with the series, all but what the page itself has: reading, the library and downloads at its foot,

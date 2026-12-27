@@ -125,10 +125,9 @@ fun StoryFoot(story: Story) {
 @Composable
 private fun withoutChapters(story: Story): String {
     val sheet = story.sheet.first
-    val hidden = remember(story.state.chapters, sheet.groups.mode) {
-        chaptersIn(story.state.chapters.map { it.chapter }, sheet.groups.mode)
-    }
+    val hidden = story.work.unlisted
     return when {
+        story.state.chapters.isEmpty() && story.state.isRefreshingData -> ""
         hidden > 0 -> pluralStringResource(MR.plurals.neiro_languages_hidden, hidden, hidden)
         // Mihon doesn't hand out the chapters of hidden groups
         sheet.hiddenGroups.isNotEmpty() -> stringResource(MR.strings.neiro_uploads_is_hidden)
