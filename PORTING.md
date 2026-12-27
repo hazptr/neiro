@@ -313,7 +313,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into
-  `neiro.browse`. `neiroHome` sends `BrowseShowExtensionsEvent` for the update notification and `BrowseHome` shows the
+  `neiro.browse`. `neiroHome` sends `BrowseShowExtensionsEvent` for the update notification (`SHORTCUT_EXTENSIONS` pops to the tabs first) and `BrowseHome` shows the
   updates waiting for the user (`neiro.extension.ExtensionUpdates` runs them, in place of `updateAllExtensions`). Reselecting the
   tab needs no hook: `BrowseHome` collects `TopLevelRoute.Browse.reselectEventKey` itself.
   Neiro's screens are Navigation 3 routes, registered by one `neiroEntries()` line after `appEntries()` in `MainActivity`'s
@@ -768,7 +768,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `MangaBottomActionMenu`'s `Button` greys, so the others keep their place; `HistoryScreen`'s day headings are
   `neiro.look.SectionHeader`, as New's;
   `UpdatesViewModel`'s `updateItems` goes through `UpdateGrouping.ordered`, so a range selects what is between on screen;
-  `LibraryTab`'s "Updating library" message goes through `UpdateNotices`, with View; `SettingsLibraryScreen` gains
+  `LibraryTab`'s message goes through `UpdateNotices` and only when an update runs already (the line over the tabs says the rest); `SettingsLibraryScreen` gains
   `libraryUpdatesPreference()`, `MoreScreen` an `item { neiro.updates.LibraryUpdatesRow() }`; the library filter gains
   `UpdateFilterItems()` (`LibrarySettingsDialog`) and
   `updateFilter` (`LibraryViewModel`). The series page's notice is in Neiro's header; `PreviewSourceHooks` ends it when
