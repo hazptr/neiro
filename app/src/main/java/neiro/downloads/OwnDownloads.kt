@@ -67,9 +67,12 @@ class OwnDownloads(
 
     private val move get() = preferences.downloadsMove
 
+    /** Replaced by tests. */
+    internal var storage: RawStorage = SafStorage(context, root = { null })
+
     private val mover by lazy {
         MoveToFolder(
-            raw = SafStorage(context, root = { null }),
+            raw = storage,
             record = MoveRecord(File(context.noBackupFilesDir, "neiro_downloads_move")),
             folder = { ref, block ->
                 files.withFolders(listOf(ref)) {
