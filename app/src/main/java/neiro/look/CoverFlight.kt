@@ -1,6 +1,6 @@
 package neiro.look
 
-import android.view.View
+import android.app.Application
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -56,11 +56,17 @@ import androidx.compose.ui.unit.toSize
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import coil3.SingletonImageLoader
 import coil3.request.Options
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import mihon.core.metro.metroGraph
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.TrackInfoDialogRoute
+import neiro.home.HomeGraph
 import neiro.home.HomePreferences
 import neiro.home.rememberIsBeside
+import neiro.preview.Banner
+import neiro.preview.shownBanner
 import neiro.story.COVER_TOP
 import neiro.story.StoryView
 import neiro.story.clockHeight
@@ -69,7 +75,8 @@ import neiro.story.seriesStart
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.util.collectAsState
-import kotlin.math.roundToInt
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /** A cover on its way between its place in a list and the top of its series page: the picture that was tapped itself. */
 internal class CoverFlight(private val source: CoverNode, private val isOpening: Boolean) {
@@ -270,7 +277,9 @@ fun CoverFlightHost(navigator: Navigator) {
         landing = landing(seriesStart(atEnd && hasColumns())),
         landingBeside = landing(wholeWindow().width - Widths.series(wholeWindow().width)),
         isBeside = rememberIsBeside(),
+        hasBanner = ::hasBanner,
         bannerFoot = with(LocalDensity.current) { (clockHeight() + COVER_TOP + appLook.headerPicture).toPx() },
+        hasColumns = hasColumns(),
         color = lookColors.mid,
         view = LocalView.current,
     )
@@ -292,6 +301,11 @@ fun CoverFlightHost(navigator: Navigator) {
             SeriesOpening.move?.flight?.run { draw(origin) }
         },
     )
+}
+
+private suspend fun hasBanner(mangaId: Long): Boolean = withContext(Dispatchers.IO) {
+    val manga = Injekt.get<Application>().metroGraph<HomeGraph>().getManga.await(mangaId)
+    manga != null && Banner.isThere(manga.source, manga.shownBanner)
 }
 
 /** Where a series' cover is in the window, on a page that starts at [start]. */

@@ -33,7 +33,8 @@ internal data class LineOpening(private val colors: LookColors) : OpeningPart() 
     override fun DrawScope.page(p: Float, places: OpeningPlaces, drawContent: DrawScope.() -> Unit) {
         val from = places.from
         val foot = places.bannerFoot
-        val low = if (LineJoint.mark() == null) size.height else size.height - LineJoint.footHeight(this)
+        val isJoined = !places.hasColumns && LineJoint.mark() != null
+        val low = if (isJoined) size.height - LineJoint.footHeight(this) else size.height
         val start = from?.let { it.top + it.height * BEHIND_COVER } ?: low
         val line = lerp(start, if (places.hasBanner) foot else -8.dp.toPx(), p)
         val under = if (from == null) low else lerp(start, low, p)
@@ -128,7 +129,8 @@ internal object LineJoint {
     /** How far the mark is on its way to the button, null while it isn't. */
     fun share(): Float? {
         val move = SeriesOpening.move ?: return null
-        return if (move.isMoving && !move.isBeside && mark() != null) SeriesOpening.p else null
+        val isJoined = move.isMoving && !move.isBeside && !SeriesOpening.setting.hasColumns && mark() != null
+        return if (isJoined) SeriesOpening.p else null
     }
 }
 

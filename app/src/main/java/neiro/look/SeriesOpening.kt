@@ -1,6 +1,5 @@
 package neiro.look
 
-import android.app.Application
 import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.ContentTransform
@@ -24,20 +23,12 @@ import androidx.compose.ui.util.lerp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigationevent.NavigationEventTransitionState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import mihon.core.metro.metroGraph
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
-import neiro.home.HomeGraph
-import neiro.preview.Banner
-import neiro.preview.shownBanner
 import neiro.story.StoryView
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import kotlin.math.abs
 
 /**
@@ -140,7 +131,7 @@ internal object SeriesOpening {
         }
         next.flight = cover?.let { CoverFlight(it, isOpening = true) }
         scope.launch {
-            val hasBanner = withContext(Dispatchers.IO) { hasBanner(page.mangaId) }
+            val hasBanner = setting.hasBanner(page.mangaId)
             // Not on its way any more
             if (p == 0f) next.hasBanner = hasBanner
         }
@@ -151,7 +142,7 @@ internal object SeriesOpening {
     private fun close(page: MangaRoute, list: NavKey, old: List<NavKey>) {
         val trip = trips.remove(old.size)?.takeIf { it.page == page && old[old.size - 2] == list }
         val current = move
-        if (current?.page == page && current.list == list) {
+        if (current?.page == page && current.list == list && current.isMoving) {
             go(current, 0f)
             return
         }
@@ -235,6 +226,7 @@ internal object SeriesOpening {
         cover = landing(move).translate(-origin),
         bannerFoot = setting.bannerFoot - origin.y,
         hasBanner = move.hasBanner,
+        hasColumns = setting.hasColumns,
         color = headerOf(move.page.mangaId)?.color?.takeIf { it.isSpecified } ?: setting.color,
     )
 
@@ -285,12 +277,16 @@ internal object SeriesOpening {
         if (screens.none { it.shows(page) && it.isLeaving }) return null
         if (!movesByGesture(navigator)) return Gesture(page, isOwn = false).also { gesture = it }
         if (setting.isStill) return null
-        end()
         val list = navigator.previous ?: return null
-        val next = closing(page, list, trips[navigator.routes.size]?.takeIf { it.page == page })
-        begin(next, 1f)
-        next.isMoving = true
-        next.flight?.takeOff()
+        val current = move?.takeIf { it.page == page && it.list == list && it.isMoving }
+        if (current != null) {
+            running?.cancel()
+        } else {
+            end()
+            val next = closing(page, list, trips[navigator.routes.size]?.takeIf { it.page == page })
+            begin(next, 1f)
+            next.flight?.takeOff()
+        }
         return Gesture(page, isOwn = true).also { gesture = it }
     }
 
@@ -342,10 +338,14 @@ internal class OpeningSetting(
     val landingBeside: Rect,
     /** The foot of the picture behind that. */
     val bannerFoot: Float,
+    /** Whether the page has its chapters beside the series. */
+    val hasColumns: Boolean,
     /** A series' until its own is known. */
     val color: Color,
     /** Whether the last of some screens stands beside the first. */
     val isBeside: (List<NavKey>) -> Boolean,
+    /** Whether a series has a picture to stand its cover on, by what the app has of it. */
+    val hasBanner: suspend (Long) -> Boolean,
     val view: View,
 )
 
@@ -380,12 +380,6 @@ internal class Move(val page: MangaRoute, val list: NavKey, val isBeside: Boolea
         }
         from = cover?.place() ?: from
     }
-}
-
-/** Whether the series has a picture to stand its cover on, by what the app has of it. */
-private suspend fun hasBanner(mangaId: Long): Boolean {
-    val manga = Injekt.get<Application>().metroGraph<HomeGraph>().getManga.await(mangaId) ?: return false
-    return Banner.isThere(manga.source, manga.shownBanner)
 }
 
 /** The screens' change while a series opens or closes, which draws both itself; null for the app's own. */

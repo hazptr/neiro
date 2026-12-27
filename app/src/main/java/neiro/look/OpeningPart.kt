@@ -31,6 +31,8 @@ internal class OpeningPlaces(
     /** The foot of the banner behind it, or where that would be. */
     val bannerFoot: Float,
     val hasBanner: Boolean,
+    /** Whether the chapters stand beside the series. */
+    val hasColumns: Boolean,
     /** The series'. */
     val color: Color,
 )
