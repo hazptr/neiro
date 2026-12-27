@@ -76,6 +76,7 @@ import neiro.look.StoreDraftOnLeave
 import neiro.look.ThemeChoices
 import neiro.look.ThemeRow
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.isDark
 import neiro.look.pickedBlack
 import neiro.look.pickedMode
@@ -171,7 +172,7 @@ private fun Page(padding: PaddingValues) {
                     ModeRow(Modifier.weight(1f))
                     Box(Modifier.weight(1f)) { BlackRow(black) }
                 }
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { IconRow() }
                     Box(Modifier.weight(1f)) { DisplayRow() }
                 }
@@ -319,6 +320,13 @@ private fun DisplayRow() {
     val navigator = LocalNavigator.current
     TextPreferenceWidget(
         title = stringResource(MR.strings.pref_category_display),
+        // What it's looked for by, not all there is
+        subtitle = listOf(
+            MR.strings.pref_app_language,
+            MR.strings.pref_tablet_ui_mode,
+            MR.strings.pref_date_format,
+            MR.strings.pref_time_format,
+        ).map { stringResource(it) }.dotted(),
         onPreferenceClick = { navigator.push(SettingsAppearanceScreen) },
     )
 }
