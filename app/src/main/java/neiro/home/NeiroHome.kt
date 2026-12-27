@@ -63,6 +63,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
@@ -242,7 +243,10 @@ private fun TabEvents(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
             }
             TabEvent.Updates -> TopLevelRoute.Updates
             TabEvent.History -> TopLevelRoute.History
-            is TabEvent.Browse -> TopLevelRoute.Browse
+            is TabEvent.Browse -> {
+                if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
+                TopLevelRoute.Browse
+            }
             is TabEvent.More -> if (it.toDownloads && DownloadsRoute in bar) DownloadsRoute else TopLevelRoute.More
         }
         tabNavigator.replaceAll(route)

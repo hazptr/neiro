@@ -34,6 +34,7 @@ import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import neiro.extension.ExtensionAutoUpdates
+import neiro.extension.ExtensionUpdates
 import neiro.library.HiddenSeries
 import neiro.setup.InstallPermission
 import tachiyomi.core.common.preference.getAndSet
@@ -63,6 +64,7 @@ class BrowseHomeViewModel(
     /** Packages Android doesn't let the app install. */
     private val refused = MutableStateFlow<Set<String>>(emptySet())
     private val isRefreshing = MutableStateFlow(false)
+    private val updates = ExtensionUpdates(extensionManager, installPermission, steps, refused)
 
     private val extensions: Flow<Extensions> = combine(
         extensionManager.loadedExtensionsFlow,
@@ -123,9 +125,10 @@ class BrowseHomeViewModel(
             ),
         )
         val installedPackages = extensions.installed.mapTo(HashSet()) { it.pkgName }
-        val offers = storeOffers(extensions.available, installedPackages, settings.hiddenStores) {
+        val allOffers = storeOffers(extensions.available, installedPackages, hiddenStores = emptySet()) {
             it.contentWarning in settings.contentWarnings
         }
+        val offers = allOffers.filter { it.store.indexUrl !in settings.hiddenStores }
         val (browsable, hasAdult) = browsableOffers(offers, settings.showAdultOffers)
         val names = sources.associate { it.id to it.name }
         val byId = sources.associateBy { it.id }
@@ -140,6 +143,7 @@ class BrowseHomeViewModel(
             installed = extensions.installed,
             installedPackages = installedPackages,
             available = extensions.available,
+            allOffers = allOffers,
             offers = offers,
             browsableOffers = browsable,
             hasAdultOffers = hasAdult,
@@ -160,9 +164,19 @@ class BrowseHomeViewModel(
         steps,
         isRefreshing,
         refused,
-        ExtensionAutoUpdates.runningPackages,
-    ) { content, steps, refreshing, refused, autoUpdating ->
-        content.copy(steps = steps, isRefreshing = refreshing, refused = refused, autoUpdating = autoUpdating)
+        combine(
+            ExtensionAutoUpdates.runningPackages,
+            ExtensionAutoUpdates.updatingThemselves(extensionManager.loadedExtensionsFlow),
+            ::Pair,
+        ),
+    ) { content, steps, refreshing, refused, (autoUpdating, updatingThemselves) ->
+        content.copy(
+            steps = steps,
+            isRefreshing = refreshing,
+            refused = refused,
+            autoUpdating = autoUpdating,
+            updatingThemselves = updatingThemselves,
+        )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), BrowseHomeState())
@@ -213,16 +227,12 @@ class BrowseHomeViewModel(
             },
         )
 
-    fun update(extension: Extension.Installed) = when {
-        // Neiro's own copy, which it replaces itself
-        extension is Extension.Loaded && !extension.isShared ->
-            track(extension.pkgName, extensionManager.updateExtension(extension))
-        else -> track(
-            extension.pkgName,
-            allowed(extension.pkgName, emptyList()) {
-                extensionManager.updateExtension(extension)
-            },
-        )
+    fun update(extension: Extension.Installed) = update(listOf(extension))
+
+    fun updateAll() = update(state.value.updates)
+
+    private fun update(extensions: List<Extension.Installed>) {
+        viewModelScope.launch(Dispatchers.IO) { updates.run(extensions) }
     }
 
     /** [install] once the app may, asking for that when it's needed; an error when it may not. */
@@ -289,7 +299,9 @@ internal data class BrowseHomeState(
     val installed: List<Extension.Installed> = emptyList(),
     val installedPackages: Set<String> = emptySet(),
     val available: List<Extension.Available> = emptyList(),
-    /** The stores' extensions to offer, any language: not installed, allowed, from a shown store; search's list. */
+    /** The stores' extensions to offer, any language: not installed and allowed; what search looks through. */
+    val allOffers: List<Extension.Available> = emptyList(),
+    /** [allOffers] from the shown stores. */
     val offers: List<Extension.Available> = emptyList(),
     /** [offers] as Get sources lists them: the 18+ ones only with its chip on. */
     val browsableOffers: List<Extension.Available> = emptyList(),
@@ -310,6 +322,8 @@ internal data class BrowseHomeState(
     val steps: Map<String, InstallStep> = emptyMap(),
     /** Packages updating without the user. */
     val autoUpdating: Set<String> = emptySet(),
+    /** Packages with an update that will need nothing from the user. */
+    val updatingThemselves: Set<String> = emptySet(),
     /** Packages Android doesn't let the app install. */
     val refused: Set<String> = emptySet(),
 ) {
@@ -331,7 +345,16 @@ internal data class BrowseHomeState(
 
     /** Whether [extension] has an update that isn't being installed. */
     fun needsUpdate(extension: Extension.Installed?): Boolean =
-        extension != null && extension.hasUpdate && step(extension.pkgName) == InstallStep.Idle
+        extension != null && extension.hasUpdate && step(extension.pkgName).isCompleted()
+
+    /** The extensions whose update is up to the user, by name, also while it runs. */
+    internal val updates: List<Extension.Installed> by lazy {
+        installed
+            .filter { it.hasUpdate && it.pkgName !in autoUpdating }
+            .filter { it.pkgName !in updatingThemselves || it.pkgName in steps }
+            .distinctBy { it.pkgName }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
 
     /** The source ids of [extension]: its sources when loaded, else those seen while it loaded (null: never seen). */
     fun sourceIds(extension: Extension.Installed): Set<Long>? = when (extension) {

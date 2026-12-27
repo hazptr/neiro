@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -130,25 +131,20 @@ internal fun DisabledSheet(
     }
 }
 
+internal val DisabledReason.label: StringResource
+    get() = when (this) {
+        DisabledReason.NotInStores -> MR.strings.neiro_browse_not_in_stores
+        DisabledReason.OutsideStores -> MR.strings.neiro_browse_outside_stores
+        DisabledReason.Broken -> MR.strings.neiro_browse_broken
+    }
+
 /** A disabled extension: its reason with an icon, and its series in the library. */
 @Composable
 private fun DisabledRow(item: DisabledItem, onClick: () -> Unit) {
-    val (icon, text, color) = when (item.reason) {
-        DisabledReason.NotInStores -> Triple(
-            MaterialSymbols.Rounded.CloudOff,
-            MR.strings.neiro_browse_not_in_stores,
-            MaterialTheme.colorScheme.tertiary,
-        )
-        DisabledReason.OutsideStores -> Triple(
-            MaterialSymbols.Rounded.Security,
-            MR.strings.neiro_browse_outside_stores,
-            MaterialTheme.colorScheme.error,
-        )
-        DisabledReason.Broken -> Triple(
-            MaterialSymbols.Rounded.Error,
-            MR.strings.neiro_browse_broken,
-            MaterialTheme.colorScheme.error,
-        )
+    val (icon, color) = when (item.reason) {
+        DisabledReason.NotInStores -> MaterialSymbols.Rounded.CloudOff to MaterialTheme.colorScheme.tertiary
+        DisabledReason.OutsideStores -> MaterialSymbols.Rounded.Security to MaterialTheme.colorScheme.error
+        DisabledReason.Broken -> MaterialSymbols.Rounded.Error to MaterialTheme.colorScheme.error
     }
     BrowseListRow(
         title = AnnotatedString(item.extension.name),
@@ -159,7 +155,7 @@ private fun DisabledRow(item: DisabledItem, onClick: () -> Unit) {
                 Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
                 SubtitleText(
                     listOfNotNull(
-                        stringResource(text),
+                        stringResource(item.reason.label),
                         item.inLibrary?.takeIf { it > 0 }?.let {
                             pluralStringResource(MR.plurals.neiro_browse_in_library, it, it)
                         },

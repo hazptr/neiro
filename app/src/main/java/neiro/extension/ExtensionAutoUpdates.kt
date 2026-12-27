@@ -19,9 +19,11 @@ import eu.kanade.tachiyomi.extension.model.InstallStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -66,6 +68,9 @@ object ExtensionAutoUpdates {
     // pkgName:versionCode of the updates tried in this run
     private val attempted = ConcurrentHashMap.newKeySet<String>()
 
+    /** Packages whose last update without the user came to nothing. */
+    private val failed = MutableStateFlow<Set<String>>(emptySet())
+
     private val updatedNames = MutableStateFlow<List<String>>(emptyList())
 
     /** Names of the extensions updated since Browse last showed them. */
@@ -74,6 +79,16 @@ object ExtensionAutoUpdates {
     fun clearUpdated() = updatedNames.update { emptyList() }
 
     private val graph by lazy { Injekt.get<Application>().metroGraph<AutoUpdateGraph>() }
+
+    /** The packages of [loaded] with an update that needs nothing from the user, anew when what decides it changes. */
+    fun updatingThemselves(loaded: Flow<List<Extension.Loaded>>): Flow<Set<String>> = combine(
+        loaded,
+        failed,
+        graph.autoUpdatePreferences.enabled.changes(),
+        graph.basePreferences.extensionInstaller.changes(),
+    ) { extensions, failed, _, _ ->
+        extensions.filter { it.pkgName !in failed && updatesItself(it) }.mapTo(HashSet()) { it.pkgName }
+    }
 
     /** Whether [extension]'s update installs on its own, so it needs no update notification. */
     fun updatesItself(extension: Extension.Installed): Boolean {
@@ -113,15 +128,16 @@ object ExtensionAutoUpdates {
                 val version = available.filter { it.pkgName == extension.pkgName }.maxOfOrNull { it.versionCode }
                 if (!attempted.add("${extension.pkgName}:$version")) return@forEach
                 if (extension.pkgName in running.getAndUpdate { it + extension.pkgName }) return@forEach
+                failed.update { it - extension.pkgName }
                 scope.launch {
                     val result = try {
                         manager.updateExtension(extension).first { it.isCompleted() }
                     } catch (e: Exception) {
                         logcat(LogPriority.WARN, e) { "Automatic update of ${extension.pkgName} failed" }
                         InstallStep.Error
-                    } finally {
-                        running.update { it - extension.pkgName }
                     }
+                    if (result != InstallStep.Installed) failed.update { it + extension.pkgName }
+                    running.update { it - extension.pkgName }
                     if (result == InstallStep.Installed) updatedNames.update { it + extension.name }
                 }
             }

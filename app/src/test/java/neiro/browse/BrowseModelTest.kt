@@ -1,6 +1,7 @@
 package neiro.browse
 
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.InstallStep
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -240,6 +241,31 @@ class BrowseModelTest {
     }
 
     @Test
+    fun `search counts the matches in left out stores and other languages, and adds those asked for at the end`() {
+        val other = store("other")
+        val here = listing("pkg.here", "Aa", "en", "en")
+        val foreign = listing("pkg.foreign", "Ab", "ja", "ja")
+        val left = listing("pkg.left", "Ac", "en", "en", store = other)
+        val both = listing("pkg.both", "Ad", "ja", "ja", store = other)
+        fun found(
+            matches: List<Extension.Available>,
+            languages: Set<String>? = setOf("en"),
+            stores: Boolean = false,
+            others: Boolean = false,
+        ) = storeMatches(matches, languages, setOf(other.indexUrl), stores, others)
+
+        val all = listOf(both, left, foreign, here)
+        found(all) shouldBe StoreMatches(listOf(here), inOtherStores = 1, inOtherLanguages = 2)
+        found(all, stores = true) shouldBe StoreMatches(listOf(here, left), 0, 2)
+        found(all, others = true) shouldBe StoreMatches(listOf(here, both, foreign), 1, 0)
+        found(all, stores = true, others = true) shouldBe StoreMatches(listOf(here, left, both, foreign), 0, 0)
+        found(all, languages = null) shouldBe StoreMatches(listOf(foreign, here), 2, 0)
+        // Nothing where it is looked for
+        found(listOf(left)) shouldBe StoreMatches(emptyList(), 1, 0)
+        found(listOf(both)) shouldBe StoreMatches(emptyList(), 0, 1)
+    }
+
+    @Test
     fun `Get sources leaves 18+ out until asked, and says when there were any, mixed untouched`() {
         val safe = listing("ext.safe", "Safe", "en", "en")
         val mixed = listing("ext.mixed", "Mixed", "en", "en", warning = ContentWarning.MIXED)
@@ -420,6 +446,47 @@ class BrowseModelTest {
             it.extension shouldBe omni
             it.inLibrary shouldBe 3
         }
+    }
+
+    @Test
+    fun `the updates are those the user has to start, whether or not the list has their sources`() {
+        fun updatable(pkg: String, name: String, vararg ids: Long) = loaded(pkg, name, *ids).copy(hasUpdate = true)
+        val broken = notLoaded("ext.broken", "Broken", Extension.NotLoaded.Reason.UnsupportedLibVersion)
+        val state = BrowseHomeState(
+            installed = listOf(
+                updatable("ext.omni", "Omni", 10L, 11L, 12L),
+                updatable("ext.empty", "empty"),
+                broken.copy(hasUpdate = true),
+                broken.copy(pkgName = "ext.current"),
+                updatable("ext.itself", "Itself"),
+                updatable("ext.running", "Running"),
+                loaded("ext.alpha", "Alpha", 1L),
+            ),
+            entryOf = entriesBySource(group()),
+            enabledLanguages = setOf("ja"),
+            hiddenSources = setOf(10L, 11L, 12L),
+            updatingThemselves = setOf("ext.itself"),
+            autoUpdating = setOf("ext.running"),
+        )
+        state.updates.map { it.name } shouldBe listOf("Broken", "empty", "Omni")
+        // Where the user has started it, it stays until it is through
+        val running = state.copy(steps = mapOf("ext.itself" to InstallStep.Pending, "ext.omni" to InstallStep.Error))
+        running.updates.map { it.name } shouldBe listOf("Broken", "empty", "Itself", "Omni")
+        running.updates.filter(running::needsUpdate).map { it.name } shouldBe listOf("Broken", "empty", "Omni")
+    }
+
+    @Test
+    fun `an extension with an update has one row, also with several in the list or none`() {
+        val omni = loaded("ext.omni", "Omni", 10L, 11L, 12L)
+        val twins = loaded("ext.twins", "Twins", 1L, 2L)
+        val owners = extensionOf + listOf(1L, 2L).associateWith { "ext.twins" to "Twins" }
+        val entries = groupSources(sources, owners, setOf("en", "ja"), emptySet(), null, order)
+        val state = BrowseHomeState(entryOf = entriesBySource(entries))
+        state.updateEntry(omni).key shouldBe "extension-ext.omni"
+        state.updateEntry(twins) shouldBe SourceEntry.Multi("ext.twins", "Twins", listOf(alpha, beta))
+        state.updateEntry(loaded("ext.gamma", "Gamma", 3L)) shouldBe SourceEntry.Single(gamma, "ext.gamma")
+        val broken = notLoaded("ext.broken", "Broken", Extension.NotLoaded.Reason.UnsupportedLibVersion)
+        state.updateEntry(broken) shouldBe SourceEntry.NoSources("ext.broken", "Broken")
     }
 
     @Test

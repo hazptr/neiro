@@ -33,6 +33,7 @@ import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -75,6 +76,7 @@ internal class BrowseActions(
     val openSheet: (SheetTarget) -> Unit,
     val install: (Extension.Available) -> Unit,
     val update: (Extension.Installed) -> Unit,
+    val updateAll: () -> Unit,
     val cancel: (Extension) -> Unit,
 )
 
@@ -89,9 +91,11 @@ private fun BrowseHome() {
     val searchFocus = remember { FocusRequester() }
 
     var query by rememberSaveable { mutableStateOf("") }
-    var chosenLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    // A language or the updates
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasUpdates = state.updates.isNotEmpty()
     // A chip that went away selects nothing
-    val selected = chosenLanguage?.takeIf { it in state.languageOrder }
+    val selected = chosen?.takeIf { if (it == UPDATES) hasUpdates else it in state.languageOrder }
     var sheetTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val sheet = SheetTarget.restore(sheetTarget)
     var showDisabled by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +115,7 @@ private fun BrowseHome() {
             openSheet = { sheetTarget = SheetTarget.save(it) },
             install = viewModel::install,
             update = viewModel::update,
+            updateAll = viewModel::updateAll,
             cancel = viewModel::cancel,
         )
     }
@@ -124,6 +129,24 @@ private fun BrowseHome() {
         // The field comes with this frame when the tab was opened for it
         withFrameNanos {}
         searchFocus.requestFocus()
+    }
+
+    // From the notification about updates
+    ResultEffect<BrowseShowExtensionsEvent> {
+        getSources = false
+        query = ""
+        chosen = UPDATES
+    }
+    // Back to all once they are through. The app may have been started for them, then the stores tell first
+    var updatesSeen by remember(chosen) { mutableStateOf(false) }
+    LaunchedEffect(chosen, hasUpdates) {
+        if (chosen != UPDATES) return@LaunchedEffect
+        if (hasUpdates) {
+            updatesSeen = true
+        } else {
+            if (!updatesSeen) delay(UPDATES_WAIT_MS)
+            chosen = null
+        }
     }
 
     // Title results follow the typing once it pauses, and the sources searched when they change; a query starting a
@@ -226,6 +249,7 @@ private fun BrowseHome() {
                                 askTitleSearch = askTitleSearch,
                                 onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
                                 actions = actions,
+                                onToggleStore = viewModel::toggleStore,
                                 contentPadding = listPadding,
                             )
                             state.installed.isEmpty() -> GetSourcesContent(
@@ -242,7 +266,7 @@ private fun BrowseHome() {
                                 state = state,
                                 selected = selected,
                                 actions = actions,
-                                onSelect = { chosenLanguage = it },
+                                onSelect = { chosen = it },
                                 onHideLanguage = viewModel::toggleLanguage,
                                 onAddLanguage = { addLanguage = true },
                                 onOpenDisabled = { showDisabled = true },
@@ -298,3 +322,4 @@ private fun BrowseHome() {
 }
 
 private const val SEARCH_DEBOUNCE_MS = 500L
+private const val UPDATES_WAIT_MS = 30_000L

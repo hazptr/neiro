@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
@@ -51,6 +52,7 @@ import neiro.look.LookChip
 import neiro.look.PlaceWord
 import neiro.look.SectionHeader
 import neiro.look.WordKind
+import neiro.look.lookMargin
 import neiro.scroll.ListSection
 import neiro.scroll.rememberSectionLabels
 import neiro.setup.needLines
@@ -77,6 +79,10 @@ internal fun BrowseHomeContent(
     contentPadding: PaddingValues,
 ) {
     val languageOrder = state.languageOrder
+    // Null while the list shows sources
+    val updates = remember(state.updates, state.entryOf, state.sourceless, selected) {
+        if (selected == UPDATES) state.updates.map { it to state.updateEntry(it) } else null
+    }
     val groups = remember(
         state.sources,
         state.extensionOf,
@@ -110,8 +116,23 @@ internal fun BrowseHomeContent(
         val columns = dockColumns(maxWidth.value.toInt())
         val (dock, overflow) = remember(state.pinned, columns) { splitDock(state.pinned, columns) }
         val context = LocalContext.current
-        val labels = rememberSectionLabels(groups, overflow, pinnedOpen, hidden, hiddenOpen) {
+        val labels = rememberSectionLabels(groups, overflow, pinnedOpen, hidden, hiddenOpen, updates) {
             fun rows(prefix: String, entries: List<SourceEntry>) = entries.map { "$prefix-${it.key}" to it.name }
+            if (updates != null) {
+                val title = context.stringResource(MR.strings.ext_updates_pending)
+                return@rememberSectionLabels listOf(
+                    ListSection(
+                        UPDATES,
+                        title,
+                        rows(
+                            UPDATES,
+                            updates.map {
+                                it.second
+                            },
+                        ),
+                    ),
+                )
+            }
             buildList {
                 if (overflow.isNotEmpty()) {
                     val title = context.stringResource(MR.strings.neiro_browse_more_pinned, overflow.size)
@@ -133,6 +154,7 @@ internal fun BrowseHomeContent(
             item(key = "chips", contentType = "chips") {
                 LanguageChips(
                     disabledCount = state.disabled.size,
+                    updateCount = state.updates.size,
                     languages = languageOrder,
                     selected = selected,
                     onSelect = onSelect,
@@ -140,6 +162,10 @@ internal fun BrowseHomeContent(
                     onAdd = onAddLanguage,
                     onOpenDisabled = onOpenDisabled,
                 )
+            }
+            if (updates != null) {
+                updateRows(updates, state, actions)
+                return@FastScrollLazyColumn
             }
             if (dock.isNotEmpty()) {
                 item(key = "dock", contentType = "dock") {
@@ -208,6 +234,35 @@ internal fun BrowseHomeContent(
     }
 }
 
+/** The extensions whose update is up to the user, under a button for all of them. */
+private fun LazyListScope.updateRows(
+    updates: List<Pair<Extension.Installed, SourceEntry>>,
+    state: BrowseHomeState,
+    actions: BrowseActions,
+) {
+    item(key = UPDATES, contentType = "header") {
+        SectionHeader(text = stringResource(MR.strings.ext_updates_pending), modifier = Modifier.animateItem()) {
+            // Over the rows' own
+            Box(Modifier.padding(end = lookMargin(MaterialTheme.padding.medium) - MaterialTheme.padding.small)) {
+                RowButton(
+                    text = stringResource(MR.strings.ext_update_all),
+                    onClick = actions.updateAll,
+                    enabled = updates.all { (extension) -> state.needsUpdate(extension) },
+                )
+            }
+        }
+    }
+    items(updates, key = { (_, entry) -> "$UPDATES-${entry.key}" }, contentType = { "entry" }) { (extension, entry) ->
+        EntryRow(
+            entry = entry,
+            state = state,
+            actions = actions,
+            extension = extension,
+            modifier = Modifier.animateItem(),
+        )
+    }
+}
+
 private fun LazyListScope.collapsible(
     key: String,
     title: @Composable () -> String,
@@ -238,6 +293,7 @@ private fun LazyListScope.collapsible(
 @Composable
 private fun LanguageChips(
     disabledCount: Int,
+    updateCount: Int,
     languages: List<String>,
     selected: String?,
     onSelect: (String?) -> Unit,
@@ -245,14 +301,21 @@ private fun LanguageChips(
     onAdd: () -> Unit,
     onOpenDisabled: () -> Unit,
 ) {
-    val all = PlaceWord(stringResource(MR.strings.all)) { onSelect(null) }
+    // Null is All
+    val choices = listOfNotNull(UPDATES.takeIf { updateCount > 0 }) + null + languages
     ChoiceWords(
-        words = listOf(all) + languages.map { language ->
-            PlaceWord(languageName(language), onLongClick = { onHide(language) }) {
-                onSelect(language.takeIf { it != selected })
+        words = choices.map { choice ->
+            when (choice) {
+                null -> PlaceWord(stringResource(MR.strings.all)) { onSelect(null) }
+                UPDATES -> PlaceWord(stringResource(MR.strings.label_recent_updates), count = updateCount) {
+                    onSelect(UPDATES.takeIf { it != selected })
+                }
+                else -> PlaceWord(languageName(choice), onLongClick = { onHide(choice) }) {
+                    onSelect(choice.takeIf { it != selected })
+                }
             }
         },
-        selected = if (selected == null) 0 else (languages.indexOf(selected) + 1).takeIf { it > 0 },
+        selected = choices.indexOf(selected).takeIf { it >= 0 },
         kind = WordKind.FILTERS,
         before = LookChip(
             label = pluralStringResource(MR.plurals.neiro_browse_disabled_count, disabledCount, disabledCount),
@@ -351,9 +414,9 @@ internal fun EntryRow(
     modifier: Modifier = Modifier,
     highlight: String? = null,
     enabled: Boolean = true,
+    extension: Extension.Installed? = entry.pkgName?.let { state.loaded[it] },
 ) {
     val pkgName = entry.pkgName
-    val extension = pkgName?.let { state.loaded[it] }
     val first = entry.sources.firstOrNull { it.lang == highlight } ?: entry.sources.firstOrNull()
     val step = state.step(pkgName)
     val needsUpdate = state.needsUpdate(extension)
@@ -377,9 +440,9 @@ internal fun EntryRow(
                     // The store it came from, as its icon only; none for Local or an extension no store signed
                     val store = extension?.store
                     if (store != null) {
-                        StoreLabel(store) { EntrySubtitle(entry, first, actions, openSheet) }
+                        StoreLabel(store) { EntrySubtitle(entry, extension, first, actions, openSheet) }
                     } else {
-                        EntrySubtitle(entry, first, actions, openSheet)
+                        EntrySubtitle(entry, extension, first, actions, openSheet)
                     }
                 }
                 extension?.let { ContentWarningPill(it.contentWarning, Modifier.padding(start = 6.dp)) }
@@ -394,7 +457,18 @@ internal fun EntryRow(
 }
 
 @Composable
-private fun EntrySubtitle(entry: SourceEntry, first: Source?, actions: BrowseActions, onMore: () -> Unit) {
+private fun EntrySubtitle(
+    entry: SourceEntry,
+    extension: Extension.Installed?,
+    first: Source?,
+    actions: BrowseActions,
+    onMore: () -> Unit,
+) {
+    if (extension is Extension.NotLoaded) {
+        val why =
+            extension.disabledReason()?.let { stringResource(it.label) } ?: extension.lang?.let { languageName(it) }
+        return SubtitleText(why.orEmpty())
+    }
     when (entry) {
         is SourceEntry.Single -> SubtitleText(
             if (entry.source.isLocal()) {

@@ -196,7 +196,7 @@ internal fun ChoiceWords(
 private const val BEFORE = -1
 
 private fun PlaceWord.chip(isSelected: Boolean) = LookChip(
-    label = label,
+    label = if (count == null) label else "$label ${grouped(count)}",
     role = Role.Tab,
     onClick = onClick,
     selected = isSelected,

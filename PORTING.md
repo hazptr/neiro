@@ -313,7 +313,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into
-  `neiro.browse`. `BrowseShowExtensionsEvent` isn't sent: the update notification only opens Browse. Reselecting the
+  `neiro.browse`. `neiroHome` sends `BrowseShowExtensionsEvent` for the update notification and `BrowseHome` shows the
+  updates waiting for the user (`neiro.extension.ExtensionUpdates` runs them, in place of `updateAllExtensions`). Reselecting the
   tab needs no hook: `BrowseHome` collects `TopLevelRoute.Browse.reselectEventKey` itself.
   Neiro's screens are Navigation 3 routes, registered by one `neiroEntries()` line after `appEntries()` in `MainActivity`'s
   `entryProvider` (`neiro.navigation.NeiroEntries`); a new Neiro screen adds its `entry` there. Title search

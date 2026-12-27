@@ -16,13 +16,11 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.ui.home.TabEvent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,21 +29,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
 import neiro.home.HomeSeries
 import neiro.library.HiddenSeries
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.source.local.LocalSource
@@ -82,28 +75,6 @@ data class Getting(
     /** The app may not install anything. */
     val refused: Boolean = false,
 )
-
-/**
- * [act]s on each in order, [atOnce] of them at a time, and does [then] with what came of it without holding up the next.
- */
-internal suspend fun <T, R> List<T>.inTurn(
-    atOnce: Int,
-    act: suspend (T) -> R,
-    then: suspend (T, R) -> Unit,
-) = coroutineScope {
-    val turns = Semaphore(atOnce)
-    forEach { item ->
-        turns.acquire()
-        launch {
-            val result = try {
-                act(item)
-            } finally {
-                turns.release()
-            }
-            then(item, result)
-        }
-    }
-}
 
 /** The sources library series come from that aren't here, and getting them. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -211,34 +182,11 @@ class MissingSources(
     }
 
     /** What came of installing [extension]: Idle when the user said no. */
-    private suspend fun install(extension: Extension.Available): InstallStep {
-        while (true) {
-            AppInFront.back()
-            val step = try {
-                merge(extensions.installExtension(extension), questionLost()).first { it == null || it.isCompleted() }
-            } catch (e: CancellationException) {
-                extensions.cancelInstallUpdateExtension(extension)
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) { "Getting ${extension.pkgName} failed" }
-                InstallStep.Error
-            }
-            if (step != null) return step
-            // Asks again. The question before ends as a no, which mustn't be taken for the next one's answer
-            extensions.cancelInstallUpdateExtension(extension)
-            delay(1.seconds)
-        }
-    }
-
-    /** Emits when the user left the app over Android's question and is back without an answer. */
-    private fun questionLost(): Flow<InstallStep?> = flow {
-        if (!permission.asksEachTime) return@flow
-        AppInFront.gone()
-        AppInFront.back()
-        // An answer given meanwhile arrives first
-        delay(3.seconds)
-        emit(null)
-    }
+    private suspend fun install(extension: Extension.Available): InstallStep = awaitInstall(
+        asks = permission.asksEachTime,
+        start = { extensions.installExtension(extension) },
+        cancel = { extensions.cancelInstallUpdateExtension(extension) },
+    )
 
     /** Whether the sources [ids] are there, now that their extension is installed. */
     private suspend fun arrive(ids: List<Long>): Boolean {

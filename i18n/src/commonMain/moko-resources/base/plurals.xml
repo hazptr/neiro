@@ -285,6 +285,14 @@
         <item quantity="one">%1$d more</item>
         <item quantity="other">%1$d more</item>
     </plurals>
+    <plurals name="neiro_browse_more_other_stores">
+        <item quantity="one">%1$d more in other stores</item>
+        <item quantity="other">%1$d more in other stores</item>
+    </plurals>
+    <plurals name="neiro_browse_more_other_languages">
+        <item quantity="one">%1$d more in other languages</item>
+        <item quantity="other">%1$d more in other languages</item>
+    </plurals>
     <plurals name="neiro_browse_source_count">
         <item quantity="one">%1$d source</item>
         <item quantity="other">%1$d sources</item>
