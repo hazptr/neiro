@@ -44,6 +44,7 @@ enum class NewSetting(val title: StringResource, val since: Int) {
     AppIcon(MR.strings.neiro_icon, 3946),
     Notifications(MR.strings.neiro_notifications, 3947),
     SeriesSide(MR.strings.neiro_series_side, 3947),
+    HideBars(MR.strings.neiro_hide_bars, 3948),
     ;
 
     companion object {

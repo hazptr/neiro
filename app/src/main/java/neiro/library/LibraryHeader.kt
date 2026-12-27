@@ -61,40 +61,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
 
-/**
- * How far the library's header has gone up with the list. It goes and comes as the list scrolls, whole when that comes
- * to rest, and at the list's top it is always there.
- */
-@Stable
-internal class HeaderScroll {
-    /** Its height, under the clock. */
-    var height by mutableIntStateOf(0)
-    private var gone by mutableFloatStateOf(0f)
-
-    /** It stays: the list is searched, or something in it picked. */
-    var isFixed = false
-
-    /** Its place, for a list whose top is [scrolled] pixels away. */
-    fun offset(scrolled: Int): Float = -minOf(gone, scrolled.toFloat())
-
-    val connection = object : NestedScrollConnection {
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (!isFixed) gone = (gone - consumed.y).coerceIn(0f, height.toFloat())
-            return Offset.Zero
-        }
-    }
-
-    suspend fun rest() = move(isFixed || gone < height / 2f)
-
-    /** Out of the way of a series opened on a low screen. */
-    suspend fun hide() = move(isShown = false)
-
-    private suspend fun move(isShown: Boolean) {
-        val to = if (isShown) 0f else height.toFloat()
-        if (gone != to) animate(gone, to, animationSpec = tween(MOVE_MS)) { value, _ -> gone = value }
-    }
-}
-
 /** Where the mark of one row of views is, by index: it glides to the one [picked], and goes along with a swipe. */
 @Stable
 internal class ViewMark(at: Int) {

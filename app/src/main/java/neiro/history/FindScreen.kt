@@ -58,6 +58,7 @@ import neiro.chapters.ScrollingChipRow
 import neiro.chapters.SheetChip
 import neiro.home.CoversHomeWords
 import neiro.library.GridCover
+import neiro.look.LocalBarScroll
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
@@ -111,6 +112,7 @@ private fun FindScreen(
     // The field comes back after a selection as it was, without the keyboard
     val field = rememberSaveableStateHolder()
     CoversHomeWords()
+    LocalBarScroll.current?.Stay()
     BackHandler(enabled = !selection.isOn) { find.search(null) }
     Scaffold(
         topBar = { scrollBehavior ->

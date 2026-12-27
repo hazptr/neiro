@@ -79,6 +79,7 @@ import neiro.discover.TryNext
 import neiro.discover.TryNextSeries
 import neiro.library.AddSeriesDialogs
 import neiro.library.SeriesKey
+import neiro.look.LocalBarScroll
 import neiro.look.PictureEdge
 import neiro.look.WORDS_HEIGHT
 import neiro.look.Widths
@@ -300,6 +301,7 @@ internal fun HomePage(
     added: Flow<Manga>,
     onAdded: () -> Unit,
 ) {
+    LocalBarScroll.current?.Follow(scroll)
     val row = rememberScrollState()
     val pager = rememberHomePager(content, scroll, row)
     val look = appLook

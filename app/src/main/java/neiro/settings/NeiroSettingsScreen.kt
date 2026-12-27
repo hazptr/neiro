@@ -141,6 +141,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                         title = stringResource(MR.strings.neiro_swipe_tabs),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = home.hideBars,
+                        title = stringResource(MR.strings.neiro_hide_bars),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = home.tabsAtSide,
                         title = stringResource(MR.strings.neiro_tabs_at_side),
                         visible = isWide(),

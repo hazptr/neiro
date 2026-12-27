@@ -61,6 +61,7 @@ import neiro.look.CoverLands
 import neiro.look.LocalPaneWidth
 import neiro.look.PictureEdge
 import neiro.look.appLook
+import neiro.look.barsStay
 import neiro.look.lookColors
 import neiro.look.windowWidth
 import neiro.related.RelatedTitlesSheetHost
@@ -86,11 +87,16 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     val high = barHeight()
     val isSelecting = story.state.isAnySelected
     SideEffect { view.barHeight = if (isPane) 0 else with(density) { (top + high).roundToPx() } }
+    // Over the chapters it goes and comes with them, by its fade
+    val bars = view.bars
+    SideEffect { bars.height = with(density) { high.roundToPx() } }
+    bars.Follow(list)
+    bars.Settle(stays = isPane || isSelecting || barsStay())
     val isShown by remember(view, density, top, high, isPane) {
         // In one column the header's menu stands right under the clock
         val menuFoot = with(density) { (top + MENU).toPx() }
         val toBar = with(density) { (COVER_TOP - high / 2).toPx() }
-        derivedStateOf { view.scrolled() >= if (isPane) view.menuAt + toBar else menuFoot }
+        derivedStateOf { bars.isShown && view.scrolled() >= if (isPane) view.menuAt + toBar else menuFoot }
     }
     val isOnBanner = isClockOnBanner(view) && !isSelecting && !isShown
     SideEffect { view.isClockOnBanner = isOnBanner }

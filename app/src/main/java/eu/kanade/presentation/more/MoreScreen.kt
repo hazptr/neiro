@@ -43,7 +43,7 @@ fun MoreScreen(
     val uriHandler = LocalUriHandler.current
 
     FittedScaffold { contentPadding ->
-        ScrollbarLazyColumn(contentPadding = contentPadding) {
+        ScrollbarLazyColumn(state = neiro.look.rememberBarList(), contentPadding = contentPadding) {
             item { neiro.more.FittedLogo() }
             item {
                 SwitchPreferenceWidget(

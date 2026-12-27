@@ -57,6 +57,7 @@ fun HistoryScreen(
                 return@Scaffold
             }
             SearchToolbar(
+                modifier = neiro.home.goesUp(),
                 titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                 searchQuery = state.searchQuery,
                 onChangeSearchQuery = onSearchQueryChange,
