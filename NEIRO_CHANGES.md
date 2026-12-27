@@ -18,6 +18,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Holding the series page's header highlights all of it.
 
 ### Fixed
+- Line: the series page's pull to refresh is the size of the other ones.
 - The filter sheet staying tall after closing one of its groups.
 - Some series' banners missing.
 - The cover viewer showing the old cover after a change.

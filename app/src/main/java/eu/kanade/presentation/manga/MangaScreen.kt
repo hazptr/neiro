@@ -566,9 +566,9 @@ fun MangaScreenLargeImpl(
             enabled = !isAnySelected,
             indicatorPadding = PaddingValues(
                 start = insetPadding.calculateStartPadding(layoutDirection),
-                top = with(density) { topBarHeight.toDp() },
                 end = insetPadding.calculateEndPadding(layoutDirection),
             ),
+            behind = neiro.story.clockHeight(),
             modifier = story.view.touches.on,
         ) {
             neiro.story.StoryBanner(story)
