@@ -17,7 +17,7 @@ import androidx.core.view.WindowCompat
 @Composable
 fun ClockOnBanner(window: Window, background: Color, isDark: Boolean, isCovered: Boolean) {
     val view = LocalView.current
-    val isOnBanner = CoverFlights.isClockOnBanner && !isCovered
+    val isOnBanner = SeriesOpening.isClockOnBanner && !isCovered
     LaunchedEffect(isOnBanner, background, isDark) {
         val isDarkOnLight = !isOnBanner && background.luminance() > 0.5
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

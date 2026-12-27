@@ -118,11 +118,14 @@ fun predictiveBackPop(): ContentTransform {
  * finishes. Needs [predictiveBackPop] as the predictive pop transition of the [NavigatorDisplay] showing [navigator].
  */
 @Composable
-fun <T : Any> rememberPredictiveBackNavEntryDecorator(navigator: Navigator): NavEntryDecorator<T> {
+fun <T : Any> rememberPredictiveBackNavEntryDecorator(
+    navigator: Navigator,
+    isMoving: () -> Boolean = { true },
+): NavEntryDecorator<T> {
     val gestures = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher.transitionState
     return remember(gestures, navigator) {
         NavEntryDecorator { entry ->
-            PredictiveBack(gestures, navigator) { entry.Content() }
+            PredictiveBack(gestures, navigator, isMoving) { entry.Content() }
         }
     }
 }
@@ -161,6 +164,7 @@ private suspend fun settle(motion: GestureMotion, transition: Transition<EnterEx
 private fun PredictiveBack(
     gestures: StateFlow<NavigationEventTransitionState>,
     navigator: Navigator,
+    isMoving: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val transition = LocalNavAnimatedContentScope.current.transition
@@ -180,7 +184,7 @@ private fun PredictiveBack(
                     val entering = transition.currentState == EnterExitState.PreEnter &&
                         transition.targetState == EnterExitState.Visible
                     // Only the screens the gesture seeks between take part, once the seek has started
-                    if (!closing && !entering) return@collect
+                    if ((!closing && !entering) || !isMoving()) return@collect
                     motion.closing = closing
                     motion.startY = gesture.latestEvent.touchY
                     motion.startRoute = navigator.current

@@ -1,13 +1,7 @@
 package neiro.look
 
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
+import android.app.Application
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,321 +10,316 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.node.requireView
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import kotlinx.coroutines.withTimeoutOrNull
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import coil3.SingletonImageLoader
+import coil3.request.Options
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import mihon.core.metro.metroGraph
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.TrackInfoDialogRoute
-import mihon.presentation.core.util.isTabletUi
+import neiro.home.HomeGraph
+import neiro.home.HomePreferences
+import neiro.home.rememberIsBeside
+import neiro.preview.Banner
+import neiro.preview.shownBanner
+import neiro.story.COVER_TOP
 import neiro.story.StoryView
+import neiro.story.clockHeight
 import neiro.story.landing
+import neiro.story.seriesStart
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
-import kotlin.math.roundToInt
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
-/** A cover on its way between its place in the library and the top of its series page. */
-@Stable
-internal class CoverFlight(val cover: MangaCover, val share: Float, from: Rect, to: Rect) {
-    var from by mutableStateOf(from)
-    var to by mutableStateOf(to)
+/** A cover on its way between its place in a list and the top of its series page: the picture that was tapped itself. */
+internal class CoverFlight(private val source: CoverNode, private val isOpening: Boolean) {
+    private val layer: GraphicsLayer = source.requireGraphicsContext().createGraphicsLayer()
+    private val context = source.requireGraphicsContext()
 
-    /** 0 in the library, 1 on the page. */
-    val progress = Animatable(0f)
-    var opening by mutableStateOf(true)
-
-    /** Whether its picture is there; until then the one it leaves stays. */
-    var drawn by mutableStateOf(false)
-    var landed by mutableStateOf(false)
-}
-
-/** The covers that can fly, the page they fly to, and the one in the air. */
-internal object CoverFlights {
-    private class Origin(val cover: MangaCover, val share: Float, val place: LayoutCoordinates)
-
-    private val origins = mutableMapOf<Any, Origin>()
-    private var header: StoryView? by mutableStateOf(null)
-    private var headerOf = 0L
-
-    /** The series whose page is in front, from the moment it is asked for. */
-    var inFront by mutableStateOf<Long?>(null)
-
-    /** Whether the status bar's signs stand on a series' banner, which is dark in every theme. */
-    val isClockOnBanner: Boolean
-        get() = header?.takeIf { headerOf == inFront }?.isClockOnBanner == true
-
-    /** The series whose page a cover opened, and how many screens there were then. */
-    private var opened: Pair<Long, Int>? = null
-
-    /** Where covers land before their page has said so; null while they can't fly. */
-    var landing: Rect? = null
-
-    var current by mutableStateOf<CoverFlight?>(null)
+    /** The one in the list, which isn't drawn meanwhile. */
+    private var inList: CoverNode? = source.takeIf { isOpening }
+    private val mangaId = source.mangaId
+    private val size = source.place()?.size ?: Size.Zero
+    private var alpha by mutableFloatStateOf(1f)
+    private var isLanded = false
+    var isOver = false
         private set
 
-    fun place(token: Any, cover: MangaCover, share: Float, place: LayoutCoordinates) {
-        origins[token] = Origin(cover, share, place)
+    fun takeOff() {
+        isLanded = false
+        alpha = 1f
+        redraw()
     }
 
-    fun remove(token: Any) {
-        origins.remove(token)
-    }
-
-    fun page(mangaId: Long, state: StoryView) {
-        header = state
-        headerOf = mangaId
-    }
-
-    fun leavePage(state: StoryView) {
-        if (header === state) header = null
-    }
-
-    /** The cover of [mangaId] that's on screen, whole or nearly. */
-    private fun origin(mangaId: Long): Pair<Origin, Rect>? = origins.values.firstNotNullOfOrNull { origin ->
-        if (origin.cover.mangaId != mangaId || !origin.place.isAttached) return@firstNotNullOfOrNull null
-        val whole = Rect(origin.place.positionInRoot(), origin.place.size.toSize())
-        val seen = origin.place.boundsInRoot()
-        if (whole.isEmpty || seen.height < whole.height * 0.6f || seen.width < whole.width * 0.6f) {
-            null
-        } else {
-            origin to whole
+    /** Null when there is no such cover any more: then the one it left stays. */
+    fun goesTo(cover: CoverNode?) {
+        inList = cover
+        if (cover != null) {
+            cover.invalidateDraw()
+        } else if (!isOpening) {
+            end()
         }
     }
 
-    fun opens(navigator: Navigator): Boolean {
-        val route = navigator.current as? MangaRoute ?: return false
-        return landing != null && origin(route.mangaId) != null
-    }
-
-    fun closes(navigator: Navigator): Boolean {
-        val (id, depth) = opened ?: return false
-        val page = header ?: return false
-        return landing != null && headerOf == id && navigator.routes.size == depth - 1 && page.scrolled() == 0f
-    }
-
-    /** A gesture moves the page itself. */
-    fun leftByGesture() {
-        opened = null
-    }
-
-    suspend fun moved(navigator: Navigator) {
-        if (opens(navigator)) {
-            open((navigator.current as MangaRoute).mangaId, navigator.routes.size)
-        } else if (closes(navigator)) {
-            close()
-        } else {
-            current = null
-        }
-    }
-
-    private suspend fun open(mangaId: Long, depth: Int) {
-        val (origin, from) = origin(mangaId) ?: return
-        val flight = CoverFlight(origin.cover, origin.share, from, landing ?: return)
-        opened = mangaId to depth
-        current = flight
-        withTimeoutOrNull(DRAW_WAIT) { until { flight.drawn } }
-        if (!flight.drawn) {
-            // No cover, or not at hand: the page has its own
-            current = null
-            return
-        }
-        flight.progress.animateTo(1f, tween(OPEN_MS, easing = LookEasing)) {
-            header?.takeIf { headerOf == mangaId }?.frame?.takeIf { it != Rect.Zero }?.let { flight.to = it }
-        }
-        withTimeoutOrNull(PAGE_WAIT) {
-            until {
-                headerOf == mangaId &&
-                    header?.frame.let { it != null && it != Rect.Zero }
+    /** The real one is under it, and it goes. */
+    suspend fun land() {
+        if (isOver) return
+        isLanded = true
+        redraw()
+        var last = 0L
+        while (alpha > 0f && !SeriesOpening.setting.isStill) {
+            withFrameNanos { now ->
+                if (last != 0L) alpha = (alpha - (now - last) / 1e6f / LAND_MS).coerceAtLeast(0f)
+                last = now
             }
         }
-        flight.landed = true
-        // The page's own is under it by now
-        withTimeoutOrNull(HOLD) { until { (header?.scrolled() ?: 0f) > 0f } }
-        current = null
+        end()
     }
 
-    private suspend fun close() {
-        val (mangaId, _) = opened ?: return
-        val page = header ?: return
-        opened = null
-        val flight = current ?: run {
-            val cover = lastCover ?: return
-            CoverFlight(cover.first, cover.second, page.frame, page.frame).also { it.progress.snapTo(1f) }
-        }
-        flight.to = page.frame
-        flight.landed = false
-        flight.opening = false
-        current = flight
-        withTimeoutOrNull(DRAW_WAIT) { until { flight.drawn } }
-        if (!flight.drawn) {
-            // No cover, or not at hand: the page has its own
-            current = null
-            return
-        }
-        // The library is there again after a frame or two; without the cover in it, there's nowhere to go
-        val found = withTimeoutOrNull(DRAW_WAIT) { until { origin(mangaId) != null } }
-        if (found != null) {
-            flight.progress.animateTo(0f, tween(CLOSE_MS, easing = LookEasing)) {
-                origin(mangaId)?.let { flight.from = it.second }
+    fun end() {
+        if (isOver) return
+        isOver = true
+        isLanded = true
+        SeriesOpening.move?.let { if (it.flight === this) it.flight = null }
+        redraw()
+        context.releaseGraphicsLayer(layer)
+    }
+
+    private fun redraw() {
+        for (cover in listOfNotNull(inList, headerOf(mangaId))) if (cover.isAttached) cover.invalidateDraw()
+    }
+
+    /** Whether [cover] is the one in the air, or where that goes. */
+    fun hides(cover: CoverNode): Boolean =
+        !isLanded && (cover === inList || (cover.isHeader && cover.mangaId == mangaId))
+
+    /** Takes the picture along from where it was drawn last. */
+    fun ContentDrawScope.take(cover: CoverNode) {
+        if (cover !== source) return
+        layer.record { this@take.drawContent() }
+    }
+
+    /**
+     * Also before the cover has been taken along, which may come later in the same frame: a picture that is on no screen
+     * for a frame is thrown away.
+     */
+    fun DrawScope.draw(origin: Offset) {
+        val move = SeriesOpening.move ?: return
+        val size = this@CoverFlight.size
+        if (isOver || size.isEmpty()) return
+        val to = SeriesOpening.landing(move)
+        val now = lerp(move.from ?: to, to, SeriesOpening.p).translate(-origin)
+        // Both ends may have another shape: it is cut anew on its way, not stretched
+        val by = maxOf(now.width / size.width, now.height / size.height)
+        layer.alpha = alpha
+        translate(now.center.x - size.width * by / 2, now.center.y - size.height * by / 2) {
+            val (x, y) = Offset((size.width * by - now.width) / 2, (size.height * by - now.height) / 2)
+            clipRect(x, y, x + now.width, y + now.height) {
+                scale(by, by, Offset.Zero) { drawLayer(layer) }
             }
         }
-        flight.landed = true
-        // The library's own fades in when it's new: this one stays on it until then
-        if (found != null) {
-            withTimeoutOrNull(HOLD * 2) {
-                until {
-                    origin(mangaId)?.let { flight.from = it.second }
-                    false
-                }
-            }
+    }
+
+    companion object {
+        private const val LAND_MS = 100
+
+        /** All covers there are, whatever screen they are on. */
+        val covers = mutableSetOf<CoverNode>()
+
+        /** The one of [mangaId] on screen, whole or nearly, that is nearest to [at]. */
+        fun coverOf(mangaId: Long, at: Offset): CoverNode? = covers
+            .filter { it.mangaId == mangaId && !it.isHeader && it.isSeen() }
+            .minByOrNull { cover -> cover.place()?.let { distance(it, at) } ?: Float.MAX_VALUE }
+
+        fun headerOf(mangaId: Long): CoverNode? =
+            covers.firstOrNull { it.isHeader && it.mangaId == mangaId && it.place() != null }
+
+        private fun distance(rect: Rect, at: Offset): Float {
+            val nearest = Offset(at.x.coerceIn(rect.left, rect.right), at.y.coerceIn(rect.top, rect.bottom))
+            return (at - nearest).getDistanceSquared()
         }
-        current = null
     }
-
-    /** What the last flight carried, for the way back. */
-    private var lastCover: Pair<MangaCover, Float>? = null
-
-    fun carried(flight: CoverFlight) {
-        lastCover = flight.cover to flight.share
-    }
-
-    fun hidesOrigin(mangaId: Long): Boolean {
-        val flight = current ?: return false
-        return flight.cover.mangaId == mangaId && !flight.landed && (!flight.opening || flight.drawn)
-    }
-
-    fun hidesPage(mangaId: Long): Boolean {
-        val flight = current ?: return false
-        return flight.cover.mangaId == mangaId && !flight.landed && (flight.opening || flight.drawn)
-    }
-
-    private suspend fun until(done: () -> Boolean) {
-        while (!done()) withFrameNanos { }
-    }
-
-    private const val OPEN_MS = 320
-    private const val CLOSE_MS = 240
-    private const val DRAW_WAIT = 120L
-    private const val PAGE_WAIT = 400L
-    private const val HOLD = 120L
 }
 
-/** A cover that flies to its series page, read as far as [share]. */
-@Composable
-internal fun Modifier.coverFlies(cover: MangaCover, share: Float): Modifier {
-    val token = remember { Any() }
-    DisposableEffect(token) { onDispose { CoverFlights.remove(token) } }
-    // Its coordinates stay good while it scrolls, so it only says so when it's placed anew
-    return onPlaced { CoverFlights.place(token, cover, share, it) }
-        .drawWithContent { if (!CoverFlights.hidesOrigin(cover.mangaId)) drawContent() }
+/** Off where a cover is of the series that is open. */
+internal val LocalCoversFly = compositionLocalOf { true }
+
+/** A cover its series page opens from, if [data] is one. */
+internal fun Modifier.coverFlies(data: Any?): Modifier = when (data) {
+    is MangaCover -> then(CoverElement(data.mangaId, data, isHeader = false))
+    is Manga -> then(CoverElement(data.id, data, isHeader = false))
+    else -> this
 }
 
-/** Tells the flights about the series page's header while it's there. */
+/** The cover on the page of [mangaId], where those land. */
+internal fun Modifier.coverLands(mangaId: Long): Modifier = then(CoverElement(mangaId, null, isHeader = true))
+
+private data class CoverElement(val mangaId: Long, val data: Any?, val isHeader: Boolean) :
+    ModifierNodeElement<CoverNode>() {
+    override fun create() = CoverNode(mangaId, data, isHeader)
+
+    override fun update(node: CoverNode) {
+        node.mangaId = mangaId
+        node.data = data
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "coverFlies"
+    }
+}
+
+internal class CoverNode(var mangaId: Long, var data: Any?, val isHeader: Boolean) :
+    Modifier.Node(),
+    DrawModifierNode,
+    LayoutAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
+    // They stay good while it scrolls
+    private var coordinates: LayoutCoordinates? = null
+
+    override fun onAttach() {
+        CoverFlight.covers += this
+    }
+
+    override fun onDetach() {
+        CoverFlight.covers -= this
+        coordinates = null
+    }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        this.coordinates = coordinates
+    }
+
+    override fun ContentDrawScope.draw() {
+        val flight = SeriesOpening.move?.flight
+        if (flight == null || !flight.hides(this@CoverNode)) return drawContent()
+        with(flight) { take(this@CoverNode) }
+    }
+
+    /** In root pixels. */
+    fun place(): Rect? = coordinates?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
+
+    /** Whether nearly all of it is on the screen its series would open over. */
+    fun isSeen(): Boolean {
+        val whole = place()?.takeUnless { it.isEmpty } ?: return false
+        val seen = coordinates?.boundsInRoot() ?: return false
+        return seen.height >= whole.height * 0.6f && seen.width >= whole.width * 0.6f &&
+            currentValueOf(LocalCoversFly) && requireView() === SeriesOpening.setting.view
+    }
+
+    /** Whether its picture has been loaded, in any size. */
+    fun isLoaded(): Boolean {
+        val context = currentValueOf(LocalContext)
+        val loader = SingletonImageLoader.get(context)
+        val key = loader.components.key(data ?: return false, Options(context)) ?: return false
+        return loader.memoryCache?.keys?.any { it.key == key } == true
+    }
+}
+
+/** Tells the opening about the series page's header while it's there. */
 @Composable
 internal fun CoverLands(mangaId: Long, header: StoryView) {
     DisposableEffect(mangaId, header) {
-        CoverFlights.page(mangaId, header)
-        onDispose { CoverFlights.leavePage(header) }
+        SeriesOpening.page(mangaId, header)
+        onDispose { SeriesOpening.leavePage(header) }
     }
 }
 
-/** The screens' change under a flight, null for the app's own. */
-fun flightTransition(navigator: Navigator, forward: Boolean): ContentTransform? = when {
-    forward && CoverFlights.opens(navigator) -> fadeIn(tween(220, delayMillis = 80)) togetherWith fadeOut(tween(140))
-    !forward && CoverFlights.closes(navigator) -> fadeIn(tween(180, delayMillis = 40)) togetherWith fadeOut(tween(120))
-    else -> null
-}
-
-fun flightLeftByGesture() = CoverFlights.leftByGesture()
-
-/** Over all screens: the cover in the air. */
+/** Over all screens: tells the opening what they are, and draws the cover in the air. */
 @Composable
 fun CoverFlightHost(navigator: Navigator) {
-    val density = LocalDensity.current
-    val still = rememberStill()
-    val tablet = isTabletUi() || windowWidth() >= Widths.BESIDE
-    val window = LocalWindowInfo.current.containerSize
-    val margin = appLook.margin
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val landing = with(density) { landing(margin, statusBar, window.width, isLtr) }.takeUnless { still || tablet }
-    val inFront = (navigator.routes.lastOrNull { it !is TrackInfoDialogRoute } as? MangaRoute)?.mangaId
+    val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
+    val setting = OpeningSetting(
+        part = appLook.opening(),
+        isStill = rememberStill(),
+        landing = landing(seriesStart(atEnd && hasColumns())),
+        landingBeside = landing(wholeWindow().width - Widths.series(wholeWindow().width)),
+        isBeside = rememberIsBeside(),
+        hasBanner = ::hasBanner,
+        bannerFoot = with(LocalDensity.current) { (clockHeight() + COVER_TOP + appLook.headerPicture).toPx() },
+        hasColumns = hasColumns(),
+        color = lookColors.mid,
+        view = LocalView.current,
+    )
+    val scope = rememberCoroutineScope()
+    val front = (navigator.routes.lastOrNull { it !is TrackInfoDialogRoute } as? MangaRoute)?.mangaId
+    val routes = navigator.routes.toList()
     SideEffect {
-        CoverFlights.landing = landing
-        CoverFlights.inFront = inFront
+        SeriesOpening.setting = setting
+        SeriesOpening.scope = scope
+        SeriesOpening.follow(routes, front)
     }
-    LaunchedEffect(navigator.current, navigator.routes.size) { CoverFlights.moved(navigator) }
+    DisposableEffect(Unit) { onDispose { SeriesOpening.forget() } }
+    val gestures = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher?.transitionState
+    LaunchedEffect(gestures, navigator) { gestures?.collect { SeriesOpening.gesture(it, navigator) } }
 
-    val flight = CoverFlights.current ?: return
-    SideEffect { CoverFlights.carried(flight) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
-        key(flight) { FlyingCover(flight) { origin } }
-    }
+    Spacer(
+        Modifier.fillMaxSize().onPlaced { origin = it.positionInRoot() }.drawBehind {
+            SeriesOpening.move?.flight?.run { draw(origin) }
+        },
+    )
 }
 
+private suspend fun hasBanner(mangaId: Long): Boolean {
+    val getManga = withContext(Dispatchers.IO) { Injekt.get<Application>().metroGraph<HomeGraph>().getManga }
+    val manga = getManga.await(mangaId) ?: return false
+    // Not off the main thread: what the page is composed with has to be there before it
+    return Banner.isThere(manga.source, manga.shownBanner)
+}
+
+/** Where a series' cover is in the window, on a page that starts at [start]. */
 @Composable
-private fun FlyingCover(flight: CoverFlight, origin: () -> Offset) {
-    val context = LocalContext.current
-    val size = remember(flight) { flight.to.size }
-    // The page shows through as it lands
-    val alpha by animateFloatAsState(if (flight.landed && flight.opening) 0f else 1f, tween(120), label = "landed")
-    // At the library's size first, which is in memory, then at the page's over it
-    val small = remember(flight) {
-        ImageRequest.Builder(context)
-            .data(flight.cover)
-            .size(flight.from.width.roundToInt(), flight.from.height.roundToInt())
-            .listener(onSuccess = { _, _ -> flight.drawn = true })
-            .build()
-    }
-    val large = remember(flight) {
-        ImageRequest.Builder(context)
-            .data(flight.cover)
-            .size(size.width.roundToInt(), size.height.roundToInt())
-            .build()
-    }
-    Box(
-        Modifier
-            // Both ends may have another shape: it is cut anew on its way, not stretched
-            .layout { measurable, constraints ->
-                val now = lerp(flight.from, flight.to, flight.progress.value)
-                val shown = measurable.measure(Constraints.fixed(now.width.roundToInt(), now.height.roundToInt()))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    shown.place((now.left - origin().x).roundToInt(), (now.top - origin().y).roundToInt())
-                }
-            }
-            .graphicsLayer { this.alpha = alpha }
-            .clip(RectangleShape),
-    ) {
-        AsyncImage(small, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        AsyncImage(large, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
+internal fun landing(start: Dp): Rect {
+    val margin = appLook.margin
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val width = LocalWindowInfo.current.containerSize.width
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    return with(LocalDensity.current) { landing(start + margin, statusBar, width, isLtr) }
 }

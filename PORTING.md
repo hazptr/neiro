@@ -586,9 +586,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`.
     `ChapterDownloadIndicator`: `lookIcon` round the
     downloaded mark; it and the downloading one have a `contentDescription`.
-  - `MainActivity.kt`: a cover's flight from the library into its series page (`neiro.look.CoverFlight.kt`): the three
-    transition specs of `NavigatorDisplay` (`flightTransition(...) ?:` before Mihon's, `flightLeftByGesture` first in
-    the predictive one) and `CoverFlightHost` after it.
+  - A series opening out of its cover and going back into it (`neiro.look.SeriesOpening`, the two screens in
+    `OpeningScreen`, the cover in the air in `CoverFlight`; how each look does it is `AppLookParts.opening`):
+    in `MainActivity.kt` `openingTransition() ?:` before Mihon's in two transition specs of `NavigatorDisplay`,
+    `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
+    and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
+    moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier, so every cover a series is
+    opened from has it; `afterOpening()` on `MangaScreen`'s `LoadingScreen`. `OpeningScreen` finds its screen by
+    `NavEntry.contentKey` starting with the route's name, as Navigation makes it.
   - presentation-core: `AdaptiveSheet` (`lookSheetTop` above the phone sheet's content), `HeadingItem` and
     `TriStateItem` in `SettingsItems.kt`, `ListGroupHeader`, `Badges.kt` (both `Badge`s and `BadgeGroup`'s default shape),
     `Pill`, `material/Slider.kt`, `PullRefresh` (after its content), `EmptyScreen`, `LoadingScreen`,

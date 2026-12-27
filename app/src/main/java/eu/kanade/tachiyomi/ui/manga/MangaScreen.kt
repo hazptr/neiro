@@ -87,7 +87,7 @@ fun MangaScreen(
 
     neiro.story.storyOf(mangaId)
     if (state is MangaViewModel.State.Loading) {
-        LoadingScreen()
+        LoadingScreen(neiro.look.afterOpening())
         return
     }
 

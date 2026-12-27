@@ -1,8 +1,6 @@
 package neiro.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,13 +21,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -95,15 +91,10 @@ private data class BesideScene(
 
 @Composable
 private fun SeriesPane(series: NavEntry<NavKey>, modifier: Modifier) {
-    val enters = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { enters.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
     CompositionLocalProvider(LocalPaneWidth provides Widths.series(windowWidth())) {
         AnimatedContent(
             targetState = series,
-            modifier = modifier.clipToBounds().graphicsLayer {
-                alpha = 1 - enters.value
-                translationX = enters.value * 48.dp.toPx()
-            },
+            modifier = modifier.clipToBounds(),
             transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
             contentKey = { it.contentKey },
             label = "series",
@@ -114,17 +105,31 @@ private fun SeriesPane(series: NavEntry<NavKey>, modifier: Modifier) {
 /** Puts a series opened from the places at their end, where that is wanted and there is room for both. */
 private class BesideStrategy(private val navigator: Navigator, private val fits: Boolean) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
-        if (!fits) return null
-        val series = navigator.routes.take(entries.size).drop(1).map { it as? MangaRoute ?: return null }
+        if (!fits || !navigator.routes.take(entries.size).isOnlySeries()) return null
+        val series = navigator.routes.take(entries.size).drop(1).map { it as MangaRoute }
         if (series.isEmpty()) return BesideScene(entries, emptyList(), null)
         // Back from a series opened from another goes to that one
         return BesideScene(listOf(entries.first(), entries.last()), entries.dropLast(1), series.last().mangaId)
     }
 }
 
+private fun List<NavKey>.isOnlySeries() = drop(1).all { it is MangaRoute }
+
+@Composable
+private fun fitsBeside(): Boolean {
+    val wanted by remember { HomePreferences.instance }.seriesBeside.collectAsState()
+    return wanted && windowWidth() >= Widths.BESIDE
+}
+
+/** Whether the last of some screens, a series, stands beside the first. */
+@Composable
+internal fun rememberIsBeside(): (List<NavKey>) -> Boolean {
+    val fits = fitsBeside()
+    return remember(fits) { { routes -> fits && routes.isOnlySeries() } }
+}
+
 @Composable
 fun rememberBesideStrategy(navigator: Navigator): SceneStrategy<NavKey> {
-    val wanted by remember { HomePreferences.instance }.seriesBeside.collectAsState()
-    val fits = wanted && windowWidth() >= Widths.BESIDE
+    val fits = fitsBeside()
     return remember(navigator, fits) { BesideStrategy(navigator, fits) }
 }

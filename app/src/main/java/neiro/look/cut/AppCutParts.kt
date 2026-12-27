@@ -416,6 +416,9 @@ internal object AppCutParts : AppLookParts() {
     override fun chip(chip: LookChip) = CutChip(chip)
 
     @Composable
+    override fun opening() = CutOpening
+
+    @Composable
     override fun readerBars(bars: LookReaderBars): Boolean {
         CutReaderBars(bars)
         return true

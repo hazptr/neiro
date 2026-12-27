@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
+import neiro.look.coverFlies
 
 enum class MangaCover(val ratio: Float) {
     Square(1f / 1f),
@@ -34,6 +35,7 @@ enum class MangaCover(val ratio: Float) {
             error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
             contentDescription = contentDescription,
             modifier = modifier
+                .coverFlies(data)
                 .aspectRatio(ratio)
                 .clip(shape)
                 .then(

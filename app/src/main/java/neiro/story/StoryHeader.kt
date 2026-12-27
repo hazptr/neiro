@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -86,9 +85,10 @@ import mihon.icons.materialsymbols.rounded.Person
 import neiro.gestures.Gesture
 import neiro.home.HomeMenu
 import neiro.home.HomeMenuItem
-import neiro.look.CoverFlights
 import neiro.look.HeaderTitle
+import neiro.look.LocalCoversFly
 import neiro.look.appLook
+import neiro.look.coverLands
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
@@ -201,26 +201,28 @@ private fun HeaderCover(story: Story, modifier: Modifier) {
     val view = story.view
     val manga = story.manga
     val label = stringResource(MR.strings.manga_cover)
-    appLook.cover(
-        manga.asMangaCover(),
-        manga.title,
-        modifier
-            .width(HEADER_COVER)
-            .onGloballyPositioned {
-                val scrolled = view.scrolled()
-                if (scrolled == Float.MAX_VALUE) return@onGloballyPositioned
-                view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
-            }
-            .drawWithContent { if (!CoverFlights.hidesPage(manga.id)) drawContent() }
-            // One that is missing isn't opaque, and the banner is behind it
-            .background(lookColors.bg, lookCoverShape(or = MaterialTheme.shapes.small))
-            // Read before what stands beside it
-            .semantics {
-                contentDescription = label
-                traversalIndex = -1f
-            }
-            .clickable(role = Role.Button, onClick = story.actions.onCover),
-    )
+    CompositionLocalProvider(LocalCoversFly provides false) {
+        appLook.cover(
+            manga.asMangaCover(),
+            manga.title,
+            modifier
+                .width(HEADER_COVER)
+                .onGloballyPositioned {
+                    val scrolled = view.scrolled()
+                    if (scrolled == Float.MAX_VALUE) return@onGloballyPositioned
+                    view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
+                }
+                .coverLands(manga.id)
+                // One that is missing isn't opaque, and the banner is behind it
+                .background(lookColors.bg, lookCoverShape(or = MaterialTheme.shapes.small))
+                // Read before what stands beside it
+                .semantics {
+                    contentDescription = label
+                    traversalIndex = -1f
+                }
+                .clickable(role = Role.Button, onClick = story.actions.onCover),
+        )
+    }
 }
 
 @Composable

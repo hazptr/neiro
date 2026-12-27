@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
@@ -168,6 +169,11 @@ internal class StoryView(
 
     /** The last banner that was drawn: the header's menu is white from then on. */
     var banner: ChapterThumbnailImage? by mutableStateOf(null)
+
+    var hasBanner = false
+
+    /** The series', for the line that stands under it. */
+    var color by mutableStateOf(Color.Unspecified)
 
     /** Whether the status bar's signs stand on it. */
     var isClockOnBanner by mutableStateOf(false)
