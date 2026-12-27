@@ -103,6 +103,7 @@ data object SettingsDataScreen : SearchableSettings {
 
         return listOf(
             getStorageLocationPref(storagePreferences = storagePreferences),
+            Preference.PreferenceItem.CustomPreference(title = "") { neiro.setup.DownloadsMoveLine() },
             Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
 
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
@@ -151,7 +152,7 @@ data object SettingsDataScreen : SearchableSettings {
         val storageDir by storageDirPref.collectAsState()
 
         if (storageDir == storageDirPref.defaultValue()) {
-            return stringResource(MR.strings.no_location_set)
+            return stringResource(MR.strings.neiro_storage_own, stringResource(MR.strings.app_name))
         }
 
         return remember(storageDir) {
@@ -165,7 +166,7 @@ data object SettingsDataScreen : SearchableSettings {
         storagePreferences: StoragePreferences,
     ): Preference.PreferenceItem.TextPreference {
         val context = LocalContext.current
-        val pickStorageLocation = storageLocationPicker(storagePreferences.baseStorageDirectory)
+        val pickStorageLocation = storageLocationPicker(neiro.downloads.rememberPicking())
 
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(MR.strings.pref_storage_location),

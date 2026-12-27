@@ -19,6 +19,8 @@ class AndroidStorageFolderProvider(
 ) : FolderProvider {
 
     override fun directory(): File {
+        // Neiro: the app's own storage while no folder is picked; null only while the device's storage is away
+        context.getExternalFilesDir(null)?.let { return it }
         return File(
             Environment.getExternalStorageDirectory().absolutePath + File.separator +
                 context.stringResource(MR.strings.app_name),

@@ -106,7 +106,7 @@ private fun BrowseHome() {
     val actions = remember(viewModel, navigator) {
         BrowseActions(
             openSource = { source ->
-                if (source.isLocal() && !DownloadLocation.granted()) {
+                if (source.isLocal() && !DownloadLocation.hasFolder()) {
                     DownloadLocation.ask()
                 } else {
                     navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))

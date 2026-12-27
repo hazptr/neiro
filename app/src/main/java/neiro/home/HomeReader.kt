@@ -51,6 +51,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.downloads.OwnDownloads
 import neiro.place.PlaceReader
 import neiro.place.ReadMark
 import tachiyomi.core.common.util.system.logcat
@@ -133,6 +134,7 @@ object HomeReader {
     fun attach(activity: ReaderActivity, viewer: () -> Viewer?) {
         val session = Session(activity, viewer)
         activity.lifecycle.addObserver(session)
+        OwnDownloads.readerOpened(activity)
         val opened = opening?.takeIf {
             activity.intent.getBooleanExtra(FROM_HOME, false) &&
                 it.mangaId == activity.viewModel.mangaId &&

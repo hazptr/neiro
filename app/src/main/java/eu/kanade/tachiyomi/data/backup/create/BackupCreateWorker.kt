@@ -30,6 +30,7 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
+import neiro.storage.hasFolder
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.storage.service.StorageManager
 import java.util.concurrent.TimeUnit
@@ -66,7 +67,9 @@ class BackupCreateWorker(private val context: Context, workerParams: WorkerParam
         return try {
             val location =
                 withContext(Dispatchers.IO) {
-                    backupCreatorFactory.create(isAutoBackup = isAutoBackup).backup(uri, options)
+                    neiro.backup.DocumentsBackups.save(context, uri) {
+                        backupCreatorFactory.create(isAutoBackup = false).backup(it, options)
+                    } ?: backupCreatorFactory.create(isAutoBackup = isAutoBackup).backup(uri, options)
                 }
             if (!isAutoBackup) {
                 notifier.showBackupComplete(UniFile.fromUri(context, location.toUri())!!)
@@ -94,6 +97,7 @@ class BackupCreateWorker(private val context: Context, workerParams: WorkerParam
     }
 
     private fun getAutomaticBackupLocation(): Uri? {
+        if (!graph.storagePreferences.hasFolder) return neiro.backup.DocumentsBackups.folder
         return storageManager.getAutomaticBackupsDirectory()?.uri
     }
 
