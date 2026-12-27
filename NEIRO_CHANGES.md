@@ -7,7 +7,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 12
 ### Changed
-- Updates install so that Neiro is fast from the first start. Android closes Neiro for that, and a notification opens it again.
+- Neiro runs smoothly right after an update, starting with the one after this. Android closes it for that; tap the notification to open it again.
+- The series page and the tabs run smoother in the first days after an install.
 
 ## Next 11
 ### Added
