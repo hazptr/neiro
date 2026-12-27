@@ -565,6 +565,8 @@
     <string name="neiro_swipe_tabs">Swipe between tabs</string>
     <string name="neiro_hide_bars">Hide bars on scroll</string>
     <string name="neiro_auto_tracking">Track series automatically</string>
+    <string name="neiro_track_progress">%1$d of %2$d</string>
+    <string name="neiro_track_finished">Finished</string>
     <string name="neiro_story_up_to_date">Up to date</string>
     <string name="neiro_story_read">Read</string>
     <string name="neiro_story_read_numbered">Read %1$s</string>

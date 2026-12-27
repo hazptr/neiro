@@ -55,10 +55,8 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
-import eu.kanade.presentation.track.TrackInfoDialogHome
 import eu.kanade.presentation.track.TrackScoreSelector
 import eu.kanade.presentation.track.TrackStatusSelector
-import eu.kanade.presentation.track.TrackerSearch
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -92,6 +90,8 @@ import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Delete
+import neiro.track.TrackInfoDialogHome
+import neiro.track.TrackerSearch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -798,6 +798,7 @@ fun TrackerSearchScreen(
         },
         onDismissRequest = navigator::pop,
         supportsPrivateTracking = viewModel.supportsPrivateTracking,
+        tracker = viewModel.tracker,
     )
 }
 
@@ -826,7 +827,7 @@ class TrackerSearchViewModel(
         ): TrackerSearchViewModel
     }
 
-    private val tracker = trackerManager.get(trackerId)!!
+    val tracker = trackerManager.get(trackerId)!!
 
     private var searchJob: Job? = null
 

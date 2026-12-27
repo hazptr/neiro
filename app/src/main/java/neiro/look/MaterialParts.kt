@@ -284,6 +284,13 @@ internal object MaterialParts : AppLookParts() {
     override fun chip(chip: LookChip) = MaterialChip(chip)
 
     @Composable
+    override fun sheetGroup(isFirst: Boolean): Modifier = Modifier
+        .padding(top = if (isFirst) 0.dp else 12.dp)
+        .background(lookColors.ink.copy(alpha = 0.07f), MaterialTheme.shapes.large)
+        .clip(MaterialTheme.shapes.large)
+        .padding(horizontal = 12.dp, vertical = 4.dp)
+
+    @Composable
     override fun seriesLink(
         label: String,
         onClick: () -> Unit,

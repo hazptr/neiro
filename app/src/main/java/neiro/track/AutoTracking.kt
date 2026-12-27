@@ -228,7 +228,7 @@ class AutoTracking(
         val instance: AutoTracking by lazy { Injekt.get<Application>().metroGraph<AutoTrackingGraph>().autoTracking }
 
         /** The site of the tracker with Mihon's [id], when series can be looked up on it by id. */
-        private fun trackerOf(id: Long): MangaTracker? =
+        fun trackerOf(id: Long): MangaTracker? =
             if (id == AnimePlanet.ID) MangaTracker.AnimePlanet else SourceLink.trackerOf(id)
 
         /** What finds the entry with [id] in the search of [site]'s tracker. */

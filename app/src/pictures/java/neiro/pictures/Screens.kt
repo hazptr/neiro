@@ -4,14 +4,24 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.ZeroCornerSize
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -21,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -30,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
@@ -37,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.presentation.library.components.LibraryContent
@@ -44,12 +57,20 @@ import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.presentation.track.TrackChapterSelector
+import eu.kanade.presentation.track.TrackDateSelector
+import eu.kanade.presentation.track.TrackScoreSelector
+import eu.kanade.presentation.track.TrackStatusSelector
 import eu.kanade.presentation.updates.UpdateScreen
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import eu.kanade.tachiyomi.ui.manga.track.TrackItem
+import eu.kanade.tachiyomi.ui.manga.track.TrackerRemoveScreen
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
@@ -58,7 +79,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import mihon.app.di.appGraph
 import mihon.core.navigation.rememberNavigator
+import mihon.presentation.core.util.isTabletUi
 import neiro.browse.BrowseActions
 import neiro.browse.BrowseHomeContent
 import neiro.browse.BrowseHomeState
@@ -91,6 +114,7 @@ import neiro.look.appLook
 import neiro.look.hasColumns
 import neiro.look.landing
 import neiro.look.lookColors
+import neiro.look.lookSheetTop
 import neiro.preview.ChapterLanguageDisplay
 import neiro.settings.AppearanceScreen
 import neiro.settings.NeiroSettingsScreen
@@ -113,11 +137,14 @@ import neiro.story.SeriesFact
 import neiro.story.clockHeight
 import neiro.story.seriesStart
 import neiro.story.text
+import neiro.track.TrackInfoDialogHome
+import neiro.track.TrackerSearch
 import neiro.ui.SearchField
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
+import org.robolectric.RuntimeEnvironment
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -126,6 +153,7 @@ import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -150,6 +178,23 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
+    "tracking" to { Sheet { Tracking(isFull = true) } },
+    "tracking-few" to { Sheet { Tracking(isFull = false) } },
+    "tracking-search" to { Sheet { TrackingSearch(Result.success(trackFound), trackFound[1]) } },
+    "tracking-search-open" to { Sheet { TrackingSearch(Result.success(trackFound), selected = null) } },
+    "tracking-search-none" to { Sheet { TrackingSearch(Result.success(emptyList()), selected = null) } },
+    "tracking-status" to {
+        val tracker = tracker(1)
+        Sheet { TrackStatusSelector(1, {}, tracker.getStatusList().associateWith(tracker::getStatus), {}, {}) }
+    },
+    "tracking-chapter" to { Sheet { TrackChapterSelector(14, {}, 0..47, {}, {}) } },
+    "tracking-score" to { Sheet { TrackScoreSelector("8", {}, tracker(1).getScoreList(), {}, {}) } },
+    "tracking-date" to {
+        Sheet {
+            TrackDateSelector("Start date", Shelf.now.toEpochMilliseconds(), DatePickerDefaults.AllDates, {}, {}, {})
+        }
+    },
+    "tracking-remove" to { Sheet { TrackerRemoveScreen(mangaId = 1, trackOn(1), serviceId = 1) } },
     "opening-50" to { Opening(p = 0.5f) },
     "opening-plain-50" to { Opening(p = 0.5f, hasBanner = false) },
     "setup" to { SetupFirst(onStart = {}, isEmpty = true, apps = emptyList()) },
@@ -192,6 +237,105 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings-neiro" to { NeiroSettingsScreen.Content() },
     "settings-appearance" to { AppearanceScreen.Content() },
     "reader" to { Reader() },
+)
+
+/** [content] in the sheet it has in the app, which opens it in a window of its own. */
+@Composable
+private fun Sheet(content: Screen) {
+    val isTablet = isTabletUi()
+    val shape = MaterialTheme.shapes.extraLarge
+    Series(Shelf.reading, Shelf.READING, Shelf.READ)
+    Box(
+        Modifier.fillMaxSize().background(BottomSheetDefaults.ScrimColor).windowInsetsPadding(WindowInsets.statusBars),
+        contentAlignment = if (isTablet) Alignment.Center else Alignment.BottomCenter,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 460.dp).padding(vertical = if (isTablet) 16.dp else 0.dp),
+            shape = if (isTablet) shape else shape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                if (!isTablet) lookSheetTop()
+                content()
+            }
+        }
+    }
+}
+
+private fun tracker(id: Long): Tracker = RuntimeEnvironment.getApplication().appGraph.trackerManager.get(id)!!
+
+private fun trackOn(id: Long, title: String = Shelf.reading.title) = Track(
+    id = id,
+    mangaId = Shelf.reading.id,
+    trackerId = id,
+    remoteId = id,
+    libraryId = null,
+    title = title,
+    lastChapterRead = 14.0,
+    totalChapters = 47,
+    status = 1,
+    score = 8.0,
+    remoteUrl = "https://neiro.invalid/$id",
+    startDate = Shelf.now - 24.days,
+    finishDate = null,
+    private = false,
+)
+
+/** Every kind of tracker, or one alone beside one the series isn't on. */
+@Composable
+private fun Tracking(isFull: Boolean) {
+    val items = listOf(
+        TrackItem(trackOn(1), tracker(1)),
+        // Its own long names for its lists, no dates, no end in sight, a name in another script
+        TrackItem(trackOn(7, "海底二万里").copy(totalChapters = 0, score = 0.0), tracker(7)),
+        TrackItem(trackOn(2, Shelf.long.title).copy(status = 5, score = 85.0, private = true), tracker(2)),
+        // Binds by itself, without a score
+        TrackItem(trackOn(6).copy(status = 2), tracker(6)),
+        TrackItem(null, tracker(3)),
+    )
+    TrackInfoDialogHome(
+        trackItems = if (isFull) items else listOf(items.first(), items.last()),
+        dateFormat = UiPreferences.dateFormat("", LocalLocale.current.platformLocale),
+        onStatusClick = {},
+        onChapterClick = {},
+        onScoreClick = {},
+        onStartDateEdit = {},
+        onEndDateEdit = {},
+        onNewSearch = {},
+        onOpenInBrowser = {},
+        onRemoved = {},
+        onCopyLink = {},
+        onTogglePrivate = {},
+    )
+}
+
+private val trackFound = listOf(0, 3, 4, 5, 6, 7, 11).map { at ->
+    TrackSearch.create(2).apply {
+        val series = Shelf.series(at)
+        remote_id = at.toLong()
+        title = series.title
+        tracking_url = "https://neiro.invalid/$at"
+        cover_url = series.thumbnailUrl.orEmpty()
+        authors = listOf("Jules Verne", "Alphonse de Neuville")
+        publishing_type = "MANGA"
+        publishing_status = if (at % 2 == 0) "FINISHED" else "NOT_YET_RELEASED"
+        start_date = "1870-3-20"
+        score = 81.0
+        summary = Shelf.reading.description.orEmpty()
+    }
+}
+
+@Composable
+private fun TrackingSearch(result: Result<List<TrackSearch>>, selected: TrackSearch?) = TrackerSearch(
+    state = rememberTextFieldState(Shelf.reading.title),
+    onDispatchQuery = {},
+    queryResult = result,
+    selected = selected,
+    onSelectedChange = {},
+    onConfirmSelection = {},
+    onDismissRequest = {},
+    supportsPrivateTracking = true,
+    tracker = tracker(2),
 )
 
 /** [content] as [tab], with the app's bar and Home's words. */

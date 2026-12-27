@@ -194,6 +194,10 @@ internal abstract class Parts {
     @Composable
     open fun chipRow(): Modifier = Modifier
 
+    /** Goes on one of the few groups in a sheet, [isFirst] or under another: the rule, panel or card that sets it apart. */
+    @Composable
+    abstract fun sheetGroup(isFirst: Boolean): Modifier
+
     /** Of the picture in a chapter's row. */
     open val thumbnailShape: Shape
         @Composable get() = MaterialTheme.shapes.extraSmall

@@ -169,6 +169,19 @@ internal object AppLineParts : AppLookParts() {
 
     override val railRoom: Dp = 24.dp
 
+    @Composable
+    override fun sheetGroup(isFirst: Boolean): Modifier {
+        val rule = lookColors.rule
+        val edge = if (isFirst) {
+            Modifier
+        } else {
+            Modifier.drawBehind {
+                restLine(0f, size.width, LineThin.toPx() / 2, rule)
+            }
+        }
+        return edge.padding(vertical = 4.dp)
+    }
+
     override val thumbnailShape: Shape
         @Composable get() = RoundedCornerShape(8.dp)
 

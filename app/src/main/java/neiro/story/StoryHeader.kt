@@ -105,6 +105,7 @@ import neiro.preview.shownTrackers
 import neiro.preview.statItems
 import neiro.preview.statusText
 import neiro.preview.translatedFrom
+import neiro.preview.untracked
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
@@ -253,8 +254,10 @@ private fun headerFacts(story: Story): HeaderFacts {
         origin = origin.dotted(),
         extra = manga.shownExtraInfo.take(EXTRA_LINES),
         description = remember(manga.description) { plainDescription(manga.description) },
-        links = remember(manga.externalLinks, manga.trackers) {
-            (manga.shownLinks + manga.shownTrackers).filter { it.url.isNotEmpty() }.distinctBy { it.url }
+        links = remember(manga.externalLinks, manga.trackers, story.model.linked) {
+            manga.untracked(manga.shownLinks + manga.shownTrackers, story.model.linked)
+                .filter { it.url.isNotEmpty() }
+                .distinctBy { it.url }
         },
         hasBanner = story.banner != null,
     )
@@ -464,7 +467,7 @@ private fun Description(text: String, modifier: Modifier, lines: Int) = Text(
     overflow = TextOverflow.Ellipsis,
 )
 
-/** Where else the series is: its trackers' pages and the links its source has. */
+/** Where else the series is: the links its source has, and the trackers' pages it names. */
 @Composable
 private fun Links(links: List<ExternalLink>) {
     if (links.isEmpty()) return

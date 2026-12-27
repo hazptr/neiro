@@ -55,6 +55,7 @@ import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -109,12 +110,13 @@ private fun TagChip(text: String, onClick: () -> Unit) {
 
 /**
  * Everything about the series: [head], summary, details with exact counts and the source's labelled facts, other titles, all
- * tags, trackers and links, then [foot].
+ * tags, links and trackers but those it is [linked] on, then [foot].
  */
 @Composable
 internal fun SeriesAboutSheet(
     manga: Manga,
     source: Source,
+    linked: Set<MangaTracker>,
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onDismissRequest: () -> Unit,
@@ -221,13 +223,15 @@ internal fun SeriesAboutSheet(
                 }
             }
 
-            val trackers = remember(manga.trackers) { manga.shownTrackers }
+            val trackers = remember(manga.trackers, linked) { manga.untracked(manga.shownTrackers, linked) }
             if (trackers.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_trackers))
                 LinkFlow { trackers.forEach { LinkChip(it, MaterialSymbols.Rounded.OpenInNew) } }
             }
 
-            val links = remember(manga.externalLinks) { manga.shownLinks }
+            val links = remember(manga.externalLinks, manga.trackers, linked) {
+                manga.untracked(manga.shownLinks, linked)
+            }
             if (links.isNotEmpty()) {
                 SectionTitle(stringResource(MR.strings.preview_links))
                 LinkFlow { links.forEach { LinkChip(it, MaterialSymbols.Rounded.Link) } }

@@ -410,6 +410,13 @@ internal object AppCutParts : AppLookParts() {
     }
 
     @Composable
+    override fun sheetGroup(isFirst: Boolean): Modifier = Modifier
+        .padding(top = if (isFirst) 0.dp else 8.dp)
+        .background(lookColors.ink.copy(alpha = 0.07f), CoverCorners)
+        .clip(CoverCorners)
+        .padding(horizontal = 12.dp, vertical = 4.dp)
+
+    @Composable
     override fun seriesLink(
         label: String,
         onClick: () -> Unit,
