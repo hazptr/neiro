@@ -21,6 +21,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.names.SeriesName
 import neiro.series.SeriesSettings
@@ -131,6 +132,8 @@ class AutoTracking(
     /** The trackers [manga] is to be put on. */
     private suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
         if (!isOn.get() || !manga.favorite || getChapters.await(manga.id).none { it.read }) return emptyMap()
+        // Lists are often public
+        if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
         val taken =
             tracks.getTracksByMangaId(manga.id).map { it.trackerId } + unlinked(manga).mapNotNull(String::toLongOrNull)
         return trackerManager.loggedInTrackers()

@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
@@ -88,6 +89,7 @@ class AutoTrackingTest {
 
     @BeforeEach
     fun setUp() {
+        HiddenSeries.publish(emptySet(), emptySet())
         mockkObject(AutoTrackingWorker.Companion)
         every { AutoTrackingWorker.start(any()) } just runs
         coEvery { catalog.byId(any(), any()) } returns emptyList()
@@ -95,7 +97,10 @@ class AutoTrackingTest {
     }
 
     @AfterEach
-    fun tearDown() = unmockkObject(AutoTrackingWorker.Companion)
+    fun tearDown() {
+        HiddenSeries.reset()
+        unmockkObject(AutoTrackingWorker.Companion)
+    }
 
     private fun entry(aniList: Int, mal: Int?) = MangaBakaCatalog.Entry(
         id = 9,
@@ -109,6 +114,13 @@ class AutoTrackingTest {
     )
 
     private fun starts(count: Int) = verify(exactly = count) { AutoTrackingWorker.start(any()) }
+
+    @Test
+    fun `a series of a locked view stays off the lists, unlocked or not`() = runBlocking<Unit> {
+        HiddenSeries.publish(hidden = emptySet(), locked = setOf(1))
+        auto.onRead(1)
+        starts(0)
+    }
 
     @Test
     fun `only a series in the library with a read chapter gets in line`() = runBlocking<Unit> {
