@@ -646,14 +646,25 @@ The changes inside Mihon's files, so a conflict is quick to place:
   new install, `SetupWays` once after the update from a Neiro without looks (0.21.3.45 and older), which the app knows by
   `onboarding_complete` without `neiro_setup_done`. That one starts as the app was: `Setup.onAppStart` sets Material and
   `HomeLayout.LIBRARY_FIRST`. It reads Mihon's
-  `onboarding_complete` and runs Mihon's restore worker with all options. Hooks:
+  `onboarding_complete`.
+  A restore is Mihon's worker, database and options, always started by `neiro.setup.Restore`, which keeps its stage as app
+  state. While one runs, and until its end was seen, `RestoreHost` draws `RestorePage` over the whole navigation and
+  `neiroHome` draws nothing. `RestoreFrom` is the screen that finds other apps' backups: which apps count is by package
+  name (`likeApps`), and a backup's app and time are read from Mihon's file name
+  (`findBackups`), so a merge that changes `BackupCreator`'s file name changes that. Hooks:
   - `BackupNotifier.kt`: `Restore.onProgress`, `onStopped` and `onEnd` first in `showRestoreProgress`,
-    `showRestoreError` and `showRestoreComplete`.
-  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out.
+    `showRestoreError` and `showRestoreComplete`; the progress one's tap opens the app.
+  - `BackupRestoreWorker.kt`: `Restore.onBegin` after `setForegroundSafely()`.
+  - `RestoreBackupScreen.kt`: `startRestore` calls `Restore.start` in place of `BackupRestoreWorker.start`.
+  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out;
+    `RestoreHost` after `CoverFlightHost`; `RestoreIntents.takes` first in `handleIntentAction` keeps a link or shortcut
+    until the restore's end was seen, and takes a backup shared from another app.
+  - `ReaderActivity.kt`: `RestoreIntents.closes` after `super.onCreate`, so a notification opens no chapter during a restore.
+  - `AndroidManifest.xml`: `DeepLinkActivity` takes `SEND` of `application/x-protobuf+gzip`, what Mihon shares a backup as.
   - `MoreScreen.kt`: `NeedRow` for `TextPreferenceWidget` on Data and storage and on Settings; `FittedScaffold` for `Scaffold`
     and `FittedLogo` for `LogoHeader`, so the list fits without scrolling; `BasePreferenceWidget`'s vertical padding
     goes through `neiro.more.rowPadding`.
-  - `SettingsDataScreen.kt`: `RestoringLine` first in the backup group, one line.
+  - `SettingsDataScreen.kt`: `opensRestoreFrom` before `chooseBackup` in Restore backup, one line.
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.

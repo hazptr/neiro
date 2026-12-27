@@ -19,16 +19,13 @@ class SetupTest {
 
     @Test
     fun `every stage`() {
-        fun stages(done: Boolean, inside: Boolean) = listOf(true, false).flatMap { empty ->
-            listOf(false, true).map { restoring -> setupStage(done, inside, SetupLibrary(empty, restoring)) }
+        listOf(true, false).map { setupStage(done = false, inside = false, isEmpty = it) } shouldBe
+            List(2) { SetupStage.FIRST }
+        setupStage(done = false, inside = true, isEmpty = true) shouldBe SetupStage.DONE
+        setupStage(done = false, inside = true, isEmpty = false) shouldBe SetupStage.UPDATED
+        listOf(true, false).forEach { inside ->
+            listOf(true, false).map { setupStage(done = true, inside, it) } shouldBe List(2) { SetupStage.DONE }
         }
-        // Empty, empty and restoring, a library, a library and restoring
-        stages(done = false, inside = false) shouldBe
-            List(4) { SetupStage.FIRST }
-        stages(done = false, inside = true) shouldBe
-            listOf(SetupStage.DONE, SetupStage.FIRST, SetupStage.UPDATED, SetupStage.FIRST)
-        stages(done = true, inside = false) shouldBe List(4) { SetupStage.DONE }
-        stages(done = true, inside = true) shouldBe List(4) { SetupStage.DONE }
     }
 
     /** An app's preferences and its next start, which reads the flags as [Setup] does. */
@@ -39,10 +36,10 @@ class SetupTest {
         private val inside = store.getBoolean(INSIDE, false)
         private val done = store.getBoolean(DONE, false)
 
-        fun start(library: SetupLibrary = SetupLibrary(isEmpty = false, isRestoring = false)): SetupStage {
+        fun start(isEmpty: Boolean = false): SetupStage {
             home.carryOldTabs()
             Setup.onAppStart(store, mockk(relaxed = true) { every { shownOnboardingFlow } returns inside })
-            return setupStage(done.get(), inside.get(), library)
+            return setupStage(done.get(), inside.get(), isEmpty)
         }
 
         fun finish() {
@@ -92,16 +89,15 @@ class SetupTest {
 
     @Test
     fun `an update without a library has nothing to choose about`() {
-        released().start(SetupLibrary(isEmpty = true, isRestoring = false)) shouldBe SetupStage.DONE
+        released().start(isEmpty = true) shouldBe SetupStage.DONE
     }
 
     @Test
     fun `a new install has the first screen, also with a backup of the released app`() {
         val phone = Phone()
-        phone.start(SetupLibrary(isEmpty = true, isRestoring = false)) shouldBe SetupStage.FIRST
+        phone.start(isEmpty = true) shouldBe SetupStage.FIRST
         phone.looks.look.get() shouldBe Look.LINE
         phone.restore(ORDER to "history,library,updates,browse,more")
-        phone.start(SetupLibrary(isEmpty = false, isRestoring = true)) shouldBe SetupStage.FIRST
         phone.start() shouldBe SetupStage.FIRST
         phone.looks.look.get() shouldBe Look.LINE
         phone.home.layout shouldBe HomeLayout.HOME_FIRST
@@ -145,14 +141,6 @@ class SetupTest {
     }
 
     @Test
-    fun `a restore comes first and sources wait for it`() {
-        needs(NeedFacts(restoring = 0.4f, stopped = true, missing = listOf(1), folderGone = true)) shouldBe
-            listOf(Need.Restoring(0.4f), Need.FolderGone)
-        needs(NeedFacts(stopped = true, missing = listOf(1))) shouldBe
-            listOf(Need.Stopped, Need.Missing(listOf(1)))
-    }
-
-    @Test
     fun `sources without a store, before and after the stores were asked`() {
         val facts = NeedFacts(missing = listOf(1, 2, 3))
         needs(facts.copy(hasStores = false)) shouldBe listOf(Need.NoStore(listOf(1, 2, 3)))
@@ -184,8 +172,7 @@ class SetupTest {
     fun `a library update is said after what else runs, and waits for nothing`() {
         val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), folderGone = true)
         needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.FolderGone)
-        needs(updating.copy(restoring = 0.4f)).filter { it.isNow } shouldBe
-            listOf(Need.Restoring(0.4f), Need.Updating(12, 40))
+        needs(updating).filter { it.isNow } shouldBe listOf(Need.Updating(12, 40))
     }
 
     @Test
@@ -220,13 +207,6 @@ class SetupTest {
         FileProblem.kindOf("{\"".toByteArray()) shouldBe FileProblem.Kind.JSON
         FileProblem.kindOf("PK".toByteArray()) shouldBe FileProblem.Kind.NOT_A_BACKUP
         FileProblem.kindOf(byteArrayOf()) shouldBe FileProblem.Kind.NOT_A_BACKUP
-    }
-
-    @Test
-    fun `the folder a backup came from`() {
-        Restore.folderOf("primary:Mihon/autobackup/a.tachibk") shouldBe "primary:Mihon"
-        Restore.folderOf("primary:Download/a.tachibk") shouldBe "primary:Download"
-        Restore.folderOf("primary:a.tachibk") shouldBe null
     }
 
     private fun extension(name: String, version: Long, vararg sources: Long) = Extension.Available(

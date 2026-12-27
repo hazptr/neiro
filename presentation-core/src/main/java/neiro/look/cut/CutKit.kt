@@ -60,7 +60,7 @@ fun leanOf(height: Dp): Dp = if (height < LOW) LOW_LEAN else height * LEAN
 fun gutterOf(height: Dp): Arrangement.HorizontalOrVertical =
     Arrangement.spacedBy(Gutter - leanOf(height))
 
-internal fun Density.leanPx(height: Float): Float = if (height < LOW.toPx()) LOW_LEAN.toPx() else height * LEAN
+fun Density.leanPx(height: Float): Float = if (height < LOW.toPx()) LOW_LEAN.toPx() else height * LEAN
 
 /** A panel from [left] to [right], its [start] and [end] side leaning by [lean]. */
 fun Path.panel(

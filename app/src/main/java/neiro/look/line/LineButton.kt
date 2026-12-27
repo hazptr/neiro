@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -59,6 +61,7 @@ internal fun LineButton(
     hold: Hold? = null,
     inRow: Boolean = false,
     isTurned: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val rule = lookColors.rule
     val source = remember { MutableInteractionSource() }
@@ -96,7 +99,10 @@ internal fun LineButton(
             .padding(horizontal = if (inRow) 12.dp else run / 2, vertical = if (inRow) 12.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BeadText(text, onColor)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            leading?.invoke()
+            BeadText(text, onColor)
+        }
     }
 }
 

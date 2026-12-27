@@ -117,6 +117,8 @@ import neiro.look.windowWidth
 import neiro.settings.hasNewSettings
 import neiro.setup.Need
 import neiro.setup.NeedLineOverTabs
+import neiro.setup.Restore
+import neiro.setup.RestoreStage
 import neiro.setup.Setup
 import neiro.setup.SetupFirst
 import neiro.setup.SetupGraph
@@ -154,11 +156,13 @@ fun neiroHome(tabNavigator: Navigator): Boolean {
     val setup = remember { Setup.instance }
     val stage = setup.stage.collectAsStateWithLifecycle().value ?: return true
     val opensOn by preferences.opensOn.collectAsState()
-    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     if (stage == SetupStage.FIRST) {
         // A backup brings its own
         LaunchedEffect(opensOn, bar) { tabNavigator.restart(HomeTabs.start(opensOn, bar)) }
     }
+    // Its page is over the app; what the app draws would only be done again with each part of the backup
+    if (remember { Restore.instance }.stage.collectAsStateWithLifecycle().value != RestoreStage.NONE) return true
+    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     Box {
         if (stage != SetupStage.FIRST) {
             SetupWays(isOn = stage == SetupStage.UPDATED, tabNavigator) { SetUpHome(tabNavigator, bar) }
@@ -170,11 +174,6 @@ fun neiroHome(tabNavigator: Navigator): Boolean {
             exit = slideOutVertically(tween(420, easing = FastOutSlowInEasing)) { -it },
         ) {
             SetupFirst(
-                places = OpensOn.entries.filter { HomeTabs.placeOf(it.route, bar) in bar },
-                opensOn = opensOn,
-                onOpensOn = preferences.opensOn::set,
-                listsInBar = bar.containsAll(HomeTabs.lists),
-                onListsInBar = { preferences.tabs.set(HomeTabs.save(HomeTabs.withLists(bar, it))) },
                 onStart = { withSeries ->
                     // An empty Home has nothing for them
                     if (!withSeries) tabNavigator.replaceAll(TopLevelRoute.Browse)
