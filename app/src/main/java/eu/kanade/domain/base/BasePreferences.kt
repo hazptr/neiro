@@ -37,7 +37,7 @@ class BasePreferences(
         PRIVATE(MR.strings.ext_installer_private, false),
     }
 
-    val highQualityRenderer: Preference<Boolean> = neiro.reader.HighQualityPreference(context, preferenceStore)
+    val highQualityRenderer = neiro.reader.HighQualityPreference(context, preferenceStore)
 
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")
 

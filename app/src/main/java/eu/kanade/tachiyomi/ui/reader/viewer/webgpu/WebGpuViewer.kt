@@ -77,6 +77,7 @@ import neiro.reader.HighQualityFailure
 import neiro.reader.HighQualityPages
 import neiro.reader.HighQualityReader
 import neiro.reader.HighQualityReader.showsTransition
+import neiro.reader.HighQualityTrial
 import okio.Buffer
 import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayInputStream
@@ -914,7 +915,7 @@ open class WebGpuViewer(
         }
         if (isContinuous) {
             settingsViewModel.simpleLongStrip.collectChanges(scope) { old, new ->
-                viewerState.doubleTapGesturesEnabled = new.doubleTapZoom
+                updateDoubleTap()
                 if (old != null && old.page != new.page) {
                     onPageSettingsChanged()
                 }
@@ -932,8 +933,8 @@ open class WebGpuViewer(
             settingsViewModel.webgpuPaged.map { it.common }
         }
         common.distinctUntilChanged().collectChanges(scope) { old, new ->
-            if (!isContinuous && old?.doubleTapGesturesDisabled != new.doubleTapGesturesDisabled) {
-                viewerState.doubleTapGesturesEnabled = !new.doubleTapGesturesDisabled
+            if (old?.doubleTapGesturesDisabled != new.doubleTapGesturesDisabled) {
+                updateDoubleTap()
             }
             if (old?.fastRenderingOnly != new.fastRenderingOnly) {
                 viewerState.enableTiles = !new.fastRenderingOnly
@@ -948,6 +949,15 @@ open class WebGpuViewer(
             if (old != null && old.page != new.page) {
                 onPageSettingsChanged()
             }
+        }
+    }
+
+    /** In a strip, "Double tap to zoom" off turns it off too. */
+    private fun updateDoubleTap() {
+        viewerState.doubleTapGesturesEnabled = if (isContinuous) {
+            !webgpuLongStrip.common.doubleTapGesturesDisabled && simpleLongStrip.doubleTapZoom
+        } else {
+            !webgpuPaged.common.doubleTapGesturesDisabled
         }
     }
 
@@ -1118,7 +1128,12 @@ open class WebGpuViewer(
         }
     }
 
+    /** Until the first page is drawn, see [HighQualityTrial]. */
+    private val trial = activity.appGraph.basePreferences.highQualityRenderer
+        .trial(activity.lifecycle, viewerState, isReader = true)
+
     override fun destroy() {
+        trial?.close()
         // Before the interrupt: taken mid-decode, only the flag stops the worker parking.
         destroyed = true
         scope.cancel()

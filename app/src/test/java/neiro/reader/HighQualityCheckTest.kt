@@ -1,6 +1,7 @@
 package neiro.reader
 
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -26,9 +27,11 @@ class HighQualityCheckTest {
         }
     }
 
-    /** What the next start of the app decides. */
-    private fun check(gpu: FakeGpu, version: String = "system 60.10") =
-        HighQualityCheck(File(folder, "check"), version, gpu).canRun()
+    /** The app started again. */
+    private fun start(gpu: FakeGpu = FakeGpu(), version: String = "system 60.10") =
+        HighQualityCheck(File(folder, "check"), version, gpu)
+
+    private fun check(gpu: FakeGpu, version: String = "system 60.10") = start(gpu, version).canRun()
 
     @Test
     fun `on where the renderer works, asked once`() {
@@ -76,27 +79,90 @@ class HighQualityCheckTest {
     }
 
     @Test
+    fun `off after the app went down before the first page`() {
+        start().draw("reader")
+        check(FakeGpu()) shouldBe false
+        check(FakeGpu()) shouldBe false
+        // Another renderer may do better
+        check(FakeGpu(), version = "system 61") shouldBe true
+    }
+
+    @Test
+    fun `a reader closed or in the background before its first page isn't a crash`() {
+        val app = start()
+        repeat(2) {
+            app.draw("reader")
+            app.canRun() shouldBe true
+            app.stop("reader")
+        }
+        // Drawn too late to count
+        app.drew("reader") shouldBe false
+        check(FakeGpu()) shouldBe true
+
+        // Not settled yet: the next reader is watched again
+        start().draw("reader")
+        check(FakeGpu()) shouldBe false
+    }
+
+    @Test
+    fun `settled by the first page`() {
+        val app = start()
+        app.draw("reader")
+        app.drew("reader") shouldBe true
+        app.stop("reader")
+        app.draw("next reader")
+        val gpu = FakeGpu()
+        check(gpu) shouldBe true
+        gpu.starts shouldBe 0
+    }
+
+    @Test
+    fun `the last reader closing doesn't speak for the next one`() {
+        val app = start()
+        app.draw("last")
+        app.draw("next")
+        app.stop("last")
+        app.drew("last") shouldBe false
+        check(FakeGpu()) shouldBe false
+    }
+
+    @Test
+    fun `a reader is never watched where it's off`() {
+        val app = start(FakeGpu { false })
+        app.draw("reader")
+        app.drew("reader") shouldBe false
+        check(FakeGpu()) shouldBe false
+    }
+
+    @Test
     fun `a choice made by hand stays, and only that is stored`() {
         val stored = InMemoryPreferenceStore().getBoolean("hq", false)
-        var canRun = true
-        val preference = HighQualityPreference(stored) { canRun }
-
-        preference.get() shouldBe true
-        stored.isSet() shouldBe false
-        preference.isSet() shouldBe false
-        canRun = false
-        preference.get() shouldBe false
+        val works = HighQualityPreference(stored, start())
+        works.get() shouldBe true
+        works.isSet() shouldBe false
         stored.isSet() shouldBe false
 
+        // Went down
+        start().draw("reader")
+        val broken = HighQualityPreference(stored, start())
+        broken.get() shouldBe false
+        stored.isSet() shouldBe false
+
+        broken.set(true)
+        broken.get() shouldBe true
+        works.set(false)
+        works.get() shouldBe false
+
+        works.delete()
+        works.get() shouldBe true
+        stored.isSet() shouldBe false
+    }
+
+    @Test
+    fun `a reader picked by hand isn't watched`() {
+        val stored = InMemoryPreferenceStore().getBoolean("hq", false)
+        val preference = HighQualityPreference(stored, start())
         preference.set(true)
-        preference.get() shouldBe true
-        canRun = true
-        preference.set(false)
-        preference.get() shouldBe false
-        stored.isSet() shouldBe true
-
-        preference.delete()
-        preference.get() shouldBe true
-        stored.isSet() shouldBe false
+        preference.trial(mockk(), mockk(), isReader = true) shouldBe null
     }
 }

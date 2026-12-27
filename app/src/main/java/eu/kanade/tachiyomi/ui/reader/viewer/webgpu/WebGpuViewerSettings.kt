@@ -226,18 +226,14 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
         PagedWidePagesItems(viewModel)
     }
 
-    if (isPaged) {
-        CheckboxItem(
-            label = stringResource(MR.strings.pref_disable_double_tap_gestures),
-            pref = viewModel.preferences.disableDoubleTapGestures,
-        )
-    } else {
+    if (!isPaged) {
         WebtoonWidePagesItems(viewModel)
-        CheckboxItem(
-            label = stringResource(MR.strings.pref_double_tap_zoom),
-            pref = viewModel.preferences.webtoonDoubleTapZoomEnabled,
-        )
     }
+
+    CheckboxItem(
+        label = stringResource(MR.strings.pref_disable_double_tap_gestures),
+        pref = viewModel.preferences.disableDoubleTapGestures,
+    )
 
     if (isSingle) {
         val cutoutMode by viewModel.preferences.cutoutMode.collectAsState()

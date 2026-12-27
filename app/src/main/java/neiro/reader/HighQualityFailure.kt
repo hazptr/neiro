@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +24,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import ca.mpreg.webgpuviewer.renderer.WebGpuRenderer
+import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -174,9 +177,15 @@ private class FailedViewer(
     }
 }
 
-/** For the picture of a cover: [block], or [onFailed] when the renderer can't draw it. */
+/** For the picture of a cover in [state]: [block], or [onFailed] when the renderer can't draw it. */
 @Composable
-fun CoverEffect(key: Any?, onFailed: () -> Unit, block: suspend CoroutineScope.() -> Unit) {
+fun CoverEffect(key: Any?, state: ImageViewerState, onFailed: () -> Unit, block: suspend CoroutineScope.() -> Unit) {
+    val preference = LocalContext.current.appGraph.basePreferences.highQualityRenderer
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(state, lifecycle) {
+        val trial = preference.trial(lifecycle, state, isReader = false)
+        onDispose { trial?.close() }
+    }
     LaunchedEffect(key) {
         try {
             block()

@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Makes the high quality reader fail, in debug and benchmark builds only: `adb shell setprop debug.neiro.hq <way>`, then
  * start the app again. `init` fails before there is a device, `null` with one that draws nothing, `crash` ends the app
- * during the check, `lost` loses the device 8 seconds after a reader opens.
+ * during the check, `frame` when the first page is drawn (not with the reader picked by hand), `lost` loses the device 8 seconds after a reader opens.
  */
 internal object HighQualityTest {
 
@@ -32,6 +32,10 @@ internal object HighQualityTest {
             "null" -> WebGpuOptions.backendType = BackendType.Null
             "crash" -> if (isCheck) Process.killProcess(Process.myPid())
         }
+    }
+
+    fun onFirstPage() {
+        if (BuildConfig.READER_TESTS && way() == "frame") Process.killProcess(Process.myPid())
     }
 
     fun afterStart() {

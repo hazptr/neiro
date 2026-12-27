@@ -180,7 +180,7 @@ fun MangaCoverDialog(
                 val state = remember(manga) {
                     ImageViewerState().apply { onRenderUnavailable = { if (it != null) useNewRenderer = false } }
                 }
-                CoverEffect(manga, onFailed = { useNewRenderer = false }) {
+                CoverEffect(manga, state, onFailed = { useNewRenderer = false }) {
                     val request = ImageRequest.Builder(view.context)
                         .data(manga)
                         .size(Size.ORIGINAL)

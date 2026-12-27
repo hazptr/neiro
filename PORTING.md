@@ -856,6 +856,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **High quality reader by default:** `neiro.reader.HighQualityPreference` takes the place of the plain preference in
   `BasePreferences`: while it's not set, `HighQualityCheck` decides, once per system and library version
   (`BuildConfig.WEBGPU_VIEWER`), in a file of its own. The value it finds is never stored, so backups stay Mihon's.
+  A driver that ends the app before a first page is drawn turns it off: `WebGpuViewer` and `CoverEffect` have a
+  `HighQualityTrial` for it, which needs the library's `onPagePresented`.
 - **High quality reader failing:** `neiro.reader.HighQualityFailure`. It never switches by itself: `ReadingMode.toViewer`
   shows its viewer with the message instead (one line), `ReaderActivity.onCreate` has `watch` and `remakeViewer` makes the
   viewer anew, `WebGpuViewer` sets `onRenderUnavailable`, and `ReaderViewModel.updateHistory` skips the history while the
