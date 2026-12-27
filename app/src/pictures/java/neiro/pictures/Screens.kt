@@ -137,6 +137,8 @@ import neiro.story.SeriesFact
 import neiro.story.clockHeight
 import neiro.story.seriesStart
 import neiro.story.text
+import neiro.track.AutoTracking.Pick
+import neiro.track.Listed
 import neiro.track.TrackInfoDialogHome
 import neiro.track.TrackerSearch
 import neiro.ui.SearchField
@@ -178,6 +180,15 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
+    "ask-row" to { Row(listOf(Pick(1, "1", Listed(1, 14.0)), Pick(2, "2", Listed(1, 16.0, "8.5")))) { Reading() } },
+    "ask-offer" to { Offered(askNew, isOpen = false) { Reading() } },
+    "ask" to { Offered(askNew) { Reading() } },
+    "ask-one" to { Offered(askOne) { Reading() } },
+    "ask-some" to { Offered(askSome) { Series(Shelf.long, Shelf.FOUND, read = 0) } },
+    "ask-none" to { Offered(askNew, isSelected = false) { Reading() } },
+    "ask-browse" to { AskInBrowse(LibraryDisplayMode.ComfortableGrid) },
+    "ask-browse-list" to { AskInBrowse(LibraryDisplayMode.List) },
+    "ask-home" to { Tab(HomeRoute) { AskAtHome() } },
     "tracking" to { Sheet { Tracking(isFull = true) } },
     "tracking-few" to { Sheet { Tracking(isFull = false) } },
     "tracking-search" to { Sheet { TrackingSearch(Result.success(trackFound), trackFound[1]) } },
@@ -377,7 +388,10 @@ private fun RestoreFrom(state: RestoreFromState) =
     RestoreFromContent(state, isChecking = false, RestoreFromActions({}, {}, {}, {}, {}, {}))
 
 @Composable
-private fun Series(manga: Manga, count: Int, read: Int) {
+private fun Reading() = Series(Shelf.reading, Shelf.READING, Shelf.READ)
+
+@Composable
+internal fun Series(manga: Manga, count: Int, read: Int) {
     val chapters = remember { Shelf.chapters(manga, count, read) }
     val groups = chapters.flatMap { it.chapter.scanlators }.toSet()
     val state = remember {

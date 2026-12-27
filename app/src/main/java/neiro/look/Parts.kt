@@ -1,11 +1,16 @@
 package neiro.look
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -17,6 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import neiro.story.Word
+import neiro.tray.TRAY_BUTTON
 import tachiyomi.domain.manga.model.MangaCover
 
 /**
@@ -142,6 +149,14 @@ internal abstract class Parts {
     /** The tray's [mainButton], from edge to edge of the space it gets. */
     @Composable
     abstract fun trayButton(button: MainButton, modifier: Modifier)
+
+    /** At the foot of a tray that asks: [no], and the [trayButton] beside it, on which [modifier] goes. */
+    @Composable
+    open fun trayButtons(no: String, onNo: () -> Unit, button: MainButton, modifier: Modifier) =
+        Row(Modifier.heightIn(min = TRAY_BUTTON), verticalAlignment = Alignment.CenterVertically) {
+            Word(no, onNo, Modifier.offset(x = (-12).dp).widthIn(min = 72.dp))
+            trayButton(button, modifier.weight(1f))
+        }
 
     /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x] from its side. */
     @Composable

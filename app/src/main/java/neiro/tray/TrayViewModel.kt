@@ -42,7 +42,7 @@ class TrayViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
-    val state = TrayState()
+    val state = TrayState<SeriesPlace>()
 
     private var place: SeriesPlace? = null
     private var details: TrayDetails? = null

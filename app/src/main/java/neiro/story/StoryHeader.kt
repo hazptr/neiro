@@ -106,6 +106,7 @@ import neiro.preview.statItems
 import neiro.preview.statusText
 import neiro.preview.translatedFrom
 import neiro.preview.untracked
+import neiro.track.UnderCover
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
@@ -298,6 +299,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
                 Quiet(facts.state)
             },
             { parts.forEach { it.beside() } },
+            { UnderCover(story) },
             {
                 parts.forEach { it.under() }
                 texts.forEach { it() }
@@ -310,7 +312,8 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
         ),
         modifier = Modifier.fillMaxWidth().aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu),
     ) { boxes, constraints ->
-        val (titleBox, nameBox, stateBoxes, besideBoxes, underBoxes) = boxes
+        val (titleBox, nameBox, stateBoxes, besideBoxes, trackingBox) = boxes
+        val underBoxes = boxes[5]
         val menuBox = boxes.last()
         val width = constraints.maxWidth
         val start = (margin + HEADER_COVER + BESIDE_COVER).roundToPx()
@@ -353,8 +356,18 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
         val below = underBoxes.filterIndexed { i, _ -> i >= parts.size || !isBeside[i] }
             .map { it.measure(Constraints(maxWidth = width)) }
         val foot = room.foot(used)
-        val belowTop = foot + 12.dp.roundToPx()
-        val end = if (below.isEmpty()) foot else belowTop + below.sumOf { it.height } + gap * (below.size - 1)
+        val tracking = trackingBox.map { it.measure(Constraints(maxWidth = width)) }
+        val belowTop = foot + tracking.sumOf { it.height } + 12.dp.roundToPx()
+        val end = if (below.isEmpty() &&
+            tracking.isEmpty()
+        ) {
+            foot
+        } else if (below.isEmpty()) {
+            belowTop
+        } else {
+            belowTop + below.sumOf { it.height } +
+                gap * (below.size - 1)
+        }
         val menu = menuBox.first().measure(Constraints())
         // Links have room of their own over them
         layout(width, end + if (facts.links.isEmpty()) gap else 0) {
@@ -372,6 +385,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
                 part.placeRelative(start, y + gaps[i])
                 y += gaps[i] + part.height
             }
+            tracking.forEach { it.placeRelative(0, foot) }
             y = belowTop
             below.forEach {
                 it.placeRelative(0, y)

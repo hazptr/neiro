@@ -11,6 +11,7 @@ import logcat.LogPriority
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
 
@@ -42,16 +43,12 @@ class ListEntry(
     }
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
-        // As Mihon counts: up to the first chapter left out
-        val place = getChapters.await(mangaId)
-            .filter { it.isRecognizedNumber }
-            .groupBy({ it.chapterNumber }, { it.read })
-            .toSortedMap()
-            .entries
-            .takeWhile { (_, read) -> true in read }
-            .lastOrNull()?.key ?: 0.0
+        val chapters = getChapters.await(mangaId)
+        val place = placeOf(chapters)
         entry.last_chapter_read = place
-        val _ = tracker.bind(entry, hasReadChapters = true)
+        val isStarted = chapters.any { it.read }
+        val _ = tracker.bind(entry, hasReadChapters = isStarted)
+        if (!isStarted) return
         try {
             // Not every tracker takes these with a new entry
             entry.last_chapter_read = place
@@ -64,5 +61,16 @@ class ListEntry(
             // It's on the list, and the next chapter read brings the rest
             logcat(LogPriority.WARN, e) { "${tracker.name}: progress of a new entry not sent" }
         }
+    }
+
+    companion object {
+        /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
+        fun placeOf(chapters: List<Chapter>): Double = chapters
+            .filter { it.isRecognizedNumber }
+            .groupBy({ it.chapterNumber }, { it.read })
+            .toSortedMap()
+            .entries
+            .takeWhile { (_, read) -> true in read }
+            .lastOrNull()?.key ?: 0.0
     }
 }

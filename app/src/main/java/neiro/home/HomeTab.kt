@@ -87,6 +87,7 @@ import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.SeriesPullRefresh
 import neiro.setup.emptyLibraryActions
+import neiro.track.TrackMessages
 import neiro.tray.coverTaps
 import neiro.ui.SnackbarHost
 import neiro.undo.ReadMarks
@@ -166,6 +167,7 @@ fun HomeTab() {
     }
     val add = metroViewModel<HomeViewModel>().add
     AddSeriesDialogs(add)
+    TrackMessages(snackbars)
     val tryNextActions = remember(add) {
         TryNextActions(
             open = { navigator.push(MangaRoute(it.mangaId, fromSource = it.reason is TryNextSeries.Reason.Like)) },
@@ -311,10 +313,11 @@ internal fun HomePage(
         bar = padding.calculateBottomPadding(),
         onOpenPage = tryNextActions.open,
     )
+    val actionsInRow = remember(tryNextActions, tray) { tray.holding(tryNextActions) }
     LaunchedEffect(added) { added.collect { if (it.id != tray.openId) onAdded() } }
     val bottom = padding.calculateBottomPadding()
     val top = padding.calculateTopPadding()
-    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::twice)
+    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::twice).then(tray.touches.on)
     val page: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { shown ->
         SeriesPullRefresh(
             refreshing = false,
@@ -344,7 +347,7 @@ internal fun HomePage(
                     val sides = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                     HomeWordsSlot(Modifier.windowInsetsPadding(sides))
                     val new by alsoNew.collectAsStateWithLifecycle()
-                    SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, tryNextActions)
+                    SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, actionsInRow)
                 }
                 ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
                 BarGround(bar, scroll)
@@ -361,7 +364,7 @@ internal fun HomePage(
                     val under = TryNextRoom.takeUnless { tryNext?.isEmpty() == true }
                     Hero(content.reading, pager, height, under, top, actions) { pictureHeight = it }
                 }
-                if (!tryNext.isNullOrEmpty()) TryNextRow(tryNext, tray, tryNextActions)
+                if (!tryNext.isNullOrEmpty()) TryNextRow(tryNext, tray, actionsInRow)
             }
             ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) {
                 if (content.reading.isEmpty()) 0f else pictureHeight - look.pictureCut(PictureEdge.FOOT, width).toPx()

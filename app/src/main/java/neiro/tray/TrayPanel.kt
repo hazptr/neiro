@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -132,18 +133,24 @@ class TrayActions(
 
 /**
  * What a tray, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
- * as much of it in sight as it is open. It grows out of the row over it.
+ * as much of it in sight as it is open. It grows out of the row over it. Without a [height] it is as high as it needs to
+ * be, and says so in [onHeight].
  */
 @Composable
-internal fun Modifier.opening(height: Dp, gap: Dp, share: () -> Float): Modifier {
+internal fun Modifier.opening(height: Dp?, gap: Dp, onHeight: (Int) -> Unit = {}, share: () -> Float): Modifier {
     val reach = appLook.trayReach
+    val whole = remember { intArrayOf(0) }
     return layout { measurable, constraints ->
-        val full = height.roundToPx()
-        val placeable = measurable.measure(constraints.copy(minHeight = full, maxHeight = full))
-        layout(placeable.width, ((full + gap.roundToPx()) * share()).roundToInt()) { placeable.place(0, 0) }
+        val full = height?.roundToPx()
+        val placeable = measurable.measure(
+            constraints.copy(minHeight = full ?: 0, maxHeight = full ?: Constraints.Infinity),
+        )
+        whole[0] = placeable.height + gap.roundToPx()
+        onHeight(whole[0])
+        layout(placeable.width, (whole[0] * share()).roundToInt()) { placeable.place(0, 0) }
     }.drawWithContent {
         val open = share()
-        clipRect(top = -reach.toPx() * open, bottom = (height + gap).toPx() * open) {
+        clipRect(top = -reach.toPx() * open, bottom = whole[0] * open) {
             this@drawWithContent.drawContent()
         }
     }
@@ -421,7 +428,7 @@ private fun NoPage(
 
 /** The source is being asked. */
 @Composable
-private fun WorkLine(modifier: Modifier) {
+internal fun WorkLine(modifier: Modifier) {
     val context = LocalContext.current
     RefreshLineIndicator(reducedMotion = remember { context.animatorDurationScale == 0f }, modifier)
 }

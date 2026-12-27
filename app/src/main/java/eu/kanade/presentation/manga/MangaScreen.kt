@@ -153,6 +153,7 @@ fun MangaScreen(
         ),
         sheet = chapterSheet,
     )
+    neiro.track.TrackMessages(snackbarHostState, state.manga.id, onTrackingClicked)
 
     if (!isTabletUi) {
         MangaScreenSmallImpl(
@@ -378,7 +379,7 @@ private fun MangaScreenSmallImpl(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
-            modifier = story.view.bars.list,
+            modifier = story.view.bars.list.then(story.view.touches.on),
             behind = neiro.story.clockHeight(),
         ) {
             neiro.story.StoryBanner(story)
@@ -568,6 +569,7 @@ fun MangaScreenLargeImpl(
                 top = with(density) { topBarHeight.toDp() },
                 end = insetPadding.calculateEndPadding(layoutDirection),
             ),
+            modifier = story.view.touches.on,
         ) {
             neiro.story.StoryBanner(story)
             TwoPanelBox(
