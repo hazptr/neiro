@@ -18,6 +18,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ### Fixed
 - The filter sheet staying tall after closing one of its groups.
+- Some series' banners missing.
 - Get sources: the first language written downwards next to long store names.
 
 ## Next 10

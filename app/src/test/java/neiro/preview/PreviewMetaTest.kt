@@ -59,6 +59,8 @@ class PreviewMetaTest {
         manga.shownTrackers shouldBe listOf(ExternalLink("AniList", "https://anilist.co/manga/30002"))
         manga.shownExtraInfo shouldBe listOf(ExtraInfo("Publisher", "P"), ExtraInfo("Year", "2001"))
         manga.copy(banner = "content://x").shownBanner shouldBe null
+        manga.copy(banner = "https://example.test/Landing Page_BG.jpg").shownBanner shouldBe
+            "https://example.test/Landing Page_BG.jpg"
         manga.copy(language = "not a tag").shownLanguage shouldBe null
     }
 
