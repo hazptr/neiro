@@ -1,14 +1,16 @@
 package neiro.look.line
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -56,7 +58,8 @@ internal data class LineOpening(private val colors: LookColors) : OpeningPart() 
                 }
             }
         }
-        if (low < size.height) {
+        // Until the page has its own there, the bar stays
+        if (isJoined && LineJoint.hasFoot) {
             clipRect(top = low) {
                 drawRect(colors.bg)
                 drawContent()
@@ -120,6 +123,10 @@ internal object LineJoint {
         return start + mark.start..start + mark.endInclusive
     }
 
+    /** Whether the page has its bar already. */
+    val hasFoot: Boolean
+        get() = foot?.isAttached == true
+
     /** The page's, or what it will be. */
     fun footHeight(density: DrawScope): Float {
         foot?.takeIf { it.isAttached }?.let { lastHeight = it.size.height }
@@ -134,8 +141,19 @@ internal object LineJoint {
     }
 }
 
-/** What is new in the bar at the foot: it comes in while the mark becomes the button. */
-internal fun Modifier.comesWithButton(): Modifier = graphicsLayer {
-    compositingStrategy = CompositingStrategy.ModulateAlpha
-    alpha = LineJoint.share()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f
+/**
+ * What is new in the bar at the foot: it comes in while the mark becomes the button, and goes while that becomes the mark.
+ * Drawn so, not a layer's alpha: that one doesn't change in the picture a page leaves from.
+ */
+internal fun Modifier.comesWithButton(): Modifier = drawWithContent {
+    val alpha = LineJoint.share()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f
+    when (alpha) {
+        0f -> Unit
+        1f -> drawContent()
+        else -> drawIntoCanvas { canvas ->
+            canvas.saveLayer(size.toRect(), Paint().also { it.alpha = alpha })
+            drawContent()
+            canvas.restore()
+        }
+    }
 }
