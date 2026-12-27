@@ -286,6 +286,24 @@ internal object Shelf {
         )
     }
 
+    /** [state] with All languages on, English and French being those from before. */
+    private fun all(state: BrowseHomeState) = state.copy(
+        languageOrder = listOf("en", "fr", "de", "ja", "all"),
+        enabledLanguages = setOf("en", "fr", "de", "ja", "all"),
+        languagesBefore = setOf("en", "fr"),
+    )
+
+    val browseAll get() = all(browse)
+    val browseStoresAll get() = all(browseStores)
+
+    /** Many more languages than there is room for. */
+    val browseLanguages = browse.copy(
+        available = "de es es-419 pt-BR ja ko zh-Hans ar vi id it pl th all".split(' ')
+            .flatMapIndexed { at, language ->
+                List(100 - at * 7) { offer(1_000L * at + it + 900, "", language, store) }
+            },
+    )
+
     /** Nothing installed, and all but one of many stores shown. */
     val browseStores = browse.copy(
         installed = emptyList(),

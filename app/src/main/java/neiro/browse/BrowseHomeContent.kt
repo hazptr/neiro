@@ -155,7 +155,8 @@ internal fun BrowseHomeContent(
                 LanguageChips(
                     disabledCount = state.disabled.size,
                     updateCount = state.updates.size,
-                    languages = languageOrder,
+                    languages = state.languageWords,
+                    isAllLanguages = state.isAllLanguages,
                     selected = selected,
                     onSelect = onSelect,
                     onHide = onHideLanguage,
@@ -295,6 +296,7 @@ private fun LanguageChips(
     disabledCount: Int,
     updateCount: Int,
     languages: List<String>,
+    isAllLanguages: Boolean,
     selected: String?,
     onSelect: (String?) -> Unit,
     onHide: (String) -> Unit,
@@ -310,7 +312,7 @@ private fun LanguageChips(
                 UPDATES -> PlaceWord(stringResource(MR.strings.label_recent_updates), count = updateCount) {
                     onSelect(UPDATES.takeIf { it != selected })
                 }
-                else -> PlaceWord(languageName(choice), onLongClick = { onHide(choice) }) {
+                else -> PlaceWord(languageName(choice), onLongClick = { onHide(choice) }.takeIf { !isAllLanguages }) {
                     onSelect(choice.takeIf { it != selected })
                 }
             }
@@ -329,7 +331,9 @@ private fun LanguageChips(
             role = Role.Button,
             onClick = onAdd,
             icon = MaterialSymbols.Rounded.Add,
-            contentDescription = stringResource(MR.strings.neiro_browse_add_language),
+            contentDescription = stringResource(
+                if (isAllLanguages) MR.strings.neiro_chapters_languages else MR.strings.neiro_browse_add_language,
+            ),
         ),
     )
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
+import neiro.browse.BrowseGraph
 import neiro.downloads.NotOnSourceGraph
 import neiro.home.HomePreferences
 import neiro.home.HomeReaderGraph
@@ -72,7 +73,7 @@ object NeiroStartup {
      * rating limit into [maxContentRating], and the six tabs of before into today's. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
-     * Finishes the marks the app was closed under. Keeps Home's saved pages to what may be kept. Gives a new install
+     * Finishes the marks the app was closed under. Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
      * its own defaults ([Setup.onAppStart]).
      * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
@@ -94,6 +95,7 @@ object NeiroStartup {
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<ReadMarksGraph>().readMarks.finishLeft() }
+        scope.launch(Dispatchers.IO) { app.metroGraph<BrowseGraph>().browseLanguages.keepAll() }
         val viewLocks = app.metroGraph<ViewLocksGraph>().viewLocks
         viewLocks.publish()
         val home = app.metroGraph<HomeReaderGraph>()

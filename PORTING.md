@@ -325,6 +325,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   results, so a new query or source set searches again. Mihon's composables and models that Neiro's screens use:
   `GlobalSearchResultItem`, `GlobalSearchCardRow`, `GlobalSearchViewModel` and `GlobalSearchScreen` (`SearchAllScreen`),
   `migrateSourceTab()` (`MigrateSourcesScreen`).
+  All languages is `BrowseLanguages`: Mihon's enabled languages hold every code, `pref_neiro_browse_languages_before_all`
+  those to go back to, and `NeiroStartup` keeps it filled up. While it is on, a language turned off in Mihon's filter
+  screens (only its unused tabs open them) comes back. One line first in `PreferenceRestorer.restoreApp` turns it off for a
+  backup without that set.
   Strings and plurals `neiro_browse_*`.
 - **Automatic extension updates:** `neiro.extension.ExtensionAutoUpdates` updates loaded extensions through Mihon's
   `ExtensionManager.updateExtension` after each store refresh, only where Android won't ask (Mihon's
