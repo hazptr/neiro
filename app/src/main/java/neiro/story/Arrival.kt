@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,6 +34,7 @@ import neiro.look.SeriesOpening.SLOW_FRAME_MS
 import neiro.look.appLook
 import neiro.look.fromStart
 import neiro.look.hasColumns
+import neiro.look.rememberStill
 import neiro.uploads.RAIL
 import tachiyomi.presentation.core.components.TwoPanelBox
 
@@ -40,51 +42,44 @@ import tachiyomi.presentation.core.components.TwoPanelBox
 internal enum class ArrivalColumn { WHOLE, SERIES, CHAPTERS }
 
 /**
- * How the page of a series that was opened from its cover comes in: built whole once it is in its place, and faded in over
- * the bars standing there since the opening's first frame. Only layers change while it fades: nothing is built or drawn
- * twice, which slow devices take long for.
+ * How the page of a series comes in that was opened from its cover. It is built as soon as its series is known, and
+ * there with that frame, whatever moves meanwhile. Only one that was waited for in its place fades in, over its bars.
  */
 @Stable
 internal class Arrival(isIn: Boolean) {
-    var isBuilt by mutableStateOf(isIn)
-        private set
-
-    /** Whether nothing of the bars is left. */
+    /** Whether all of the page is there. */
     var isIn by mutableStateOf(isIn)
         private set
 
-    /** How much of the page is there, 0 to 1. Only read while drawing. */
+    /** How much of it is there, 0 to 1. Only read while drawing. */
     var share by mutableFloatStateOf(if (isIn) 1f else 0f)
         private set
 
-    fun build() {
-        isBuilt = true
-    }
-
     suspend fun run(isStill: Boolean) {
         if (isIn) return
-        snapshotFlow { isBuilt }.first { it }
-        if (!isStill) {
-            // The one that builds it
-            withFrameNanos {}
-            var last = withFrameNanos { it }
-            while (share < 1f) {
-                withFrameNanos { now ->
-                    share = (share + ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS) / FADE_MS).coerceAtMost(1f)
-                    last = now
-                }
-            }
-        }
+        if (!isStill) fade { share = it }
         share = 1f
         isIn = true
     }
+}
 
-    private companion object {
-        const val FADE_MS = 180f
+/** From 0 to 1, once the frame that builds it is over. */
+private suspend fun fade(step: (Float) -> Unit) {
+    withFrameNanos {}
+    var last = withFrameNanos { it }
+    var share = 0f
+    while (share < 1f) {
+        withFrameNanos { now ->
+            share = (share + ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS) / FADE_MS).coerceAtMost(1f)
+            last = now
+            step(share)
+        }
     }
 }
 
-/** On a [column] of the page: its bars, and what they stand for over them. */
+private const val FADE_MS = 120f
+
+/** On a [column] of the page. */
 @Composable
 internal fun Modifier.arrives(
     arrival: Arrival,
@@ -93,6 +88,21 @@ internal fun Modifier.arrives(
     isAtEnd: Boolean = false,
 ): Modifier {
     if (remember(arrival) { arrival.isIn }) return this
+    return bars(column, hasBanner, isAtEnd) { 1 - arrival.share }.graphicsLayer {
+        alpha = arrival.share
+        // Without a picture of the whole page for it, which weak graphics chips are slow with
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
+}
+
+/** Behind a [column] of the page: the bars where its text will be. */
+@Composable
+private fun Modifier.bars(
+    column: ArrivalColumn,
+    hasBanner: Boolean,
+    isAtEnd: Boolean = false,
+    alpha: () -> Float,
+): Modifier {
     val look = appLook
     val part = look.arrival()
     val clock = clockHeight()
@@ -113,12 +123,9 @@ internal fun Modifier.arrives(
         val x = (look.margin + RAIL).toPx()
         val line = sheet.rows?.let { Offset(if (isAtEnd) size.width - x else x, it.toPx()) }
         onDrawBehind {
-            if (arrival.share < 1f) fromStart { with(part) { waits(sheet.bars, line, foot, 1 - arrival.share) } }
+            val share = alpha()
+            if (share > 0f) fromStart { with(part) { waits(sheet.bars, line, foot, share) } }
         }
-    }.graphicsLayer {
-        alpha = arrival.share
-        // Without a picture of the whole page for it, which weak graphics chips are slow with
-        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
 
@@ -173,17 +180,23 @@ private fun Density.barsOf(
     return Sheet(bars, rows)
 }
 
-/** The page before anything is known of its series. */
+/** The page before anything is known of its series: its bars come once it is in its place and still has nothing to show. */
 @Composable
 fun StoryWaits() {
-    val arrival = remember { Arrival(isIn = false) }
+    var share by remember { mutableFloatStateOf(0f) }
+    val isStill = rememberStill()
+    LaunchedEffect(Unit) {
+        snapshotFlow { SeriesOpening.move?.isMoving == true }.first { !it }
+        if (!isStill) fade { share = it }
+        share = 1f
+    }
     val move = SeriesOpening.move
     val hasBanner by produceState(move?.hasBanner == true, move?.page) {
         if (move != null) value = SeriesOpening.setting.hasBanner(move.page.mangaId)
     }
 
     @Composable
-    fun Bars(column: ArrivalColumn) = Spacer(Modifier.fillMaxSize().arrives(arrival, column, hasBanner))
+    fun Bars(column: ArrivalColumn) = Spacer(Modifier.fillMaxSize().bars(column, hasBanner) { share })
     Box(Modifier.fillMaxSize().progressSemantics()) {
         if (hasColumns()) {
             TwoPanelBox({ Bars(ArrivalColumn.SERIES) }, { Bars(ArrivalColumn.CHAPTERS) })

@@ -232,55 +232,24 @@ class SeriesOpeningTest {
         SeriesOpening.view(route.mangaId, foldOpen = true).also { SeriesOpening.page(route.mangaId, it) }
 
     @Test
-    fun `a page builds what takes long with the last step of its way`() = opening {
+    fun `a page known on its way is there at once`() = opening {
         go(Shelf, first)
         shows(first)
-        val page = page(first)
-        wait(200)
-        page.arrival.isBuilt shouldBe false
-        wait(50)
-        SeriesOpening.p shouldBe 1f
-        page.arrival.isBuilt shouldBe true
-        page.arrival.isIn shouldBe false
+        wait(100)
+        page(first).arrival.isIn shouldBe true
     }
 
     @Test
-    fun `a page left on its way builds nothing until it comes after all`() = opening {
-        go(Shelf, first)
-        shows(first)
-        val page = page(first)
-        wait(100)
-        go(Shelf)
-        wait(100)
-        page.arrival.isBuilt shouldBe false
-        go(Shelf, first)
-        wait(250)
-        page.arrival.isBuilt shouldBe true
-    }
-
-    @Test
-    fun `a page whose series is known late comes in at once`() = opening {
+    fun `one waited for in its place comes in over its bars`() = opening {
         go(Shelf, first)
         shows(first)
         wait(400)
-        val page = page(first)
-        page.arrival.isBuilt shouldBe true
-        page.arrival.isIn shouldBe false
+        page(first).arrival.isIn shouldBe false
     }
 
     @Test
     fun `a page that doesn't move is whole from the start`() = opening(MaterialOpening(Color.Black)) {
         go(Shelf, first)
         page(first).arrival.isIn shouldBe true
-    }
-
-    @Test
-    fun `another screen over a page on its way lets it be built`() = opening {
-        go(Shelf, first)
-        shows(first)
-        val page = page(first)
-        wait(100)
-        go(Shelf, first, Settings)
-        page.arrival.isBuilt shouldBe true
     }
 }

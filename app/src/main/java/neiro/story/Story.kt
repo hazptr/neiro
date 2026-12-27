@@ -100,9 +100,7 @@ class Story internal constructor(
 
     internal val manga: Manga get() = state.manga
 
-    /** Those of the list, once they are built. */
-    val rows: List<ChapterList>
-        get() = if (view.arrival.isBuilt) list.items else emptyList()
+    val rows: List<ChapterList> get() = list.items
 
     /** The series' kept rows, by URL. */
     val kept: Map<String, KeptRow> get() = work.input.kept
@@ -141,7 +139,6 @@ class Story internal constructor(
     internal fun goTo(number: Double) {
         val shown = view.list ?: return
         val at = nearest(list.ordered, number) ?: return
-        view.arrival.build()
         val isFolded = !view.foldOpen && list.folded.isNotEmpty()
         if (isFolded && at < list.rows) {
             view.foldOpen = true
@@ -162,7 +159,7 @@ class Story internal constructor(
         return scroll
     }
 
-    /** Goes on what the page scrolls: the bars that stand there first. */
+    /** Goes on what the page scrolls. */
     @Composable
     internal fun arrives(column: ArrivalColumn): Modifier =
         Modifier.fillMaxWidth().arrives(view.arrival, column, banner != null, isAtEnd)
@@ -191,11 +188,8 @@ internal class StoryView(
     opened: List<Long> = emptyList(),
     /** The bar at the top goes with the list where the series is over its chapters. */
     val bars: BarScroll = BarScroll(),
-    isIn: Boolean = true,
+    val arrival: Arrival = Arrival(isIn = true),
 ) {
-    /** How the page fills in. */
-    val arrival = Arrival(isIn)
-
     var list: LazyListState? = null
 
     /** What the series itself scrolls in where it stands beside its chapters. */

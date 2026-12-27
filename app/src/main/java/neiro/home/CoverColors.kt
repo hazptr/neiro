@@ -24,10 +24,14 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.ktx.DynamicScheme
 import com.materialkolor.ktx.themeColor
 import com.materialkolor.toColorScheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import neiro.look.lookColors
 import tachiyomi.domain.manga.model.MangaCover
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -77,13 +81,28 @@ private object CoverSeeds {
     /** By colour and whether the theme is dark: a scheme takes long to work out for every row that shows it. */
     val colours = LruCache<Pair<Color, Boolean>, CoverColors>(32)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     fun get(cover: MangaCover): Seed? = seeds.get(cover)
 
-    suspend fun load(context: Context, cover: MangaCover): Seed? = get(cover) ?: withContext(Dispatchers.Default) {
+    private val loading = ConcurrentHashMap<MangaCover, Deferred<Seed?>>()
+
+    /** Every row of a page asks at once, and it takes long: they all get the same one. */
+    suspend fun load(context: Context, cover: MangaCover): Seed? = get(cover) ?: loading.computeIfAbsent(cover) {
+        scope.async {
+            try {
+                find(context, cover)?.also { seeds.put(cover, it) }
+            } finally {
+                loading.remove(cover)
+            }
+        }
+    }.await()
+
+    private suspend fun find(context: Context, cover: MangaCover): Seed? {
         val request = ImageRequest.Builder(context).data(cover).size(96).allowHardware(false).build()
-        val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@withContext null
+        val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return null
         val colour = result.image.toBitmap().asImageBitmap().themeColor(fallback = Color.Transparent)
-        Seed(colour.takeIf { it.alpha > 0 && isColourful(it) }).also { seeds.put(cover, it) }
+        return Seed(colour.takeIf { it.alpha > 0 && isColourful(it) })
     }
 
     private fun isColourful(colour: Color): Boolean {
