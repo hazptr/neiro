@@ -3,12 +3,19 @@ package neiro.live
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.home.PageCrop
 import neiro.home.SavedPage
 import neiro.home.SavedPages
+import neiro.reader.AutomaticMode
+import neiro.reader.PageShape
 import neiro.series.FakeSharedPreferences
+import neiro.series.SeriesSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -22,12 +29,22 @@ class PageByPageTest {
     lateinit var dir: File
 
     private val test = TestDatabase()
-    private val preferences = ReaderPreferences(AndroidPreferenceStore(FakeSharedPreferences()))
+    private val store = AndroidPreferenceStore(FakeSharedPreferences())
+    private val preferences = ReaderPreferences(store)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val automatic = AutomaticMode(
+        preferences,
+        store,
+        SeriesSettings(test.db, FakeSharedPreferences(), scope, { false }),
+    )
     private val saved by lazy { SavedPages(test.db, dir) }
-    private val pageByPage by lazy { PageByPage(preferences, saved) }
+    private val pageByPage by lazy { PageByPage(preferences, automatic, saved) }
 
     @AfterEach
-    fun close() = test.close()
+    fun close() {
+        scope.cancel()
+        test.close()
+    }
 
     private fun isPaged(mode: ReadingMode) =
         pageByPage.isPaged(Manga.create().copy(id = 1, viewerFlags = mode.flagValue.toLong()))
@@ -44,8 +61,17 @@ class PageByPageTest {
     @Test
     fun `left in a strip it is one, until a mode is set for it`() = runBlocking<Unit> {
         test.manga(1)
+        preferences.defaultReadingMode.set(ReadingMode.RIGHT_TO_LEFT.flagValue)
         saved.save(SavedPage(1, 1, 0.5, 3, null, PageCrop.FULL, file = null, savedAt = 1)) {}
         isPaged(ReadingMode.DEFAULT) shouldBe false
         isPaged(ReadingMode.RIGHT_TO_LEFT) shouldBe true
+    }
+
+    @Test
+    fun `while the default is Automatic, what the reader opens in`() {
+        val series = Manga.create().copy(id = 1, source = 1, url = "/m/1", genre = listOf("Webtoon"))
+        pageByPage.isPaged(series) shouldBe false
+        automatic.remember(series, PageShape.PAGES)
+        pageByPage.isPaged(series) shouldBe true
     }
 }

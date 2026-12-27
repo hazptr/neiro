@@ -19,6 +19,7 @@ Needs Android 10 or newer.
 - One screen for look, colors and app icon, with a preview of the app.
 - The bars hide while you scroll down. Neiro settings can turn it off.
 - No download folder needed. Pick one later and your downloads move there.
+- Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
 
 ### Changed
 - The high quality reader is on for phones that can run it, unless you turned it off.
