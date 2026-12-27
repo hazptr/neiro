@@ -9,6 +9,7 @@ import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.source.model.Source
+import tachiyomi.i18n.MR
 
 class BrowseModelTest {
 
@@ -125,10 +126,36 @@ class BrowseModelTest {
 
     @Test
     fun `languages order by name with Multi after them`() {
-        languageOrder(setOf(MULTI, "ja", "en", "es")) {
-            mapOf("en" to "English", "es" to "Español", "ja" to "日本語")[it]!!
-        } shouldBe
-            listOf("en", "es", "ja", MULTI)
+        val names = mapOf("en" to "English", "es" to "Español", "ja" to "日本語")
+        val all = setOf(MULTI, "ja", "en", "es", OTHER, "")
+        languageOrder(all, emptySet(), names::getValue) shouldBe listOf("en", "es", "ja", MULTI)
+        // Those chosen before all
+        languageOrder(all, setOf("ja", "es", MULTI), names::getValue) shouldBe listOf("es", "ja", "en", MULTI)
+    }
+
+    @Test
+    fun `with all languages the words are the list's headings and the installed ones chosen before`() {
+        fun words(before: Set<String>?, hidden: Set<Long> = emptySet()) = BrowseHomeState(
+            sources = sources,
+            extensionOf = extensionOf,
+            languageOrder = listOf("es", "en", "ja", MULTI),
+            enabledLanguages = sources.mapTo(HashSet()) { it.lang },
+            languagesBefore = before,
+            hiddenSources = hidden,
+        ).languageWords
+        words(before = null) shouldBe listOf("es", "en", "ja", MULTI)
+        // Spanish is only in an extension of several languages
+        words(before = emptySet()) shouldBe listOf("en", "ja", MULTI)
+        words(before = setOf("es", "fr")) shouldBe listOf("es", "en", "ja", MULTI)
+        // Nor has a hidden source a heading
+        words(before = emptySet(), hidden = setOf(3L)) shouldBe listOf("en", MULTI)
+    }
+
+    @Test
+    fun `with all languages nothing left is never put down to them`() {
+        val state = BrowseHomeState(available = listOf(listing("a", "A", "ja", "ja")), languagesBefore = emptySet())
+        nothingToGet(state) shouldBe MR.strings.neiro_browse_none_left
+        nothingToGet(state.copy(languagesBefore = null)) shouldBe MR.strings.neiro_browse_none_in_languages
     }
 
     @Test

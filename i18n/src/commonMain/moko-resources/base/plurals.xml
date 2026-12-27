@@ -298,8 +298,8 @@
         <item quantity="other">%1$d more in other languages</item>
     </plurals>
     <plurals name="neiro_browse_source_count">
-        <item quantity="one">%1$d source</item>
-        <item quantity="other">%1$d sources</item>
+        <item quantity="one">%1$s source</item>
+        <item quantity="other">%1$s sources</item>
     </plurals>
     <plurals name="neiro_browse_search_all">
         <item quantity="one">Search %1$d source</item>

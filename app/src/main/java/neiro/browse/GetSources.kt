@@ -1,5 +1,6 @@
 package neiro.browse
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -14,12 +15,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
@@ -74,6 +78,7 @@ internal fun GetSourcesPage(
             firstRun = false,
             actions = actions,
             onToggleLanguage = viewModel::toggleLanguage,
+            onAllLanguagesOff = { viewModel.setAllLanguages(false) },
             onAddLanguage = onAddLanguage,
             onToggleStore = viewModel::toggleStore,
             onToggleAdult = viewModel::toggleAdultOffers,
@@ -93,6 +98,7 @@ internal fun GetSourcesContent(
     firstRun: Boolean,
     actions: BrowseActions,
     onToggleLanguage: (String) -> Unit,
+    onAllLanguagesOff: () -> Unit,
     onAddLanguage: () -> Unit,
     onToggleStore: (ExtensionStore) -> Unit,
     onToggleAdult: () -> Unit,
@@ -145,16 +151,38 @@ internal fun GetSourcesContent(
         }
         item(key = "languages-header") { SectionHeader(stringResource(MR.strings.neiro_browse_languages_you_read)) }
         item(key = "languages") {
+            // One to accessibility services, so their focus goes from the + to the chip that comes with the pick
+            val addOrAll = remember {
+                movableContentOf { isAll: Boolean, onClick: () -> Unit ->
+                    BrowseChip(
+                        text = if (isAll) stringResource(MR.strings.neiro_browse_all_languages) else "",
+                        onClick = onClick,
+                        selected = isAll,
+                        leadingIcon = if (isAll) MaterialSymbols.Rounded.Check else MaterialSymbols.Rounded.Add,
+                        contentDescription = stringResource(MR.strings.neiro_browse_add_language).takeIf { !isAll },
+                    )
+                }
+            }
+            // A second quick tap on All languages isn't for the language that comes in its place
+            var offAt by remember { mutableLongStateOf(0) }
+            val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
             FlowRow(
                 modifier = Modifier.padding(horizontal = lookMargin(MaterialTheme.padding.medium)),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
-                (chosen.filter { it != MULTI } + suggestions).forEach { language ->
+                if (state.isAllLanguages) {
+                    addOrAll(true) {
+                        offAt = SystemClock.uptimeMillis()
+                        onAllLanguagesOff()
+                    }
+                }
+                val languages = if (state.isAllLanguages) emptyList() else chosen.filter { it != MULTI } + suggestions
+                languages.forEach { language ->
                     val on = language in state.enabledLanguages
                     BrowseChip(
                         text = languageName(language),
-                        onClick = { onToggleLanguage(language) },
+                        onClick = { if (SystemClock.uptimeMillis() - offAt > doubleTap) onToggleLanguage(language) },
                         selected = on,
                         leadingIcon = if (on) MaterialSymbols.Rounded.Check else null,
                     )
@@ -167,12 +195,7 @@ internal fun GetSourcesContent(
                         leadingIcon = if (state.showAdultOffers) MaterialSymbols.Rounded.Check else null,
                     )
                 }
-                BrowseChip(
-                    text = "",
-                    onClick = onAddLanguage,
-                    leadingIcon = MaterialSymbols.Rounded.Add,
-                    contentDescription = stringResource(MR.strings.neiro_browse_add_language),
-                )
+                if (!state.isAllLanguages) addOrAll(false, onAddLanguage)
             }
         }
         sections.forEachIndexed { index, (language, list) ->
@@ -224,7 +247,7 @@ private fun offerKey(language: String, offer: Extension.Available) =
 internal fun nothingToGet(state: BrowseHomeState): StringResource? {
     if (state.isRefreshing || state.available.isEmpty()) return null
     val inStores = state.available.filter { it.store.indexUrl !in state.hiddenStores }
-    return if (offersIn(inStores, state.enabledLanguages).isEmpty()) {
+    return if (!state.isAllLanguages && offersIn(inStores, state.enabledLanguages).isEmpty()) {
         MR.strings.neiro_browse_none_in_languages
     } else {
         MR.strings.neiro_browse_none_left
