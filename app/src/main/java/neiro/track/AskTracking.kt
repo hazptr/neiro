@@ -31,15 +31,12 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import java.io.IOException
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /** What brought a tray about tracking up. */
 enum class AskedBy { ADDING, OPENING, HAND }
@@ -53,7 +50,6 @@ enum class AskedBy { ADDING, OPENING, HAND }
 class AskTracking(
     private val context: Context,
     private val getManga: GetManga,
-    private val getHistory: GetHistory,
     private val getChapters: GetChaptersByMangaId,
     private val seriesSettings: SeriesSettings,
     private val finder: TrackFinder,
@@ -66,14 +62,6 @@ class AskTracking(
         defaultValue = emptyMap(),
         serializer = { Json.encodeToString(it) },
         deserializer = { Json.decodeFromString<Map<Long, Found>>(it) },
-    )
-
-    /** Until when no series is asked about on opening it, by the tracker's id. */
-    private val pauses = preferenceStore.getObjectFromString(
-        key = Preference.appStateKey("neiro_tracking_pauses"),
-        defaultValue = emptyMap(),
-        serializer = { Json.encodeToString(it) },
-        deserializer = { Json.decodeFromString<Map<Long, Instant>>(it) },
     )
 
     private val mutableChosen = MutableSharedFlow<StartTracking>(extraBufferCapacity = 1)
@@ -165,25 +153,17 @@ class AskTracking(
     }
 
     /**
-     * Whether a tray about the series [mangaId] comes up by itself as its page is opened, at [now]: when it was [found]
-     * on a tracker it wasn't asked about yet.
+     * Whether a tray about the series [mangaId] comes up by itself as its page is opened: when it was [found] on a
+     * tracker it wasn't asked about yet.
      */
-    suspend fun comesUp(mangaId: Long, found: Found, now: Instant): Boolean {
-        val manga = getManga.await(mangaId) ?: return false
-        val asked = asked(manga)
-        val paused = pauses.get().filterValues { now < it }.keys
-        val isNew = found.trackers.any { it.isThere && "${it.trackerId}" !in asked && it.trackerId !in paused }
-        if (!isNew) return false
-        val lastRead = getHistory.await(mangaId).mapNotNull { it.readAt }.maxOrNull()
-        return listOfNotNull(manga.favoriteAt, lastRead).any { now - it < RECENT }
+    suspend fun comesUp(mangaId: Long, found: Found): Boolean {
+        val asked = asked(getManga.await(mangaId) ?: return false)
+        return found.trackers.any { it.isThere && "${it.trackerId}" !in asked }
     }
 
     /** A tray about [manga] was in sight long enough to count: only a tracker logged in to later brings it up again. */
-    fun seen(manga: Manga, by: AskedBy, now: Instant) {
-        if (by == AskedBy.HAND) return
-        setAsked(manga)
-        // Left alone from here on, unless it is tracked
-        if (by == AskedBy.OPENING) pause(now)
+    fun seen(manga: Manga, by: AskedBy) {
+        if (by != AskedBy.HAND) setAsked(manga)
     }
 
     /** The trackers the user was logged in to when asked about [manga], by their ids. */
@@ -198,21 +178,15 @@ class AskTracking(
         SeriesSettingsImport.encodeSet(asked(manga) + finder.loggedIn().map { "$it" }),
     )
 
-    private fun pause(now: Instant) = pauses.set(finder.loggedIn().associateWith { now + PAUSE })
-
     /** Tracks [manga] as [picks] say, and never on the trackers [not]. */
-    fun track(manga: Manga, picks: List<AutoTracking.Pick>, not: Set<Long>, by: AskedBy) {
+    fun track(manga: Manga, picks: List<AutoTracking.Pick>, not: Set<Long>) {
         setAsked(manga)
         finder.leaveOut(manga, not)
-        if (by == AskedBy.OPENING) pauses.set(emptyMap())
         auto.track(manga.id, picks)
     }
 
     /** Never asks about [manga] again nor tracks it by itself, on the trackers the user is logged in to now. */
-    fun skip(manga: Manga, by: AskedBy, now: Instant) {
-        finder.leaveOut(manga, finder.loggedIn())
-        if (by == AskedBy.OPENING) pause(now)
-    }
+    fun skip(manga: Manga) = finder.leaveOut(manga, finder.loggedIn())
 
     /** Sets [start] from a tray's menu, which is said where it was open. */
     fun choose(start: StartTracking) {
@@ -339,11 +313,6 @@ class AskTracking(
         /** How long a tracker is waited for. */
         val PATIENCE = 4.seconds
 
-        /** A series added or read since then is one the user is busy with. */
-        val RECENT = 30.days
-
-        /** How long there is no other tray for the same trackers on opening a series after one was skipped or left. */
-        val PAUSE = 7.days
         const val MOST_KEPT = 300
         val YEAR = Regex("""\d{4}""")
     }

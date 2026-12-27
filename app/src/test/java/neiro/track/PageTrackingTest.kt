@@ -32,7 +32,7 @@ class PageTrackingTest {
         coEvery { find(1) } returns found
         coEvery { isOffered(1) } returns true
         coEvery { isTrackable(1) } returns true
-        coEvery { comesUp(1, any(), any()) } answers { comesUp }
+        coEvery { comesUp(1, any()) } answers { comesUp }
         coEvery { offer(1, any(), any()) } answers { AskOffer(Manga.create(), null, secondArg(), thirdArg()) }
     }
     private val page = PageTracking(1, auto, ask)
@@ -109,7 +109,7 @@ class PageTrackingTest {
 
     @Test
     fun `skipping and an offer that is over leave nothing`() = runTest {
-        every { ask.skip(any(), any(), any()) } answers {}
+        every { ask.skip(any()) } answers {}
         page.opened({ true }, show())
         page.skip()
         page.offer.shouldBeNull()
@@ -120,7 +120,7 @@ class PageTrackingTest {
         coEvery { ask.isOffered(1) } returns false
         page.check()
         page.offer.shouldBeNull()
-        coVerify(exactly = 1) { ask.skip(any(), any(), any()) }
+        coVerify(exactly = 1) { ask.skip(any()) }
     }
 
     @Test

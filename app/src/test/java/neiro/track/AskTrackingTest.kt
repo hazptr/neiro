@@ -41,7 +41,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.model.Track
@@ -49,7 +48,6 @@ import java.io.IOException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 /** When a series is asked about, what is found for it, and what comes of the answers. */
 class AskTrackingTest {
@@ -63,7 +61,6 @@ class AskTrackingTest {
         favoriteAt = now - 100.days,
         trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"),
     )
-    private var lastRead: Instant? = null
     private var chapters = listOf(Chapter.create())
     private var tracked = emptyList<Track>()
     private var isIncognito = false
@@ -130,9 +127,6 @@ class AskTrackingTest {
     private val ask = AskTracking(
         context = context,
         getManga = getManga,
-        getHistory = mockk {
-            coEvery { await(any()) } answers { listOfNotNull(lastRead?.let { History.create().copy(readAt = it) }) }
-        },
         getChapters = getChapters,
         seriesSettings = seriesSettings,
         finder = finder,
@@ -166,7 +160,7 @@ class AskTrackingTest {
         ),
     )
 
-    private fun comesUp(at: Instant = now) = runBlocking { ask.find(1)?.let { ask.comesUp(1, it, at) } ?: false }
+    private fun comesUp() = runBlocking { ask.find(1)?.let { ask.comesUp(1, it) } ?: false }
 
     private fun find() = runBlocking { ask.find(1) }
 
@@ -175,58 +169,32 @@ class AskTrackingTest {
     // When it comes up
 
     @Test
-    fun `a series added or read within 30 days is asked about on opening`() {
-        comesUp() shouldBe false
-        lastRead = now - 31.days
-        comesUp() shouldBe false
-        lastRead = now - 29.days
+    fun `any series in the library is asked about on opening, however old, once`() {
         comesUp() shouldBe true
-        lastRead = null
-        manga = manga.copy(favoriteAt = now - 29.days)
-        comesUp() shouldBe true
-        comesUp(now + 2.days) shouldBe false
-    }
-
-    @Test
-    fun `it comes up once, and then no other series does for 7 days`() {
-        lastRead = now
-        ask.seen(manga, AskedBy.OPENING, now)
-        comesUp(now + 8.days) shouldBe false
-
-        manga = manga.copy(id = 1, url = "/2")
-        comesUp(now + 6.days) shouldBe false
-        comesUp(now + 8.days) shouldBe true
-    }
-
-    @Test
-    fun `one that came up on adding holds back no other`() {
-        lastRead = now
-        ask.seen(manga, AskedBy.ADDING, now)
+        ask.seen(manga, AskedBy.OPENING)
         comesUp() shouldBe false
+
+        // Another is asked about right after, whatever the answer was
         manga = manga.copy(url = "/2")
         comesUp() shouldBe true
+        ask.skip(manga)
+        manga = manga.copy(url = "/3")
+        comesUp() shouldBe true
+    }
+
+    @Test
+    fun `one that is on another tracker already is asked about too`() {
+        tracked = listOf(mockk { every { trackerId } returns 2 })
+        comesUp() shouldBe true
+        find()!!.trackers.map { it.trackerId } shouldBe listOf(1L)
+        ask.skip(manga)
+        comesUp() shouldBe false
     }
 
     @Test
     fun `opened by hand it counts for nothing`() {
-        lastRead = now
-        ask.seen(manga, AskedBy.HAND, now)
+        ask.seen(manga, AskedBy.HAND)
         comesUp() shouldBe true
-    }
-
-    @Test
-    fun `tracking one lets the next come up, skipping doesn't`() {
-        lastRead = now
-        val found = find().shouldNotBeNull()
-        ask.seen(manga, AskedBy.OPENING, now)
-        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet(), AskedBy.OPENING)
-        manga = manga.copy(url = "/2")
-        comesUp() shouldBe true
-
-        ask.skip(manga, AskedBy.OPENING, now)
-        manga = manga.copy(url = "/3")
-        comesUp(now + 6.days) shouldBe false
-        comesUp(now + 7.days + 1.minutes) shouldBe true
     }
 
     @Test
@@ -436,39 +404,36 @@ class AskTrackingTest {
     private fun findOn() = find()?.trackers?.map { it.trackerId }
 
     @Test
-    fun `a skipped series is asked about again for a new tracker alone, in spite of the pause`() {
+    fun `a skipped series is asked about again for a new tracker alone`() {
         loggedIn = listOf(aniList)
-        lastRead = now
-        ask.skip(manga, AskedBy.OPENING, now)
+        ask.skip(manga)
         comesUp() shouldBe false
 
         loggedIn = listOf(aniList, mal)
         findOn() shouldBe listOf(1L)
         comesUp() shouldBe true
-        ask.skip(manga, AskedBy.OPENING, now)
-        comesUp(now + 8.days) shouldBe false
+        ask.skip(manga)
+        comesUp() shouldBe false
         find().shouldBeNull()
     }
 
     @Test
     fun `one that was left comes up again for a new tracker, once`() {
         loggedIn = listOf(aniList)
-        lastRead = now
-        ask.seen(manga, AskedBy.OPENING, now)
-        comesUp(now + 8.days) shouldBe false
+        ask.seen(manga, AskedBy.OPENING)
+        comesUp() shouldBe false
 
         loggedIn = listOf(aniList, mal)
         comesUp() shouldBe true
         findOn() shouldBe listOf(2L, 1L)
-        ask.seen(manga, AskedBy.OPENING, now)
-        comesUp(now + 8.days) shouldBe false
+        ask.seen(manga, AskedBy.OPENING)
+        comesUp() shouldBe false
     }
 
     @Test
     fun `a new tracker that doesn't have the series brings nothing up`() {
         loggedIn = listOf(aniList)
-        lastRead = now
-        ask.seen(manga, AskedBy.ADDING, now)
+        ask.seen(manga, AskedBy.ADDING)
         coEvery { mal.search(any()) } returns emptyList()
         loggedIn = listOf(aniList, mal)
         comesUp() shouldBe false
@@ -477,29 +442,27 @@ class AskTrackingTest {
     @Test
     fun `a tracked series is asked about for the new tracker, once`() {
         loggedIn = listOf(aniList)
-        lastRead = now
-        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet(), AskedBy.OPENING)
+        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet())
         tracked = listOf(mockk { every { trackerId } returns 2 })
         find().shouldBeNull()
 
         loggedIn = listOf(aniList, mal)
         findOn() shouldBe listOf(1L)
         comesUp() shouldBe true
-        ask.seen(manga, AskedBy.OPENING, now)
+        ask.seen(manga, AskedBy.OPENING)
         find().shouldBeNull()
         runBlocking { ask.isOffered(1) } shouldBe false
     }
 
     @Test
     fun `an answer goes along when the series is migrated`() = runBlocking<Unit> {
-        lastRead = now
         val old = manga
-        ask.seen(old, AskedBy.ADDING, now)
+        ask.seen(old, AskedBy.ADDING)
         manga = old.copy(url = "/2")
         comesUp() shouldBe true
         auto.onMigrated(old, manga)
         comesUp() shouldBe false
-        ask.skip(old, AskedBy.HAND, now)
+        ask.skip(old)
         auto.onMigrated(old, manga)
         find().shouldBeNull()
     }
@@ -541,7 +504,7 @@ class AskTrackingTest {
         manga = manga.copy(favoriteAt = null)
         isTrackable() shouldBe false
         manga = inLibrary
-        ask.skip(manga, AskedBy.HAND, now)
+        ask.skip(manga)
         isTrackable() shouldBe false
     }
 
