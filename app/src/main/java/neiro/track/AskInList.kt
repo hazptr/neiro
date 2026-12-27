@@ -11,12 +11,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ class AskInList internal constructor(
     private val ask: AskTracking,
     private val auto: AutoTracking,
     private val scope: CoroutineScope,
+    private val guess: () -> Int,
 ) {
     val list: LazyListState get() = state as LazyListState
     val grid: LazyGridState get() = state as LazyGridState
@@ -70,6 +73,7 @@ class AskInList internal constructor(
         if (state is LazyListState || series.loadState.prepend is LoadState.Loading) 1 else 0
     }
 
+    /** Of the open tray, 0 before it is laid out: under a row at the screen's foot it isn't until that goes up. */
     private var height = 0
 
     internal val open: AskOffer? get() = trays.trays.firstOrNull { it.id == trays.openId }?.content
@@ -85,10 +89,7 @@ class AskInList internal constructor(
         if (at < 0) return@collectLatest
         height = 0
         touches.moves {
-            trays.open(at.toLong(), offer, rows, places(), {
-                repeat(FRAMES) { if (height == 0) withFrameNanos {} }
-                height
-            })
+            trays.open(at.toLong(), offer, rows, places(), { height.takeIf { it > 0 } ?: guess() })
         }
     }
 
@@ -158,11 +159,11 @@ class AskInList internal constructor(
 
         /** Where the middle of a row's cover is: 16 from the side, 40 wide. */
         val LIST_MIDDLE = 36.dp
-
-        /** How many a tray may take to be laid out. */
-        const val FRAMES = 4
     }
 }
+
+/** About how high a tray is with a few trackers. */
+private val TALL = 268.dp
 
 @Composable
 fun rememberAskInGrid(series: LazyPagingItems<StateFlow<Manga>>): AskInList =
@@ -180,7 +181,10 @@ private fun rememberAsk(state: ScrollableState, series: LazyPagingItems<StateFlo
     val window = LocalWindowInfo.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
-    val ask = remember(state, series) { AskInList(state, series, graph.askTracking, graph.autoTracking, scope) }
+    val guess by rememberUpdatedState(with(LocalDensity.current) { (TALL * fontScale).roundToPx() })
+    val ask = remember(state, series) {
+        AskInList(state, series, graph.askTracking, graph.autoTracking, scope) { guess }
+    }
     LaunchedEffect(ask, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             ask.follow { window.isWindowFocused && navigator.current is BrowseSourceRoute }

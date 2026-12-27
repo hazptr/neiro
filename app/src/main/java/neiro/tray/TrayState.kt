@@ -80,14 +80,15 @@ class TrayState<T>(private val moves: Moves = Moves()) {
 
     /**
      * Opens the series [id] instead of any other, showing [content]. The [rows] begin with the series [ids]; a tray is
-     * [height] tall with the space after it, which may take a frame to say. On a screen too low for both, the row may go [above] the list's top; [onAbove] makes way.
+     * [height] tall with the space after it, a guess as long as it isn't laid out. On a screen too low for both, the row
+     * may go [above] the list's top; [onAbove] makes way.
      */
     suspend fun open(
         id: Long,
         content: T,
         rows: TrayRows,
         ids: List<Long>,
-        height: suspend () -> Int,
+        height: () -> Int,
         above: Int = 0,
         onAbove: () -> Unit = {},
     ) {
@@ -105,17 +106,22 @@ class TrayState<T>(private val moves: Moves = Moves()) {
         openId = id
         val shown = rows.shown
         val row = shown.firstOrNull { it.key == id }
-        val tall = height()
-        val lift = if (row == null) {
-            0
-        } else {
-            // Covers in a row can differ in height by their titles
-            val rowBottom = shown.filter { it.top == row.top }.maxOf { it.bottom }
-            TrayPlacing.lift(row.top, rowBottom, tall, top = -above, bottom = rows.bottom)
+        // Covers in a row can differ in height by their titles
+        val rowBottom = shown.filter { it.top == row?.top }.maxOfOrNull { it.bottom } ?: 0
+        val bottom = rows.bottom
+        val liftNow = {
+            if (row ==
+                null
+            ) {
+                0
+            } else {
+                TrayPlacing.lift(row.top, rowBottom, height(), top = -above, bottom = bottom)
+            }
         }
+        val lift = liftNow()
         if (row != null && lift > 0 && row.top - lift < 0) onAbove()
         taps.lifted = lift > 0
-        move(rows, ids, row?.let { Anchor(index, it.top, lift) }, moves.open)
+        move(rows, ids, row?.let { Anchor(index, it.top, liftNow) }, moves.open)
     }
 
     /** Closes it with what is in sight staying: its row, or the one after it when that has scrolled out. */
@@ -127,11 +133,11 @@ class TrayState<T>(private val moves: Moves = Moves()) {
         if (index < 0 || trays.none { tray -> shown.any { it.key == tray.key } }) return clear()
         val held = shown.firstOrNull { it.key == ids[index] }
             ?: ids.getOrNull(TrayPlacing.after(index, span, ids.size))?.let { id -> shown.firstOrNull { it.key == id } }
-        move(rows, ids, held?.let { Anchor(ids.indexOf(it.key), it.top, 0) }, moves.close)
+        move(rows, ids, held?.let { Anchor(ids.indexOf(it.key), it.top) { 0 } }, moves.close)
     }
 
     /** The series at [index], whose row is at [top] and goes up by [lift]. */
-    private class Anchor(val index: Int, val top: Int, val lift: Int)
+    private class Anchor(val index: Int, val top: Int, val lift: () -> Int)
 
     private suspend fun move(rows: TrayRows, ids: List<Long>, anchor: Anchor?, duration: Int) {
         val mine = ++move
@@ -141,7 +147,7 @@ class TrayState<T>(private val moves: Moves = Moves()) {
         fun hold(progress: Float) {
             anchor ?: return
             val above = trays.count { TrayPlacing.after(ids.indexOf(it.id), span, ids.size) <= anchor.index }
-            rows.put(anchor.index + above, (anchor.lift * progress).roundToInt() - anchor.top)
+            rows.put(anchor.index + above, (anchor.lift() * progress).roundToInt() - anchor.top)
         }
         isMoving = true
         // His finger is on the list: it is his from there, and the trays just finish
