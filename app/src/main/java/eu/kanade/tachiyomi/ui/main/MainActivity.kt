@@ -245,7 +245,6 @@ class MainActivity : BaseActivity() {
                 indexing -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito -> IncognitoModeBannerBackgroundColor
-                neiro.look.CoverFlights.isClockOnBanner -> androidx.compose.ui.graphics.Color.Black
                 else -> MaterialTheme.colorScheme.surface
             }
             LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
@@ -257,6 +256,12 @@ class MainActivity : BaseActivity() {
                     navigationBarStyle = if (isSystemInDarkTheme) darkStyle else lightStyle,
                 )
             }
+            neiro.look.ClockOnBanner(
+                window,
+                statusBarBackgroundColor,
+                isSystemInDarkTheme,
+                isCovered = indexing || downloadOnly || incognito,
+            )
 
             val navigator = rememberNavigator(HomeRoute)
             val twoPaneStrategy = rememberTwoPaneSettingsSceneStrategy<NavKey>()
