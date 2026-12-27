@@ -44,7 +44,9 @@ import ca.mpreg.webgpuviewer.renderer.Sampler
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
-import eu.kanade.presentation.reader.settings.TapZonesItems
+import eu.kanade.presentation.reader.settings.PagedWidePagesItems
+import eu.kanade.presentation.reader.settings.WebtoonSidePaddingItem
+import eu.kanade.presentation.reader.settings.WebtoonWidePagesItems
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -63,6 +65,7 @@ import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.look.Checkbox
 import neiro.look.FilterChip
 import neiro.reader.HighQualityReader
+import neiro.reader.TapZonesOf
 import sh.calvin.reorderable.ReorderableColumn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -147,6 +150,8 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
             )
         }
 
+        WebtoonSidePaddingItem(viewModel)
+
         CheckboxItem(
             label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
             pref = viewModel.preferences.webtoonDisableZoomOut,
@@ -164,24 +169,15 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
         }
     }
 
-    val navigationModePager by viewModel.preferences.navigationModePager.collectAsState()
-    val pagerNavInverted by viewModel.preferences.pagerNavInverted.collectAsState()
-    TapZonesItems(
-        selected = navigationModePager,
-        onSelect = viewModel.preferences.navigationModePager::set,
-        invertMode = pagerNavInverted,
-        onSelectInvertMode = viewModel.preferences.pagerNavInverted::set,
-    )
+    TapZonesOf(viewModel.preferences, isPaged)
 
     if (isSingle) {
         val imageScaleType by viewModel.preferences.imageScaleType.collectAsState()
         SettingsChipRow(MR.strings.pref_image_scale_type) {
-            ReaderPreferences.ImageScaleTypeWebGpuViewer.forEach {
+            ReaderPreferences.ImageScaleType.forEachIndexed { index, it ->
                 FilterChip(
-                    selected = ReaderPreferences.ImageScaleType[imageScaleType - 1] == it,
-                    onClick = {
-                        viewModel.preferences.imageScaleType.set(ReaderPreferences.ImageScaleType.indexOf(it) + 1)
-                    },
+                    selected = imageScaleType == index + 1,
+                    onClick = { viewModel.preferences.imageScaleType.set(index + 1) },
                     label = { Text(stringResource(it)) },
                 )
             }
@@ -224,6 +220,14 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
             label = stringResource(MR.strings.pref_navigate_pan),
             pref = viewModel.preferences.navigateToPan,
         )
+    }
+
+    if (isSingle) {
+        PagedWidePagesItems(viewModel)
+    }
+
+    if (!isPaged) {
+        WebtoonWidePagesItems(viewModel)
     }
 
     CheckboxItem(

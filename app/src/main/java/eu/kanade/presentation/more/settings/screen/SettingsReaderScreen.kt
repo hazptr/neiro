@@ -30,6 +30,7 @@ data object SettingsReaderScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val readerPref = remember { context.appGraph.readerPreferences }
+        val isHighQuality by remember { context.appGraph.basePreferences.highQualityRenderer }.collectAsState()
 
         return listOf(
             Preference.PreferenceItem.ListPreference(
@@ -46,6 +47,7 @@ data object SettingsReaderScreen : SearchableSettings {
                     250 to stringResource(MR.strings.double_tap_anim_speed_fast),
                 ),
                 title = stringResource(MR.strings.pref_double_tap_anim_speed),
+                visible = !isHighQuality,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = readerPref.showReadingMode,
@@ -70,8 +72,8 @@ data object SettingsReaderScreen : SearchableSettings {
             getEInkGroup(readerPreferences = readerPref),
             getReadingGroup(readerPreferences = readerPref),
             getAutoScrollGroup(readerPreferences = readerPref),
-            getPagedGroup(readerPreferences = readerPref),
-            getWebtoonGroup(readerPreferences = readerPref),
+            getPagedGroup(readerPreferences = readerPref, isHighQuality = isHighQuality),
+            getWebtoonGroup(readerPreferences = readerPref, isHighQuality = isHighQuality),
             getNavigationGroup(readerPreferences = readerPref),
             getActionsGroup(readerPreferences = readerPref),
         )
@@ -204,7 +206,10 @@ data object SettingsReaderScreen : SearchableSettings {
     }
 
     @Composable
-    private fun getPagedGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+    private fun getPagedGroup(
+        readerPreferences: ReaderPreferences,
+        isHighQuality: Boolean,
+    ): Preference.PreferenceGroup {
         val navModePref = readerPreferences.navigationModePager
         val imageScaleTypePref = readerPreferences.imageScaleType
         val dualPageSplitPref = readerPreferences.dualPageSplitPaged
@@ -214,6 +219,9 @@ data object SettingsReaderScreen : SearchableSettings {
         val imageScaleType by imageScaleTypePref.collectAsState()
         val dualPageSplit by dualPageSplitPref.collectAsState()
         val rotateToFit by rotateToFitPref.collectAsState()
+        // Double pages show wide ones as they are
+        val dualPageView by readerPreferences.dualPageView.collectAsState()
+        val hasWidePages = !isHighQuality || dualPageView != ReaderPreferences.DualPageView.ALWAYS
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pager_viewer),
@@ -258,7 +266,7 @@ data object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.landscapeZoom,
                     title = stringResource(MR.strings.pref_landscape_zoom),
-                    visible = imageScaleType == 1,
+                    visible = isHighQuality || imageScaleType == 1,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.navigateToPan,
@@ -268,6 +276,7 @@ data object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = dualPageSplitPref,
                     title = stringResource(MR.strings.pref_dual_page_split),
+                    visible = hasWidePages,
                     onValueChanged = {
                         rotateToFitPref.set(false)
                         true
@@ -277,11 +286,12 @@ data object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.dualPageInvertPaged,
                     title = stringResource(MR.strings.pref_dual_page_invert),
                     subtitle = stringResource(MR.strings.pref_dual_page_invert_summary),
-                    visible = dualPageSplit,
+                    visible = hasWidePages && dualPageSplit,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = rotateToFitPref,
                     title = stringResource(MR.strings.pref_page_rotate),
+                    visible = hasWidePages,
                     onValueChanged = {
                         dualPageSplitPref.set(false)
                         true
@@ -290,14 +300,17 @@ data object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.dualPageRotateToFitInvert,
                     title = stringResource(MR.strings.pref_page_rotate_invert),
-                    visible = rotateToFit,
+                    visible = hasWidePages && rotateToFit,
                 ),
             ),
         )
     }
 
     @Composable
-    private fun getWebtoonGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+    private fun getWebtoonGroup(
+        readerPreferences: ReaderPreferences,
+        isHighQuality: Boolean,
+    ): Preference.PreferenceGroup {
         val numberFormat = remember { NumberFormat.getPercentInstance() }
 
         val navModePref = readerPreferences.navigationModeWebtoon
@@ -347,6 +360,7 @@ data object SettingsReaderScreen : SearchableSettings {
                         ReaderPreferences.ReaderHideThreshold.LOWEST to stringResource(MR.strings.pref_lowest),
                     ),
                     title = stringResource(MR.strings.pref_hide_threshold),
+                    visible = !isHighQuality,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.cropBordersWebtoon,

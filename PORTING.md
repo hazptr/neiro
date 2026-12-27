@@ -848,10 +848,30 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.9, which wins over Mihon's 60 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.10, which wins over Mihon's 60 and loses to
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
-  which only that build has.
+  which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
+  Dawn's Null adapter as a failure, which `HighQualityCheck` and `HighQualityFailure` need.
+- **High quality reader by default:** `neiro.reader.HighQualityPreference` takes the place of the plain preference in
+  `BasePreferences`: while it's not set, `HighQualityCheck` decides, once per system and library version
+  (`BuildConfig.WEBGPU_VIEWER`), in a file of its own. The value it finds is never stored, so backups stay Mihon's.
+  A driver that ends the app before a first page is drawn turns it off: `WebGpuViewer` and `CoverEffect` have a
+  `HighQualityTrial` for it, which needs the library's `onPagePresented`.
+- **High quality reader failing:** `neiro.reader.HighQualityFailure`. It never switches by itself: `ReadingMode.toViewer`
+  shows its viewer with the message instead (one line), `ReaderActivity.onCreate` has `watch` and `remakeViewer` makes the
+  viewer anew, `WebGpuViewer` sets `onRenderUnavailable`, and `ReaderViewModel.updateHistory` skips the history while the
+  message shows. `MangaCoverDialog` shows the plain picture then (`useNewRenderer`, `CoverEffect` for its
+  `LaunchedEffect`). `HighQualityTest` forces the failures in debug and benchmark builds (`BuildConfig.READER_TESTS`).
+- **Reader settings in the high quality reader:** in `WebGpuViewer`, the page colors (`imageLut`), side padding
+  (`homeScale`), Stretch and Smart fit (`applyFitModeAnchor`), page transitions off (`moveToPage`) and wide pages: rotated
+  or split by Mihon's `processPagedImage` and `processStripImage` before decoding (`processed`), the second half an
+  `InsertPage` after its page (`splitInto`, `lastHalf`, `PageKey.Reader.isInsert`). The sums are in
+  `neiro.reader.HighQualityPages`. `WebGpuViewerContinuous` scrolls as far for a tap as the standard strip.
+  `ReaderSettingsViewModel.navigation` gives strips their own tap zones in both readers. `WebGpuViewerSettings` shares
+  `PagedWidePagesItems`, `WebtoonWidePagesItems` and `WebtoonSidePaddingItem` with `ReadingModePage`, and
+  `SettingsReaderScreen` hides what the reader in use ignores (`isHighQuality`). Mihon's pull request 4195 does most of
+  this its own way: once it's in, take that and keep the colors.
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the

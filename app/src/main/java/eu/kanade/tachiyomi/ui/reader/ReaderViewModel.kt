@@ -832,9 +832,11 @@ class ReaderViewModel(
      * Saves the chapter last read history if incognito mode isn't on.
      */
     private suspend fun updateHistory() {
+        val isReading = !neiro.reader.HighQualityFailure.isShown
         saveChapterProgress()
         getCurrentChapter()?.let { readerChapter ->
             if (incognitoMode) return@let
+            if (!isReading) return@let
 
             val chapterId = readerChapter.chapter.id
             val endTime = Clock.System.now()

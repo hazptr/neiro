@@ -21,6 +21,8 @@ Needs Android 10 or newer.
 - No download folder needed. Pick one later and your downloads move there.
 
 ### Changed
+- The high quality reader is on for phones that can run it, unless you turned it off.
+- The high quality reader says so when it can't run or stops, with a button for the standard one.
 - Series page: the cover sits at the top, over the banner, and there is no button row anymore.
 - Tablets: the banner goes over the whole series page, and Continue sits under the series.
 - The line over the chapters says how many are unread, next to search, Sort and Filter.
@@ -39,6 +41,9 @@ Needs Android 10 or newer.
 - Animated pages staying black until they were fully loaded, in the high quality reader.
 - Opening a chapter marking the previous one as read, in the high quality long strip.
 - Holding a page picking the wrong one, in the high quality long strip.
+- Grayscale, inverted colors, tap zones, side padding, and splitting or rotating wide pages, in the high quality reader.
+- Stretch, Smart fit, page transitions off and double tap to zoom, in the high quality reader.
+- Settings > Reader listing settings the high quality reader ignores.
 - The note about missing chapters not showing, in the high quality reader.
 - Crop borders in the reader's sheet not changing the long strip, in the high quality reader.
 - Home missing the page you stopped at from the high quality reader, before Android 14.
