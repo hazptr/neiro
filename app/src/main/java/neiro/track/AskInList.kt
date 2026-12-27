@@ -94,7 +94,7 @@ class AskInList internal constructor(
 
     private fun places() = (0L until series.itemCount).toList()
 
-    private fun close() {
+    internal fun close() {
         scope.launch { touches.moves { trays.close(rows, places()) } }
     }
 
@@ -188,6 +188,6 @@ private fun rememberAsk(state: ScrollableState, series: LazyPagingItems<StateFlo
     }
     val isStartingOver = series.loadState.refresh is LoadState.Loading
     LaunchedEffect(isStartingOver) { if (isStartingOver) ask.clear() }
-    ask.open?.let { AskSearch(it, graph.askTracking) }
+    ask.open?.let { AskSearch(it, onTracked = ask::close) }
     return ask
 }

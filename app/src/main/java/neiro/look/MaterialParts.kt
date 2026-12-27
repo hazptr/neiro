@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,6 +101,13 @@ internal object MaterialParts : AppLookParts() {
 
     @Composable
     override fun secondButton(button: MainButton, modifier: Modifier) = mainButton(button, modifier)
+
+    @Composable
+    override fun buttonBeside(side: @Composable () -> Unit, button: MainButton, modifier: Modifier) =
+        Row(Modifier.padding(horizontal = margin), Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(56.dp).background(secondGround, MaterialTheme.shapes.large), Alignment.Center) { side() }
+            MaterialButton(button, modifier.weight(1f))
+        }
 
     override val secondGround: Color
         @Composable get() = MaterialTheme.colorScheme.secondaryContainer

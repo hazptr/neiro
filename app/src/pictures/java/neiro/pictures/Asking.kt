@@ -39,11 +39,11 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.rememberNavigator
 import neiro.discover.Suggestion
 import neiro.discover.TryNextSeries
+import neiro.home.HomeGraph
 import neiro.home.TryNextActions
 import neiro.home.TryNextRow
 import neiro.home.rememberTryNextTray
 import neiro.library.SeriesKey
-import neiro.names.NamesGraph
 import neiro.story.storyOf
 import neiro.track.AskOffer
 import neiro.track.AskedBy
@@ -68,7 +68,7 @@ private fun found(title: String, cover: String, vararg on: FoundOn) = Found(
     trackers = on.toList(),
 )
 
-private fun there(id: Long, listed: Listed? = null) = FoundOn(id, FoundOn.State.THERE, "$id", listed)
+internal fun there(id: Long, listed: Listed? = null) = FoundOn(id, FoundOn.State.THERE, "$id", listed)
 
 /** One is on the user's list already. */
 internal val askNew = found(
@@ -93,7 +93,7 @@ internal val askSome = found(
 
 /** Logged in to the trackers with [ids], as long as this is shown. */
 @Composable
-private fun LoggedIn(ids: List<Long>, content: Screen) {
+internal fun LoggedIn(ids: List<Long>, content: Screen) {
     val trackers = RuntimeEnvironment.getApplication().appGraph.trackerManager
     remember { ids.forEach { trackers.get(it)!!.saveCredentials("reader", "secret") } }
     DisposableEffect(Unit) { onDispose { ids.forEach { trackers.get(it)!!.saveCredentials("", "") } } }
@@ -147,7 +147,7 @@ private fun Added(mangaId: Long) {
     val context = LocalContext.current
     Later {
         val graph = context.metroGraph<AutoTrackingGraph>()
-        val manga = context.metroGraph<NamesGraph>().getManga.await(mangaId)!!
+        val manga = context.metroGraph<HomeGraph>().getManga.await(mangaId)!!
         val trackers = askNew.trackers.map { graph.askTracking.tracker(it.trackerId)!! }
         graph.askTracking.keep(
             manga,

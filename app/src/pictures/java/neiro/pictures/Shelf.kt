@@ -107,6 +107,8 @@ internal object Shelf {
 
     /** With a name far too long on a banner. */
     val long = series(3).copy(
+        // Its own is that of [found], which isn't in the library
+        id = series(5).id,
         author = reading.author,
         altTitles = listOf("Third Lighthouse"),
         status = MangaStatus.Ongoing,
@@ -311,14 +313,22 @@ internal object Shelf {
                 // The app's own local source: any other would be missing
                 db.manga(series.id, series.url, source = 0, favorite = series.id != found.id)
                 db.exec(
-                    "UPDATE manga SET remote_title = ?, remote_cover = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
+                    """
+                    UPDATE manga SET remote_title = ?, remote_cover = ?, remote_trackers = ?, remote_memo = CAST('{}' AS BLOB)
+                    WHERE id = ?
+                    """,
                     series.title,
                     series.thumbnailUrl,
+                    """{"myanimelist":"1","anilist":"2","mangaupdates":"7"}""",
                     series.id,
                 )
                 db.exec("INSERT INTO manga_category VALUES (?, ?)", series.id, item.libraryManga.categories.single())
             }
-            (chapters(reading, READING, READ) + chapters(found, FOUND, read = 0)).forEach { (chapter) ->
+            listOf(
+                chapters(reading, READING, READ),
+                chapters(found, FOUND, 0),
+                chapters(long, FOUND, 0),
+            ).flatten().forEach { (chapter) ->
                 db.exec(
                     """
                     INSERT INTO chapter(id, manga_id, remote_url, remote_name, remote_number, remote_scanlators,

@@ -31,6 +31,7 @@ class PageTrackingTest {
         coEvery { known(1) } returns null
         coEvery { find(1) } returns found
         coEvery { isOffered(1) } returns true
+        coEvery { isTrackable(1) } returns true
         coEvery { comesUp(1, any()) } answers { comesUp }
         coEvery { offer(1, any(), any()) } answers { AskOffer(Manga.create(), null, secondArg(), thirdArg()) }
     }
@@ -120,6 +121,25 @@ class PageTrackingTest {
         page.check()
         page.offer.shouldBeNull()
         coVerify(exactly = 1) { ask.skip(any(), any(), any()) }
+    }
+
+    @Test
+    fun `without an offer the row leads to the search, until the series is tracked or skipped`() = runTest {
+        page.isTrackable shouldBe false
+        page.load()
+        page.isTrackable shouldBe true
+        page.search()
+        page.search?.trackerId.shouldBeNull()
+        page.endSearch()
+        page.search.shouldBeNull()
+
+        page.answered()
+        page.isTrackable shouldBe false
+        page.check()
+        page.isTrackable shouldBe true
+        coEvery { ask.isTrackable(1) } returns false
+        page.check()
+        page.isTrackable shouldBe false
     }
 
     @Test

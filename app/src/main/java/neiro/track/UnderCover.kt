@@ -1,6 +1,8 @@
 package neiro.track
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -44,12 +46,14 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import neiro.look.LookEasing
 import neiro.look.SeriesOpening
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.story.HEADER_COVER
+import neiro.story.Quiet
 import neiro.story.Story
 import neiro.story.StoryTrack
 import neiro.tray.opening
@@ -65,6 +69,11 @@ internal fun UnderCover(story: Story) {
     val tracking = story.tracking
     val tray = tracking.tray
     val row = trackLine(story)
+    // One that comes while the page is there makes its room
+    val rowShare = remember { Animatable(if (row == null) 0f else 1f) }
+    LaunchedEffect(row != null) {
+        val _ = if (row == null) rowShare.snapTo(0f) else rowShare.animateTo(1f, tween(ROW_MS, easing = LookEasing))
+    }
     if (row == null && tray == null) return
     val scope = rememberCoroutineScope()
     val margin = appLook.margin
@@ -81,13 +90,13 @@ internal fun UnderCover(story: Story) {
                     TrackLineRow(
                         row,
                         onClick = {
-                            if (row.isOffer) {
-                                scope.launch { tracking.open { story.openTray() } }
-                            } else {
-                                story.actions.onTracking()
+                            when {
+                                row.stands != null -> story.actions.onTracking()
+                                tracking.offer != null -> scope.launch { tracking.open { story.openTray() } }
+                                else -> tracking.search()
                             }
                         },
-                        Modifier.graphicsLayer { alpha = 1f - tracking.share },
+                        Modifier.graphicsLayer { alpha = (1f - tracking.share) * rowShare.value },
                     )
                 }
             },
@@ -114,7 +123,7 @@ internal fun UnderCover(story: Story) {
         val line = rows.firstOrNull()?.measure(wide)
         val panel = trays.firstOrNull()?.measure(wide)
         val share = tracking.share
-        val closed = if (line == null) 0f else line.height * (1f - share)
+        val closed = if (line == null) 0f else line.height * (1f - share) * rowShare.value
         val open = if (panel == null) 0f else panel.height + TRAY_AFTER.toPx() * share
         layout(constraints.maxWidth, (closed + open).roundToInt()) {
             line?.placeRelative(0, ROW_TOP.roundToPx())
@@ -169,18 +178,22 @@ internal fun AskOnPage(story: Story) {
         if (!tracking.isOpen && tracking.tray != null) story.view.touches.moves { tracking.move() }
     }
     BackHandler(enabled = tracking.isOpen && tracking.tray?.by == AskedBy.HAND) { tracking.close() }
-    tracking.tray?.let { AskSearch(it, tracking.ask) }
+    tracking.tray?.let { AskSearch(it, onTracked = tracking::answered) }
+    tracking.search?.let {
+        EntrySearchSheet(story.manga.id, it, onTracked = tracking::answered, onDismissRequest = tracking::endSearch)
+    }
 }
 
-/** What the row under the cover says of the [trackers]: where the series [stands] on one, or that it can be tracked. */
+/**
+ * What the row under the cover says of the [trackers]: where the series [stands] on one, or that it can be tracked there.
+ * Without any it is only a way to the search.
+ */
 private class TrackLine(
     val trackers: List<Tracker>,
     val stands: StoryTrack? = null,
     /** How far the series is read here, by any count: up to the first chapter left out, or the last one read. */
     val places: Set<Double> = emptySet(),
-) {
-    val isOffer: Boolean get() = stands == null
-}
+)
 
 @Composable
 private fun trackLine(story: Story): TrackLine? {
@@ -198,7 +211,8 @@ private fun trackLine(story: Story): TrackLine? {
     val chapters = story.state.chapters
     val mine = remember(chapters) { ListEntry.placeOf(chapters.map { it.chapter }) }
     val last = remember(chapters) { chapters.maxOfOrNull { if (it.chapter.read) it.chapter.chapterNumber else 0.0 } }
-    val stands = furthest(shown.map { it.second }, mine) ?: return null
+    val stands = furthest(shown.map { it.second }, mine)
+        ?: return TrackLine(emptyList()).takeIf { story.tracking.isTrackable }
     return TrackLine(shown.map { it.first }, stands, setOfNotNull(mine, last))
 }
 
@@ -212,7 +226,12 @@ private fun TrackLineRow(line: TrackLine, onClick: () -> Unit, modifier: Modifie
     val words = line.stands?.let { wordsOf(line, it) }
     val text = (words?.map { it.first }?.dotted() ?: stringResource(MR.strings.action_track)) + " ›"
     val names = line.trackers.map { it.name }
-    val said = listOf(stringResource(MR.strings.manga_tracking_tab)) + names + words.orEmpty().map { it.second }
+    val isQuiet = line.trackers.isEmpty()
+    val said = if (isQuiet) {
+        listOf(stringResource(MR.strings.action_track))
+    } else {
+        listOf(stringResource(MR.strings.manga_tracking_tab)) + names + words.orEmpty().map { it.second }
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -224,11 +243,16 @@ private fun TrackLineRow(line: TrackLine, onClick: () -> Unit, modifier: Modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         line.trackers.forEach { TrackerLogo(it, 28.dp, Modifier.clearAndSetSemantics {}) }
+        if (isQuiet) {
+            Quiet(text)
+            return@Row
+        }
         Spacer(Modifier.width(4.dp))
+        val isOffer = line.stands == null
         Text(
             text = text,
-            color = if (line.isOffer) lookColors.accent else lookColors.ink,
-            style = with(MaterialTheme.typography) { if (line.isOffer) labelLarge else look.fitted(bodyMedium, text) },
+            color = if (isOffer) lookColors.accent else lookColors.ink,
+            style = with(MaterialTheme.typography) { if (isOffer) labelLarge else look.fitted(bodyMedium, text) },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -252,6 +276,9 @@ private fun wordsOf(line: TrackLine, stands: StoryTrack): List<Pair<String, Stri
 }
 
 private val ROW = 48.dp
+
+/** As long as the heart takes to change. */
+private const val ROW_MS = 240
 private val ROW_TOP = 6.dp
 
 /** Before the tray and after it, where the header goes on 12 after what stands here. */

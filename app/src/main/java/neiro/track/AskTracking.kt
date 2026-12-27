@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,8 +22,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import mihon.core.metro.AppCoroutineScope
 import neiro.library.SeriesKey
-import neiro.names.SeriesName
 import neiro.network.FailedAnswers
 import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.Preference
@@ -33,6 +34,7 @@ import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
+import java.io.IOException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
@@ -55,6 +57,7 @@ class AskTracking(
     private val seriesSettings: SeriesSettings,
     private val finder: TrackFinder,
     private val auto: AutoTracking,
+    @AppCoroutineScope private val appScope: CoroutineScope,
     preferenceStore: PreferenceStore,
 ) {
     private val found = preferenceStore.getObjectFromString(
@@ -83,12 +86,42 @@ class AskTracking(
     /** Whether there is anything to ask about the series [mangaId]. */
     suspend fun isOffered(mangaId: Long): Boolean = getManga.await(mangaId)?.let { missing(it) }.orEmpty().isNotEmpty()
 
+    /** Whether the page of the series [mangaId] has a way to its search: it is on no tracker, and won't be by itself. */
+    suspend fun isTrackable(mangaId: Long): Boolean {
+        val manga = getManga.await(mangaId) ?: return false
+        val start = auto.start.get()
+        if (start == StartTracking.OFF || finder.isIncognito(manga) || finder.isTracked(manga)) return false
+        if (finder.open(manga).isEmpty()) return false
+        return start == StartTracking.ASK || "$mangaId" in auto.failed.get() || finder.missing(manga).isEmpty()
+    }
+
     /** What to show of [found] for the series [mangaId]. */
     suspend fun offer(mangaId: Long, found: Found, by: AskedBy): AskOffer? {
         val manga = getManga.await(mangaId) ?: return null
-        val chapters = getChapters.await(mangaId)
-        return AskOffer(manga, ListEntry.placeOf(chapters).takeIf { chapters.any { it.read } }, found, by)
+        return AskOffer(manga, placeIn(mangaId), found, by)
     }
+
+    private suspend fun placeIn(mangaId: Long): Double? {
+        val chapters = getChapters.await(mangaId)
+        return ListEntry.placeOf(chapters).takeIf { chapters.any { it.read } }
+    }
+
+    /** The search for the series [mangaId], in [scope]; null without a tracker to search. */
+    suspend fun search(mangaId: Long, start: SearchStart, scope: CoroutineScope): EntrySearch? {
+        val manga = getManga.await(mangaId) ?: return null
+        val sides = if (start.isChange) {
+            listOfNotNull(start.trackerId?.let(finder::loggedIn)?.let { EntrySearch.Side(it) })
+        } else {
+            finder.unlinked(manga).values.map { EntrySearch.Side(it) }
+        }
+        val first = sides.find { it.tracker.id == start.trackerId }
+            ?: sides.find { finder.matchOthers.get() && it.site in MangaBakaCatalog.TRACKERS }
+            ?: sides.firstOrNull()
+            ?: return null
+        return EntrySearch(manga, placeIn(mangaId), sides, first, start, this, scope, appScope)
+    }
+
+    val matchesOthers: Boolean get() = finder.matchOthers.get()
 
     /** The tracker with [id], while the user is logged in to it. */
     fun tracker(id: Long): Tracker? = finder.loggedIn(id)
@@ -121,48 +154,6 @@ class AskTracking(
         }
     }
 
-    /**
-     * [before] with what the user picked, [entry] of the tracker [trackerId]: the others are looked for by it, all of
-     * them when [trackerId] had another one.
-     */
-    suspend fun pick(
-        manga: Manga,
-        before: Found,
-        trackerId: Long,
-        entry: TrackSearch,
-    ): Found = withContext(Dispatchers.IO) {
-        val site = TrackFinder.trackerOf(trackerId)!!
-        val id = TrackFinder.idOf(site, entry)
-        val isOther = before.trackers.any { it.trackerId == trackerId && it.isThere }
-        val wanted = before.trackers.filter { it.trackerId != trackerId && (isOther || !it.isThere) }
-            .mapNotNull { on -> finder.loggedIn(on.trackerId)?.let { TrackFinder.trackerOf(on.trackerId)!! to it } }
-            .toMap()
-        val ids = try {
-            finder.idsBy(site, id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "Tracking: no other ids" }
-            emptyMap()
-        }
-        val picked = finder.loggedIn(trackerId)?.let { tracker ->
-            answer(tracker) { Answer(tracker, FoundOn.State.THERE, id, entry, listed(tracker, entry)) }
-                // The user has seen it
-                .let { if (it.state == FoundOn.State.THERE) it else Answer(tracker, FoundOn.State.THERE, id, entry) }
-        }
-        val answers = (listOfNotNull(picked) + ask(wanted, ids)).associateBy { it.tracker.id }
-        val shown = entry.takeIf { isOther || !before.hasAny }
-        before.copy(
-            title = shown?.title ?: before.title,
-            people = shown?.let(::peopleOf) ?: before.people,
-            cover = shown?.cover_url ?: before.cover,
-            trackers = before.trackers.map { on ->
-                // What the catalog doesn't know now isn't there any less
-                answers[on.trackerId]?.toFoundOn()?.takeIf { isOther || it.isThere } ?: on
-            },
-        ).also { keep(manga, it) }
-    }
-
     /** Whether a tray about the series [mangaId] comes up by itself as its page is opened, at [now]. */
     suspend fun comesUp(mangaId: Long, now: Instant): Boolean {
         val manga = getManga.await(mangaId) ?: return false
@@ -183,12 +174,12 @@ class AskTracking(
     private fun setAsked(manga: Manga, now: Instant) =
         seriesSettings.set(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED, "${now.toEpochMilliseconds()}")
 
-    /** Tracks [manga] on the trackers [on], and never on [not]. */
-    fun track(manga: Manga, on: List<FoundOn>, not: List<FoundOn>, by: AskedBy, now: Instant) {
+    /** Tracks [manga] as [picks] say, and never on the trackers [not]. */
+    fun track(manga: Manga, picks: List<AutoTracking.Pick>, not: Set<Long>, by: AskedBy, now: Instant) {
         setAsked(manga, now)
-        finder.leaveOut(manga, not.mapTo(HashSet()) { it.trackerId })
+        finder.leaveOut(manga, not)
         if (by == AskedBy.OPENING) pausedUntil.set(0)
-        auto.track(manga.id, on.map { AutoTracking.Pick(it.trackerId, it.id, it.listed) })
+        auto.track(manga.id, picks)
     }
 
     /** Never asks about [manga] again, and never tracks it by itself. */
@@ -215,18 +206,12 @@ class AskTracking(
         }
     }
 
-    /** What is known of [manga] and which [trackers] are asked: with something else of it they are asked again. */
+    /** The ids the source names for [manga] and which [trackers] are asked: with others they are asked again. */
     internal fun aboutOf(manga: Manga, trackers: Collection<Tracker>): Int =
-        listOf(
-            SeriesName.all(manga),
-            manga.author,
-            manga.artist,
-            manga.trackers.mapKeys { it.key.key },
-            trackers.map { it.id }.sorted(),
-        ).hashCode()
+        listOf(manga.trackers.mapKeys { it.key.key }, trackers.map { it.id }.sorted()).hashCode()
 
     /** What [tracker] said: its [entry] with [id], and that on the user's list. */
-    private class Answer(
+    internal class Answer(
         val tracker: Tracker,
         val state: FoundOn.State,
         val id: String = "",
@@ -238,18 +223,46 @@ class AskTracking(
 
     private suspend fun ask(trackers: Map<MangaTracker, Tracker>, ids: Map<MangaTracker, String>): List<Answer> =
         coroutineScope {
-            trackers.map { (site, tracker) ->
+            trackers.map { (site, tracker) -> async { lookUp(tracker) { ids[site] } } }.awaitAll()
+        }
+
+    /** What [trackers] have for the entry with [id] on [site]. */
+    internal suspend fun matching(site: MangaTracker, id: String, trackers: List<Tracker>): List<FoundOn> =
+        coroutineScope {
+            val ids = async {
+                try {
+                    finder.idsBy(site, id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.WARN, e) { "Tracking: no other ids" }
+                    null
+                }
+            }
+            val found = trackers.map { tracker ->
                 async {
-                    val none = Answer(tracker, FoundOn.State.NOT_FOUND)
-                    val id = ids[site] ?: return@async none
-                    answer(tracker) {
-                        finder.entry(tracker, id)?.let {
-                            Answer(tracker, FoundOn.State.THERE, id, it, listed(tracker, it))
-                        } ?: none
+                    lookUp(tracker) {
+                        (ids.await() ?: throw IOException("No ids"))[TrackFinder.trackerOf(tracker.id)!!]
                     }
                 }
             }.awaitAll()
+            ids.cancel()
+            found.map { it.toFoundOn() }
         }
+
+    /** The entry of [manga] on [tracker], the one with [id] or that known to be it ([TrackFinder.idOn]). */
+    internal suspend fun entryOf(manga: Manga, tracker: Tracker, id: String?): Answer =
+        lookUp(tracker) { id ?: finder.idOn(TrackFinder.trackerOf(tracker.id)!!, manga) }
+
+    /** How the entry with [id], [entry], is on the user's list; null when it isn't or [tracker] doesn't say. */
+    internal suspend fun listedAs(tracker: Tracker, id: String, entry: TrackSearch): Listed? =
+        answer(tracker) { Answer(tracker, FoundOn.State.THERE, id, entry, listed(tracker, entry)) }.listed
+
+    private suspend fun lookUp(tracker: Tracker, idOf: suspend () -> String?): Answer = answer(tracker) {
+        val id = idOf()
+        val entry = id?.let { finder.entry(tracker, it) } ?: return@answer Answer(tracker, FoundOn.State.NOT_FOUND)
+        Answer(tracker, FoundOn.State.THERE, id, entry, listed(tracker, entry))
+    }
 
     /** What [ask] gives, unless [tracker] fails or takes too long. */
     private suspend fun answer(tracker: Tracker, ask: suspend () -> Answer): Answer = try {

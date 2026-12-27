@@ -38,6 +38,9 @@ import neiro.look.windowWidth
 import neiro.setup.notificationsPreference
 import neiro.story.ChapterOrderPreferences
 import neiro.thumbnails.ChapterThumbnailsGraph
+import neiro.track.AutoTracking
+import neiro.track.StartTracking
+import neiro.track.hasTracker
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -62,6 +65,7 @@ data object NeiroSettingsScreen : SearchableSettings {
         val reader = remember { context.appGraph.readerPreferences }
         val downloads = remember { context.appGraph.downloadPreferences }
         val thumbnails = remember { context.metroGraph<ChapterThumbnailsGraph>().chapterThumbnailPreferences }
+        val trackerManager = remember { context.appGraph.trackerManager }
         val tabs by home.tabs.collectAsState()
         val unlocker = rememberViewUnlocker()
         var showTabs by remember { mutableStateOf(false) }
@@ -243,6 +247,22 @@ data object NeiroSettingsScreen : SearchableSettings {
                         title = stringResource(MR.strings.show_chapter_thumbnail),
                     ),
                 ) + neiro.uploads.chapterUploadsPreferenceItems(),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.pref_category_tracking),
+                visible = hasTracker(trackerManager),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = AutoTracking.instance.start,
+                        entries = StartTracking.entries.associateWith { stringResource(it.title) },
+                        title = stringResource(MR.strings.neiro_start_tracking),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = AutoTracking.instance.matchOthers,
+                        title = stringResource(MR.strings.neiro_match_trackers),
+                        subtitle = trackerManager.mangaBaka.name,
+                    ),
+                ),
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.browse),

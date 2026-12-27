@@ -65,6 +65,10 @@ internal abstract class Parts {
     @Composable
     abstract fun secondButton(button: MainButton, modifier: Modifier)
 
+    /** A [mainButton] with [side], 48 wide, on its line or a ground of its own at the start. */
+    @Composable
+    abstract fun buttonBeside(side: @Composable () -> Unit, button: MainButton, modifier: Modifier)
+
     open val secondGround: Color
         @Composable get() = lookColors.panel
 

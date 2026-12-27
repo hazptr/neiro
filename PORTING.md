@@ -862,22 +862,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (Try next's duplicates too, no hook); `SearchByName` searches by the other names when nothing found by the title has a
   name of the series, three at most. Hooks: `QueryNodeExtensions`' `MangaField.TITLE` line gains
   `|| SeriesName.hasOther(manga, value)`, and its field query one line before the `return` (`title:`);
-  `TrackerSearchViewModel` searches through `SearchByName.tracks(mangaId, query, tracker::search)`; `SearchViewModel`'s
-  `getSearchManga` call is wrapped in `SearchByName.page(state.value.from, query) { ... }` (`from` is only set when
+  `SearchViewModel`'s `getSearchManga` call is wrapped in `SearchByName.page(state.value.from, query) { ... }` (`from` is only set when
   migrating); `MigrationListViewModel.searchSource` picks its result in `SearchByName.one(manga) { name -> ... }`.
 - **Tracking the entry the source names:** `neiro.track.SourceLink`. One line: `TrackInfoDialogHomeScreen`'s `onNewSearch`
   is `neiro.track.linkingFirst(mangaId) { ... }`. A tap on a tracker not linked yet looks the source's id up with the
   tracker's own `id:` search and registers what it gives; where it gives nothing, and for a tracker that is linked,
-  Mihon's search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
-- **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.TrackerSearch` draw it in the looks. The hook is
-  two imports in `TrackInfoDialog.kt`, plus `tracker = viewModel.tracker` for the search (so `TrackerSearchViewModel.tracker`
-  isn't private). Mihon's composables of the same names, in `presentation/track`, aren't shown: compare them after a
-  merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
+  the search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
+- **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.EntrySearchScreen` (Tracker search below) draw it in
+  the looks. The hooks in `TrackInfoDialog.kt` are the import of the first and the line of `entry<TrackerSearchRoute>`.
+  Mihon's `TrackInfoDialogHome`, `TrackerSearchScreen` with its view model, and `TrackerSearch` aren't shown: compare them
+  after a merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
   for a status, number, date and unlinking are Mihon's.
 - **Start tracking:** `pref_neiro_start_tracking` is Ask, Automatic or Off (`StartTracking`). `neiro.track.TrackFinder` finds a
-  series' entries for both: by the ids its source names, those `MangaBakaCatalog` has for them, or an exact name and
-  author (`SameSeries`). `AutoTracking` links in `AutoTrackingWorker`: what was picked under Ask, or by itself a series
-  in the library with a read chapter. It never goes through `Tracker.register`: Mihon's `bind`
+  series' entries for both, only from the ids its source names: with none, nothing is looked up. With Match other trackers
+  (`pref_neiro_match_trackers`, off) `MangaBakaCatalog` gives the ids on the user's other trackers for them (`SameSeries`),
+  which is never asked while that is off. `AutoTracking` links in `AutoTrackingWorker`: what was picked, or by itself a series
+  in the library with a read chapter (`failed` has those it couldn't). It never goes through `Tracker.register`: Mihon's `bind`
   sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
@@ -889,7 +889,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  - The setting in `SettingsTrackingScreen`, and `MarkNewSettingsSeen` in `AppNavGraph`'s entry for that screen.
   Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, all of them once it was skipped), as is
   when it was asked about (`TRACKING_ASKED`), so they are in backups.
 - **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
@@ -898,6 +897,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   line and `story.view.touches.on` on both lists, `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check,
   or the row would push the page. `BrowseSourceComfortableGrid`, `BrowseSourceCompactGrid` and `BrowseSourceList` take
   `state`, `modifier` and `items` from `ask`, `BrowseSourceScreen` has one `TrackMessages` line.
+- **Tracker search:** `neiro.track.EntrySearch` is one search over all trackers a series isn't on, `TrackingSearch.kt` draws
+  it, `SameSeries` has the order and what is selected from the start. It opens from the tray, the row on the series page
+  (`AskTracking.isTrackable`) and the tracking sheet; what it tracks goes through `AutoTracking.track`. No hooks of its own.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and

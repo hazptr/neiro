@@ -41,7 +41,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** How a series gets onto the trackers the user is logged in to. */
+/** How a series whose source names it on a tracker gets onto those the user is logged in to. */
 enum class StartTracking(val title: StringResource) {
     /** What is found is shown where the series is, and linked when the user says so ([AskTracking]). */
     ASK(MR.strings.neiro_tracking_ask),
@@ -53,7 +53,7 @@ enum class StartTracking(val title: StringResource) {
 
 /**
  * Links series to their entries on trackers without anyone waiting for it: those the user picked ([track]), and with
- * [StartTracking.AUTOMATIC] any in the library with a read chapter. One already on the user's list stays as it is
+ * [StartTracking.AUTOMATIC] those in the library with a read chapter whose source names an id. One already on the user's list stays as it is
  * ([ListEntry]). A tracker unlinked by hand isn't linked to that series again.
  */
 @Inject
@@ -70,12 +70,16 @@ class AutoTracking(
     preferenceStore: PreferenceStore,
 ) {
     val start = preferenceStore.getEnum("pref_neiro_start_tracking", StartTracking.ASK)
+    val matchOthers get() = finder.matchOthers
 
     /** The series still to be looked at, by id. */
     private val waiting = preferenceStore.getStringSet(
         Preference.appStateKey("neiro_auto_tracking_waiting"),
         emptySet(),
     )
+
+    /** The series it was tried for and that aren't linked, by id: the user may track them. */
+    val failed = preferenceStore.getStringSet(Preference.appStateKey("neiro_auto_tracking_failed"), emptySet())
 
     /** What the user picked and isn't linked yet, by series id. */
     private val picked = preferenceStore.getObjectFromString(
@@ -127,7 +131,7 @@ class AutoTracking(
 
     /** Links the series [mangaId] to [picks], as soon as there is a connection. */
     fun track(mangaId: Long, picks: List<Pick>) {
-        change(mangaId) { picks }
+        change(mangaId) { all -> all.filter { old -> picks.none { it.trackerId == old.trackerId } } + picks }
         AutoTrackingWorker.start(context)
     }
 
@@ -164,20 +168,24 @@ class AutoTracking(
                 continue
             }
             synchronized(waiting) { waiting.set(waiting.get() - id) }
+            if (getManga.await(id.toLong())?.let { finder.isTracked(it) } == false) failed.set(failed.get() + id)
         }
         waiting.get().isEmpty() && picked.get().values.flatten().all { it.hasFailed }
     }
 
     /** What was picked and still isn't linked won't be tried again. */
-    fun giveUp() = picked.get().keys.forEach { id -> change(id) { all -> all.map { it.copy(hasFailed = true) } } }
+    fun giveUp() {
+        picked.get().keys.forEach { id -> change(id) { all -> all.map { it.copy(hasFailed = true) } } }
+        failed.set(failed.get() + waiting.get())
+    }
 
     private suspend fun link(mangaId: Long, pick: Pick) {
         val tracker = finder.loggedIn(pick.trackerId)
-        val isLinked = if (tracker == null || getManga.await(mangaId)?.favorite != true) {
+        val isLinked = if (tracker == null || getManga.await(mangaId) == null) {
             // Nothing to link any more
             true
         } else {
-            link(tracker, pick.id, mangaId) ?: return
+            link(tracker, pick, mangaId) ?: return
         }
         change(mangaId) { all ->
             if (isLinked) all - pick else all.map { if (it == pick) it.copy(hasFailed = true) else it }
@@ -196,14 +204,18 @@ class AutoTracking(
         val missing = missing(manga)
         if (missing.isEmpty()) return true
         val ids = finder.ids(manga, missing.keys)
-        return missing.map { (site, tracker) -> ids[site]?.let { link(tracker, it, mangaId) != null } ?: true }
+        return missing.map { (site, tracker) ->
+            ids[site]?.let { link(tracker, Pick(tracker.id, it), mangaId) != null }
+                ?: true
+        }
             .all { it }
     }
 
-    /** Whether [tracker] has the entry with [id], which is linked then; null when it has to be tried again. */
-    private suspend fun link(tracker: Tracker, id: String, mangaId: Long): Boolean? = try {
-        val entry = finder.entry(tracker, id)
-        entry?.let { listEntry.link(tracker, it, mangaId) }
+    /** Whether [tracker] has the entry of [pick], which is linked then; null when it has to be tried again. */
+    private suspend fun link(tracker: Tracker, pick: Pick, mangaId: Long): Boolean? = try {
+        val entry = finder.entry(tracker, pick.id)
+        entry?.private = pick.isPrivate
+        entry?.let { listEntry.link(tracker, it, mangaId, pick.isChange) }
         entry != null
     } catch (e: CancellationException) {
         throw e
@@ -213,9 +225,19 @@ class AutoTracking(
         false.takeIf { e is HttpException && e.code == NOT_FOUND }
     }
 
-    /** The entry with [id] on a tracker, and how it was [listed] when the user picked it; null for a new one. */
+    /**
+     * The entry with [id] on a tracker, and how it was [listed] when the user picked it; null for a new one, which is
+     * put there [isPrivate]. [isChange]: the series is on another one there.
+     */
     @Serializable
-    data class Pick(val trackerId: Long, val id: String, val listed: Listed? = null, val hasFailed: Boolean = false)
+    data class Pick(
+        val trackerId: Long,
+        val id: String,
+        val listed: Listed? = null,
+        val hasFailed: Boolean = false,
+        val isPrivate: Boolean = false,
+        val isChange: Boolean = false,
+    )
 
     companion object {
         private const val NOT_FOUND = 404

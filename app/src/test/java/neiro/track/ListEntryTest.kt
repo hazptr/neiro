@@ -336,6 +336,22 @@ class ListEntryTest {
         sent.size shouldBe 1
     }
 
+    @Test
+    fun `another entry takes the place of the one there only when it's a change`() = runBlocking<Unit> {
+        val tracker = mockk<Tracker> {
+            every { id } returns 2
+            coEvery { listed(any()) } answers { TrackSearch.create(2).apply { status = 3 } }
+        }
+        listEntry.link(tracker, entry(tracker), 1)
+        val other = entry(tracker).apply { remote_id = 8 }
+        listEntry.link(tracker, other, 1)
+        stored.map { it.remoteId } shouldBe listOf(7L)
+        listEntry.link(tracker, other, 1, isChange = true)
+        stored.last().remoteId shouldBe 8
+        listEntry.link(tracker, entry(tracker).apply { remote_id = 7 }, 1, isChange = true)
+        stored.size shouldBe 2
+    }
+
     private companion object {
         const val DAY = 86_400_000L
         const val ON_HOLD_LIST = 4L

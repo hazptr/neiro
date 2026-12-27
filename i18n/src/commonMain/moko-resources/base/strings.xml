@@ -567,11 +567,14 @@
     <string name="neiro_start_tracking">Start tracking</string>
     <string name="neiro_tracking_ask">Ask</string>
     <string name="neiro_tracking_automatic">Automatic</string>
+    <string name="neiro_match_trackers">Match other trackers</string>
     <string name="neiro_tracking_skip">Skip</string>
     <string name="neiro_tracking_always">Track automatically</string>
     <string name="neiro_tracking_never">Stop asking</string>
     <string name="neiro_tracking_not_found">Not found</string>
     <string name="neiro_tracking_no_answer">No answer</string>
+    <string name="neiro_tracking_suggested">Selected, suggested</string>
+    <string name="neiro_tracking_searched">being searched</string>
     <string name="neiro_tracking_failed">Not tracked on %s</string>
     <string name="neiro_tracking_question">Track %s?</string>
     <string name="neiro_tracking_chapter">Ch. %s</string>

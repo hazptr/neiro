@@ -25,6 +25,14 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
     var offer: AskOffer? by mutableStateOf(null)
         private set
 
+    /** The user may look for its entries: the row leads to the search when nothing was found. */
+    var isTrackable: Boolean by mutableStateOf(false)
+        private set
+
+    /** The search the row opened. */
+    var search: SearchStart? by mutableStateOf(null)
+        private set
+
     /** What the tray shows, also while it closes. */
     var tray: AskOffer? by mutableStateOf(null)
         private set
@@ -41,11 +49,13 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
 
     /** Before the page is drawn. */
     suspend fun load() {
+        isTrackable = ask.isTrackable(mangaId)
         offer = ask.known(mangaId)?.let { ask.offer(mangaId, it, AskedBy.HAND) }
     }
 
     /** Takes the offer away when it isn't one any more: the series was linked, or left the library. */
     suspend fun check() {
+        isTrackable = ask.isTrackable(mangaId)
         if (offer == null && tray == null) return
         if (!ask.isOffered(mangaId)) {
             offer = null
@@ -94,14 +104,27 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
     fun track() {
         val tray = tray ?: return
         tray.track(ask)
-        offer = null
-        isOpen = false
+        answered()
     }
 
     fun skip() {
         tray?.skip(ask)
+        answered()
+    }
+
+    /** The series is tracked, or never will be. */
+    fun answered() {
+        isTrackable = false
         offer = null
         isOpen = false
+    }
+
+    fun search() {
+        search = SearchStart()
+    }
+
+    fun endSearch() {
+        search = null
     }
 
     fun close() {

@@ -111,8 +111,10 @@ class StoryViewModel(
             val changes = combine(
                 shown.flowOn(Dispatchers.IO),
                 auto.start.changes(),
+                auto.failed.changes(),
+                trackers.loggedInTrackersFlow(),
                 getManga.subscribe(id).map { it.favorite }.distinctUntilChanged(),
-            ) { tracks, _, _ -> tracks }
+            ) { tracks, _, _, _, _ -> tracks }
             changes.collect {
                 tracks = it
                 tracking.check()

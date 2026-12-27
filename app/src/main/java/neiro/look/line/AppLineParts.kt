@@ -1,5 +1,6 @@
 package neiro.look.line
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -114,6 +115,22 @@ internal object AppLineParts : AppLookParts() {
         inRow = true,
         leading = button.leading,
     )
+
+    @Composable
+    override fun buttonBeside(side: @Composable () -> Unit, button: MainButton, modifier: Modifier) {
+        val ground = lookColors.panel
+        Box(contentAlignment = Alignment.CenterStart) {
+            LineButton(
+                text = button.together,
+                color = button.container,
+                onColor = button.content,
+                onClick = button.onClick,
+                modifier = modifier,
+                startSide = 84.dp,
+            )
+            Box(Modifier.padding(start = margin - 12.dp).drawBehind { drawCircle(ground, 18.dp.toPx()) }) { side() }
+        }
+    }
 
     override val secondGround: Color
         @Composable get() = lerp(lookColors.bg, lookColors.ink, 0.16f)
