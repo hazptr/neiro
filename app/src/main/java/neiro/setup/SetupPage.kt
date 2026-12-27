@@ -3,6 +3,8 @@ package neiro.setup
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -13,10 +15,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import neiro.look.appLook
 import neiro.look.lookColors
 import kotlin.math.cos
@@ -24,10 +29,12 @@ import kotlin.math.sin
 
 /**
  * The page on the first screen, in place of a drawn one: empty panels in the look's shapes and colours. A picture for
- * it replaces this file; it has to hold up cut to any height and on white as on black.
+ * it replaces this file; it has to hold up cut to any height and on white as on black. Only [done] of it is inked, panel
+ * by panel in reading order; the rest is outlines.
  */
 @Composable
-internal fun SetupPage(modifier: Modifier) {
+internal fun SetupPage(modifier: Modifier, done: Float = 1f) {
+    val inked by rememberUpdatedState(done)
     val colors = lookColors
     val panels = MaterialTheme.shapes.medium
     val bubbles = MaterialTheme.shapes.extraLarge
@@ -47,15 +54,26 @@ internal fun SetupPage(modifier: Modifier) {
             val rush = Rect(split + gap, first + gap, width, second)
             val city = Rect(0f, second + gap, width * 0.6f, height)
             val quiet = Rect(width * 0.6f + gap, second + gap, width, height)
-            val paths = listOf(sky, night, rush, city, quiet).associateWith { it.shaped(panels, this) }
+            val order = listOf(sky, night, rush, city, quiet)
+            val paths = order.associateWith { it.shaped(panels, this) }
+            val outline = Stroke(1.5.dp.toPx())
+            // Whole inside its panel, or its neighbours and the screen's edge would cut it
+            val outlines = order.associateWith { it.deflate(outline.width / 2).shaped(panels, this) }
             val said = Rect(
                 Offset(night.left + night.width * 0.18f, night.top + night.height * 0.16f),
                 Size(night.width * 0.64f, night.height * 0.34f),
             ).shaped(bubbles, this)
             onDrawBehind {
-                fun panel(at: Rect, ground: Color, content: DrawScope.() -> Unit) = clipPath(paths.getValue(at)) {
-                    drawRect(ground, at.topLeft, at.size)
-                    content()
+                fun panel(at: Rect, ground: Color, content: DrawScope.() -> Unit) {
+                    val share = (inked * order.size - order.indexOf(at)).coerceIn(0f, 1f)
+                    if (share < 1f) drawPath(outlines.getValue(at), colors.rule, style = outline)
+                    if (share == 0f) return
+                    clipRect(at.left, at.top, at.left + at.width * share, at.bottom) {
+                        clipPath(paths.getValue(at)) {
+                            drawRect(ground, at.topLeft, at.size)
+                            content()
+                        }
+                    }
                 }
                 panel(sky, tone) {
                     drawCircle(colors.bg, sky.height * 0.24f, Offset(sky.width * 0.7f, sky.height * 0.5f))

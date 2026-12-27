@@ -141,6 +141,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Backups shared by apps like this one -->
+            <intent-filter android:label="@string/pref_restore_backup">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-protobuf+gzip" />
+            </intent-filter>
             <intent-filter android:label="@string/app_settings">
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />

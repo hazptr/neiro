@@ -10,7 +10,10 @@ Needs Android 10 or newer.
 
 ### Added
 - Hold the description to copy the title, the link or the text.
-- A line that tells when a restore or a library update is running.
+- A line that tells when a library update is running.
+- Restoring a backup has its own page, with how far it is and the time left. You can cancel it and restore again.
+- Restore backup finds the backups of Mihon and apps like it once you choose their folder. You can also share a backup to Neiro.
+- After a restore from another app, Neiro can use the same folder and find your downloads there.
 - The setup asks about notifications. Neiro settings can turn them on later.
 - Swipe messages at the bottom away.
 - Tablets: the series can be on the left or the right of its chapters.

@@ -206,7 +206,6 @@ data object SettingsDataScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_backup),
             preferenceItems = listOf(
-                Preference.PreferenceItem.CustomPreference(title = "") { neiro.setup.RestoringLine() },
                 // Manual actions
                 Preference.PreferenceItem.CustomPreference(
                     title = stringResource(restorePreferenceKeyString),
@@ -236,6 +235,7 @@ data object SettingsDataScreen : SearchableSettings {
                                                 if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
                                                     context.toast(MR.strings.restore_miui_warning)
                                                 }
+                                                if (neiro.setup.opensRestoreFrom(context, navigator)) return@launch
                                                 chooseBackup.launchOrToast(context, arrayOf("*/*"))
                                             } else {
                                                 context.toast(MR.strings.restore_in_progress)

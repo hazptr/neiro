@@ -209,6 +209,7 @@ class ReaderActivity : BaseActivity() {
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         super.onCreate(savedInstanceState)
+        if (neiro.setup.RestoreIntents.closes(this)) return
 
         setComposeContent {
             val state by viewModel.state.collectAsState()

@@ -68,7 +68,6 @@ import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
-import kotlin.math.roundToInt
 
 /** What there is to do now, the most pressing first. */
 @Composable
@@ -85,7 +84,6 @@ private fun settling(need: Need?): () -> Unit {
     val navigator = LocalNavigator.current
     val isTabletUi = isTabletUi()
     val graph = remember { context.metroGraph<SetupGraph>() }
-    val pick = rememberRestorePicker()
     var addStore by remember { mutableStateOf(false) }
     var notMoved by remember { mutableStateOf<Need.NotMoved?>(null) }
     var details by remember { mutableStateOf<FileProblem?>(null) }
@@ -101,8 +99,6 @@ private fun settling(need: Need?): () -> Unit {
     return {
         when (need) {
             null -> Unit
-            is Need.Restoring -> graph.restore.cancel()
-            Need.Stopped -> if (!graph.restore.again()) pick()
             is Need.BadFile -> details = need.problem
             is Need.Getting -> graph.missingSources.cancel()
             is Need.Updating -> navigator.push(LibraryUpdatesRoute)
@@ -161,10 +157,30 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
         )
         return
     }
-    // TalkBack says that it began, not each number
-    val running = stringResource(MR.strings.neiro_old_music_running).takeIf { oldMusic != null }
+    ActionLine(
+        text = needText(need),
+        action = stringResource(need.action),
+        onClick = settle,
+        modifier = modifier,
+        // TalkBack says that it began, not each number
+        running = stringResource(MR.strings.neiro_old_music_running).takeIf { oldMusic != null },
+        share = need.share,
+    )
+}
+
+/** One line of [text] and what a tap does; [running] is what TalkBack says in its place, [share] how much of it is done. */
+@Composable
+internal fun ActionLine(
+    text: String,
+    action: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    running: String? = null,
+    share: Float? = null,
+    leading: (@Composable () -> Unit)? = null,
+) {
     Box(
-        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = settle),
+        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.BottomStart,
     ) {
         Row(
@@ -172,8 +188,9 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            leading?.invoke()
             Text(
-                text = needText(need),
+                text = text,
                 modifier = Modifier.weight(1f).then(
                     if (running == null) {
                         Modifier
@@ -189,9 +206,9 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Answer(stringResource(need.action), lookColors.accent)
+            Answer(action, lookColors.accent)
         }
-        need.share?.let { share ->
+        if (share != null) {
             LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(horizontal = appLook.margin))
         }
     }
@@ -236,12 +253,6 @@ private fun NotMovedDialog(need: Need.NotMoved, onDismissRequest: () -> Unit) {
             ) { Text(stringResource(MR.strings.neiro_storage_keep)) }
         },
     )
-}
-
-/** The restore running now, in the settings it was started from. */
-@Composable
-fun RestoringLine() {
-    currentNeeds().firstOrNull { it is Need.Restoring }?.let { NeedLine(it) }
 }
 
 /** How high the line over the tabs is, 0 while there is none: the result pill goes over it. */
@@ -297,7 +308,7 @@ private fun QuestionLine(
 }
 
 @Composable
-private fun Answer(text: String, color: Color) = Text(
+internal fun Answer(text: String, color: Color) = Text(
     text = text,
     color = color,
     style = MaterialTheme.typography.titleSmall,
@@ -316,8 +327,6 @@ internal fun FileProblemDialog(problem: FileProblem, onDismissRequest: () -> Uni
 
 @Composable
 internal fun needText(need: Need): String = when (need) {
-    is Need.Restoring -> stringResource(MR.strings.neiro_restore_running, (need.share * 100).roundToInt())
-    Need.Stopped -> stringResource(MR.strings.neiro_restore_stopped)
     is Need.BadFile -> stringResource(need.problem.kind.title)
     is Need.Getting -> stringResource(MR.strings.neiro_sources_getting, need.done, need.total)
     is Need.Updating -> listOf(
@@ -345,8 +354,7 @@ private fun missing(sources: List<Long>): String =
 
 private val Need.action: StringResource
     get() = when (this) {
-        is Need.Restoring, is Need.Getting, is Need.Moving -> MR.strings.action_cancel
-        Need.Stopped -> MR.strings.action_restore
+        is Need.Getting, is Need.Moving -> MR.strings.action_cancel
         is Need.BadFile -> MR.strings.neiro_browse_details
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
         is Need.Missing -> MR.strings.neiro_sources_get
@@ -359,7 +367,6 @@ private val Need.action: StringResource
 
 private val Need.share: Float?
     get() = when (this) {
-        is Need.Restoring -> share
         is Need.Moving -> share
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
         is Need.Updating -> done / total.coerceAtLeast(1).toFloat()

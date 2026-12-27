@@ -54,6 +54,13 @@ internal abstract class Parts {
     @Composable
     abstract fun mainButton(button: MainButton, modifier: Modifier)
 
+    /** Under a [mainButton], quieter: lower where the look has it so. Its ground is [secondGround]. */
+    @Composable
+    abstract fun secondButton(button: MainButton, modifier: Modifier)
+
+    open val secondGround: Color
+        @Composable get() = lookColors.panel
+
     /** One of a row of [mainButton]s, from edge to edge of the space it gets. */
     @Composable
     abstract fun rowButton(button: MainButton, modifier: Modifier)
@@ -90,6 +97,10 @@ internal abstract class Parts {
      */
     @Composable
     abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp = 0.dp): Modifier
+
+    /** Goes round a [pictureEdge] whose picture is still being drawn, where the edge can't be seen without it. */
+    @Composable
+    open fun pictureOutline(edge: PictureEdge): Modifier = Modifier
 
     /** How far the picture behind a series' cover goes down from the cover's top. */
     open val headerPicture: Dp = 76.dp
@@ -218,6 +229,8 @@ internal class MainButton(
     val enabled: Boolean = true,
     /** Null where holding does nothing; the tray's is never held. */
     val hold: Hold? = null,
+    /** Before the words of a [Parts.secondButton]. */
+    val leading: (@Composable () -> Unit)? = null,
 )
 
 /** The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. */

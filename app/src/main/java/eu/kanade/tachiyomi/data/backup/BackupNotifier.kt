@@ -112,6 +112,7 @@ class BackupNotifier(
 
             setProgress(maxAmount, progress, false)
             setOnlyAlertOnce(true)
+            setContentIntent(neiro.setup.RestoreIntents.openApp(context))
 
             clearActions()
             addAction(
@@ -127,7 +128,7 @@ class BackupNotifier(
     }
 
     fun showRestoreError(error: String?) {
-        neiro.setup.Restore.instance.onStopped()
+        neiro.setup.Restore.instance.onStopped(error)
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
 
         with(completeNotificationBuilder) {

@@ -70,7 +70,6 @@ import neiro.home.HomeSeries
 import neiro.home.HomeTabs
 import neiro.home.LocalHomeWords
 import neiro.home.NewSeries
-import neiro.home.OpensOn
 import neiro.home.PageCrop
 import neiro.home.PageImages
 import neiro.home.SavedPage
@@ -83,8 +82,17 @@ import neiro.look.lookColors
 import neiro.preview.ChapterLanguageDisplay
 import neiro.settings.AppearanceScreen
 import neiro.settings.NeiroSettingsScreen
+import neiro.setup.FoundBackup
+import neiro.setup.LikeApp
+import neiro.setup.Need
+import neiro.setup.RestoreActions
+import neiro.setup.RestoreFromActions
+import neiro.setup.RestoreFromContent
+import neiro.setup.RestoreFromState
+import neiro.setup.RestorePage
+import neiro.setup.RestoreProgress
+import neiro.setup.RestoreStage
 import neiro.setup.SetupFirst
-import neiro.setup.SetupLibrary
 import neiro.story.FactLine
 import neiro.story.GoToIcon
 import neiro.story.LineWord
@@ -107,6 +115,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
@@ -124,8 +134,29 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
-    "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
-    "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
+    "setup" to { SetupFirst(onStart = {}, isEmpty = true, apps = emptyList()) },
+    "setup-found" to { SetupFirst(onStart = {}, isEmpty = true, apps = likeApps) },
+    "setup-library" to { SetupFirst(onStart = {}, isEmpty = false, apps = emptyList()) },
+    "restore-running" to { Restoring(RestoreStage.RUNNING, RestoreProgress(0.42f, minutesLeft = 6)) },
+    "restore-begun" to { Restoring(RestoreStage.RUNNING, RestoreProgress()) },
+    "restore-done" to { Restoring(RestoreStage.RESTORED) },
+    "restore-done-setup" to { Restoring(RestoreStage.RESTORED, isFirst = true) },
+    "restore-stopped" to { Restoring(RestoreStage.STOPPED, RestoreProgress(0.42f)) },
+    "restore-failed" to {
+        Restoring(RestoreStage.STOPPED, RestoreProgress(0.42f), "Backup file is corrupted: unexpected end of the file")
+    },
+    "restore-from" to { RestoreFrom(RestoreFromState(likeApps)) },
+    "restore-from-backups" to {
+        val made = { days: Int, time: LocalTime -> LocalDate.now().minusDays(days.toLong()).atTime(time) }
+        val backups = listOf(
+            made(0, LocalTime.of(10, 24)),
+            made(1, LocalTime.of(22, 24)),
+            made(1, LocalTime.of(10, 23)),
+            made(60, LocalTime.of(22, 23)),
+        ).mapIndexed { at, it -> FoundBackup("$at", it, likeApps[at / 3].id) }
+        RestoreFrom(RestoreFromState(likeApps, likeApps[0].id, backups, backups[0], count = 1498))
+    },
+    "restore-from-none" to { RestoreFrom(RestoreFromState(likeApps.take(1), likeApps[0].id)) },
     "home" to { Tab(HomeRoute) { Home() } },
     "library" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid) } },
     "library-covers" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.CompactGrid) } },
@@ -157,16 +188,30 @@ private fun Tab(tab: TopLevelRoute, content: Screen) {
     ) { if (it == tab) content() }
 }
 
+private val likeApps = listOf("app.mihon" to "Mihon", "app.komikku" to "Komikku").map { (id, name) ->
+    LikeApp(id, name, Drawn.picture("https://neiro.invalid/icon/$id").asImageBitmap())
+}
+
 @Composable
-private fun SetUp(library: SetupLibrary) = SetupFirst(
-    places = OpensOn.entries,
-    opensOn = OpensOn.READING,
-    onOpensOn = {},
-    listsInBar = false,
-    onListsInBar = {},
-    onStart = {},
-    library = library,
+private fun Restoring(
+    stage: RestoreStage,
+    progress: RestoreProgress = RestoreProgress(1f),
+    reason: String? = null,
+    isFirst: Boolean = false,
+) = RestorePage(
+    stage = stage,
+    progress = progress,
+    series = if (stage == RestoreStage.RESTORED) 1498 else 620,
+    reason = reason,
+    needs = listOf(Need.NotRestored(3), Need.Missing(listOf(1, 2, 3, 4))),
+    offered = "Mihon",
+    isFirst = isFirst,
+    actions = RestoreActions({}, {}, {}, {}),
 )
+
+@Composable
+private fun RestoreFrom(state: RestoreFromState) =
+    RestoreFromContent(state, isChecking = false, RestoreFromActions({}, {}, {}, {}, {}, {}))
 
 @Composable
 private fun Series(manga: Manga, count: Int, read: Int) {

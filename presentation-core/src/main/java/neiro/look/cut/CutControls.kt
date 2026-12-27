@@ -195,6 +195,7 @@ fun CutMainButton(
     style: TextStyle = CutType.heading,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -229,13 +230,16 @@ fun CutMainButton(
                 ),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text(
-                label,
-                color = content,
-                style = style.fitted(label),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                leading?.invoke()
+                Text(
+                    label,
+                    color = content,
+                    style = style.fitted(label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (number == null) return@Row
         Box(
