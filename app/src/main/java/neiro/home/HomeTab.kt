@@ -374,7 +374,7 @@ internal fun HomePage(
 
 /** Behind a bar that floats, [height] high with its margins: the lines under the covers show there only once scrolled. */
 @Composable
-private fun BoxScope.BarGround(height: Dp, scroll: ScrollState) {
+internal fun BoxScope.BarGround(height: Dp, scroll: ScrollState) {
     val ground = lookColors.bg
     Spacer(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height).drawBehind {
