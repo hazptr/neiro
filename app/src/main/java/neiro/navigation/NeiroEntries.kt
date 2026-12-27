@@ -11,8 +11,10 @@ import neiro.explorer.DownloadsExplorerScreen
 import neiro.explorer.ExplorerSeriesRoute
 import neiro.explorer.ExplorerSeriesScreen
 import neiro.gestures.GesturesScreen
+import neiro.settings.AppearanceScreen
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.NeiroSettingsScreen
+import neiro.settings.SettingsPage
 import neiro.updates.LibraryUpdatesRoute
 import neiro.updates.LibraryUpdatesScreen
 import neiro.updates.UpdateHistoryRoute
@@ -31,8 +33,12 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
         SearchAllScreen(route.query)
     }
     entry<NeiroSettingsScreen> {
-        MarkNewSettingsSeen()
+        MarkNewSettingsSeen(SettingsPage.NEIRO)
         NeiroSettingsScreen.Content()
+    }
+    entry<AppearanceScreen> {
+        MarkNewSettingsSeen(SettingsPage.APPEARANCE)
+        AppearanceScreen.Content()
     }
     entry<GesturesScreen> {
         GesturesScreen.Content()

@@ -30,7 +30,6 @@ import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.manga.MangaScreen
-import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -74,6 +73,7 @@ import neiro.look.TabMark
 import neiro.look.hasColumns
 import neiro.look.lookColors
 import neiro.preview.ChapterLanguageDisplay
+import neiro.settings.AppearanceScreen
 import neiro.settings.NeiroSettingsScreen
 import neiro.setup.SetupFirst
 import neiro.setup.SetupLibrary
@@ -126,7 +126,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
-    "settings-appearance" to { SettingsAppearanceScreen.Content() },
+    "settings-appearance" to { AppearanceScreen.Content() },
     "reader" to { Reader() },
 )
 

@@ -33,17 +33,14 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
     @ReadOnlyComposable
     @Composable
-    override fun getTitleRes() = MR.strings.pref_category_appearance
+    override fun getTitleRes() = MR.strings.pref_category_display
 
     @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val uiPreferences = remember { context.appGraph.uiPreferences }
 
-        return listOf(
-            getThemeGroup(uiPreferences = uiPreferences),
-            getDisplayGroup(uiPreferences = uiPreferences),
-        )
+        return getDisplayGroup(uiPreferences = uiPreferences).preferenceItems
     }
 
     @Composable

@@ -56,19 +56,42 @@ interface LookGraph {
     val lookPreferences: LookPreferences
 }
 
-/** [content] in the look picked, inside the app's theme; follows a change at once. */
+/**
+ * [content] in the look picked and the [LookDraft], inside the app's theme; follows a change at once. Always the same
+ * calls, with a draft or without, so no screen loses its state.
+ */
 @Composable
 fun PickedLook(appTheme: AppTheme, isAmoled: Boolean, content: @Composable () -> Unit) {
     val look by remember { LookPreferences.instance.look }.collectAsState()
-    LookTheme(look, isOwnTheme(appTheme), isSystemInDarkTheme(), isAmoled) {
-        WindowGround(look)
-        CompositionLocalProvider(LocalAppLookParts provides look.appParts, content = content)
+    val draft = LookDraft.current
+    val isDark = draft.isDark()
+    val isBlack = draft?.isBlack ?: isAmoled
+    val theme = draft?.theme ?: appTheme
+    val isLeft = draft?.isStored == true && theme == appTheme && isBlack == isAmoled && isDark == isSystemInDarkTheme()
+    // The app is drawn from what is stored again
+    LaunchedEffect(isLeft) { if (isLeft) LookDraft.drop() }
+    val context = LocalContext.current
+    val usual = MaterialTheme.colorScheme
+    MaterialTheme(
+        colorScheme = if (draft == null) {
+            usual
+        } else {
+            remember(context, theme, isDark, isBlack) { themeColorScheme(context, theme, isDark, isBlack) }
+        },
+    ) {
+        Lit(isDark) {
+            LookTheme(look, isOwnTheme(appTheme), isDark, isBlack) {
+                WindowGround(look)
+                CompositionLocalProvider(LocalAppLookParts provides look.appParts, content = content)
+            }
+        }
     }
 }
 
 /** Whether a look has its own colours while the app's theme is [appTheme]. */
 @Composable
 internal fun isOwnTheme(appTheme: AppTheme): Boolean {
+    LookDraft.current?.theme?.let { return it == AppTheme.DEFAULT }
     val context = LocalContext.current
     // Without a theme picked, a look's own colours go before the system's, the app's default where there are any.
     // Picking those is no change of theme that starts the screen again, as picking another one is
@@ -96,18 +119,21 @@ internal fun loadingOn(context: Context): Pair<LoadingMark, LoadingColors> {
     )
 }
 
-/** [content] in a [look] and [theme] that may not be the ones picked, for what shows them. [isOwn]: in the look's colours. */
+/** [content] in a [look] and [isDark] or not, which may not be the ones picked, in the theme that is. */
 @Composable
-internal fun GivenLook(look: Look, theme: AppTheme, isOwn: Boolean, content: @Composable () -> Unit) {
+internal fun GivenLook(look: Look, isDark: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    val theme = pickedTheme()
+    val isBlack = pickedBlack()
     MaterialTheme(
-        colorScheme = remember(context, theme, isDark) { themeColorScheme(context, theme) },
+        colorScheme = remember(context, theme, isDark, isBlack) { themeColorScheme(context, theme, isDark, isBlack) },
         shapes = remember { Shapes() },
         typography = remember { Typography() },
     ) {
-        LookTheme(look, isOwn, isDark, remember { context.appGraph.uiPreferences.themeDarkAmoled.get() }) {
-            CompositionLocalProvider(LocalAppLookParts provides look.appParts, content = content)
+        Lit(isDark) {
+            LookTheme(look, isOwnTheme(theme), isDark, isBlack) {
+                CompositionLocalProvider(LocalAppLookParts provides look.appParts, content = content)
+            }
         }
     }
 }

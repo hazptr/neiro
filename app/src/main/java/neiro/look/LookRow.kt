@@ -11,16 +11,19 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
-/** The looks, as words. */
+/** The looks, as words; the mark is at [place] between them, or at the one picked. */
 @Composable
-fun LookRow(modifier: Modifier = Modifier) {
+internal fun LookRow(
+    modifier: Modifier = Modifier,
+    place: (() -> Float)? = null,
+    onPick: (Look) -> Unit = rememberLookChange(),
+) {
     val look by remember { LookPreferences.instance.look }.collectAsState()
-    val change = rememberLookChange()
     val label = stringResource(MR.strings.neiro_look)
     PlaceWords(
-        words = Look.entries.map { entry -> PlaceWord(stringResource(entry.title)) { change(entry) } },
+        words = Look.entries.map { entry -> PlaceWord(stringResource(entry.title)) { onPick(entry) } },
         selected = look.ordinal,
-        place = { look.ordinal.toFloat() },
+        place = place ?: { look.ordinal.toFloat() },
         modifier = modifier.semantics { contentDescription = label },
     )
 }

@@ -7,7 +7,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,10 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -54,7 +49,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -63,18 +57,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icerock.moko.resources.StringResource
-import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.domain.ui.model.AppTheme
-import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
-import eu.kanade.tachiyomi.ui.library.LibraryViewModel
 import eu.kanade.tachiyomi.ui.main.MainActivity
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
@@ -89,16 +75,17 @@ import neiro.home.HomeTabs
 import neiro.home.HomeUiGraph
 import neiro.home.SmallApp
 import neiro.home.SmallAppContent
-import neiro.look.GivenLook
+import neiro.home.rememberSmallAppContent
 import neiro.look.Look
+import neiro.look.LookDraft
 import neiro.look.LookEasing
 import neiro.look.LookPreferences
 import neiro.look.MainButton
+import neiro.look.SmallLook
+import neiro.look.ThemeChoices
 import neiro.look.Widths
 import neiro.look.appLook
-import neiro.look.isOwnTheme
 import neiro.look.lookColors
-import neiro.look.lookCoverShape
 import neiro.look.lookSheetShape
 import neiro.look.title
 import neiro.look.windowWidth
@@ -161,6 +148,7 @@ internal fun SetupWays(isOn: Boolean, tabNavigator: Navigator, app: @Composable 
         AnimatedVisibility(isOn, enter = EnterTransition.None) {
             Foot(isOpen, tabNavigator, onBack = { isOpen = false }) {
                 if (!isOpen) showStart(context, tabNavigator)
+                LookDraft.store()
                 Setup.instance.finish()
             }
         }
@@ -178,10 +166,7 @@ private fun showStart(context: Context, tabNavigator: Navigator) {
 @Composable
 private fun Ways(onOpen: (Rect) -> Unit) {
     val context = LocalContext.current
-    val home by homeData(context).content.collectAsStateWithLifecycle()
-    val model = metroViewModel<LibraryViewModel>()
-    val library by model.state.collectAsStateWithLifecycle()
-    val content = home?.takeUnless { library.isLoading }?.let { SmallAppContent(it.reading, library, model) }
+    val content = rememberSmallAppContent()
     val isThere = content != null
     LaunchedEffect(isThere) { if (isThere) (context as? MainActivity)?.ready = true }
     BoxWithConstraints(
@@ -223,26 +208,16 @@ private fun WayTile(way: Way, content: SmallAppContent?, width: Dp, modifier: Mo
     val tabs by home.tabs.collectAsState()
     val layout = remember(tabs) { home.layout }
     val isPicked = Way.of(look, layout) == way
-    val ring = if (isPicked) lookColors.accent else lookColors.rule
     val title = stringResource(way.title)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val theme by uiPreferences().appTheme.collectAsState()
     Box(modifier) {
         Column(Modifier.clearAndSetSemantics {}) {
-            GivenLook(way.look, theme, isOwnTheme(theme)) {
-                val shape = lookCoverShape(RoundedCornerShape(14.dp))
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .onPlaced { place[0] = it }
-                        .clip(shape)
-                        .background(lookColors.bg)
-                        .border(if (isPicked) 3.dp else 1.dp, ring, shape),
-                ) {
-                    val inRing = Modifier.fillMaxSize().padding(if (isPicked) 3.dp else 1.dp)
-                    if (content != null) SmallApp(content, if (isPicked) layout else way.layout, width, inRing)
-                }
+            SmallLook(way.look, isPicked, Modifier.weight(1f).fillMaxWidth().onPlaced { place[0] = it }) {
+                if (content == null) return@SmallLook
+                val shown = if (isPicked) layout else way.layout
+                val isOld = shown == HomeLayout.LIBRARY_FIRST
+                val page = if (isOld) TopLevelRoute.Library else HomeRoute
+                SmallApp(content, page, home.tabsOf(shown), isAtSide = isOld, width)
             }
             Text(
                 title,
@@ -276,7 +251,7 @@ private fun Foot(isOpen: Boolean, tabNavigator: Navigator, onBack: () -> Unit, o
     val choices: @Composable () -> Unit = {
         Column {
             if (need != null) NeedLine(need)
-            if (isOpen) AppChoices(tabNavigator) else ColorChoices()
+            if (isOpen) AppChoices(tabNavigator) else ThemeChoices()
         }
     }
     val go: @Composable () -> Unit = {
@@ -344,69 +319,6 @@ private fun AppChoices(tabNavigator: Navigator) {
 }
 
 @Composable
-private fun ColorChoices() {
-    val look by LookPreferences.instance.look.collectAsState()
-    val mode = uiPreferences().themeMode
-    val shown by mode.collectAsState()
-    val theme by uiPreferences().appTheme.collectAsState()
-    val picked = if (look != Look.MATERIAL && isOwnTheme(theme)) AppTheme.DEFAULT else theme
-    // Theirs stays where it is as others are tried
-    val theirs = rememberSaveable { picked }
-    Choices(MR.strings.pref_app_theme) {
-        MODES.forEach { (entry, title) ->
-            SheetChip(stringResource(title), entry == shown, Role.RadioButton, onClick = { mode.set(entry) })
-        }
-        val themes = AppTheme.entries.filter {
-            it.titleRes != null && (it != AppTheme.MONET || DeviceUtil.isDynamicColorAvailable)
-        }
-        themes.sortedByDescending {
-            if (it == AppTheme.DEFAULT) {
-                2
-            } else if (it == theirs) {
-                1
-            } else {
-                0
-            }
-        }.forEach {
-            Swatch(it, look, it == picked)
-        }
-    }
-}
-
-/** The ground and the accent of [theme] in this [look]. */
-@Composable
-private fun Swatch(theme: AppTheme, look: Look, isPicked: Boolean) {
-    val preference = uiPreferences().appTheme
-    val name = stringResource(theme.titleRes!!)
-    val ring = if (isPicked) lookColors.ink else lookColors.rule
-    val shape = lookCoverShape(CircleShape)
-    GivenLook(look, theme, isOwn = theme == AppTheme.DEFAULT) {
-        val colors = lookColors
-        Spacer(
-            Modifier
-                .size(48.dp)
-                .clip(shape)
-                .selectable(isPicked, role = Role.RadioButton) { preference.set(theme) }
-                .semantics { contentDescription = name }
-                .padding(6.dp)
-                .border(if (isPicked) 3.dp else 1.dp, ring, shape)
-                .padding(if (isPicked) 6.dp else 4.dp)
-                .clip(shape)
-                .drawBehind {
-                    drawRect(colors.bg)
-                    val accent = Path().apply {
-                        lineTo(size.width * 0.75f, 0f)
-                        lineTo(size.width * 0.25f, size.height)
-                        lineTo(0f, size.height)
-                        close()
-                    }
-                    drawPath(accent, colors.accent)
-                },
-        )
-    }
-}
-
-@Composable
 private fun Choices(label: StringResource, content: @Composable () -> Unit) {
     val said = stringResource(label)
     ScrollingChipRow(Modifier.selectableGroup().semantics { contentDescription = said }, appLook.margin, content)
@@ -444,15 +356,6 @@ private fun Modifier.growing(growth: Growth): Modifier = graphicsLayer {
 }
 
 private fun homeData(context: Context) = context.metroGraph<HomeUiGraph>().homeData
-
-@Composable
-private fun uiPreferences(): UiPreferences = LocalContext.current.appGraph.uiPreferences
-
-private val MODES = listOf(
-    ThemeMode.SYSTEM to MR.strings.theme_system,
-    ThemeMode.LIGHT to MR.strings.theme_light,
-    ThemeMode.DARK to MR.strings.theme_dark,
-)
 
 private val DISPLAYS = listOf(
     LibraryDisplayMode.CompactGrid to MR.strings.action_display_grid,

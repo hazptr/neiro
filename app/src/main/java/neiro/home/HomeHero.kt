@@ -168,7 +168,7 @@ internal fun continueButton(
 /**
  * The [picture] at the top of the screen, whose status bar is [top] high, as high as [rest] under it leaves it of
  * [height], so both show without scrolling where the screen allows, and [under] too: all of it while the picture keeps a
- * third of the height, and its covers while it keeps a quarter. On its side it takes all of the [height], with [rest] beside its foot.
+ * third of the height, and its covers while it keeps a quarter; [most] of the height at the most. On its side it takes all of the [height], with [rest] beside its foot.
  */
 @Composable
 internal fun PictureAndRest(
@@ -177,6 +177,7 @@ internal fun PictureAndRest(
     under: TryNextRoom?,
     top: Dp,
     modifier: Modifier = Modifier,
+    most: Float = 0.7f,
     picture: @Composable () -> Unit,
     rest: @Composable () -> Unit,
 ) {
@@ -198,7 +199,7 @@ internal fun PictureAndRest(
             val free = (height - 8.dp).roundToPx() - text.height
             (free - (under?.all ?: 0.dp).roundToPx())
                 .coerceAtLeast(minOf(free - (under?.covers ?: 0.dp).roundToPx(), (height * 0.36f).roundToPx()))
-                .coerceAtMost(min(height * 0.7f, top + width.toDp() * 1.4f).roundToPx())
+                .coerceAtMost(min(height * most, top + width.toDp() * 1.4f).roundToPx())
                 .coerceAtLeast((height * 0.26f).roundToPx())
         }
         val shown = pictures.measure(Constraints.fixed(wide, high))
