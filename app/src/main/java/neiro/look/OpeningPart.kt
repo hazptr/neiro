@@ -15,6 +15,9 @@ internal abstract class OpeningPart {
     /** Whether [list] draws the list more than once. */
     open val hasListTwice: Boolean = false
 
+    /** The same of [page]. */
+    open val hasPageTwice: Boolean = false
+
     /**
      * What there is of the page at [p]. [drawContent] draws the page, at its final place, as often as it is called:
      * each time in a clip of its own.

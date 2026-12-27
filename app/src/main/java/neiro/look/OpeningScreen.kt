@@ -45,6 +45,10 @@ fun rememberOpeningNavEntryDecorator(): NavEntryDecorator<NavKey> = remember {
         val isLeaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
         val picture = remember { ScreenPicture() }
         val leaves = { SeriesOpening.move?.let { it.isLeaving && it.page.isAt(key) } == true }
+        val comesTwice = {
+            SeriesOpening.setting.part.hasPageTwice &&
+                SeriesOpening.move?.let { it.isMoving && !it.isBeside && it.page.isAt(key) } == true
+        }
         val isList = { SeriesOpening.move?.let { it.isMoving && !it.isBeside && it.list.isAt(key) } == true }
         Box(
             modifier = Modifier
@@ -55,8 +59,8 @@ fun rememberOpeningNavEntryDecorator(): NavEntryDecorator<NavKey> = remember {
                     if (clip) shape = Nowhere
                 }
                 .drawWithContent {
-                    val layer = picture.layer?.takeIf { leaves() || isList() }
-                    picture.isTaken = layer != null
+                    picture.isTaken = picture.layer != null && (leaves() || isList())
+                    val layer = picture.layer?.takeIf { picture.isTaken || comesTwice() }
                     if (layer == null) return@drawWithContent drawContent()
                     layer.record { this@drawWithContent.drawContent() }
                 },
@@ -153,17 +157,19 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
                 val gone = SeriesOpening.gone(move)?.layer
                 val layer = picture.layer ?: return drawContent()
                 // One drawn from its picture brings that up to date and shows nothing itself
-                if (!isPage || move.isLeaving) drawContent()
-                with(SeriesOpening.setting.part) {
+                val part = SeriesOpening.setting.part
+                val isPicture = !isPage || move.isLeaving || part.hasPageTwice
+                if (isPicture) drawContent()
+                with(part) {
                     // Drawn twice as it is, it lacks in one place whatever is clipped away in the other
-                    (if (isPage) gone else layer)?.compositingStrategy =
-                        if (hasListTwice) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    (if (isPage) gone else layer)?.compositingStrategy = strategy(hasListTwice)
+                    (if (isPage) layer else gone)?.compositingStrategy = strategy(hasPageTwice)
                     if (!isPage) {
                         list(p, places) { drawLayer(layer) }
                         if (gone != null) page(p, places) { drawLayer(gone) }
                     } else {
                         if (gone != null) list(p, places) { drawLayer(gone) }
-                        page(p, places) { if (move.isLeaving) drawLayer(layer) else this@draw.drawContent() }
+                        page(p, places) { if (isPicture) drawLayer(layer) else this@draw.drawContent() }
                     }
                 }
             }
@@ -195,5 +201,7 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
 
     private companion object {
         const val DOUBLE_MS = 300
+
+        fun strategy(isTwice: Boolean) = if (isTwice) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     }
 }

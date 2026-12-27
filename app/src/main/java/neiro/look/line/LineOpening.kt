@@ -30,6 +30,8 @@ import kotlin.math.sin
  */
 internal data class LineOpening(private val colors: LookColors) : OpeningPart() {
 
+    override val hasPageTwice = true
+
     override fun DrawScope.list(p: Float, places: OpeningPlaces, drawContent: DrawScope.() -> Unit) = drawContent()
 
     override fun DrawScope.page(p: Float, places: OpeningPlaces, drawContent: DrawScope.() -> Unit) {
@@ -61,8 +63,11 @@ internal data class LineOpening(private val colors: LookColors) : OpeningPart() 
         // Until the page has its own there, the bar stays
         if (isJoined && LineJoint.hasFoot) {
             clipRect(top = low) {
-                drawRect(colors.bg)
-                drawContent()
+                // The tabs are under it
+                faded((p / 0.35f).coerceAtMost(1f)) {
+                    drawRect(colors.bg)
+                    drawContent()
+                }
             }
         }
         val out = if (from == null) 1f else (p * 3.5f).coerceAtMost(1f)
@@ -146,14 +151,15 @@ internal object LineJoint {
  * Drawn so, not a layer's alpha: that one doesn't change in the picture a page leaves from.
  */
 internal fun Modifier.comesWithButton(): Modifier = drawWithContent {
-    val alpha = LineJoint.share()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f
-    when (alpha) {
-        0f -> Unit
-        1f -> drawContent()
-        else -> drawIntoCanvas { canvas ->
-            canvas.saveLayer(size.toRect(), Paint().also { it.alpha = alpha })
-            drawContent()
-            canvas.restore()
-        }
+    faded(LineJoint.share()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f) { drawContent() }
+}
+
+private inline fun DrawScope.faded(alpha: Float, draw: () -> Unit) = when (alpha) {
+    0f -> Unit
+    1f -> draw()
+    else -> drawIntoCanvas { canvas ->
+        canvas.saveLayer(size.toRect(), Paint().also { it.alpha = alpha })
+        draw()
+        canvas.restore()
     }
 }
