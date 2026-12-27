@@ -41,10 +41,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -241,6 +246,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "restore-from-none" to { RestoreFrom(RestoreFromState(likeApps.take(1), likeApps[0].id)) },
     "home" to { Tab(HomeRoute) { Home() } },
+    "home-one" to { Tab(HomeRoute) { Home(homeReading.take(1)) } },
+    "home-done" to { Tab(HomeRoute) { Home(homeReading.takeLast(1)) } },
+    "home-no-next" to { Tab(HomeRoute) { Home(tryNext = emptyList()) } },
+    "home-waiting" to { Tab(HomeRoute) { Home(tryNext = null) } },
+    "home-unread" to { Tab(HomeRoute) { Home(emptyList()) } },
+    "home-long" to { Tab(HomeRoute) { Home(listOf(homeReading[1].copy(title = Shelf.long.title)) + homeReading) } },
+    "home-tray" to { Tab(HomeRoute) { TrayAtHome(Shelf.reading, TryNextSeries.Reason.Stopped(14.0)) } },
+    "home-tray-new" to { Tab(HomeRoute) { TrayAtHome(Shelf.found, TryNextSeries.Reason.NotStarted(Shelf.FOUND)) } },
     "library" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid) } },
     "library-covers" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.CompactGrid) } },
     "library-list" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } },
@@ -627,9 +640,12 @@ private fun FactLineOf(
     LineWord(filter, state = "", if (isFiltered) lookColors.accent else lookColors.ink, enabled) {}
 }
 
+/** Those made to fit a phone without scrolling. */
+internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.toSet()
+
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
-private val homeContent = HomeContent(
-    reading = (0..7).map { at ->
+private val homeReading =
+    (0..7).map { at ->
         val series = Shelf.series(at)
         val chapter = series.id * 1_000 + 15
         HomeSeries(
@@ -650,9 +666,7 @@ private val homeContent = HomeContent(
             isUpToDate = at == 7,
             expected = if (at == 7) (Shelf.now + 2.days).toEpochMilliseconds() else null,
         )
-    },
-    complete = true,
-)
+    }
 
 private fun savedPage(manga: Long, chapter: Long): SavedPage {
     val file = File(System.getProperty("java.io.tmpdir"), "neiro-page-$manga.webp")
@@ -663,10 +677,33 @@ private fun savedPage(manga: Long, chapter: Long): SavedPage {
     return SavedPage(manga, chapter, share = 0.4, page = 11, top = null, PageCrop.FULL, file, savedAt = 0)
 }
 
+private fun waiting(series: Manga, reason: TryNextSeries.Reason) =
+    TryNextSeries(series.id, SeriesKey(series.source, series.url), series.title, series.asMangaCover(), reason)
+
+private val homeNext = (13..20).map { at ->
+    val reason = if (at % 2 == 0) TryNextSeries.Reason.NotStarted(at * 7) else TryNextSeries.Reason.Stopped(at * 1.0)
+    waiting(Shelf.series(at), reason)
+}
+
+/** Try next with [series] first in it, tapped. */
 @Composable
-private fun Home() = Scaffold { padding ->
+private fun TrayAtHome(series: Manga, reason: TryNextSeries.Reason) {
+    val view = LocalView.current
+    Home(tryNext = remember { listOf(waiting(series, reason)) + homeNext })
+    Later {
+        (view as RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).last { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(series.title) }
+        }.config[SemanticsActions.OnClick].action!!()
+    }
+}
+
+@Composable
+private fun Home(
+    reading: List<HomeSeries> = homeReading,
+    tryNext: List<TryNextSeries>? = homeNext,
+) = Scaffold { padding ->
     HomePage(
-        content = homeContent,
+        content = remember(reading) { HomeContent(reading, complete = true) },
         alsoNew = remember {
             MutableStateFlow(
                 (8..12).map { at ->
@@ -688,12 +725,7 @@ private fun Home() = Scaffold { padding ->
         padding = padding,
         actions = remember { HomeActions({ _, _, _ -> }, {}, {}, {}, {}, {}) },
         onUpdate = {},
-        tryNext = (13..20).map { at ->
-            val series = Shelf.series(at)
-            val reason =
-                if (at % 2 == 0) TryNextSeries.Reason.NotStarted(at * 7) else TryNextSeries.Reason.Stopped(at * 1.0)
-            TryNextSeries(series.id, SeriesKey(series.source, series.url), series.title, series.asMangaCover(), reason)
-        },
+        tryNext = tryNext,
         tryNextActions = remember { TryNextActions({}, {}, {}, {}) },
         added = remember { emptyFlow() },
         onAdded = {},

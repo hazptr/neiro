@@ -50,11 +50,17 @@ import kotlin.math.roundToInt
 /** One picture of a screen. */
 data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: Float, val isRtl: Boolean) {
 
-    enum class Size(val width: Int, val height: Int) {
+    /** With [bar] at the screen's foot. [isPage]: only for the [pages] that are made to fit, in fewer kinds. */
+    enum class Size(val width: Int, val height: Int, val bar: Int = 24, val isPage: Boolean = false) {
         SMALL(360, 640),
         PHONE(411, 914),
         TABLET(800, 1280),
         WIDE(1280, 800),
+        PHONE3(411, 914, bar = 48, isPage = true),
+        MIDDLE(393, 852, isPage = true),
+        MIDDLE3(393, 852, bar = 48, isPage = true),
+        SHORT(360, 800, isPage = true),
+        SHORT3(360, 800, bar = 48, isPage = true),
     }
 
     val name = listOf(size, if (isRtl) "rtl" else "ltr", look, if (isDark) "dark" else "light", font)
@@ -68,6 +74,9 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
         if (isDark) "night" else "notnight",
         "xhdpi",
     ).joinToString("-")
+
+    /** Whether [screen] is drawn so. */
+    fun isOf(screen: String): Boolean = !size.isPage || (screen in pages && !isDark && font < 2f)
 
     companion object {
         val all = buildList {
@@ -132,11 +141,11 @@ class Pictures {
         val shots = Shot.all.filter { only.containsMatchIn(it.name) }.filterIndexed { at, _ -> at % parts == part }
         File(out, "findings-$part.tsv").apply { parentFile!!.mkdirs() }.printWriter().use { found ->
             screens.filterKeys { asked.isEmpty() || it in asked }.forEach { (name, screen) ->
-                shots.forEach { shot ->
+                shots.filter { it.isOf(name) }.forEach { shot ->
                     val file = File(out, "$name/${shot.name}.png").apply { parentFile!!.mkdirs() }
                     draw(shot, screen, file).forEach { found.println("$name\t${shot.name}\t$it") }
                 }
-                ShadowLog.getLogs().filter { it.type >= Log.ERROR && it.tag !in EXPECTED }
+                ShadowLog.getLogs().filter { it.type >= Log.ERROR && it.tag !in EXPECTED && CANCELLED !in it.msg }
                     .map { "${it.tag}: ${it.msg.lines().first()}" }.distinct()
                     .forEach { println("$name logged $it") }
                 ShadowLog.clear()
@@ -154,7 +163,9 @@ class Pictures {
         val activity = controller.get()
         activity.setTheme(R.style.Theme_Tachiyomi)
         controller.setup()
-        activity.findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { _, _ -> bars(activity) }
+        activity.findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { _, _ ->
+            bars(activity, shot.size.bar)
+        }
         activity.setComposeContent {
             val navigator = rememberNavigator(HomeRoute)
             CompositionLocalProvider(
@@ -164,7 +175,7 @@ class Pictures {
             )
         }
         val picture = settled(activity)
-        val found = findings(activity.window.decorView)
+        val found = findings(activity.window.decorView, shot.size.isPage)
         writers.execute { file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         controller.pause().stop().destroy()
         main.idle()
@@ -208,12 +219,12 @@ class Pictures {
         }
     }
 
-    /** Room for the clock and the line to swipe up from, which aren't drawn. */
-    private fun bars(activity: ComponentActivity): WindowInsets {
+    /** Room for the clock and the navigation [bar], which aren't drawn. */
+    private fun bars(activity: ComponentActivity, bar: Int): WindowInsets {
         fun px(dp: Int) = (dp * activity.resources.displayMetrics.density).roundToInt()
         return WindowInsets.Builder()
             .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, px(28), 0, 0))
-            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, px(24)))
+            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, px(bar)))
             .build()
     }
 
@@ -224,6 +235,9 @@ class Pictures {
 
         /** Mihon's migrations, which run before there is a WorkManager. */
         private val EXPECTED = setOf("DeferredCoroutine")
+
+        /** What was still read for a screen as it closed. */
+        private const val CANCELLED = "JobCancellationException"
 
         @JvmStatic
         @BeforeClass

@@ -350,9 +350,17 @@ internal fun rememberTryNextTray(
     return tray
 }
 
-/** [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. */
+/**
+ * [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. [saysWhy]: it says why the
+ * series is there, which the row doesn't.
+ */
 @Composable
-internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, actions: TryNextActions) {
+internal fun TryNextTrayPanel(
+    tray: TryNextTray,
+    cover: Density.() -> Float,
+    actions: TryNextActions,
+    saysWhy: Boolean = false,
+) {
     val shown = when (val shown = tray.shown ?: return) {
         is TryNextTray.Asked -> return key(shown) { AskTray(tray, shown.offer, cover) }
         is TryNextTray.Opened -> shown
@@ -364,11 +372,11 @@ internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, act
     Box(
         Modifier
             .padding(top = look.trayReach + 4.dp)
-            .height(sizes.of(known, isAskedFor = shown.details != null) + GAP)
+            .height(sizes.of(known, isAskedFor = shown.details != null, saysWhy) + GAP)
             .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         val series = known ?: return@Box
-        key(shown) { Tray(tray, shown, series, sizes, cover, actions) }
+        key(shown) { Tray(tray, shown, series, sizes, cover, actions, saysWhy) }
     }
 }
 
@@ -417,6 +425,7 @@ private fun Tray(
     sizes: TraySizes,
     cover: Density.() -> Float,
     actions: TryNextActions,
+    saysWhy: Boolean,
 ) {
     val suggestion = (shown.series.reason as? Reason.Like)?.suggestion?.takeUnless { series.manga.favorite }
     TrayPanel(
@@ -430,8 +439,11 @@ private fun Tray(
             onAdd = suggestion?.let { { actions.add(it) } },
             onNotForMe = suggestion?.let { { actions.notForMe(it) } },
         ),
-        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null), GAP) { tray.share.value },
+        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null, saysWhy), GAP) {
+            tray.share.value
+        },
         details = shown.details,
+        reason = if (saysWhy) reasonText(shown.series.reason) else null,
     )
 }
 

@@ -159,7 +159,7 @@ internal fun Modifier.opening(height: Dp?, gap: Dp, onHeight: (Int) -> Unit = {}
 /**
  * A series opened under its cover, whose middle is at [cover], in pixels from the start: its page, and reading on. One
  * not started or read as a long strip has no page there: what is over the button is all there is.
- * [details] is of one that isn't in the library.
+ * [details] is of one that isn't in the library; [reason] is why it is there, the first thing said.
  */
 @Composable
 internal fun TrayPanel(
@@ -170,6 +170,7 @@ internal fun TrayPanel(
     actions: TrayActions,
     modifier: Modifier = Modifier,
     details: TrayDetails? = null,
+    reason: String? = null,
 ) {
     val look = appLook
     val context = LocalContext.current
@@ -185,7 +186,7 @@ internal fun TrayPanel(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(sizes.of(series, isAskedFor = details != null))
+            .height(sizes.of(series, isAskedFor = details != null, saysWhy = reason != null))
             .then(look.trayEdge { TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }) })
             .onPlaced { root = it }
             .semantics { paneTitle = name }
@@ -200,8 +201,9 @@ internal fun TrayPanel(
             Name(name, actions.onOpenSeries)
             Column(Modifier.weight(1f)) {
                 if (series.hasPage) {
-                    Standing(series, kind, actions)
+                    Standing(series, kind, actions, reason)
                 } else {
+                    reason?.let { Quiet(it) }
                     InShort(series, kind, details, actions.onOpenSeries)
                 }
             }
@@ -256,11 +258,23 @@ private fun Name(name: String, onClick: () -> Unit) {
 
 /** How far it is read, and what else to do with it. */
 @Composable
-private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, actions: TrayActions) {
-    Quiet(stringResource(MR.strings.neiro_read_of, series.read, series.total), Modifier.padding(top = 2.dp))
+private fun ColumnScope.Standing(
+    series: TraySeries,
+    kind: SeriesStand.Kind,
+    actions: TrayActions,
+    reason: String?,
+) {
     val isMiddle = kind == SeriesStand.Kind.MIDDLE
+    val read = stringResource(MR.strings.neiro_read_of, series.read, series.total)
+    val last = series.lastRead?.takeIf { isMiddle }?.let { relativeTimeSpanString(it) }
+    // Two lines either way: there is no room for a third
+    Quiet(reason ?: read, Modifier.padding(top = 2.dp))
+    if (reason != null) {
+        Quiet(listOfNotNull(read, last).dotted())
+    } else if (last != null) {
+        Quiet(stringResource(MR.strings.neiro_tray_last_read, last))
+    }
     if (isMiddle) {
-        series.lastRead?.let { Quiet(stringResource(MR.strings.neiro_tray_last_read, relativeTimeSpanString(it))) }
         // Its text in line with what is over it
         Row(Modifier.offset(x = (-12).dp)) {
             ChaptersWord(actions.onOpenSeries)
