@@ -54,6 +54,9 @@ interface Tracker {
 
     suspend fun refresh(track: Track): Track
 
+    // Neiro: the user's own entry for the track, null when it isn't on their list. Writes nothing, throws when unclear
+    suspend fun listed(track: Track): Track? = throw UnsupportedOperationException(name)
+
     suspend fun login(username: String, password: String)
 
     @CallSuper

@@ -188,6 +188,7 @@ class SittingRecorderTest {
                 chapterAudio = mockk(relaxed = true),
                 readingLog = log,
                 automaticMode = mockk(relaxed = true) { every { of(any()) } returns null },
+                autoTracking = mockk(relaxed = true),
             )
             val open = withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }
             open.initError?.let { throw it }

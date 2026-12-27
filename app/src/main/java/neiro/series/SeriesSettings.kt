@@ -431,6 +431,7 @@ class SeriesSettings internal constructor(
         const val HOME_HIDDEN = "home_hidden"
         const val CHAPTERS_FROM_PLACE = "chapters_from_place"
         const val PAGE_SHAPE = "page_shape"
+        const val TRACKERS_UNLINKED = "trackers_unlinked"
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

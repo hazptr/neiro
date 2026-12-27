@@ -135,6 +135,7 @@ class MigrateMangaUseCase(
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
             if (replace) readingLog.merge(listOf(current.id), target.id)
+            neiro.track.AutoTracking.instance.onMigrated(current, target)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

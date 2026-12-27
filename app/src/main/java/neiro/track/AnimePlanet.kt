@@ -98,6 +98,9 @@ class AnimePlanet(
 
     override suspend fun search(query: String): List<TrackSearch> = api.search(query)
 
+    override suspend fun listed(track: Track): Track? =
+        api.getEntry(track.remote_id).takeIf { it.status != 0L }?.copyTo(track)
+
     override suspend fun refresh(track: Track): Track {
         val entry = api.getEntry(track.remote_id)
         if (entry.status == 0L) throw IOException(context.stringResource(MR.strings.neiro_animeplanet_not_listed))

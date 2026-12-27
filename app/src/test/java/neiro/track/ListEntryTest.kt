@@ -1,0 +1,343 @@
+package neiro.track
+
+import android.net.Uri
+import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerDependencies
+import eu.kanade.tachiyomi.data.track.anilist.Anilist
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
+import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
+import eu.kanade.tachiyomi.data.track.comick.Comick
+import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
+import eu.kanade.tachiyomi.data.track.hikka.Hikka
+import eu.kanade.tachiyomi.data.track.hikka.dto.HKOAuth
+import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
+import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
+import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
+import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import neiro.series.FakeSharedPreferences
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.model.History
+import tachiyomi.domain.track.model.Track
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+
+/** Every tracker's own code against answers of its site: what is on the user's list isn't written to. */
+class ListEntryTest {
+
+    private val requests = ArrayList<Pair<Request, String>>()
+    private var answer: (HttpUrl) -> Pair<Int, String> = { 500 to "" }
+
+    private val client = OkHttpClient.Builder().addInterceptor(
+        Interceptor { chain ->
+            val request = chain.request()
+            requests += request to Buffer().also { request.body?.writeTo(it) }.readUtf8()
+            val (code, body) = answer(request.url)
+            Response.Builder().request(
+                request,
+            ).protocol(Protocol.HTTP_1_1).code(code).message("").body(body.toResponseBody()).build()
+        },
+    ).build()
+
+    private val dependencies = TrackerDependencies(
+        context = mockk(relaxed = true),
+        trackPreferences = TrackPreferences(AndroidPreferenceStore(FakeSharedPreferences())),
+        networkHelper = lazy { mockk { every { client } returns this@ListEntryTest.client } },
+        addTracks = lazy { mockk() },
+        upsertTrack = lazy { mockk() },
+    )
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+    private val later = (Clock.System.now() + 30.days).epochSeconds
+
+    private val stored = ArrayList<Track>()
+    private val read = listOf(1 to true, 2 to true, 2 to false, 3 to true, 4 to false, 5 to true)
+    private val listEntry = ListEntry(
+        tracks = mockk {
+            coEvery { getTracksByMangaId(1) } answers { stored }
+            coEvery { upsert(any()) } answers { stored += firstArg<Track>() }
+        },
+        getChapters = mockk {
+            coEvery { await(1, any()) } returns
+                read.map { (number, read) -> Chapter.create().copy(number = "$number", read = read) }
+        },
+        getHistory = mockk {
+            coEvery { await(1) } returns listOf(History.create().copy(readAt = Instant.fromEpochMilliseconds(DAY)))
+        },
+    )
+
+    /** A tracker, what its site says of an entry on hold, and of one that isn't on the list. */
+    private class Case(
+        val tracker: Tracker,
+        val onHold: Long,
+        val listed: (HttpUrl) -> Pair<Int, String>,
+        val none: Pair<Int, String>,
+    )
+
+    private val media = """"id":7,"title":{"userPreferred":"Harbour"},"staff":null,"coverImage":null,"format":"MANGA",
+        "countryOfOrigin":"JP","status":"RELEASING","chapters":null,"description":null,"startDate":null,"averageScore":null,
+        "__typename":"Media""""
+    private val kitsuManga = """"__typename":"Manga","id":"7","titles":{"preferred":"Harbour"},"chapterCount":null,
+        "staff":{"nodes":[]},"posterImage":null,"description":{},"status":"CURRENT","subtype":"MANGA","startDate":null,
+        "slug":"harbour","averageRating":null"""
+
+    private fun cases(): List<Case> = listOf(
+        Case(
+            Anilist(dependencies, json).apply {
+                saveCredentials("3", "token")
+                saveOAuth(ALOAuth("token"))
+            },
+            Anilist.ON_HOLD,
+            {
+                200 to """{"data":{"Page":{"mediaList":[{"id":70,"status":"PAUSED","scoreRaw":80.0,"progress":12,
+                    "private":true,"startedAt":null,"completedAt":null,"media":{$media}}]}}}"""
+            },
+            200 to """{"data":{"Page":{"mediaList":[]}}}""",
+        ),
+        Case(
+            Kitsu(dependencies, json).apply { saveToken(KitsuOAuth("token", later, 0, "again")) },
+            Kitsu.ON_HOLD,
+            {
+                200 to
+                    """{"data":{"findMangaById":{$kitsuManga,"myLibraryEntry":{"id":"70","private":true,"progress":12,
+                    "rating":80,"status":"ON_HOLD","startedAt":null,"finishedAt":null}}}}"""
+            },
+            200 to """{"data":{"findMangaById":{$kitsuManga,"myLibraryEntry":null}}}""",
+        ),
+        Case(
+            Shikimori(dependencies, json).apply { saveToken(SMOAuth("token", later, 0, "again")) },
+            Shikimori.ON_HOLD,
+            {
+                200 to """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","chapters":0,
+                    "userRate":{"id":"70","chapters":12,"status":"on_hold","score":80}}]}}"""
+            },
+            200 to """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","chapters":0,"userRate":null}]}}""",
+        ),
+        Case(
+            MyAnimeList(dependencies, json).apply { saveOAuth(MALOAuth("again", "token", 0, later)) },
+            MyAnimeList.ON_HOLD,
+            {
+                200 to """{"num_chapters":0,"my_list_status":{"is_rereading":false,"status":"on_hold",
+                    "num_chapters_read":12,"score":80}}"""
+            },
+            200 to """{"num_chapters":0}""",
+        ),
+        Case(
+            Bangumi(dependencies, json).apply {
+                saveCredentials("me", "token")
+                saveToken(BGMOAuth("token", later, 0, "again"))
+            },
+            Bangumi.ON_HOLD,
+            { 200 to """{"rate":80,"type":4,"ep_status":12,"private":true}""" },
+            404 to "{}",
+        ),
+        Case(
+            MangaUpdates(dependencies, json).apply { saveCredentials("me", "token") },
+            ON_HOLD_LIST,
+            { url ->
+                200 to if ("rating" in url.encodedPath) {
+                    """{"rating":80.0}"""
+                } else {
+                    """{"list_id":$ON_HOLD_LIST,"status":{"chapter":12}}"""
+                }
+            },
+            404 to "{}",
+        ),
+        Case(
+            MangaBaka(dependencies, json).apply { saveToken(MangaBakaOAuth("token", "again", later)) },
+            MangaBaka.PAUSED,
+            { url ->
+                200 to if ("library" in url.encodedPath) {
+                    """{"data":{"state":"paused","is_private":true,"progress_chapter":12,"rating":80}}"""
+                } else {
+                    """{"data":{"id":7,"cover":{"x250":{}},"published":{},"status":"releasing","type":"manga"}}"""
+                }
+            },
+            404 to "{}",
+        ),
+        Case(
+            Comick(dependencies, json).apply { saveToken(ComickOAuth("token", later, "again", "")) },
+            Comick.ON_HOLD,
+            {
+                200 to
+                    """{"data":{"hid":"AAAAAAAH","title":"Harbour","status":3,"progress":{"number":"12"},"rating":80}}"""
+            },
+            404 to "{}",
+        ),
+        Case(
+            Hikka(dependencies, json).apply { saveOAuth(HKOAuth("token", later, 0)) },
+            Hikka.ON_HOLD,
+            { url ->
+                200 to if ("read" in url.encodedPath) {
+                    """{"reference":"r","updated":0,"created":0,"status":"on_hold","chapters":12,"volumes":0,"rereads":0,
+                        "score":80}"""
+                } else {
+                    """{"data_type":"manga","title_original":"Harbour","media_type":"manga","translated_ua":false,
+                        "status":"ongoing","image":"","scored_by":0,"score":7.5,"slug":"harbour"}"""
+                }
+            },
+            404 to "{}",
+        ),
+        Case(
+            AnimePlanet(dependencies, json).apply { saveCredentials("me", "token") },
+            AnimePlanet.STALLED,
+            { 200 to animePlanetForm(AnimePlanet.STALLED) },
+            200 to animePlanetForm(0),
+        ),
+    )
+
+    private fun animePlanetForm(status: Long) = """<form class="myListBar" data-id="7"><select class="changeStatus">
+        <option value="$status" ${if (status != 0L) "selected" else ""}></option></select>
+        <select class="chapters" data-eps="90"><option value="12" selected></option></select>
+        <div class="rateme" name="80"></div></form>"""
+
+    private fun entry(tracker: Tracker) = TrackSearch.create(tracker.id).apply {
+        remote_id = 7
+        title = "Harbour"
+        tracking_url = "https://site/manga/harbour"
+        // What a search gives: everyone's rating
+        score = 7.5
+    }
+
+    /** GraphQL asks by POST too. */
+    private fun writes() = requests.filter { (request, body) -> request.method != "GET" && "query " !in body }
+
+    @BeforeEach
+    fun setUp() {
+        mockkStatic(Uri::class)
+        every { Uri.parse(any()) } answers { uri(firstArg<String>().toHttpUrl()) }
+    }
+
+    @AfterEach
+    fun tearDown() = unmockkStatic(Uri::class)
+
+    private fun uri(url: HttpUrl): Uri = mockk {
+        every { this@mockk.toString() } returns url.toString()
+        every { buildUpon() } answers {
+            val built = url.newBuilder()
+            mockk builder@{
+                every { appendPath(any()) } answers {
+                    built.addPathSegment(firstArg())
+                    this@builder
+                }
+                every { appendQueryParameter(any(), any()) } answers {
+                    built.addQueryParameter(firstArg(), secondArg())
+                    this@builder
+                }
+                every { build() } answers { uri(built.build()) }
+            }
+        }
+    }
+
+    @Test
+    fun `an entry on the user's list is linked as it is`() = runBlocking<Unit> {
+        cases().forEach { case ->
+            withClue(case.tracker.name) {
+                stored.clear()
+                requests.clear()
+                answer = case.listed
+                listEntry.link(case.tracker, entry(case.tracker), 1)
+                writes().shouldBeEmpty()
+                val track = stored.single()
+                listOf(track.status, track.lastChapterRead, track.score) shouldBe listOf(case.onHold, 12.0, 80.0)
+                track.title shouldBe "Harbour"
+                track.remoteId shouldBe 7
+                // Read on from there it stays private
+                track.private shouldBe case.tracker.supportsPrivateTracking
+            }
+        }
+    }
+
+    @Test
+    fun `a list that can't be read is left alone`() = runBlocking<Unit> {
+        val failures = listOf(500 to "", 429 to "", 401 to "{}", 200 to "<html>")
+        val graphQl = failures + (200 to """{"errors":[{"message":"busy"}],"data":null}""")
+        cases().forEach { case ->
+            val asksByPost = case.tracker is Anilist || case.tracker is Kitsu || case.tracker is Shikimori
+            (if (asksByPost) graphQl else failures).forEach { failure ->
+                withClue("${case.tracker.name} $failure") {
+                    requests.clear()
+                    answer = { failure }
+                    shouldThrow<Throwable> { listEntry.link(case.tracker, entry(case.tracker), 1) }
+                    writes().shouldBeEmpty()
+                    stored.shouldBeEmpty()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `what isn't on the list is known not to be`() = runBlocking<Unit> {
+        cases().forEach { case ->
+            withClue(case.tracker.name) {
+                requests.clear()
+                answer = { case.none }
+                case.tracker.listed(entry(case.tracker)) shouldBe null
+                writes().shouldBeEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `a new entry gets the progress up to the first chapter left out`() = runBlocking<Unit> {
+        val sent = ArrayList<Triple<Double, Long, Boolean>>()
+        val tracker = mockk<Tracker> {
+            every { id } returns 2
+            every { name } returns "Tracker"
+            coEvery { listed(any()) } returns null
+            coEvery { bind(any(), true) } answers { firstArg() }
+            coEvery { update(any(), true) } answers {
+                val track = firstArg<eu.kanade.tachiyomi.data.database.models.Track>()
+                sent += Triple(track.last_chapter_read, track.started_reading_date, secondArg())
+                track
+            }
+        }
+        listEntry.link(tracker, entry(tracker), 1)
+        sent shouldBe listOf(Triple(3.0, DAY, true))
+        stored.single().lastChapterRead shouldBe 3.0
+
+        // Linked meanwhile
+        listEntry.link(tracker, entry(tracker), 1)
+        stored.size shouldBe 1
+        sent.size shouldBe 1
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
+        const val ON_HOLD_LIST = 4L
+    }
+}

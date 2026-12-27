@@ -133,6 +133,8 @@ class MyAnimeList(
         return api.search(query)
     }
 
+    override suspend fun listed(track: Track): Track? = api.findListItem(track)
+
     override suspend fun refresh(track: Track): Track {
         return api.findListItem(track) ?: add(track)
     }

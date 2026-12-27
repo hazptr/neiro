@@ -17,7 +17,7 @@ import tachiyomi.core.common.preference.PreferenceStore
 internal object SeriesSettingsImport {
 
     /** Settings whose imported value joins the stored one instead of replacing it. */
-    val UNION = setOf(SeriesSettings.UPLOADS_SEEDED)
+    val UNION = setOf(SeriesSettings.UPLOADS_SEEDED, SeriesSettings.TRACKERS_UNLINKED)
 
     /**
      * A setting's key prefix in older builds, followed by `<source>_<url>`, and how its value reads: [stored] from the
@@ -53,6 +53,7 @@ internal object SeriesSettingsImport {
         },
         SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
+        SeriesSettings.TRACKERS_UNLINKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
     )
 
     /**

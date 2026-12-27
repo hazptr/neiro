@@ -24,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import neiro.track.AutoTracking
 import neiro.uploads.ShownUploads
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -86,6 +87,8 @@ class ReadMarksTest {
         }
     }
 
+    private val autoTracking = mockk<AutoTracking>(relaxUnitFun = true)
+
     /** One start of the app. */
     private inner class Start(removes: Boolean = true) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -106,6 +109,7 @@ class ReadMarksTest {
                     listOf(mockk<Track> { every { lastChapterRead } returns (tracked.lastOrNull() ?: 0.0) })
             },
             trackChapter = trackChapter,
+            autoTracking = autoTracking,
             preferenceStore = store,
         )
 

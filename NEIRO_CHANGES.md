@@ -22,6 +22,7 @@ Needs Android 10 or newer.
 - One screen for look, colors and app icon, with a preview of the app.
 - The bars hide while you scroll down. Neiro settings can turn it off.
 - No download folder needed. Pick one later and your downloads move there.
+- Settings > Tracking can put the series you read on your trackers by itself. Off unless you turn it on.
 - Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
 - The library shows how far you are on the covers themselves, in Line and Cut.
 

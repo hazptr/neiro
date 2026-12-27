@@ -137,6 +137,8 @@ class Hikka(
         return api.searchManga(query)
     }
 
+    override suspend fun listed(track: Track): Track? = if (api.getRead(track) == null) null else refresh(track)
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getManga(track)
         track.copyPersonalFrom(remoteTrack)

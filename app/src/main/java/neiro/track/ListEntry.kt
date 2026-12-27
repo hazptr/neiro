@@ -1,0 +1,68 @@
+package neiro.track
+
+import dev.zacsweers.metro.Inject
+import eu.kanade.domain.track.model.toDomainTrack
+import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.Tracker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import neiro.network.FailedAnswers
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.history.interactor.GetHistory
+import tachiyomi.domain.track.repository.TrackRepository
+
+/**
+ * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is on
+ * the user's list to Reading and pushes the chapters read here, it leaves such an entry as it is.
+ */
+@Inject
+class ListEntry(
+    private val tracks: TrackRepository,
+    private val getChapters: GetChaptersByMangaId,
+    private val getHistory: GetHistory,
+) {
+    /** Links the series [mangaId] to [entry], what [tracker]'s search gave. Throws when anything stays unclear. */
+    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long) {
+        // Once begun it's finished, or the list has an entry the app doesn't know of
+        withContext(NonCancellable + FailedAnswers.throwing) {
+            if (tracks.getTracksByMangaId(mangaId).any { it.trackerId == tracker.id }) return@withContext
+            entry.manga_id = mangaId
+            val listed = tracker.listed(entry)
+            if (listed != null) {
+                entry.copyPersonalFrom(listed)
+                entry.library_id = listed.library_id ?: entry.library_id
+            } else {
+                add(tracker, entry, mangaId)
+            }
+            tracks.upsert(entry.toDomainTrack(idRequired = false)!!)
+        }
+    }
+
+    private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
+        // As Mihon counts: up to the first chapter left out
+        val place = getChapters.await(mangaId)
+            .filter { it.isRecognizedNumber }
+            .groupBy({ it.chapterNumber }, { it.read })
+            .toSortedMap()
+            .entries
+            .takeWhile { (_, read) -> true in read }
+            .lastOrNull()?.key ?: 0.0
+        entry.last_chapter_read = place
+        val _ = tracker.bind(entry, hasReadChapters = true)
+        try {
+            // Not every tracker takes these with a new entry
+            entry.last_chapter_read = place
+            entry.started_reading_date =
+                getHistory.await(mangaId).mapNotNull { it.readAt }.minOrNull()?.toEpochMilliseconds() ?: 0
+            val _ = tracker.update(entry, didReadChapter = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // It's on the list, and the next chapter read brings the rest
+            logcat(LogPriority.WARN, e) { "${tracker.name}: progress of a new entry not sent" }
+        }
+    }
+}
