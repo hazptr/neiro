@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.util.concurrent.ConcurrentSkipListMap
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
@@ -34,8 +35,8 @@ class FakeDownloads {
         DownloadLocation.granted = { true }
     }
 
-    /** Chapter folders by name; the value is the folder's identity. */
-    val folders = mutableMapOf<String, Uri>()
+    /** Chapter folders by name; the value is the folder's identity. Deletes run side by side. */
+    val folders: MutableMap<String, Uri> = ConcurrentSkipListMap()
 
     var hashing = true
 
