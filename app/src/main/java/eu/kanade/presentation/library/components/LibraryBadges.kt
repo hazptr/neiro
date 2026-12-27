@@ -7,13 +7,14 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Folder
+import neiro.look.grouped
 import tachiyomi.presentation.core.components.Badge
 
 @Composable
 internal fun DownloadsBadge(count: Int) {
     if (count > 0) {
         Badge(
-            text = "$count",
+            text = grouped(count),
             color = MaterialTheme.colorScheme.tertiary,
             textColor = MaterialTheme.colorScheme.onTertiary,
         )
@@ -23,7 +24,7 @@ internal fun DownloadsBadge(count: Int) {
 @Composable
 internal fun UnreadBadge(count: Long) {
     if (count > 0) {
-        Badge(text = "$count")
+        Badge(text = grouped(count.toInt()))
     }
 }
 

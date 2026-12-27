@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import neiro.look.localDigits
 import neiro.preview.knownNumber
 import neiro.scroll.ScrollLabels
 
@@ -29,7 +30,7 @@ internal fun chapterLabels(list: StoryList): Map<Any, String> = buildMap {
     list.items.asReversed().forEach { item ->
         val (key, label) = when (item) {
             is ChapterList.Item ->
-                "chapter-${item.id}" to (knownNumber(item.chapter.number) ?: item.chapter.name.trim())
+                "chapter-${item.id}" to (knownNumber(item.chapter.number)?.localDigits() ?: item.chapter.name.trim())
             is ChapterList.MissingCount -> "missing-count-${item.id}" to (numberOf(list.at(item)) ?: next)
         }
         if (label != null) put(key, label)
@@ -40,7 +41,7 @@ internal fun chapterLabels(list: StoryList): Map<Any, String> = buildMap {
 
 /** The number the first of [lines] starts with. */
 private fun numberOf(lines: List<StoryLine>): String? = when (val line = lines.firstOrNull()) {
-    is StoryLine.Missing -> line.first?.toString()
+    is StoryLine.Missing -> line.first?.toString()?.localDigits()
     is StoryLine.Hidden -> formatChapterNumber(line.chapters.first().chapterNumber)
     is StoryLine.Volume, null -> null
 }

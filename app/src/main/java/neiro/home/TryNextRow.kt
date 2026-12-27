@@ -39,6 +39,7 @@ import neiro.discover.TryNextSeries.Reason
 import neiro.look.AppLookParts
 import neiro.look.LookIcon
 import neiro.look.appLook
+import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.ui.keepHorizontalSwipes
@@ -198,7 +199,7 @@ private fun reasonText(reason: Reason): String = when (reason) {
     }
     is Reason.NotStarted -> stringResource(
         MR.strings.neiro_try_next_yours,
-        pluralStringResource(MR.plurals.manga_num_chapters, reason.chapters, reason.chapters),
+        pluralStringResource(MR.plurals.manga_num_chapters, reason.chapters, grouped(reason.chapters)),
     )
     is Reason.Stopped -> reason.number?.let {
         stringResource(MR.strings.neiro_try_next_stopped_at, formatChapterNumber(it))

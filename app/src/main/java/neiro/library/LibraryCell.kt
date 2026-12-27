@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.library.components.DownloadsBadge
@@ -51,10 +52,12 @@ import neiro.look.Hold
 import neiro.look.LookIcon
 import neiro.look.appLook
 import neiro.look.coverFlies
+import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.look.lookSelected
+import neiro.look.unreadDot
 import neiro.look.wholeWords
 import neiro.story.Quiet
 import tachiyomi.domain.library.model.LibraryDisplayMode
@@ -134,14 +137,14 @@ internal fun LibraryCell(
         LibraryDisplayMode.ComfortableGrid -> Column {
             CellCover(item, share, isSelected, actions.onContinue, cover)
             Column(name.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp)) {
-                appLook.progress(share, Modifier.fillMaxWidth().padding(bottom = 3.dp))
                 CellName(title)
                 Facts(item)
             }
         }
-        else -> Column {
-            CellCover(item, share, isSelected, actions.onContinue, cover) {
-                if (displayMode == LibraryDisplayMode.CompactGrid) NameOnCover(title, actions.onContinue != null)
+        else -> {
+            val isNamed = displayMode == LibraryDisplayMode.CompactGrid
+            CellCover(item, share, isSelected, actions.onContinue, cover, if (isNamed) "" else title) {
+                if (isNamed) NameOnCover(title, actions.onContinue != null, foot = coverFoot(share))
                 BadgeGroup(Modifier.align(Alignment.TopStart).padding(4.dp)) {
                     val badges = item.badges
                     DownloadsBadge(badges.downloadCount)
@@ -149,7 +152,6 @@ internal fun LibraryCell(
                     LanguageBadge(badges.isLocal, badges.sourceLanguage)
                 }
             }
-            appLook.progress(share, Modifier.fillMaxWidth().padding(top = 4.dp))
         }
     }
 }
@@ -175,7 +177,6 @@ private fun ListCell(
         Column(name.weight(1f).padding(start = 12.dp, top = 8.dp, end = margin, bottom = 8.dp)) {
             CellName(item.libraryManga.manga.title)
             Facts(item)
-            appLook.progress(share, Modifier.fillMaxWidth().padding(top = 6.dp))
         }
         val end = Modifier.padding(end = margin - 8.dp)
         if (actions.onContinue != null) {
@@ -187,6 +188,7 @@ private fun ListCell(
     }
 }
 
+/** [title] is on a cover that is missing: empty where [marks] say it. */
 @Composable
 private fun CellCover(
     item: LibraryItem,
@@ -194,13 +196,15 @@ private fun CellCover(
     isSelected: Boolean,
     onContinue: (() -> Unit)?,
     touch: Modifier,
+    title: String = item.libraryManga.manga.title,
     marks: @Composable BoxScope.() -> Unit = {},
 ) {
-    val manga = item.libraryManga.manga
-    val data = manga.asMangaCover()
-    GridCover(data, manga.title, isSelected, touch, Modifier.coverFlies(data, share)) {
+    val data = item.libraryManga.manga.asMangaCover()
+    val look = appLook
+    GridCover(data, title, isSelected, touch, Modifier.coverFlies(data, share).then(look.coverProgress(share))) {
         marks()
-        if (onContinue != null) ContinueMark(onContinue, Modifier.align(Alignment.BottomEnd))
+        val mark = Modifier.align(Alignment.BottomEnd).padding(bottom = coverFoot(share))
+        if (onContinue != null) ContinueMark(onContinue, mark)
     }
 }
 
@@ -218,7 +222,7 @@ internal fun GridCover(
     val colors = lookColors
     Box(Modifier.clip(shape).then(touch)) {
         val picked = if (isSelected) Modifier.graphicsLayer { alpha = 0.55f } else Modifier
-        appLook.cover(cover, title, Modifier.fillMaxWidth().then(picture).then(picked))
+        appLook.cover(cover, title, Modifier.fillMaxWidth().then(picked).then(picture))
         marks()
         if (isSelected) {
             Box(Modifier.matchParentSize().border(3.dp, colors.accent, shape))
@@ -236,6 +240,10 @@ internal fun GridCover(
     }
 }
 
+/** What the look takes of the cover's foot to say how much is read. */
+@Composable
+private fun coverFoot(share: Float): Dp = if (share > 0f) appLook.coverProgressHeight else 0.dp
+
 @Composable
 private fun CellName(title: String) = Text(
     text = title,
@@ -245,11 +253,12 @@ private fun CellName(title: String) = Text(
 )
 
 @Composable
-private fun BoxScope.NameOnCover(title: String, isBesideMark: Boolean) = Text(
+private fun BoxScope.NameOnCover(title: String, isBesideMark: Boolean, foot: Dp) = Text(
     text = title,
     modifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
+        .padding(bottom = foot)
         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
         .padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 5.dp)
         .then(if (isBesideMark) Modifier.clearOfMark() else Modifier),
@@ -277,22 +286,23 @@ private fun Facts(item: LibraryItem) {
     // On a second line where the text is large
     FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (badges.unreadCount > 0) {
+            val color = if (item.hasNew) lookColors.accent else lookColors.mid
             Quiet(
-                text = "${badges.unreadCount} ${stringResource(MR.strings.unread).lowercase()}",
-                color = if (item.hasNew) lookColors.accent else lookColors.mid,
+                text = grouped(badges.unreadCount.toInt()),
+                modifier = Modifier.unreadDot(color),
+                color = color,
                 style = MaterialTheme.typography.bodySmall,
-                autoSize = wholeWords(MaterialTheme.typography.bodySmall, onOneLine = true),
             )
         }
         if (badges.downloadCount > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     lookIcon(LookIcon.DOWNLOAD, MaterialSymbols.Rounded.Check, selected = true),
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = lookColors.mid,
                 )
-                Quiet(badges.downloadCount.toString(), style = MaterialTheme.typography.bodySmall)
+                Quiet(grouped(badges.downloadCount), style = MaterialTheme.typography.bodySmall)
             }
         }
         val from = if (badges.isLocal) stringResource(MR.strings.label_local) else badges.sourceLanguage.uppercase()

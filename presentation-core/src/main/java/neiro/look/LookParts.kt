@@ -1,10 +1,12 @@
 package neiro.look
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -12,6 +14,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -177,6 +181,13 @@ abstract class LookParts {
     @Composable
     open fun progress(progress: () -> Float, modifier: Modifier): Boolean = false
 
+    /** What a message for a while stands on, [hasAction] with something to do about it beside it. */
+    @Composable
+    open fun toast(hasAction: Boolean): ToastStyle {
+        val shape = RoundedCornerShape(16.dp)
+        return ToastStyle(Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape))
+    }
+
     /** The button floating over a list. */
     @Composable
     open fun floatingButton(
@@ -225,6 +236,14 @@ abstract class LookParts {
     @Composable
     open fun icon(icon: LookIcon, selected: Boolean): ImageVector? = null
 }
+
+/** [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least. */
+class ToastStyle(
+    val whole: Modifier,
+    val message: Modifier = Modifier,
+    val action: Modifier = Modifier,
+    val actionWidth: Dp = 48.dp,
+)
 
 /** [modifier] goes on the field, which is [margin] from the sides. */
 class LookField(val container: Color, val shape: Shape, val margin: Dp, val modifier: Modifier)
@@ -430,6 +449,9 @@ fun lookTag(text: String, color: Color, modifier: Modifier): Boolean =
 @Composable
 fun lookProgress(progress: () -> Float, modifier: Modifier): Boolean =
     LocalLookParts.current.progress(progress, modifier)
+
+@Composable
+fun lookToast(hasAction: Boolean): ToastStyle = LocalLookParts.current.toast(hasAction)
 
 @Composable
 fun lookField(focused: Boolean): LookField? = LocalLookParts.current.field(focused)

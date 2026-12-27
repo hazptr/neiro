@@ -111,3 +111,11 @@ fun Modifier.fadesOn(scroll: ScrollState, isOn: () -> Boolean = { true }): Modif
         }
     }
 }
+
+/** No higher than a line of [style]: a script with taller letters would stand out in a row of them. */
+fun Modifier.asOneLine(style: TextStyle): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val line = if (style.lineHeight.isSp) style.lineHeight.roundToPx() else placeable.height
+    val height = placeable.height.coerceAtMost(line)
+    layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+}

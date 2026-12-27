@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
-import eu.kanade.presentation.manga.components.MangaCover
 import neiro.look.AppLookParts
 import neiro.look.BarMetrics
 import neiro.look.BarSpots
@@ -41,6 +40,7 @@ import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
 import neiro.look.MarkShape
+import neiro.look.NamedCover
 import neiro.look.NumberText
 import neiro.look.PictureEdge
 import neiro.look.Rail
@@ -81,7 +81,14 @@ internal object AppLineParts : AppLookParts() {
 
     @Composable
     override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
-        MangaCover.Book(data = cover, modifier = modifier, shape = LineCoverShape)
+        NamedCover(
+            cover = cover,
+            title = title,
+            modifier = modifier,
+            shape = LineCoverShape,
+            style = { MaterialTheme.typography.titleSmall },
+            blank = { lineBlank() },
+        )
 
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) = LineButton(
@@ -134,7 +141,9 @@ internal object AppLineParts : AppLookParts() {
     override fun foot(foot: Foot, modifier: Modifier) = LineFoot(foot, modifier)
 
     @Composable
-    override fun progress(share: Float, modifier: Modifier) = Way(share, modifier)
+    override fun coverProgress(share: Float) = lineCoverProgress(share)
+
+    override val coverProgressHeight: Dp = CoverLine + LineThin
 
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp) =

@@ -38,6 +38,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.look.SectionHeader
+import neiro.look.grouped
 import neiro.look.lookMargin
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -147,7 +148,7 @@ internal object UpdateLists {
             item(key = key, contentType = "reason") {
                 GroupRow(
                     title = skipText(group.reason),
-                    detail = group.series.size.toString(),
+                    detail = grouped(group.series.size),
                     open = open,
                     onToggle = { groups.set(key, !open) },
                     modifier = Modifier.animateItem(),
@@ -183,7 +184,7 @@ internal fun skipText(reason: String?): String =
 /** A section's title with its [count], and what can be done with all of it. */
 @Composable
 internal fun SectionHeader(title: String, count: Int, action: @Composable RowScope.() -> Unit = {}) =
-    SectionHeader("$title · $count", Modifier.heightIn(min = 48.dp), action)
+    SectionHeader("$title · ${grouped(count)}", Modifier.heightIn(min = 48.dp), action)
 
 /** Updates [series] again; not there where the list can't. */
 @Composable

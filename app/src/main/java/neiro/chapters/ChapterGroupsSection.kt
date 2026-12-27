@@ -46,6 +46,7 @@ import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import neiro.look.appLook
 import neiro.look.dotted
+import neiro.look.grouped
 import neiro.uploads.ChapterUploads
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -189,7 +190,7 @@ private fun ReorderableCollectionItemScope.GroupRow(
                         modifier = Modifier.weight(1f),
                     )
                     if (coverage != null) {
-                        Text(coverage.chapters.toString(), style = MaterialTheme.typography.titleMedium)
+                        Text(grouped(coverage.chapters), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 if (coverage != null) appLook.coverage(coverage.runs, Modifier.fillMaxWidth().padding(vertical = 3.dp))

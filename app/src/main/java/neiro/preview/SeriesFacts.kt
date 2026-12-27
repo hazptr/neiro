@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.icerock.moko.resources.StringResource
+import neiro.look.grouped
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStats
@@ -67,5 +68,11 @@ internal fun statItems(stats: MangaStats): List<StatItem> = listOf(
  */
 internal fun firstOf(names: String): String? {
     val all = names.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
-    return if (all.size > 2) "${all.first()} +${all.size - 1}" else names.trim().trim(',').trim().ifEmpty { null }
+    return if (all.size >
+        2
+    ) {
+        "${all.first()} +${grouped(all.size - 1)}"
+    } else {
+        names.trim().trim(',').trim().ifEmpty { null }
+    }
 }

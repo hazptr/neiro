@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import neiro.live.LiveLoaders
 import neiro.live.SeriesPlace
 import neiro.live.SeriesPlaces
+import neiro.look.localDigits
 import neiro.place.SeriesStand
 import tachiyomi.domain.track.interactor.GetTracks
 
@@ -64,7 +65,7 @@ class StoryViewModel(
                     val tracker = trackers.get(track.trackerId)?.takeIf { it.isLoggedIn } ?: return@mapNotNull null
                     StoryTrack(
                         name = tracker.name,
-                        lastRead = track.lastChapterRead.toString().removeSuffix(".0"),
+                        lastRead = track.lastChapterRead.toString().removeSuffix(".0").localDigits(),
                         score = tracker.displayScore(track).takeIf { track.score > 0 },
                     )
                 }

@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
 /** Material's own parts and distances: steps of 4 and 8, 16 at the sides of a page. */
@@ -77,7 +76,14 @@ internal object MaterialParts : AppLookParts() {
 
     @Composable
     override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
-        MangaCover.Book(data = cover, modifier = modifier, shape = MaterialTheme.shapes.small)
+        NamedCover(
+            cover = cover,
+            title = title,
+            modifier = modifier,
+            shape = MaterialTheme.shapes.small,
+            style = { MaterialTheme.typography.titleSmall },
+            ground = MaterialTheme.colorScheme.surfaceVariant,
+        )
 
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) =
@@ -146,9 +152,6 @@ internal object MaterialParts : AppLookParts() {
     @Composable
     override fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier) =
         Spacer(modifier.height(4.dp).coverageBar(runs, lookColors.ink, MaterialTheme.colorScheme.outlineVariant, 4.dp))
-
-    @Composable
-    override fun progress(share: Float, modifier: Modifier) = Unit
 
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier {

@@ -4,11 +4,13 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -25,7 +27,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
@@ -100,6 +104,8 @@ import neiro.story.SeriesFact
 import neiro.story.clockHeight
 import neiro.story.text
 import neiro.ui.SearchField
+import neiro.ui.TOAST_WIDTH
+import neiro.ui.Toast
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -169,6 +175,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
+    "toasts" to { Toasts() },
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
     "settings-appearance" to { AppearanceScreen.Content() },
@@ -600,6 +607,24 @@ private fun History(message: String?, action: String? = null) {
         onClickFavorite = {},
         onDialogChange = {},
     )
+}
+
+/** Every kind of message over a page: with and without something to do, short and too long. */
+@Composable
+private fun Toasts() = Surface(Modifier.fillMaxSize()) {
+    Column(Modifier.padding(start = 20.dp, top = clockHeight(), end = 20.dp), Arrangement.spacedBy(20.dp)) {
+        val long = "The page couldn't be loaded: the server says it is busy with something else and will be for a while"
+        listOf(
+            "46 read" to "Undo",
+            "Added to library" to null,
+            long to "WebView",
+            long to null,
+        ).forEach { (text, action) ->
+            listOf(null, {}).forEach { close ->
+                Toast(AnnotatedString(text), Modifier.widthIn(max = TOAST_WIDTH), action, {}, close)
+            }
+        }
+    }
 }
 
 @Composable

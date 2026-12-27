@@ -92,6 +92,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.look.grouped
 import neiro.ui.SnackbarHost
 import neiro.ui.heightLock
 import tachiyomi.core.common.preference.TriState
@@ -307,7 +308,7 @@ private fun ChangedToggle(tree: FilterTree, checked: Boolean, onCheckedChange: (
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
-                    Text(text = if (count > 99) "99+" else count.toString())
+                    Text(text = if (count > 99) "${grouped(99)}+" else grouped(count))
                 }
             }
         },

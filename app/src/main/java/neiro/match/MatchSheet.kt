@@ -82,6 +82,7 @@ import neiro.chapters.ChoiceRow
 import neiro.chapters.groupLabel
 import neiro.look.Checkbox
 import neiro.look.RadioButton
+import neiro.look.grouped
 import neiro.look.lookSheetShape
 import neiro.story.numberOf
 import tachiyomi.domain.chapter.model.Chapter
@@ -387,7 +388,7 @@ private fun GroupCardView(card: GroupCard, oldSourceName: String, onToggle: (Str
                         modifier = Modifier.weight(1f).padding(start = 12.dp),
                     )
                     Text(
-                        text = row.fills.toString(),
+                        text = grouped(row.fills),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (idle) content else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp, end = 4.dp),

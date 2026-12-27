@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import neiro.look.appLook
+import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookListHeading
 import neiro.place.SeriesStand
@@ -52,7 +53,7 @@ internal sealed interface SeriesFact {
 @Composable
 internal fun SeriesFact.text(): String = when (this) {
     is SeriesFact.Unread -> pluralStringResource(MR.plurals.neiro_story_unread, count, count)
-    is SeriesFact.Chapters -> pluralStringResource(MR.plurals.manga_num_chapters, count, count)
+    is SeriesFact.Chapters -> pluralStringResource(MR.plurals.manga_num_chapters, count, grouped(count))
     is SeriesFact.Next -> stringResource(MR.strings.neiro_story_next_chapter_around, day)
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import kotlin.math.abs
 
 /**
  * What a program can tell of what [view] shows: words of the app that are cut off, text that leaves the screen at its
@@ -72,7 +73,11 @@ private fun texts(root: SemanticsNode, dp: Float): List<String> {
  */
 private val TextLayoutResult.isCut: Boolean
     get() = multiParagraph.didExceedMaxLines || multiParagraph.height - size.height > getLineBottom(0) * 0.15f ||
-        (0..<lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + 1 }
+        (0..<lineCount).any { isLineEllipsized(it) || widthOf(it) > size.width + 1 }
+
+/** 0 where it isn't known: right to left in a row that scrolls, a line is so far off that no number can tell. */
+private fun TextLayoutResult.widthOf(line: Int): Float =
+    if (abs(getLineRight(line)) > 1e6f) 0f else getLineRight(line) - getLineLeft(line)
 
 private fun targets(root: SemanticsNode, dp: Float): List<String> = root.all()
     .filter { SemanticsActions.OnClick in it.config && SemanticsProperties.Disabled !in it.config }

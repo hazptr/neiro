@@ -62,6 +62,7 @@ import neiro.look.appLook
 import neiro.look.asPart
 import neiro.look.besideRail
 import neiro.look.dotted
+import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookListHeading
@@ -173,7 +174,7 @@ fun ChapterLine(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val number = ChapterNumber(
-            text = row.number,
+            text = row.number?.localDigits(),
             isQuiet = isQuiet,
             isHere = row.isHere,
             share = row.share,
@@ -374,7 +375,7 @@ internal fun StoryLineRow(story: Story, line: StoryLine) {
         is StoryLine.Volume -> VolumeLine(story, line)
         is StoryLine.Missing -> ListLine(
             rail = rail,
-            number = line.first?.toString(),
+            number = line.first?.toString()?.localDigits(),
             text = pluralStringResource(MR.plurals.neiro_chapters_missing, line.count, line.count),
             onClickLabel = stringResource(MR.strings.action_global_search),
             onClick = { story.actions.onSearch(story.manga.title, true) },
@@ -425,7 +426,7 @@ private fun VolumeLine(story: Story, line: StoryLine.Volume) {
         Text(
             text = line.number?.let {
                 // "Season 2" is a name already
-                if (it.first().isDigit()) stringResource(MR.strings.neiro_story_volume, it) else it
+                if (it.first().isDigit()) stringResource(MR.strings.neiro_story_volume, it.localDigits()) else it
             }
                 ?: stringResource(MR.strings.neiro_story_no_volume),
             modifier = Modifier.semantics { heading() },
