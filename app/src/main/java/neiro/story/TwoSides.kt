@@ -84,7 +84,8 @@ private val SNACKBAR_SIDE = 12.dp
 /** As [TwoPanelBox] has it: a change there goes here too. */
 private fun Density.seriesWidth(page: Int, sides: PaddingValues, direction: LayoutDirection): Int {
     val rest = page - sides.start(direction).roundToPx() - sides.end(direction).roundToPx()
-    return (rest / 2).coerceAtMost(450.dp.roundToPx())
+    // Half a pixel goes up, as there
+    return ((rest + 1) / 2).coerceAtMost(450.dp.roundToPx())
 }
 
 private fun PaddingValues.start(direction: LayoutDirection): Dp = calculateStartPadding(direction)

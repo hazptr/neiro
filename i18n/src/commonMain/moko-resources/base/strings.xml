@@ -798,6 +798,7 @@
     <string name="neiro_updates_history">History</string>
     <string name="neiro_updates_history_empty">No updates yet</string>
     <string name="neiro_updates_running">Updating library</string>
+    <string name="neiro_updates_nothing">Nothing to update</string>
     <string name="neiro_updates_progress">%1$d of %2$d</string>
     <string name="neiro_updates_failed_count">%d failed</string>
     <string name="neiro_updates_large">Many series from one source. This can take long.</string>
