@@ -12,6 +12,9 @@ internal abstract class OpeningPart {
     /** Whether it is the app's own change of screens that opens a series without a cover, and goes back by a gesture. */
     open val isPartly: Boolean = false
 
+    /** Whether [list] draws the list more than once. */
+    open val hasListTwice: Boolean = false
+
     /**
      * What there is of the page at [p]. [drawContent] draws the page, at its final place, as often as it is called:
      * each time in a clip of its own.

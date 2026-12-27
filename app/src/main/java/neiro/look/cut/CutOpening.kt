@@ -13,6 +13,8 @@ import neiro.look.OpeningPlaces
 /** The list is cut through the tapped cover, as slanted as a banner's foot, and its halves part; the page is behind them. */
 internal object CutOpening : OpeningPart() {
 
+    override val hasListTwice = true
+
     override fun DrawScope.page(p: Float, places: OpeningPlaces, drawContent: DrawScope.() -> Unit) {
         val cut = cut(places)
         val up = cut.up(p)

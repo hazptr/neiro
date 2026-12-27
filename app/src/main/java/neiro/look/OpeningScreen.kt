@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -154,6 +155,9 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
                 // One drawn from its picture brings that up to date and shows nothing itself
                 if (!isPage || move.isLeaving) drawContent()
                 with(SeriesOpening.setting.part) {
+                    // Drawn twice as it is, it lacks in one place whatever is clipped away in the other
+                    (if (isPage) gone else layer)?.compositingStrategy =
+                        if (hasListTwice) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                     if (!isPage) {
                         list(p, places) { drawLayer(layer) }
                         if (gone != null) page(p, places) { drawLayer(gone) }
