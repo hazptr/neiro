@@ -3,12 +3,14 @@ package neiro.look
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.navigation3.runtime.NavKey
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,6 +76,7 @@ class SeriesOpeningTest {
 
     private fun shows(vararg routes: NavKey) = routes.forEach { route ->
         SeriesOpening.screens += mockk<OpeningScreen> {
+            every { picture } returns ScreenPicture()
             every { isDrawn } returns true
             every { isLeaving } returns false
             every { shows(any()) } answers { firstArg<NavKey>() == route }
@@ -84,10 +87,27 @@ class SeriesOpeningTest {
 
     private fun TestScope.wait(millis: Long) = advanceTimeBy(millis)
 
-    private fun leaves(route: NavKey) {
+    private val pictures = mockk<GraphicsContext>(relaxed = true)
+
+    private fun leaves(route: NavKey, isTaken: Boolean = false) {
         val screen = SeriesOpening.screens.first { it.shows(route) }
         SeriesOpening.screens -= screen
-        SeriesOpening.left(screen)
+        screen.picture.isTaken = isTaken
+        SeriesOpening.left(screen, mockk(), pictures)
+    }
+
+    @Test
+    fun `a list gone too early goes on as its picture`() = opening {
+        go(Shelf, first)
+        shows(first)
+        wait(100)
+        leaves(Shelf, isTaken = true)
+        val move = SeriesOpening.move.shouldNotBeNull()
+        SeriesOpening.gone(move).shouldNotBeNull().isPage shouldBe false
+        verify(exactly = 0) { pictures.releaseGraphicsLayer(any()) }
+        wait(300)
+        SeriesOpening.move shouldBe null
+        verify(exactly = 1) { pictures.releaseGraphicsLayer(any()) }
     }
 
     @Test

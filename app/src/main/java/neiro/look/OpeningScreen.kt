@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -27,6 +26,7 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -42,18 +42,22 @@ fun rememberOpeningNavEntryDecorator(): NavEntryDecorator<NavKey> = remember {
     NavEntryDecorator { entry ->
         val key = remember(entry.contentKey) { entry.contentKey.toString() }
         val isLeaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
-        val picture = rememberGraphicsLayer()
+        val picture = remember { ScreenPicture() }
         val leaves = { SeriesOpening.move?.let { it.isLeaving && it.page.isAt(key) } == true }
+        val isList = { SeriesOpening.move?.let { it.isMoving && !it.isBeside && it.list.isAt(key) } == true }
         Box(
             modifier = Modifier
                 .then(OpeningElement(key, isLeaving, picture))
-                // A page on its way back takes no touches: it is drawn from its picture, and nothing of it is here
+                // Drawn from its picture, a page on its way back isn't here for touches
                 .graphicsLayer {
                     clip = leaves()
                     if (clip) shape = Nowhere
                 }
                 .drawWithContent {
-                    if (leaves()) picture.record { this@drawWithContent.drawContent() } else drawContent()
+                    val layer = picture.layer?.takeIf { leaves() || isList() }
+                    picture.isTaken = layer != null
+                    if (layer == null) return@drawWithContent drawContent()
+                    layer.record { this@drawWithContent.drawContent() }
                 },
             propagateMinConstraints = true,
         ) {
@@ -64,6 +68,12 @@ fun rememberOpeningNavEntryDecorator(): NavEntryDecorator<NavKey> = remember {
 
 /** Not drawn while a series opens: what it says would be over before it is read. */
 fun afterOpening(): Modifier = Modifier.drawWithContent { if (SeriesOpening.move?.isMoving != true) drawContent() }
+
+/** A screen as it was drawn last, for as long as it moves: one that is gone before it is over is drawn from it. */
+internal class ScreenPicture {
+    var layer: GraphicsLayer? = null
+    var isTaken = false
+}
 
 private object Nowhere : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
@@ -76,7 +86,7 @@ private fun NavKey.isAt(key: String): Boolean = key.startsWith(toString())
 private data class OpeningElement(
     private val key: String,
     private val isLeaving: Boolean,
-    private val picture: GraphicsLayer,
+    private val picture: ScreenPicture,
 ) : ModifierNodeElement<OpeningScreen>() {
     override fun create() = OpeningScreen(key, isLeaving, picture)
 
@@ -92,7 +102,7 @@ private data class OpeningElement(
 }
 
 /** One screen of the back stack. */
-internal class OpeningScreen(var key: String, var isLeaving: Boolean, var picture: GraphicsLayer) :
+internal class OpeningScreen(var key: String, var isLeaving: Boolean, var picture: ScreenPicture) :
     Modifier.Node(),
     DrawModifierNode,
     LayoutAwareModifierNode,
@@ -108,12 +118,15 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
     fun shows(route: NavKey): Boolean = route.isAt(key)
 
     override fun onAttach() {
+        picture.layer = requireGraphicsContext().createGraphicsLayer()
         SeriesOpening.screens += this
     }
 
     override fun onDetach() {
         SeriesOpening.screens -= this
-        SeriesOpening.left(this)
+        val context = requireGraphicsContext()
+        picture.layer?.let { if (!SeriesOpening.left(this, it, context)) context.releaseGraphicsLayer(it) }
+        picture.layer = null
         coordinates = null
         isDrawn = false
     }
@@ -136,15 +149,17 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
                 val origin = coordinates?.positionInRoot() ?: Offset.Zero
                 val places = SeriesOpening.places(move, origin)
                 val p = SeriesOpening.p
+                val gone = SeriesOpening.gone(move)?.layer
+                val layer = picture.layer ?: return drawContent()
+                // One drawn from its picture brings that up to date and shows nothing itself
+                if (!isPage || move.isLeaving) drawContent()
                 with(SeriesOpening.setting.part) {
-                    when {
-                        !isPage -> list(p, places) { this@draw.drawContent() }
-                        move.isLeaving -> {
-                            // Brings the picture up to date and shows nothing
-                            drawContent()
-                            page(p, places) { drawLayer(picture) }
-                        }
-                        else -> page(p, places) { this@draw.drawContent() }
+                    if (!isPage) {
+                        list(p, places) { drawLayer(layer) }
+                        if (gone != null) page(p, places) { drawLayer(gone) }
+                    } else {
+                        if (gone != null) list(p, places) { drawLayer(gone) }
+                        page(p, places) { if (move.isLeaving) drawLayer(layer) else this@draw.drawContent() }
                     }
                 }
             }

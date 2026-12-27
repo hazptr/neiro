@@ -4,8 +4,8 @@ import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -18,7 +18,9 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.util.lerp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigationevent.NavigationEventTransitionState
@@ -244,15 +246,32 @@ internal object SeriesOpening {
         move = null
         p = 1f
         last.flight?.end()
+        last.gone?.release()
     }
 
-    /** A screen is gone: whatever still moved it is over. */
-    fun left(screen: OpeningScreen) {
-        val last = move ?: return
-        if (!screen.shows(last.goal(if (last.isLeaving) 1f else 0f))) return
-        // Its cover may still be landing
-        if (last.isMoving || last.flight?.isOver != false) end()
+    /**
+     * A screen is gone. One that still moves goes on as [picture], which isn't let go of until all is over: whether
+     * that is so.
+     */
+    fun left(screen: OpeningScreen, picture: GraphicsLayer, context: GraphicsContext): Boolean {
+        val last = move ?: return false
+        val isPage = screen.shows(last.page)
+        when {
+            last.isBeside || (!isPage && !screen.shows(last.list)) -> return false
+            last.isMoving && screen.picture.isTaken -> {
+                last.gone?.release()
+                last.gone = GoneScreen(picture, context, isPage)
+                return true
+            }
+            last.isMoving -> end()
+            isPage == last.isLeaving && last.flight?.isOver != false -> end()
+        }
+        return false
     }
+
+    /** The screen of [move] that is only there as a picture. */
+    fun gone(move: Move): GoneScreen? =
+        move.gone?.takeIf { gone -> screens.none { it.isDrawn && it.shows(if (gone.isPage) move.page else move.list) } }
 
     /** Called with every step of a gesture back; [gesture] says when it ended. */
     fun gesture(state: NavigationEventTransitionState, navigator: Navigator) {
@@ -349,6 +368,11 @@ internal class OpeningSetting(
     val view: View,
 )
 
+/** The [layer] a screen, [isPage] or the list, was drawn to before it was gone. */
+internal class GoneScreen(val layer: GraphicsLayer, private val context: GraphicsContext, val isPage: Boolean) {
+    fun release() = context.releaseGraphicsLayer(layer)
+}
+
 /** One [page] on its way out of the [list] or back. */
 @Stable
 internal class Move(val page: MangaRoute, val list: NavKey, val isBeside: Boolean, private var cover: CoverNode?) {
@@ -357,6 +381,7 @@ internal class Move(val page: MangaRoute, val list: NavKey, val isBeside: Boolea
     /** On the way back: touches are the list's then. */
     var isLeaving by mutableStateOf(false)
     var flight: CoverFlight? by mutableStateOf(null)
+    var gone: GoneScreen? by mutableStateOf(null)
 
     /** Which cover of the series it goes back to. */
     var tapped: Rect? = cover?.place()
@@ -385,9 +410,11 @@ internal class Move(val page: MangaRoute, val list: NavKey, val isBeside: Boolea
 /** The screens' change while a series opens or closes, which draws both itself; null for the app's own. */
 fun openingTransition(): ContentTransform? {
     if (SeriesOpening.move == null) return null
-    val enter = fadeIn(tween(SeriesOpening.KEEP_MS), initialAlpha = 1f)
-    return enter togetherWith fadeOut(tween(SeriesOpening.KEEP_MS), targetAlpha = 1f)
+    return scaleIn(tween(SeriesOpening.KEEP_MS), UNSEEN) togetherWith scaleOut(tween(SeriesOpening.KEEP_MS), UNSEEN)
 }
+
+/** No screen shows it, but a change to nothing else would be over at once, and the screen left gone with it. */
+private const val UNSEEN = 0.99999f
 
 /** Whether the look moves a series' page itself while a gesture goes back from it. */
 fun opensByGesture(navigator: Navigator): Boolean = SeriesOpening.movesByGesture(navigator)

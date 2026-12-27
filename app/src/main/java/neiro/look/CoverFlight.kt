@@ -86,7 +86,7 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
     /** The one in the list, which isn't drawn meanwhile. */
     private var inList: CoverNode? = source.takeIf { isOpening }
     private val mangaId = source.mangaId
-    private var size by mutableStateOf(Size.Zero)
+    private val size = source.place()?.size ?: Size.Zero
     private var alpha by mutableFloatStateOf(1f)
     private var isLanded = false
     var isOver = false
@@ -144,12 +144,16 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
     fun ContentDrawScope.take(cover: CoverNode) {
         if (cover !== source) return
         layer.record { this@take.drawContent() }
-        this@CoverFlight.size = this.size
     }
 
+    /**
+     * Also before the cover has been taken along, which may come later in the same frame: a picture that is on no screen
+     * for a frame is thrown away.
+     */
     fun DrawScope.draw(origin: Offset) {
         val move = SeriesOpening.move ?: return
-        val size = size.takeIf { it != Size.Zero && !isOver } ?: return
+        val size = this@CoverFlight.size
+        if (isOver || size.isEmpty()) return
         val to = SeriesOpening.landing(move)
         val now = lerp(move.from ?: to, to, SeriesOpening.p).translate(-origin)
         // Both ends may have another shape: it is cut anew on its way, not stretched
@@ -303,9 +307,11 @@ fun CoverFlightHost(navigator: Navigator) {
     )
 }
 
-private suspend fun hasBanner(mangaId: Long): Boolean = withContext(Dispatchers.IO) {
-    val manga = Injekt.get<Application>().metroGraph<HomeGraph>().getManga.await(mangaId)
-    manga != null && Banner.isThere(manga.source, manga.shownBanner)
+private suspend fun hasBanner(mangaId: Long): Boolean {
+    val getManga = withContext(Dispatchers.IO) { Injekt.get<Application>().metroGraph<HomeGraph>().getManga }
+    val manga = getManga.await(mangaId) ?: return false
+    // Not off the main thread: what the page is composed with has to be there before it
+    return Banner.isThere(manga.source, manga.shownBanner)
 }
 
 /** Where a series' cover is in the window, on a page that starts at [start]. */
