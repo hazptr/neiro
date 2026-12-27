@@ -4,6 +4,9 @@ import androidx.biometric.BiometricPrompt
 import androidx.biometric.auth.startClass2BiometricOrCredentialAuthentication
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -12,7 +15,7 @@ import kotlin.coroutines.resume
 /**
  * Asks for the device's lock (biometric or screen lock) with [title], as Mihon's `AuthenticatorUtil.authenticate`
  * does; true when passed. The prompt closes when the calling coroutine is cancelled, so it never outlives the screen
- * that asked.
+ * that asked; turning the device cancels it, as the prompt would come back with nobody to answer.
  */
 internal suspend fun FragmentActivity.askDeviceLock(title: String): Boolean = suspendCancellableCoroutine { cont ->
     val main = ContextCompat.getMainExecutor(this)
@@ -40,10 +43,17 @@ internal suspend fun FragmentActivity.askDeviceLock(title: String): Boolean = su
             }
         },
     )
+    // While the activity can still take the prompt away: once its state is saved it can't
+    lifecycle.addObserver(
+        object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (!cont.isActive) return lifecycle.removeObserver(this)
+                if (isChangingConfigurations) cont.cancel()
+            }
+        },
+    )
     cont.invokeOnCancellation {
-        main.execute {
-            prompt.cancelAuthentication()
-            AuthenticatorUtil.isAuthenticating = false
-        }
+        prompt.cancelAuthentication()
+        AuthenticatorUtil.isAuthenticating = false
     }
 }
