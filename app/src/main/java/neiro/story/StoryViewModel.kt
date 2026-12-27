@@ -15,7 +15,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,6 +36,7 @@ import neiro.track.AskTracking
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
 import neiro.track.TrackFinder
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -98,8 +101,16 @@ class StoryViewModel(
     var work: ChapterWork? by mutableStateOf(null)
         private set
 
+    /** The series' chapters, read while Mihon reads its own of them. */
+    @Volatile
+    private var ahead: Deferred<List<Chapter>>? = null
+
     init {
-        val worker = ChapterWork.Worker { chapters.getChapterByMangaId(it) }
+        val worker = ChapterWork.Worker { mangaId, ids ->
+            val first = ahead?.await()?.takeIf { read -> read.mapTo(HashSet()) { it.id }.containsAll(ids) }
+            ahead = null
+            first ?: chapters.getChapterByMangaId(mangaId)
+        }
         viewModelScope.launch {
             // What comes in while it works is done next, and only the last of it
             inputs.filterNotNull().map(worker::work).flowOn(Dispatchers.Default).collect { work = it }
@@ -113,6 +124,7 @@ class StoryViewModel(
     /** Follows the series [id], from the first call on. */
     fun start(id: Long) {
         if (place?.mangaId == id) return
+        ahead = viewModelScope.async(Dispatchers.IO) { chapters.getChapterByMangaId(id) }
         place?.close()
         place = places.follow(
             mangaId = id,

@@ -55,7 +55,7 @@ class ChapterWorkTest {
     @Test
     fun `what comes in while it works changes nothing of what it works on`() = runTest {
         val isRead = CompletableDeferred<Unit>()
-        val worker = ChapterWork.Worker {
+        val worker = ChapterWork.Worker { _, _ ->
             isRead.await()
             chapters(9, 0)
         }
@@ -87,7 +87,7 @@ class ChapterWorkTest {
     @Test
     fun `reading a chapter doesn't read the groups' chapters again`() = runTest {
         var reads = 0
-        val worker = ChapterWork.Worker {
+        val worker = ChapterWork.Worker { _, _ ->
             reads++
             chapters(3, 0)
         }

@@ -124,7 +124,7 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
     internal class Facts(val key: List<Any?>, val ids: Set<Long>, val groups: GroupFacts)
 
     /** Reads the groups' chapters, by [read], only when what they are made from changed. */
-    internal class Worker(private val read: suspend (Long) -> List<Chapter>) {
+    internal class Worker(private val read: suspend (Long, Set<Long>) -> List<Chapter>) {
         private var facts: Facts? = null
 
         suspend fun work(input: ChapterInput): ChapterWork {
@@ -135,11 +135,14 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
                 with(chapter) { listOf(id, url, name, number, volume, language, scanlators, sourceOrder) }
             }
             key.addAll(listOf(state.manga.id, state.availableScanlators, input.hiddenLanguages, keptUrls))
-            val known = facts?.takeIf { it.key == key } ?: Facts(
-                key = key,
-                ids = state.chapters.mapTo(HashSet()) { it.id },
-                groups = GroupFacts.of(read(state.manga.id), input.hiddenLanguages) { it.url in keptUrls },
-            ).also { facts = it }
+            val known = facts?.takeIf { it.key == key } ?: run {
+                val ids = state.chapters.mapTo(HashSet()) { it.id }
+                Facts(
+                    key = key,
+                    ids = ids,
+                    groups = GroupFacts.of(read(state.manga.id, ids), input.hiddenLanguages) { it.url in keptUrls },
+                )
+            }.also { facts = it }
             return ChapterWork(input, known)
         }
     }
