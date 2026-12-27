@@ -70,7 +70,7 @@ fun LibraryTab() {
                 category != null -> MR.strings.updating_category
                 else -> MR.strings.updating_library
             }
-            neiro.updates.UpdateNotices.started(snackbarHostState, context, msgRes, navigator)
+            if (!started) neiro.updates.UpdateNotices.alreadyRunning(snackbarHostState, context, msgRes, navigator)
         }
         started
     }
