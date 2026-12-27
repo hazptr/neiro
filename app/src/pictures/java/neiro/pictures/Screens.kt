@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +54,7 @@ import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.HistoryUiModel
+import eu.kanade.presentation.library.DisplayPage
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
@@ -68,6 +71,8 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.ui.manga.track.TrackerRemoveScreen
@@ -77,6 +82,7 @@ import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
@@ -105,8 +111,11 @@ import neiro.home.PageCrop
 import neiro.home.PageImages
 import neiro.home.SavedPage
 import neiro.home.TryNextActions
+import neiro.library.AllViewsList
 import neiro.library.LibraryViews
 import neiro.library.SeriesKey
+import neiro.library.ViewLock
+import neiro.library.ViewLocks
 import neiro.look.CoverFlight
 import neiro.look.OpeningPlaces
 import neiro.look.TabMark
@@ -235,6 +244,20 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "library" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid) } },
     "library-covers" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.CompactGrid) } },
     "library-list" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } },
+    "library-opened" to { Locked(open = true) { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } } },
+    "library-opened-side" to {
+        AtSide { Locked(open = true) { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.List) } } }
+    },
+    "library-empty" to { Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid, emptyList()) } },
+    "library-display" to {
+        OverLibrary {
+            Column(Modifier.verticalScroll(rememberScrollState(Int.MAX_VALUE))) {
+                DisplayPage(metroViewModel<LibrarySettingsViewModel>())
+            }
+        }
+    },
+    "categories-alone" to { Locked(open = false) { OverLibrary { Categories() } } },
+    "categories-opened" to { Locked(open = true) { OverLibrary { Categories() } } },
     "updates" to { Tab(TopLevelRoute.Updates) { Updates() } },
     "history" to { Tab(TopLevelRoute.History) { History(message = null) } },
     "browse" to { Tab(TopLevelRoute.Browse) { Browse(selected = null) } },
@@ -252,10 +275,10 @@ internal val screens: Map<String, Screen> = linkedMapOf(
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
 @Composable
-private fun Sheet(content: Screen) {
+private fun Sheet(behind: Screen = { Reading() }, content: Screen) {
     val isTablet = isTabletUi()
     val shape = MaterialTheme.shapes.extraLarge
-    Series(Shelf.reading, Shelf.READING, Shelf.READ)
+    behind()
     Box(
         Modifier.fillMaxSize().background(BottomSheetDefaults.ScrimColor).windowInsetsPadding(WindowInsets.statusBars),
         contentAlignment = if (isTablet) Alignment.Center else Alignment.BottomCenter,
@@ -271,6 +294,35 @@ private fun Sheet(content: Screen) {
             }
         }
     }
+}
+
+@Composable
+private fun OverLibrary(content: Screen) = Sheet({ Library(LibraryDisplayMode.ComfortableGrid) }, content)
+
+/** The first category locked, the others hidden, all [open]; or all hidden. */
+@Composable
+private fun Locked(open: Boolean, content: Screen) {
+    val locks = ViewLocks.instance
+    val ids = Shelf.categories.map { it.id }
+    DisposableEffect(Unit) {
+        runBlocking { ids.forEach { locks.set(it, if (open && it == 1L) ViewLock.Locked else ViewLock.Hidden) } }
+        if (open) ids.forEach(locks::opened)
+        onDispose {
+            locks.relock()
+            runBlocking { ids.forEach { locks.set(it, null) } }
+        }
+    }
+    content()
+}
+
+@Composable
+private fun Categories() = Column {
+    Text(
+        text = stringResource(MR.strings.categories),
+        modifier = Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.headlineSmall,
+    )
+    AllViewsList {}
 }
 
 private fun tracker(id: Long): Tracker = RuntimeEnvironment.getApplication().appGraph.trackerManager.get(id)!!
@@ -508,6 +560,15 @@ private fun AtEnd(content: Screen) {
     content()
 }
 
+/** [content] with the places and the categories at the side of a wide window. */
+@Composable
+private fun AtSide(content: Screen) {
+    val tabsAtSide = HomePreferences.instance.tabsAtSide
+    remember { tabsAtSide.set(true) }
+    DisposableEffect(Unit) { onDispose { tabsAtSide.delete() } }
+    content()
+}
+
 /** [content] after a finger has gone up a third of it, beside a series' cover where there is room for two sides. */
 @Composable
 private fun Scrolled(content: Screen) {
@@ -640,11 +701,11 @@ private fun Home() = Scaffold { padding ->
 }
 
 @Composable
-private fun Library(mode: LibraryDisplayMode) {
+private fun Library(mode: LibraryDisplayMode, library: List<LibraryItem> = Shelf.library) {
     val views = remember {
         val all = listOf(LibraryViews.all(LibrarySort.default)) + Shelf.categories
         LibraryViews.instance.build(
-            all.associateWith { view -> Shelf.library.filter { view.id in it.libraryManga.categories }.map { it.id } },
+            all.associateWith { view -> library.filter { view.id in it.libraryManga.categories }.map { it.id } },
             all,
         )
     }
@@ -674,7 +735,8 @@ private fun Library(mode: LibraryDisplayMode) {
             getItemCountForCategory = { views[it]?.size },
             getDisplayMode = { display },
             getColumnsForOrientation = { columns },
-            getItemsForCategory = { view -> Shelf.library.filter { it.id in views[view].orEmpty() } },
+            getItemsForCategory = { view -> library.filter { it.id in views[view].orEmpty() } },
+            isLibraryEmpty = library.isEmpty(),
         )
     }
 }

@@ -91,6 +91,12 @@ class LibraryViews(
         return listOfNotNull(all(LibrarySort.default), Category(0, "", 0, 0).takeIf { isUsed })
     }
 
+    /** How many views the library lists now ([listed]). */
+    suspend fun listedNow(): Int {
+        val (views, parents) = currentViews.first()
+        return listed(tiles(tree(views, parents), withoutTileNow, selectedId.value)).size
+    }
+
     /** Shows the view [id]: [ALL_ID] or a category's id. One the library doesn't have shows the first ([home]). */
     fun select(id: Long) {
         selectedId.value = id
@@ -228,6 +234,10 @@ class LibraryViews(
             } else {
                 tree.filter { it.view.id !in withoutTile || it.view.id == shown }.ifEmpty { tree }
             }
+
+        /** The views of [tiles] one after the other, subviews under their own; All while there is nothing else. */
+        fun listed(tiles: List<ViewNode>): List<Category> =
+            tiles.flatMap { node -> listOf(node.view) + node.children }.ifEmpty { listOf(all(LibrarySort.default)) }
 
         /**
          * The view a swipe from [shown] goes to in [tiles], [step] 1 for the next and -1 for the previous, a view's

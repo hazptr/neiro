@@ -701,6 +701,10 @@
     <string name="neiro_view_hide">Hide</string>
     <string name="neiro_view_locked">Locked</string>
     <string name="neiro_view_hidden">Hidden</string>
+    <string name="neiro_view_lock_again">Lock again</string>
+    <string name="neiro_view_lock_all">Lock all</string>
+    <string name="neiro_view_show_hidden">Show hidden</string>
+    <string name="neiro_view_hidden_show">Show again: %1$s › %2$s</string>
     <string name="neiro_view_reveal">Show hidden categories</string>
     <string name="neiro_view_hidden_where">Show it again in Neiro settings</string>
     <string name="neiro_views_revealed">Shown until you leave the app</string>

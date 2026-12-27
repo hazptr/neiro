@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -160,13 +161,19 @@ private fun ViewWords(
     val words = views.map { view ->
         val label = name(view)
         val look = switcher.look(view)
+        val onHold = { switcher.unlocker.hold(view, label) { switcher.menu.open(view, place) } }
         PlaceWord(
             label = label,
             count = count(view).takeUnless { look.locked },
-            onLongClick = { switcher.unlocker.hold(view, label) { switcher.menu.open(view, place) } },
+            onLongClick = onHold,
             marks = {
                 ViewMarks(look, Modifier.padding(start = 6.dp))
                 ViewMenu(switcher.menu, view, place)
+            },
+            end = if (look.opened == null) {
+                null
+            } else {
+                { color, foot -> OpenedMark(view, switcher, onHold, color, Modifier.fillMaxHeight(), foot) }
             },
             onClick = { switcher.unlocker.open(view, label) { libraryViews.select(view.id) } },
         )
@@ -193,7 +200,10 @@ private fun LibrarySearch(listed: Int) {
     val shownText = if (isFocused) text else query
     SearchField(
         query = shownText,
-        placeholder = "${stringResource(MR.strings.action_search)} ${grouped(listed)}",
+        placeholder = listOfNotNull(
+            stringResource(MR.strings.action_search),
+            grouped(listed).takeIf { listed > 0 },
+        ).joinToString(" "),
         onQueryChange = {
             text = it
             actions?.onQueryChange?.invoke(it.ifEmpty { null })

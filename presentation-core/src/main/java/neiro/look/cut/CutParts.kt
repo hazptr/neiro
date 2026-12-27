@@ -418,7 +418,8 @@ internal object CutParts : LookParts() {
                             CutButton(
                                 label = stringResource(action.stringRes),
                                 onClick = action.onClick,
-                                modifier = Modifier.weight(1f, fill = false),
+                                // The last has what the others leave
+                                modifier = if (index < actions.lastIndex) Modifier else Modifier.weight(1f, false),
                                 icon = action.icon,
                                 start = index > 0,
                                 end = index < actions.lastIndex,

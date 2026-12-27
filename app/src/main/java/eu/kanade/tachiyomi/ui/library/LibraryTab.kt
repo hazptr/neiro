@@ -43,7 +43,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 
@@ -132,13 +131,6 @@ fun LibraryTab() {
             state.isLoading -> {
                 LoadingScreen(Modifier.padding(contentPadding))
             }
-            state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
-                EmptyScreen(
-                    stringRes = MR.strings.information_empty_library,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = neiro.setup.emptyLibraryActions(),
-                )
-            }
             else -> {
                 LibraryContent(
                     categories = state.displayedCategories,
@@ -176,6 +168,7 @@ fun LibraryTab() {
                     getDisplayMode = { viewModel.getDisplayMode() },
                     getColumnsForOrientation = { viewModel.getColumnsForOrientation(it) },
                     getItemsForCategory = { state.getItemsForCategory(it) },
+                    isLibraryEmpty = state.isLibraryEmpty,
                 )
             }
         }

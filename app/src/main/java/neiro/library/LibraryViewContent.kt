@@ -55,6 +55,7 @@ import neiro.look.BarScroll
 import neiro.look.LocalBarScroll
 import neiro.look.ShowOn
 import neiro.look.goesUp
+import neiro.setup.emptyLibraryActions
 import neiro.story.Word
 import neiro.tray.TrayRows
 import neiro.tray.rememberLibraryTray
@@ -94,6 +95,7 @@ fun libraryViewContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    isLibraryEmpty: Boolean,
 ): Boolean {
     if (categories.isEmpty()) return true
     val libraryViews = remember { LibraryViews.instance }
@@ -211,7 +213,7 @@ fun libraryViewContent(
                                 } else {
                                     getItemsForCategory(categories.first()).size
                                 }
-                                EmptyView(searchQuery, hasActiveFilters, inAll)
+                                EmptyView(searchQuery, hasActiveFilters, inAll, isLibraryEmpty)
                             },
                             after = if (searching) ({ SearchSources(onGlobalSearchClicked) }) else null,
                             onOpenPage = onClickManga,
@@ -258,12 +260,14 @@ private fun SearchSources(onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), co
 }
 
 @Composable
-private fun EmptyView(searchQuery: String?, hasActiveFilters: Boolean, inAll: Int) {
+private fun EmptyView(searchQuery: String?, hasActiveFilters: Boolean, inAll: Int, isLibraryEmpty: Boolean) {
     val msg = when {
         !searchQuery.isNullOrEmpty() -> MR.strings.no_results_found
         hasActiveFilters -> MR.strings.error_no_match
+        isLibraryEmpty -> MR.strings.information_empty_library
         else -> MR.strings.information_no_manga_category
     }
+    val offersMore = msg == MR.strings.information_empty_library
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -276,6 +280,10 @@ private fun EmptyView(searchQuery: String?, hasActiveFilters: Boolean, inAll: In
             }
         }
         // Inside the list, so a bounded height for its own scrolling
-        EmptyScreen(stringRes = msg, modifier = Modifier.heightIn(max = 320.dp))
+        EmptyScreen(
+            stringRes = msg,
+            modifier = Modifier.heightIn(max = if (offersMore) 380.dp else 320.dp),
+            actions = if (offersMore) emptyLibraryActions() else null,
+        )
     }
 }

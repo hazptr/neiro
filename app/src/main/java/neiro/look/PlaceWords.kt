@@ -71,6 +71,11 @@ internal class PlaceWord(
     /** What isn't right about it, for a mark at its end. */
     val note: String? = null,
     val marks: (@Composable () -> Unit)? = null,
+    /**
+     * Has a touch of its own in place of the room at the word's end, as high as the row. Given the word's color and what
+     * is under the word.
+     */
+    val end: (@Composable (color: Color, foot: Dp) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -212,9 +217,16 @@ private fun PlaceWord.chip(isSelected: Boolean) = LookChip(
 )
 
 @Composable
-private fun Word(word: PlaceWord, selected: Boolean, style: WordStyle, shown: () -> Float, modifier: Modifier) {
+private fun Word(word: PlaceWord, selected: Boolean, style: WordStyle, shown: () -> Float, modifier: Modifier) =
+    Row(modifier) {
+        WordName(word, selected, style, shown)
+        word.end?.invoke(if (selected) style.picked else style.other, style.foot)
+    }
+
+@Composable
+private fun WordName(word: PlaceWord, selected: Boolean, style: WordStyle, shown: () -> Float) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxHeight()
             .semantics {
                 this.selected = selected
@@ -228,7 +240,7 @@ private fun Word(word: PlaceWord, selected: Boolean, style: WordStyle, shown: ()
                 onLongClick = word.onLongClick,
                 onClick = word.onClick,
             )
-            .padding(start = style.beside, end = style.beside, bottom = style.foot)
+            .padding(start = style.beside, end = if (word.end == null) style.beside else 0.dp, bottom = style.foot)
             // As high as the word, for the number to stand on its line
             .wrapContentHeight(),
         verticalAlignment = Alignment.CenterVertically,

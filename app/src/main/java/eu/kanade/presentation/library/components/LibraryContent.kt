@@ -45,11 +45,13 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    isLibraryEmpty: Boolean = false,
 ) {
     if (neiro.library.libraryViewContent(
             categories, searchQuery, selection, contentPadding, currentPage, hasActiveFilters, onClickManga,
             onContinueReadingClicked, onToggleSelection, onToggleRangeSelection, onRefresh, onGlobalSearchClicked,
             getItemCountForCategory, getDisplayMode, getColumnsForOrientation, getItemsForCategory,
+            isLibraryEmpty,
         )
     ) {
         return

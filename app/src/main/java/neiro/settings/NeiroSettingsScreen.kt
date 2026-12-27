@@ -222,7 +222,7 @@ data object NeiroSettingsScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.neiro_view_reveal),
-                        onClick = unlocker::revealFromSettings,
+                        onClick = { unlocker.showHidden(true, shown = MR.strings.neiro_views_revealed) },
                     ),
                 ),
             ),

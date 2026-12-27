@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -144,6 +145,8 @@ private fun SideView(
 ) {
     val name = viewName(view)
     val look = switcher.look(view)
+    val isOpened = look.opened != null
+    val onHold = { switcher.unlocker.hold(view, name) { switcher.menu.open(view, ViewMenuPlace.Side) } }
     val countColor = if (isMarked) style.markedCount else style.viewColor
     Box(
         Modifier
@@ -151,14 +154,14 @@ private fun SideView(
             .semantics { selected = isMarked }
             .combinedClickable(
                 role = Role.Tab,
-                onLongClick = { switcher.unlocker.hold(view, name) { switcher.menu.open(view, ViewMenuPlace.Side) } },
+                onLongClick = onHold,
                 onClick = { switcher.unlocker.open(view, name, onPicked) },
             ),
     ) {
         Row(
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .padding(start = 16.dp, top = 8.dp, end = 10.dp, bottom = 8.dp)
+                .padding(start = 16.dp, top = 8.dp, end = if (isOpened) OPENED_MARK else 10.dp, bottom = 8.dp)
                 // As high as the name, for the number to stand on its line
                 .wrapContentHeight(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -168,7 +171,7 @@ private fun SideView(
             SideName(name, style.view, color, Modifier.weight(1f, fill = false).alignBy(LastBaseline))
             ViewMarks(look, Modifier, countColor)
             val count = found?.toLong() ?: unread.takeIf { it > 0 }
-            if (count != null && !look.locked && look.progress == null) {
+            if (count != null && !look.locked && !isOpened && look.progress == null) {
                 val says = "${grouped(count.toInt())} ${stringResource(MR.strings.unread).lowercase()}"
                 Text(
                     text = short(count),
@@ -180,6 +183,11 @@ private fun SideView(
                     maxLines = 1,
                     softWrap = false,
                 )
+            }
+        }
+        if (isOpened) {
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                OpenedMark(view, switcher, onHold, countColor, Modifier.fillMaxHeight())
             }
         }
         Box(Modifier.align(Alignment.TopEnd)) { ViewMenu(switcher.menu, view, ViewMenuPlace.Side) }
