@@ -182,8 +182,7 @@ fun HomeTab() {
     val onUpdate: () -> Unit = {
         scope.launch {
             val started = LibraryUpdateWorker.startNow(context.workManager)
-            val message = if (started) MR.strings.updating_library else MR.strings.update_already_running
-            UpdateNotices.started(snackbars, context, message, navigator)
+            if (!started) UpdateNotices.alreadyRunning(snackbars, context, MR.strings.update_already_running, navigator)
         }
     }
 

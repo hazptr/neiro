@@ -39,8 +39,13 @@ object UpdateNotices {
         return true
     }
 
-    /** The library's [message] about an update it started or that was running already, with a way to see it. */
-    suspend fun started(host: SnackbarHostState, context: Context, message: StringResource, navigator: Navigator) {
+    /** The library's [message] when an update was running already, with a way to see it. One it starts shows over the tabs. */
+    suspend fun alreadyRunning(
+        host: SnackbarHostState,
+        context: Context,
+        message: StringResource,
+        navigator: Navigator,
+    ) {
         val result = host.showSnackbar(
             message = context.stringResource(message),
             actionLabel = context.stringResource(MR.strings.neiro_updates_view),

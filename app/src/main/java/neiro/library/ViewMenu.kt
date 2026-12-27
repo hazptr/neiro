@@ -230,12 +230,8 @@ private fun ViewActions(view: Category, close: () -> Unit) {
         onClick = {
             close()
             library.viewModelScope.launch {
-                val message = when {
-                    !LibraryUpdateWorker.startNow(context.workManager, category) -> MR.strings.update_already_running
-                    category == null -> MR.strings.updating_library
-                    else -> MR.strings.updating_category
-                }
-                context.toast(message)
+                val started = LibraryUpdateWorker.startNow(context.workManager, category)
+                if (!started) context.toast(MR.strings.update_already_running)
             }
         },
     )

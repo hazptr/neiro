@@ -24,10 +24,15 @@ import neiro.look.appLook
 import neiro.look.windowWidth
 import tachiyomi.presentation.core.components.TwoPanelBox
 
+/** What the page keeps clear of, as its Scaffold does: [TwoPanelBox] divides what is left, a cutout at the side taken off. */
+@Composable
+internal fun pageInsets(): WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
 /** Over the series where its chapters are beside it, as wide as that side; [isAtEnd] after them. */
 @Composable
 internal fun Modifier.besideChapters(isAtEnd: Boolean): Modifier {
-    val sides = WindowInsets.systemBars.asPaddingValues()
+    val insets = pageInsets()
+    val sides = insets.asPaddingValues()
     val inside = if (isAtEnd) WindowInsetsSides.Start else WindowInsetsSides.End
     return layout { measurable, constraints ->
         val outer = if (isAtEnd) sides.end(layoutDirection) else sides.start(layoutDirection)
@@ -35,14 +40,14 @@ internal fun Modifier.besideChapters(isAtEnd: Boolean): Modifier {
         val bar = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
         val page = constraints.maxWidth
         layout(page, bar.height) { bar.placeRelative(if (isAtEnd) page - width else 0, 0) }
-    }.consumeWindowInsets(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(inside))
+    }.consumeWindowInsets(insets.only(inside))
 }
 
 /** Where the series' side starts on the page while it is [isAtEnd]. */
 @Composable
 internal fun seriesStart(isAtEnd: Boolean): Dp {
     if (!isAtEnd) return 0.dp
-    val sides = WindowInsets.systemBars.asPaddingValues()
+    val sides = pageInsets().asPaddingValues()
     val direction = LocalLayoutDirection.current
     val width = windowWidth()
     return with(LocalDensity.current) {
@@ -54,7 +59,7 @@ internal fun seriesStart(isAtEnd: Boolean): Dp {
 @Composable
 fun overChapters(story: Story): Modifier {
     if (story.state.isAnySelected) return Modifier
-    val sides = WindowInsets.systemBars.asPaddingValues()
+    val sides = pageInsets().asPaddingValues()
     // Clear of the line that curves into the bar
     val least = appLook.railRoom + 8.dp
     return Modifier.layout { measurable, constraints ->

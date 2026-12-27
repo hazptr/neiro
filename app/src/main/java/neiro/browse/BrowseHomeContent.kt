@@ -435,6 +435,10 @@ internal fun EntryRow(
             }
         },
         subtitle = {
+            if (needsUpdate && pkgName in state.refused) {
+                SubtitleText(stringResource(MR.strings.neiro_sources_not_allowed), MaterialTheme.colorScheme.error)
+                return@BrowseListRow
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.weight(1f, fill = false)) {
                     // The store it came from, as its icon only; none for Local or an extension no store signed
