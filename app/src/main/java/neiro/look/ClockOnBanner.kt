@@ -21,9 +21,14 @@ fun ClockOnBanner(window: Window, background: Color, isDark: Boolean, isCovered:
     LaunchedEffect(isOnBanner, background, isDark) {
         val isDarkOnLight = !isOnBanner && background.luminance() > 0.5
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // The compat one also sets the old view flag, which hands out the insets again
-            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-            window.insetsController?.setSystemBarsAppearance(if (isDarkOnLight) light else 0, light)
+            // The compat one also sets the old view flag, which hands out the insets again. Android 11 stops reading that
+            // flag for either bar once this is called, so it says both.
+            val clock = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            val navigation = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(
+                (if (isDarkOnLight) clock else 0) or (if (isDark) 0 else navigation),
+                clock or navigation,
+            )
         } else {
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = isDarkOnLight
         }
