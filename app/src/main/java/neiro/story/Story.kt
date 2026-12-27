@@ -171,6 +171,9 @@ internal class StoryView(
 
     /** How much of the bar is there, 0 to 1: the header has the menu until then. */
     var bar: State<Float> by mutableStateOf(mutableFloatStateOf(0f))
+
+    /** Beside the chapters, how far under the cover's top the middle of the header's menu is, in pixels, once it has one. */
+    var menuAt by mutableFloatStateOf(Float.POSITIVE_INFINITY)
     var aboutOpen by mutableStateOf(aboutOpen)
 
     /** Whether the chapters before your place are listed. */
