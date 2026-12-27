@@ -14,6 +14,8 @@ Needs Android 10 or newer.
 - The setup asks about notifications. Neiro settings can turn them on later.
 - Swipe messages at the bottom away.
 - Tablets: the series can be on the left or the right of its chapters.
+- Browse: Updates shows the extensions waiting for you, with Update all.
+- Search in Browse lets you pick the stores, and says when other stores or languages have more.
 
 ### Changed
 - Series page: the cover sits at the top, over the banner, and there is no button row anymore.
