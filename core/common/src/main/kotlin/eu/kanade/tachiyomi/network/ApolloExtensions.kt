@@ -52,5 +52,6 @@ fun <D : Operation.Data, R> ApolloResponse<D>.dataOrElse(
     } else if (data != null) {
         return transform(data!!)
     }
+    neiro.network.FailedAnswers.check(errorLog)
     return default()
 }

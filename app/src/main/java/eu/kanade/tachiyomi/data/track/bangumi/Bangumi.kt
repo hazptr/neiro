@@ -82,6 +82,8 @@ class Bangumi(
         return api.search(query)
     }
 
+    override suspend fun listed(track: Track): Track? = api.statusLibManga(track, getUsername())
+
     override suspend fun refresh(track: Track): Track {
         val remoteStatusTrack = api.statusLibManga(track, getUsername()) ?: throw Exception("Could not find manga")
         track.copyPersonalFrom(remoteStatusTrack)

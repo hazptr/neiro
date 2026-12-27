@@ -73,5 +73,6 @@ class UpdateManga(
             false -> MangaUpdate(mangaId) { favoriteAt = null }
         }
         return mangaRepository.update(update)
+            .also { if (favorite) neiro.track.AutoTracking.instance.onAdded(mangaId) }
     }
 }

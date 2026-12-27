@@ -993,6 +993,7 @@ class TrackerRemoveViewModel(
     }
 
     fun unregisterTracking(serviceId: Long) {
+        neiro.track.AutoTracking.instance.onUnlinked(mangaId, serviceId)
         appScope.launch { deleteTrack.await(mangaId, serviceId) }
     }
 }

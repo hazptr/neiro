@@ -101,6 +101,8 @@ class Shikimori(
         return api.search(query)
     }
 
+    override suspend fun listed(track: Track): Track? = api.findLibManga(track)
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.findLibManga(track) ?: throw Exception("Could not find manga")
         track.library_id = remoteTrack.library_id

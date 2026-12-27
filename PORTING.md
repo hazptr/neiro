@@ -852,6 +852,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   is `neiro.track.linkingFirst(mangaId) { ... }`. A tap on a tracker not linked yet looks the source's id up with the
   tracker's own `id:` search and registers what it gives; where it gives nothing, and for a tracker that is linked,
   Mihon's search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
+- **Automatic tracking:** `neiro.track.AutoTracking` (`pref_neiro_auto_tracking`, off by default) links a series in the library
+  with a read chapter to the trackers logged in to, in `AutoTrackingWorker`: by the ids its source names, those
+  `MangaBakaCatalog` has for them, or an exact name and author (`SameSeries`). It never goes through `Tracker.register`: Mihon's `bind`
+  sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
+  - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
+    throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
+  - `ApolloExtensions.dataOrElse`: `neiro.network.FailedAnswers.check` before its last line, or a GraphQL request that failed
+    reads as "not on the list".
+  - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
+    (the next update would delete it).
+  - Triggers: `onRead` last in `ReaderViewModel.writeChapterProgress` (`autoTracking` in its constructor), `onAdded` in
+    `UpdateManga.awaitUpdateFavorite`, `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
+    `MigrateMangaUseCase`. Marks come through `ReadMarks`.
+  - The switch in `SettingsTrackingScreen`, and `MarkNewSettingsSeen` in `AppNavGraph`'s entry for that screen.
+  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`), so they are in backups.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and

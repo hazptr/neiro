@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.track.AutoTracking
 import neiro.uploads.ShownUploads
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -57,6 +58,7 @@ class ReadMarks(
     private val refreshTracks: RefreshTracks,
     private val getTracks: GetTracks,
     private val trackChapter: TrackChapter,
+    private val autoTracking: AutoTracking,
     preferenceStore: PreferenceStore,
 ) {
     /** What still waits, for a start after the app was closed meanwhile. */
@@ -99,6 +101,7 @@ class ReadMarks(
                 val mark = written.await()
                 guarded { if (isUndone) takeBack(mark) else finish(mark.rest) }
                 forget(mark.rest)
+                if (read && !isUndone) autoTracking.onMarkedRead(mark.before.mapTo(HashSet()) { it.mangaId })
             }
         }
         return !isUndone

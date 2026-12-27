@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.serialization.json.Json
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
@@ -115,6 +116,13 @@ class MangaUpdates(
             .map {
                 it.toTrackSearch(id)
             }
+    }
+
+    override suspend fun listed(track: Track): Track? = try {
+        refresh(track)
+    } catch (e: HttpException) {
+        if (e.code != 404) throw e
+        null
     }
 
     override suspend fun refresh(track: Track): Track {

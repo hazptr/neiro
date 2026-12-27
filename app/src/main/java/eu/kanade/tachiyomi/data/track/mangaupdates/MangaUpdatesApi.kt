@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.await
@@ -127,7 +128,9 @@ class MangaUpdatesApi(
                         .parseAs<MURating>()
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // Neiro: a rating that couldn't be read isn't none, which the next update would delete it for
+            if (e !is HttpException || e.code !in 400..428) throw e
             null
         }
     }

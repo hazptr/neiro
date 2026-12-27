@@ -132,6 +132,7 @@ class ReaderViewModel(
     private val chapterAudio: ChapterAudioSupport,
     readingLog: neiro.readinglog.ReadingLog,
     private val automaticMode: neiro.reader.AutomaticMode,
+    private val autoTracking: neiro.track.AutoTracking,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -804,6 +805,7 @@ class ReaderViewModel(
                         lastPageRead = chapter.lastPageRead
                     },
                 )
+                if (onComplete) autoTracking.onRead(chapter.mangaId)
             }
         }
     }

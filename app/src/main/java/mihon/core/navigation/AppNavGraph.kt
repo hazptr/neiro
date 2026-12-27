@@ -207,6 +207,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
         SettingsSecurityScreen.Content()
     }
     entry<SettingsTrackingScreen> {
+        neiro.settings.MarkNewSettingsSeen(neiro.settings.SettingsPage.TRACKING)
         SettingsTrackingScreen.Content()
     }
 }
