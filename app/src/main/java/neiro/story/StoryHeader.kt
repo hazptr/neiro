@@ -115,6 +115,7 @@ import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.BreakIterator
 import kotlin.math.roundToInt
 
 /** What the header says of a series, as written there; empty or null for what isn't known. */
@@ -504,6 +505,7 @@ private class HeaderTitleText(
     private val measurer: TextMeasurer,
 ) {
     private var layout: TextLayoutResult? by mutableStateOf(null)
+    private val breaks = BreakIterator.getLineInstance().apply { setText(this@HeaderTitleText.text) }
 
     var height = 0
         private set
@@ -529,7 +531,9 @@ private class HeaderTitleText(
             density = density,
         )
 
-        fun TextLayoutResult.hasWords() = multiParagraph.minIntrinsicWidth <= width
+        // A name with a hyphen may be broken elsewhere than there, though its parts would fit
+        fun TextLayoutResult.hasWords() = multiParagraph.minIntrinsicWidth <= width &&
+            (0 until lineCount - 1).all { breaks.isBoundary(getLineEnd(it)) }
         val size = sizes.fit(grows, hasWords = { at(it).hasWords() }) {
             val set = at(it)
             set.hasWords() && !set.hasVisualOverflow && set.size.height <= height
