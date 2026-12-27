@@ -21,7 +21,6 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mihon.core.navigation.MangaRoute
 import neiro.look.cut.CutOpening
-import neiro.story.Arrival
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
