@@ -133,9 +133,15 @@ private fun Path.mirroredFor(direction: LayoutDirection, width: Float): Path = a
 
 /** Fills a panel behind the content; [color] is read when drawing. */
 @Stable
-fun Modifier.panel(start: Boolean = true, end: Boolean = true, color: () -> Color): Modifier = drawWithCache {
+fun Modifier.panel(
+    start: Boolean = true,
+    end: Boolean = true,
+    maxLean: Dp = Dp.Infinity,
+    color: () -> Color,
+): Modifier = drawWithCache {
     val path = Path()
-    path.panel(0f, 0f, size.width, size.height, min(leanPx(size.height), size.width / 2), start, end)
+    val lean = min(leanPx(size.height), min(maxLean.toPx(), size.width / 2))
+    path.panel(0f, 0f, size.width, size.height, lean, start, end)
     onDrawBehind { fromStart { drawPath(path, color()) } }
 }
 

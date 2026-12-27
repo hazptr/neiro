@@ -864,6 +864,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   is `neiro.track.linkingFirst(mangaId) { ... }`. A tap on a tracker not linked yet looks the source's id up with the
   tracker's own `id:` search and registers what it gives; where it gives nothing, and for a tracker that is linked,
   Mihon's search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
+- **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.TrackerSearch` draw it in the looks. The hook is
+  two imports in `TrackInfoDialog.kt`, plus `tracker = viewModel.tracker` for the search (so `TrackerSearchViewModel.tracker`
+  isn't private). Mihon's composables of the same names, in `presentation/track`, aren't shown: compare them after a
+  merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
+  for a status, number, date and unlinking are Mihon's.
 - **Automatic tracking:** `neiro.track.AutoTracking` (`pref_neiro_auto_tracking`, off by default) links a series in the library
   with a read chapter to the trackers logged in to, in `AutoTrackingWorker`: by the ids its source names, those
   `MangaBakaCatalog` has for them, or an exact name and author (`SameSeries`). It never goes through `Tracker.register`: Mihon's `bind`

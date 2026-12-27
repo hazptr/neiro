@@ -27,7 +27,6 @@ import eu.kanade.presentation.manga.components.MangaNotesDisplay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import neiro.look.appLook
-import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.preview.SeriesAboutSheet
 import neiro.preview.appLocale
@@ -39,7 +38,7 @@ import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** Everything about the series that isn't about reading it: who made it, what it is about, and what tracks it. */
+/** Everything about the series that isn't about reading it: who made it and what it is about. */
 @Composable
 internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
     val actions = story.actions
@@ -52,13 +51,12 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
     SeriesAboutSheet(
         manga = story.manga,
         source = story.state.source,
+        linked = story.model.linked,
         onTagSearch = { tag -> away { actions.onTag(tag) }() },
         onCopyTag = actions.onCopy,
         onDismissRequest = onDismissRequest,
         head = { Names(story, ::away) },
     ) {
-        val tracks = story.model.tracks.map { listOfNotNull(it.name, it.lastRead, it.score).dotted() }
-        Fact(MR.strings.manga_tracking_tab, tracks.ifEmpty { listOf("–") }.joinToString("\n"), away(actions.onTracking))
         actions.onInterval?.let { onInterval ->
             val locale = appLocale()
             val next = story.nextUpdate?.let { nextDay(it.toEpochMilliseconds(), locale) }

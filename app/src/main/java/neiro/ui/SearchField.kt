@@ -45,7 +45,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** The full-width search field at the top of a tab, with the screen's actions inside. [onBack]: what its arrow leaves. */
+/**
+ * The full-width search field at the top of a tab or a sheet, with the screen's actions inside and [end] after them.
+ * [onBack]: what its arrow leaves.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchField(
@@ -57,6 +60,7 @@ fun SearchField(
     modifier: Modifier = Modifier,
     onSearch: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    end: @Composable () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     // Back with the keyboard up only closes the keyboard; the field lets go of focus then too, so no cursor stays
@@ -117,6 +121,7 @@ fun SearchField(
                     }
                 }
                 AppBarActions(menu)
+                end()
             }
         },
         singleLine = true,

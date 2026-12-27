@@ -327,7 +327,7 @@ private fun TrackInfoItemEmpty(
 }
 
 @Composable
-private fun TrackInfoItemMenu(
+internal fun TrackInfoItemMenu(
     onOpenInBrowser: () -> Unit,
     onRemoved: () -> Unit,
     onCopyLink: () -> Unit,

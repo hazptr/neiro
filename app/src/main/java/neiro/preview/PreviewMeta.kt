@@ -38,6 +38,13 @@ internal val Manga.shownTrackers: List<ExternalLink>
         }
     }
 
+/** [links] without those to the trackers the series is [linked] on: the tracking sheet opens these. */
+internal fun Manga.untracked(links: List<ExternalLink>, linked: Set<MangaTracker>): List<ExternalLink> {
+    val names = linked.map { it.title }
+    val pages = linked.mapNotNull { tracker -> trackers[tracker]?.let { trackerUrl(tracker, it) } }
+    return links.filterNot { link -> link.url in pages || names.any { it.equals(link.label, ignoreCase = true) } }
+}
+
 /** The source's labelled facts, trimmed, without blank ones and repeats. */
 internal val Manga.shownExtraInfo: List<ExtraInfo>
     get() = extraInfo

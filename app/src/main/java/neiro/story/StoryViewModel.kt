@@ -2,6 +2,7 @@ package neiro.story
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,13 +20,14 @@ import kotlinx.coroutines.withContext
 import neiro.live.LiveLoaders
 import neiro.live.SeriesPlace
 import neiro.live.SeriesPlaces
-import neiro.look.localDigits
 import neiro.place.SeriesStand
+import neiro.track.AutoTracking
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
 
-/** A series on a tracker: how far it is there, and the score given it, null without one. */
+/** A series on a tracker, whose [site] sources may name too, and the score given it, null without one. */
 @Immutable
-data class StoryTrack(val name: String, val lastRead: String, val score: String?)
+data class StoryTrack(val site: MangaTracker?, val score: String?)
 
 /** Where one series stands and what tracks it, for its page. */
 @Inject
@@ -49,6 +51,9 @@ class StoryViewModel(
     var tracks: List<StoryTrack> by mutableStateOf(emptyList())
         private set
 
+    /** The trackers it is on. */
+    val linked: Set<MangaTracker> by derivedStateOf { tracks.mapNotNullTo(HashSet()) { it.site } }
+
     /** Follows the series [id], from the first call on. */
     fun start(id: Long) {
         if (place?.mangaId == id) return
@@ -64,8 +69,7 @@ class StoryViewModel(
                 val shown = all.mapNotNull { track ->
                     val tracker = trackers.get(track.trackerId)?.takeIf { it.isLoggedIn } ?: return@mapNotNull null
                     StoryTrack(
-                        name = tracker.name,
-                        lastRead = track.lastChapterRead.toString().removeSuffix(".0").localDigits(),
+                        site = AutoTracking.trackerOf(track.trackerId),
                         score = tracker.displayScore(track).takeIf { track.score > 0 },
                     )
                 }

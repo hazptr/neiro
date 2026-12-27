@@ -93,6 +93,23 @@ class PreviewMetaTest {
     }
 
     @Test
+    fun `links leave out the trackers the series is on`() {
+        val manga = Manga.create().copy(
+            externalLinks = listOf(
+                ExternalLink("Official", "https://example.test/x"),
+                ExternalLink("anilist", "https://example.test/y"),
+                ExternalLink("AL", "https://anilist.co/manga/30002"),
+            ),
+            trackers = mapOf(MangaTracker.AniList to "30002", MangaTracker.Kitsu to "7"),
+        )
+        val links = manga.shownLinks + manga.shownTrackers
+        manga.untracked(links, emptySet()) shouldBe links
+        manga.untracked(links, setOf(MangaTracker.AniList)).map { it.label } shouldBe listOf("Official", "Kitsu")
+        // On a tracker the source doesn't name
+        manga.untracked(links, setOf(MangaTracker.Bangumi)) shouldBe links
+    }
+
+    @Test
     fun `chapter rows read Mihon's chapter`() {
         val chapter = Chapter.create().copy(
             name = "Ch.31",

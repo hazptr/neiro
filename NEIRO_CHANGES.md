@@ -44,6 +44,7 @@ Needs Android 10 or newer.
 - Gestures that can't be changed show as disabled.
 - One loading animation in the reader, that of your look, from opening a chapter to its pages.
 - Locked chapters are left out of downloads. If new chapters download by themselves, they do once they open.
+- Tracking is drawn in your look, and the trackers you use are no longer listed again on the series page.
 
 ### Fixed
 - "Neiro isn't responding" after leaving the app with an extension's install question open.

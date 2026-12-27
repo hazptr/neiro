@@ -534,7 +534,11 @@ internal object CutParts : LookParts() {
     override fun sheetShape(): Shape = CoverCorners
 
     @Composable
-    override fun selected(): Modifier = Modifier.panel(lookColors.tone, start = false)
+    override fun selected(): Modifier {
+        val tone = lookColors.tone
+        // Leans into the margin only, or a tall row's text would run out of it
+        return Modifier.panel(start = false, maxLean = 16.dp) { tone }
+    }
 
     @Composable
     override fun choice(
