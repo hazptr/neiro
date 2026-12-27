@@ -52,7 +52,7 @@ class EntrySearchTest {
         }
         coEvery { listedAs(any(), any(), any()) } returns null
         coEvery { matching(any(), any(), any()) } coAnswers { others(thirdArg()) }
-        every { track(any(), any(), any(), any(), any()) } answers { tracked += secondArg<List<Pick>>() }
+        every { track(any(), any(), any(), any()) } answers { tracked += secondArg<List<Pick>>() }
     }
 
     private fun tracker(trackerId: Long, isPrivate: Boolean = false) = mockk<BaseTracker> {

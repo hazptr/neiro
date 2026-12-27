@@ -64,7 +64,6 @@ class TrackFinder(
         // Lists are often public
         if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
         val leftOut = leftOut(manga)
-        if (ALL in leftOut) return emptyMap()
         return unlinked(manga).filterValues { "${it.id}" !in leftOut }
     }
 
@@ -83,6 +82,9 @@ class TrackFinder(
     suspend fun isIncognito(manga: Manga): Boolean = incognito.await(manga.source)
 
     fun loggedIn(trackerId: Long): Tracker? = trackerManager.get(trackerId)?.takeIf { it.isLoggedIn }
+
+    /** The trackers the user is logged in to, by their ids. */
+    fun loggedIn(): Set<Long> = trackerManager.loggedInTrackers().mapTo(HashSet()) { it.id }
 
     fun nameOf(trackerId: Long): String = trackerManager.get(trackerId)?.name.orEmpty()
 
@@ -132,7 +134,7 @@ class TrackFinder(
         return ids
     }
 
-    /** The trackers [manga] is kept off, by their ids, or [ALL] of them. */
+    /** The trackers [manga] is kept off, by their ids. */
     private fun leftOut(manga: Manga): Set<String> =
         seriesSettings.get(
             SeriesKey.of(manga),
@@ -141,9 +143,6 @@ class TrackFinder(
 
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })
-
-    /** Keeps [manga] off all trackers, also those the user logs in to later. */
-    fun skip(manga: Manga) = setLeftOut(manga, setOf(ALL))
 
     fun onMigrated(current: Manga, target: Manga) = setLeftOut(target, leftOut(current))
 
@@ -163,8 +162,6 @@ class TrackFinder(
     companion object {
         /** How long an answer holds. */
         val FRESH = 7.days
-
-        private const val ALL = "*"
 
         /** The site of the tracker with Mihon's [id], when series can be looked up on it by id. */
         fun trackerOf(id: Long): MangaTracker? =

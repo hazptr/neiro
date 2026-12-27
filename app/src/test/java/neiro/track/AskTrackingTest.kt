@@ -166,7 +166,7 @@ class AskTrackingTest {
         ),
     )
 
-    private fun comesUp(at: Instant = now) = runBlocking { ask.comesUp(1, at) }
+    private fun comesUp(at: Instant = now) = runBlocking { ask.find(1)?.let { ask.comesUp(1, it, at) } ?: false }
 
     private fun find() = runBlocking { ask.find(1) }
 
@@ -219,7 +219,7 @@ class AskTrackingTest {
         lastRead = now
         val found = find().shouldNotBeNull()
         ask.seen(manga, AskedBy.OPENING, now)
-        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet(), AskedBy.OPENING, now)
+        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet(), AskedBy.OPENING)
         manga = manga.copy(url = "/2")
         comesUp() shouldBe true
 
@@ -274,8 +274,8 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `no lookup for a series that is tracked, nor for trackers that link by themselves`() {
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+    fun `no lookup for a series tracked everywhere, nor for trackers that link by themselves`() {
+        tracked = listOf(2L, 1L).map { id -> mockk { every { trackerId } returns id } }
         find().shouldBeNull()
         tracked = emptyList()
         loggedIn =
@@ -421,15 +421,73 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `skipping is for good, for trackers logged in to later and for automatic too`() = runBlocking<Unit> {
+    fun `skipping is for good, for automatic too`() = runBlocking<Unit> {
         ask.offer(1, find()!!, AskedBy.ADDING)!!.skip(ask)
-        loggedIn = listOf(aniList, mal, tracker(3))
         ask.known(1).shouldBeNull()
         find().shouldBeNull()
         auto.start.set(StartTracking.AUTOMATIC)
         chapters = listOf(Chapter.create().copy(read = true))
         auto.onRead(1)
         verify(exactly = 0) { AutoTrackingWorker.start(any()) }
+    }
+
+    // A tracker logged in to later
+
+    private fun findOn() = find()?.trackers?.map { it.trackerId }
+
+    @Test
+    fun `a skipped series is asked about again for a new tracker alone, in spite of the pause`() {
+        loggedIn = listOf(aniList)
+        lastRead = now
+        ask.skip(manga, AskedBy.OPENING, now)
+        comesUp() shouldBe false
+
+        loggedIn = listOf(aniList, mal)
+        findOn() shouldBe listOf(1L)
+        comesUp() shouldBe true
+        ask.skip(manga, AskedBy.OPENING, now)
+        comesUp(now + 8.days) shouldBe false
+        find().shouldBeNull()
+    }
+
+    @Test
+    fun `one that was left comes up again for a new tracker, once`() {
+        loggedIn = listOf(aniList)
+        lastRead = now
+        ask.seen(manga, AskedBy.OPENING, now)
+        comesUp(now + 8.days) shouldBe false
+
+        loggedIn = listOf(aniList, mal)
+        comesUp() shouldBe true
+        findOn() shouldBe listOf(2L, 1L)
+        ask.seen(manga, AskedBy.OPENING, now)
+        comesUp(now + 8.days) shouldBe false
+    }
+
+    @Test
+    fun `a new tracker that doesn't have the series brings nothing up`() {
+        loggedIn = listOf(aniList)
+        lastRead = now
+        ask.seen(manga, AskedBy.ADDING, now)
+        coEvery { mal.search(any()) } returns emptyList()
+        loggedIn = listOf(aniList, mal)
+        comesUp() shouldBe false
+    }
+
+    @Test
+    fun `a tracked series is asked about for the new tracker, once`() {
+        loggedIn = listOf(aniList)
+        lastRead = now
+        ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet(), AskedBy.OPENING)
+        tracked = listOf(mockk { every { trackerId } returns 2 })
+        find().shouldBeNull()
+
+        loggedIn = listOf(aniList, mal)
+        findOn() shouldBe listOf(1L)
+        comesUp() shouldBe true
+        ask.seen(manga, AskedBy.OPENING, now)
+        find().shouldBeNull()
+        runBlocking { ask.isOffered(1) } shouldBe false
     }
 
     @Test

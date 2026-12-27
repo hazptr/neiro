@@ -26,6 +26,7 @@ import mihon.core.metro.AppCoroutineScope
 import neiro.library.SeriesKey
 import neiro.network.FailedAnswers
 import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -67,21 +68,30 @@ class AskTracking(
         deserializer = { Json.decodeFromString<Map<Long, Found>>(it) },
     )
 
-    /** Until when no series is asked about on opening it. */
-    private val pausedUntil = preferenceStore.getLong(Preference.appStateKey("neiro_tracking_paused"), 0)
+    /** Until when no series is asked about on opening it, by the tracker's id. */
+    private val pauses = preferenceStore.getObjectFromString(
+        key = Preference.appStateKey("neiro_tracking_pauses"),
+        defaultValue = emptyMap(),
+        serializer = { Json.encodeToString(it) },
+        deserializer = { Json.decodeFromString<Map<Long, Instant>>(it) },
+    )
 
     private val mutableChosen = MutableSharedFlow<StartTracking>(extraBufferCapacity = 1)
 
     /** What was set in a tray's menu. */
     val chosen: SharedFlow<StartTracking> = mutableChosen.asSharedFlow()
 
-    /** The trackers there are to ask about for [manga], none when it isn't to be asked about at all. */
-    private suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> =
-        if (auto.start.get() != StartTracking.ASK || finder.isIncognito(manga) || finder.isTracked(manga)) {
-            emptyMap()
-        } else {
-            finder.missing(manga)
-        }
+    /**
+     * The trackers there are to ask about for [manga], none when it isn't to be asked about at all. One that is tracked
+     * already is only asked about once for each.
+     */
+    private suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
+        if (auto.start.get() != StartTracking.ASK || finder.isIncognito(manga)) return emptyMap()
+        val missing = finder.missing(manga)
+        if (missing.isEmpty() || !finder.isTracked(manga)) return missing
+        val asked = asked(manga)
+        return missing.filterValues { "${it.id}" !in asked }
+    }
 
     /** Whether there is anything to ask about the series [mangaId]. */
     suspend fun isOffered(mangaId: Long): Boolean = getManga.await(mangaId)?.let { missing(it) }.orEmpty().isNotEmpty()
@@ -154,38 +164,54 @@ class AskTracking(
         }
     }
 
-    /** Whether a tray about the series [mangaId] comes up by itself as its page is opened, at [now]. */
-    suspend fun comesUp(mangaId: Long, now: Instant): Boolean {
+    /**
+     * Whether a tray about the series [mangaId] comes up by itself as its page is opened, at [now]: when it was [found]
+     * on a tracker it wasn't asked about yet.
+     */
+    suspend fun comesUp(mangaId: Long, found: Found, now: Instant): Boolean {
         val manga = getManga.await(mangaId) ?: return false
-        if (now.toEpochMilliseconds() < pausedUntil.get()) return false
-        if (seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED) != null) return false
+        val asked = asked(manga)
+        val paused = pauses.get().filterValues { now < it }.keys
+        val isNew = found.trackers.any { it.isThere && "${it.trackerId}" !in asked && it.trackerId !in paused }
+        if (!isNew) return false
         val lastRead = getHistory.await(mangaId).mapNotNull { it.readAt }.maxOrNull()
         return listOfNotNull(manga.favoriteAt, lastRead).any { now - it < RECENT }
     }
 
-    /** A tray about [manga] was in sight long enough to count: it doesn't come up again by itself. */
+    /** A tray about [manga] was in sight long enough to count: only a tracker logged in to later brings it up again. */
     fun seen(manga: Manga, by: AskedBy, now: Instant) {
         if (by == AskedBy.HAND) return
-        setAsked(manga, now)
+        setAsked(manga)
         // Left alone from here on, unless it is tracked
-        if (by == AskedBy.OPENING) pausedUntil.set((now + PAUSE).toEpochMilliseconds())
+        if (by == AskedBy.OPENING) pause(now)
     }
 
-    private fun setAsked(manga: Manga, now: Instant) =
-        seriesSettings.set(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED, "${now.toEpochMilliseconds()}")
+    /** The trackers the user was logged in to when asked about [manga], by their ids. */
+    private fun asked(manga: Manga): Set<String> =
+        seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
+            ?.let(SeriesSettingsImport::decodeSet)
+            .orEmpty()
+
+    private fun setAsked(manga: Manga) = seriesSettings.set(
+        SeriesKey.of(manga),
+        SeriesSettings.TRACKING_ASKED,
+        SeriesSettingsImport.encodeSet(asked(manga) + finder.loggedIn().map { "$it" }),
+    )
+
+    private fun pause(now: Instant) = pauses.set(finder.loggedIn().associateWith { now + PAUSE })
 
     /** Tracks [manga] as [picks] say, and never on the trackers [not]. */
-    fun track(manga: Manga, picks: List<AutoTracking.Pick>, not: Set<Long>, by: AskedBy, now: Instant) {
-        setAsked(manga, now)
+    fun track(manga: Manga, picks: List<AutoTracking.Pick>, not: Set<Long>, by: AskedBy) {
+        setAsked(manga)
         finder.leaveOut(manga, not)
-        if (by == AskedBy.OPENING) pausedUntil.set(0)
+        if (by == AskedBy.OPENING) pauses.set(emptyMap())
         auto.track(manga.id, picks)
     }
 
-    /** Never asks about [manga] again, and never tracks it by itself. */
+    /** Never asks about [manga] again nor tracks it by itself, on the trackers the user is logged in to now. */
     fun skip(manga: Manga, by: AskedBy, now: Instant) {
-        finder.skip(manga)
-        if (by == AskedBy.OPENING) pausedUntil.set((now + PAUSE).toEpochMilliseconds())
+        finder.leaveOut(manga, finder.loggedIn())
+        if (by == AskedBy.OPENING) pause(now)
     }
 
     /** Sets [start] from a tray's menu, which is said where it was open. */
@@ -316,7 +342,7 @@ class AskTracking(
         /** A series added or read since then is one the user is busy with. */
         val RECENT = 30.days
 
-        /** How long there is no other tray on opening a series after one that was skipped or left. */
+        /** How long there is no other tray for the same trackers on opening a series after one was skipped or left. */
         val PAUSE = 7.days
         const val MOST_KEPT = 300
         val YEAR = Regex("""\d{4}""")

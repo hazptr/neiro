@@ -32,7 +32,7 @@ class PageTrackingTest {
         coEvery { find(1) } returns found
         coEvery { isOffered(1) } returns true
         coEvery { isTrackable(1) } returns true
-        coEvery { comesUp(1, any()) } answers { comesUp }
+        coEvery { comesUp(1, any(), any()) } answers { comesUp }
         coEvery { offer(1, any(), any()) } answers { AskOffer(Manga.create(), null, secondArg(), thirdArg()) }
     }
     private val page = PageTracking(1, auto, ask)

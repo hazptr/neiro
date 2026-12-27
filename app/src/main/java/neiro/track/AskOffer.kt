@@ -52,7 +52,6 @@ class AskOffer(val manga: Manga, val place: Double?, val found: Found, val by: A
         picks = selected.map { AutoTracking.Pick(it.trackerId, it.id, it.listed) },
         not = left,
         by = by,
-        now = Clock.System.now(),
     )
 
     fun skip(ask: AskTracking) = ask.skip(manga, by, Clock.System.now())

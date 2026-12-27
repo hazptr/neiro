@@ -73,7 +73,7 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
         if (offer == null) delay(UNKNOWN - AFTER_PAGE)
         val found = ask.find(mangaId)
         isAsked = true
-        if (found == null || !ask.comesUp(mangaId, Clock.System.now()) || !isFree()) return
+        if (found == null || !ask.comesUp(mangaId, found, Clock.System.now()) || !isFree()) return
         open(ask.offer(mangaId, found, AskedBy.OPENING) ?: return, move)
     }
 

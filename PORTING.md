@@ -893,8 +893,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, all of them once it was skipped), as is
-  when it was asked about (`TRACKING_ASKED`), so they are in backups.
+  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, those logged in to when it was
+  skipped too), as are those it was asked about for (`TRACKING_ASKED`), so they are in backups.
 - **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
   `PageTracking` opens it in the header (`UnderCover`, which also has the row); Browse and Home put it in their lists
   (`AskInList`, `TryNextTray`) with the library's `TrayState`. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages`

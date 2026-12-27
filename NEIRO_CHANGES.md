@@ -11,6 +11,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ### Changed
 - Appearance says what is behind Display.
+- Log in to another tracker and Neiro asks again about series it can find there.
 
 ### Fixed
 - The filter sheet staying tall after closing one of its groups.

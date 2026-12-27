@@ -54,7 +54,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
         SeriesSettings.TRACKERS_UNLINKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
-        SeriesSettings.TRACKING_ASKED to { value -> value.toLongOrNull()?.toString() },
+        SeriesSettings.TRACKING_ASKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
     )
 
     /**
