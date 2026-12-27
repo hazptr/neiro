@@ -215,6 +215,7 @@ class UpdatesViewModel(
             dialog = dialog,
         )
     }
+        .let(neiro.updates.UpdateGrouping.instance::byDay)
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
@@ -502,6 +503,7 @@ class UpdatesViewModel(
         val hasActiveFilters: Boolean = false,
         val items: List<UpdatesItem> = listOf(),
         val dialog: Dialog? = null,
+        val days: neiro.updates.UpdateDays = neiro.updates.UpdateDays(),
     ) {
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()

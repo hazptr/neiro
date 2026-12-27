@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -97,9 +98,9 @@ class HistoryViewModel(
                 .map { it.toHistoryUiModels() }
                 .flowOn(Dispatchers.Default)
         }
-        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
 
-    val find = neiro.history.HistoryFind(history, viewModelScope + subscriberGate)
+    val find = neiro.history.HistoryFind(history.filterNotNull(), viewModelScope + subscriberGate)
 
     val state: StateFlow<State> = combine(
         searchQuery,

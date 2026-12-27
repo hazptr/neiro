@@ -492,6 +492,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   library search event still goes to Library. The saved bar is `pref_neiro_tabs`; `HomePreferences.carryOldTabs` (at
   each start, for restored backups) turns the six tabs' `pref_neiro_tab_order` and `pref_neiro_hidden_tabs` into it, and
   keeps the old bar in `neiro_old_tabs` for setup's Library first.
+  A tab opened over another is built after its ground is there (`neiro.look.TabFill`), its first list from the top down over
+  several frames (`ListFill`, in Neiro's scroller). So nothing that grows with the library, the updates or the extensions is worked
+  out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
+  `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
+  `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.
   Strings `neiro_home_*`, `neiro_opens_on`, `neiro_swipe_tabs`, `neiro_tab*`, `neiro_settings*`.
 - **Series page:** everything over and under the chapters is `neiro.story`'s, laid out once for phones, tablets and
   every look: the page the series was left at (`neiro.live.SeriesPlace`, the library's tray's too), its

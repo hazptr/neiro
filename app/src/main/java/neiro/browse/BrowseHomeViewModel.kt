@@ -65,6 +65,7 @@ class BrowseHomeViewModel(
     /** Packages Android doesn't let the app install. */
     private val refused = MutableStateFlow<Set<String>>(emptySet())
     private val isRefreshing = MutableStateFlow(false)
+    private val chosen = MutableStateFlow<String?>(null)
     private val updates = ExtensionUpdates(extensionManager, installPermission, steps, refused)
 
     private val extensions: Flow<Extensions> = combine(
@@ -171,16 +172,18 @@ class BrowseHomeViewModel(
         combine(
             ExtensionAutoUpdates.runningPackages,
             ExtensionAutoUpdates.updatingThemselves(extensionManager.loadedExtensionsFlow),
-            ::Pair,
+            chosen,
+            ::Triple,
         ),
-    ) { content, steps, refreshing, refused, (autoUpdating, updatingThemselves) ->
+    ) { content, steps, refreshing, refused, (autoUpdating, updatingThemselves, chosen) ->
         content.copy(
             steps = steps,
             isRefreshing = refreshing,
             refused = refused,
             autoUpdating = autoUpdating,
             updatingThemselves = updatingThemselves,
-        )
+            chosen = chosen,
+        ).apply { workOut() }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), BrowseHomeState())
@@ -199,6 +202,11 @@ class BrowseHomeViewModel(
             extensionManager.findAvailableExtensions()
             isRefreshing.value = false
         }
+    }
+
+    /** Lists only a language or the [UPDATES]; null for all. */
+    fun choose(choice: String?) {
+        chosen.value = choice
     }
 
     fun togglePin(source: Source) {
@@ -332,7 +340,21 @@ internal data class BrowseHomeState(
     val updatingThemselves: Set<String> = emptySet(),
     /** Packages Android doesn't let the app install. */
     val refused: Set<String> = emptySet(),
+    /** The chip picked, for what the list shows; one that went away picks nothing ([selected]). */
+    val chosen: String? = null,
 ) {
+    /** Works out here what the lazy ones below hold, which grows with the extensions: the screen only reads them. */
+    fun workOut() {
+        val _ = listOf(languageWords, offeredLanguages, entries, disabled, list)
+    }
+
+    /** [chosen] while its chip is there. */
+    val selected: String? by lazy {
+        chosen?.takeIf { if (it == UPDATES) updates.isNotEmpty() else it in languageWords }
+    }
+
+    internal val list: BrowseList by lazy { BrowseList.of(this) }
+
     val isAllLanguages: Boolean get() = languagesBefore != null
 
     /** The languages with a word over the list. */
