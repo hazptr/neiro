@@ -45,7 +45,6 @@ import neiro.tray.TrayRows
 import neiro.tray.TrayState
 import neiro.tray.opening
 import tachiyomi.domain.manga.model.Manga
-import kotlin.time.Clock
 
 /**
  * Asks about tracking a series that was added by holding its cover in a source's list, in a tray under that cover.
@@ -145,7 +144,7 @@ class AskInList internal constructor(
                     ask.choose(it)
                     close()
                 },
-                onSeen = { ask.seen(offer.manga, offer.by, Clock.System.now()) },
+                onSeen = { ask.seen(offer.manga, offer.by) },
             ),
             modifier = modifier
                 .opening(null, 0.dp, { height = it }) { tray.share }

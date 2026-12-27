@@ -82,6 +82,7 @@ class BrowsePreferences(preferenceStore: PreferenceStore) {
 @ContributesTo(AppScope::class)
 interface BrowseGraph {
     val browsePreferences: BrowsePreferences
+    val browseLanguages: BrowseLanguages
 }
 
 /** The Neiro settings row for [BrowsePreferences.liveTitleSearch]. */

@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import neiro.names.SeriesName
 import tachiyomi.domain.manga.model.Manga
-import kotlin.time.Clock
 
 /**
  * What was [found] for [manga] and how the user has it: which trackers are selected, all of them at first. [place] is
@@ -38,7 +37,6 @@ class AskOffer(val manga: Manga, val place: Double?, val found: Found, val by: A
     fun search(trackerId: Long? = null) {
         search = SearchStart(
             trackerId = trackerId ?: (selected.firstOrNull() ?: found.trackers.first()).trackerId,
-            by = by,
             selected = selected,
         )
     }
@@ -51,9 +49,7 @@ class AskOffer(val manga: Manga, val place: Double?, val found: Found, val by: A
         manga,
         picks = selected.map { AutoTracking.Pick(it.trackerId, it.id, it.listed) },
         not = left,
-        by = by,
-        now = Clock.System.now(),
     )
 
-    fun skip(ask: AskTracking) = ask.skip(manga, by, Clock.System.now())
+    fun skip(ask: AskTracking) = ask.skip(manga)
 }

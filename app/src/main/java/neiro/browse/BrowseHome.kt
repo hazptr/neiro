@@ -108,7 +108,7 @@ private fun BrowseHome() {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val hasUpdates = state.updates.isNotEmpty()
     // A chip that went away selects nothing
-    val selected = chosen?.takeIf { if (it == UPDATES) hasUpdates else it in state.languageOrder }
+    val selected = chosen?.takeIf { if (it == UPDATES) hasUpdates else it in state.languageWords }
     var sheetTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val sheet = SheetTarget.restore(sheetTarget)
     var showDisabled by rememberSaveable { mutableStateOf(false) }
@@ -286,6 +286,7 @@ private fun BrowseHome() {
                             firstRun = true,
                             actions = actions,
                             onToggleLanguage = viewModel::toggleLanguage,
+                            onAllLanguagesOff = { viewModel.setAllLanguages(false) },
                             onAddLanguage = { addLanguage = true },
                             onToggleStore = viewModel::toggleStore,
                             onToggleAdult = viewModel::toggleAdultOffers,
@@ -344,6 +345,10 @@ private fun BrowseHome() {
             shown = if (getSources) state.enabledLanguages + getSourcesSuggestions(state) else state.enabledLanguages,
             onAdd = {
                 viewModel.toggleLanguage(it)
+                addLanguage = false
+            },
+            onAll = {
+                viewModel.setAllLanguages(it)
                 addLanguage = false
             },
             onDismissRequest = { addLanguage = false },

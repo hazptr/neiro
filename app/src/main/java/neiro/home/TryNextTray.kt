@@ -412,7 +412,7 @@ private fun AskTray(tray: TryNextTray, offer: AskOffer, cover: Density.() -> Flo
                     ask.choose(it)
                     tray.close()
                 },
-                onSeen = { ask.seen(offer.manga, offer.by, Clock.System.now()) },
+                onSeen = { ask.seen(offer.manga, offer.by) },
             ),
             modifier = Modifier.opening(null, GAP, { height = it }) { tray.share.value },
         )

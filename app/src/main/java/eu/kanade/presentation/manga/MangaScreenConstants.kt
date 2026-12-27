@@ -11,6 +11,7 @@ enum class DownloadAction {
 
 enum class EditCoverAction {
     EDIT,
+    LINK,
     DELETE,
     ADD_TO_LIBRARY,
 }

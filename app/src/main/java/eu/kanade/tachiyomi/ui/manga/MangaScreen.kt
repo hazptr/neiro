@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -257,6 +258,7 @@ fun MangaScreen(
                             context.toast(MR.strings.missing_storage_permission)
                         }
                     }
+                var isLinkOpen by rememberSaveable { mutableStateOf(false) }
                 MangaCoverDialog(
                     manga = manga!!,
                     snackbarHostState = vm.snackbarHostState,
@@ -272,12 +274,16 @@ fun MangaScreen(
                     onEditClick = {
                         when (it) {
                             EditCoverAction.EDIT -> getContent.launchOrToast(context, "image/*")
+                            EditCoverAction.LINK -> isLinkOpen = true
                             EditCoverAction.DELETE -> vm.deleteCustomCover(context)
                             EditCoverAction.ADD_TO_LIBRARY -> vm.addToLibraryWarning(context)
                         }
                     },
                     onDismissRequest = onDismissRequest,
                 )
+                if (isLinkOpen) {
+                    neiro.covers.CoverLinkDialog({ vm.editCover(context, it) }) { isLinkOpen = false }
+                }
             } else {
                 LoadingScreen(Modifier.systemBarsPadding())
             }

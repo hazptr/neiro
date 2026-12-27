@@ -325,6 +325,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   results, so a new query or source set searches again. Mihon's composables and models that Neiro's screens use:
   `GlobalSearchResultItem`, `GlobalSearchCardRow`, `GlobalSearchViewModel` and `GlobalSearchScreen` (`SearchAllScreen`),
   `migrateSourceTab()` (`MigrateSourcesScreen`).
+  All languages is `BrowseLanguages`: Mihon's enabled languages hold every code, `pref_neiro_browse_languages_before_all`
+  those to go back to, and `NeiroStartup` keeps it filled up. While it is on, a language turned off in Mihon's filter
+  screens (only its unused tabs open them) comes back. One line first in `PreferenceRestorer.restoreApp` turns it off for a
+  backup without that set.
   Strings and plurals `neiro_browse_*`.
 - **Automatic extension updates:** `neiro.extension.ExtensionAutoUpdates` updates loaded extensions through Mihon's
   `ExtensionManager.updateExtension` after each store refresh, only where Android won't ask (Mihon's
@@ -891,8 +895,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, all of them once it was skipped), as is
-  when it was asked about (`TRACKING_ASKED`), so they are in backups.
+  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, those logged in to when it was
+  skipped too), as are those it was asked about for (`TRACKING_ASKED`), so they are in backups.
 - **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
   `PageTracking` opens it in the header (`UnderCover`, which also has the row); Browse and Home put it in their lists
   (`AskInList`, `TryNextTray`) with the library's `TrayState`. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages`
@@ -946,6 +950,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `PagedWidePagesItems`, `WebtoonWidePagesItems` and `WebtoonSidePaddingItem` with `ReadingModePage`, and
   `SettingsReaderScreen` hides what the reader in use ignores (`isHighQuality`). Mihon's pull request 4195 does most of
   this its own way: once it's in, take that and keep the colors.
+- **Cover from a link, copy the cover:** `neiro.covers` (`CoverLink.kt`, `CopyCover.kt`). Hooks: `EditCoverAction.LINK`, the edit
+  menu in `MangaCoverDialog` (always opens now: File, Link, Delete), `MangaCoverViewModel.editCover(HttpUrl)` with
+  `network` in its constructor, and `CoverLinkDialog` after `MangaCoverDialog` in `ui/manga/MangaScreen.kt`.
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the

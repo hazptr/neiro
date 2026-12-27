@@ -34,6 +34,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.traversalIndex
@@ -75,12 +78,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.CopyAll
+import mihon.icons.materialsymbols.rounded.Image
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.Person
+import neiro.covers.copyCover
 import neiro.gestures.Gesture
 import neiro.home.HomeMenu
 import neiro.home.HomeMenuItem
@@ -285,8 +291,9 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
     val margin = appLook.margin
     var isMenuOpen by remember { mutableStateOf(false) }
     val openMenu = { isMenuOpen = true }
-    val parts = headerParts(story, facts, openMenu)
-    val texts = headerTexts(story, facts, isPane, openMenu)
+    val about = Modifier.aboutActions(story, openMenu)
+    val parts = headerParts(facts, about)
+    val texts = headerTexts(facts, isPane, about)
     val title = rememberHeaderTitle(facts.title)
     Layout(
         contents = listOf(
@@ -399,9 +406,8 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
 
 /** What goes beside the cover after the names, in the order it is asked whether there is room. */
 @Composable
-private fun headerParts(story: Story, facts: HeaderFacts, openMenu: () -> Unit): List<HeaderPart> {
+private fun headerParts(facts: HeaderFacts, about: Modifier): List<HeaderPart> {
     val sides = Modifier.padding(horizontal = appLook.margin)
-    val about = Modifier.aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu)
     return buildList {
         facts.score?.let { score ->
             add(
@@ -422,13 +428,11 @@ private fun headerParts(story: Story, facts: HeaderFacts, openMenu: () -> Unit):
 /** What there is to read, always under the cover: beside it, it is a wall of words. About has what a phone leaves out. */
 @Composable
 private fun headerTexts(
-    story: Story,
     facts: HeaderFacts,
     isPane: Boolean,
-    openMenu: () -> Unit,
+    about: Modifier,
 ): List<@Composable () -> Unit> {
     val sides = Modifier.padding(horizontal = appLook.margin)
-    val about = Modifier.aboutClick(story, Gesture.PAGE_DESCRIPTION, openMenu)
     return buildList {
         if (facts.tags.isNotEmpty()) add { Quiet(facts.tags, sides, maxLines = if (isPane) 2 else 1) }
         if (isPane) {
@@ -569,14 +573,38 @@ private fun Modifier.aboutClick(story: Story, held: Gesture, onHold: () -> Unit)
     onClick = { story.view.aboutOpen = true },
 )
 
+/** What the header does, on a part a screen reader stops at by itself. A finger there is on all of the header. */
 @Composable
-private fun copyItems(story: Story): List<HomeMenuItem> = remember(story.manga, story.actions) {
-    copied(story.manga).map { (label, icon, text) -> HomeMenuItem(label, icon) { story.actions.onCopy(text) } } +
-        listOfNotNull(
-            story.actions.onCopyLink?.let {
-                HomeMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
-            },
-        )
+private fun Modifier.aboutActions(story: Story, onHold: () -> Unit): Modifier {
+    val open = stringResource(MR.strings.preview_about)
+    val hold = stringResource(Gesture.PAGE_DESCRIPTION.does)
+    return semantics(mergeDescendants = true) {
+        onClick(open) {
+            story.view.aboutOpen = true
+            true
+        }
+        onLongClick(hold) {
+            onHold()
+            true
+        }
+    }
+}
+
+@Composable
+private fun copyItems(story: Story): List<HomeMenuItem> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(story.manga, story.actions) {
+        copied(story.manga).map { (label, icon, text) -> HomeMenuItem(label, icon) { story.actions.onCopy(text) } } +
+            listOfNotNull(
+                story.actions.onCopyLink?.let {
+                    HomeMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
+                },
+                HomeMenuItem(MR.strings.neiro_copy_cover, MaterialSymbols.Rounded.Image) {
+                    scope.launch { context.copyCover(story.manga) }
+                },
+            )
+    }
 }
 
 /** What there is to copy of [manga], by its name. */

@@ -11,7 +11,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import neiro.look.LookEasing
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -73,7 +72,7 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
         if (offer == null) delay(UNKNOWN - AFTER_PAGE)
         val found = ask.find(mangaId)
         isAsked = true
-        if (found == null || !ask.comesUp(mangaId, Clock.System.now()) || !isFree()) return
+        if (found == null || !ask.comesUp(mangaId, found) || !isFree()) return
         open(ask.offer(mangaId, found, AskedBy.OPENING) ?: return, move)
     }
 

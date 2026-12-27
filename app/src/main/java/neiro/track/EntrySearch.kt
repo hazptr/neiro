@@ -25,15 +25,13 @@ import kotlinx.coroutines.withContext
 import neiro.names.SearchByName
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
-import kotlin.time.Clock
 
 /**
- * What a search opens with: the tracker it is [by] name on, else the first the series isn't on, and what is [selected]
+ * What a search opens with: the tracker with [trackerId], else the first the series isn't on, and what is [selected]
  * already. [isChange]: the series is on that tracker, and gets another entry there.
  */
 class SearchStart(
     val trackerId: Long? = null,
-    val by: AskedBy = AskedBy.HAND,
     val selected: List<FoundOn> = emptyList(),
     val isChange: Boolean = false,
 )
@@ -230,7 +228,7 @@ class EntrySearch internal constructor(
             val picks = found.map {
                 AutoTracking.Pick(it.trackerId, it.id, it.listed, isPrivate = isPrivate, isChange = start.isChange)
             }
-            ask.track(manga, picks, not = emptySet(), start.by, Clock.System.now())
+            ask.track(manga, picks, not = emptySet())
         }
         track(sides.filter(::isMarked).mapNotNull { it.found })
         val asked = matching ?: return

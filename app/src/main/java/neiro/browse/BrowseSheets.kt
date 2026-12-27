@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
@@ -38,12 +42,15 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Security
 import neiro.look.dotted
+import neiro.look.grouped
+import neiro.look.lookColors
 import neiro.ui.TitledSheet
 import neiro.ui.heightLock
 import tachiyomi.i18n.MR
@@ -174,81 +181,124 @@ private fun DisabledRow(item: DisabledItem, onClick: () -> Unit) {
 }
 
 /**
- * Languages to add to the chips, from the installed sources and the stores, without those in [shown]: the device's
- * languages first, then the most offered. A search field shows once the list is long.
+ * All languages, then those to add to the chips, from the installed sources and the stores, without those in [shown]:
+ * the device's languages first, then the most offered. A search field shows once the list is long. While all are on
+ * there is only that row.
  */
 @Composable
 internal fun AddLanguageSheet(
     state: BrowseHomeState,
     shown: Set<String>,
     onAdd: (String) -> Unit,
+    onAll: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val options = remember(state.sources, state.available, state.installed, shown) {
-        val installed = state.sources.map { it.lang }
-        val stores = state.available.filter { it.pkgName !in state.installedPackages }
-            .flatMap { ext -> ext.sources.map { it.lang }.ifEmpty { listOf(ext.lang) } }
-        val system = Resources.getSystem().configuration.locales.let { list -> List(list.size()) { list[it].language } }
-        addableLanguages(installed + stores, shown, system)
+    val rows = languageRows(state, shown)
+    TitledSheet(
+        title = stringResource(languageSheetTitle(state)),
+        onDismissRequest = onDismissRequest,
+        // Fully open, and while searching as tall as the space above the keyboard, so the field stays in view
+        fullHeight = rows.size > SEARCH_LANGUAGES_FROM,
+    ) {
+        LanguageList(state, rows, onAdd, onAll)
     }
+}
+
+internal fun languageSheetTitle(state: BrowseHomeState): StringResource =
+    if (state.isAllLanguages) MR.strings.neiro_chapters_languages else MR.strings.neiro_browse_add_language
+
+/** A language in the sheet, by its own name and, where that's another, the one in the app's language. */
+internal class LanguageRow(val option: LanguageOption, val native: String, val local: String?)
+
+@Composable
+internal fun languageRows(state: BrowseHomeState, shown: Set<String>): List<LanguageRow> {
     val uiLocale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
-    val rows = remember(options, uiLocale) {
-        options.map { option ->
+    return remember(state.offeredLanguages, state.isAllLanguages, shown, uiLocale) {
+        if (state.isAllLanguages) return@remember emptyList()
+        val system = Resources.getSystem().configuration.locales.let { list -> List(list.size()) { list[it].language } }
+        addableLanguages(state.offeredLanguages, shown, system).map { option ->
             val native = LocaleHelper.getSourceDisplayName(option.code, context)
             val local = Locale.forLanguageTag(option.code).getDisplayName(uiLocale)
                 .replaceFirstChar { it.uppercase(uiLocale) }
                 .takeIf { option.code != MULTI && it.isNotEmpty() && !it.equals(native, ignoreCase = true) }
-            Triple(option, native, local)
+            LanguageRow(option, native, local)
         }
     }
+}
+
+@Composable
+internal fun ColumnScope.LanguageList(
+    state: BrowseHomeState,
+    rows: List<LanguageRow>,
+    onAdd: (String) -> Unit,
+    onAll: (Boolean) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
     val searching = remember { derivedStateOf { focused || query.isNotEmpty() } }
     val shownRows = remember(rows, query) {
-        rows.filter { (option, native, local) -> matchesLanguage(query, native, local.orEmpty(), option.code) }
+        rows.filter { matchesLanguage(query, it.native, it.local.orEmpty(), it.option.code) }
     }
-    // Fully open, and while searching as tall as the space above the keyboard, so the field stays in view
-    val searchable = rows.size > SEARCH_LANGUAGES_FROM
-    TitledSheet(
-        title = stringResource(MR.strings.neiro_browse_add_language),
-        onDismissRequest = onDismissRequest,
-        fullHeight = searchable,
-    ) {
-        if (searchable) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
-                    .onFocusChanged { focused = it.isFocused },
-                placeholder = { Text(text = stringResource(MR.strings.neiro_browse_find_language)) },
-                leadingIcon = { Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-            )
-        }
-        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).heightLock(searching)) {
-            items(shownRows, key = { it.first.code }) { (option, native, local) ->
-                Column(
+    if (rows.size > SEARCH_LANGUAGES_FROM) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
+                .onFocusChanged { focused = it.isFocused },
+            placeholder = { Text(text = stringResource(MR.strings.neiro_browse_find_language)) },
+            leadingIcon = { Icon(imageVector = MaterialSymbols.Rounded.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+        )
+    }
+    val all = stringResource(MR.strings.neiro_browse_all_languages)
+    LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 520.dp).heightLock(searching)) {
+        if (matchesLanguage(query, all)) {
+            item(key = "all-languages") {
+                val isOn = state.isAllLanguages
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onAdd(option.code) }
-                        .padding(horizontal = MaterialTheme.padding.medium, vertical = 10.dp),
+                        .toggleable(isOn, role = Role.Checkbox, onValueChange = onAll)
+                        .languageRow(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = native, style = MaterialTheme.typography.bodyLarge)
-                    SubtitleText(
-                        listOfNotNull(
-                            local,
-                            pluralStringResource(MR.plurals.neiro_browse_source_count, option.sources, option.sources),
-                        ).dotted(),
-                    )
+                    LanguageText(all, listOf(sourceCount(state.offeredLanguages.size)), Modifier.weight(1f))
+                    if (isOn) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = lookColors.accent,
+                        )
+                    }
                 }
+                if (shownRows.isNotEmpty()) HorizontalDivider(color = lookColors.rule)
             }
+        }
+        items(shownRows, key = { it.option.code }) { row ->
+            LanguageText(
+                name = row.native,
+                facts = listOfNotNull(row.local, sourceCount(row.option.sources)),
+                modifier = Modifier.clickable { onAdd(row.option.code) }.languageRow(),
+            )
         }
     }
 }
+
+private fun Modifier.languageRow() = fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+
+@Composable
+private fun LanguageText(name: String, facts: List<String>, modifier: Modifier) = Column(modifier) {
+    Text(text = name, style = MaterialTheme.typography.bodyLarge)
+    SubtitleText(facts.dotted())
+}
+
+@Composable
+private fun sourceCount(count: Int) =
+    pluralStringResource(MR.plurals.neiro_browse_source_count, count, grouped(count))
 
 private const val SEARCH_LANGUAGES_FROM = 12
 

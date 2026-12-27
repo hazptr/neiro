@@ -1,12 +1,12 @@
 package neiro.preview
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRating
 import tachiyomi.domain.manga.model.MangaTracker
-import java.net.URI
 
 /*
  * What the series page shows of the tachiyomix 1.7 members Mihon stores on its own Manga and Chapter: values that
@@ -82,11 +82,8 @@ internal fun languageTag(value: String?): String? =
 internal fun isSameLanguage(tag: String, other: String): Boolean =
     tag.substringBefore('-').equals(other.substringBefore('-'), ignoreCase = true)
 
-/** Whether [url] is an http(s) one with a host. */
-internal fun isWebUrl(url: String): Boolean {
-    val uri = runCatching { URI(url) }.getOrNull() ?: return false
-    return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty()
-}
+/** Whether [url] is an http(s) one, by the rules it is loaded with: sources leave spaces in them. */
+internal fun isWebUrl(url: String): Boolean = url.toHttpUrlOrNull() != null
 
 /** The tracker's name as it writes it. */
 internal val MangaTracker.title: String

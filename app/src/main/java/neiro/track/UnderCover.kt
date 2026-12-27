@@ -60,7 +60,6 @@ import neiro.tray.opening
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What stands right under the cover: the trackers a series is on, what was found for it, or the tray that asks. */
@@ -110,7 +109,7 @@ internal fun UnderCover(story: Story) {
                             onTrack = tracking::track,
                             onSkip = tracking::skip,
                             onChoose = tracking.ask::choose,
-                            onSeen = { tracking.ask.seen(tray.manga, tray.by, Clock.System.now()) },
+                            onSeen = { tracking.ask.seen(tray.manga, tray.by) },
                         ),
                         modifier = Modifier.opening(null, 0.dp, { trayHeight(it) }) { tracking.share },
                     )

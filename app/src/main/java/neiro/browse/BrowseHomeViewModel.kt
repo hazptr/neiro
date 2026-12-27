@@ -55,6 +55,7 @@ class BrowseHomeViewModel(
     private val sourceRepository: SourceRepository,
     private val sourcePreferences: SourcePreferences,
     private val browsePreferences: BrowsePreferences,
+    private val browseLanguages: BrowseLanguages,
     getExtensionStores: GetExtensionStores,
     private val installPermission: InstallPermission,
 ) : ViewModel() {
@@ -77,7 +78,7 @@ class BrowseHomeViewModel(
     }
 
     private val settings: Flow<Settings> = combine(
-        sourcePreferences.enabledLanguages.changes(),
+        browseLanguages.changes(),
         sourcePreferences.disabledSources.changes(),
         combine(sourcePreferences.pinnedSources.changes(), browsePreferences.pinOrder()) { pinned, order ->
             pinned.mapNotNullTo(HashSet()) { it.toLongOrNull() } to order
@@ -89,7 +90,7 @@ class BrowseHomeViewModel(
         ) { warnings, showAdult -> warnings to showAdult },
     ) { languages, disabled, (pinned, order), hiddenStores, (warnings, showAdult) ->
         Settings(
-            enabledLanguages = languages,
+            languages = languages,
             hiddenSources = disabled.mapNotNullTo(HashSet()) { it.toLongOrNull() },
             pinnedIds = pinned,
             pinOrder = order,
@@ -112,7 +113,9 @@ class BrowseHomeViewModel(
         val extensionOf = buildMap {
             extensions.loaded.forEach { ext -> ext.sources.forEach { put(it.id, ext.pkgName to ext.name) } }
         }
-        val languageOrder = languageOrder(settings.enabledLanguages) { LocaleHelper.getLocalizedDisplayName(it) }
+        val languageOrder = languageOrder(settings.languages.enabled, settings.languages.before.orEmpty()) {
+            LocaleHelper.getLocalizedDisplayName(it)
+        }
         // Every source's row, hidden ones and all languages included, for search and the sheets
         val entryOf = entriesBySource(
             groupSources(
@@ -148,7 +151,8 @@ class BrowseHomeViewModel(
             browsableOffers = browsable,
             hasAdultOffers = hasAdult,
             stores = extensions.stores,
-            enabledLanguages = settings.enabledLanguages,
+            enabledLanguages = settings.languages.enabled,
+            languagesBefore = settings.languages.before,
             hiddenSources = settings.hiddenSources,
             pinned = pinOrder(settings.pinnedIds, settings.pinOrder) { names[it].orEmpty() }.mapNotNull { byId[it] },
             hiddenStores = settings.hiddenStores,
@@ -211,9 +215,9 @@ class BrowseHomeViewModel(
         }
     }
 
-    fun toggleLanguage(language: String) {
-        sourcePreferences.enabledLanguages.getAndSet { if (language in it) it - language else it + language }
-    }
+    fun toggleLanguage(language: String) = browseLanguages.toggle(language)
+
+    fun setAllLanguages(isAll: Boolean) = browseLanguages.setAll(isAll)
 
     fun toggleStore(store: ExtensionStore) = browsePreferences.toggleStore(store)
 
@@ -271,7 +275,7 @@ class BrowseHomeViewModel(
     )
 
     private class Settings(
-        val enabledLanguages: Set<String>,
+        val languages: BrowseLanguages.Read,
         val hiddenSources: Set<Long>,
         val pinnedIds: Set<Long>,
         val pinOrder: List<Long>,
@@ -289,7 +293,7 @@ internal data class BrowseHomeState(
     val sources: List<Source> = emptyList(),
     /** Source id to its extension's package and name. */
     val extensionOf: Map<Long, Pair<String, String>> = emptyMap(),
-    /** The language chips' order. */
+    /** The languages' order: of the chips, the lists and a row's codes. */
     val languageOrder: List<String> = emptyList(),
     /** Each source's row, every language and the hidden ones included. */
     val entryOf: Map<Long, SourceEntry> = emptyMap(),
@@ -309,6 +313,8 @@ internal data class BrowseHomeState(
     val hasAdultOffers: Boolean = false,
     val stores: List<ExtensionStore> = emptyList(),
     val enabledLanguages: Set<String> = emptySet(),
+    /** Those chosen before All languages, null while it's off. */
+    val languagesBefore: Set<String>? = null,
     val hiddenSources: Set<Long> = emptySet(),
     /** In the user's pin order. */
     val pinned: List<Source> = emptyList(),
@@ -327,6 +333,21 @@ internal data class BrowseHomeState(
     /** Packages Android doesn't let the app install. */
     val refused: Set<String> = emptySet(),
 ) {
+    val isAllLanguages: Boolean get() = languagesBefore != null
+
+    /** The languages with a word over the list. */
+    internal val languageWords: List<String> by lazy {
+        if (languagesBefore == null) return@lazy languageOrder
+        val groups = groupSources(sources, extensionOf, enabledLanguages, hiddenSources, null, languageOrder)
+        languageWords(languageOrder, languagesBefore, groups, sources)
+    }
+
+    /** The language of each source, installed or in the stores. */
+    internal val offeredLanguages: List<String> by lazy {
+        (sources.map { it.lang } + available.filter { it.pkgName !in installedPackages }.flatMap { it.languages })
+            .filter { it.isNotEmpty() && it != OTHER }
+    }
+
     /** Every installed source's row once and each extension without sources, for search. */
     internal val entries: List<SourceEntry> by lazy {
         entryOf.values.distinctBy { it.key } + sourceless

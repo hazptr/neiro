@@ -159,10 +159,30 @@ internal fun SourceEntry.startingWith(sourceId: Long): SourceEntry = when (this)
     is SourceEntry.Single, is SourceEntry.NoSources -> this
 }
 
-/** The chips' order: the enabled languages by [displayName], [MULTI] after them. */
-internal fun languageOrder(enabledLanguages: Set<String>, displayName: (String) -> String): List<String> =
-    enabledLanguages.filter { it != MULTI && it.isNotEmpty() }.sortedBy(displayName) +
+/** The chips' order: the enabled languages by [displayName], those in [first] before the others, [MULTI] after them. */
+internal fun languageOrder(
+    enabledLanguages: Set<String>,
+    first: Set<String>,
+    displayName: (String) -> String,
+): List<String> =
+    enabledLanguages.filter { it != MULTI && it != OTHER && it.isNotEmpty() }
+        .sortedWith(compareBy({ it !in first }, displayName)) +
         listOfNotNull(MULTI.takeIf { it in enabledLanguages })
+
+/**
+ * The languages of [order] with a word over the list while all are on: those heading one of its [groups], and those
+ * chosen [before] that an installed source has.
+ */
+internal fun languageWords(
+    order: List<String>,
+    before: Set<String>,
+    groups: List<SourceGroup>,
+    sources: List<Source>,
+): List<String> {
+    val headings = groups.mapTo(HashSet()) { it.language }
+    val installed = sources.mapTo(HashSet()) { it.lang }
+    return order.filter { it in headings || (it != MULTI && it in before && it in installed) }
+}
 
 /**
  * The pinned source ids in the user's pin order: [stored] (the order they were pinned in) first, then pins made
@@ -329,6 +349,10 @@ internal fun browsableOffers(
     return shown to hasAdult
 }
 
+/** The languages of its sources, or its own when the store names none. */
+internal val Extension.Available.languages: List<String>
+    get() = sources.map { it.lang }.ifEmpty { listOf(lang) }
+
 /** The languages a store extension covers, for its row's language line: one code, or [MULTI]. */
 internal fun Extension.Available.offerLanguage(): String =
     sources.map { it.lang }.distinct().singleOrNull() ?: lang
@@ -342,7 +366,7 @@ internal fun offerSections(
     order: List<String>,
 ): List<Pair<String, List<Extension.Available>>> {
     val byLanguage = offers.groupBy { ext ->
-        val languages = ext.sources.map { it.lang }.ifEmpty { listOf(ext.lang) }
+        val languages = ext.languages
         order.firstOrNull { it in languages } ?: ext.offerLanguage()
     }
     return byLanguage.entries

@@ -59,6 +59,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.Link
+import mihon.icons.materialsymbols.rounded.Photo
 import mihon.icons.materialsymbols.rounded.Save
 import mihon.icons.materialsymbols.rounded.Share
 import neiro.reader.CoverEffect
@@ -138,8 +140,7 @@ fun MangaCoverDialog(
                                             !manga.favorite && !manga.isLocal() -> {
                                                 onEditClick(EditCoverAction.ADD_TO_LIBRARY)
                                             }
-                                            isCustomCover -> expanded = true
-                                            else -> onEditClick(EditCoverAction.EDIT)
+                                            else -> expanded = true
                                         }
                                     },
                                 ) {
@@ -154,21 +155,31 @@ fun MangaCoverDialog(
                                     offset = DpOffset(8.dp, 0.dp),
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(text = stringResource(MR.strings.action_edit)) },
-                                        icon = MaterialSymbols.Rounded.Edit,
+                                        text = { Text(text = stringResource(MR.strings.neiro_cover_file)) },
+                                        icon = MaterialSymbols.Rounded.Photo,
                                         onClick = {
                                             onEditClick(EditCoverAction.EDIT)
                                             expanded = false
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(text = stringResource(MR.strings.action_delete)) },
-                                        icon = MaterialSymbols.Rounded.Delete,
+                                        text = { Text(text = stringResource(MR.strings.neiro_copy_link)) },
+                                        icon = MaterialSymbols.Rounded.Link,
                                         onClick = {
-                                            onEditClick(EditCoverAction.DELETE)
+                                            onEditClick(EditCoverAction.LINK)
                                             expanded = false
                                         },
                                     )
+                                    if (isCustomCover) {
+                                        DropdownMenuItem(
+                                            text = { Text(text = stringResource(MR.strings.action_delete)) },
+                                            icon = MaterialSymbols.Rounded.Delete,
+                                            onClick = {
+                                                onEditClick(EditCoverAction.DELETE)
+                                                expanded = false
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

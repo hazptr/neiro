@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import mihon.app.di.appGraph
+import neiro.preview.isWebUrl
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETWORK_NOT_METERED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_ONLY_ON_WIFI
 import tachiyomi.domain.manga.model.Manga
@@ -97,7 +98,7 @@ internal fun coversToLoad(
 ): List<List<Manga>> = library
     .filter { sources == null || it.source in sources }
     // A local series' is a file
-    .filter { it.thumbnailUrl?.startsWith("http", ignoreCase = true) == true }
+    .filter { it.thumbnailUrl?.let(::isWebUrl) == true }
     .distinctBy { it.thumbnailUrl }
     .filterNot(isStored)
     .groupBy { it.source }

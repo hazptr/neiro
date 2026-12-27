@@ -91,7 +91,8 @@ internal fun BrowseSearchContent(
 ) {
     val navigator = LocalNavigator.current
     var storeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
-    var allLanguages by rememberSaveable { mutableStateOf(false) }
+    var everyLanguage by rememberSaveable { mutableStateOf(false) }
+    val allLanguages = everyLanguage || (state.isAllLanguages && storeLanguage == null)
     // A few store matches until asked
     var allOffers by rememberSaveable(query) { mutableStateOf(false) }
     // For this search only
@@ -191,11 +192,11 @@ internal fun BrowseSearchContent(
                             allLanguages = allLanguages,
                             storeLanguage = storeLanguage,
                             onDefault = {
-                                allLanguages = false
+                                everyLanguage = false
                                 storeLanguage = null
-                            },
+                            }.takeIf { !state.isAllLanguages },
                             onSelect = {
-                                allLanguages = it == null
+                                everyLanguage = it == null
                                 storeLanguage = it
                             },
                         )
@@ -424,7 +425,7 @@ private fun StoreLanguageMenu(
     languages: List<String>,
     allLanguages: Boolean,
     storeLanguage: String?,
-    onDefault: () -> Unit,
+    onDefault: (() -> Unit)?,
     onSelect: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -435,12 +436,14 @@ private fun StoreLanguageMenu(
             Icon(imageVector = MaterialSymbols.Rounded.KeyboardArrowDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            RadioMenuItem(
-                text = { Text(text = stringResource(MR.strings.neiro_browse_your_languages)) },
-                isChecked = !allLanguages && storeLanguage == null,
-            ) {
-                onDefault()
-                expanded = false
+            if (onDefault != null) {
+                RadioMenuItem(
+                    text = { Text(text = stringResource(MR.strings.neiro_browse_your_languages)) },
+                    isChecked = !allLanguages && storeLanguage == null,
+                ) {
+                    onDefault()
+                    expanded = false
+                }
             }
             RadioMenuItem(
                 text = { Text(text = stringResource(MR.strings.neiro_browse_all_languages)) },

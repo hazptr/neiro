@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,7 +99,11 @@ import neiro.browse.BrowseActions
 import neiro.browse.BrowseHomeContent
 import neiro.browse.BrowseHomeState
 import neiro.browse.BrowseSearchContent
+import neiro.browse.GetSourcesContent
+import neiro.browse.LanguageList
 import neiro.browse.UPDATES
+import neiro.browse.languageRows
+import neiro.browse.languageSheetTitle
 import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.GroupsSummary
@@ -285,8 +290,15 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "updates" to { Tab(TopLevelRoute.Updates) { Updates() } },
     "history" to { Tab(TopLevelRoute.History) { History(message = null) } },
     "browse" to { Tab(TopLevelRoute.Browse) { Browse(selected = null) } },
+    "browse-all" to { Tab(TopLevelRoute.Browse) { Browse(selected = null, state = Shelf.browseAll) } },
     "browse-updates" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES) } },
-    "browse-updating" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES, isRunning = true) } },
+    "browse-updating" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES, Shelf.browseUpdating) } },
+    "browse-sources" to { Tab(TopLevelRoute.Browse) { GetSources(Shelf.browseStores) } },
+    "browse-sources-all" to { Tab(TopLevelRoute.Browse) { GetSources(Shelf.browseStoresAll) } },
+    "browse-languages" to { Sheet({ Browse(selected = null) }) { Languages(Shelf.browseLanguages) } },
+    "browse-languages-all" to {
+        Sheet({ Browse(selected = null, state = Shelf.browseAll) }) { Languages(Shelf.browseAll) }
+    },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
@@ -294,13 +306,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
     "settings-appearance" to { AppearanceScreen.Content() },
+    "settings-appearance-scrolled" to { Scrolled { AppearanceScreen.Content() } },
     "settings-neiro-trackers" to { LoggedIn(listOf(1, 2)) { NeiroSettingsScreen.Content() } },
     "reader" to { Reader() },
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
 @Composable
-private fun Sheet(behind: Screen = { Reading() }, content: Screen) {
+private fun Sheet(behind: Screen = { Reading() }, content: @Composable ColumnScope.() -> Unit) {
     val isTablet = isTabletUi()
     val shape = MaterialTheme.shapes.extraLarge
     behind()
@@ -322,7 +335,7 @@ private fun Sheet(behind: Screen = { Reading() }, content: Screen) {
 }
 
 @Composable
-private fun OverLibrary(content: Screen) = Sheet({ Library(LibraryDisplayMode.ComfortableGrid) }, content)
+private fun OverLibrary(content: Screen) = Sheet({ Library(LibraryDisplayMode.ComfortableGrid) }) { content() }
 
 /** The first category locked, the others hidden, all [open]; or all hidden. */
 @Composable
@@ -846,7 +859,7 @@ private fun Updates() = UpdateScreen(
 )
 
 @Composable
-private fun Browse(selected: String?, isRunning: Boolean = false) = Scaffold { padding ->
+private fun Browse(selected: String?, state: BrowseHomeState = Shelf.browse) = Scaffold { padding ->
     Column(Modifier.padding(padding)) {
         SearchField(
             query = "",
@@ -856,7 +869,7 @@ private fun Browse(selected: String?, isRunning: Boolean = false) = Scaffold { p
             focusRequester = remember { FocusRequester() },
         )
         BrowseHomeContent(
-            state = if (isRunning) Shelf.browseUpdating else Shelf.browse,
+            state = state,
             selected = selected,
             actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
             onSelect = {},
@@ -890,6 +903,31 @@ private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { pad
             contentPadding = PaddingValues(),
         )
     }
+}
+
+@Composable
+private fun GetSources(state: BrowseHomeState) = Scaffold { padding ->
+    GetSourcesContent(
+        state = state,
+        firstRun = false,
+        actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
+        onToggleLanguage = {},
+        onAllLanguagesOff = {},
+        onAddLanguage = {},
+        onToggleStore = {},
+        onToggleAdult = {},
+        contentPadding = padding,
+    )
+}
+
+@Composable
+private fun ColumnScope.Languages(state: BrowseHomeState) {
+    Text(
+        text = stringResource(languageSheetTitle(state)),
+        modifier = Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.headlineSmall,
+    )
+    LanguageList(state, languageRows(state, state.enabledLanguages), onAdd = {}, onAll = {})
 }
 
 @Composable
