@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,12 +95,13 @@ internal fun LibraryHeader(
     count: (Category) -> Int?,
     pages: SwipePages,
     selecting: Boolean,
+    onSearchHeight: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val node = tree.firstOrNull { node -> node.holds(shown.id) } ?: tree.firstOrNull()
     val switcher = ViewSwitcher(rememberViewLooks(), rememberViewMenu(), rememberViewUnlocker())
     Column(modifier) {
-        if (selecting) Spacer(Modifier.height(SELECTING_GAP)) else LibrarySearch(listed)
+        if (selecting) Spacer(Modifier.height(SELECTING_GAP)) else LibrarySearch(listed, onSearchHeight)
         val hasSheet = tree.size > MANY
         if (!LocalViewsAtSide.current && tree.isNotEmpty()) {
             Box(contentAlignment = Alignment.CenterEnd) {
@@ -190,7 +192,7 @@ private fun ViewWords(
 
 /** The field that narrows the [listed] series in place, with the filters. */
 @Composable
-private fun LibrarySearch(listed: Int) {
+private fun LibrarySearch(listed: Int, onHeight: (Int) -> Unit) {
     val actions = LibraryChrome.actions
     val query = actions?.query.orEmpty()
     // The library's own query follows a moment behind what is typed
@@ -221,7 +223,7 @@ private fun LibrarySearch(listed: Int) {
             ),
         ),
         focusRequester = remember { FocusRequester() },
-        modifier = Modifier.onFocusChanged { isFocused = it.hasFocus },
+        modifier = Modifier.onFocusChanged { isFocused = it.hasFocus }.onSizeChanged { onHeight(it.height) },
     )
 }
 
