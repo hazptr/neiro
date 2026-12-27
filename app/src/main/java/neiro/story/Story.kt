@@ -2,6 +2,7 @@ package neiro.story
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
+import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.flow.first
 import neiro.chapters.ChapterSheetModel
@@ -81,7 +83,7 @@ class StoryActions(
 /** The series page in one state: what Mihon's screen knows, where the series stands, and what to do with it. */
 @Stable
 class Story internal constructor(
-    internal val state: MangaViewModel.State.Success,
+    internal val work: ChapterWork,
     internal val nextUpdate: Instant?,
     internal val actions: StoryActions,
     internal val sheet: ChapterSheetModel,
@@ -89,15 +91,23 @@ class Story internal constructor(
     internal val model: StoryViewModel,
     internal val related: List<Manga>,
     internal val view: StoryView,
-    /** The series' kept rows, by URL. */
-    val kept: Map<String, KeptRow>,
-    internal val languages: ChapterLanguages,
     /** Null too where it isn't shown. */
     internal val banner: Banner?,
     /** The chapters are beside the series and come first. */
     val isAtEnd: Boolean,
 ) {
+    internal val state: MangaViewModel.State.Success = work.state
+
     internal val manga: Manga get() = state.manga
+
+    /** Those of the list there are so far. */
+    val rows: List<ChapterList>
+        get() = if (view.arrival.pieces == Arrival.ALL) list.items else list.items.take(view.arrival.rows)
+
+    /** The series' kept rows, by URL. */
+    val kept: Map<String, KeptRow> get() = work.input.kept
+
+    internal val languages: ChapterLanguages get() = work.languages
 
     internal val tracking: PageTracking get() = model.tracking!!
 
@@ -131,6 +141,7 @@ class Story internal constructor(
     internal fun goTo(number: Double) {
         val shown = view.list ?: return
         val at = nearest(list.ordered, number) ?: return
+        view.arrival.finish()
         val isFolded = !view.foldOpen && list.folded.isNotEmpty()
         if (isFolded && at < list.rows) {
             view.foldOpen = true
@@ -151,6 +162,19 @@ class Story internal constructor(
         return scroll
     }
 
+    /** Goes on what the page scrolls: the bars that stand there first. */
+    @Composable
+    internal fun arrives(column: ArrivalColumn): Modifier {
+        val list = view.list.takeIf { column != ArrivalColumn.SERIES }
+        return Modifier.fillMaxWidth().arrives(view.arrival, column, banner != null, isAtEnd, view::color) {
+            list?.firstVisibleItemScrollOffset?.toFloat() ?: 0f
+        }
+    }
+
+    @Composable
+    fun listArrives(isPane: Boolean): Modifier =
+        arrives(if (isPane) ArrivalColumn.CHAPTERS else ArrivalColumn.WHOLE)
+
     /** Says which list the page is in. */
     fun follow(list: LazyListState) {
         view.list = list
@@ -160,13 +184,6 @@ class Story internal constructor(
 /** How many chapters the Show filters take off the list; not those whose languages or other uploads aren't listed. */
 internal val MangaViewModel.State.Success.filteredOut: Int
     get() = chapters.size - listed.hidden.size - processedChapters.size
-
-/** The chapters whose numbers the page says: all that may be listed, whatever its filters hide. */
-@Composable
-internal fun MangaViewModel.State.Success.counted(): List<Chapter> = remember(chapters, listed, downloadedOnly) {
-    val isAnyRead = !downloadedOnly || manga.isLocal()
-    chapters.filter { it.id !in listed.hidden && (isAnyRead || it.isDownloaded) }.map { it.chapter }
-}
 
 /** What the page remembers while it is open. */
 @Stable
@@ -180,37 +197,8 @@ internal class StoryView(
     val bars: BarScroll = BarScroll(),
     isIn: Boolean = true,
 ) {
-    /** Whether the series and its chapters are there. Until the page is in its place it has only its banner and its bars. */
-    var isBuilt by mutableStateOf(isIn)
-        private set
-
-    /** How much of them is seen. */
-    private var seen by mutableFloatStateOf(if (isIn) 1f else 0f)
-
-    val isIn: Boolean get() = seen == 1f
-
-    /** Goes on what is [built][isBuilt] last. */
-    val comesIn: Modifier = Modifier.graphicsLayer { alpha = seen }
-
-    fun build() {
-        isBuilt = true
-    }
-
-    /** Lets them come in once they are built. */
-    suspend fun comeIn(isStill: Boolean) {
-        if (isIn) return
-        snapshotFlow { isBuilt }.first { it }
-        if (isStill) seen = 1f
-        var last = 0L
-        while (!isIn) {
-            withFrameNanos { now ->
-                // The frame that builds them may take long: nothing of this is skipped
-                val millis = if (last == 0L) FRAME_MS else ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS)
-                last = now
-                seen = (seen + millis / FADE_MS).coerceAtMost(1f)
-            }
-        }
-    }
+    /** How the page fills in. */
+    val arrival = Arrival(isIn)
 
     var list: LazyListState? = null
 
@@ -334,9 +322,6 @@ internal class StoryView(
     }
 
     companion object {
-        /** How long the series and its chapters take to come in. */
-        private const val FADE_MS = 70
-
         /** Keeps what is open when the screen turns. */
         val Saver = listSaver<StoryView, Any?>(
             save = {
@@ -373,34 +358,20 @@ fun rememberStory(
         SeriesOpening.view(state.manga.id, foldOpen = !ChapterOrderPreferences.instance.foldRead.get())
     }
     val isStill = rememberStill()
-    LaunchedEffect(view) { view.comeIn(isStill) }
+    LaunchedEffect(view) { view.arrival.run(isStill, { view.list }, { view.pane }) }
     val related by rememberSeriesRelated(state)
     val model = storyOf(state.manga.id)
-    val fromPlace = sheet.first.fromPlace
-    val facts = sheet.first.facts
-    val hidden = sheet.first.hiddenGroups
-    val sorting = state.manga.sorting
-    val key = listOf(state.chapterListItems, state.manga.chapterFlags, model.stand, fromPlace, facts, hidden)
-    val list = remember(key, view.foldOpen) {
-        StoryList.of(
-            listed = state.chapterListItems,
-            descending = state.manga.sortDescending(),
-            stand = model.stand,
-            fromPlace = fromPlace,
-            open = view.foldOpen,
-            byNumber = sorting == Manga.CHAPTER_SORTING_NUMBER || sorting == Manga.CHAPTER_SORTING_SOURCE,
-            // Mihon's setting for gaps counts for these too
-            sources = facts?.takeUnless { state.hideMissingChapters }?.let { StoryList.Sources(it, hidden) },
-        )
+    val work = checkNotNull(sheet.first.work)
+    val list = work.list(view.foldOpen)
+    SideEffect {
+        view.arrival.isWaiting = state.chapters.isEmpty() && state.isRefreshingData
+        view.keepPlace(list)
     }
-    SideEffect { view.keepPlace(list) }
-    val kept = rememberNotOnSource(state.manga)
-    val languages = remember(state.chapterListItems, kept) { ChapterLanguages.of(state.chapterListItems, kept) }
     // On a phone on its side it would take a third of the chapters' height
     val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
-    val story = Story(state, nextUpdate, actions, sheet, list, model, related, view, kept, languages, banner, isAtEnd)
+    val story = Story(work, nextUpdate, actions, sheet, list, model, related, view, banner, isAtEnd)
     AskOnPage(story)
     return story
 }

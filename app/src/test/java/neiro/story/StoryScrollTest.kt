@@ -63,11 +63,11 @@ class StoryScrollTest {
     @Test
     fun `the place is where its row is listed, in every order`() {
         // 9 8 gap 5 4
-        list().placeIndex() shouldBe 4
+        list().placeIndex shouldBe 4
         // 4 5 gap 8 9, and with 1 to 3 before it
-        list(fromPlace = true).placeIndex() shouldBe 0
-        list(fromPlace = true, open = true).placeIndex() shouldBe 3
+        list(fromPlace = true).placeIndex shouldBe 0
+        list(fromPlace = true, open = true).placeIndex shouldBe 3
         // Not listed
-        list(here = 6).placeIndex() shouldBe null
+        list(here = 6).placeIndex shouldBe null
     }
 }

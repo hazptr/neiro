@@ -207,9 +207,7 @@ private fun trackLine(story: Story): TrackLine? {
         return TrackLine(found)
     }
     val shown = own.ifEmpty { tracks }
-    val chapters = story.state.chapters
-    val mine = remember(chapters) { ListEntry.placeOf(chapters.map { it.chapter }) }
-    val last = remember(chapters) { chapters.maxOfOrNull { if (it.chapter.read) it.chapter.chapterNumber else 0.0 } }
+    val (mine, last) = story.work.place to story.work.last
     val stands = furthest(shown.map { it.second }, mine)
         ?: return TrackLine(emptyList()).takeIf { story.tracking.isTrackable }
     return TrackLine(shown.map { it.first }, stands, setOfNotNull(mine, last))

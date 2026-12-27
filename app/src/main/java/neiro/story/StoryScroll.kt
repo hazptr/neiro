@@ -15,14 +15,10 @@ fun storyLabels(story: Story): ScrollLabels {
     val view = story.view
     return remember(list, view) {
         val rows by lazy(LazyThreadSafetyMode.NONE) { chapterLabels(list) }
-        val here = list.placeIndex()
+        val here = list.placeIndex
         ScrollLabels(place = { here?.let { view.chaptersAt + it } }) { rows[it] }
     }
 }
-
-/** Where the chapter reading goes on with is among those listed; null when it isn't. */
-internal fun StoryList.placeIndex(): Int? =
-    items.indexOfFirst { it is ChapterList.Item && it.id == here }.takeIf { here != null && it >= 0 }
 
 /** The number of each row of [list] as it writes it, by the row's key; without one its name. */
 internal fun chapterLabels(list: StoryList): Map<Any, String> = buildMap {

@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mihon.core.navigation.MangaRoute
 import neiro.look.cut.CutOpening
+import neiro.story.Arrival
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
@@ -237,14 +238,11 @@ class SeriesOpeningTest {
         shows(first)
         val page = page(first)
         wait(200)
-        page.isBuilt shouldBe false
+        page.arrival.pieces shouldBe 0
         wait(50)
         SeriesOpening.p shouldBe 1f
-        page.isBuilt shouldBe true
-        page.isIn shouldBe false
-        SeriesOpening.scope.launch { page.comeIn(isStill = false) }
-        wait(120)
-        page.isIn shouldBe true
+        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isIn shouldBe false
     }
 
     @Test
@@ -255,10 +253,10 @@ class SeriesOpeningTest {
         wait(100)
         go(Shelf)
         wait(100)
-        page.isBuilt shouldBe false
+        page.arrival.pieces shouldBe 0
         go(Shelf, first)
         wait(250)
-        page.isBuilt shouldBe true
+        page.arrival.pieces shouldBe Arrival.SERIES
     }
 
     @Test
@@ -267,14 +265,14 @@ class SeriesOpeningTest {
         shows(first)
         wait(400)
         val page = page(first)
-        page.isBuilt shouldBe true
-        page.isIn shouldBe false
+        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isIn shouldBe false
     }
 
     @Test
     fun `a page that doesn't move is whole from the start`() = opening(MaterialOpening(Color.Black)) {
         go(Shelf, first)
-        page(first).isIn shouldBe true
+        page(first).arrival.isIn shouldBe true
     }
 
     @Test
@@ -284,6 +282,6 @@ class SeriesOpeningTest {
         val page = page(first)
         wait(100)
         go(Shelf, first, Settings)
-        page.isBuilt shouldBe true
+        page.arrival.pieces shouldBe Arrival.SERIES
     }
 }

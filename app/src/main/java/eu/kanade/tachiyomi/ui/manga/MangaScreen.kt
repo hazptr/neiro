@@ -87,12 +87,13 @@ fun MangaScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val isStoryKnown = neiro.story.storyOf(mangaId).isKnown
-    if (state is MangaViewModel.State.Loading || !isStoryKnown) {
-        LoadingScreen(neiro.look.afterOpening())
+    val chapterWork = neiro.story.rememberChapterWork(state)
+    if (chapterWork == null || !isStoryKnown) {
+        neiro.story.StoryWaits()
         return
     }
 
-    val successState = state as MangaViewModel.State.Success
+    val successState = chapterWork.state
     val isHttpSource = remember { successState.source is HttpSource }
 
     LaunchedEffect(successState.manga, viewModel.source) {
@@ -107,7 +108,7 @@ fun MangaScreen(
         }
     }
 
-    val chapterSheet = neiro.chapters.rememberChapterSheetModel(viewModel, successState)
+    val chapterSheet = neiro.chapters.rememberChapterSheetModel(viewModel, chapterWork)
     MangaScreen(
         state = successState,
         snackbarHostState = viewModel.snackbarHostState,
@@ -184,7 +185,7 @@ fun MangaScreen(
     var showScanlatorsDialog by remember { mutableStateOf(false) }
 
     val onDismissRequest = { viewModel.dismissDialog() }
-    when (val dialog = successState.dialog) {
+    when (val dialog = (state as MangaViewModel.State.Success).dialog) {
         null -> {}
         MangaViewModel.Dialog.RemoveFromLibrary -> {
             RemoveMangaDialog(
