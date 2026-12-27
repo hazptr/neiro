@@ -5,6 +5,7 @@ import dev.icerock.moko.resources.StringResource
 import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageDisplay
 import neiro.preview.ChapterLanguageFilter
+import neiro.story.ChapterWork
 import neiro.uploads.ChapterUploads
 import neiro.uploads.GroupCoverage
 import neiro.uploads.GroupFacts
@@ -54,6 +55,7 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
  * @property facts what the title's groups have; null until known.
  * @property shows how many of the chapters listed credit each group, by its normalized name.
  * @property usualGroup the group most of them are by ([usualGroup]).
+ * @property work what the rest was made from.
  * @property sorting one of Mihon's `Manga.CHAPTER_SORTING_*` modes.
  * @property fromPlace whether the chapters are listed from your place, whatever [sorting] says.
  * @property displayMode one of Mihon's `Manga.CHAPTER_DISPLAY_*` modes.
@@ -81,6 +83,7 @@ data class ChapterSheetState(
     val facts: GroupFacts? = null,
     val shows: Map<String, Int> = emptyMap(),
     val usualGroup: String? = null,
+    val work: ChapterWork? = null,
 ) {
 
     /**

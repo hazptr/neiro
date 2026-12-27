@@ -44,6 +44,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** What stands above the chapters: the series, unless it is beside them ([isPane], [StoryPane]), and how many there are. */
 fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) {
+    val pieces = story.view.arrival.pieces
+    if (pieces < if (isPane) Arrival.ABOVE else Arrival.SERIES) return@with
     var count = 0
     fun part(key: String, content: @Composable () -> Unit) {
         item(key = key, contentType = key) { content() }
@@ -54,6 +56,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
     } else {
         part("story-about") { StoryHeader(story, isPane = false) }
     }
+    if (pieces < Arrival.ABOVE) return@with
     if (story.state.chapters.isNotEmpty()) part("story-facts") { StoryFacts(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
     part("story-notes") {
@@ -68,7 +71,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
         part("story-like-this") { LikeThis(story) }
     }
     part("story-unmatched") {
-        Column { UnmatchedChips(story.state, enabled = !story.state.isAnySelected) }
+        Column { UnmatchedChips(story.work, enabled = !story.state.isAnySelected) }
     }
     val aboveLine = count
     if (story.list.folded.isNotEmpty()) part("story-fold") { FoldLine(story) }
@@ -84,7 +87,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
 
 /** Where the chapters stand beside the series: their line goes on after the last one, into the foot's. */
 fun storyTail(list: LazyListScope, story: Story) = with(list) {
-    if (story.list.items.isEmpty()) return@with
+    if (story.view.arrival.pieces < Arrival.ALL || story.list.items.isEmpty()) return@with
     item(key = LINE_END, contentType = LINE_END) {
         val cover = movingCoverColors(story.manga.asMangaCover())
         val rail = Rail(
@@ -102,15 +105,17 @@ internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
-    if (story.isRead) return@with
+    if (story.view.arrival.pieces < Arrival.ALL || story.isRead) return@with
     item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
 }
 
 /** The series' own side where the screen has room for two. */
 @Composable
 fun StoryPane(story: Story) {
-    Column {
+    Column(story.arrives(ArrivalColumn.SERIES)) {
+        if (story.view.arrival.pieces < Arrival.SERIES) return@Column
         StoryHeader(story, isPane = true)
+        if (story.view.arrival.pieces < Arrival.ALL) return@Column
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)
     }
@@ -120,7 +125,7 @@ fun StoryPane(story: Story) {
 @Composable
 private fun HiddenDownloads(story: Story) {
     if (story.state.chapters.isEmpty()) return
-    val hidden = rememberHiddenDownloads(story.state)
+    val hidden = rememberHiddenDownloads(story.manga, story.work)
     if (hidden > 0) {
         Quiet(
             text = pluralStringResource(MR.plurals.neiro_downloads_hidden, hidden, hidden),

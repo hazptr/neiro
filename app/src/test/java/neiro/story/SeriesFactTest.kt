@@ -3,15 +3,11 @@ package neiro.story
 import io.kotest.matchers.shouldBe
 import neiro.place.SeriesStand.Kind
 import org.junit.jupiter.api.Test
-import tachiyomi.domain.chapter.model.Chapter
 
 class SeriesFactTest {
 
-    private fun chapters(all: Int, read: Int) =
-        List(all) { Chapter.create().copy(id = it + 1L, read = it < read) }
-
     private fun fact(stands: Kind, all: Int, read: Int, nextDay: String? = null) =
-        SeriesFact.of(stands, chapters(all, read), nextDay)
+        SeriesFact.of(stands, all, read, nextDay)
 
     @Test
     fun `a series not started has so many chapters`() {
@@ -20,10 +16,8 @@ class SeriesFactTest {
     }
 
     @Test
-    fun `in the middle all unread ones count, also those before your place`() {
+    fun `in the middle the unread ones count`() {
         fact(Kind.MIDDLE, 48, 38, "Friday") shouldBe SeriesFact.Unread(10)
-        val skipped = chapters(48, 38).mapIndexed { at, it -> if (at < 3) it.copy(read = false) else it }
-        SeriesFact.of(Kind.MIDDLE, skipped, null) shouldBe SeriesFact.Unread(13)
     }
 
     @Test

@@ -14,12 +14,14 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mihon.core.navigation.MangaRoute
 import neiro.look.cut.CutOpening
+import neiro.story.Arrival
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
@@ -111,11 +113,11 @@ class SeriesOpeningTest {
     }
 
     @Test
-    fun `a series opens in 300 ms and is over once the list is gone`() = opening {
+    fun `a series opens in 220 ms and is over once the list is gone`() = opening {
         go(Shelf, first)
         SeriesOpening.p shouldBe 0f
         shows(first)
-        wait(330)
+        wait(250)
         SeriesOpening.p shouldBe 1f
         SeriesOpening.move.shouldNotBeNull().isMoving shouldBe false
         leaves(Shelf)
@@ -225,5 +227,61 @@ class SeriesOpeningTest {
         go(Shelf, first)
         SeriesOpening.p shouldBe 1f
         SeriesOpening.move.shouldNotBeNull().isMoving shouldBe false
+    }
+
+    private fun page(route: MangaRoute) =
+        SeriesOpening.view(route.mangaId, foldOpen = true).also { SeriesOpening.page(route.mangaId, it) }
+
+    @Test
+    fun `a page builds what takes long with the last step of its way`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(200)
+        page.arrival.pieces shouldBe 0
+        wait(50)
+        SeriesOpening.p shouldBe 1f
+        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isIn shouldBe false
+    }
+
+    @Test
+    fun `a page left on its way builds nothing until it comes after all`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(100)
+        go(Shelf)
+        wait(100)
+        page.arrival.pieces shouldBe 0
+        go(Shelf, first)
+        wait(250)
+        page.arrival.pieces shouldBe Arrival.SERIES
+    }
+
+    @Test
+    fun `a page whose series is known late comes in at once`() = opening {
+        go(Shelf, first)
+        shows(first)
+        wait(400)
+        val page = page(first)
+        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isIn shouldBe false
+    }
+
+    @Test
+    fun `a page that doesn't move is whole from the start`() = opening(MaterialOpening(Color.Black)) {
+        go(Shelf, first)
+        page(first).arrival.isIn shouldBe true
+    }
+
+    @Test
+    fun `another screen over a page on its way lets it be built`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(100)
+        go(Shelf, first, Settings)
+        page.arrival.pieces shouldBe Arrival.SERIES
     }
 }

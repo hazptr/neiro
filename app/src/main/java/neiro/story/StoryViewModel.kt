@@ -16,8 +16,10 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -32,6 +34,7 @@ import neiro.track.AskTracking
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
 import neiro.track.TrackFinder
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
@@ -64,6 +67,7 @@ class StoryViewModel(
     private val auto: AutoTracking,
     private val ask: AskTracking,
     private val getManga: GetManga,
+    private val chapters: ChapterRepository,
 ) : ViewModel() {
 
     private var place: SeriesPlace? by mutableStateOf(null)
@@ -87,6 +91,24 @@ class StoryViewModel(
     /** Whether [tracks] and [tracking] are read: they are there from the first frame on, or not at all. */
     var isKnown by mutableStateOf(false)
         private set
+
+    private val inputs = MutableStateFlow<ChapterInput?>(null)
+
+    /** The newest there is, null until there is one. */
+    var work: ChapterWork? by mutableStateOf(null)
+        private set
+
+    init {
+        val worker = ChapterWork.Worker { chapters.getChapterByMangaId(it) }
+        viewModelScope.launch {
+            // What comes in while it works is done next, and only the last of it
+            inputs.filterNotNull().map(worker::work).flowOn(Dispatchers.Default).collect { work = it }
+        }
+    }
+
+    internal fun workOn(input: ChapterInput) {
+        inputs.value = input
+    }
 
     /** Follows the series [id], from the first call on. */
     fun start(id: Long) {

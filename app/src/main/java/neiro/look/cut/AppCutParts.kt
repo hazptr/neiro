@@ -45,10 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import neiro.look.AppLookParts
+import neiro.look.ArrivalPart
 import neiro.look.BarMetrics
 import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
+import neiro.look.CutArrival
 import neiro.look.Foot
 import neiro.look.HeaderTitle
 import neiro.look.LookChip
@@ -481,6 +483,12 @@ internal object AppCutParts : AppLookParts() {
 
     @Composable
     override fun opening() = CutOpening
+
+    @Composable
+    override fun arrival(): ArrivalPart {
+        val colors = lookColors
+        return remember(colors) { CutArrival(colors) }
+    }
 
     @Composable
     override fun readerBars(bars: LookReaderBars): Boolean {

@@ -76,11 +76,11 @@ internal fun DrawScope.headerLine(
     cy: Float,
     peak: Float = 7.dp.toPx(),
     out: Float = 1f,
+    spread: Float = 68.dp.toPx(),
 ) {
     val first = centre * (1 - out)
     val last = centre + (size.width - centre) * out
     restLine(first, last, cy, rule)
-    val spread = 68.dp.toPx()
     val from = centre - spread * 2.5f
     val to = centre + spread * 2.5f
     val high = (0.4f + out).coerceAtMost(1f)

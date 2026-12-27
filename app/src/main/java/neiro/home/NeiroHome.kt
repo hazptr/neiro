@@ -199,7 +199,9 @@ private fun SetUpHome(
     TabEvents(tabNavigator, bar)
     // Back closes the series beside them first
     val beside = LocalBeside.current?.open != null
-    BackHandler(enabled = tabNavigator.canPop && !beside) {
+    // Still here for a moment after a page has opened over it
+    val isInFront = LocalNavigator.current.previous == null
+    BackHandler(enabled = tabNavigator.canPop && !beside && isInFront) {
         // From one of Home's lists to Reading first
         if (place != current) tabNavigator.replaceAll(HomeRoute) else tabNavigator.pop()
     }

@@ -71,9 +71,6 @@ fun rememberOpeningNavEntryDecorator(): NavEntryDecorator<NavKey> = remember {
     }
 }
 
-/** Not drawn while a series opens: what it says would be over before it is read. */
-fun afterOpening(): Modifier = Modifier.drawWithContent { if (SeriesOpening.move?.isMoving != true) drawContent() }
-
 /** A screen as it was drawn last, for as long as it moves: one that is gone before it is over is drawn from it. */
 internal class ScreenPicture {
     var layer: GraphicsLayer? = null

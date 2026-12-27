@@ -150,6 +150,8 @@ import neiro.setup.RestoreProgress
 import neiro.setup.RestoreStage
 import neiro.setup.SetupFirst
 import neiro.story.COVER_TOP
+import neiro.story.ChapterInput
+import neiro.story.ChapterWork
 import neiro.story.FactLine
 import neiro.story.GoToIcon
 import neiro.story.LineWord
@@ -187,6 +189,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Locale
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
@@ -517,6 +520,19 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
             ),
         )
     }
+    val work = remember {
+        val input = ChapterInput(
+            state = state,
+            stand = null,
+            kept = emptyMap(),
+            fromPlace = true,
+            hiddenLanguages = emptySet(),
+            mode = ChapterUploads.Mode.ALL_UPLOADS,
+            ranking = emptyList(),
+            locale = Locale.getDefault(),
+        )
+        runBlocking { ChapterWork.Worker { chapters.map { it.chapter } }.work(input) }
+    }
     val sheet = ChapterSheetState(
         unread = TriState.DISABLED,
         downloaded = TriState.DISABLED,
@@ -534,6 +550,7 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
         displayMode = Manga.CHAPTER_DISPLAY_NAME,
         languageDisplay = ChapterLanguageDisplay.NAME,
         thumbnails = false,
+        work = work,
     )
     val noActions = ChapterSheetActions(
         {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},

@@ -32,12 +32,14 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import neiro.look.AppLookParts
+import neiro.look.ArrivalPart
 import neiro.look.BarMetrics
 import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.Foot
 import neiro.look.HeaderTitle
+import neiro.look.LineArrival
 import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
@@ -317,6 +319,12 @@ internal object AppLineParts : AppLookParts() {
     override fun opening(): OpeningPart {
         val colors = lookColors
         return remember(colors) { LineOpening(colors) }
+    }
+
+    @Composable
+    override fun arrival(): ArrivalPart {
+        val colors = lookColors
+        return remember(colors) { LineArrival(colors) }
     }
 
     @Composable

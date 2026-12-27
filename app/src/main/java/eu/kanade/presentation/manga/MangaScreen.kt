@@ -392,7 +392,7 @@ private fun MangaScreenSmallImpl(
                 labels = neiro.story.storyLabels(story),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.fillMaxHeight().then(story.listArrives(isPane = false)),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
@@ -405,7 +405,7 @@ private fun MangaScreenSmallImpl(
                     sharedChapterItems(
                         story = story,
                         manga = state.manga,
-                        chapters = story.list.items,
+                        chapters = story.rows,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
@@ -595,7 +595,7 @@ fun MangaScreenLargeImpl(
                         labels = neiro.story.storyLabels(story),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.fillMaxHeight(),
+                            modifier = Modifier.fillMaxHeight().then(story.listArrives(isPane = true)),
                             state = chapterListState,
                             contentPadding = PaddingValues(
                                 top = contentPadding.calculateTopPadding(),
@@ -607,7 +607,7 @@ fun MangaScreenLargeImpl(
                             sharedChapterItems(
                                 story = story,
                                 manga = state.manga,
-                                chapters = story.list.items,
+                                chapters = story.rows,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,

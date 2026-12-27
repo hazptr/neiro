@@ -37,12 +37,13 @@ import mihon.icons.materialsymbols.rounded.Link
 import neiro.chapters.ChapterPicker
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
+import neiro.story.ChapterWork
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** Whether [item] is an unmatched download ([isUnmatched]), as the series page lists it. */
-private fun unmatched(item: ChapterList.Item, kept: Map<String, KeptRow>): Boolean =
+internal fun unmatched(item: ChapterList.Item, kept: Map<String, KeptRow>): Boolean =
     isUnmatched(item.chapter, kept, item.downloadState == Download.State.DOWNLOADED)
 
 /**
@@ -52,14 +53,12 @@ private fun unmatched(item: ChapterList.Item, kept: Map<String, KeptRow>): Boole
  * unmatched rows ([MatchDismissals]); a source whose rows are all older than that shows none.
  */
 @Composable
-internal fun UnmatchedChips(state: MangaViewModel.State.Success, enabled: Boolean) {
-    val kept = rememberNotOnSource(state.manga)
+internal fun UnmatchedChips(work: ChapterWork, enabled: Boolean) {
+    val manga = work.state.manga
     val graph = remember { matchGraph() }
-    val dismissed = remember(state.manga.source, state.manga.url) { graph.matchDismissals.dismissedUpTo(state.manga) }
+    val dismissed = remember(manga.source, manga.url) { graph.matchDismissals.dismissedUpTo(manga) }
     val dismissedUpTo by remember(dismissed) { dismissed.changes() }.collectAsState(dismissed.get())
-    val bySource = remember(state.chapters, kept) {
-        state.chapters.filter { unmatched(it, kept) }.groupBy { kept.getValue(it.chapter.url).origin.orEmpty() }
-    }
+    val bySource = work.unmatched
     bySource.forEach { (origin, rows) ->
         val ids = rows.map { it.id }
         if (!MatchDismissals.shown(ids, dismissedUpTo)) return@forEach
@@ -67,7 +66,7 @@ internal fun UnmatchedChips(state: MangaViewModel.State.Success, enabled: Boolea
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled) { graph.matchRequests.open(MatchRequest.Sheet(state.manga.id, origin)) }
+                .clickable(enabled = enabled) { graph.matchRequests.open(MatchRequest.Sheet(manga.id, origin)) }
                 .padding(start = 16.dp),
         ) {
             Text(
@@ -79,7 +78,7 @@ internal fun UnmatchedChips(state: MangaViewModel.State.Success, enabled: Boolea
                 modifier = Modifier.weight(1f),
             )
             IconButton(
-                onClick = { graph.matchDismissals.dismiss(state.manga, bySource.values.flatten().map { it.id }) },
+                onClick = { graph.matchDismissals.dismiss(manga, bySource.values.flatten().map { it.id }) },
                 enabled = enabled,
             ) {
                 Icon(
