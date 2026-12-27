@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,7 +181,10 @@ internal fun GetSourcesContent(
                     stringResource(MR.strings.neiro_browse_language_count, languageName(language), list.size),
                 ) {
                     if (index == 0 && state.stores.size > 1) {
-                        StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                        // Many names leave the heading its half
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                        }
                     }
                 }
             }
@@ -204,7 +208,9 @@ internal fun GetSourcesContent(
         if (sections.isEmpty() && state.stores.size > 1 && state.hiddenStores.isNotEmpty()) {
             item(key = "stores-only") {
                 SectionHeader(stringResource(MR.strings.neiro_browse_in_your_stores)) {
-                    StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        StoreMenu(stores = state.stores, hidden = state.hiddenStores, onToggle = onToggleStore)
+                    }
                 }
             }
         }

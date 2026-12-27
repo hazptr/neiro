@@ -286,6 +286,19 @@ internal object Shelf {
         )
     }
 
+    /** Nothing installed, and all but one of many stores shown. */
+    val browseStores = browse.copy(
+        installed = emptyList(),
+        sources = emptyList(),
+        offers = offers,
+        browsableOffers = offers,
+        stores =
+        browse.stores + listOf("The Harbour Lending Library", "Night Train Reading Room").mapIndexed { at, name ->
+            store.copy(indexUrl = "https://neiro.invalid/store/$at", name = name)
+        },
+        hiddenStores = setOf("https://neiro.invalid/store/1"),
+    )
+
     val browseUpdating = browse.copy(
         steps = mapOf(
             "shelf.1" to InstallStep.Pending,

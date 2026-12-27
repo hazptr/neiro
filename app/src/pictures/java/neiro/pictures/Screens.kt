@@ -98,6 +98,7 @@ import neiro.browse.BrowseActions
 import neiro.browse.BrowseHomeContent
 import neiro.browse.BrowseHomeState
 import neiro.browse.BrowseSearchContent
+import neiro.browse.GetSourcesContent
 import neiro.browse.UPDATES
 import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
@@ -287,6 +288,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "browse" to { Tab(TopLevelRoute.Browse) { Browse(selected = null) } },
     "browse-updates" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES) } },
     "browse-updating" to { Tab(TopLevelRoute.Browse) { Browse(UPDATES, isRunning = true) } },
+    "browse-sources" to { Tab(TopLevelRoute.Browse) { GetSources(Shelf.browseStores) } },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
@@ -890,6 +892,20 @@ private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { pad
             contentPadding = PaddingValues(),
         )
     }
+}
+
+@Composable
+private fun GetSources(state: BrowseHomeState) = Scaffold { padding ->
+    GetSourcesContent(
+        state = state,
+        firstRun = false,
+        actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
+        onToggleLanguage = {},
+        onAddLanguage = {},
+        onToggleStore = {},
+        onToggleAdult = {},
+        contentPadding = padding,
+    )
 }
 
 @Composable

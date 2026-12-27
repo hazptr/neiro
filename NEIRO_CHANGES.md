@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 11
 ### Fixed
 - The filter sheet staying tall after closing one of its groups.
+- Get sources: the first language written downwards next to long store names.
 
 ## Next 10
 Needs Android 10 or newer.
