@@ -915,7 +915,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `FirstOpening.opened` after the loader: the first time it measures the pages, those on the device before the chapter
   shows, the others as the reader loads them. It holds the chapter until the coroutine `loadChapter` was called in has ended,
   so that has to go on until `viewerChapters` has it. `ReaderActivity`: `AutomaticModeSwitch.watch` makes the viewer anew when the
-  mode changed, and the bars get the mode it came to. The sheets name it with `modeName` (`ReadingModeSelectDialog`, which
+  mode changed, and the bars get the mode it came to; `ReaderNavigationOverlayState.forget` keeps the tap zones from showing for it. The sheets name it with `modeName` (`ReadingModeSelectDialog`, which
   then lists it with the modes in place of its button, `ReadingModePage`, `WebGpuViewerSettings`), and `SettingsReaderScreen`'s
   first setting is `defaultModeChoice()` with `defaultModes()`. Whatever reads `defaultReadingMode` for a series has to ask
   `AutomaticMode` first; Home does in `neiro.live.PageByPage`.
@@ -944,7 +944,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   file in. `neiro.reader.FirstFrame` cuts the first frame out as a file of its own, which `WebGpuViewer.showFirstFrame`
   shows until the whole one goes on from it in `decodeInto` (`startStreamDecode`, `decodeReaderPage`). `HttpPageLoader`
   gives every page it loads a `downloadStream` (`streamsPages`, from `ReaderViewModel` through `ChapterLoader`), also the
-  ones the viewer hasn't asked for yet.
+  ones the viewer hasn't asked for yet; so pages wait for their bytes off the one decoding thread (`decodeStream`), or one
+  would hold up the page being read.
 - **Smooth long strip on slow devices (standard viewer):** `ImageDecoder.decodeStrips` makes hardware bitmaps
   (`toStrip`), at most 4096 rows each (`MAX_STRIP_SIDE`, Mihon's `MAX_STRIP_WIDTH`), so nothing uploads while a frame
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`

@@ -1393,33 +1393,37 @@ open class WebGpuViewer(
             if (!pageInCache(page) || page.isDecoded || page.streamedFrom?.get() === live) return
             page.streamedFrom = WeakReference(live)
         }
-        // Off the one streaming thread, which it would hold until the whole animation is in
         scope.launch(Dispatchers.IO) {
-            try {
+            val isLeft = try {
                 val reader = live.reader()
                 val first = FirstFrameReader(reader) { awaitBytes(page, reader) }
-                if (first.isAnimation()) reader.use { showFirstFrame(page, first) }
+                // Its first frame shows by itself; the rest waits for the whole file
+                !first.isAnimation().also { if (it) reader.use { showFirstFrame(page, first) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.DEBUG) { "No first frame while downloading: ${e.message}" }
+                false
             } catch (e: OutOfMemoryError) {
                 logcat(LogPriority.WARN) { "First frame ran out of memory" }
+                false
             }
+            if (isLeft) decodeStream(page, live)
         }
-        scope.launch(streamDispatcher) {
+    }
+
+    /** The one thread all pages are decoded on as they come in: none may hold it while it waits for its bytes. */
+    private suspend fun decodeStream(page: ViewerReaderPage, live: DownloadStream) {
+        withContext(streamDispatcher) {
             val claimed = synchronized(lock) {
                 val ok = pageInCache(page) && !page.isDecoded && page.page.status == Page.State.DownloadImage
                 if (ok) page.streaming = true
                 ok
             }
-            if (!claimed) return@launch
+            if (!claimed) return@withContext
             // Paced by the download, so this is mostly how long that took.
             val started = SystemClock.uptimeMillis()
             try {
-                // Its first frame shows by itself; the rest waits for the whole file
-                val head = live.reader()
-                if (FirstFrameReader(head) { awaitBytes(page, head) }.isAnimation()) return@launch
                 live.reader().use { reader ->
                     // available() 0 stops the read after the header.
                     val headerOnly = object : FilterInputStream(reader) {
@@ -1430,15 +1434,16 @@ open class WebGpuViewer(
                     ImageDecoder.open(headerOnly, complete = false).let { dec ->
                         var fed = false
                         var fedAt = 0L
-                        // Blocks for new bytes: decoding again on none only repeats work.
+                        // Waits for new bytes: decoding again on none only repeats work.
                         buildPage(page, dec, streaming = true) {
                             if (fed) return@buildPage false
-                            while (reader.available() == 0 && !reader.ended) {
-                                if (!synchronized(lock) { pageInCache(page) }) return@buildPage false
-                                reader.await(1, STREAM_WAIT_MS)
+                            val isWanted = withContext(Dispatchers.IO) {
+                                awaitBytes(page, reader).also {
+                                    val gap = fedAt + STREAM_BATCH_MS - SystemClock.uptimeMillis()
+                                    if (it && gap > 0) reader.await(Int.MAX_VALUE, gap)
+                                }
                             }
-                            val gap = fedAt + STREAM_BATCH_MS - SystemClock.uptimeMillis()
-                            if (gap > 0) reader.await(Int.MAX_VALUE, gap)
+                            if (!isWanted) return@buildPage false
                             while (reader.available() > 0) dec.pushData(chunk, 0, reader.read(chunk))
                             fedAt = SystemClock.uptimeMillis()
                             if (reader.ended) {
@@ -1543,7 +1548,7 @@ open class WebGpuViewer(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
-        feed: () -> Boolean,
+        feed: suspend () -> Boolean,
     ) {
         var kept = false
         try {
@@ -1557,7 +1562,7 @@ open class WebGpuViewer(
         page: ViewerReaderPage,
         dec: ImageDecoder,
         streaming: Boolean,
-        feed: () -> Boolean,
+        feed: suspend () -> Boolean,
         keep: () -> Unit,
     ) {
         // The decoder hands the map over unapplied - see ImageDecoder.Gainmap - because how

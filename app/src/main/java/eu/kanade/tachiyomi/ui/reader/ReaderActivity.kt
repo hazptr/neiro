@@ -405,7 +405,10 @@ class ReaderActivity : BaseActivity() {
             .launchIn(lifecycleScope)
         neiro.library.LockedSeries.guardReader(this, viewModel.mangaId)
         neiro.home.HomeReader.attach(this) { viewer }
-        neiro.reader.AutomaticModeSwitch.watch(this, { viewer }, ::remakeViewer)
+        neiro.reader.AutomaticModeSwitch.watch(this, { viewer }) {
+            navigationOverlayState.forget()
+            remakeViewer()
+        }
         neiro.reader.HighQualityFailure.watch(this) {
             if (viewer is WebGpuViewer) {
                 // Else saved already, when the app went to the background

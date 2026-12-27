@@ -85,6 +85,11 @@ class ReaderNavigationOverlayState {
         visible = true
     }
 
+    /** The next zones count as the first: nobody picked them. */
+    fun forget() {
+        navigation = null
+    }
+
     fun hide() {
         visible = false
     }
