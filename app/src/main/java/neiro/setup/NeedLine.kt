@@ -3,6 +3,7 @@ package neiro.setup
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,7 @@ private fun settling(need: Need?): () -> Unit {
     val graph = remember { context.metroGraph<SetupGraph>() }
     val pick = rememberRestorePicker()
     var addStore by remember { mutableStateOf(false) }
+    var notMoved by remember { mutableStateOf<Need.NotMoved?>(null) }
     var details by remember { mutableStateOf<FileProblem?>(null) }
 
     if (addStore) AddStoreDialog(onDismissRequest = { addStore = false })
@@ -95,6 +97,7 @@ private fun settling(need: Need?): () -> Unit {
             graph.restore.problemSeen()
         }
     }
+    notMoved?.let { NotMovedDialog(it) { notMoved = null } }
     return {
         when (need) {
             null -> Unit
@@ -116,7 +119,9 @@ private fun settling(need: Need?): () -> Unit {
                 openLog(context, graph.restore.log.get())
                 graph.restore.failed.set(0)
             }
-            Need.NoFolder -> DownloadLocation.choose(graph.restore.startFolder())
+            Need.FolderGone -> DownloadLocation.choose(graph.restore.startFolder())
+            is Need.Moving -> DownloadLocation.graph().ownDownloads.cancel()
+            is Need.NotMoved -> notMoved = need
             is Need.OldMusic -> context.metroGraph<OldMusicGraph>().oldMusic.settle(need.line)
             is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
         }
@@ -190,6 +195,47 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
             LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(horizontal = appLook.margin))
         }
     }
+}
+
+/** The move of the downloads to the folder picked, in the settings it was picked in. */
+@Composable
+fun DownloadsMoveLine() {
+    currentNeeds().firstOrNull {
+        it is Need.Moving || it is Need.NotMoved || it is Need.FolderGone
+    }?.let { NeedLine(it) }
+}
+
+/** Downloads wait until they are moved, or the folder is given up. */
+@Composable
+private fun NotMovedDialog(need: Need.NotMoved, onDismissRequest: () -> Unit) {
+    val context = LocalContext.current
+    val ownDownloads = remember { DownloadLocation.graph().ownDownloads }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(needText(need)) },
+        text = need.space?.let {
+            {
+                val space = stringResource(MR.strings.neiro_old_music_space)
+                Text(listOf(space, Formatter.formatShortFileSize(context, it)).dotted())
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismissRequest()
+                    ownDownloads.start()
+                },
+            ) { Text(stringResource(MR.strings.action_retry)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    onDismissRequest()
+                    ownDownloads.cancel()
+                },
+            ) { Text(stringResource(MR.strings.neiro_storage_keep)) }
+        },
+    )
 }
 
 /** The restore running now, in the settings it was started from. */
@@ -285,7 +331,9 @@ internal fun needText(need: Need): String = when (need) {
     is Need.NotDownloaded -> stringResource(MR.strings.neiro_sources_not_downloaded, need.sources.size)
     is Need.Elsewhere -> stringResource(MR.strings.neiro_sources_elsewhere, need.sources.size)
     is Need.NotRestored -> stringResource(MR.strings.neiro_restore_failed, need.count)
-    Need.NoFolder -> stringResource(MR.strings.no_location_set)
+    Need.FolderGone -> stringResource(MR.strings.neiro_old_music_lost)
+    is Need.Moving -> stringResource(MR.strings.neiro_migration_moving)
+    is Need.NotMoved -> stringResource(MR.strings.neiro_storage_not_moved)
     is Need.OldMusic -> oldMusicText(need.line)
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
@@ -297,14 +345,14 @@ private fun missing(sources: List<Long>): String =
 
 private val Need.action: StringResource
     get() = when (this) {
-        is Need.Restoring, is Need.Getting -> MR.strings.action_cancel
+        is Need.Restoring, is Need.Getting, is Need.Moving -> MR.strings.action_cancel
         Need.Stopped -> MR.strings.action_restore
         is Need.BadFile -> MR.strings.neiro_browse_details
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
         is Need.Missing -> MR.strings.neiro_sources_get
         is Need.NoStore -> MR.strings.neiro_browse_add_store
-        is Need.Elsewhere, is Need.NotRestored, is Need.Updating -> MR.strings.neiro_setup_show
-        Need.NoFolder -> MR.strings.neiro_setup_choose
+        is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved -> MR.strings.neiro_setup_show
+        Need.FolderGone -> MR.strings.neiro_setup_choose
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
     }
@@ -312,6 +360,7 @@ private val Need.action: StringResource
 private val Need.share: Float?
     get() = when (this) {
         is Need.Restoring -> share
+        is Need.Moving -> share
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
         is Need.Updating -> done / total.coerceAtLeast(1).toFloat()
         is Need.OldMusic -> (line as? OldMusicLine.Running)?.share

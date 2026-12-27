@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.download
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -242,7 +241,7 @@ fun DownloadQueueScreen() {
 
         DownloadQueueList(
             sections = downloadList,
-            lazyListState = rememberLazyListState(),
+            lazyListState = neiro.look.rememberBarList(),
             contentPadding = contentPadding,
             onReorder = viewModel::reorder,
             onMove = viewModel::move,

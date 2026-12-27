@@ -49,6 +49,9 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
     /** A horizontal swipe moves to the next or previous tab, and through Home's words. */
     val swipeTabs = preferenceStore.getBoolean("pref_neiro_swipe_tabs", true)
 
+    /** The search, the words and the tabs go as a list scrolls down, and come back as it scrolls up. */
+    val hideBars = preferenceStore.getBoolean("pref_neiro_hide_bars", true)
+
     /** The library was seen with series in it. App state, so a new install opens one again. */
     val libraryOpened = preferenceStore.getBoolean(Preference.appStateKey("neiro_library_opened"), false)
 

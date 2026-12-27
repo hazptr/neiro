@@ -23,6 +23,10 @@ enum class Look(internal val style: LookStyle) {
     /** Its [LoadingMark], for one place. */
     fun loading(): LoadingMark = style.loading()
 
+    /** What it draws with in a [LookTheme] with these parameters. */
+    fun colorsOver(theme: ColorScheme, defaultTheme: Boolean, dark: Boolean, black: Boolean): LookColors =
+        style.colorsOver(theme, defaultTheme, dark, black)
+
     /** What [mark] is drawn with outside a [LookTheme], whose parameters these are. */
     fun loadingColors(
         mark: LoadingMark,
@@ -31,7 +35,7 @@ enum class Look(internal val style: LookStyle) {
         dark: Boolean,
         black: Boolean,
     ): LoadingColors {
-        val colors = style.colorsOver(theme, defaultTheme, dark, black)
+        val colors = colorsOver(theme, defaultTheme, dark, black)
         return mark.colors(colors, style.scheme(theme, colors))
     }
 

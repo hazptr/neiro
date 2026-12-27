@@ -36,6 +36,7 @@ import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import neiro.look.HorizontalDivider
+import neiro.look.header
 import neiro.ui.SnackbarHost
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.source.model.StubSource
@@ -98,8 +99,10 @@ fun BrowseSourceScreen(
         setAssistUrl((source as? HttpSource)?.getHomeUrl())
     }
 
+    val bars = neiro.look.rememberBarScroll(state.listing, viewModel.displayMode)
     Scaffold(
-        topBar = {
+        modifier = bars.list,
+        topBar = bars.header {
             Column(
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surface)

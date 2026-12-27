@@ -163,7 +163,7 @@ internal fun oldMusicText(line: OldMusicLine): String = when (line) {
     is OldMusicLine.Stopped -> stringResource(MR.strings.neiro_updates_stopped, line.at, line.total)
     is OldMusicLine.Failed -> stringResource(MR.strings.neiro_old_music_left, line.chapters)
     OldMusicLine.Lost -> stringResource(MR.strings.neiro_old_music_lost)
-    OldMusicLine.NoFolder -> stringResource(MR.strings.no_location_set)
+    OldMusicLine.NoFolder -> stringResource(MR.strings.neiro_old_music_lost)
 }
 
 internal val OldMusicLine.action: StringResource

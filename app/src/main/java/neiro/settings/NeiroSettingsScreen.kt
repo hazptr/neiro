@@ -5,7 +5,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -20,8 +19,6 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
-import neiro.app.IconSheet
-import neiro.app.iconPreference
 import neiro.discover.DiscoverGraph
 import neiro.gestures.GesturesScreen
 import neiro.home.HomeGraph
@@ -35,12 +32,8 @@ import neiro.home.TakeBackDialog
 import neiro.library.LibraryViews
 import neiro.library.SeriesKey
 import neiro.library.rememberViewUnlocker
-import neiro.look.Look
-import neiro.look.LookPreferences
 import neiro.look.Widths
 import neiro.look.isWide
-import neiro.look.rememberLookChange
-import neiro.look.title
 import neiro.look.windowWidth
 import neiro.setup.notificationsPreference
 import neiro.story.ChapterOrderPreferences
@@ -73,8 +66,6 @@ data object NeiroSettingsScreen : SearchableSettings {
         val unlocker = rememberViewUnlocker()
         var showTabs by remember { mutableStateOf(false) }
         if (showTabs) TabsDialog(home) { showTabs = false }
-        var showIcon by rememberSaveable { mutableStateOf(false) }
-        if (showIcon) IconSheet { showIcon = false }
         val hiddenSeries by remember { homeData.hidden }.collectAsStateWithLifecycle(emptyList())
         var showHiddenSeries by remember { mutableStateOf(false) }
         if (showHiddenSeries && hiddenSeries.isNotEmpty()) {
@@ -101,23 +92,11 @@ data object NeiroSettingsScreen : SearchableSettings {
                 onDismissRequest = { showNotForMe = false },
             )
         }
-        val changeLook = rememberLookChange()
         val shownTabs = HomeTabs.parse(tabs).map { stringResource(HomeTabs.title(it)) }
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val isAtSide = home.tabsAtSide.collectAsState().value && isWide()
         val chaptersFromPlace by ChapterOrderPreferences.instance.byDefault.collectAsState()
         return listOf(
-            Preference.PreferenceItem.ListPreference(
-                preference = LookPreferences.instance.look,
-                entries = Look.entries.associateWith { stringResource(it.title) },
-                title = stringResource(MR.strings.neiro_look),
-                onValueChanged = {
-                    changeLook(it)
-                    // Set once the old look is copied
-                    false
-                },
-            ),
-            iconPreference { showIcon = true },
             notificationsPreference(),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.neiro_gestures),
@@ -139,6 +118,10 @@ data object NeiroSettingsScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.swipeTabs,
                         title = stringResource(MR.strings.neiro_swipe_tabs),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = home.hideBars,
+                        title = stringResource(MR.strings.neiro_hide_bars),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = home.tabsAtSide,

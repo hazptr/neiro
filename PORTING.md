@@ -444,14 +444,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
 - **Neiro settings:** every Neiro setting is on `neiro.settings.NeiroSettingsScreen`: one `Item` at the top of
   `SettingsMainScreen`'s list and two lines in `SettingsSearchScreen`'s screen list (the other: its page
-  `neiro.gestures.GesturesScreen`); its route entry is in
+  `neiro.gestures.GesturesScreen`); its route entry, and Appearance's, is in
   `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
-  New settings get a dot until the screen has been opened (`neiro.settings.NewSettings`; none on a fresh install), and so
-  do the More tab, Settings and Neiro on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
+  New settings get a dot until their page, Neiro or Appearance, has been opened (`neiro.settings.NewSettings`; none on a
+  fresh install), and so do the More tab, Settings and the page's row on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
   with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A
   release that adds a
   setting adds it to `NewSetting` with its version code.
+- **Appearance:** `neiro.settings.AppearanceScreen` (look, theme, light or dark, pure black, app icon) stands where
+  Mihon's screen was: `SettingsMainScreen` names it twice (the item, `openSettings`' default) and `SettingsSearchScreen`
+  lists it before Mihon's. `SettingsAppearanceScreen` is its Display row: its title is `pref_category_display`, and
+  `getPreferences` returns the display group's items only. `getThemeGroup` stays there unused; a setting Mihon adds to it
+  has to go into ours. What is picked is kept in `neiro.look.LookDraft` and all of the app is drawn in it, without the
+  restart `BaseActivity` does when the preferences change: they are set together once the screen has gone or the app is
+  left (`NeiroStartup`). Setup uses the same (`ThemeChoices`). Theme preferences Mihon adds go into `LookDraft` too.
 - **Home, Library, Browse, More:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s
   root, so Back ends there), then returns when `neiro.home.neiroHome(tabNavigator)` is true, which it
   always is: Mihon's layout after it isn't used, nor its `TABS`. Since its `ResultEffect`s don't run either, `neiroHome`
@@ -520,6 +527,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `Place.within`), on Home, in trays and on the series page; without one the button says so. One line in
   `ReaderViewModel.loadChapterList` after `filterDownloaded` keeps the chapter opened (`DownloadedOnly.withOpened`), which
   Mihon's reader fails without.
+- **Bars go with the list** (`neiro.look.BarScroll` in presentation-core, `neiro.look.goesUp`, `neiro.home.HomeBars`): a page's
+  header and the tabs leave as its list scrolls down. A tab's bars come down as `LocalBarScroll`: the header goes by
+  `modifier = neiro.home.goesUp()` on `UpdatesAppBar` in `UpdateScreen` and on `SearchToolbar` in `HistoryScreen` (one line each), and the lists
+  are followed by Neiro's scroller, or where there is none by `neiro.look.rememberBarList()` as the list's state in `MoreScreen` and
+  `DownloadQueueScreen` (one line each). `BrowseSourceScreen` and presentation's `GlobalSearchScreen` keep their own: a
+  `rememberBarScroll(...)` line, `modifier = bars.list` on the `Scaffold`, `bars.header { }` round the `topBar`, and an import.
+  The series page's is `story.view.bars.list` on `SeriesPullRefresh` in `MangaScreenSmallImpl` (one line). A new list on a tab needs
+  one of these, or the tabs don't know where its top and end are. String `neiro_hide_bars`.
 - **Home's Reading** (`neiro.home`, no hook): when Mihon changes a gesture (holding a chapter, the title in the reader),
   change it in `neiro.gestures` too, which the settings page goes by.
 - **What the reader leaves for Home:** `neiro.home.HomeReader` keeps the page a series was left on.
@@ -549,7 +564,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Adding a series** outside its page goes through `neiro.library.AddSeries` and `AddSeriesDialogs` (Home, related
   titles). It does what `MangaViewModel.toggleFavorite` does: compare the two after a Mihon merge.
 - **Looks:** the app can be drawn in a look (`neiro.look.Look`; `LINE` is the default, `MATERIAL` for who
-  updates), picked in setup, in the first row of Neiro settings or by holding
+  updates), picked in setup, in Appearance or by holding
   More in the bar (`neiro.look.LookPreferences`, app state, so not in backups). The shared parts
   are in presentation-core's `neiro.look` (`LookParts`, colours, type and shapes in `LookStyle`). Neiro's own screens are
   laid out once with the parts in `app`'s `neiro.look.Parts` (`appLook`): Home, the bar (`TabBar`), words over pages
@@ -560,7 +575,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   code below it is Mihon's (but `lookTitle` draws a chapter's name that goes the other way than the layout, which would
   start at its end). Hooks, one call each unless said otherwise:
   - `TachiyomiTheme`: `BaseTachiyomiTheme`'s `content` goes through `PickedLook` (always the same calls, so a change of
-    look keeps every screen's state).
+    look keeps every screen's state), which also draws a `LookDraft`. `themeColorScheme` takes `isDark` and `isAmoled`,
+    by default what it read itself.
   - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
     in `UpIcon`. `TabbedDialog` (in its `Row`, before the tab row, with the overflow menu repeated):
     `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
@@ -673,15 +689,26 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the selection bar's Download in Mihon's `MangaScreen` takes one more condition. `OpenedChapters` downloads the ones a
   library update finds open: in `LibraryUpdateWorker` it is made in `doWork` before `lastUpdatedTimestamp` is set, asked
   before and after `updateManga`, and one line starts the downloads when there are no new chapters.
-- **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may
-  write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
-  all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the
-  explorer's size index, migration moves, kept rows) reads the downloads folder through `DownloadLocation.root`, so it
-  does nothing without one. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
-  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: without a location the queue stays and
-  `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks for a folder with Mihon's
+- **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
+  `AndroidStorageFolderProvider.directory`), so with none picked Mihon's storage puts downloads there. `StorageManager`
+  gains a line in `getDownloadsDirectory` (while downloads are on their way to a folder just picked they are still in the
+  app), one in `getLocalSourceDirectory` (none without a folder: nobody could put files there), and `baseDir` looks again
+  for a folder that was gone; `StoragePreferences` gains `downloadsMove`, app state like the location itself, so neither
+  is in a backup. The rest of that is `neiro.storage.OwnStorage` in `domain`.
+  `neiro.downloads.OwnDownloads` moves the downloads to the first folder picked, in `OwnDownloadsWorker`:
+  `MoveToFolder` copies them all, switches, then deletes the app's own, so the app always has one downloads folder with
+  everything in it. Its record is in `noBackupFilesDir`.
+  `BackupCreateWorker`: without a folder `getAutomaticBackupLocation` gives `neiro.backup.DocumentsBackups.folder`, and
+  `DocumentsBackups.save` in front of the call to `BackupCreator` makes the backup in Documents/Neiro through MediaStore.
+  `SettingsDataScreen`: the location's picker is given `neiro.downloads.rememberPicking()`, its text without a folder is
+  `neiro_storage_own`, and `neiro.setup.DownloadsMoveLine` is under it.
+  A folder that was picked and is gone is never replaced by the app's storage: `neiro.downloads.DownloadLocation`
+  tells, and Neiro's download code (the recovery sweep, the explorer's size index, migration moves, kept rows) reads
+  the downloads folder through its `root`. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
+  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: with the folder gone, or a move under way, the queue
+  stays. For a folder that is gone `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks with Mihon's
   `SettingsDataScreen.storageLocationPicker`, or, with no screen in front, a notification does (its tap opens the
-  download queue and the prompt). `Downloader`'s four
+  download queue and the prompt); it also asks when Local source is opened without a folder. `Downloader`'s four
   `createDirectory(...)!!`/`createFile(...)!!` (the chapter's temporary folder, a page's `.tmp` file in
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String

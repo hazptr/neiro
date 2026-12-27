@@ -39,8 +39,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,9 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -81,6 +85,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -96,12 +101,15 @@ import neiro.library.LibraryAhead
 import neiro.library.LocalViewsAtSide
 import neiro.library.rememberSideTree
 import neiro.look.BarMetrics
+import neiro.look.BarScroll
+import neiro.look.LocalBarScroll
 import neiro.look.LocalPaneWidth
 import neiro.look.LookBar
 import neiro.look.TabBar
 import neiro.look.TabMark
 import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.barsStay
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
 import neiro.look.wholeWindow
@@ -115,6 +123,7 @@ import neiro.setup.SetupGraph
 import neiro.setup.SetupStage
 import neiro.setup.SetupWays
 import neiro.setup.currentNeeds
+import neiro.setup.needLineHeight
 import neiro.ui.LocalFloatingBarInsets
 import neiro.updates.NewChapters
 import tachiyomi.domain.manga.interactor.GetManga
@@ -295,15 +304,31 @@ internal fun HomeLayout(
     val barSize by preferences.tabBarSize.collectAsState()
     val named by preferences.tabBarLabels.collectAsState()
 
-    // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too
-    var selecting by remember { mutableStateOf(false) }
-    ResultEffect<ShowBottomNavEvent> { selecting = !it.visible }
-
     // Home's lists are pages of their own, so one swipe goes through them and on to the tabs
     val pages = remember(tabs, words) { tabs.flatMap { if (it == HomeRoute) words else listOf(it) } }
     val currentIndex = pages.indexOf(tabNavigator.current).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = currentIndex) { pages.size }
     FollowTab(tabNavigator, pages, words, currentIndex, pagerState)
+
+    val bars = rememberSaveable(saver = HomeBars.Saver) { HomeBars() }
+    val latestPages by rememberUpdatedState(pages)
+    LaunchedEffect(bars, pagerState) {
+        snapshotFlow { latestPages.getOrNull(pagerState.settledPage) }.filterNotNull().collect(bars::show)
+    }
+    val between = remember(bars, pagerState) {
+        { part: BarScroll.() -> Float ->
+            bars.between(latestPages, pagerState.currentPage + pagerState.currentPageOffsetFraction, part)
+        }
+    }
+    // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too
+    var selecting by remember { mutableStateOf(false) }
+    // It leaves from where it is, and comes back whole
+    var goneBefore by remember { mutableFloatStateOf(0f) }
+    ResultEffect<ShowBottomNavEvent> {
+        if (!it.visible && !selecting) goneBefore = between(BarScroll::footGone)
+        selecting = !it.visible
+    }
+    val footGone = { if (selecting) goneBefore else between(BarScroll::footGone) }
 
     val shownPage = pages.getOrElse(pagerState.currentPage) { pages[currentIndex] }
     val selectedTab = if (shownPage in words) HomeRoute else shownPage
@@ -333,6 +358,17 @@ internal fun HomeLayout(
     val window = wholeWindow()
     val isWide = window.width >= Widths.WIDE
     val atSide = preferences.tabsAtSide.collectAsState().value && isWide
+    val navigationBar = footInsets().getBottom(LocalDensity.current)
+    // What runs stays, on the ground of the phone's own bar
+    val way by rememberUpdatedState {
+        when {
+            atSide -> 0
+            need != null -> barHeight.intValue - needLineHeight.intValue - navigationBar
+            else -> barHeight.intValue
+        }.coerceAtLeast(0)
+    }
+    SideEffect { bars.way = { way() } }
+    val stays = barsStay() || selecting
     val swiped = {
         swipedTo(pagerState.currentPage, pagerState.currentPageOffsetFraction) { page ->
             pages.getOrNull(page)?.let { tabs.indexOf(if (it in words) HomeRoute else it) }
@@ -361,8 +397,12 @@ internal fun HomeLayout(
                     LocalViewsAtSide provides (sideTree != null),
                     LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
+                    LocalBarScroll provides bars.of(tab),
                 ) {
-                    if (tab != HomeRoute && tab in words) HomeList { content(tab) } else content(tab)
+                    bars.of(tab).Settle(stays)
+                    Box(bars.of(tab).list) {
+                        if (tab != HomeRoute && tab in words) HomeList { content(tab) } else content(tab)
+                    }
                 }
             }
             if (words.size > 1 && HomeRoute in tabs) {
@@ -374,6 +414,11 @@ internal fun HomeLayout(
                     position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - first },
                     cutout = cutout,
                     newCount = newCount(),
+                    reading = bars.of(HomeRoute),
+                    gone = {
+                        val at = pagerState.currentPage + pagerState.currentPageOffsetFraction - first
+                        bars.between(words, at, BarScroll::headerGone)
+                    },
                     // Only Reading does something when picked again: the lists' tabs go elsewhere then
                     onSelect = { if (it == HomeRoute || it != tabNavigator.current) onTab(it) },
                 )
@@ -386,7 +431,8 @@ internal fun HomeLayout(
             visible = !selecting,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .onSizeChanged { barHeight.intValue = it.height },
+                .onSizeChanged { barHeight.intValue = it.height }
+                .graphicsLayer { translationY = footGone() * way() },
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
@@ -409,7 +455,7 @@ internal fun HomeLayout(
                 shownPages()
                 foot {
                     if (!atSide) {
-                        PlacedBar(bar, need, isWide)
+                        PlacedBar(bar, need, isWide, footGone)
                     } else if (need != null) {
                         val end = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                             .only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
@@ -516,9 +562,12 @@ private fun TabPager(
     }
 }
 
-/** The [bar], clear of the screen's edges, over it what runs, [need]; in a wide window at its start. */
+/**
+ * The [bar], clear of the screen's edges, over it what runs, [need]; in a wide window at its start. The tabs fade out
+ * under that one as far as they are [gone].
+ */
 @Composable
-internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean) {
+internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean, gone: () -> Float = { 0f }) {
     val margin = appLook.margin
     val floats = appLook.barStyle(bar.metrics).floats
     val isClear = floats && need == null
@@ -530,10 +579,8 @@ internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean) {
                 // Taps between the tabs stay with the bar, and the page doesn't show under a line
                 .then(if (isClear) Modifier else Modifier.background(lookColors.bg).pointerInput(Unit) {})
                 // Not the keyboard's: the bar stays under it
-                .windowInsetsPadding(
-                    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                )
+                .windowInsetsPadding(footInsets())
+                .then(if (need != null) Modifier.graphicsLayer { alpha = 1 - gone() } else Modifier)
                 .then(if (floats) Modifier.padding(bottom = margin) else Modifier),
         ) {
             val sides = if (floats) Modifier.padding(horizontal = margin) else Modifier
@@ -542,6 +589,10 @@ internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean) {
         }
     }
 }
+
+@Composable
+private fun footInsets(): WindowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
 @Composable
 private fun stripInsets(): WindowInsets =

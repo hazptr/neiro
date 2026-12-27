@@ -5,7 +5,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -30,25 +29,33 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+/** The pages with new settings: its [title] in Settings, and the [key] of the version it was last left in. */
+enum class SettingsPage(val title: StringResource, internal val key: String) {
+    NEIRO(MR.strings.neiro_settings, "neiro_settings_seen"),
+    APPEARANCE(MR.strings.pref_category_appearance, "neiro_appearance_seen"),
+}
+
 /**
- * The settings that get a dot until Neiro settings has been opened: each one's [title] there and the version code it
- * was released with ([since]). Entries a few releases old can go.
+ * The settings that get a dot until their [page] has been opened, new or moved there: each one's [title] and the version
+ * code it was released with ([since]). Entries a few releases old can go.
  */
-enum class NewSetting(val title: StringResource, val since: Int) {
+enum class NewSetting(val title: StringResource, val since: Int, val page: SettingsPage = SettingsPage.NEIRO) {
     HomeAdult(MR.strings.neiro_home_adult, 3946),
     OpensOn(MR.strings.neiro_opens_on, 3946),
     CoverOpens(MR.strings.neiro_cover_opens, 3946),
     FoldRead(MR.strings.neiro_story_fold_read, 3946),
     LoadAhead(MR.strings.neiro_home_load_ahead, 3946),
     Gestures(MR.strings.neiro_gestures, 3946),
-    AppIcon(MR.strings.neiro_icon, 3946),
     Notifications(MR.strings.neiro_notifications, 3947),
     SeriesSide(MR.strings.neiro_series_side, 3947),
+    Look(MR.strings.neiro_look, 3948, SettingsPage.APPEARANCE),
+    AppIcon(MR.strings.neiro_icon, 3948, SettingsPage.APPEARANCE),
+    HideBars(MR.strings.neiro_hide_bars, 3948),
     ;
 
     companion object {
-        /** The settings newer than version code [seen]. */
-        fun after(seen: Int): List<NewSetting> = entries.filter { it.since > seen }
+        /** The settings newer than the version code their page was [seen] in. */
+        fun after(seen: (SettingsPage) -> Int): List<NewSetting> = entries.filter { it.since > seen(it.page) }
     }
 }
 
@@ -57,19 +64,20 @@ enum class NewSetting(val title: StringResource, val since: Int) {
 @SingleIn(AppScope::class)
 class NewSettings(preferenceStore: PreferenceStore) {
 
-    /** The version code Neiro settings was last left in, or the one first installed; 0 before that. */
-    val seen = preferenceStore.getInt(Preference.appStateKey("neiro_settings_seen"), 0)
+    /** The version code each page was last left in, or the one first installed; 0 before that. */
+    val seen = SettingsPage.entries.associateWith { preferenceStore.getInt(Preference.appStateKey(it.key), 0) }
 
     init {
         // On a fresh install every setting is new, so none is marked
-        if (!seen.isSet()) {
+        val unset = seen.values.filterNot { it.isSet() }
+        if (unset.isNotEmpty()) {
             val app = Injekt.get<Application>()
             val info = app.packageManager.getPackageInfo(app.packageName, 0)
-            seen.set(if (info.firstInstallTime == info.lastUpdateTime) LATEST else 0)
+            unset.forEach { it.set(if (info.firstInstallTime == info.lastUpdateTime) LATEST else 0) }
         }
     }
 
-    fun markSeen() = seen.set(LATEST)
+    fun markSeen(page: SettingsPage) = seen.getValue(page).set(LATEST)
 
     companion object {
         /** This version, or the newest setting's while its release isn't out. */
@@ -83,16 +91,16 @@ class NewSettings(preferenceStore: PreferenceStore) {
 
 @Composable
 private fun unseen(): List<NewSetting> {
-    val seen by remember { NewSettings.instance.seen }.collectAsState()
-    return NewSetting.after(seen)
+    val seen = remember { NewSettings.instance.seen }.mapValues { it.value.collectAsState().value }
+    return NewSetting.after(seen::getValue)
 }
 
-/** The settings count as seen once the screen this is in is left. */
+/** The settings of [page] count as seen once the screen this is in is left. */
 @Composable
-fun MarkNewSettingsSeen() {
+fun MarkNewSettingsSeen(page: SettingsPage) {
     val activity = LocalActivity.current
     DisposableEffect(Unit) {
-        onDispose { if (activity?.isChangingConfigurations != true) NewSettings.instance.markSeen() }
+        onDispose { if (activity?.isChangingConfigurations != true) NewSettings.instance.markSeen(page) }
     }
 }
 
@@ -100,14 +108,13 @@ fun MarkNewSettingsSeen() {
 @Composable
 internal fun hasNewSettings(): Boolean = unseen().isNotEmpty()
 
-/** A dot after a settings row's [title] when it is a new setting's, or Settings' or Neiro's on the way to one. */
+/** A dot after a settings row's [title] when it is a new setting's, or Settings' or its page's on the way to one. */
 @Composable
 fun newSettingDot(title: String): Modifier {
     val unseen = unseen()
     if (unseen.isEmpty()) return Modifier
     val marked = title == stringResource(MR.strings.label_settings) ||
-        title == stringResource(MR.strings.neiro_settings) ||
-        unseen.any { title == stringResource(it.title) }
+        unseen.any { title == stringResource(it.title) || title == stringResource(it.page.title) }
     if (!marked) return Modifier
     val color = MaterialTheme.colorScheme.error
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

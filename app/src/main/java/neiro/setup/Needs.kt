@@ -18,14 +18,14 @@ import kotlinx.coroutines.flow.stateIn
 import mihon.domain.extension.interactor.GetExtensionStores
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
+import neiro.downloads.MoveState
+import neiro.downloads.OwnDownloads
 import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
 import neiro.updates.RunningUpdate
 import neiro.updates.UpdateRuns
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
-import tachiyomi.domain.backup.service.BackupPreferences
-import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StoragePreferences
 
 /** Something only the user can put right, or that runs because they did. */
@@ -44,22 +44,33 @@ sealed interface Need {
     data class NoStore(val sources: List<Long>) : Need
     data class Elsewhere(val sources: List<Long>) : Need
     data class NotRestored(val count: Int) : Need
-    data object NoFolder : Need
+
+    /** The folder picked is gone, its card or the app's access to it. */
+    data object FolderGone : Need
+
+    /** Downloads are on their way from the app's own storage to the folder picked. */
+    data class Moving(val share: Float) : Need
+
+    /** They couldn't be, for want of [space] when that is known. */
+    data class NotMoved(val space: Long?) : Need
     data class OldMusic(val line: OldMusicLine) : Need
     data class LoggedOut(val trackers: Int) : Need
 
     /** It is under way, or answers what the user just did: said wherever they are. */
     val isNow: Boolean get() = this is Restoring || this is Getting || this is BadFile ||
-        this is Updating || (this is OldMusic && line.isNow)
+        this is Updating || this is Moving || (this is OldMusic && line.isNow)
 
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
-            is Restoring, Stopped, is BadFile, is Updating, is NotRestored, NoFolder, is OldMusic, is LoggedOut -> false
+            is Restoring, Stopped, is BadFile, is Updating, is NotRestored, FolderGone, is Moving, is NotMoved,
+            is OldMusic, is LoggedOut,
+            -> false
         }
 
     val isAboutStorage: Boolean
-        get() = this is Stopped || this is NotRestored || this is NoFolder || this is OldMusic
+        get() = this is Stopped || this is NotRestored || this is FolderGone || this is NotMoved ||
+            this is OldMusic
 }
 
 internal data class NeedFacts(
@@ -76,7 +87,8 @@ internal data class NeedFacts(
     val getting: Getting = Getting(),
     val updating: RunningUpdate? = null,
     val notRestored: Int = 0,
-    val noFolder: Boolean = false,
+    val folderGone: Boolean = false,
+    val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
     val loggedOut: Int = 0,
 )
@@ -109,7 +121,12 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
     }
     facts.updating?.let { add(Need.Updating(it.done, it.total)) }
     if (facts.notRestored > 0) add(Need.NotRestored(facts.notRestored))
-    if (facts.noFolder) add(Need.NoFolder)
+    if (facts.folderGone) add(Need.FolderGone)
+    when (facts.move) {
+        null -> Unit
+        is MoveState.Running -> add(Need.Moving(facts.move.share))
+        is MoveState.Stuck -> add(Need.NotMoved(facts.move.space))
+    }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
     if (facts.loggedOut > 0) add(Need.LoggedOut(facts.loggedOut))
 }
@@ -124,8 +141,7 @@ class Needs(
     sources: MissingSources,
     stores: GetExtensionStores,
     storagePreferences: StoragePreferences,
-    backupPreferences: BackupPreferences,
-    downloadPreferences: DownloadPreferences,
+    ownDownloads: OwnDownloads,
     trackers: TrackerManager,
     db: NeiroDb,
     oldMusic: OldMusic,
@@ -160,16 +176,12 @@ class Needs(
         )
     }
 
-    // Without a folder Mihon's automatic backups fail, and say so nowhere; nor does a new chapter download
-    private val noFolder = combine(
+    /** Looked at again each time the app is opened. */
+    private val storage = combine(
         storagePreferences.baseStorageDirectory.changes(),
         DownloadLocation.picks,
-        combine(
-            backupPreferences.backupInterval.changes(),
-            downloadPreferences.downloadNewChapters.changes(),
-        ) { interval, downloads -> interval > 0 || downloads },
-        setup.library,
-    ) { _, _, isUsed, library -> isUsed && library?.isEmpty == false && !DownloadLocation.granted() }
+        ownDownloads.state,
+    ) { _, _, move -> NeedFacts(folderGone = DownloadLocation.isGone(), move = move) }
 
     private val loggedOut = combine(
         db.followed("manga_track").map {
@@ -192,20 +204,21 @@ class Needs(
         combine(
             restoreFacts,
             sourceFacts,
-            noFolder,
+            storage,
             loggedOut,
             // One question at a time
             combine(oldMusic.line, setup.stage, updates.running) { line, stage, updating ->
                 NeedFacts(oldMusic = line.takeIf { stage == SetupStage.DONE }, updating = updating)
             },
-        ) { restore, sources, noFolder, loggedOut, atWork ->
+        ) { restore, sources, storage, loggedOut, atWork ->
             needs(
                 sources.copy(
                     restoring = restore.restoring,
                     stopped = restore.stopped,
                     problem = restore.problem,
                     notRestored = restore.notRestored,
-                    noFolder = noFolder,
+                    folderGone = storage.folderGone,
+                    move = storage.move,
                     oldMusic = atWork.oldMusic,
                     updating = atWork.updating,
                     loggedOut = loggedOut,

@@ -27,6 +27,7 @@ import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
 import neiro.home.HomePreferences
+import neiro.look.BarScroll
 import neiro.look.hasColumns
 import neiro.look.isLow
 import neiro.place.SeriesStand
@@ -158,6 +159,8 @@ internal class StoryView(
     groupsOpen: Boolean = false,
     groupsAt: String? = null,
     opened: List<Long> = emptyList(),
+    /** The bar at the top goes with the list where the series is over its chapters. */
+    val bars: BarScroll = BarScroll(),
 ) {
     var list: LazyListState? = null
 
@@ -267,14 +270,17 @@ internal class StoryView(
     companion object {
         /** Keeps what is open when the screen turns. */
         val Saver = listSaver<StoryView, Any?>(
-            save = { listOf(it.foldOpen, it.aboutOpen, it.groupsOpen, it.groupsAt, it.opened.toLongArray()) },
-            restore = { (foldOpen, aboutOpen, groupsOpen, groupsAt, opened) ->
+            save = {
+                listOf(it.foldOpen, it.aboutOpen, it.groupsOpen, it.groupsAt, it.opened.toLongArray(), it.bars.gone)
+            },
+            restore = {
                 StoryView(
-                    foldOpen as Boolean,
-                    aboutOpen as Boolean,
-                    groupsOpen as Boolean,
-                    groupsAt as String?,
-                    (opened as LongArray).toList(),
+                    foldOpen = it[0] as Boolean,
+                    aboutOpen = it[1] as Boolean,
+                    groupsOpen = it[2] as Boolean,
+                    groupsAt = it[3] as String?,
+                    opened = (it[4] as LongArray).toList(),
+                    bars = BarScroll(it[5] as Float),
                 )
             },
         )

@@ -75,6 +75,7 @@ fun UpdateScreen(
             val selecting = state.selectionMode
             if (neiro.home.newHeader(selecting, hasActiveFilters, onFilterClicked, onCalendarClicked)) return@Scaffold
             UpdatesAppBar(
+                modifier = neiro.home.goesUp(),
                 onCalendarClicked = { onCalendarClicked() },
                 onUpdateLibrary = { scope.launch { val _ = onUpdateLibrary() } },
                 onFilterClicked = { onFilterClicked() },

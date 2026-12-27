@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+import neiro.look.LocalBarScroll
 import neiro.look.LocalLookParts
 import tachiyomi.presentation.core.components.ThumbPosition
 import kotlin.math.abs
@@ -76,6 +77,7 @@ internal fun scroller(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ): Boolean {
+    LocalBarScroll.current?.Follow(list)
     val density = LocalDensity.current
     val state = remember(position, density) { ScrollerState(position, list, density) }
     SideEffect {

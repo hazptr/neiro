@@ -18,6 +18,7 @@ import neiro.home.HomePreferences
 import neiro.home.HomeReaderGraph
 import neiro.library.HiddenSeries
 import neiro.library.ViewLocksGraph
+import neiro.look.LookDraft
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import neiro.setup.Setup
@@ -70,7 +71,7 @@ object NeiroStartup {
      * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
      * rating limit into [maxContentRating], and the six tabs of before into today's. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
-     * there are any. Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
+     * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
      * Finishes the marks the app was closed under. Keeps Home's saved pages to what may be kept. Gives a new install
      * its own defaults ([Setup.onAppStart]).
      * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
@@ -105,6 +106,7 @@ object NeiroStartup {
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {
+                    LookDraft.store()
                     // Locked views lock again when the app goes to the background, as Mihon's app lock does
                     viewLocks.relock()
                     LauncherIconSwitch.onAppStop(app)

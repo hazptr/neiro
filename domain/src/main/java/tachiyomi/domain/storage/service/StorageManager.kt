@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import mihon.core.metro.AppCoroutineScope
+import neiro.storage.hasFolder
+import neiro.storage.isMoving
+import neiro.storage.ownDownloads
 import java.util.concurrent.ConcurrentHashMap
 
 @Inject
@@ -24,13 +27,15 @@ import java.util.concurrent.ConcurrentHashMap
 class StorageManager(
     @AppCoroutineScope private val scope: CoroutineScope,
     private val context: Context,
-    storagePreferences: StoragePreferences,
+    private val storagePreferences: StoragePreferences,
 ) {
 
     @Volatile
     private var baseDirLazy: Lazy<UniFile?> = lazy { getBaseDir(storagePreferences.baseStorageDirectory.get()) }
     private val baseDir: UniFile?
         get() = baseDirLazy.value
+            // Neiro: a folder that was gone may be back
+            ?: getBaseDir(storagePreferences.baseStorageDirectory.get())?.also { baseDirLazy = lazyOf(it) }
 
     // On SAF, createDirectory lists the whole base directory to find an existing child, so a resolved child
     // is reused while it's under the current base directory and still exists; it can be deleted outside the app
@@ -68,10 +73,12 @@ class StorageManager(
     }
 
     fun getDownloadsDirectory(): UniFile? {
+        if (storagePreferences.isMoving) return storagePreferences.ownDownloads(context)
         return getChildDirectory(DOWNLOADS_PATH)
     }
 
     fun getLocalSourceDirectory(): UniFile? {
+        if (!storagePreferences.hasFolder) return null
         return getChildDirectory(LOCAL_SOURCE_PATH)
     }
 
