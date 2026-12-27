@@ -951,6 +951,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Cover from a link, copy the cover:** `neiro.covers` (`CoverLink.kt`, `CopyCover.kt`). Hooks: `EditCoverAction.LINK`, the edit
   menu in `MangaCoverDialog` (always opens now: File, Link, Delete), `MangaCoverViewModel.editCover(HttpUrl)` with
   `network` in its constructor, and `CoverLinkDialog` after `MangaCoverDialog` in `ui/manga/MangaScreen.kt`.
+- **Back closes the keyboard first:** `neiro.ui.BackHidesKeyboard()`, one line after `MigrationHost` in `MainActivity`; a sheet with a
+  search of its own is another window and needs its own (`FilterSheet`).
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
