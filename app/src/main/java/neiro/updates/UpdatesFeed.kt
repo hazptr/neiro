@@ -87,8 +87,7 @@ fun updatesFeed(
     contentPadding: PaddingValues,
     actions: UpdatesFeedActions,
 ): Boolean {
-    val bySeries by remember { updatesGraph().updateGrouping.bySeries }.collectAsState()
-    val days = remember(state.items, bySeries) { UpdateDay.of(state.items, bySeries) }
+    val (bySeries, days) = state.days
     var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
     FastScrollLazyColumn(contentPadding = contentPadding, labels = updateLabels(days)) {
         item(key = "chips", contentType = "chips") { FeedChips(enabled = !state.selectionMode) }

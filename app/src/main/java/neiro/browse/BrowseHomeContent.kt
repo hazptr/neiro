@@ -65,7 +65,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.source.local.isLocal
 
-/** The main list: language chips, the pinned dock, the sources by language, then Get sources. */
+/** The main list: language chips with the [selected] one, the pinned dock, the sources by language, then Get sources. */
 @Composable
 internal fun BrowseHomeContent(
     state: BrowseHomeState,
@@ -78,37 +78,9 @@ internal fun BrowseHomeContent(
     onGetSources: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val languageOrder = state.languageOrder
-    // Null while the list shows sources
-    val updates = remember(state.updates, state.entryOf, state.sourceless, selected) {
-        if (selected == UPDATES) state.updates.map { it to state.updateEntry(it) } else null
-    }
-    val groups = remember(
-        state.sources,
-        state.extensionOf,
-        state.sourceless,
-        state.enabledLanguages,
-        state.hiddenSources,
-        selected,
-    ) {
-        groupSources(
-            sources = state.sources,
-            extensionOf = state.extensionOf,
-            enabledLanguages = state.enabledLanguages,
-            hiddenSources = state.hiddenSources,
-            selected = selected,
-            languageOrder = languageOrder,
-            sourceless = state.sourceless,
-        )
-    }
-    val offerCount = remember(state.browsableOffers, state.enabledLanguages) {
-        offersIn(state.browsableOffers, state.enabledLanguages).size
-    }
-    val hidden = remember(state.entryOf, state.hiddenSources) {
-        state.hiddenSources.mapNotNull { state.entryOf[it] }
-            .distinctBy { it.key }
-            .sortedBy { it.name.lowercase() }
-    }
+    // One with the state, so nothing of it is worked out while the screen is drawn
+    val list = state.list
+    val (groups, updates, hidden) = Triple(list.groups, list.updates, list.hidden)
     var pinnedOpen by rememberSaveable { mutableStateOf(true) }
     var hiddenOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -200,7 +172,7 @@ internal fun BrowseHomeContent(
                         entry = entry,
                         state = state,
                         actions = actions,
-                        highlight = selected,
+                        highlight = state.selected,
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -228,7 +200,7 @@ internal fun BrowseHomeContent(
                 storeRows()
             } else {
                 item(key = "get-sources", contentType = "get-sources") {
-                    GetSourcesRow(count = offerCount, onClick = onGetSources)
+                    GetSourcesRow(count = list.offers, onClick = onGetSources)
                 }
             }
         }

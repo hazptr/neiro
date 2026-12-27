@@ -144,7 +144,7 @@ fun libraryViewContent(
         val displayMode by remember { getDisplayMode(currentPage) }
         val isList = displayMode == LibraryDisplayMode.List
         val scope = rememberCoroutineScope()
-        val items = getItemsForCategory(view)
+        val items = remember(getItemsForCategory, view) { getItemsForCategory(view) }
         val rows = remember(isList, pages.page) { TrayRows.of(if (isList) listState else gridState) }
         val tray = rememberLibraryTray(
             above = { if (bars.isFixed) 0 else bars.height },

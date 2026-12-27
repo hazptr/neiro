@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.fastForEach
@@ -56,6 +57,8 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import neiro.look.LocalBarScroll
 import neiro.look.LocalLookParts
+import neiro.look.LocalTabFill
+import neiro.look.rememberStill
 import tachiyomi.presentation.core.components.ThumbPosition
 import kotlin.math.abs
 import kotlin.math.max
@@ -84,13 +87,30 @@ internal fun scroller(
         state.labels = labels
         state.padding = padding
     }
+    val tab = LocalTabFill.current
+    val fill = remember { tab?.takeList() }
+    if (fill != null) {
+        val isStill = rememberStill()
+        LaunchedEffect(fill) { fill.run(isStill) }
+    }
     Layout(
-        contents = listOf<@Composable () -> Unit>(content, { ScrollerOverlay(state, list, thumbAllowed, padding) }),
+        contents = listOf<@Composable () -> Unit>(
+            { if (fill == null) content() else Box(fill.modifier, propagateMinConstraints = true) { content() } },
+            { ScrollerOverlay(state, list, thumbAllowed, padding) },
+        ),
         modifier = modifier.scrubs(state, list, padding),
     ) { (lists, overlay), constraints ->
-        val placeables = lists.fastMap { it.measure(constraints) }
+        val room = constraints.maxHeight
+        val part = if (fill == null) room else fill.height(room)
+        if (part == null) return@Layout layout(constraints.maxWidth, room) {}
+        val start = System.nanoTime()
+        val placeables = lists.fastMap {
+            it.measure(constraints.copy(minHeight = constraints.minHeight.coerceAtMost(part), maxHeight = part))
+        }
+        fill?.took(System.nanoTime() - start)
         val width = placeables.fastMaxBy { it.width }?.width ?: 0
-        val height = placeables.fastMaxBy { it.height }?.height ?: 0
+        // At the top of its room, however little of it the list has yet
+        val height = constraints.constrainHeight(placeables.fastMaxBy { it.height }?.height ?: 0)
         val over = overlay.fastMap { it.measure(Constraints.fixed(width, height)) }
         layout(width, height) {
             placeables.fastForEach { it.place(0, 0) }

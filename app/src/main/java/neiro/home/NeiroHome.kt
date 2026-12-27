@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,14 +106,17 @@ import neiro.look.BarMetrics
 import neiro.look.BarScroll
 import neiro.look.LocalBarScroll
 import neiro.look.LocalPaneWidth
+import neiro.look.LocalTabFill
 import neiro.look.LookBar
 import neiro.look.TabBar
+import neiro.look.TabFill
 import neiro.look.TabMark
 import neiro.look.Widths
 import neiro.look.appLook
 import neiro.look.barsStay
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
+import neiro.look.rememberStill
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
 import neiro.settings.hasNewSettings
@@ -552,6 +556,13 @@ private fun TabPager(
     content: @Composable (TopLevelRoute) -> Unit,
 ) {
     val stateHolder = rememberSaveableStateHolder()
+    val isStill = rememberStill()
+    // The page the app opens on, or comes back to from a series, is there at once
+    val isShown = remember { booleanArrayOf(false) }
+    LaunchedEffect(isShown) {
+        withFrameNanos {}
+        isShown[0] = true
+    }
     HorizontalPager(
         state = state,
         modifier = Modifier.fillMaxSize(),
@@ -559,8 +570,12 @@ private fun TabPager(
         key = { pages[it].toString() },
     ) { page ->
         val tab = pages[page]
+        val fill = remember { TabFill(isIn = !isShown[0]) }
+        LaunchedEffect(fill) { fill.run(isStill) }
         stateHolder.SaveableStateProvider(tab.toString()) {
-            content(tab)
+            CompositionLocalProvider(LocalTabFill provides fill) {
+                Box(Modifier.fillMaxSize().then(fill.modifier)) { if (fill.isBuilt) content(tab) }
+            }
         }
     }
 }

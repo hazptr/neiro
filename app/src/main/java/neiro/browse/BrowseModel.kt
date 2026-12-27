@@ -64,6 +64,36 @@ internal sealed interface SourceEntry {
 @Immutable
 internal data class SourceGroup(val language: String, val entries: List<SourceEntry>)
 
+/** What the main list shows of a [BrowseHomeState]. */
+@Immutable
+internal class BrowseList(
+    val groups: List<SourceGroup>,
+    /** The rows of the updates, null while it shows sources. */
+    val updates: List<Pair<Extension.Installed, SourceEntry>>?,
+    val hidden: List<SourceEntry>,
+    /** How many extensions Get sources has. */
+    val offers: Int,
+) {
+    companion object {
+        fun of(state: BrowseHomeState) = BrowseList(
+            groups = groupSources(
+                sources = state.sources,
+                extensionOf = state.extensionOf,
+                enabledLanguages = state.enabledLanguages,
+                hiddenSources = state.hiddenSources,
+                selected = state.selected,
+                languageOrder = state.languageOrder,
+                sourceless = state.sourceless,
+            ),
+            updates = if (state.selected == UPDATES) state.updates.map { it to state.updateEntry(it) } else null,
+            hidden = state.hiddenSources.mapNotNull { state.entryOf[it] }
+                .distinctBy { it.key }
+                .sortedBy { it.name.lowercase() },
+            offers = offersIn(state.browsableOffers, state.enabledLanguages).size,
+        )
+    }
+}
+
 /**
  * The installed sources by language. An extension whose sources span several languages is one [SourceEntry.Multi]
  * row in the [MULTI] group, shown when one of its languages is enabled; its other sources are still offered by its

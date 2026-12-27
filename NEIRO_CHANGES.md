@@ -16,6 +16,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - The tracking popup asks once about every series you open, for each tracker you log in to.
 - Library: the pull to update starts right under the search, as in Browse.
 - Holding the series page's header highlights all of it.
+- Tabs open at once, also with a large library or many extensions, and fill in from the top.
 - A series opens at once and fills in as its text and chapters are ready.
 
 ### Fixed

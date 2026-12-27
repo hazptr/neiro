@@ -2,11 +2,16 @@ package neiro.updates
 
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
+import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import neiro.scroll.updateDays
 import org.junit.jupiter.api.Test
@@ -91,5 +96,21 @@ class UpdateGroupingTest {
         grouping.ordered(flowOf(items)).first().map { it.update.chapterId } shouldBe listOf(1L, 3L, 2L, 4L)
         grouping.bySeries.set(false)
         grouping.ordered(flowOf(items)).first().map { it.update.chapterId } shouldBe listOf(1L, 2L, 3L, 4L)
+    }
+
+    @Test
+    fun `the days come with the items they are of, and again when the grouping changes`() = runTest {
+        val grouping = UpdateGrouping(InMemoryPreferenceStore())
+        val states = MutableStateFlow(UpdatesViewModel.State(isLoading = false, items = items))
+        val seen = mutableListOf<UpdatesViewModel.State>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { grouping.byDay(states).toList(seen) }
+        chapters(seen.last().days.days).first() shouldBe listOf(listOf(1L, 3L), listOf(2L))
+        grouping.bySeries.set(false)
+        states.value = states.value.copy(items = items.drop(1))
+        seen.last().days.bySeries shouldBe false
+        seen.forEach { state ->
+            chapters(state.days.days).flatten().flatten().toSet() shouldBe
+                state.items.map { it.update.chapterId }.toSet()
+        }
     }
 }

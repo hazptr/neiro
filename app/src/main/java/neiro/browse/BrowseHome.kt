@@ -107,8 +107,9 @@ private fun BrowseHome() {
     // A language or the updates
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val hasUpdates = state.updates.isNotEmpty()
-    // A chip that went away selects nothing
+    // The chip at once, the list when it is worked out
     val selected = chosen?.takeIf { if (it == UPDATES) hasUpdates else it in state.languageWords }
+    LaunchedEffect(chosen) { viewModel.choose(chosen) }
     var sheetTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val sheet = SheetTarget.restore(sheetTarget)
     var showDisabled by rememberSaveable { mutableStateOf(false) }
@@ -172,12 +173,7 @@ private fun BrowseHome() {
     // do with live title search off
     val liveSearch by remember { context.metroGraph<BrowseGraph>().browsePreferences.liveTitleSearch }.collectAsState()
     val searchedSources = listOf(state.pinned.map { it.id }, state.hiddenSources, state.enabledLanguages)
-    val namesSource = remember(query, state.entries, state.offers) {
-        startsAName(
-            query,
-            state.entries.asSequence().flatMap(state::searchNames) + state.offers.asSequence().flatMap(::searchNames),
-        )
-    }
+    val namesSource = worked(query, state) { state.isNamedBy(query) } == true
     val askTitleSearch = namesSource || !liveSearch
     LaunchedEffect(query, searchedSources, askTitleSearch) {
         titleSearch.onQueryChange(query)

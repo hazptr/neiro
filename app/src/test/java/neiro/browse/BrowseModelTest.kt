@@ -517,6 +517,55 @@ class BrowseModelTest {
     }
 
     @Test
+    fun `the list is of the state it comes with, whatever chip is picked by then`() {
+        val state = BrowseHomeState(
+            sources = sources,
+            extensionOf = extensionOf,
+            languageOrder = order,
+            entryOf = entriesBySource(group()),
+            enabledLanguages = setOf("en", "ja"),
+            hiddenSources = setOf(2L),
+            browsableOffers = listOf(listing("a", "A", "en", "en"), listing("b", "B", "fr", "fr")),
+        )
+        state.list.groups.map { it.language } shouldBe
+            groupSources(sources, extensionOf, setOf("en", "ja"), setOf(2L), null, order).map { it.language }
+        state.list.hidden.map { it.name } shouldBe listOf("beta")
+        state.list.offers shouldBe 1
+
+        val japanese = state.copy(chosen = "ja")
+        japanese.list.groups.first().entries.map { it.name } shouldBe listOf("Gamma")
+        state.selected shouldBe null
+        // Turned off, or no updates left: all again
+        japanese.copy(enabledLanguages = setOf("en"), languageOrder = listOf("en")).selected shouldBe null
+        state.copy(chosen = UPDATES).list.updates shouldBe null
+        val updatable = loaded("ext.gamma", "Gamma", 3L).copy(hasUpdate = true)
+        state.copy(chosen = UPDATES, installed = listOf(updatable)).list.updates!!.map { it.second } shouldBe
+            listOf(SourceEntry.Single(gamma, "ext.gamma"))
+    }
+
+    @Test
+    fun `a search says what it is of, and has everything from one state`() {
+        val state = BrowseHomeState(
+            sources = sources,
+            extensionOf = extensionOf,
+            entryOf = entriesBySource(group()),
+            enabledLanguages = setOf("en"),
+            pinned = listOf(gamma),
+            allOffers = listOf(listing("a", "Gamma Two", "en", "en"), listing("b", "Other", "fr", "fr")),
+            offers = listOf(listing("a", "Gamma Two", "en", "en")),
+        )
+        val found = BrowseFound.of("gam", state) { storeMatches(it, setOf("ja"), emptySet(), false, false) }
+        found.query shouldBe "gam"
+        found.yours.map { it.name } shouldBe listOf("Gamma")
+        found.isInStores shouldBe true
+        found.stores.shown shouldBe emptyList()
+        found.stores.inOtherLanguages shouldBe 1
+        BrowseFound.of("nothing", state) { storeMatches(it, null, emptySet(), false, false) }.isInStores shouldBe false
+        state.isNamedBy("gamma t") shouldBe true
+        state.isNamedBy("two") shouldBe false
+    }
+
+    @Test
     fun `sheet targets survive saving`() {
         listOf(SheetTarget.Entry(12L), SheetTarget.Package("ext.a"), null).forEach {
             SheetTarget.restore(SheetTarget.save(it)) shouldBe it

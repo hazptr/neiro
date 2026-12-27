@@ -170,6 +170,7 @@ import neiro.track.TrackInfoDialogHome
 import neiro.ui.SearchField
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
+import neiro.updates.UpdateDays
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import org.robolectric.RuntimeEnvironment
@@ -856,7 +857,7 @@ private fun Updates() = UpdateScreen(
                     UpdatesItem(update, { Download.State.NOT_DOWNLOADED }, { 0 })
                 }
             },
-        )
+        ).let { it.copy(days = UpdateDays.of(it.items, bySeries = true)) }
     },
     snackbarHostState = remember { SnackbarHostState() },
     lastUpdated = (Shelf.now - 2.hours).toEpochMilliseconds(),
@@ -886,7 +887,7 @@ private fun Browse(selected: String?, state: BrowseHomeState = Shelf.browse) = S
             focusRequester = remember { FocusRequester() },
         )
         BrowseHomeContent(
-            state = state,
+            state = state.copy(chosen = selected),
             selected = selected,
             actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
             onSelect = {},

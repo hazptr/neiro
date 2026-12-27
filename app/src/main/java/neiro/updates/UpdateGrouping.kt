@@ -5,6 +5,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
+import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -25,15 +26,29 @@ class UpdateGrouping(preferenceStore: PreferenceStore) {
             if (bySeries) UpdateDay.of(list, true).flatMap { day -> day.cards.flatMap { it.items } } else list
         }
 
+    /** [states] with the days the tab shows, worked out with them: the list on screen never waits for it. */
+    fun byDay(states: Flow<UpdatesViewModel.State>): Flow<UpdatesViewModel.State> =
+        combine(states, bySeries.changes()) { state, bySeries ->
+            state.copy(days = UpdateDays.of(state.items, bySeries))
+        }
+
     companion object {
         /** For Mihon's view model. */
         val instance: UpdateGrouping by lazy { updatesGraph().updateGrouping }
     }
 }
 
+/** What the Updates tab lists, [bySeries] or by chapter. */
+@Immutable
+data class UpdateDays(val bySeries: Boolean = true, val days: List<UpdateDay> = emptyList()) {
+    companion object {
+        fun of(items: List<UpdatesItem>, bySeries: Boolean) = UpdateDays(bySeries, UpdateDay.of(items, bySeries))
+    }
+}
+
 /** A day of the Updates tab. */
 @Immutable
-internal data class UpdateDay(val date: LocalDate, val cards: List<UpdateCardItems>) {
+data class UpdateDay(val date: LocalDate, val cards: List<UpdateCardItems>) {
     companion object {
         /** [items], newest first, by day and, when [bySeries], by series within it: each where its newest chapter is. */
         fun of(items: List<UpdatesItem>, bySeries: Boolean): List<UpdateDay> = items
@@ -47,7 +62,7 @@ internal data class UpdateDay(val date: LocalDate, val cards: List<UpdateCardIte
 
 /** One card of the Updates tab: the chapters of one series and day, the newest first. */
 @Immutable
-internal data class UpdateCardItems(val date: LocalDate, val items: List<UpdatesItem>) {
+data class UpdateCardItems(val date: LocalDate, val items: List<UpdatesItem>) {
     val newest: UpdatesItem get() = items.first()
 
     /** Stays the same while chapters come and go; a card of its own chapter is that chapter's. */

@@ -70,7 +70,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.source.local.isLocal
 
 /**
  * Search: the installed sources whose name matches as a row of icons, pinned first; then the stores' extensions; then
@@ -99,45 +98,24 @@ internal fun BrowseSearchContent(
     var otherStores by rememberSaveable(query) { mutableStateOf(false) }
     var otherLanguages by rememberSaveable(query) { mutableStateOf(false) }
 
-    val yours = remember(query, state.entries, state.pinned) {
-        pinnedFirst(rankByName(query, state.entries, state::searchNames), state.pinned.map { it.id })
-    }
-    val disabled = remember(query, state.disabled) { rankByName(query, state.disabled) { listOf(it.extension.name) } }
-    val matches = remember(query, state.allOffers) { rankByName(query, state.allOffers, ::searchNames) }
-    val found = remember(
-        matches,
-        state.enabledLanguages,
-        state.hiddenStores,
-        storeLanguage,
-        allLanguages,
-        otherStores,
-        otherLanguages,
-    ) {
+    val found = worked(query, state, storeLanguage, allLanguages, otherStores, otherLanguages) {
         val languages = when {
             allLanguages -> null
             storeLanguage != null -> setOf(storeLanguage!!)
             else -> state.enabledLanguages
         }
-        storeMatches(matches, languages, state.hiddenStores, otherStores, otherLanguages)
-    }
-    val offers = found.shown
-    val offerLanguages = remember(matches) {
-        matches
-            .flatMap { ext -> ext.sources.map { it.lang } }
-            .distinct()
-            .sortedWith(LocaleHelper.comparator)
+        BrowseFound.of(query, state) { storeMatches(it, languages, state.hiddenStores, otherStores, otherLanguages) }
     }
     val titles by titleSearch.state.collectAsStateWithLifecycle()
     val searchedIn by titleSearch.searchedIn.collectAsStateWithLifecycle()
     val searchedQuery by titleSearch.searchedQuery.collectAsStateWithLifecycle()
-    // What Mihon's global search covers: the Local source and the shown sources in the chips' languages
-    val searchable = remember(state.sources, state.enabledLanguages, state.hiddenSources) {
-        state.sources.count { (it.lang in state.enabledLanguages || it.isLocal()) && it.id !in state.hiddenSources }
-    }
 
     val asksTitles = askTitleSearch && searchedQuery != query.trim()
     val searchesAll = !asksTitles && titles.items.isNotEmpty() && searchedIn == SearchedIn.ALL
 
+    // Of the text before for the moment it takes
+    val (yours, disabled, stores, offerLanguages, searchable) = found ?: return
+    val offers = stores.shown
     LazyColumn(contentPadding = contentPadding) {
         if (yours.isNotEmpty() || disabled.isNotEmpty()) {
             item(key = "yours") {
@@ -173,7 +151,7 @@ internal fun BrowseSearchContent(
                 }
             }
         }
-        if (matches.isNotEmpty()) {
+        if (found.isInStores) {
             item(key = "stores-header") {
                 SectionHeader(stringResource(MR.strings.neiro_browse_in_your_stores)) {
                     // Beside each other on a usual phone
@@ -207,25 +185,25 @@ internal fun BrowseSearchContent(
                 if (allOffers) offers else offers.take(SEARCH_PREVIEW),
                 key = { "offer-${it.pkgName}-${it.store.signingKey}" },
             ) { offer ->
-                OfferRow(offer = offer, state = state, actions = actions, title = highlighted(offer.name, query))
+                OfferRow(offer = offer, state = state, actions = actions, title = highlighted(offer.name, found.query))
             }
             if (!allOffers && offers.size > SEARCH_PREVIEW) {
                 item(key = "offers-more") {
                     ShowMoreRow(MR.plurals.neiro_browse_show_more, offers.size - SEARCH_PREVIEW) { allOffers = true }
                 }
             }
-            if (found.inOtherStores > 0) {
+            if (stores.inOtherStores > 0) {
                 item(key = "offers-stores") {
-                    ShowMoreRow(MR.plurals.neiro_browse_more_other_stores, found.inOtherStores) {
+                    ShowMoreRow(MR.plurals.neiro_browse_more_other_stores, stores.inOtherStores) {
                         otherStores = true
                         // They come last
                         allOffers = true
                     }
                 }
             }
-            if (found.inOtherLanguages > 0) {
+            if (stores.inOtherLanguages > 0) {
                 item(key = "offers-languages") {
-                    ShowMoreRow(MR.plurals.neiro_browse_more_other_languages, found.inOtherLanguages) {
+                    ShowMoreRow(MR.plurals.neiro_browse_more_other_languages, stores.inOtherLanguages) {
                         otherLanguages = true
                         allOffers = true
                     }
