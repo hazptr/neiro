@@ -67,6 +67,9 @@ class OwnDownloads(
 
     private val move get() = preferences.downloadsMove
 
+    /** The folder picked. [move] and it are changed together, holding this. */
+    private val location get() = preferences.baseStorageDirectory
+
     /** Replaced by tests. */
     internal var storage: RawStorage = SafStorage(context, root = { null })
 
@@ -108,6 +111,16 @@ class OwnDownloads(
         queueFreed.set(true)
     }
 
+    /**
+     * The folder [picked] is the one downloads go to from now on. What the app has of its own moves there, also what
+     * was on its way to another one or back. From one folder to another nothing moves.
+     */
+    internal fun pick(picked: String) = synchronized(this) {
+        // First: downloads made up to now are looked for where they are
+        if (!location.isSet() || move.get() != DownloadsMove.NONE) move.set(DownloadsMove.COPYING)
+        location.set(picked)
+    }
+
     /** Leaves the downloads in the app and forgets the folder, unless they are all in it. */
     fun cancel() {
         synchronized(this) {
@@ -137,19 +150,22 @@ class OwnDownloads(
     }
 
     private suspend fun copy() {
-        // Stopped between the two when a folder was picked
-        if (!preferences.hasFolder) return move.set(DownloadsMove.BACK)
+        val location = synchronized(this) {
+            if (move.get() != DownloadsMove.COPYING) return
+            // Stopped between the two when a folder was picked
+            if (!preferences.hasFolder) return move.set(DownloadsMove.BACK)
+            location.get()
+        }
         _state.value = MoveState.Running(0f)
         files.awaitSweep()
         val own = own() ?: throw NotMovedException()
-        val location = preferences.baseStorageDirectory.get()
-        val target = target() ?: throw NotMovedException()
+        val target = target(location) ?: throw NotMovedException()
         pauseDownloads()
         mover.copy(own, target)
         pauseDownloads()
         mover.finish(own, target) {
             synchronized(this) {
-                val isWanted = move.get() == DownloadsMove.COPYING && preferences.baseStorageDirectory.get() == location
+                val isWanted = move.get() == DownloadsMove.COPYING && this.location.get() == location
                 if (isWanted) move.set(DownloadsMove.CLEARING)
             }
             downloadCache.invalidateCache()
@@ -158,25 +174,35 @@ class OwnDownloads(
     }
 
     private suspend fun takeBack() {
-        if (preferences.hasFolder) {
-            target()?.let { mover.undo(it) }
+        mover.undo()
+        val followed = synchronized(this) {
             // A folder was picked meanwhile
             if (move.get() != DownloadsMove.BACK) return
-            DownloadLocation.forgetFolder()
+            if (preferences.hasFolder) DownloadLocation.forgetFolder() else null
         }
-        move.set(DownloadsMove.NONE)
+        withTimeoutOrNull(10.seconds) { followed?.join() }
+        if (!ended(DownloadsMove.BACK)) return
         downloadCache.invalidateCache()
         DownloadLocation.settled()
     }
 
     private suspend fun clear() {
-        mover.clear(own() ?: return, target() ?: return)
-        move.set(DownloadsMove.NONE)
+        val location = synchronized(this) {
+            if (move.get() != DownloadsMove.CLEARING) return
+            location.get()
+        }
+        mover.clear(own() ?: return, target(location) ?: return)
+        ended(DownloadsMove.CLEARING)
+    }
+
+    /** Nothing is left to do of [last], unless a folder was picked meanwhile. */
+    private fun ended(last: DownloadsMove): Boolean = synchronized(this) {
+        (move.get() == last).also { if (it) move.set(DownloadsMove.NONE) }
     }
 
     private fun own(): String? = preferences.ownDownloads(context)?.uri?.toString()
 
-    private fun target(): String? = UniFile.fromUri(context, preferences.baseStorageDirectory.get().toUri())
+    private fun target(location: String): String? = UniFile.fromUri(context, location.toUri())
         ?.takeIf { it.exists() }
         ?.createDirectory("downloads")?.uri?.toString()
 

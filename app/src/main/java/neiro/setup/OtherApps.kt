@@ -196,7 +196,7 @@ class OtherFolder(
     /** Makes it this app's own, as if it was picked in the settings. */
     fun use() {
         val picked = uri?.let { UniFile.fromUri(context, it) } ?: return
-        DownloadLocation.picking(storagePreferences.baseStorageDirectory).set(picked.uri.toString())
+        DownloadLocation.picking().set(picked.uri.toString())
     }
 
     private fun children(tree: Uri, id: String): List<FolderFile> = try {

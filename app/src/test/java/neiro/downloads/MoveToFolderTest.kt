@@ -202,7 +202,7 @@ class MoveToFolderTest {
         mover().copy(OWN, TARGET)
         (storage.snapshot(TARGET) == there) shouldBe false
         // The app was started again meanwhile
-        mover().undo(TARGET)
+        mover().undo()
         storage.snapshot(TARGET) shouldBe there
         own() shouldBe before
     }
@@ -216,7 +216,158 @@ class MoveToFolderTest {
         moved() shouldBe emptyMap()
     }
 
+    @Test
+    fun `with another folder picked before the app's own went, they are in that one first`() {
+        runBlocking {
+            val mover = mover()
+            mover.copy(OWN, TARGET)
+            mover.finish(OWN, TARGET) {}
+        }
+        // The first folder's card is out
+        storage.failList[TARGET] = Int.MAX_VALUE
+        val _ = storage.mkdirs(USB)
+        runBlocking { mover().clear(OWN, USB) }
+        moved(USB) shouldBe all
+        own().keys.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a folder that is gone doesn't hold up the move to another one`() {
+        runBlocking { mover().copy(OWN, TARGET) }
+        storage.failList[TARGET] = Int.MAX_VALUE
+        val _ = storage.mkdirs(USB)
+        move(target = USB)
+        moved(USB) shouldBe all
+        own().keys.shouldBeEmpty()
+    }
+
+    /** Runs [action] once for each step it can be stopped at, from what [prepare] made; [check] sees what is left. */
+    private fun atEachStep(prepare: suspend () -> Unit, action: suspend () -> Unit, check: suspend () -> Unit) {
+        var step = 0
+        while (true) {
+            storage.root.children.clear()
+            File(dir, "move").delete()
+            setUp()
+            runBlocking { prepare() }
+            storage.crashAt = storage.ops + step
+            val isOver = try {
+                runBlocking { action() }
+                true
+            } catch (_: Crash) {
+                false
+            }
+            storage.crashAt = Int.MAX_VALUE
+            storage.powerCut()
+            runBlocking { check() }
+            if (isOver) break
+            step++
+        }
+        (step > 5) shouldBe true
+    }
+
+    @Test
+    fun `stopped while the app's own go, none of them is half there`() = atEachStep(
+        prepare = {
+            val mover = mover()
+            mover.copy(OWN, TARGET)
+            mover.finish(OWN, TARGET) {}
+        },
+        action = { mover().clear(OWN, TARGET) },
+        check = {
+            storage.names("$OWN/Src/One").filter { it == "Ch 1" }.forEach {
+                storage.names("$OWN/Src/One/$it") shouldBe listOf("001.jpg", "002.jpg")
+            }
+            moved() shouldBe all
+        },
+    )
+
+    @Test
+    fun `one from just before the switch is never deleted without its copy, whenever the app stops`() = atEachStep(
+        prepare = {
+            val mover = mover()
+            mover.copy(OWN, TARGET)
+            mover.finish(OWN, TARGET) {}
+            storage.putFolder("$OWN/Src/One", "Ch 8", pages("late"))
+        },
+        action = { mover().clear(OWN, TARGET) },
+        check = {
+            mover().clear(OWN, TARGET)
+            moved() shouldBe all +
+                mapOf("Src/One/Ch 8/001.jpg" to "late 1", "Src/One/Ch 8/002.jpg" to "late 2")
+        },
+    )
+
+    @Test
+    fun `stopped while called off, nothing of it is left in the folder, nor taken for a chapter`() {
+        atEachStep(
+            prepare = {
+                storage.putFile("$TARGET/Src/One", "Ch 9.cbz", "theirs".toByteArray())
+                mover().copy(OWN, TARGET)
+            },
+            action = { mover().undo() },
+            check = {
+                if ("Ch 1" in storage.names("$TARGET/Src/One")) {
+                    storage.names("$TARGET/Src/One/Ch 1") shouldBe listOf("001.jpg", "002.jpg")
+                }
+                mover().undo()
+                moved() shouldBe mapOf("Src/One/Ch 9.cbz" to "theirs")
+                own().filterKeys { !it.endsWith("/") }.size shouldBe all.size
+            },
+        )
+    }
+
+    @Test
+    fun `once the app's own go, calling off or starting over leaves the copies`() {
+        runBlocking {
+            val mover = mover()
+            mover.copy(OWN, TARGET)
+            mover.finish(OWN, TARGET) {}
+            storage.deleteFails = { it.startsWith(".neiro") && storage.dir("$OWN/Src") == null }
+            shouldThrow<NotMovedException> { mover.clear(OWN, TARGET) }
+            storage.deleteFails = { false }
+            storage.dir("$OWN/Src") shouldBe null
+        }
+        // The app was ended before it kept that it had switched
+        switched = false
+        move()
+        moved() shouldBe all
+        own().keys.shouldBeEmpty()
+    }
+
+    @Test
+    fun `gone while the app's own go, the rest of them stay`() {
+        runBlocking {
+            val mover = mover()
+            mover.copy(OWN, TARGET)
+            mover.finish(OWN, TARGET) {}
+        }
+        storage.beforeOp = { _, folder, _, _ ->
+            if (folder.startsWith(OWN)) storage.failList[TARGET] = Int.MAX_VALUE
+        }
+        shouldThrow<NotMovedException> { runBlocking { mover().clear(OWN, TARGET) } }
+        own().values.filter { it.startsWith("b") } shouldBe listOf("b 1", "b 2")
+    }
+
+    @Test
+    fun `a line of the record that was cut short is no chapter, and doesn't spoil the next`() {
+        val file = File(dir, "move")
+        val record = MoveRecord(file)
+        record.start(TARGET)
+        val entry = MoveRecord.Entry(ours = true, Identity(7))
+        record.put("Src/One/Ch 1", entry)
+        file.appendText("\n+\t7\t0\t0\tSrc/On")
+        MoveRecord(file).put("Src/One/Ch 2", entry)
+        MoveRecord(file).entries shouldBe mapOf("Src/One/Ch 1" to entry, "Src/One/Ch 2" to entry)
+        MoveRecord(file).move() shouldBe setOf("Src/One/Ch 1", "Src/One/Ch 2")
+        MoveRecord(file).put("Src/One/Ch 3", entry)
+        val last = MoveRecord(file)
+        last.target shouldBe TARGET
+        last.entries.keys shouldBe setOf("Src/One/Ch 1", "Src/One/Ch 2", "Src/One/Ch 3")
+        last.moved shouldBe setOf("Src/One/Ch 1", "Src/One/Ch 2")
+    }
+
     private companion object {
+        const val USB = "/usb/downloads"
         const val OWN = "/app/downloads"
         const val TARGET = "/card/downloads"
     }

@@ -15,9 +15,11 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.notify
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,12 +31,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.metroGraph
-import neiro.storage.DownloadsMove
 import neiro.storage.hasFolder
 import neiro.storage.isMoving
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
@@ -66,6 +68,8 @@ object DownloadLocation {
 
     private const val NOTIFICATION_ID = -211
 
+    private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+
     private val appGraph: DownloadLocationGraph by lazy {
         Injekt.get<Application>().metroGraph<DownloadLocationGraph>()
     }
@@ -94,6 +98,13 @@ object DownloadLocation {
 
     /** Shows the notification asking for a folder; replaced by tests. */
     internal var notify: () -> Unit = { showNotification(Injekt.get<Application>()) }
+
+    /** Says that a folder can't be picked; replaced by tests. */
+    internal var refuse: (String) -> Unit = {
+        val context = Injekt.get<Application>()
+        val path = UniFile.fromUri(context, Uri.parse(it))?.displayablePath ?: it
+        context.toast(context.stringResource(MR.strings.invalid_location, path))
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -137,6 +148,17 @@ object DownloadLocation {
         }
     }
 
+    /**
+     * Whether the folder [location] is the app's own storage [own], or in it: downloads can't move there, they would be
+     * deleted as those left behind. Up to Android 10 the picker offers it.
+     */
+    private fun isOwn(location: String, own: String): Boolean {
+        val uri = Uri.parse(location)
+        if (uri.authority != EXTERNAL_STORAGE || !DocumentsContract.isTreeUri(uri)) return false
+        val folder = "primary:Android/data/${own.substringAfter("/Android/data/")}/"
+        return "${DocumentsContract.getTreeDocumentId(uri)}/".startsWith(folder, ignoreCase = true)
+    }
+
     /** The downloads folder; null when the app may not write to it. */
     fun root(storageManager: StorageManager): UniFile? =
         if (granted()) storageManager.getDownloadsDirectory() else null
@@ -177,20 +199,17 @@ object DownloadLocation {
     }
 
     /**
-     * [preference] (the storage location) as the picker sets it: once the storage has followed a picked folder, what was
-     * downloaded without one moves there, then the queued downloads start.
+     * The storage location as the picker sets it: once the storage has followed a picked folder, what was downloaded
+     * without one moves there ([OwnDownloads.pick]), then the queued downloads start.
      */
-    internal fun picking(
-        preference: Preference<String>,
-    ): Preference<String> = object : Preference<String> by preference {
+    internal fun picking(): Preference<String> = object :
+        Preference<String> by graph().storagePreferences.baseStorageDirectory {
         override fun set(value: String) {
+            if (isOwn(value, defaultValue())) return refuse(value)
             val graph = graph()
-            val isSame = value == preference.get()
+            val isSame = value == get()
             val followed = if (isSame) null else followed(graph.storageManager.changes)
-            // First: downloads made up to now are looked for where they are
-            val move = graph.storagePreferences.downloadsMove
-            if (!preference.isSet() || move.get() == DownloadsMove.BACK) move.set(DownloadsMove.COPYING)
-            preference.set(value)
+            graph.ownDownloads.pick(value)
             _asking.value = false
             NotificationManagerCompat.from(Injekt.get<Application>()).cancel(NOTIFICATION_ID)
             scope.launch {
@@ -213,11 +232,11 @@ object DownloadLocation {
         graph().downloadManager.startDownloads()
     }
 
-    /** Goes back to the app's own storage, returning once the storage has. */
-    internal suspend fun forgetFolder() {
+    /** Goes back to the app's own storage; ends once the storage has. */
+    internal fun forgetFolder(): Job {
         val followed = followed(graph().storageManager.changes)
         graph().storagePreferences.baseStorageDirectory.delete()
-        withTimeoutOrNull(10.seconds) { followed.join() }
+        return followed
     }
 
     /** Completes on the next change of the storage, the one after now. */
