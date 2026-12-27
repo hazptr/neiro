@@ -184,7 +184,7 @@ data object SettingsMainScreen : NavKey {
             titleRes = MR.strings.pref_category_appearance,
             subtitleRes = MR.strings.pref_appearance_summary,
             icon = MaterialSymbols.Rounded.Palette,
-            screen = SettingsAppearanceScreen,
+            screen = neiro.settings.AppearanceScreen,
         ),
         Item(
             titleRes = MR.strings.pref_category_library,
@@ -255,5 +255,5 @@ fun Navigator.openSettings(screen: NavKey? = null, twoPane: Boolean) {
         return
     }
     if (!popTo { it == SettingsMainScreen }) push(SettingsMainScreen)
-    push(screen ?: SettingsAppearanceScreen)
+    push(screen ?: neiro.settings.AppearanceScreen)
 }

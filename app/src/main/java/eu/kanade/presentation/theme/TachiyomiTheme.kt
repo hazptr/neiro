@@ -74,13 +74,14 @@ private fun BaseTachiyomiTheme(
 fun themeColorScheme(
     context: Context,
     appTheme: AppTheme = context.appGraph.uiPreferences.appTheme.get(),
+    isDark: Boolean = context.isNightMode(),
+    isAmoled: Boolean = context.appGraph.uiPreferences.themeDarkAmoled.get(),
 ): ColorScheme {
-    val uiPreferences = context.appGraph.uiPreferences
     return getThemeColorScheme(
         context = context,
         appTheme = appTheme,
-        isDark = context.isNightMode(),
-        isAmoled = uiPreferences.themeDarkAmoled.get(),
+        isDark = isDark,
+        isAmoled = isAmoled,
     )
 }
 

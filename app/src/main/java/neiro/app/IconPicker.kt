@@ -2,14 +2,12 @@ package neiro.app
 
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.widget.ImageView
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,44 +15,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import kotlinx.coroutines.delay
 import neiro.look.LookPreferences
+import neiro.look.Picks
 import neiro.look.appLook
 import neiro.look.lookMargin
 import neiro.ui.SheetInset
@@ -63,17 +52,13 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
-/** The settings row, with the icon as it is. */
+/** The icon as it is, at the end of its settings row. */
 @Composable
-internal fun iconPreference(onClick: () -> Unit) = Preference.PreferenceItem.TextPreference(
-    title = stringResource(MR.strings.neiro_icon),
-    widget = {
-        val icon = pickedIcon()
-        val name = "${stringResource(icon.mark.title)}, ${stringResource(icon.color.title)}"
-        LauncherPicture(icon, 44.dp, Modifier.padding(start = 16.dp).semantics { contentDescription = name })
-    },
-    onClick = onClick,
-)
+internal fun PickedIcon() {
+    val icon = pickedIcon()
+    val name = "${stringResource(icon.mark.title)}, ${stringResource(icon.color.title)}"
+    LauncherPicture(icon, 44.dp, Modifier.padding(start = 16.dp).semantics { contentDescription = name })
+}
 
 /** Every tap counts at once. The home screen follows when the app is left ([LauncherIconSwitch]). */
 @Composable
@@ -129,53 +114,6 @@ private fun pickedIcon(): LauncherIcon {
     val color by remember { preferences.color }.collectAsState()
     val look by remember { LookPreferences.instance.look }.collectAsState()
     return LauncherIcon(mark ?: IconMark.of(look), color)
-}
-
-/** [all] side by side, each as wide; the look marks the one [picked], which is [size] large and has [foot] under it. */
-@Composable
-private fun <T> Picks(
-    label: StringResource,
-    all: List<T>,
-    picked: T,
-    title: (T) -> StringResource,
-    onPick: (T) -> Unit,
-    size: DpSize,
-    markOf: @Composable (Density.() -> Rect) -> Modifier,
-    foot: Dp,
-    picture: @Composable (T) -> Unit,
-) {
-    val at by animateFloatAsState(all.indexOf(picked).toFloat(), label = "picked")
-    var width by remember { mutableIntStateOf(0) }
-    val mark = markOf {
-        val side = SIDE.toPx()
-        val middle = side + (width - side * 2) / all.size * (at + 0.5f)
-        val around = Size((size.width + AROUND * 2).toPx(), (size.height + AROUND * 2).toPx())
-        Rect(Offset(middle - around.width / 2, 0f), around)
-    }
-    val name = stringResource(label)
-    Row(
-        Modifier
-            .padding(top = 8.dp)
-            .fillMaxWidth()
-            .onSizeChanged { width = it.width }
-            .then(mark)
-            .padding(start = SIDE, end = SIDE, bottom = foot)
-            .selectableGroup()
-            .semantics { contentDescription = name },
-    ) {
-        all.forEach { item ->
-            val itemName = stringResource(title(item))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.medium)
-                    .selectable(item == picked, role = Role.RadioButton) { onPick(item) }
-                    .semantics { contentDescription = itemName }
-                    .padding(vertical = AROUND),
-                contentAlignment = Alignment.Center,
-            ) { picture(item) }
-        }
-    }
 }
 
 /** [icon] as a launcher draws it, in the device's shape. */
@@ -234,9 +172,3 @@ private const val SHEET_OPENS = 250L
 
 /** Or the lightest has no edge on a light ground, and the darkest none on a dark one. */
 private const val HAIRLINE = 0.14f
-
-/** At the sides of the rows. */
-private val SIDE = 16.dp
-
-/** Between a picture and the mark around it, with the mark. */
-private val AROUND = 7.dp

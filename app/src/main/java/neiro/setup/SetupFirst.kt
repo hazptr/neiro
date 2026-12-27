@@ -40,11 +40,13 @@ import kotlinx.coroutines.delay
 import neiro.home.ClockVeil
 import neiro.home.OpensOn
 import neiro.home.PictureAndRest
+import neiro.look.LookDraft
 import neiro.look.LookRow
 import neiro.look.MainButton
 import neiro.look.PictureEdge
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
+import neiro.look.ThemeChoices
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.rememberLookChange
@@ -93,6 +95,7 @@ internal fun SetupFirst(
             PictureAndRest(
                 edge = edge,
                 height = maxHeight - padding.calculateBottomPadding(),
+                most = 0.52f,
                 under = null,
                 top = padding.calculateTopPadding(),
                 modifier = Modifier
@@ -137,6 +140,8 @@ internal fun SetupFirst(
                     Column(Modifier.padding(top = 4.dp)) { needs.forEach { NeedLine(it) } }
                 }
                 LookRow(Modifier.padding(top = 8.dp))
+                // The backup's win
+                AnimatedVisibility(!restoring) { ThemeChoices() }
                 AnimatedVisibility(hasSeries) {
                     Column {
                         Choice(
@@ -164,14 +169,28 @@ internal fun SetupFirst(
                             together = stringResource(MR.strings.neiro_setup_start),
                             container = lookColors.accent,
                             content = lookColors.onAccent,
-                            onClick = { notificationsFirst { onStart(hasSeries) } },
+                            onClick = {
+                                notificationsFirst {
+                                    LookDraft.store()
+                                    onStart(hasSeries)
+                                }
+                            },
                         ),
                         Modifier.padding(top = 16.dp, bottom = 8.dp),
                     )
                 }
                 AnimatedVisibility(!hasSeries) {
                     TextButton(
-                        onClick = { if (restoring) restore.cancel() else notificationsFirst(pick) },
+                        onClick = {
+                            if (restoring) {
+                                restore.cancel()
+                            } else {
+                                notificationsFirst {
+                                    LookDraft.store()
+                                    pick()
+                                }
+                            }
+                        },
                         modifier = Modifier.padding(start = look.margin - 12.dp).heightIn(min = 48.dp),
                     ) {
                         Text(

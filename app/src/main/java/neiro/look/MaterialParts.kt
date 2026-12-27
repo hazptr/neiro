@@ -160,14 +160,20 @@ internal object MaterialParts : AppLookParts() {
     override fun pictureCut(edge: PictureEdge, width: Dp): Dp = if (edge == PictureEdge.HEADER) PictureFade else 0.dp
 
     @Composable
-    override fun stripMark(place: Density.() -> Rect): Modifier {
+    override fun stripMark(place: Density.() -> Rect): Modifier = ring({ 7.dp.toPx() }, place)
+
+    @Composable
+    override fun swatchMark(place: Density.() -> Rect): Modifier = ring({ place().height / 2 }, place)
+
+    @Composable
+    private fun ring(corner: Density.() -> Float, place: Density.() -> Rect): Modifier {
         val ink = MaterialTheme.colorScheme.onBackground
         return Modifier.drawWithContent {
             drawContent()
             val line = 3.dp.toPx()
             val at = place().deflate(line / 2)
             val left = if (layoutDirection == LayoutDirection.Ltr) at.left else size.width - at.right
-            drawRoundRect(ink, Offset(left, at.top), at.size, CornerRadius(7.dp.toPx()), Stroke(line))
+            drawRoundRect(ink, Offset(left, at.top), at.size, CornerRadius(corner()), Stroke(line))
         }
     }
 

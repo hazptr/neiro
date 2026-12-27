@@ -444,14 +444,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `UpdateMangaFromRemote.awaitUpdateFromSource`; the decisions are pure (`MigratorPlan.kt`, tested).
 - **Neiro settings:** every Neiro setting is on `neiro.settings.NeiroSettingsScreen`: one `Item` at the top of
   `SettingsMainScreen`'s list and two lines in `SettingsSearchScreen`'s screen list (the other: its page
-  `neiro.gestures.GesturesScreen`); its route entry is in
+  `neiro.gestures.GesturesScreen`); its route entry, and Appearance's, is in
   `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
-  New settings get a dot until the screen has been opened (`neiro.settings.NewSettings`; none on a fresh install), and so
-  do the More tab, Settings and Neiro on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
+  New settings get a dot until their page, Neiro or Appearance, has been opened (`neiro.settings.NewSettings`; none on a
+  fresh install), and so do the More tab, Settings and the page's row on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
   with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A
   release that adds a
   setting adds it to `NewSetting` with its version code.
+- **Appearance:** `neiro.settings.AppearanceScreen` (look, theme, light or dark, pure black, app icon) stands where
+  Mihon's screen was: `SettingsMainScreen` names it twice (the item, `openSettings`' default) and `SettingsSearchScreen`
+  lists it before Mihon's. `SettingsAppearanceScreen` is its Display row: its title is `pref_category_display`, and
+  `getPreferences` returns the display group's items only. `getThemeGroup` stays there unused; a setting Mihon adds to it
+  has to go into ours. What is picked is kept in `neiro.look.LookDraft` and all of the app is drawn in it, without the
+  restart `BaseActivity` does when the preferences change: they are set together once the screen has gone or the app is
+  left (`NeiroStartup`). Setup uses the same (`ThemeChoices`). Theme preferences Mihon adds go into `LookDraft` too.
 - **Home, Library, Browse, More:** `HomeScreen` opens its tab navigator on `neiro.home.startTab()` (`rememberNavigator`'s
   root, so Back ends there), then returns when `neiro.home.neiroHome(tabNavigator)` is true, which it
   always is: Mihon's layout after it isn't used, nor its `TABS`. Since its `ResultEffect`s don't run either, `neiroHome`
@@ -549,7 +556,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Adding a series** outside its page goes through `neiro.library.AddSeries` and `AddSeriesDialogs` (Home, related
   titles). It does what `MangaViewModel.toggleFavorite` does: compare the two after a Mihon merge.
 - **Looks:** the app can be drawn in a look (`neiro.look.Look`; `LINE` is the default, `MATERIAL` for who
-  updates), picked in setup, in the first row of Neiro settings or by holding
+  updates), picked in setup, in Appearance or by holding
   More in the bar (`neiro.look.LookPreferences`, app state, so not in backups). The shared parts
   are in presentation-core's `neiro.look` (`LookParts`, colours, type and shapes in `LookStyle`). Neiro's own screens are
   laid out once with the parts in `app`'s `neiro.look.Parts` (`appLook`): Home, the bar (`TabBar`), words over pages
@@ -560,7 +567,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   code below it is Mihon's (but `lookTitle` draws a chapter's name that goes the other way than the layout, which would
   start at its end). Hooks, one call each unless said otherwise:
   - `TachiyomiTheme`: `BaseTachiyomiTheme`'s `content` goes through `PickedLook` (always the same calls, so a change of
-    look keeps every screen's state).
+    look keeps every screen's state), which also draws a `LookDraft`. `themeColorScheme` takes `isDark` and `isAmoled`,
+    by default what it read itself.
   - `AppBar.kt`: `lookHeader` first in the `AppBar` with `titleContent`, `lookTitle` first in `AppBarTitle`, `lookIcon`
     in `UpIcon`. `TabbedDialog` (in its `Row`, before the tab row, with the overflow menu repeated):
     `lookTabs`. `MangaCover`: `lookCoverShape` round the default `shape`.
