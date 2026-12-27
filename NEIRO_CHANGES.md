@@ -16,6 +16,9 @@ Needs Android 10 or newer.
 - Tablets: the series can be on the left or the right of its chapters.
 - Browse: Updates shows the extensions waiting for you, with Update all.
 - Search in Browse lets you pick the stores, and says when other stores or languages have more.
+- One screen for look, colors and app icon, with a preview of the app.
+- The bars hide while you scroll down. Neiro settings can turn it off.
+- No download folder needed. Pick one later and your downloads move there.
 
 ### Changed
 - Series page: the cover sits at the top, over the banner, and there is no button row anymore.

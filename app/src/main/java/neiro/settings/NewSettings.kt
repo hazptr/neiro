@@ -48,9 +48,9 @@ enum class NewSetting(val title: StringResource, val since: Int, val page: Setti
     Gestures(MR.strings.neiro_gestures, 3946),
     Notifications(MR.strings.neiro_notifications, 3947),
     SeriesSide(MR.strings.neiro_series_side, 3947),
-    Look(MR.strings.neiro_look, 3948, SettingsPage.APPEARANCE),
-    AppIcon(MR.strings.neiro_icon, 3948, SettingsPage.APPEARANCE),
-    HideBars(MR.strings.neiro_hide_bars, 3948),
+    Look(MR.strings.neiro_look, 3947, SettingsPage.APPEARANCE),
+    AppIcon(MR.strings.neiro_icon, 3947, SettingsPage.APPEARANCE),
+    HideBars(MR.strings.neiro_hide_bars, 3947),
     ;
 
     companion object {
