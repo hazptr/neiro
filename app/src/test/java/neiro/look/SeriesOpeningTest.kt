@@ -238,10 +238,10 @@ class SeriesOpeningTest {
         shows(first)
         val page = page(first)
         wait(200)
-        page.arrival.pieces shouldBe 0
+        page.arrival.isBuilt shouldBe false
         wait(50)
         SeriesOpening.p shouldBe 1f
-        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isBuilt shouldBe true
         page.arrival.isIn shouldBe false
     }
 
@@ -253,10 +253,10 @@ class SeriesOpeningTest {
         wait(100)
         go(Shelf)
         wait(100)
-        page.arrival.pieces shouldBe 0
+        page.arrival.isBuilt shouldBe false
         go(Shelf, first)
         wait(250)
-        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isBuilt shouldBe true
     }
 
     @Test
@@ -265,7 +265,7 @@ class SeriesOpeningTest {
         shows(first)
         wait(400)
         val page = page(first)
-        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isBuilt shouldBe true
         page.arrival.isIn shouldBe false
     }
 
@@ -282,6 +282,6 @@ class SeriesOpeningTest {
         val page = page(first)
         wait(100)
         go(Shelf, first, Settings)
-        page.arrival.pieces shouldBe Arrival.SERIES
+        page.arrival.isBuilt shouldBe true
     }
 }

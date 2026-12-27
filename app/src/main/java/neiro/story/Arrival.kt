@@ -1,16 +1,13 @@
 package neiro.story
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -22,169 +19,78 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
-import neiro.look.ArrivalBars
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.SeriesOpening
-import neiro.look.SeriesOpening.FRAME_MS
 import neiro.look.SeriesOpening.SLOW_FRAME_MS
 import neiro.look.appLook
 import neiro.look.fromStart
 import neiro.look.hasColumns
 import neiro.uploads.RAIL
 import tachiyomi.presentation.core.components.TwoPanelBox
-import kotlin.math.exp
 
 /** What one column of the page has. */
 internal enum class ArrivalColumn { WHOLE, SERIES, CHAPTERS }
 
 /**
- * How the page of a series that was opened from its cover fills in once it is in its place: piece by piece, at most one
- * in a frame, behind an edge that goes down over the bars standing there since the opening's first frame.
+ * How the page of a series that was opened from its cover comes in: built whole once it is in its place, and faded in over
+ * the bars standing there since the opening's first frame. Only layers change while it fades: nothing is built or drawn
+ * twice, which slow devices take long for.
  */
 @Stable
 internal class Arrival(isIn: Boolean) {
-    /** What is built: the series, what is above the chapters, rows a few at a time until the screen is full, the rest. */
-    var pieces by mutableIntStateOf(if (isIn) ALL else 0)
+    var isBuilt by mutableStateOf(isIn)
         private set
 
     /** Whether nothing of the bars is left. */
     var isIn by mutableStateOf(isIn)
         private set
 
-    /** Whether the source has yet to say which chapters there are. */
-    var isWaiting = false
+    /** How much of the page is there, 0 to 1. Only read while drawing. */
+    var share by mutableFloatStateOf(if (isIn) 1f else 0f)
+        private set
 
-    private val edges = ArrivalColumn.entries.map { Edge() }
-    private var items = 0
-
-    /** How many of the chapters' rows there are. */
-    val rows: Int get() = if (pieces == ALL) ALL else (pieces - ABOVE).coerceAtLeast(0) * ROWS
-
-    /** Whether the page's own cover is all there under the one that flew in. */
-    val isCoverIn: Boolean
-        get() = isIn || edges.any { it.isUsed && it.cover > 0 && it.at >= it.cover + it.reach }
-
-    fun edge(column: ArrivalColumn): Edge = edges[column.ordinal]
-
-    /** Starts with the series. */
-    fun start() {
-        if (pieces == 0) pieces = SERIES
+    fun build() {
+        isBuilt = true
     }
 
-    /** All the rest at once. */
-    fun finish() {
-        pieces = ALL
-    }
-
-    /** The next piece; [items] are in the list now, which fill the screen or not. */
-    fun next(items: Int, isFull: Boolean) {
-        when {
-            pieces == ALL || (isWaiting && pieces == ABOVE) -> return
-            pieces > ABOVE && (isFull || items == this.items) -> pieces = ALL
-            else -> pieces++
-        }
-        this.items = items
-    }
-
-    suspend fun run(isStill: Boolean, list: () -> LazyListState?, pane: () -> ScrollState?) {
+    suspend fun run(isStill: Boolean) {
         if (isIn) return
-        snapshotFlow { pieces }.first { it > 0 }
-        if (isStill) {
-            finish()
-            isIn = true
-        }
-        var last = 0L
-        while (!isIn) {
-            withFrameNanos { now ->
-                // A frame that builds may take long: nothing of the way is skipped
-                val millis = if (last == 0L) FRAME_MS else ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS)
-                last = now
-                step(millis, list(), pane())
+        snapshotFlow { isBuilt }.first { it }
+        if (!isStill) {
+            // The one that builds it
+            withFrameNanos {}
+            var last = withFrameNanos { it }
+            while (share < 1f) {
+                withFrameNanos { now ->
+                    share = (share + ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS) / FADE_MS).coerceAtMost(1f)
+                    last = now
+                }
             }
         }
+        share = 1f
+        isIn = true
     }
 
-    private fun step(millis: Float, list: LazyListState?, pane: ScrollState?) {
-        val layout = list?.layoutInfo ?: return
-        val high = layout.viewportSize.height.toFloat()
-        val foot = layout.visibleItemsInfo.lastOrNull()?.run { offset + size - layout.viewportStartOffset }?.toFloat()
-        next(layout.totalItemsCount, isFull = foot != null && foot >= high)
-        val isAll = pieces == ALL
-        val isScrolledOff = list.firstVisibleItemIndex > 0
-        val scrolled = if (isScrolledOff) 0 else list.firstVisibleItemScrollOffset
-        val way = (if (isAll) high else foot ?: 0f) + scrolled
-        val isThere = if (pane == null) {
-            edge(ArrivalColumn.WHOLE).go(way, millis)
-        } else {
-            val isSeriesThere = edge(ArrivalColumn.SERIES).go((pane.viewportSize + pane.value).toFloat(), millis)
-            edge(ArrivalColumn.CHAPTERS).go(way, millis) && isSeriesThere
-        }
-        if (isAll && (isThere || isScrolledOff)) isIn = true
-    }
-
-    /** What is over it is there; what is under it still bars. */
-    @Stable
-    class Edge {
-        var at by mutableFloatStateOf(0f)
-            private set
-        var goal = 0f
-            private set
-        private var top = 0f
-        private var pace = 1f
-        private var least = 1f
-        var cover = 0f
-            private set
-        var reach = 0f
-            private set
-        val isUsed: Boolean get() = at > 0
-
-        /** Of a column whose bars start at [top], with the foot of the series' cover at [cover]; [least] for a millisecond. */
-        fun place(top: Float, cover: Float, reach: Float, pace: Float, least: Float) {
-            this.top = top
-            this.least = least
-            this.cover = cover
-            this.reach = reach
-            this.pace = pace
-        }
-
-        /** On to [foot]; whether it is there. */
-        fun go(foot: Float, millis: Float): Boolean {
-            goal = foot + reach
-            val from = maxOf(at, top)
-            val gap = goal - from
-            if (gap > 0) at = from + minOf(gap, maxOf(gap * (1 - exp(-millis / pace)), least * millis))
-            return at >= goal
-        }
-    }
-
-    companion object {
-        const val SERIES = 1
-        const val ABOVE = 2
-        const val ALL = Int.MAX_VALUE
-
-        /** The rows of a piece. */
-        private const val ROWS = 2
+    private companion object {
+        const val FADE_MS = 180f
     }
 }
 
-/** On a [column] of the page: its bars, and the edge that takes them away. */
+/** On a [column] of the page: its bars, and what they stand for over them. */
 @Composable
 internal fun Modifier.arrives(
     arrival: Arrival,
     column: ArrivalColumn,
     hasBanner: Boolean,
     isAtEnd: Boolean = false,
-    color: () -> Color = { Color.Unspecified },
-    scrolled: () -> Float = { 0f },
 ): Modifier {
     if (remember(arrival) { arrival.isIn }) return this
     val look = appLook
@@ -195,46 +101,24 @@ internal fun Modifier.arrives(
     val foot = with(LocalWindowInfo.current) { containerSize.height.toFloat() }
     return drawWithCache {
         val picture = COVER_TOP + look.headerPicture
-        // The banner is over both columns, whose own cuts are steeper
-        val cut = if (column ==
-            ArrivalColumn.WHOLE
-        ) {
-            0.dp
-        } else {
-            look.pictureCut(PictureEdge.HEADER, size.width.toDp()) / 2
-        }
         val top = when {
-            hasBanner -> clock + picture + cut
+            // The banner is over both columns, whose own cuts are steeper
+            hasBanner && column == ArrivalColumn.WHOLE -> clock + picture
+            hasBanner -> clock + picture + look.pictureCut(PictureEdge.HEADER, size.width.toDp()) / 2
             column == ArrivalColumn.CHAPTERS -> clock
             else -> clock + picture - LIFTED
         }
-        val edge = arrival.edge(column)
-        edge.place(
-            top = top.toPx(),
-            cover = if (column == ArrivalColumn.CHAPTERS) 0f else (clock + COVER_TOP + HEADER_COVER * 1.5f).toPx(),
-            reach = with(part) { reach(size.width) },
-            pace = part.pace,
-            least = LEAST.toPx(),
-        )
         val sheet =
             barsOf(column, size.width.toDp(), foot.toDp(), look.margin, names, top, clock + COVER_TOP, hasBanner)
         val x = (look.margin + RAIL).toPx()
         val line = sheet.rows?.let { Offset(if (isAtEnd) size.width - x else x, it.toPx()) }
-        onDrawWithContent {
-            drawContent()
-            if (arrival.isIn) return@onDrawWithContent
-            val at = maxOf(edge.at, top.toPx())
-            val gone = scrolled()
-            val bars = ArrivalBars(
-                bars = sheet.bars,
-                top = top.toPx(),
-                foot = foot + gone,
-                way = edge.goal - edge.at,
-                line = line,
-                color = color().takeIf { it.isSpecified } ?: SeriesOpening.setting.color,
-            )
-            translate(top = -gone) { fromStart { with(part) { waits(at, bars) } } }
+        onDrawBehind {
+            if (arrival.share < 1f) fromStart { with(part) { waits(sheet.bars, line, foot, 1 - arrival.share) } }
         }
+    }.graphicsLayer {
+        alpha = arrival.share
+        // Without a picture of the whole page for it, which weak graphics chips are slow with
+        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
 
@@ -312,6 +196,4 @@ fun StoryWaits() {
 /** How much higher the names are without a banner. */
 private val LIFTED = 34.dp
 
-/** What the edge goes in a millisecond at least. */
-private val LEAST = 0.6.dp
 private val NAMES = listOf(0.62f, 0.48f, 0.7f, 0.54f, 0.4f)

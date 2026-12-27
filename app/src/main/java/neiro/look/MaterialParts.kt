@@ -99,8 +99,8 @@ internal object MaterialParts : AppLookParts() {
 
     @Composable
     override fun arrival(): ArrivalPart {
-        val colors = MaterialTheme.colorScheme
-        return remember(colors) { MaterialArrival(colors.background, colors.surfaceContainerHighest) }
+        val bar = MaterialTheme.colorScheme.surfaceContainerHighest
+        return remember(bar) { MaterialArrival(bar) }
     }
 
     override val rowNames: Dp = 104.dp

@@ -44,8 +44,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** What stands above the chapters: the series, unless it is beside them ([isPane], [StoryPane]), and how many there are. */
 fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) {
-    val pieces = story.view.arrival.pieces
-    if (pieces < if (isPane) Arrival.ABOVE else Arrival.SERIES) return@with
+    if (!story.view.arrival.isBuilt) return@with
     var count = 0
     fun part(key: String, content: @Composable () -> Unit) {
         item(key = key, contentType = key) { content() }
@@ -56,7 +55,6 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
     } else {
         part("story-about") { StoryHeader(story, isPane = false) }
     }
-    if (pieces < Arrival.ABOVE) return@with
     if (story.state.chapters.isNotEmpty()) part("story-facts") { StoryFacts(story) }
     if (story.filtered > 0) part("story-filtered") { FilteredLine(story) }
     part("story-notes") {
@@ -87,7 +85,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
 
 /** Where the chapters stand beside the series: their line goes on after the last one, into the foot's. */
 fun storyTail(list: LazyListScope, story: Story) = with(list) {
-    if (story.view.arrival.pieces < Arrival.ALL || story.list.items.isEmpty()) return@with
+    if (!story.view.arrival.isBuilt || story.list.items.isEmpty()) return@with
     item(key = LINE_END, contentType = LINE_END) {
         val cover = movingCoverColors(story.manga.asMangaCover())
         val rail = Rail(
@@ -105,7 +103,7 @@ internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
-    if (story.view.arrival.pieces < Arrival.ALL || story.isRead) return@with
+    if (!story.view.arrival.isBuilt || story.isRead) return@with
     item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
 }
 
@@ -113,9 +111,8 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 @Composable
 fun StoryPane(story: Story) {
     Column(story.arrives(ArrivalColumn.SERIES)) {
-        if (story.view.arrival.pieces < Arrival.SERIES) return@Column
+        if (!story.view.arrival.isBuilt) return@Column
         StoryHeader(story, isPane = true)
-        if (story.view.arrival.pieces < Arrival.ALL) return@Column
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)
     }

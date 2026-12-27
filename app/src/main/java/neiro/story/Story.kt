@@ -100,9 +100,9 @@ class Story internal constructor(
 
     internal val manga: Manga get() = state.manga
 
-    /** Those of the list there are so far. */
+    /** Those of the list, once they are built. */
     val rows: List<ChapterList>
-        get() = if (view.arrival.pieces == Arrival.ALL) list.items else list.items.take(view.arrival.rows)
+        get() = if (view.arrival.isBuilt) list.items else emptyList()
 
     /** The series' kept rows, by URL. */
     val kept: Map<String, KeptRow> get() = work.input.kept
@@ -141,7 +141,7 @@ class Story internal constructor(
     internal fun goTo(number: Double) {
         val shown = view.list ?: return
         val at = nearest(list.ordered, number) ?: return
-        view.arrival.finish()
+        view.arrival.build()
         val isFolded = !view.foldOpen && list.folded.isNotEmpty()
         if (isFolded && at < list.rows) {
             view.foldOpen = true
@@ -164,12 +164,8 @@ class Story internal constructor(
 
     /** Goes on what the page scrolls: the bars that stand there first. */
     @Composable
-    internal fun arrives(column: ArrivalColumn): Modifier {
-        val list = view.list.takeIf { column != ArrivalColumn.SERIES }
-        return Modifier.fillMaxWidth().arrives(view.arrival, column, banner != null, isAtEnd, view::color) {
-            list?.firstVisibleItemScrollOffset?.toFloat() ?: 0f
-        }
-    }
+    internal fun arrives(column: ArrivalColumn): Modifier =
+        Modifier.fillMaxWidth().arrives(view.arrival, column, banner != null, isAtEnd)
 
     @Composable
     fun listArrives(isPane: Boolean): Modifier =
@@ -358,15 +354,12 @@ fun rememberStory(
         SeriesOpening.view(state.manga.id, foldOpen = !ChapterOrderPreferences.instance.foldRead.get())
     }
     val isStill = rememberStill()
-    LaunchedEffect(view) { view.arrival.run(isStill, { view.list }, { view.pane }) }
+    LaunchedEffect(view) { view.arrival.run(isStill) }
     val related by rememberSeriesRelated(state)
     val model = storyOf(state.manga.id)
     val work = checkNotNull(sheet.first.work)
     val list = work.list(view.foldOpen)
-    SideEffect {
-        view.arrival.isWaiting = state.chapters.isEmpty() && state.isRefreshingData
-        view.keepPlace(list)
-    }
+    SideEffect { view.keepPlace(list) }
     // On a phone on its side it would take a third of the chapters' height
     val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()

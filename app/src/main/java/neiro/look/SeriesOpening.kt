@@ -94,7 +94,7 @@ internal object SeriesOpening {
     fun view(mangaId: Long, foldOpen: Boolean): StoryView = Snapshot.withoutReadObservation {
         val move = move?.takeIf { it.page.mangaId == mangaId }
         val view = StoryView(foldOpen, isIn = move == null)
-        if (move != null && !move.isMoving && !move.isLeaving) view.arrival.start()
+        if (move != null && !move.isMoving && !move.isLeaving) view.arrival.build()
         view
     }
 
@@ -205,7 +205,7 @@ internal object SeriesOpening {
                         move.look()
                         p = lerp(from, to, LookEasing.transform((spent / whole).coerceAtMost(1f)))
                         // The last step is less than a pixel: this frame may take as long as it needs
-                        if (to == 1f && p == 1f) headerOf(move.page.mangaId)?.arrival?.start()
+                        if (to == 1f && p == 1f) headerOf(move.page.mangaId)?.arrival?.build()
                     }
                 }
             }
@@ -216,14 +216,14 @@ internal object SeriesOpening {
     private suspend fun land(move: Move, to: Float) {
         p = to
         move.isMoving = false
-        if (to == 1f) headerOf(move.page.mangaId)?.arrival?.start()
+        if (to == 1f) headerOf(move.page.mangaId)?.arrival?.build()
         val flight = move.flight
         if (flight != null) {
             // It stands where the page's own comes in under it
             if (to ==
                 1f
             ) {
-                withTimeoutOrNull(PAGE_WAIT) { until { headerOf(move.page.mangaId)?.arrival?.isCoverIn == true } }
+                withTimeoutOrNull(PAGE_WAIT) { until { headerOf(move.page.mangaId)?.arrival?.isIn == true } }
             }
             flight.land()
         }
@@ -262,7 +262,7 @@ internal object SeriesOpening {
         val last = move ?: return
         move = null
         p = 1f
-        if (!last.isLeaving) headerOf(last.page.mangaId)?.arrival?.start()
+        if (!last.isLeaving) headerOf(last.page.mangaId)?.arrival?.build()
         last.flight?.end()
         last.gone?.release()
     }
