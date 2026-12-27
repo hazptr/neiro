@@ -16,8 +16,11 @@ class CoverLinkTest {
 
     private val link = "https://pictures.example/cover.png".toHttpUrl()
 
+    private var referer: String? = null
+
     private fun coverAt(code: Int = 200, body: ByteArray, isImage: Boolean = true): ByteArray = runBlocking {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
+            referer = chain.request().header("Referer")
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
@@ -32,6 +35,7 @@ class CoverLinkTest {
     @Test
     fun `the whole picture comes through`() {
         coverAt(body = byteArrayOf(1, 2, 3)).toList() shouldBe listOf<Byte>(1, 2, 3)
+        referer shouldBe "https://pictures.example/"
     }
 
     @Test

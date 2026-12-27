@@ -157,6 +157,7 @@ fun libraryViewContent(
         var isRefreshing by remember(view.id) { mutableStateOf(false) }
         // As high as it was, until it is measured again
         var headerHeight by rememberSaveable { mutableIntStateOf(0) }
+        var searchHeight by rememberSaveable { mutableIntStateOf(0) }
         val listTop = if (headerHeight == 0) top + USUAL_HEADER else with(density) { headerHeight.toDp() }
         // Turned on its side, a phone has no place for it to stay
         val isLow = LocalConfiguration.current.screenHeightDp < LOW_SCREEN
@@ -176,7 +177,8 @@ fun libraryViewContent(
                     isRefreshing = false
                 }
             },
-            indicatorPadding = PaddingValues(top = listTop),
+            // Under the field, as in Browse
+            indicatorPadding = PaddingValues(top = top + with(density) { searchHeight.toDp() }),
         ) {
             val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
@@ -230,22 +232,24 @@ fun libraryViewContent(
                     }
                 }
             }
+            // In here, so the pull's sign comes over it
+            LibraryHeader(
+                tree = tree,
+                shown = view,
+                listed = items.size,
+                count = count,
+                pages = pages,
+                selecting = selecting,
+                onSearchHeight = { searchHeight = it },
+                modifier = Modifier
+                    .onSizeChanged { headerHeight = it.height }
+                    .goesUp(bars, top)
+                    .background(MaterialTheme.colorScheme.background)
+                    // Taps between its parts don't go to the covers under it
+                    .pointerInput(Unit) {}
+                    .padding(top = top),
+            )
         }
-        LibraryHeader(
-            tree = tree,
-            shown = view,
-            listed = items.size,
-            count = count,
-            pages = pages,
-            selecting = selecting,
-            modifier = Modifier
-                .onSizeChanged { headerHeight = it.height }
-                .goesUp(bars, top)
-                .background(MaterialTheme.colorScheme.background)
-                // Taps between its parts don't go to the covers under it
-                .pointerInput(Unit) {}
-                .padding(top = top),
-        )
     }
     return true
 }

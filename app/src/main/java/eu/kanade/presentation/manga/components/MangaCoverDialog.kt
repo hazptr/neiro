@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -239,7 +240,8 @@ fun MangaCoverDialog(
                     }
                 }
 
-                ImageViewer(state = state)
+                // Another cover has another state, which the viewer only takes when it is made
+                key(state) { ImageViewer(state = state) }
                 return@Scaffold
             }
 

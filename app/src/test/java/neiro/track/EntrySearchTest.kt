@@ -11,22 +11,26 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import neiro.track.AutoTracking.Pick
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /** What a search selects by itself, what the user's choices do to the other trackers, and what is tracked. */
 class EntrySearchTest {
 
-    private val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+    private val main = MainThread()
+    private val scope = CoroutineScope(Job() + main)
     private val appScope = CoroutineScope(Job() + Dispatchers.Unconfined)
     private val manga = Manga.create().copy(id = 1, title = "Harbour", author = "Aoi Mori")
 
@@ -81,9 +85,25 @@ class EntrySearchTest {
         }
     }
 
-    private fun settle(vararg scopes: CoroutineScope = arrayOf(scope, appScope)) = runBlocking {
-        while (true) {
-            scopes.flatMap { it.coroutineContext.job.children }.ifEmpty { return@runBlocking }.forEach { it.join() }
+    private fun settle(vararg scopes: CoroutineScope = arrayOf(scope, appScope)) {
+        while (scopes.any { scope -> scope.coroutineContext.job.children.any { !it.isCompleted } }) {
+            main.runNext()
+        }
+    }
+
+    /** The test's own thread as the app's main one: what comes back from others waits until the test [settle]s. */
+    private class MainThread : CoroutineDispatcher() {
+        private val thread = Thread.currentThread()
+        private val waiting = LinkedBlockingQueue<Runnable>()
+
+        override fun isDispatchNeeded(context: CoroutineContext) = Thread.currentThread() !== thread
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            waiting += block
+        }
+
+        fun runNext() {
+            waiting.poll(1, TimeUnit.MILLISECONDS)?.run()
         }
     }
 

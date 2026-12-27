@@ -386,6 +386,7 @@ class MainActivity : BaseActivity() {
                     resultEventBus = resultEventBus,
                 )
                 neiro.migration.MigrationHost()
+                neiro.ui.BackHidesKeyboard()
                 neiro.library.LockedSeries.PopOnRelock(navigator)
 
                 if (!isBenchmarkBuildType) {

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import okhttp3.Call
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.ImageUtil
@@ -28,11 +29,14 @@ import java.io.IOException
 suspend fun Call.Factory.coverAt(
     link: HttpUrl,
     isImage: (ByteArray) -> Boolean = { bytes -> ImageUtil.findImageType { bytes.inputStream() } != null },
-): ByteArray = newCall(GET(link)).awaitSuccess().use { response ->
+): ByteArray = newCall(GET(link, refererOf(link))).awaitSuccess().use { response ->
     val source = response.body.source()
     if (source.request(MOST_BYTES + 1)) throw IOException("Too large")
     source.readByteArray().also { if (!isImage(it)) throw IOException("Not an image") }
 }
+
+/** Many sites give their pictures only to pages of their own. */
+private fun refererOf(link: HttpUrl) = Headers.headersOf("Referer", "${link.scheme}://${link.host}/")
 
 /** Asks for the link of a cover. */
 @Composable

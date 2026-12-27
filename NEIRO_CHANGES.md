@@ -14,11 +14,14 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ### Changed
 - Appearance says what is behind Display.
 - The tracking popup asks once about every series you open, for each tracker you log in to.
+- Library: the pull to update starts right under the search, as in Browse.
 - Holding the series page's header highlights all of it.
 
 ### Fixed
 - The filter sheet staying tall after closing one of its groups.
 - Some series' banners missing.
+- The cover viewer showing the old cover after a change.
+- Back clearing a search instead of closing the keyboard.
 - Get sources: the first language written downwards next to long store names.
 
 ## Next 10
