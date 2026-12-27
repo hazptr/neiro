@@ -30,7 +30,10 @@ data class ViewLook(
     val paused: Boolean = false,
     /** Locked now ([ViewLocks]): a padlock instead of its marks. */
     val locked: Boolean = false,
-    /** Its lock, open for this session: a small open padlock, or an eye for a hidden view shown. */
+    /**
+     * Its lock, open for this session: an open padlock, or an eye for a hidden view shown. All has the padlock while any
+     * is open.
+     */
     val opened: ViewLock? = null,
 )
 

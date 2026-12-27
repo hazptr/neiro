@@ -229,7 +229,7 @@ private val displayModes = listOf(
 )
 
 @Composable
-private fun ColumnScope.DisplayPage(
+internal fun ColumnScope.DisplayPage(
     viewModel: LibrarySettingsViewModel,
 ) {
     val displayMode by viewModel.libraryPreferences.displayMode.collectAsState()
@@ -295,4 +295,5 @@ private fun ColumnScope.DisplayPage(
         label = stringResource(MR.strings.action_display_show_number_of_items),
         pref = viewModel.libraryPreferences.categoryNumberOfItems,
     )
+    neiro.library.ShowHiddenItem()
 }

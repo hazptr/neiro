@@ -26,6 +26,8 @@ Needs Android 10 or newer.
 - Series page: a row under the cover shows your trackers and where you are on them.
 - Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
 - The library shows how far you are on the covers themselves, in Line and Cut.
+- "Show hidden" under Filter > Display and in the list of categories shows hidden categories again.
+- Tap the open padlock or the eye after a category to close it again, the one after All to close every one.
 
 ### Changed
 - The high quality reader is on for phones that can run it, unless you turned it off.
@@ -45,6 +47,8 @@ Needs Android 10 or newer.
 - Gestures that can't be changed show as disabled.
 - One loading animation in the reader, that of your look, from opening a chapter to its pages.
 - Locked chapters are left out of downloads. If new chapters download by themselves, they do once they open.
+- Lock and Hide in a category's menu are one choice: only one can be on.
+- An empty library keeps the search field and the filter button.
 - Tracking is drawn in your look, and the trackers you use are no longer listed again on the series page.
 
 ### Fixed
@@ -63,6 +67,7 @@ Needs Android 10 or newer.
 - Dates hidden by long group names in the chapter list.
 - Cut off text with a large font, and mixed up lines in right to left languages.
 - Two kinds of digits next to each other, in Arabic and other languages with their own.
+- Hiding an unlocked category leaving it in sight until you leave the app.
 - Missing covers of local series in folders with a space in the name.
 
 ## Next 9

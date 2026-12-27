@@ -100,6 +100,7 @@ import neiro.library.AllViewsSheet
 import neiro.library.LibraryAhead
 import neiro.library.LocalViewsAtSide
 import neiro.library.rememberSideTree
+import neiro.library.rememberViewUnlocker
 import neiro.look.BarMetrics
 import neiro.look.BarScroll
 import neiro.look.LocalBarScroll
@@ -336,11 +337,12 @@ internal fun HomeLayout(
     val onTab = { tab: TopLevelRoute -> if (tab != tabNavigator.current) goTo(tab) else again(tab) }
     var categoriesOpen by rememberSaveable { mutableStateOf(false) }
     if (categoriesOpen) AllViewsSheet { categoriesOpen = false }
+    val unlocker = rememberViewUnlocker()
     val holds = rememberTabHolds(
         onTab = onTab,
         onCategories = {
             goTo(TopLevelRoute.Library)
-            categoriesOpen = true
+            unlocker.holdLibrary { categoriesOpen = true }
         },
         onSearch = {
             goTo(TopLevelRoute.Browse)

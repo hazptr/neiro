@@ -49,6 +49,7 @@ import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Shuffle
+import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.domain.category.interactor.DeleteCategory
 import tachiyomi.domain.category.interactor.GetCategories
@@ -73,6 +74,7 @@ internal class ViewMenuHost {
         private set
     var dialog by mutableStateOf<ViewDialog?>(null)
     internal var changeLock: (view: Category, name: String, lock: ViewLock?) -> Unit = { _, _, _ -> }
+    internal var showHidden: (Boolean) -> Unit = {}
 
     fun open(view: Category, place: ViewMenuPlace) {
         menuFor = view.id
@@ -103,6 +105,7 @@ internal fun rememberViewMenu(): ViewMenuHost {
     // The switcher's, so the device-lock prompt outlives the menu that asked for it
     val unlocker = rememberViewUnlocker()
     host.changeLock = unlocker::change
+    host.showHidden = { unlocker.showHidden(it) }
     val locks by remember { graph.viewLocks.state }.collectAsStateWithLifecycle(graph.viewLocks.current)
     // A view that locks again takes its menu and dialogs with it
     LaunchedEffect(locks, host.menuFor, host.dialog) {
@@ -191,6 +194,17 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
                 },
                 leadingIcon = { MenuIcon(MaterialSymbols.RoundedFilled.VisibilityOff) },
             )
+            if (view.id == LibraryViews.ALL_ID) {
+                CheckMenuItem(
+                    text = { Text(stringResource(MR.strings.neiro_view_show_hidden)) },
+                    checked = showsHidden(),
+                    onCheckedChange = {
+                        close()
+                        host.showHidden(it)
+                    },
+                    leadingIcon = { MenuIcon(MaterialSymbols.RoundedFilled.Visibility) },
+                )
+            }
         } else {
             LockItems(view, close, host.changeLock)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -255,8 +269,8 @@ private fun ViewActions(view: Category, close: () -> Unit) {
 }
 
 /**
- * [view]'s Lock and Hide, its own lock as they set it: Lock locks it or takes its lock off; Hide hides it, or leaves it
- * locked. Without a screen lock on the device they only say so.
+ * [view]'s Lock and Hide, one of the two or neither: the one ticked is its own lock, and a tap on it takes that off.
+ * Without a screen lock on the device they only say so.
  */
 @Composable
 private fun LockItems(
@@ -269,22 +283,20 @@ private fun LockItems(
     val locks by remember { graph.viewLocks.state }.collectAsStateWithLifecycle(graph.viewLocks.current)
     val own = locks.locks[view.id]
     val name = view.visualName
-    fun set(lock: ViewLock?) {
-        close()
-        changeLock(view, name, lock)
+    listOf(
+        Triple(ViewLock.Locked, MR.strings.neiro_view_lock, MaterialSymbols.Rounded.Lock),
+        Triple(ViewLock.Hidden, MR.strings.neiro_view_hide, MaterialSymbols.RoundedFilled.VisibilityOff),
+    ).forEach { (lock, label, icon) ->
+        CheckMenuItem(
+            text = { Text(stringResource(label)) },
+            checked = own == lock,
+            onCheckedChange = { isOn ->
+                close()
+                changeLock(view, name, lock.takeIf { isOn })
+            },
+            leadingIcon = { MenuIcon(icon) },
+        )
     }
-    CheckMenuItem(
-        text = { Text(stringResource(MR.strings.neiro_view_lock)) },
-        checked = own != null,
-        onCheckedChange = { set(if (own != null) null else ViewLock.Locked) },
-        leadingIcon = { MenuIcon(MaterialSymbols.Rounded.Lock) },
-    )
-    CheckMenuItem(
-        text = { Text(stringResource(MR.strings.neiro_view_hide)) },
-        checked = own == ViewLock.Hidden,
-        onCheckedChange = { set(if (own == ViewLock.Hidden) ViewLock.Locked else ViewLock.Hidden) },
-        leadingIcon = { MenuIcon(MaterialSymbols.RoundedFilled.VisibilityOff) },
-    )
 }
 
 @Composable

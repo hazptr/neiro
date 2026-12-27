@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -94,19 +95,43 @@ data class LockState(
         locks.keys + parents.filterValues { it in locks }.keys
     }
 
+    /** The views hidden by a lock of their own, closed or not. */
+    private val hidden: Set<Long> by lazy { locks.filterValues { it == ViewLock.Hidden }.keys }
+
     /** Whether some hidden view is still closed, so revealing has something to show. */
     val hasClosedHidden: Boolean
-        get() = locks.any { (id, lock) -> lock == ViewLock.Hidden && id !in unlocked }
+        get() = !unlocked.containsAll(hidden)
+
+    /** Whether the hidden views show: there are some, and none is closed. */
+    val showsHidden: Boolean
+        get() = hidden.isNotEmpty() && !hasClosedHidden
 
     /** [unlocked] with [categoryId]'s lock opened. */
     fun unlock(categoryId: Long): Set<Long> = unlocked + categoryId
 
     /** [unlocked] with every hidden view's lock opened. */
-    fun reveal(): Set<Long> = unlocked + locks.filterValues { it == ViewLock.Hidden }.keys
+    fun reveal(): Set<Long> = unlocked + hidden
+
+    /** [unlocked] with every hidden view's lock closed again; one that is only locked stays open. */
+    fun hide(): Set<Long> = unlocked - hidden
 
     /** [unlocked] with every lock over [categories] opened: their own and their parents'. */
     fun seriesUnlocked(categories: Collection<Long>): Set<Long> =
         unlocked + (categories + categories.mapNotNull(parents::get)).filter(locks::containsKey)
+
+    /** Whether some lock is open. */
+    val isAnyOpen: Boolean
+        get() = locks.keys.any(unlocked::contains)
+
+    /**
+     * [unlocked] with the lock that opened [categoryId] closed again, its own if that is open, else its parent's, and
+     * with it the locks of that one's children.
+     */
+    fun close(categoryId: Long): Set<Long> {
+        val isOwn = categoryId in locks && categoryId in unlocked
+        val closed = if (isOwn) categoryId else parents[categoryId] ?: categoryId
+        return unlocked - closed - parents.filterValues { it == closed }.keys
+    }
 
     companion object {
         /**
@@ -220,7 +245,7 @@ class ViewLocks(
     /**
      * Sets [categoryId]'s own lock from its menu in [activity], [title] naming the prompt. Locking needs a screen lock
      * on the device ([canLock]); taking a lock off or making it weaker asks for it when there is one. False, with a
-     * toast when it says why, when nothing changed.
+     * toast when it says why, when nothing changed. Hiding closes it, unlocked before or not.
      */
     suspend fun change(activity: FragmentActivity, categoryId: Long, lock: ViewLock?, title: String): Boolean {
         when (LockChange.of(canLock(activity), get()[categoryId], lock)) {
@@ -231,6 +256,7 @@ class ViewLocks(
             LockChange.Prompt -> if (!passes(activity, title)) return false
             LockChange.Allowed -> Unit
         }
+        if (lock == ViewLock.Hidden) unlocked.update { it - categoryId }
         set(categoryId, lock)
         return true
     }
@@ -275,6 +301,8 @@ class ViewLocks(
 
     /** Asks for the device's lock in [activity] and shows the hidden views for the session; false when refused. */
     suspend fun reveal(activity: FragmentActivity, title: String): Boolean {
+        // Which are hidden has to be known by then
+        state.first()
         if (!passes(activity, title)) return false
         revealed()
         return true
@@ -283,6 +311,11 @@ class ViewLocks(
     /** Opens every hidden view's lock for the session, the device's lock passed. */
     internal fun revealed() {
         unlocked.update { current.copy(unlocked = it).reveal() }
+    }
+
+    /** Closes the hidden views again. */
+    fun hide() {
+        unlocked.update { current.copy(unlocked = it).hide() }
     }
 
     /**
@@ -316,7 +349,12 @@ class ViewLocks(
         return true
     }
 
-    /** Closes every view again: the app went to the background. */
+    /** Closes [categoryId] again ([LockState.close]). */
+    fun close(categoryId: Long) {
+        unlocked.update { current.copy(unlocked = it).close(categoryId) }
+    }
+
+    /** Closes every view again: asked to, or the app went to the background. */
     fun relock() {
         unlocked.value = emptySet()
     }

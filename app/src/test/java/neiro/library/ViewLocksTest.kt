@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.Category
 import kotlin.time.Duration.Companion.seconds
 
 class ViewLocksTest {
@@ -68,6 +69,64 @@ class ViewLocksTest {
             hidden.isHidden(2) shouldBe true
             hidden.hasClosedHidden shouldBe true
         }
+    }
+
+    @Test
+    fun `hidden views show once there are some and none is closed`() {
+        val state = LockState(locks = mapOf(1L to ViewLock.Hidden, 3L to ViewLock.Hidden, 4L to ViewLock.Locked))
+        LockState().showsHidden shouldBe false
+        LockState(locks = mapOf(4L to ViewLock.Locked), unlocked = setOf(4L)).showsHidden shouldBe false
+        state.showsHidden shouldBe false
+        state.copy(unlocked = setOf(1L)).showsHidden shouldBe false
+        val shown = state.copy(unlocked = setOf(4L)).let { it.copy(unlocked = it.reveal()) }
+        shown.showsHidden shouldBe true
+        // Hiding again leaves open what is only locked
+        shown.hide() shouldBe setOf(4L)
+    }
+
+    @Test
+    fun `closing a view closes the lock that opened it, and its children's`() {
+        // 2 has a lock of its own, 3 only its parent's; 4 stands alone
+        val state = LockState(
+            locks = mapOf(1L to ViewLock.Hidden, 2L to ViewLock.Locked, 4L to ViewLock.Locked),
+            parents = parents,
+            unlocked = setOf(1L, 2L, 4L),
+        )
+        state.isAnyOpen shouldBe true
+        state.close(1) shouldBe setOf(4L)
+        state.close(2) shouldBe setOf(1L, 4L)
+        state.close(3) shouldBe setOf(4L)
+        state.close(4) shouldBe setOf(1L, 2L)
+        state.copy(unlocked = emptySet()).isAnyOpen shouldBe false
+        // A lock taken off since isn't open
+        state.copy(unlocked = setOf(9L)).isAnyOpen shouldBe false
+    }
+
+    @Test
+    fun `All wears the open padlock while any view is open`() {
+        val state = LockState(locks = mapOf(1L to ViewLock.Hidden))
+        fun opened(locks: LockState, id: Long) =
+            ViewLookup(ViewLooks(), emptyMap(), locks)(Category(id, "", 0, 0)).opened
+        opened(state, LibraryViews.ALL_ID) shouldBe null
+        opened(state.copy(unlocked = setOf(1L)), LibraryViews.ALL_ID) shouldBe ViewLock.Locked
+        opened(state.copy(unlocked = setOf(1L)), 1) shouldBe ViewLock.Hidden
+    }
+
+    @Test
+    fun `hiding an unlocked view closes it, locking it leaves it open`(): Unit = runBlocking {
+        val t = open()
+        t.category(1, "A")
+        val locks = ViewLocks(t.db, CategoryParents(t.db))
+        val activity = mockk<FragmentActivity>(relaxed = true)
+        mockkObject(AuthenticatorUtil)
+        every { activity.isAuthenticationSupported() } returns true
+        locks.set(1, ViewLock.Locked)
+        locks.opened(1)
+        locks.change(activity, 1, ViewLock.Locked, "A") shouldBe true
+        locks.current.unlocked shouldBe setOf(1L)
+        locks.change(activity, 1, ViewLock.Hidden, "A") shouldBe true
+        locks.current.unlocked shouldBe emptySet()
+        withTimeout(5.seconds) { locks.state.first { it.isHidden(1) } }
     }
 
     @Test
@@ -212,6 +271,7 @@ class ViewLocksTest {
         LockChange.of(supported = true, own = ViewLock.Locked, lock = ViewLock.Hidden) shouldBe LockChange.Allowed
         LockChange.of(supported = true, own = ViewLock.Hidden, lock = ViewLock.Locked) shouldBe LockChange.Prompt
         LockChange.of(supported = true, own = ViewLock.Locked, lock = null) shouldBe LockChange.Prompt
+        LockChange.of(supported = true, own = ViewLock.Hidden, lock = null) shouldBe LockChange.Prompt
         LockChange.of(supported = false, own = null, lock = ViewLock.Locked) shouldBe LockChange.Refused
         LockChange.of(supported = false, own = ViewLock.Locked, lock = ViewLock.Hidden) shouldBe LockChange.Refused
         LockChange.of(supported = false, own = ViewLock.Locked, lock = null) shouldBe LockChange.Allowed

@@ -48,6 +48,9 @@ object LibraryChrome {
 
     val actions: LibraryActions? get() = registered.value?.value
 
+    /** Whether series are being selected in the library. */
+    internal val isSelecting: Boolean get() = LibraryListed.current != null && actions == null
+
     internal fun register(actions: State<LibraryActions>) {
         registered.value = actions
     }

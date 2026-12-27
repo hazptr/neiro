@@ -139,15 +139,17 @@ interface SetupGraph {
 @Composable
 fun isSetUp(): Boolean = remember { Setup.instance }.stage.collectAsStateWithLifecycle().value == SetupStage.DONE
 
-/** What an empty page offers while there is nothing to read: sources, and with an empty library a backup. */
+/**
+ * What an empty page offers while there is nothing to read: sources and a backup. Always both: one missing would tell
+ * that series are hidden.
+ */
 @Composable
 fun emptyLibraryActions(): List<EmptyScreenAction> {
     val resultEventBus = LocalResultEventBus.current
-    val isEmpty by remember { Setup.instance }.isEmpty.collectAsStateWithLifecycle()
     val pick = rememberRestorePicker()
     val browse = EmptyScreenAction(MR.strings.browse, lookIcon(LookIcon.BROWSE, MaterialSymbols.Rounded.Explore)) {
         resultEventBus.sendResult<TabEvent>(result = TabEvent.Browse())
     }
     val restore = EmptyScreenAction(MR.strings.pref_restore_backup, MaterialSymbols.Rounded.Storage, pick)
-    return if (isEmpty == true) listOf(browse, restore) else listOf(browse)
+    return listOf(browse, restore)
 }

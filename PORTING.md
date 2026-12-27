@@ -680,7 +680,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     doesn't come up again in place of the new one.
   - `ExtensionInstallService.kt`: `onTimeout` leaves the foreground and every start enters it again, so a question left
     open is no ANR; `Installer.onDestroy` sets the install it leaves back to idle.
-  - `LibraryTab.kt`: the empty library's actions are `emptyLibraryActions()`.
+  - `LibraryTab.kt`: the branch for an empty library is gone (seven lines): `LibraryContent` draws that too, under its
+    search field, with `emptyLibraryActions()` (`isLibraryEmpty`, its last parameter, handed on to `libraryViewContent`). Those are always the same two, as one missing would tell of hidden series.
   Strings `neiro_setup*`, `neiro_restore_*`, `neiro_sources_*`, `neiro_store*`.
 - **Menu icons:** one icon line per menu item (`icon = MaterialSymbols...`, plus its imports) in `AppBar.kt`
   (`OverflowAction` takes a required `icon`, drawn in the overflow menu), `DownloadDropdownMenu`, `LibraryToolbar`,
@@ -794,11 +795,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's skip messages by their strings: check them when Mihon
   changes the worker's `when`. Strings `neiro_updates_*`.
 - **Locked and hidden views:** a user category's lock is a row of `neiro_category_lock` (`NeiroTables.CategoryLock`,
-  `Ref.Category`), set from the view menu's Lock and Hide (`neiro.library.ViewLocks`; Hide is a lock that also takes
-  the view's tile away). A subcategory is closed while its own lock or its parent's is. Tapping or holding a locked view's
+  `Ref.Category`), set from the view menu's Lock and Hide, one or neither (`neiro.library.ViewLocks`; Hide is a lock
+  that also takes the view's tile away). A subcategory is closed while its own lock or its parent's is. Tapping or holding a locked view's
   word asks for the device's lock (`neiro.library.askDeviceLock`: Mihon's prompt and
   `AuthenticatorUtil.AuthenticationCallback`) and opens it until the process' ON_STOP (`neiro.app.NeiroStartup`'s
-  observer). While closed, a view's series are out of sight everywhere: a series in any closed view stays hidden wherever else
+  observer) or a tap on its mark closes it again (`OpenedMark`; All's closes every one). Hidden views show after the
+  lock from "Show hidden" (`ShowHiddenItem`: under Tabs in the filter sheet's Display, one line at the end of
+  `LibrarySettingsDialog`'s `DisplayPage`, which is internal for the pictures; at the foot of the Categories sheet; in
+  All's menu), from Neiro settings, and by holding All, or Library while it lists a single view (`ViewUnlocker`).
+  "Show hidden" is there whether any are or not: only the lock tells. While closed, a view's series are out of sight everywhere: a series in any closed view stays hidden wherever else
   it is. `ViewLocks.publish` (started by `NeiroStartup`) writes the hidden series ids to `neiro.library.HiddenSeries`
   in `domain` (so the widgets reach it), whose flows wait for the first publish. Hooks, one each: `LibraryViewModel`'s
   favourites read `HiddenSeries.library(getLibraryManga.subscribe())` inside its `ChapterListCounts.library`
@@ -822,7 +827,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   shown goes back to the first with a tile that isn't closed), the
   sheet of all views and its counts. Backups: `BackupCategory.neiroLock` (9302: 1 locked, 2 hidden), restored by
   name; a restore never takes a lock off. Strings `neiro_view_lock*`, `neiro_view_hide`, `neiro_view_hidden`,
-  `neiro_view_reveal`; icon `lock_open` added.
+  `neiro_view_reveal`, `neiro_view_show_hidden`; icon `lock_open` added.
   Every check waits up to 10 s for the locks and counts every series as hidden until they are read (`isHidden`
   and `isLocked` without waiting); a failed read of the locks or memberships keeps the last state, is logged and
   retried. Keeping locked views closed everywhere: `CategoryViewModel`'s `getCategories.subscribe()` is wrapped in
