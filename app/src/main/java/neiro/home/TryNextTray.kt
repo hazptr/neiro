@@ -346,7 +346,7 @@ internal fun rememberTryNextTray(
             }
         }
     }
-    asked?.let { AskSearch(it.offer, graph.askTracking) }
+    asked?.let { AskSearch(it.offer, onTracked = tray::close) }
     return tray
 }
 

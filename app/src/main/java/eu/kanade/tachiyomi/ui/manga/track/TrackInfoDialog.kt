@@ -57,6 +57,7 @@ import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.TrackScoreSelector
 import eu.kanade.presentation.track.TrackStatusSelector
+import eu.kanade.presentation.track.TrackerSearch
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -91,7 +92,6 @@ import mihon.core.navigation.rememberNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Delete
 import neiro.track.TrackInfoDialogHome
-import neiro.track.TrackerSearch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -798,7 +798,6 @@ fun TrackerSearchScreen(
         },
         onDismissRequest = navigator::pop,
         supportsPrivateTracking = viewModel.supportsPrivateTracking,
-        tracker = viewModel.tracker,
     )
 }
 
@@ -827,7 +826,7 @@ class TrackerSearchViewModel(
         ): TrackerSearchViewModel
     }
 
-    val tracker = trackerManager.get(trackerId)!!
+    private val tracker = trackerManager.get(trackerId)!!
 
     private var searchJob: Job? = null
 
@@ -848,9 +847,7 @@ class TrackerSearchViewModel(
 
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val results = neiro.names.SearchByName.tracks(mangaId, query, tracker::search).distinctBy {
-                        it.remote_id
-                    }
+                    val results = tracker.search(query).distinctBy { it.remote_id }
                     Result.success(results)
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
@@ -1029,7 +1026,7 @@ fun TrackInfoDialog(
                         TrackerRemoveScreen(route.mangaId, route.track, route.serviceId)
                     }
                     entry<TrackerSearchRoute> { route ->
-                        TrackerSearchScreen(route.mangaId, route.initialQuery, route.currentUrl, route.serviceId)
+                        neiro.track.EntrySearchScreen(route, sheetNavigator::pop, onDismissRequest)
                     }
                     entry<TrackChapterSelectorRoute> { route ->
                         TrackChapterSelectorScreen(route.track, route.serviceId)

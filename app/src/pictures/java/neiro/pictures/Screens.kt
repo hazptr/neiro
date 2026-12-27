@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
+import mihon.core.metro.metroGraph
 import mihon.core.navigation.rememberNavigator
 import mihon.presentation.core.util.isTabletUi
 import neiro.browse.BrowseActions
@@ -138,9 +139,13 @@ import neiro.story.clockHeight
 import neiro.story.seriesStart
 import neiro.story.text
 import neiro.track.AutoTracking.Pick
+import neiro.track.AutoTrackingGraph
+import neiro.track.EntrySearch
+import neiro.track.EntrySearchContent
+import neiro.track.FoundOn
 import neiro.track.Listed
+import neiro.track.SearchStart
 import neiro.track.TrackInfoDialogHome
-import neiro.track.TrackerSearch
 import neiro.ui.SearchField
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
@@ -181,6 +186,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
     "ask-row" to { Row(listOf(Pick(1, "1", Listed(1, 14.0)), Pick(2, "2", Listed(1, 16.0, "8.5")))) { Reading() } },
+    "ask-quiet" to { LoggedIn(listOf(1, 2)) { Reading() } },
     "ask-offer" to { Offered(askNew, isOpen = false) { Reading() } },
     "ask" to { Offered(askNew) { Reading() } },
     "ask-one" to { Offered(askOne) { Reading() } },
@@ -191,9 +197,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "ask-home" to { Tab(HomeRoute) { AskAtHome() } },
     "tracking" to { Sheet { Tracking(isFull = true) } },
     "tracking-few" to { Sheet { Tracking(isFull = false) } },
-    "tracking-search" to { Sheet { TrackingSearch(Result.success(trackFound), trackFound[1]) } },
-    "tracking-search-open" to { Sheet { TrackingSearch(Result.success(trackFound), selected = null) } },
-    "tracking-search-none" to { Sheet { TrackingSearch(Result.success(emptyList()), selected = null) } },
+    "search-sure" to { Search(there(2)) },
+    "search-next" to { Search(there(2), there(1, HELD), at = 1) },
+    "search-unsure" to { Search() },
+    "search-one" to { Search(there(2), on = listOf(2)) },
+    "search-private" to { Search(there(2), there(1, HELD), isPrivate = true) },
+    "search-matching" to { Search(there(2), there(1, HELD), asked = 7) },
+    "search-five" to { Search(there(2), FoundOn(1, FoundOn.State.NO_ANSWER), on = listOf(2, 1, 7, 3, 4)) },
+    "search-none" to { Search(found = emptyList()) },
     "tracking-status" to {
         val tracker = tracker(1)
         Sheet { TrackStatusSelector(1, {}, tracker.getStatusList().associateWith(tracker::getStatus), {}, {}) }
@@ -321,34 +332,50 @@ private fun Tracking(isFull: Boolean) {
     )
 }
 
+private val HELD = Listed(status = 3, place = 8.0)
+
+/** What a search finds on any tracker: the series, others of its name, a novel and one that says little of itself. */
 private val trackFound = listOf(0, 3, 4, 5, 6, 7, 11).map { at ->
     TrackSearch.create(2).apply {
         val series = Shelf.series(at)
-        remote_id = at.toLong()
+        remote_id = if (at == 0) 2 else 100L + at
         title = series.title
-        tracking_url = "https://neiro.invalid/$at"
+        tracking_url = ""
         cover_url = series.thumbnailUrl.orEmpty()
         authors = listOf("Jules Verne", "Alphonse de Neuville")
-        publishing_type = "MANGA"
+        publishing_type = if (at == 4) "LIGHT_NOVEL" else "MANGA"
         publishing_status = if (at % 2 == 0) "FINISHED" else "NOT_YET_RELEASED"
-        start_date = "1870-3-20"
+        start_date = if (at == 11) "" else "1870-3-20"
+        total_chapters = if (at % 2 == 0) 47 else 0
         score = 81.0
         summary = Shelf.reading.description.orEmpty()
     }
 }
 
+/** The search on the trackers [on], [at] one of them, with [selected] and still [asked] for on one. */
 @Composable
-private fun TrackingSearch(result: Result<List<TrackSearch>>, selected: TrackSearch?) = TrackerSearch(
-    state = rememberTextFieldState(Shelf.reading.title),
-    onDispatchQuery = {},
-    queryResult = result,
-    selected = selected,
-    onSelectedChange = {},
-    onConfirmSelection = {},
-    onDismissRequest = {},
-    supportsPrivateTracking = true,
-    tracker = tracker(2),
-)
+private fun Search(
+    vararg selected: FoundOn,
+    on: List<Long> = listOf(2, 1, 7),
+    at: Long = 2,
+    asked: Long? = null,
+    isPrivate: Boolean = false,
+    found: List<TrackSearch> = trackFound,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val search = remember {
+        val sides = on.map { EntrySearch.Side(tracker(it)) }
+        val now = sides.first { it.tracker.id == at }
+        now.results = Result.success(found)
+        now.isSuggested = true
+        sides.find { it.tracker.id == asked }?.isAsked = true
+        val start = SearchStart(selected = selected.toList())
+        val ask = context.metroGraph<AutoTrackingGraph>().askTracking
+        EntrySearch(Shelf.reading, place = null, sides, now, start, ask, scope, scope).also { it.isPrivate = isPrivate }
+    }
+    Sheet { EntrySearchContent(search, onBack = {}, onTrack = {}) }
+}
 
 /** [content] as [tab], with the app's bar and Home's words. */
 @Composable

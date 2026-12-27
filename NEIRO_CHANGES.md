@@ -24,7 +24,8 @@ Needs Android 10 or newer.
 - No download folder needed. Pick one later and your downloads move there.
 - Add or open a series and Neiro asks to put it on your trackers, if its source links to them. Neiro settings can make it automatic or turn it off.
 - Match other trackers in Neiro settings finds the series on your other trackers too, through MangaBaka. Off by default.
-- Series page: a row under the cover shows your trackers and where you are on them.
+- Series page: a row under the cover shows your trackers and where you are on them, or lets you track the series.
+- Tracker search: pick entries on several trackers and track them at once. A sure match is already selected.
 - Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
 - The library shows how far you are on the covers themselves, in Line and Cut.
 

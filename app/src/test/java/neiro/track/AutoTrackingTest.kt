@@ -51,6 +51,8 @@ class AutoTrackingTest {
     private var tracked = emptyList<Track>()
     private val settings = HashMap<SeriesKey, String?>()
     private val linked = ArrayList<Pair<Long, String>>()
+    private val hidden = ArrayList<Long>()
+    private val changed = ArrayList<Long>()
 
     private val aniList = tracker(2)
     private val mal = tracker(1)
@@ -95,8 +97,10 @@ class AutoTrackingTest {
             preferenceStore = store,
         ),
         listEntry = mockk {
-            coEvery { link(any(), any(), any()) } answers {
+            coEvery { link(any(), any(), any(), any()) } answers {
                 linked += firstArg<Tracker>().id to secondArg<TrackSearch>().title
+                if (secondArg<TrackSearch>().private) hidden += firstArg<Tracker>().id
+                if (arg(3)) changed += firstArg<Tracker>().id
             }
         },
         preferenceStore = store,
@@ -128,6 +132,7 @@ class AutoTrackingTest {
     private fun linkedOn(tracker: Long, id: Long) = mockk<Track> {
         every { trackerId } returns tracker
         every { remoteId } returns id
+        every { remoteUrl } returns ""
     }
 
     private fun asked(count: Int) = coVerify(exactly = count) { catalog.byId(any(), any()) }
@@ -337,16 +342,45 @@ class AutoTrackingTest {
     }
 
     @Test
-    fun `an entry that is gone fails at once, one of a series removed since is dropped`() = runBlocking<Unit> {
+    fun `an entry that is gone fails at once, one of a series that is gone is dropped`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } returns emptyList()
         auto.track(1, listOf(AutoTracking.Pick(2, "5")))
         auto.run() shouldBe true
         picks().single().hasFailed shouldBe true
 
-        manga = manga.copy(favoriteAt = null)
+        manga = manga.copy(id = 2)
         auto.track(1, listOf(AutoTracking.Pick(1, "6")))
         auto.run() shouldBe true
-        picks().shouldBeEmpty()
+        picks().map { it.trackerId } shouldBe listOf(2L)
         linked.shouldBeEmpty()
+    }
+
+    @Test
+    fun `one picked outside the library is linked, private and in place of another as the user said`() =
+        runBlocking<Unit> {
+            manga = manga.copy(favoriteAt = null)
+            auto.track(1, listOf(AutoTracking.Pick(2, "5", isPrivate = true), AutoTracking.Pick(1, "6")))
+            // Picked anew before the first was linked
+            auto.track(1, listOf(AutoTracking.Pick(1, "7", isChange = true)))
+            auto.run() shouldBe true
+            linked shouldBe listOf(2L to "id:5", 1L to "id:7")
+            hidden shouldBe listOf(2L)
+            changed shouldBe listOf(1L)
+        }
+
+    @Test
+    fun `a series it was tried for in vain is known to have failed`() = runBlocking<Unit> {
+        coEvery { aniList.search(any()) } returns emptyList()
+        coEvery { mal.search(any()) } throws IOException()
+        auto.onRead(1)
+        auto.run() shouldBe false
+        auto.failed.get().shouldBeEmpty()
+        auto.giveUp()
+        auto.failed.get() shouldBe setOf("1")
+
+        auto.failed.set(emptySet())
+        coEvery { mal.search(any()) } returns emptyList()
+        auto.run() shouldBe true
+        auto.failed.get() shouldBe setOf("1")
     }
 }

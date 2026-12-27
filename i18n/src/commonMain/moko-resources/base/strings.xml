@@ -573,6 +573,8 @@
     <string name="neiro_tracking_never">Stop asking</string>
     <string name="neiro_tracking_not_found">Not found</string>
     <string name="neiro_tracking_no_answer">No answer</string>
+    <string name="neiro_tracking_suggested">Selected, suggested</string>
+    <string name="neiro_tracking_searched">being searched</string>
     <string name="neiro_tracking_failed">Not tracked on %s</string>
     <string name="neiro_tracking_question">Track %s?</string>
     <string name="neiro_tracking_chapter">Ch. %s</string>

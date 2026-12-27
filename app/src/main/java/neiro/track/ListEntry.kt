@@ -25,11 +25,15 @@ class ListEntry(
     private val getChapters: GetChaptersByMangaId,
     private val getHistory: GetHistory,
 ) {
-    /** Links the series [mangaId] to [entry], what [tracker]'s search gave. Throws when anything stays unclear. */
-    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long) {
+    /**
+     * Links the series [mangaId] to [entry], what [tracker]'s search gave, in place of another one there only when that
+     * [isChange]. Throws when anything stays unclear.
+     */
+    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long, isChange: Boolean = false) {
         // Once begun it's finished, or the list has an entry the app doesn't know of
         withContext(NonCancellable + FailedAnswers.throwing) {
-            if (tracks.getTracksByMangaId(mangaId).any { it.trackerId == tracker.id }) return@withContext
+            val now = tracks.getTracksByMangaId(mangaId).find { it.trackerId == tracker.id }
+            if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext
             entry.manga_id = mangaId
             val listed = tracker.listed(entry)
             if (listed != null) {

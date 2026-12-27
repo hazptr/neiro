@@ -1,18 +1,11 @@
 package neiro.names
 
-import android.app.Application
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.ContributesTo
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.model.MangasPage
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
-import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
  * Searches for a series by its title and, where nothing found has one of its names, by its other names. A series
@@ -23,15 +16,9 @@ object SearchByName {
     /** How many other names are tried. */
     private const val MOST = 3
 
-    /** What a tracker finds for [query]: by the other names too when that is the title of the series [mangaId]. */
-    suspend fun tracks(
-        mangaId: Long,
-        query: String,
-        search: suspend (String) -> List<TrackSearch>,
-    ): List<TrackSearch> {
-        val manga = Injekt.get<Application>().metroGraph<NamesGraph>().getManga.await(mangaId)
-        return all(manga?.takeIf { it.title == query }, query, TrackSearch::title, search)
-    }
+    /** What a tracker finds for [query]: by the other names of [manga] too when that is its title. */
+    suspend fun tracks(manga: Manga, query: String, search: suspend (String) -> List<TrackSearch>): List<TrackSearch> =
+        all(manga.takeIf { it.title.trim() == query }, query, TrackSearch::title, search)
 
     /** What a source finds for [query]: by the other names of [manga] too when that is its title. */
     suspend fun page(manga: Manga?, query: String, search: suspend (String) -> MangasPage): MangasPage =
@@ -72,9 +59,4 @@ object SearchByName {
         }
         return all
     }
-}
-
-@ContributesTo(AppScope::class)
-interface NamesGraph {
-    val getManga: GetManga
 }

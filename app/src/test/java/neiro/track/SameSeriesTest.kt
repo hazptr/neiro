@@ -1,8 +1,10 @@
 package neiro.track
 
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 
 class SameSeriesTest {
@@ -35,5 +37,34 @@ class SameSeriesTest {
         find(entry(1, aniList = 7, type = "manhwa")) shouldBe 1
         find(entry(1, aniList = 7, type = "novel")) shouldBe null
         find(entry(1, aniList = 7, type = "other")) shouldBe null
+    }
+
+    private val manga = Manga.create().copy(title = "Harbour", altTitles = listOf("Minato"), author = "Mori Aoi")
+
+    private fun found(title: String, author: String? = null, type: String = "Manga") = TrackSearch.create(2).apply {
+        this.title = title
+        authors = listOfNotNull(author)
+        publishing_type = type
+    }
+
+    @Test
+    fun `what has a name of the series comes first, then what its author made, novels last`() {
+        val novel = found("Harbour", "Aoi Mori", "Light novel")
+        val other = found("Harbour lights")
+        val same = found("Other days", "Aoi Mori")
+        val named = found("minato")
+        val it = found("Harbour", "Aoi Mori")
+        SameSeries.ordered(manga, listOf(novel, other, same, named, it)) shouldBe listOf(it, named, same, other, novel)
+    }
+
+    @Test
+    fun `it is sure with a name and an author, and only of one`() {
+        val it = found("Harbour", "Aoi Mori")
+        SameSeries.byName(manga, listOf(found("Harbour", "Rin Abe"), it)) shouldBe it
+        SameSeries.byName(manga, listOf(it, found("Minato", "Aoi Mori"))) shouldBe null
+        SameSeries.byName(manga, listOf(found("Harbour"))) shouldBe null
+        SameSeries.byName(manga, listOf(found("Other days", "Aoi Mori"))) shouldBe null
+        SameSeries.byName(manga, listOf(found("Harbour", "Aoi Mori", "Novel"))) shouldBe null
+        SameSeries.byName(manga.copy(author = null), listOf(it)) shouldBe null
     }
 }

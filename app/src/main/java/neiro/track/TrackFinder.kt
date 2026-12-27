@@ -49,21 +49,31 @@ class TrackFinder(
         deserializer = { Json.decodeFromString<Map<Long, Answer>>(it) },
     )
 
-    /** The trackers [manga] isn't on, may be put on and has or can get an id for, in their order in the settings. */
-    suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
-        val named = named(manga).keys
-        if (!manga.favorite || named.isEmpty()) return emptyMap()
+    /** The trackers [manga] isn't on, in their order in the settings. */
+    suspend fun unlinked(manga: Manga): Map<MangaTracker, Tracker> {
+        val taken = tracks.getTracksByMangaId(manga.id).map { it.trackerId }
+        return trackerManager.loggedInTrackers()
+            .filter { it.id !in taken }
+            .mapNotNull { tracker -> trackerOf(tracker.id)?.let { it to tracker } }
+            .toMap()
+    }
+
+    /** Those of [unlinked] that [manga] may be put on without the user having picked them. */
+    suspend fun open(manga: Manga): Map<MangaTracker, Tracker> {
+        if (!manga.favorite) return emptyMap()
         // Lists are often public
         if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
         val leftOut = leftOut(manga)
         if (ALL in leftOut) return emptyMap()
-        val taken = tracks.getTracksByMangaId(manga.id).map { it.trackerId } + leftOut.mapNotNull(String::toLongOrNull)
+        return unlinked(manga).filterValues { "${it.id}" !in leftOut }
+    }
+
+    /** Those of [open] that [manga] has or can get an id for from its source. */
+    suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
+        val named = named(manga).keys
+        if (named.isEmpty()) return emptyMap()
         val isMatched = matchOthers.get() && named.any { it in MangaBakaCatalog.TRACKERS }
-        return trackerManager.loggedInTrackers()
-            .filter { it.id !in taken }
-            .mapNotNull { tracker -> trackerOf(tracker.id)?.let { it to tracker } }
-            .filter { (site) -> isMatched || site in named }
-            .toMap()
+        return open(manga).filterKeys { isMatched || it in named }
     }
 
     /** Whether [manga] is on a tracker that doesn't link by itself. */
@@ -87,6 +97,15 @@ class TrackFinder(
         return catalogIds(manga, named) + named
     }
 
+    /** The id of [manga] on [site]: the one it is linked to, else the source's, else one the catalog has for others. */
+    suspend fun idOn(site: MangaTracker, manga: Manga): String? {
+        val linked = tracks.getTracksByMangaId(manga.id).mapNotNull(::idOf).toMap()
+        linked[site]?.let { return it }
+        val named = named(manga)
+        if (named.isNotEmpty()) ids(manga, setOf(site))[site]?.let { return it }
+        return linked.firstNotNullOfOrNull { (other, id) -> idsBy(other, id)[site] }
+    }
+
     private fun named(manga: Manga): Map<MangaTracker, String> =
         manga.trackers.mapValues { (site, id) ->
             MangaBakaCatalog.idOn(site, id.trim())
@@ -94,7 +113,7 @@ class TrackFinder(
 
     /** The ids of the entry with [id] on [site] on the others. */
     suspend fun idsBy(site: MangaTracker, id: String): Map<MangaTracker, String> {
-        if (site !in MangaBakaCatalog.TRACKERS) return emptyMap()
+        if (!matchOthers.get() || site !in MangaBakaCatalog.TRACKERS) return emptyMap()
         return SameSeries.byId(mapOf(site to id), catalog.byId(site, id))?.ids.orEmpty()
     }
 
@@ -152,17 +171,14 @@ class TrackFinder(
             if (id == AnimePlanet.ID) MangaTracker.AnimePlanet else SourceLink.trackerOf(id)
 
         /** The id that finds [entry] again, as [TrackFinder.entry] takes it. */
-        fun idOf(site: MangaTracker, entry: DbTrack): String = when (site) {
-            // Theirs aren't numbers
-            in NAMED -> entry.tracking_url.trimEnd('/').substringAfterLast('/')
-            else -> "${entry.remote_id}"
-        }
+        fun idOf(site: MangaTracker, entry: DbTrack): String = idOf(site, entry.remote_id, entry.tracking_url)
 
-        private fun idOf(track: Track): Pair<MangaTracker, String>? = when (val site = trackerOf(track.trackerId)) {
-            MangaTracker.AnimePlanet -> site to track.remoteUrl.substringAfterLast('/')
-            in MangaBakaCatalog.TRACKERS -> site!! to "${track.remoteId}"
-            else -> null
-        }
+        private fun idOf(track: Track): Pair<MangaTracker, String>? =
+            trackerOf(track.trackerId)?.let { it to idOf(it, track.remoteId, track.remoteUrl) }
+
+        // Those of some aren't numbers
+        private fun idOf(site: MangaTracker, id: Long, url: String): String =
+            if (site in NAMED) url.trimEnd('/').substringAfterLast('/') else "$id"
 
         private val NAMED = setOf(MangaTracker.AnimePlanet, MangaTracker.Hikka, MangaTracker.Comick)
 

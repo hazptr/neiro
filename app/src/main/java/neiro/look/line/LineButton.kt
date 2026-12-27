@@ -65,6 +65,7 @@ internal fun LineButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     side: Dp = 46.dp,
+    startSide: Dp = side,
     run: Dp = 30.dp,
     enabled: Boolean = true,
     hold: Hold? = null,
@@ -87,7 +88,7 @@ internal fun LineButton(
                     val part = was?.part ?: 1f
                     fun since(old: Float?, now: Float) = if (old == null) now else lerp(old, now, part)
                     lineBead(
-                        left = since(was?.left, side.toPx()),
+                        left = since(was?.left, startSide.toPx()),
                         right = since(was?.right, size.width - side.toPx()),
                         height = since(was?.high, size.height - 4.dp.toPx() * squeeze),
                         run = since(was?.run, run.toPx()),
@@ -98,7 +99,7 @@ internal fun LineButton(
                     )
                 }
             }
-            .padding(horizontal = if (inRow) 0.dp else side)
+            .then(if (inRow) Modifier else Modifier.padding(start = startSide, end = side))
             .combinedClickable(
                 interactionSource = source,
                 indication = null,

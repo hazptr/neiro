@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -124,6 +125,24 @@ internal object AppCutParts : AppLookParts() {
         enabled = button.enabled,
         leading = button.leading,
     )
+
+    @Composable
+    override fun buttonBeside(side: @Composable () -> Unit, button: MainButton, modifier: Modifier) =
+        Row(Modifier.padding(horizontal = PageMargin).height(56.dp), horizontalArrangement = gutterOf(56.dp)) {
+            Box(
+                Modifier.panel(lookColors.tone, start = false).fillMaxHeight().width(72.dp).padding(end = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { side() }
+            CutMainButton(
+                label = button.label,
+                number = null,
+                container = button.container,
+                content = button.content,
+                onClick = button.onClick,
+                modifier = modifier.weight(1f),
+                between = true,
+            )
+        }
 
     @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) = CutMainButton(
