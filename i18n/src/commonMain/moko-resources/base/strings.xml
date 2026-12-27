@@ -699,6 +699,8 @@
     <string name="neiro_view_updates_exclude">Exclude</string>
     <string name="neiro_view_rename">Rename</string>
     <string name="neiro_view_updating">Updating</string>
+    <string name="neiro_updated">Neiro updated</string>
+    <string name="neiro_updated_open">Tap to open</string>
     <string name="neiro_view_paused">Not in library updates</string>
     <string name="neiro_view_lock">Lock</string>
     <string name="neiro_view_hide">Hide</string>

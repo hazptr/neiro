@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.more
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,15 +12,12 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.ProgressListener
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
-import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.storage.saveTo
-import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,9 +50,10 @@ class NewUpdateScreenModel(
     }
 
     private val apkFile: File
-        get() = File(context.externalCacheDir, "update.apk")
+        get() = neiro.app.SelfUpdate.apk(context)
 
     private var downloadJob: Job? = null
+    private var installJob: Job? = null
 
     fun startDownload() {
         if (downloadJob?.isActive == true) return
@@ -97,6 +94,7 @@ class NewUpdateScreenModel(
 
         val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
         response.body.source().saveTo(apkFile)
+        neiro.app.SelfUpdate.fetchProfile(network.client, downloadLink, apkFile)
     }
 
     fun skipUpdate(versionName: String) {
@@ -105,11 +103,8 @@ class NewUpdateScreenModel(
     }
 
     fun installUpdate() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkFile.getUriCompat(context), ExtensionInstaller.APK_MIME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-        }
-        context.startActivityOrToast(intent)
+        if (installJob?.isActive == true) return
+        installJob = viewModelScope.launch { neiro.app.SelfUpdate.install(context, apkFile) }
     }
 
     @Immutable

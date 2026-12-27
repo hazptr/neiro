@@ -120,6 +120,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   and one `neiro.settings.AboutLinks()` item after it (website, Discord, GitHub; Mihon's link row is removed). Mihon asks
   for no donations here: the `ShowDonationCampaign()` call in `MainActivity` is out, and so are the Support row and its
   `onClickSupport` in `MoreScreen` and `MoreTab`.
+- **Neiro's own update:** `neiro.app.SelfUpdate` installs it in a `PackageInstaller` session, with the release's profile
+  (`neiro-profile-29.dm`, `-31.dm`) so Android compiles it, and its receiver in `AndroidManifest.xml` hears the result and offers to open
+  the app again. `NewUpdateScreenModel`: `apkFile`, one line at the end of `downloadApk`, `installUpdate`. No ABI in a release file's name
+  that isn't an APK: `ReleaseServiceImpl.getDownloadLink` of every version out there goes by it.
 - **Launcher icon and splash, as picked:** a mark, the look's until one is picked, and a color: `neiro.app.LauncherIcon`, `IconMark`,
   `IconColor`; the sheet is `IconPicker`. In `AndroidManifest.xml` `MainActivity` has no `LAUNCHER` filter and no shortcuts of its own:
   an `activity-alias` per icon in `app/src/icons/AndroidManifest.xml` (`neiro.icon.<Mark><Color>`, added in `app/build.gradle.kts`) carries

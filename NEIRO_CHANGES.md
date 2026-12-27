@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 12
+### Changed
+- Updates install so that Neiro is fast from the first start. Android closes Neiro for that, and a notification opens it again.
+
 ## Next 11
 ### Added
 - Get sources: all languages at once.
