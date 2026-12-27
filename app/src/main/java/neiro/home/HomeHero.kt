@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,7 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -45,9 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import kotlinx.coroutines.launch
@@ -55,6 +53,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.MoreVert
 import neiro.chapters.rememberNearbyChapters
+import neiro.home.HomeFit.Companion.homeFit
 import neiro.look.MainButton
 import neiro.look.NewBadge
 import neiro.look.PictureEdge
@@ -68,34 +67,54 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Rect as ComposeRect
 
-/** The picture with the series' name, Continue, Home's words and the covers of the others under it. */
+/**
+ * The picture with the series' name, Continue, Home's words and the covers of the others under it, then the page's
+ * [next], given how wide its covers are; all of it as high as [HomeFit] has it for a page [height] high. Without a
+ * [next] the picture gets its room.
+ */
 @Composable
 internal fun Hero(
     series: List<HomeSeries>,
     pager: PagerState,
     height: Dp,
-    under: TryNextRoom?,
     top: Dp,
     actions: HomeActions,
+    next: (@Composable (cover: Dp) -> Unit)?,
     onPictureHeight: (Int) -> Unit,
 ) {
     val frame = remember { PictureFrame() }
-    PictureAndRest(
-        edge = PictureEdge.FOOT,
-        height = height,
-        under = under,
-        top = top,
-        picture = {
-            val size = Modifier.fillMaxSize().onSizeChanged { onPictureHeight(it.height) }
-            HeroPicture(series, pager, frame, actions, size)
-        },
-    ) {
-        HeroText(series, pager, frame, actions)
+    SubcomposeLayout { constraints ->
+        val width = constraints.maxWidth
+        fun part(part: HeroPart, high: Int? = null, content: @Composable () -> Unit) =
+            subcompose(part, content).single()
+                .measure(if (high == null) Constraints.fixedWidth(width) else Constraints.fixed(width, high))
+
+        val text = part(HeroPart.TEXT) { HeroText(series, pager, frame, actions) }
+        val strip = if (series.size > 1) part(HeroPart.STRIP) { CoverStrip(series, pager, actions) } else null
+        val fit = homeFit(
+            width = width,
+            top = top.roundToPx(),
+            room = height.roundToPx() - text.height,
+            strip = strip?.height ?: 0,
+            next = next?.let { part(HeroPart.NEXT_ROOM) { TryNextRoom(Modifier.onlyMeasured()) }.height },
+        )
+        val picture = part(HeroPart.PICTURE, fit.picture) {
+            HeroPicture(series, pager, frame, actions, Modifier.onSizeChanged { onPictureHeight(it.height) })
+        }
+        val under = next?.let { part(HeroPart.NEXT) { Column { it(fit.cover.toDp()) } } }
+        val parts = listOfNotNull(picture, text, strip.takeIf { fit.hasStrip }, under)
+        layout(width, parts.sumOf { it.height }) {
+            parts.fold(0) { y, it ->
+                it.placeRelative(0, y)
+                y + it.height
+            }
+        }
     }
 }
+
+private enum class HeroPart { TEXT, STRIP, NEXT_ROOM, PICTURE, NEXT }
 
 @Composable
 private fun HeroPicture(
@@ -116,7 +135,7 @@ private fun HeroPicture(
     )
 }
 
-/** What the picture is of, Continue, Home's words and the covers of the others. */
+/** What the picture is of, Continue and Home's words. */
 @Composable
 private fun HeroText(series: List<HomeSeries>, pager: PagerState, frame: PictureFrame, actions: HomeActions) {
     val item = series.getOrNull(pager.targetPage) ?: series.first()
@@ -133,8 +152,7 @@ private fun HeroText(series: List<HomeSeries>, pager: PagerState, frame: Picture
             val room = if (item.isUpToDate) Modifier.onlyMeasured() else Modifier
             look.mainButton(button, room.padding(top = 12.dp))
         }
-        HomeWordsSlot(Modifier.padding(top = 8.dp))
-        if (series.size > 1) CoverStrip(series, pager, actions)
+        if (onHome()) HomeWordsSlot(Modifier.padding(top = 8.dp)) else Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -163,51 +181,6 @@ internal fun continueButton(
         enabled = getSource?.running != true,
         hold = nearby.takeIf { getSource == null },
     )
-}
-
-/**
- * The [picture] at the top of the screen, whose status bar is [top] high, as high as [rest] under it leaves it of
- * [height], so both show without scrolling where the screen allows, and [under] too: all of it while the picture keeps a
- * third of the height, and its covers while it keeps a quarter; [most] of the height at the most. On its side it takes all of the [height], with [rest] beside its foot.
- */
-@Composable
-internal fun PictureAndRest(
-    edge: PictureEdge,
-    height: Dp,
-    under: TryNextRoom?,
-    top: Dp,
-    modifier: Modifier = Modifier,
-    most: Float = 0.7f,
-    picture: @Composable () -> Unit,
-    rest: @Composable () -> Unit,
-) {
-    Layout(
-        content = {
-            Box { picture() }
-            Column { rest() }
-        },
-        modifier = modifier,
-    ) { (pictures, column), constraints ->
-        val width = constraints.maxWidth
-        val beside = edge == PictureEdge.END
-        val wide = if (beside) (width * 0.52f).roundToInt() else width
-        val text = column.measure(Constraints.fixedWidth(if (beside) width - wide else width))
-        val high = if (beside) {
-            maxOf(height.roundToPx(), top.roundToPx() + text.height)
-        } else {
-            // Clear of the bar
-            val free = (height - 8.dp).roundToPx() - text.height
-            (free - (under?.all ?: 0.dp).roundToPx())
-                .coerceAtLeast(minOf(free - (under?.covers ?: 0.dp).roundToPx(), (height * 0.36f).roundToPx()))
-                .coerceAtMost(min(height * most, top + width.toDp() * 1.4f).roundToPx())
-                .coerceAtLeast((height * 0.26f).roundToPx())
-        }
-        val shown = pictures.measure(Constraints.fixed(wide, high))
-        layout(width, if (beside) high else high + text.height) {
-            shown.placeRelative(0, 0)
-            text.placeRelative(width - text.width, if (beside) high - text.height else high)
-        }
-    }
 }
 
 /** The name and the chapter of [item], as high with every series: the picture keeps its height, and all its place. */
@@ -264,13 +237,13 @@ private fun CoverStrip(series: List<HomeSeries>, pager: PagerState, actions: Hom
     }
     Row(
         modifier = Modifier
-            .padding(top = 16.dp)
+            .padding(top = 8.dp)
             .fillMaxWidth()
             .clipToBounds()
             .then(mark)
             .keepHorizontalSwipes(scroll)
             .horizontalScroll(scroll)
-            .padding(start = look.margin, end = look.margin, bottom = look.stripFoot),
+            .padding(start = look.margin, end = look.margin, bottom = maxOf(look.stripFoot, 6.dp)),
         horizontalArrangement = Arrangement.spacedBy(look.gap),
     ) {
         series.forEachIndexed { index, item ->

@@ -14,13 +14,15 @@ import kotlin.math.abs
 /**
  * What a program can tell of what [view] shows: words of the app that are cut off, text that leaves the screen at its
  * sides or lies over other text of the same row, and what is smaller than a finger. Names from [Shelf] may be cut.
+ * [isPage]: also how far it scrolls, which it isn't to.
  */
-internal fun findings(view: View): List<String> {
+internal fun findings(view: View, isPage: Boolean): List<String> {
     val roots = view.all().filterIsInstance<RootForTest>()
     val dp = view.resources.displayMetrics.density
     return roots.toList().flatMap { root ->
         val owner = root.semanticsOwner
-        texts(owner.unmergedRootSemanticsNode, dp) + targets(owner.rootSemanticsNode, dp)
+        val scrolls = if (isPage) scrolls(owner.rootSemanticsNode, dp) else emptyList()
+        texts(owner.unmergedRootSemanticsNode, dp) + targets(owner.rootSemanticsNode, dp) + scrolls
     }.distinct()
 }
 
@@ -78,6 +80,12 @@ private val TextLayoutResult.isCut: Boolean
 /** 0 where it isn't known: right to left in a row that scrolls, a line is so far off that no number can tell. */
 private fun TextLayoutResult.widthOf(line: Int): Float =
     if (abs(getLineRight(line)) > 1e6f) 0f else getLineRight(line) - getLineLeft(line)
+
+private fun scrolls(root: SemanticsNode, dp: Float): List<String> = root.all()
+    .mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() }
+    .filter { it > 0 }
+    .map { "scrolls\t${it / dp}" }
+    .toList()
 
 private fun targets(root: SemanticsNode, dp: Float): List<String> = root.all()
     .filter { SemanticsActions.OnClick in it.config && SemanticsProperties.Disabled !in it.config }

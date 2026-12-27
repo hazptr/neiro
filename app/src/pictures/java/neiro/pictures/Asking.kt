@@ -145,8 +145,7 @@ private fun InFront(content: Screen) {
 @Composable
 private fun Added(mangaId: Long) {
     val context = LocalContext.current
-    var frame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    Later {
         val graph = context.metroGraph<AutoTrackingGraph>()
         val manga = context.metroGraph<NamesGraph>().getManga.await(mangaId)!!
         val trackers = askNew.trackers.map { graph.askTracking.tracker(it.trackerId)!! }
@@ -154,14 +153,22 @@ private fun Added(mangaId: Long) {
             manga,
             askNew.copy(at = Clock.System.now(), about = graph.askTracking.aboutOf(manga, trackers)),
         )
+        graph.autoTracking.onAdded(mangaId)
+    }
+}
+
+/** Does [act] once the screen is there, with the time for a tray to open after it. */
+@Composable
+internal fun Later(act: suspend () -> Unit) {
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
         repeat(12) {
-            // The screen listens by now
-            if (it == 3) graph.autoTracking.onAdded(mangaId)
+            if (it == 3) act()
             withFrameNanos {}
             frame = it
         }
     }
-    // A picture is taken once two frames are the same, which these aren't until the tray had time to open
+    // A picture is taken once two frames are the same, which these aren't until then
     Box(Modifier.size(1.dp).background(Color(frame % 11 * 20, 0, 0, if (frame < 11) 255 else 0)))
 }
 

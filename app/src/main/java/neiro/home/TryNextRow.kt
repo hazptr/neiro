@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
@@ -57,11 +58,14 @@ internal class TryNextActions(
     val hide: (TryNextSeries) -> Unit,
 )
 
-/** Suggestions and the user's own series that wait, each with why it's there. A tap opens one under the row. */
+/**
+ * Suggestions and the user's own series that wait, each with why it's there. A tap opens one under the row. A phone gives
+ * the width of a [cover]: there a cover has only its name, and the tray says why, in the room of [TryNextRoom].
+ */
 @Composable
-internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: TryNextActions) {
+internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: TryNextActions, cover: Dp? = null) {
     val look = appLook
-    SectionTitle(stringResource(MR.strings.neiro_try_next))
+    SectionTitle(stringResource(MR.strings.neiro_try_next), top = if (cover == null) 12.dp else 4.dp)
     val state = rememberLazyListState()
     val shown = tray.listed(row)
     remember(shown) {
@@ -72,16 +76,26 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
     LazyRow(
         modifier = Modifier
             .keepHorizontalSwipes(state)
-            .padding(top = 4.dp)
+            .padding(top = if (cover == null) 4.dp else 0.dp)
             .onGloballyPositioned { tray.rowFoot = tray.footOf(it) },
         state = state,
-        contentPadding = PaddingValues(horizontal = look.margin),
+        contentPadding = PaddingValues(look.margin, 0.dp, look.margin, if (cover == null) 0.dp else NAME_FOOT),
         horizontalArrangement = Arrangement.spacedBy(look.gap),
     ) {
-        items(shown, key = { it.mangaId }) { TryNextCover(it, tray, actions, COVER, Modifier.animateItem()) }
+        items(shown, key = { it.mangaId }) {
+            TryNextCover(it, tray, actions, cover ?: TRY_NEXT_COVER, Modifier.animateItem(), hasReason = cover == null)
+        }
     }
     val openId = tray.shown?.series?.mangaId ?: return
-    TryNextTrayPanel(tray, { state.middleOf(openId, tray.index, look.margin.toPx()) }, actions)
+    val middle: Density.() -> Float = { state.middleOf(openId, tray.index, look.margin.toPx()) }
+    TryNextTrayPanel(tray, middle, actions, saysWhy = cover != null)
+}
+
+/** What a phone's [TryNextRow] takes besides its covers. */
+@Composable
+internal fun TryNextRoom(modifier: Modifier) = Column(modifier) {
+    SectionTitle(stringResource(MR.strings.neiro_try_next), top = 4.dp)
+    ShortName("", Modifier.padding(bottom = NAME_FOOT))
 }
 
 /** As [TryNextRow], all of them at once on a page [width] wide. A tap opens one under its row. */
@@ -100,7 +114,7 @@ internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray,
                 .onGloballyPositioned { if (open >= 0) tray.rowFoot = tray.footOf(it) },
             horizontalArrangement = Arrangement.spacedBy(look.gap),
         ) {
-            row.forEach { key(it.mangaId) { TryNextCover(it, tray, actions, step - look.gap) } }
+            row.forEach { key(it.mangaId) { TryNextCover(it, tray, actions, step - look.gap, hasReason = true) } }
         }
         if (open >= 0) {
             TryNextTrayPanel(tray, { (look.margin + step * open + (step - look.gap) / 2).toPx() }, actions)
@@ -109,20 +123,20 @@ internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray,
 }
 
 private fun wallColumns(width: Dp, look: AppLookParts): Int =
-    ((width - look.margin * 2 + look.gap) / (COVER + look.gap)).toInt().coerceAtLeast(2)
+    ((width - look.margin * 2 + look.gap) / (TRY_NEXT_COVER + look.gap)).toInt().coerceAtLeast(3)
 
 /** How wide the wall's covers are on a page [width] wide. */
 internal fun tryNextWidth(width: Dp, look: AppLookParts): Dp =
     (width - look.margin * 2 + look.gap) / wallColumns(width, look) - look.gap
 
 @Composable
-internal fun SectionTitle(title: String) {
+internal fun SectionTitle(title: String, top: Dp = 12.dp) {
     val look = appLook
     Text(
         text = title,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = look.margin, end = look.margin, top = 12.dp)
+            .padding(start = look.margin, end = look.margin, top = top)
             .heightIn(min = 40.dp)
             .wrapContentHeight()
             .semantics { heading() },
@@ -139,6 +153,8 @@ private fun TryNextCover(
     actions: TryNextActions,
     width: Dp,
     modifier: Modifier = Modifier,
+    /** Whether that stands under its name. */
+    hasReason: Boolean,
 ) {
     val look = appLook
     val type = MaterialTheme.typography
@@ -154,6 +170,7 @@ private fun TryNextCover(
                 .clearAndSetSemantics {},
         ) {
             look.cover(series.cover, series.title, Modifier.fillMaxWidth())
+            if (!hasReason) return@Column ShortName(series.title)
             Text(
                 text = series.title,
                 modifier = Modifier.padding(top = 6.dp),
@@ -172,6 +189,20 @@ private fun TryNextCover(
     }
 }
 
+/** The name of a series under its cover, as high with every one. */
+@Composable
+private fun ShortName(title: String, modifier: Modifier = Modifier) {
+    val type = MaterialTheme.typography
+    Text(
+        text = title,
+        modifier = modifier.padding(top = 6.dp),
+        style = appLook.fitted(type.bodySmall.copy(fontWeight = type.titleSmall.fontWeight), title),
+        minLines = 2,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 @Composable
 private fun menuOf(series: TryNextSeries, actions: TryNextActions): List<HomeMenuItem> {
     val add = lookIcon(LookIcon.FAVOURITE, MaterialSymbols.Rounded.Favorite)
@@ -188,7 +219,7 @@ private fun menuOf(series: TryNextSeries, actions: TryNextActions): List<HomeMen
 }
 
 @Composable
-private fun reasonText(reason: Reason): String = when (reason) {
+internal fun reasonText(reason: Reason): String = when (reason) {
     is Reason.Like -> {
         val (first, others) = reason.suggestion.reasons.let { it.first().title to it.size - 1 }
         if (others == 0) {
@@ -206,23 +237,12 @@ private fun reasonText(reason: Reason): String = when (reason) {
     } ?: stringResource(MR.strings.neiro_try_next_stopped)
 }
 
-private val COVER = 112.dp
+internal val TRY_NEXT_COVER = 112.dp
 
-private val COVER_HEIGHT = COVER / RowSizes.COVER
-
-private val ROW = COVER_HEIGHT + 64.dp
+private val NAME_FOOT = 6.dp
 
 /** Its heading, down to the covers. */
 internal val TRY_NEXT_TITLE = 56.dp
 
-/** What the row takes on the screen. */
-internal object TryNextRoom {
-    /** Its heading and the covers. */
-    val covers = TRY_NEXT_TITLE + COVER_HEIGHT
-
-    /** Those and two or three lines under them. */
-    val all = TRY_NEXT_TITLE + ROW
-}
-
-/** The same for two rows of the wall. */
-internal val TRY_NEXT_TWO_ROWS = TRY_NEXT_TITLE + (ROW + 12.dp) * 2
+/** What its heading and two rows of the wall take on the screen, with two or three lines under the covers. */
+internal val TRY_NEXT_TWO_ROWS = TRY_NEXT_TITLE + (TRY_NEXT_COVER / RowSizes.COVER + 76.dp) * 2

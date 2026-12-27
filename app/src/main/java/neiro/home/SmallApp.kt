@@ -174,7 +174,7 @@ private fun SmallHome(reading: List<HomeSeries>, bar: Dp) = BoxWithConstraints {
                 }
                 BarGround(bar, words.scroll)
             } else {
-                Hero(reading, pager, height, under = null, top = 0.dp, actions) {}
+                Hero(reading, pager, height, top = 0.dp, actions, next = null) {}
             }
         }
         val titles =

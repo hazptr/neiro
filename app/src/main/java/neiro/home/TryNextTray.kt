@@ -350,9 +350,17 @@ internal fun rememberTryNextTray(
     return tray
 }
 
-/** [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. */
+/**
+ * [tray] under a row of covers; [cover] is the middle of the open one, from the row's start. [saysWhy]: it says why the
+ * series is there, which the row doesn't.
+ */
 @Composable
-internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, actions: TryNextActions) {
+internal fun TryNextTrayPanel(
+    tray: TryNextTray,
+    cover: Density.() -> Float,
+    actions: TryNextActions,
+    saysWhy: Boolean = false,
+) {
     val shown = when (val shown = tray.shown ?: return) {
         is TryNextTray.Asked -> return key(shown) { AskTray(tray, shown.offer, cover) }
         is TryNextTray.Opened -> shown
@@ -360,15 +368,17 @@ internal fun TryNextTrayPanel(tray: TryNextTray, cover: Density.() -> Float, act
     val known by remember(shown) { tray.follow(shown) }.collectAsStateWithLifecycle(shown.known)
     val sizes = rememberTraySizes()
     val look = appLook
+    // How many chapters wait stands there already
+    val hasReason = saysWhy && shown.series.reason !is Reason.NotStarted
     // The bar stays clear of it
     Box(
         Modifier
             .padding(top = look.trayReach + 4.dp)
-            .height(sizes.of(known, isAskedFor = shown.details != null) + GAP)
+            .height(sizes.of(known, isAskedFor = shown.details != null, hasReason) + GAP)
             .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         val series = known ?: return@Box
-        key(shown) { Tray(tray, shown, series, sizes, cover, actions) }
+        key(shown) { Tray(tray, shown, series, sizes, cover, actions, hasReason) }
     }
 }
 
@@ -417,6 +427,7 @@ private fun Tray(
     sizes: TraySizes,
     cover: Density.() -> Float,
     actions: TryNextActions,
+    hasReason: Boolean,
 ) {
     val suggestion = (shown.series.reason as? Reason.Like)?.suggestion?.takeUnless { series.manga.favorite }
     TrayPanel(
@@ -430,8 +441,11 @@ private fun Tray(
             onAdd = suggestion?.let { { actions.add(it) } },
             onNotForMe = suggestion?.let { { actions.notForMe(it) } },
         ),
-        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null), GAP) { tray.share.value },
+        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null, hasReason), GAP) {
+            tray.share.value
+        },
         details = shown.details,
+        reason = if (hasReason) reasonText(shown.series.reason) else null,
     )
 }
 

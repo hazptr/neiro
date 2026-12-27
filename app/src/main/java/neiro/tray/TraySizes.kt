@@ -27,9 +27,9 @@ class TraySizes internal constructor(
 ) {
     /**
      * The height for [series], null while nothing is known of it. One that [isAskedFor] at its source has room for
-     * what that may answer.
+     * what that may answer, one that [saysWhy] it is there a line for that.
      */
-    fun of(series: TraySeries?, isAskedFor: Boolean = false): Dp {
+    fun of(series: TraySeries?, isAskedFor: Boolean = false, saysWhy: Boolean = false): Dp {
         if (series == null || series.hasPage) return full
         val lines = linesOf(series)
         val about = if (isAskedFor) "\n".repeat(lines - 1) else series.about
@@ -37,7 +37,7 @@ class TraySizes internal constructor(
             (series.guess != SeriesStand.Kind.UP_TO_DATE && series.guess != SeriesStand.Kind.EMPTY)
         val height = TRAY_PAD * 2 +
             nameHeight(series.manga.title + " ›", 2) +
-            textHeight("0", 1) +
+            textHeight("0", 1) * (if (saysWhy) 2 else 1) +
             (about?.let { textHeight(it, lines) + LOW_GAP } ?: 0.dp) +
             LOW_GAP +
             if (hasButton) TRAY_BUTTON + LOW_GAP else 0.dp

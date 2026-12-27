@@ -38,6 +38,7 @@ Needs Android 10 or newer.
 - Opening a series moves from its cover into the page, in the way of each look.
 - The library and Try next open much faster.
 - Covers load by themselves after a restore.
+- Home fits the screen without scrolling. Tap a cover under Try next to see why it is there.
 - Messages at the bottom are drawn in your look.
 - Library: unread chapters have a dot and a number, like in Updates.
 - A missing cover shows the series' name.

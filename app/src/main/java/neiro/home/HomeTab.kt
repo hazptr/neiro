@@ -330,7 +330,7 @@ internal fun HomePage(
                     .fillMaxSize()
                     .verticalScroll(scroll)
                     .onPlaced { tray.page = it }
-                    .padding(bottom = bottom + 24.dp),
+                    .padding(bottom = bottom),
                 content = shown,
             )
         }
@@ -348,6 +348,7 @@ internal fun HomePage(
                     HomeWordsSlot(Modifier.windowInsetsPadding(sides))
                     val new by alsoNew.collectAsStateWithLifecycle()
                     SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, actionsInRow)
+                    Spacer(Modifier.height(24.dp))
                 }
                 ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
                 BarGround(bar, scroll)
@@ -359,12 +360,15 @@ internal fun HomePage(
             page {
                 if (content.reading.isEmpty()) {
                     Spacer(Modifier.height(top + if (words != null) HEADER else 0.dp))
+                    if (tryNext != null) TryNextWall(tryNext, width, tray, actionsInRow)
                 } else {
                     // Its room is kept until the row is there, so the picture stays as it is
-                    val under = TryNextRoom.takeUnless { tryNext?.isEmpty() == true }
-                    Hero(content.reading, pager, height, under, top, actions) { pictureHeight = it }
+                    val next: @Composable (Dp) -> Unit = {
+                        if (tryNext != null) TryNextRow(tryNext, tray, actionsInRow, cover = it)
+                    }
+                    val under = next.takeUnless { tryNext?.isEmpty() == true }
+                    Hero(content.reading, pager, height, top, actions, under) { pictureHeight = it }
                 }
-                if (!tryNext.isNullOrEmpty()) TryNextRow(tryNext, tray, actionsInRow)
             }
             ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) {
                 if (content.reading.isEmpty()) 0f else pictureHeight - look.pictureCut(PictureEdge.FOOT, width).toPx()
