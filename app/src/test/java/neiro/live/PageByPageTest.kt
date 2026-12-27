@@ -68,7 +68,9 @@ class PageByPageTest {
     }
 
     @Test
-    fun `while the default is Automatic, what the reader opens in`() {
+    fun `while the default is Automatic, what the reader opens in`() = runBlocking<Unit> {
+        // A setting is kept only for a series that is there
+        test.manga(1)
         val series = Manga.create().copy(id = 1, source = 1, url = "/m/1", genre = listOf("Webtoon"))
         pageByPage.isPaged(series) shouldBe false
         automatic.remember(series, PageShape.PAGES)
