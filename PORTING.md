@@ -948,6 +948,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `PagedWidePagesItems`, `WebtoonWidePagesItems` and `WebtoonSidePaddingItem` with `ReadingModePage`, and
   `SettingsReaderScreen` hides what the reader in use ignores (`isHighQuality`). Mihon's pull request 4195 does most of
   this its own way: once it's in, take that and keep the colors.
+- **Cover from a link, copy the cover:** `neiro.covers` (`CoverLink.kt`, `CopyCover.kt`). Hooks: `EditCoverAction.LINK`, the edit
+  menu in `MangaCoverDialog` (always opens now: File, Link, Delete), `MangaCoverViewModel.editCover(HttpUrl)` with
+  `network` in its constructor, and `CoverLinkDialog` after `MangaCoverDialog` in `ui/manga/MangaScreen.kt`.
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the

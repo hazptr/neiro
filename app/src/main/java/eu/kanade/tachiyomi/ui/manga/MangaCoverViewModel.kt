@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.covers.coverAt
+import okhttp3.HttpUrl
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -50,6 +53,7 @@ class MangaCoverViewModel(
     private val coverCache: CoverCache,
     private val updateManga: UpdateManga,
     private val coverManager: LocalCoverManager,
+    private val network: NetworkHelper,
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : ViewModel() {
 
@@ -146,6 +150,19 @@ class MangaCoverViewModel(
                 } catch (e: Exception) {
                     notifyFailedCoverUpdate(context, e)
                 }
+            }
+        }
+    }
+
+    /** Update cover with the picture at [link]. */
+    fun editCover(context: Context, link: HttpUrl) {
+        val manga = state.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                manga.editCover(coverManager, network.client.coverAt(link).inputStream(), updateManga, coverCache)
+                notifyCoverUpdated(context)
+            } catch (e: Exception) {
+                notifyFailedCoverUpdate(context, e)
             }
         }
     }

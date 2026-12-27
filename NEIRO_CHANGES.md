@@ -8,10 +8,13 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 11
 ### Added
 - Get sources: all languages at once.
+- Series page: copy the cover from the menu on holding the description.
+- A cover from a link: open the cover, Edit cover, Link.
 
 ### Changed
 - Appearance says what is behind Display.
-- Log in to another tracker and Neiro asks again about series it can find there.
+- The tracking popup asks once about every series you open, for each tracker you log in to.
+- Holding the series page's header highlights all of it.
 
 ### Fixed
 - The filter sheet staying tall after closing one of its groups.

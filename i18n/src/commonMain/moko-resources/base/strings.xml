@@ -914,6 +914,9 @@
     <string name="neiro_copy_names">Other names</string>
     <string name="neiro_copy_description">Description</string>
     <string name="neiro_copy_link">Link</string>
+    <string name="neiro_copy_cover">Cover</string>
+    <string name="neiro_cover_copied">Cover copied</string>
+    <string name="neiro_cover_file">File</string>
     <string name="preview_other_titles">Other titles</string>
     <string name="preview_content_everyone">All ages</string>
     <string name="preview_content_teen">Teen</string>
