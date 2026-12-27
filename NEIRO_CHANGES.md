@@ -51,6 +51,7 @@ Needs Android 10 or newer.
 - "Neiro isn't responding" after leaving the app with an extension's install question open.
 - Black lines between pages, in the high quality long strip.
 - Animated pages staying black until they were fully loaded, in the high quality reader.
+- Online pages showing late while another page loads, in the high quality reader.
 - Opening a chapter marking the previous one as read, in the high quality long strip.
 - Holding a page picking the wrong one, in the high quality long strip.
 - Grayscale, inverted colors, tap zones, side padding, and splitting or rotating wide pages, in the high quality reader.
