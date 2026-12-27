@@ -689,15 +689,26 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the selection bar's Download in Mihon's `MangaScreen` takes one more condition. `OpenedChapters` downloads the ones a
   library update finds open: in `LibraryUpdateWorker` it is made in `doWork` before `lastUpdatedTimestamp` is set, asked
   before and after `updateManga`, and one line starts the downloads when there are no new chapters.
-- **Download folder:** `neiro.downloads.DownloadLocation` decides whether the storage location is one the app may
-  write to: a folder picked in the system picker, or a file path (Mihon's default when none is set) only with
-  all-files access (the storage permission before Android 11). Neiro's download code (the recovery sweep, the
-  explorer's size index, migration moves, kept rows) reads the downloads folder through `DownloadLocation.root`, so it
-  does nothing without one. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
-  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: without a location the queue stays and
-  `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks for a folder with Mihon's
+- **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
+  `AndroidStorageFolderProvider.directory`), so with none picked Mihon's storage puts downloads there. `StorageManager`
+  gains a line in `getDownloadsDirectory` (while downloads are on their way to a folder just picked they are still in the
+  app), one in `getLocalSourceDirectory` (none without a folder: nobody could put files there), and `baseDir` looks again
+  for a folder that was gone; `StoragePreferences` gains `downloadsMove`, app state like the location itself, so neither
+  is in a backup. The rest of that is `neiro.storage.OwnStorage` in `domain`.
+  `neiro.downloads.OwnDownloads` moves the downloads to the first folder picked, in `OwnDownloadsWorker`:
+  `MoveToFolder` copies them all, switches, then deletes the app's own, so the app always has one downloads folder with
+  everything in it. Its record is in `noBackupFilesDir`.
+  `BackupCreateWorker`: without a folder `getAutomaticBackupLocation` gives `neiro.backup.DocumentsBackups.folder`, and
+  `DocumentsBackups.save` in front of the call to `BackupCreator` makes the backup in Documents/Neiro through MediaStore.
+  `SettingsDataScreen`: the location's picker is given `neiro.downloads.rememberPicking()`, its text without a folder is
+  `neiro_storage_own`, and `neiro.setup.DownloadsMoveLine` is under it.
+  A folder that was picked and is gone is never replaced by the app's storage: `neiro.downloads.DownloadLocation`
+  tells, and Neiro's download code (the recovery sweep, the explorer's size index, migration moves, kept rows) reads
+  the downloads folder through its `root`. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
+  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: with the folder gone, or a move under way, the queue
+  stays. For a folder that is gone `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks with Mihon's
   `SettingsDataScreen.storageLocationPicker`, or, with no screen in front, a notification does (its tap opens the
-  download queue and the prompt). `Downloader`'s four
+  download queue and the prompt); it also asks when Local source is opened without a folder. `Downloader`'s four
   `createDirectory(...)!!`/`createFile(...)!!` (the chapter's temporary folder, a page's `.tmp` file in
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String

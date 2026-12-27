@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import mihon.domain.extension.model.ContentWarning
+import neiro.downloads.MoveState
 import neiro.home.HomeLayout
 import neiro.home.HomePreferences
 import neiro.look.Look
@@ -145,8 +146,8 @@ class SetupTest {
 
     @Test
     fun `a restore comes first and sources wait for it`() {
-        needs(NeedFacts(restoring = 0.4f, stopped = true, missing = listOf(1), noFolder = true)) shouldBe
-            listOf(Need.Restoring(0.4f), Need.NoFolder)
+        needs(NeedFacts(restoring = 0.4f, stopped = true, missing = listOf(1), folderGone = true)) shouldBe
+            listOf(Need.Restoring(0.4f), Need.FolderGone)
         needs(NeedFacts(stopped = true, missing = listOf(1))) shouldBe
             listOf(Need.Stopped, Need.Missing(listOf(1)))
     }
@@ -181,16 +182,26 @@ class SetupTest {
 
     @Test
     fun `a library update is said after what else runs, and waits for nothing`() {
-        val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), noFolder = true)
-        needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.NoFolder)
+        val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), folderGone = true)
+        needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.FolderGone)
         needs(updating.copy(restoring = 0.4f)).filter { it.isNow } shouldBe
             listOf(Need.Restoring(0.4f), Need.Updating(12, 40))
     }
 
     @Test
+    fun `downloads on their way are said over the tabs, stuck ones in More`() {
+        val moving = needs(NeedFacts(move = MoveState.Running(0.5f)))
+        moving shouldBe listOf(Need.Moving(0.5f))
+        moving.single().isNow shouldBe true
+        val stuck = needs(NeedFacts(move = MoveState.Stuck(space = 7)))
+        stuck shouldBe listOf(Need.NotMoved(7))
+        (stuck.single().isAboutStorage && !stuck.single().isNow) shouldBe true
+    }
+
+    @Test
     fun `the rest in order`() {
-        needs(NeedFacts(notRestored = 3, noFolder = true, loggedOut = 2)) shouldBe
-            listOf(Need.NotRestored(3), Need.NoFolder, Need.LoggedOut(2))
+        needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = 2)) shouldBe
+            listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(2))
     }
 
     @Test

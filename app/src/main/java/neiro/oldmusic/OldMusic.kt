@@ -232,7 +232,7 @@ class OldMusic(
     private fun lost() {
         val isChosen = DownloadLocation.granted()
         work.change { it.copy(phase = if (isChosen) Phase.LOST else Phase.NO_FOLDER) }
-        val text = context.stringResource(if (isChosen) MR.strings.neiro_old_music_lost else MR.strings.no_location_set)
+        val text = context.stringResource(MR.strings.neiro_old_music_lost)
         if (isChosen) {
             say(
                 text,

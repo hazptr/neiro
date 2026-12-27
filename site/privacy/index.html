@@ -34,7 +34,7 @@
           <li><strong>Reading log:</strong> each time you read a chapter outside incognito mode, Neiro notes the series and chapter, when and for how long, how many pages you saw and whether you finished it; this stays on your device and in backups that include history, and removing a series from History or clearing your history deletes it.</li>
           <li><strong>Suggestions:</strong> Try next is worked out on your device from what you read and the stored related titles. The day's row is kept on your device for the next start, not in backups. The titles you turn down there are stored with your settings and go into your backups.</li>
           <li><strong>Locked and hidden library views:</strong> which views you lock or hide is stored with your categories and goes into your backups. Unlocking uses Android's own fingerprint, face or screen lock prompt; Neiro only learns whether it succeeded. A locked view's series still sync to the trackers you log in to, and their downloads sit in folders named after their titles, which other apps with access to your download folder can see.</li>
-          <li><strong>In the folder you choose:</strong> downloaded chapters (with their background music, if that setting is on) and backups. Neiro makes an automatic backup there every 12 hours by default. If that folder syncs to a cloud service, your backups go there too.</li>
+          <li><strong>In the folder you choose:</strong> downloaded chapters (with their background music, if that setting is on) and backups. Neiro makes an automatic backup there every 12 hours by default. Until you choose one, downloaded chapters are in Neiro's own storage, which Android deletes when you uninstall it, and automatic backups in Documents/Neiro, where they stay. If that folder syncs to a cloud service, your backups go there too.</li>
           <li><strong>Phone backups:</strong> Neiro opts out of Google cloud backup, but Android may still copy its data when you set up a new phone from an old one.</li>
         </ul>
 
@@ -66,7 +66,7 @@
           <li><strong>See installed apps:</strong> to find which extensions are installed. The list never leaves your device.</li>
           <li><strong>Install, update and uninstall apps:</strong> to manage extensions, and to update the ones Neiro installed without asking each time. Shizuku can be used for this if you set it up.</li>
           <li><strong>Biometrics:</strong> for the optional app lock and for unlocking locked library views.</li>
-          <li><strong>Storage:</strong> legacy storage permissions are declared for older Android versions, but Neiro only uses the folder you pick.</li>
+          <li><strong>Storage:</strong> legacy storage permissions are declared for older Android versions, but Neiro only uses its own storage, the folder you pick and, until you pick one, Documents/Neiro for automatic backups.</li>
           <li><strong>Background work:</strong> foreground services, wake locks and starting at boot, so downloads, library updates and backups finish and stay scheduled. Neiro can ask to be exempt from battery optimisation for the same reason; that is up to you.</li>
           <li><strong>App language:</strong> to use the language you pick for Neiro.</li>
         </ul>

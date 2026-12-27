@@ -24,13 +24,18 @@ import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.first
 import neiro.setup.Restore
-import neiro.setup.isSetUp
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.collectAsState
+
+/** The storage location for a picker ([DownloadLocation.picking]). */
+@Composable
+fun rememberPicking(): Preference<String> =
+    remember { DownloadLocation.picking(DownloadLocation.graph().storagePreferences.baseStorageDirectory) }
 
 /**
- * The prompt for a download folder when downloads start without one ([DownloadLocation.holdsBack]), and from its
+ * The prompt for a folder when downloads start with the one picked gone ([DownloadLocation.holdsBack]), when Local source is
+ * opened without one, and from its
  * notification: Mihon's storage location picker, after which the queue starts. Turned down, the queue stays, paused,
  * and asks again when chapters join it or it is started.
  * Composed with the migration host by MainActivity.
@@ -41,9 +46,7 @@ fun DownloadFolderHost() {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val asking by DownloadLocation.asking.collectAsState()
     var picking by remember { mutableStateOf(false) }
-    val preference =
-        remember { DownloadLocation.picking(DownloadLocation.graph().storagePreferences.baseStorageDirectory) }
-    val picker = SettingsDataScreen.storageLocationPicker(preference)
+    val picker = SettingsDataScreen.storageLocationPicker(rememberPicking())
 
     DisposableEffect(lifecycle) {
         var front = false
@@ -51,6 +54,7 @@ fun DownloadFolderHost() {
             if (now != front) {
                 front = now
                 DownloadLocation.shown(now)
+                if (now) DownloadLocation.graph().ownDownloads.goOn()
             }
         }
         val observer = LifecycleEventObserver { _, _ ->
@@ -69,7 +73,7 @@ fun DownloadFolderHost() {
         fun take(intent: Intent?) {
             if (intent?.getBooleanExtra(DownloadLocation.EXTRA_PICK, false) != true) return
             intent.removeExtra(DownloadLocation.EXTRA_PICK)
-            if (!DownloadLocation.granted()) DownloadLocation.ask()
+            if (DownloadLocation.isGone()) DownloadLocation.ask()
         }
         take(activity?.intent)
         val listener = Consumer<Intent> { take(it) }
@@ -79,10 +83,12 @@ fun DownloadFolderHost() {
 
     fun cancel() {
         DownloadLocation.cancelled()
-        if (DownloadLocation.graph().downloadManager.queueState.value.isNotEmpty()) {
+        if (DownloadLocation.isGone() && DownloadLocation.graph().downloadManager.queueState.value.isNotEmpty()) {
             context.toast(MR.strings.download_notifier_download_paused)
         }
     }
+
+    LaunchedEffect(Unit) { DownloadLocation.graph().ownDownloads.freeQueue() }
 
     // Chapters queued while the queue waits for a folder: ask again. Mihon starts an empty queue itself, and what fills one
     // without that is the last session's, already turned down
@@ -90,7 +96,7 @@ fun DownloadFolderHost() {
         val downloads = DownloadLocation.graph().downloadManager
         var queued = downloads.queueState.value.size
         downloads.queueState.collect { queue ->
-            if (queued in 1..<queue.size && !downloads.isDownloaderRunning.first() && !DownloadLocation.granted()) {
+            if (queued in 1..<queue.size && !downloads.isDownloaderRunning.first() && DownloadLocation.isGone()) {
                 DownloadLocation.ask()
             }
             queued = queue.size
@@ -106,14 +112,6 @@ fun DownloadFolderHost() {
         if (DownloadLocation.asking.value) cancel()
     }
 
-    val isSetUp = isSetUp()
-    val askLater by remember { DownloadLocation.askLater }.collectAsState()
-    LaunchedEffect(isSetUp, askLater) {
-        if (!isSetUp || !askLater) return@LaunchedEffect
-        DownloadLocation.askLater.set(false)
-        if (!DownloadLocation.granted()) DownloadLocation.ask()
-    }
-
     val choosing by DownloadLocation.choosing.collectAsState()
     LaunchedEffect(choosing) {
         val place = choosing ?: return@LaunchedEffect
@@ -124,7 +122,10 @@ fun DownloadFolderHost() {
     if (!asking || picking) return
     AlertDialog(
         onDismissRequest = ::cancel,
-        title = { Text(stringResource(MR.strings.no_location_set)) },
+        title = {
+            val isGone = remember { DownloadLocation.isGone() }
+            Text(stringResource(if (isGone) MR.strings.neiro_old_music_lost else MR.strings.no_location_set))
+        },
         confirmButton = {
             TextButton(
                 onClick = {
