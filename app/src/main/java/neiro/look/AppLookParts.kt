@@ -14,6 +14,10 @@ internal abstract class AppLookParts : Parts() {
     /** Everything the reader's menu shows over the page; false where Mihon's own is to show. */
     @Composable
     open fun readerBars(bars: LookReaderBars): Boolean = false
+
+    /** How a series' page comes out of the list. */
+    @Composable
+    abstract fun opening(): OpeningPart
 }
 
 internal val Look.appParts: AppLookParts

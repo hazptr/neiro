@@ -50,7 +50,6 @@ import neiro.gestures.CoverAction
 import neiro.look.Hold
 import neiro.look.LookIcon
 import neiro.look.appLook
-import neiro.look.coverFlies
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
@@ -132,7 +131,7 @@ internal fun LibraryCell(
     when (displayMode) {
         LibraryDisplayMode.List -> ListCell(item, share, isSelected, cover, name, actions)
         LibraryDisplayMode.ComfortableGrid -> Column {
-            CellCover(item, share, isSelected, actions.onContinue, cover)
+            CellCover(item, isSelected, actions.onContinue, cover)
             Column(name.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp)) {
                 appLook.progress(share, Modifier.fillMaxWidth().padding(bottom = 3.dp))
                 CellName(title)
@@ -140,7 +139,7 @@ internal fun LibraryCell(
             }
         }
         else -> Column {
-            CellCover(item, share, isSelected, actions.onContinue, cover) {
+            CellCover(item, isSelected, actions.onContinue, cover) {
                 if (displayMode == LibraryDisplayMode.CompactGrid) NameOnCover(title, actions.onContinue != null)
                 BadgeGroup(Modifier.align(Alignment.TopStart).padding(4.dp)) {
                     val badges = item.badges
@@ -170,7 +169,7 @@ private fun ListCell(
     ) {
         // Out to the screen's side, so it is large enough for a finger
         Box(cover.padding(start = margin, top = 8.dp, bottom = 8.dp)) {
-            CellCover(item, share, isSelected, onContinue = null, touch = Modifier.width(LIST_COVER))
+            CellCover(item, isSelected, onContinue = null, touch = Modifier.width(LIST_COVER))
         }
         Column(name.weight(1f).padding(start = 12.dp, top = 8.dp, end = margin, bottom = 8.dp)) {
             CellName(item.libraryManga.manga.title)
@@ -190,15 +189,13 @@ private fun ListCell(
 @Composable
 private fun CellCover(
     item: LibraryItem,
-    share: Float,
     isSelected: Boolean,
     onContinue: (() -> Unit)?,
     touch: Modifier,
     marks: @Composable BoxScope.() -> Unit = {},
 ) {
     val manga = item.libraryManga.manga
-    val data = manga.asMangaCover()
-    GridCover(data, manga.title, isSelected, touch, Modifier.coverFlies(data, share)) {
+    GridCover(manga.asMangaCover(), manga.title, isSelected, touch) {
         marks()
         if (onContinue != null) ContinueMark(onContinue, Modifier.align(Alignment.BottomEnd))
     }
@@ -211,14 +208,13 @@ internal fun GridCover(
     title: String,
     isSelected: Boolean,
     touch: Modifier = Modifier,
-    picture: Modifier = Modifier,
     marks: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = lookCoverShape(MaterialTheme.shapes.extraSmall)
     val colors = lookColors
     Box(Modifier.clip(shape).then(touch)) {
         val picked = if (isSelected) Modifier.graphicsLayer { alpha = 0.55f } else Modifier
-        appLook.cover(cover, title, Modifier.fillMaxWidth().then(picture).then(picked))
+        appLook.cover(cover, title, Modifier.fillMaxWidth().then(picked))
         marks()
         if (isSelected) {
             Box(Modifier.matchParentSize().border(3.dp, colors.accent, shape))

@@ -15,8 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import neiro.look.CoverFlights
 import neiro.look.PictureColors
+import neiro.look.SeriesOpening
 
 /**
  * The series page's (and Browse's) pull to refresh, in place of Mihon's `PullRefresh`: the same gesture and indicator, but the
@@ -45,7 +45,7 @@ fun SeriesPullRefresh(
     ) {
         content()
         // It comes over the clock, whose signs stay as they are
-        PictureColors(CoverFlights.isClockOnBanner) {
+        PictureColors(SeriesOpening.isClockOnBanner) {
             PullIndicator(state, behind, Modifier.align(Alignment.TopCenter).padding(indicatorPadding))
         }
     }

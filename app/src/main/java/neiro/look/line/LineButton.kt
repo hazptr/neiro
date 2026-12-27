@@ -1,5 +1,6 @@
 package neiro.look.line
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,13 +9,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -26,21 +30,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import neiro.look.FOOT_SIDE
 import neiro.look.Foot
 import neiro.look.FootAction
 import neiro.look.FootText
 import neiro.look.Hold
+import neiro.look.LookColors
 import neiro.look.LookEasing
 import neiro.look.MainButton
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.rememberStill
 
 /**
  * The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. [inRow] it
@@ -59,6 +68,7 @@ internal fun LineButton(
     hold: Hold? = null,
     inRow: Boolean = false,
     isTurned: Boolean = false,
+    before: (DrawScope.() -> BeadBefore?)? = null,
 ) {
     val rule = lookColors.rule
     val source = remember { MutableInteractionSource() }
@@ -70,14 +80,17 @@ internal fun LineButton(
             .then(if (inRow) Modifier else Modifier.meetsEdges(rule) { center.y })
             .drawBehind {
                 fromStart(isTurned) {
+                    val was = before?.invoke(this)
+                    val part = was?.part ?: 1f
+                    fun since(old: Float?, now: Float) = if (old == null) now else lerp(old, now, part)
                     lineBead(
-                        left = side.toPx(),
-                        right = size.width - side.toPx(),
-                        height = size.height - 4.dp.toPx() * squeeze,
-                        run = run.toPx(),
-                        color = color,
-                        before = if (inRow) LineThin else 4.4.dp,
-                        beforeColor = if (inRow) rule else color,
+                        left = since(was?.left, side.toPx()),
+                        right = since(was?.right, size.width - side.toPx()),
+                        height = since(was?.high, size.height - 4.dp.toPx() * squeeze),
+                        run = since(was?.run, run.toPx()),
+                        color = if (was == null) color else lerp(was.color, color, (part * 1.6f).coerceAtMost(1f)),
+                        before = if (inRow) LineThin else lerp(LineThin, 4.4.dp, part),
+                        beforeColor = if (inRow) rule else lerp(rule, color, part),
                         afterColor = rule,
                     )
                 }
@@ -96,18 +109,44 @@ internal fun LineButton(
             .padding(horizontal = if (inRow) 12.dp else run / 2, vertical = if (inRow) 12.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BeadText(text, onColor)
+        BeadText(text, onColor, if (before == null) Modifier else Modifier.comesWithButton())
+    }
+}
+
+/** The mark of the bar that stood there, else a piece of the line until the button has [grown] out of it. */
+private fun DrawScope.beadBefore(isWide: Boolean, grown: Float, colors: LookColors): BeadBefore? {
+    val share = if (isWide) LineJoint.share() else null
+    val mark = LineJoint.mark()
+    return when {
+        share != null && mark != null ->
+            BeadBefore(share, mark.start, mark.endInclusive, 46.dp.toPx(), 14.dp.toPx(), colors.ink)
+        grown == 1f -> null
+        else -> {
+            val half = 24.dp.toPx()
+            BeadBefore(grown, center.x - half, center.x + half, LineThin.toPx(), 20.dp.toPx(), colors.rule)
+        }
     }
 }
 
 @Composable
-private fun BeadText(text: String, color: Color) = Text(
+private fun BeadText(text: String, color: Color, modifier: Modifier = Modifier) = Text(
     text = text,
+    modifier = modifier,
     color = color,
     style = LineType.button,
     autoSize = TextAutoSize.StepBased(LineType.button.fontSize * 0.7f, LineType.button.fontSize, 0.5.sp),
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
+)
+
+/** What the button's bead comes out of, [part] of the way to it: where that is from the start, and its color. */
+internal class BeadBefore(
+    val part: Float,
+    val left: Float,
+    val right: Float,
+    val high: Float,
+    val run: Float,
+    val color: Color,
 )
 
 /** The bead the tray's line ends in: round at its start, the line at its end. */
@@ -194,6 +233,16 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
     val button = foot.button
     val run = 20.dp
     val rail = foot.rail
+    // Chapters that come in late: the button grows out of the line they make it a part of
+    val still = rememberStill()
+    val grown = remember { Animatable(if (button == null) 0f else 1f) }
+    LaunchedEffect(button != null) {
+        when {
+            button == null -> grown.snapTo(0f)
+            still || LineJoint.share() != null -> grown.snapTo(1f)
+            else -> grown.animateTo(1f, tween(240, easing = LookEasing))
+        }
+    }
     var high by remember { mutableIntStateOf(0) }
     val ground = if (rail != null) {
         Modifier.curvesInto(rail, foot.isAtEnd) { FootTop.toPx() + high / 2f }
@@ -207,7 +256,7 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
             }
     }
     Box(
-        modifier = ground
+        modifier = with(LineJoint) { if (rail == null) ground.isFoot() else ground }
             .then(modifier)
             .fillMaxWidth()
             .padding(top = FootTop, bottom = 6.dp),
@@ -225,7 +274,16 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 if (foot.text.isNotEmpty()) FootText(foot.text, Modifier.background(colors.bg))
             }
         } else if (button == null) {
-            FootText(foot.text, Modifier.align(Alignment.Center).padding(horizontal = side))
+            // Only the line until it is known what there is to read
+            if (foot.text.isEmpty()) {
+                Spacer(
+                    Modifier.fillMaxWidth().height(58.dp).drawBehind {
+                        restLine(0f, size.width, center.y, colors.rule)
+                    },
+                )
+            } else {
+                FootText(foot.text, Modifier.align(Alignment.Center).padding(horizontal = side))
+            }
         } else {
             LineButton(
                 text = button.together,
@@ -243,14 +301,15 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 enabled = button.enabled,
                 hold = button.hold,
                 isTurned = foot.isStartInside,
+                before = { beadBefore(rail == null, grown.value, colors) },
             )
         }
         val under = if (button == null && rail == null) Color.Unspecified else colors.bg
         val style = MaterialTheme.typography.labelMedium
         // The library's stays on the thick end of the line
         val (first, last) = if (foot.isStartInside) foot.end to foot.start else foot.start to foot.end
-        val start = Modifier.align(Alignment.TopStart)
-        val end = Modifier.align(Alignment.TopEnd)
+        val start = Modifier.align(Alignment.TopStart).comesWithButton()
+        val end = Modifier.align(Alignment.TopEnd).comesWithButton()
         FootAction(foot, false, FOOT_SIDE, colors.accent, style, start, under, side = first)
         FootAction(foot, true, FOOT_SIDE, colors.accent, style, end, under, side = last)
     }

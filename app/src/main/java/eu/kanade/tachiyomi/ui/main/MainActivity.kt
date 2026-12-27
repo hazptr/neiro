@@ -245,7 +245,7 @@ class MainActivity : BaseActivity() {
                 indexing -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito -> IncognitoModeBannerBackgroundColor
-                neiro.look.CoverFlights.isClockOnBanner -> androidx.compose.ui.graphics.Color.Black
+                neiro.look.SeriesOpening.isClockOnBanner -> androidx.compose.ui.graphics.Color.Black
                 else -> MaterialTheme.colorScheme.surface
             }
             LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
@@ -312,22 +312,22 @@ class MainActivity : BaseActivity() {
                                 neiro.home.rememberBesideStrategy(navigator),
                             ),
                             transitionSpec = {
-                                neiro.look.flightTransition(navigator, forward = true)
+                                neiro.look.openingTransition()
                                     ?: materialSharedAxisX(forward = true, slideDistance = slideDistance)
                             },
                             popTransitionSpec = {
-                                neiro.look.flightTransition(navigator, forward = false)
+                                neiro.look.openingTransition()
                                     ?: materialSharedAxisX(forward = false, slideDistance = slideDistance)
                             },
-                            predictivePopTransitionSpec = {
-                                neiro.look.flightLeftByGesture()
-                                predictiveBackPop()
-                            },
+                            predictivePopTransitionSpec = { predictiveBackPop() },
                             entryDecorators = listOf(
+                                neiro.look.rememberOpeningNavEntryDecorator(),
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
                                 resultEventBusNavEntryDecorator,
-                                rememberPredictiveBackNavEntryDecorator(navigator),
+                                rememberPredictiveBackNavEntryDecorator(navigator) {
+                                    !neiro.look.opensByGesture(navigator)
+                                },
                             ),
                             entryProvider = entryProvider {
                                 appEntries()

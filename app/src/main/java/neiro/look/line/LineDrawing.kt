@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,9 @@ internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, side
     if (edge == PictureEdge.HEADER) {
         return Modifier.drawWithContent {
             drawContent()
-            fromStart { headerLine(color, rule, side) }
+            fromStart {
+                headerLine(color, rule, (side + LineMargin + HEADER_COVER / 2).toPx(), size.height)
+            }
         }
     }
     val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LookEasing), label = "read")
@@ -62,16 +65,27 @@ internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, side
     }
 }
 
-private fun DrawScope.headerLine(color: Color, rule: Color, side: Dp) {
-    val cy = size.height
-    restLine(0f, size.width, cy, rule)
-    val centre = (side + LineMargin + HEADER_COVER / 2).toPx()
+/**
+ * Across the page at [cy], [peak] high at [centre]; it is out to the sides by the share [out], and thinner until it is.
+ */
+internal fun DrawScope.headerLine(
+    color: Color,
+    rule: Color,
+    centre: Float,
+    cy: Float,
+    peak: Float = 7.dp.toPx(),
+    out: Float = 1f,
+) {
+    val first = centre * (1 - out)
+    val last = centre + (size.width - centre) * out
+    restLine(first, last, cy, rule)
     val spread = 68.dp.toPx()
     val from = centre - spread * 2.5f
     val to = centre + spread * 2.5f
+    val high = (0.4f + out).coerceAtMost(1f)
     val swell = Path().apply {
-        line(from.coerceAtLeast(0f), to.coerceAtMost(size.width), cy, 3.dp.toPx()) {
-            swell(it, centre, LineThin.toPx() / 2, 7.dp.toPx(), spread)
+        line(from.coerceAtLeast(first), to.coerceAtMost(last), cy, 3.dp.toPx()) {
+            swell(it, centre, LineThin.toPx() / 2, peak, spread) * high
         }
     }
     val along = Brush.horizontalGradient(0f to rule, 0.2f to color, 0.8f to color, 1f to rule, startX = from, endX = to)
@@ -274,7 +288,11 @@ internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
         restLine(-OFF_SCREEN.toPx(), 0f, center.y, colors.rule)
         restLine(size.width, size.width + OFF_SCREEN.toPx(), center.y, colors.rule)
     }
-    return sides.meetsEdges(colors.rule, reaches = true) {
+    val density = LocalDensity.current
+    val mark = with(LineJoint) {
+        Modifier.isBar { with(density) { spots().let { it.from + BeadOut.toPx()..it.to - BeadOut.toPx() } } }
+    }
+    return sides.then(mark).meetsEdges(colors.rule, reaches = true) {
         center.y
     }.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
         fromStart {

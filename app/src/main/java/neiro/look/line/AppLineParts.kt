@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -41,6 +42,7 @@ import neiro.look.LookReaderBars
 import neiro.look.MainButton
 import neiro.look.MarkShape
 import neiro.look.NumberText
+import neiro.look.OpeningPart
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.SideSpots
@@ -254,6 +256,12 @@ internal object AppLineParts : AppLookParts() {
         return Modifier.drawBehind {
             restLine(0f, size.width, center.y + (line / 2 + 5.dp).toPx(), rule)
         }
+    }
+
+    @Composable
+    override fun opening(): OpeningPart {
+        val colors = lookColors
+        return remember(colors) { LineOpening(colors) }
     }
 
     @Composable

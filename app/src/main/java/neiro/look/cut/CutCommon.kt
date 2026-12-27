@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.data.coil.toPx
+import neiro.look.coverFlies
 import neiro.look.lookColors
 
 // What Cut's screens share: covers, titles that fit, and the font's own marks
@@ -42,6 +43,7 @@ internal fun CutCover(data: Any?, title: String, modifier: Modifier) {
     val edge = lookColors.ink.copy(alpha = 0.12f)
     Box(
         modifier
+            .coverFlies(data)
             .aspectRatio(2 / 3f)
             .clip(CoverCorners)
             .background(lookColors.panel)
