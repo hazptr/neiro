@@ -65,6 +65,7 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -104,6 +105,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerEasing
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.Action
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -402,6 +404,15 @@ class ReaderActivity : BaseActivity() {
             .launchIn(lifecycleScope)
         neiro.library.LockedSeries.guardReader(this, viewModel.mangaId)
         neiro.home.HomeReader.attach(this) { viewer }
+        neiro.reader.HighQualityFailure.watch(this) {
+            if (viewer is WebGpuViewer) {
+                // Else saved already, when the app went to the background
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.saveHistory()
+                viewModel.closeDialog()
+                setMenuVisibility(false)
+                remakeViewer()
+            }
+        }
 
         viewModel.state
             .map { it.initError }
@@ -796,6 +807,13 @@ class ReaderActivity : BaseActivity() {
         }
 
         isLoadingViewer = true
+    }
+
+    /** The viewer anew, on the page the last one was on. */
+    fun remakeViewer() {
+        isAutoScrolling = false
+        updateViewer()
+        viewModel.state.value.viewerChapters?.let(::setChapters)
     }
 
     private fun navigateUp() {

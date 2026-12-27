@@ -515,6 +515,10 @@
     <string name="neiro_home_left">%1$s left</string>
     <string name="neiro_home_minutes">about %1$d min</string>
     <string name="neiro_home_empty">Nothing open yet</string>
+    <string name="neiro_high_quality_cannot_run">High quality reader can\'t run on this device</string>
+    <string name="neiro_high_quality_stopped">High quality reader stopped</string>
+    <string name="neiro_use_standard_reader">Use standard reader</string>
+    <string name="neiro_restart_app">Restart app</string>
     <string name="neiro_settings">Neiro</string>
     <string name="neiro_settings_summary">Tabs, library, chapters, Browse, music</string>
     <string name="neiro_setting_new">New</string>

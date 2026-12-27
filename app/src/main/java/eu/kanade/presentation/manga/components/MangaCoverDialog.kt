@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +61,8 @@ import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.Save
 import mihon.icons.materialsymbols.rounded.Share
+import neiro.reader.CoverEffect
+import neiro.reader.HighQualityFailure
 import neiro.ui.SnackbarHost
 import neiro.ui.isBeside
 import tachiyomi.domain.manga.model.Manga
@@ -81,7 +82,10 @@ fun MangaCoverDialog(
     onEditClick: ((EditCoverAction) -> Unit)?,
     onDismissRequest: () -> Unit,
 ) {
-    val useNewRenderer = LocalContext.current.appGraph.basePreferences.highQualityRenderer.get()
+    val basePreferences = LocalContext.current.appGraph.basePreferences
+    var useNewRenderer by remember {
+        mutableStateOf(basePreferences.highQualityRenderer.get() && HighQualityFailure.find() == null)
+    }
     val view = LocalView.current
 
     Dialog(
@@ -173,16 +177,18 @@ fun MangaCoverDialog(
             },
         ) { contentPadding ->
             if (useNewRenderer) {
-                val state = remember(manga) { ImageViewerState() }
-                LaunchedEffect(manga) {
+                val state = remember(manga) {
+                    ImageViewerState().apply { onRenderUnavailable = { if (it != null) useNewRenderer = false } }
+                }
+                CoverEffect(manga, onFailed = { useNewRenderer = false }) {
                     val request = ImageRequest.Builder(view.context)
                         .data(manga)
                         .size(Size.ORIGINAL)
                         .memoryCachePolicy(CachePolicy.DISABLED)
                         .newDecoder(true)
                         .build()
-                    val result = view.context.imageLoader.execute(request) as? SuccessResult ?: return@LaunchedEffect
-                    val res = result.image as? ImageDecoder.DecodeResultImage ?: return@LaunchedEffect
+                    val result = view.context.imageLoader.execute(request) as? SuccessResult ?: return@CoverEffect
+                    val res = result.image as? ImageDecoder.DecodeResultImage ?: return@CoverEffect
                     // Held, then freed, around the upload: its buffer alone doesn't keep
                     // the frame's native pixels alive.
                     val page = res.frame.use {
