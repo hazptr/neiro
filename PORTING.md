@@ -874,6 +874,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   viewer anew, `WebGpuViewer` sets `onRenderUnavailable`, and `ReaderViewModel.updateHistory` skips the history while the
   message shows. `MangaCoverDialog` shows the plain picture then (`useNewRenderer`, `CoverEffect` for its
   `LaunchedEffect`). `HighQualityTest` forces the failures in debug and benchmark builds (`BuildConfig.READER_TESTS`).
+- **Automatic reading mode:** `neiro.reader.AutomaticMode` is one more value of Mihon's Default reading mode, on until a
+  mode was picked. It has its own preference, `pref_neiro_automatic_reading_mode`; Mihon's int stays the last mode picked,
+  which is also what can't be told opens in. A series without its own mode opens by its source's word, the shape of its
+  pages (`PageShapes`; kept as the series setting `page_shape`), its tags or its language (`SeriesHints`), in this order.
+  `ReaderViewModel` gains an `automaticMode` parameter and `State.automaticMode`, null while the default is a mode, which
+  `getMangaReadingMode` and `ReaderSettingsViewModel.readingMode` take for the default. `loadChapter` calls
+  `FirstOpening.opened` after the loader: the first time it measures the pages, those on the device before the chapter
+  shows, the others as the reader loads them. `ReaderActivity`: `AutomaticModeSwitch.watch` makes the viewer anew when the
+  mode changed, and the bars get the mode it came to. The sheets name it with `modeName` (`ReadingModeSelectDialog`, which
+  then lists it with the modes in place of its button, `ReadingModePage`, `WebGpuViewerSettings`), and `SettingsReaderScreen`'s
+  first setting is `defaultModeChoice()` with `defaultModes()`. Whatever reads `defaultReadingMode` for a series has to ask
+  `AutomaticMode` first; Home does in `neiro.live.PageByPage`.
 - **Reader settings in the high quality reader:** in `WebGpuViewer`, the page colors (`imageLut`), side padding
   (`homeScale`), Stretch and Smart fit (`applyFitModeAnchor`), page transitions off (`moveToPage`) and wide pages: rotated
   or split by Mihon's `processPagedImage` and `processStripImage` before decoding (`processed`), the second half an
