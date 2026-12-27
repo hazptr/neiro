@@ -16,8 +16,11 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - The tracking popup asks once about every series you open, for each tracker you log in to.
 - Library: the pull to update starts right under the search, as in Browse.
 - Holding the series page's header highlights all of it.
+- A series opens at once and fills in as its text and chapters are ready.
 
 ### Fixed
+- The opening of a series stuttering, most of all on tablets.
+- Back during that opening going to Home.
 - Line: the series page's pull to refresh is the size of the other ones.
 - The filter sheet staying tall after closing one of its groups.
 - Some series' banners missing.
