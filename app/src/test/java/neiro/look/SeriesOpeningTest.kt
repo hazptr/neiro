@@ -14,6 +14,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -111,11 +112,11 @@ class SeriesOpeningTest {
     }
 
     @Test
-    fun `a series opens in 300 ms and is over once the list is gone`() = opening {
+    fun `a series opens in 220 ms and is over once the list is gone`() = opening {
         go(Shelf, first)
         SeriesOpening.p shouldBe 0f
         shows(first)
-        wait(330)
+        wait(250)
         SeriesOpening.p shouldBe 1f
         SeriesOpening.move.shouldNotBeNull().isMoving shouldBe false
         leaves(Shelf)
@@ -225,5 +226,64 @@ class SeriesOpeningTest {
         go(Shelf, first)
         SeriesOpening.p shouldBe 1f
         SeriesOpening.move.shouldNotBeNull().isMoving shouldBe false
+    }
+
+    private fun page(route: MangaRoute) =
+        SeriesOpening.view(route.mangaId, foldOpen = true).also { SeriesOpening.page(route.mangaId, it) }
+
+    @Test
+    fun `a page builds what takes long with the last step of its way`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(200)
+        page.isBuilt shouldBe false
+        wait(50)
+        SeriesOpening.p shouldBe 1f
+        page.isBuilt shouldBe true
+        page.isIn shouldBe false
+        SeriesOpening.scope.launch { page.comeIn(isStill = false) }
+        wait(120)
+        page.isIn shouldBe true
+    }
+
+    @Test
+    fun `a page left on its way builds nothing until it comes after all`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(100)
+        go(Shelf)
+        wait(100)
+        page.isBuilt shouldBe false
+        go(Shelf, first)
+        wait(250)
+        page.isBuilt shouldBe true
+    }
+
+    @Test
+    fun `a page whose series is known late comes in at once`() = opening {
+        go(Shelf, first)
+        shows(first)
+        wait(400)
+        val page = page(first)
+        page.isBuilt shouldBe true
+        page.isIn shouldBe false
+    }
+
+    @Test
+    fun `a page that doesn't move is whole from the start`() = opening(MaterialOpening(Color.Black)) {
+        go(Shelf, first)
+        page(first).isIn shouldBe true
+    }
+
+    @Test
+    fun `another screen over a page on its way lets it be built`() = opening {
+        go(Shelf, first)
+        shows(first)
+        val page = page(first)
+        wait(100)
+        go(Shelf, first, Settings)
+        page.isBuilt shouldBe true
     }
 }

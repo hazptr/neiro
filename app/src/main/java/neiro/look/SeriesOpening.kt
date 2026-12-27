@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
@@ -88,6 +89,14 @@ internal object SeriesOpening {
     }
 
     fun headerOf(mangaId: Long): StoryView? = header?.takeIf { headerOf == mangaId }
+
+    /** For the page of [mangaId]: what takes long to build waits until it is in its place, and comes in then. */
+    fun view(mangaId: Long, foldOpen: Boolean): StoryView = Snapshot.withoutReadObservation {
+        val move = move?.takeIf { it.page.mangaId == mangaId }
+        val view = StoryView(foldOpen, isIn = move == null)
+        if (move != null && !move.isMoving && !move.isLeaving) view.build()
+        view
+    }
 
     /** Goes by what changed on the back stack, before the screens do. */
     fun follow(now: List<NavKey>, front: Long?) {
@@ -186,7 +195,7 @@ internal object SeriesOpening {
                 move.look()
                 val from = p
                 val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-                val whole = maxOf(LEAST_MS, (if (to == 1f) OPEN_MS else CLOSE_MS) * abs(to - from)) * scale
+                val whole = maxOf(LEAST_MS, MOVE_MS * abs(to - from)) * scale
                 var spent = 0f
                 var last = 0L
                 while (spent < whole) {
@@ -195,6 +204,8 @@ internal object SeriesOpening {
                         last = now
                         move.look()
                         p = lerp(from, to, LookEasing.transform((spent / whole).coerceAtMost(1f)))
+                        // The last step is less than a pixel: this frame may take as long as it needs
+                        if (to == 1f && p == 1f) headerOf(move.page.mangaId)?.build()
                     }
                 }
             }
@@ -205,9 +216,11 @@ internal object SeriesOpening {
     private suspend fun land(move: Move, to: Float) {
         p = to
         move.isMoving = false
+        if (to == 1f) headerOf(move.page.mangaId)?.build()
         val flight = move.flight
         if (flight != null) {
-            if (to == 1f) withTimeoutOrNull(PAGE_WAIT) { until { CoverFlight.headerOf(move.page.mangaId) != null } }
+            // It stands where the page's own comes in under it
+            if (to == 1f) withTimeoutOrNull(PAGE_WAIT) { until { headerOf(move.page.mangaId)?.isIn == true } }
             flight.land()
         }
         // The list goes on beside it; else what was left is drawn no more, and gone in a moment
@@ -245,6 +258,7 @@ internal object SeriesOpening {
         val last = move ?: return
         move = null
         p = 1f
+        if (!last.isLeaving) headerOf(last.page.mangaId)?.build()
         last.flight?.end()
         last.gone?.release()
     }
@@ -317,15 +331,14 @@ internal object SeriesOpening {
         while (!done()) withFrameNanos { }
     }
 
-    private const val OPEN_MS = 300
-    private const val CLOSE_MS = 220
+    private const val MOVE_MS = 220
     private const val LEAST_MS = 120f
-    private const val FRAME_MS = 16f
+    const val FRAME_MS = 16f
 
     /** What a held-up frame counts at most. */
-    private const val SLOW_FRAME_MS = 33f
+    const val SLOW_FRAME_MS = 33f
     private const val SCREEN_WAIT = 500L
-    private const val PAGE_WAIT = 400L
+    private const val PAGE_WAIT = 2000L
     private const val TOUCH_MS = 1500L
 
     /** How much of the way back a finger goes before it lets go. */
@@ -334,8 +347,8 @@ internal object SeriesOpening {
     /** From where on the banner is under the status bar. */
     private const val SIGNS_FROM = 0.85f
 
-    /** How long both screens are kept: held-up frames make the way longer. */
-    const val KEEP_MS = OPEN_MS + 200
+    /** How long both screens are kept: held-up frames make the way longer, and taking one down while the page comes in too. */
+    const val KEEP_MS = MOVE_MS + 380
 }
 
 /** A touch at [at], in root pixels. */

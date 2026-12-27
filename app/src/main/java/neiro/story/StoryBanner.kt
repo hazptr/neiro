@@ -70,7 +70,7 @@ fun StoryBanner(story: Story) {
         label = "banner",
     ) { banner ->
         if (banner != null) {
-            BannerPicture(banner, Modifier.fillMaxSize().then(edge).bannerShade(lit::value), part) {
+            BannerPicture(banner, Modifier.fillMaxSize().then(edge).bannerShade(lit::value), part, lit) {
                 view.banner = banner.image
             }
         }

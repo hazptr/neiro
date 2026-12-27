@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,20 +56,25 @@ internal fun rememberBanner(source: Long, url: String?): Banner? {
     return banner.takeIf { Banner.isThere(it.image) }
 }
 
+/** [shown]: how much of it is, for one that comes in together with what lies on it. */
 @Composable
 internal fun BannerPicture(
     banner: Banner,
     modifier: Modifier,
     alignment: Alignment = Alignment.Center,
+    shown: State<Float>? = null,
     onShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     AsyncImage(
         // As its thumbnails, with the source's own client
-        model = remember(banner) { ImageRequest.Builder(context).data(banner.image).crossfade(true).build() },
+        model = remember(banner) {
+            ImageRequest.Builder(context).data(banner.image).crossfade(shown == null).build()
+        },
         contentDescription = null,
         alignment = alignment,
         contentScale = ContentScale.Crop,
+        alpha = shown?.value ?: 1f,
         onSuccess = { onShown() },
         onError = { Banner.failed(banner.image, offline = !context.isOnline()) },
         modifier = modifier.background(lookColors.ink.copy(alpha = 0.08f)),

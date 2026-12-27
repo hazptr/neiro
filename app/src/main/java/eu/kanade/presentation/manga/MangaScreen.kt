@@ -392,7 +392,7 @@ private fun MangaScreenSmallImpl(
                 labels = neiro.story.storyLabels(story),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.fillMaxHeight().then(story.view.comesIn),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
@@ -595,7 +595,7 @@ fun MangaScreenLargeImpl(
                         labels = neiro.story.storyLabels(story),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.fillMaxHeight(),
+                            modifier = Modifier.fillMaxHeight().then(story.view.comesIn),
                             state = chapterListState,
                             contentPadding = PaddingValues(
                                 top = contentPadding.calculateTopPadding(),
@@ -691,6 +691,7 @@ private fun LazyListScope.sharedChapterItems(
     thumbnailsShown: Boolean,
     notOnSource: Map<String, neiro.downloads.KeptRow>,
 ) {
+    if (!story.view.isBuilt) return
     items(
         items = chapters,
         key = { item ->

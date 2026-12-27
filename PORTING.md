@@ -499,7 +499,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `floatingActionButton`, and in the list `storyItems` (in place of the info box, action row, description and
   `CHAPTER_HEADER` items) and `storyEnd`; the tablet's first column is `StoryPane`, scrolled by `story.paneScroll()`. In
   both layouts `StoryBanner` comes first in the pull to refresh, behind the list or `TwoPanelBox`, and the scroller has a
-  `bottomContentPadding`, as the foot lies over the list. In the tablet's the foot is under the first column only:
+  `bottomContentPadding`, as the foot lies over the list. While a series opens out of its cover its page is only the banner and
+  the bars (`StoryView.isBuilt`: first in `sharedChapterItems`), and the rest fades in once it is
+  in its place (`story.view.comesIn` on both lists' modifiers). In the tablet's the foot is under the first column only:
   `storyTail` follows `sharedChapterItems` (Line's rail on to the foot's), and `SnackbarHost` gets `overChapters(story)`. The
   status bar's signs are white on a banner: `ClockOnBanner` in `MainActivity`, after
   Mihon's `enableEdgeToEdge` effect. `neiro.story`'s `TwoSides.kt` has `TwoPanelBox`'s widths: a change there goes there too;

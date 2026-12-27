@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -18,20 +19,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import kotlinx.coroutines.flow.first
 import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
 import neiro.downloads.rememberNotOnSource
 import neiro.home.HomePreferences
 import neiro.look.BarScroll
+import neiro.look.SeriesOpening
+import neiro.look.SeriesOpening.FRAME_MS
+import neiro.look.SeriesOpening.SLOW_FRAME_MS
 import neiro.look.hasColumns
 import neiro.look.isLow
+import neiro.look.rememberStill
 import neiro.place.SeriesStand
 import neiro.preview.Banner
 import neiro.preview.ChapterLanguages
@@ -168,7 +178,40 @@ internal class StoryView(
     opened: List<Long> = emptyList(),
     /** The bar at the top goes with the list where the series is over its chapters. */
     val bars: BarScroll = BarScroll(),
+    isIn: Boolean = true,
 ) {
+    /** Whether the series and its chapters are there. Until the page is in its place it has only its banner and its bars. */
+    var isBuilt by mutableStateOf(isIn)
+        private set
+
+    /** How much of them is seen. */
+    private var seen by mutableFloatStateOf(if (isIn) 1f else 0f)
+
+    val isIn: Boolean get() = seen == 1f
+
+    /** Goes on what is [built][isBuilt] last. */
+    val comesIn: Modifier = Modifier.graphicsLayer { alpha = seen }
+
+    fun build() {
+        isBuilt = true
+    }
+
+    /** Lets them come in once they are built. */
+    suspend fun comeIn(isStill: Boolean) {
+        if (isIn) return
+        snapshotFlow { isBuilt }.first { it }
+        if (isStill) seen = 1f
+        var last = 0L
+        while (!isIn) {
+            withFrameNanos { now ->
+                // The frame that builds them may take long: nothing of this is skipped
+                val millis = if (last == 0L) FRAME_MS else ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS)
+                last = now
+                seen = (seen + millis / FADE_MS).coerceAtMost(1f)
+            }
+        }
+    }
+
     var list: LazyListState? = null
 
     /** What the series itself scrolls in where it stands beside its chapters. */
@@ -291,6 +334,9 @@ internal class StoryView(
     }
 
     companion object {
+        /** How long the series and its chapters take to come in. */
+        private const val FADE_MS = 70
+
         /** Keeps what is open when the screen turns. */
         val Saver = listSaver<StoryView, Any?>(
             save = {
@@ -324,8 +370,10 @@ fun rememberStory(
     sheet: ChapterSheetModel,
 ): Story {
     val view = rememberSaveable(saver = StoryView.Saver) {
-        StoryView(foldOpen = !ChapterOrderPreferences.instance.foldRead.get())
+        SeriesOpening.view(state.manga.id, foldOpen = !ChapterOrderPreferences.instance.foldRead.get())
     }
+    val isStill = rememberStill()
+    LaunchedEffect(view) { view.comeIn(isStill) }
     val related by rememberSeriesRelated(state)
     val model = storyOf(state.manga.id)
     val fromPlace = sheet.first.fromPlace
