@@ -82,8 +82,17 @@ private class DocumentsShelf(private val context: Context) : BackupShelf<Uri> {
             MediaColumns.MIME_TYPE to "application/octet-stream",
             MediaColumns.IS_PENDING to 1,
         )
-        return resolver.insert(DocumentsBackups.folder, values)
-            ?: throw IOException(context.stringResource(MR.strings.create_backup_file_error))
+        val file = resolver.insert(DocumentsBackups.folder, values)
+        try {
+            // Only a row so far: Mihon writes into a file that is there
+            val stream = file?.let { resolver.openOutputStream(it, "w") }
+                ?: throw IOException(context.stringResource(MR.strings.create_backup_file_error))
+            stream.close()
+        } catch (e: Exception) {
+            file?.let(::delete)
+            throw e
+        }
+        return file
     }
 
     override fun publish(file: Uri) {
