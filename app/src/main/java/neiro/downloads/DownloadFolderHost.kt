@@ -30,8 +30,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** The storage location for a picker ([DownloadLocation.picking]). */
 @Composable
-fun rememberPicking(): Preference<String> =
-    remember { DownloadLocation.picking(DownloadLocation.graph().storagePreferences.baseStorageDirectory) }
+fun rememberPicking(): Preference<String> = remember { DownloadLocation.picking() }
 
 /**
  * The prompt for a folder when downloads start with the one picked gone ([DownloadLocation.holdsBack]), when Local source is

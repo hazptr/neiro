@@ -178,7 +178,7 @@ class Restore(
 
     val log = preferenceStore.getString(Preference.appStateKey("neiro_restore_log"), "")
 
-    /** The backup restored last, and what of it. */
+    /** The backup being restored, or restored last until its end was seen, and what of it. */
     private val file = preferenceStore.getString(Preference.appStateKey("neiro_restore_file"), "")
     private val parts = preferenceStore.getString(Preference.appStateKey("neiro_restore_parts"), "")
 
@@ -219,6 +219,10 @@ class Restore(
         starting.value = true
         _progress.value = RestoreProgress()
         _reason.value = null
+        // For [again], however early it stops
+        if (uri.toString() != file.get()) place.set(ownFolderOf(uri).orEmpty())
+        file.set(uri.toString())
+        parts.set(options.asBooleanArray().joinToString(","))
         // The backup's colours win
         LookDraft.drop()
         startJob = scope.launch {
@@ -227,7 +231,7 @@ class Restore(
                 clearing?.join()
                 val _ = withTimeoutOrNull(LONGEST_WAIT) { begun.first { !it } }
                 val lasting = files.lasting(uri)
-                enqueue(uri, lasting, options)
+                enqueue(lasting, options)
                 val isUnderWay = withTimeoutOrNull(LONGEST_WAIT) {
                     combine(begun, saved.changes()) { begun, saved -> begun || saved != RestoreStage.RUNNING }
                         .first { it }
@@ -246,11 +250,9 @@ class Restore(
     }
 
     @Synchronized
-    private fun CoroutineScope.enqueue(picked: Uri, lasting: Uri, options: RestoreOptions) {
+    private fun CoroutineScope.enqueue(lasting: Uri, options: RestoreOptions) {
         ensureActive()
-        if (lasting.toString() != file.get()) place.set(ownFolderOf(picked).orEmpty())
         file.set(lasting.toString())
-        parts.set(options.asBooleanArray().joinToString(","))
         saved.set(RestoreStage.RUNNING)
         // One that waits and never began
         BackupRestoreWorker.stop(context.workManager)
@@ -279,6 +281,8 @@ class Restore(
         // It may still wait to begin
         BackupRestoreWorker.stop(context.workManager)
         val last = file.get().ifEmpty { null }?.toUri()
+        file.delete()
+        parts.delete()
         clearing = scope.launch {
             files.clear(last)
             folder.letGo()
@@ -328,7 +332,8 @@ class Restore(
         beganAt = TimeSource.Monotonic.markNow()
         _progress.value = RestoreProgress()
         begun.value = true
-        saved.set(RestoreStage.RUNNING)
+        // Else it was cancelled and that seen, just as it began
+        if (saved.get() != RestoreStage.NONE) saved.set(RestoreStage.RUNNING)
     }
 
     /** From Mihon's `BackupNotifier`: [done] of [total] are restored. */

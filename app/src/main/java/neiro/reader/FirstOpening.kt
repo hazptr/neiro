@@ -12,12 +12,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,13 +58,15 @@ class FirstOpening internal constructor(
 
     /**
      * [chapter] of [manga] is loaded and about to open on the page [at], by index. Returns once its mode is known or
-     * can't be yet. Nothing is kept in [incognito].
+     * can't be yet. Nothing is kept in [incognito]. The chapter stays loaded until the caller's coroutine has ended: by then
+     * the reader holds it, or never will.
      */
     suspend fun opened(manga: Manga, chapter: ReaderChapter, at: Int, incognito: Boolean) {
         if (isStarted || !modes.needsShape(manga)) return
         isStarted = true
         // Else a reader closed meanwhile takes the file away while it's read
         chapter.ref()
+        val opener = currentCoroutineContext().job
         val looked = CompletableDeferred<Unit>()
         // Undispatched starts even in a reader closed already, and gives the chapter back
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -75,7 +79,10 @@ class FirstOpening internal constructor(
                 }
             } finally {
                 looked.complete(Unit)
-                withContext(NonCancellable + Dispatchers.Main) { chapter.unref() }
+                withContext(NonCancellable + Dispatchers.Main) {
+                    opener.join()
+                    chapter.unref()
+                }
             }
         }
         val _ = withTimeoutOrNull(wait) { looked.await() }

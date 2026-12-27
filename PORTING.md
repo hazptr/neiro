@@ -718,10 +718,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   is in a backup. The rest of that is `neiro.storage.OwnStorage` in `domain`.
   `neiro.downloads.OwnDownloads` moves the downloads to the first folder picked, in `OwnDownloadsWorker`:
   `MoveToFolder` copies them all, switches, then deletes the app's own, so the app always has one downloads folder with
-  everything in it. Its record is in `noBackupFilesDir`.
+  everything in it. Its record is in `noBackupFilesDir`. Another folder picked meanwhile starts it over from what the app
+  still has; picks, cancelling and the ends of its steps change the location and `downloadsMove` together, in `OwnDownloads`.
   `BackupCreateWorker`: without a folder `getAutomaticBackupLocation` gives `neiro.backup.DocumentsBackups.folder`, and
   `DocumentsBackups.save` in front of the call to `BackupCreator` makes the backup in Documents/Neiro through MediaStore.
-  `SettingsDataScreen`: the location's picker is given `neiro.downloads.rememberPicking()`, its text without a folder is
+  `SettingsDataScreen`: the location's picker is given `neiro.downloads.rememberPicking()`, which refuses the app's own storage (Android 10's
+  picker offers it), its text without a folder is
   `neiro_storage_own`, and `neiro.setup.DownloadsMoveLine` is under it.
   A folder that was picked and is gone is never replaced by the app's storage: `neiro.downloads.DownloadLocation`
   tells, and Neiro's download code (the recovery sweep, the explorer's size index, migration moves, kept rows) reads
@@ -906,7 +908,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ReaderViewModel` gains an `automaticMode` parameter and `State.automaticMode`, null while the default is a mode, which
   `getMangaReadingMode` and `ReaderSettingsViewModel.readingMode` take for the default. `loadChapter` calls
   `FirstOpening.opened` after the loader: the first time it measures the pages, those on the device before the chapter
-  shows, the others as the reader loads them. `ReaderActivity`: `AutomaticModeSwitch.watch` makes the viewer anew when the
+  shows, the others as the reader loads them. It holds the chapter until the coroutine `loadChapter` was called in has ended,
+  so that has to go on until `viewerChapters` has it. `ReaderActivity`: `AutomaticModeSwitch.watch` makes the viewer anew when the
   mode changed, and the bars get the mode it came to. The sheets name it with `modeName` (`ReadingModeSelectDialog`, which
   then lists it with the modes in place of its button, `ReadingModePage`, `WebGpuViewerSettings`), and `SettingsReaderScreen`'s
   first setting is `defaultModeChoice()` with `defaultModes()`. Whatever reads `defaultReadingMode` for a series has to ask

@@ -1,12 +1,21 @@
 package neiro.downloads
 
+import android.net.Uri
+import android.provider.DocumentsContract
 import com.hippo.unifile.UniFile
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableSharedFlow
+import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.StoragePreferences
 
 class DownloadLocationTest {
 
@@ -32,6 +41,51 @@ class DownloadLocationTest {
         val picked = "content://com.android.externalstorage.documents/tree/primary%3ANeiro"
         DownloadLocation.granted(picked, canWrite = { false }, isHeld = { true }) shouldBe true
         DownloadLocation.granted(picked, canWrite = { true }, isHeld = { false }) shouldBe false
+    }
+
+    @Test
+    fun `the app's own storage isn't picked as a folder`() {
+        val store = AndroidPreferenceStore(FakeSharedPreferences())
+        val own = "file:///storage/emulated/0/Android/data/app.neiro/files"
+        val preferences = StoragePreferences(mockk { every { path() } returns own }, store)
+        val graph = DownloadLocation.graph
+        val ownDownloads = mockk<OwnDownloads>(relaxed = true)
+        val refused = ArrayList<String>()
+        val refuse = DownloadLocation.refuse
+        DownloadLocation.refuse = { refused += it }
+        DownloadLocation.graph = {
+            mockk {
+                every { this@mockk.ownDownloads } returns ownDownloads
+                every { storagePreferences } returns preferences
+                every { storageManager } returns mockk { every { changes } returns MutableSharedFlow() }
+            }
+        }
+        mockkStatic(Uri::class, DocumentsContract::class)
+        every { Uri.parse(any()) } answers {
+            val uri = firstArg<String>()
+            mockk {
+                every { authority } returns "com.android.externalstorage.documents"
+                every { DocumentsContract.isTreeUri(this@mockk) } returns true
+                every { DocumentsContract.getTreeDocumentId(this@mockk) } returns uri
+            }
+        }
+        try {
+            val theirs =
+                listOf("primary:Android/data/app.neiro/files", "primary:android/data/app.neiro/files/downloads")
+            theirs.forEach { DownloadLocation.picking().set(it) }
+            refused shouldBe theirs
+            verify(exactly = 0) { ownDownloads.pick(any()) }
+            listOf("primary:Neiro", "primary:Android/data/app.neiro/files2", "1A2B-3C4D:Neiro", "primary:").forEach {
+                // There is no notification to take away
+                val _ = runCatching { DownloadLocation.picking().set(it) }
+                verify(exactly = 1) { ownDownloads.pick(it) }
+            }
+            refused shouldBe theirs
+        } finally {
+            DownloadLocation.graph = graph
+            DownloadLocation.refuse = refuse
+            unmockkStatic(Uri::class, DocumentsContract::class)
+        }
     }
 
     @Test

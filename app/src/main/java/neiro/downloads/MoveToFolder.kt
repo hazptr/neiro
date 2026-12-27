@@ -10,7 +10,8 @@ internal class NotMovedException(val space: Long? = null) : Exception()
 
 /**
  * What was settled of a move to the folder [target], one line each, written before the copy it is about: on the next
- * start a copy cut short is made again, and calling the move off deletes only what it made.
+ * start a copy cut short is made again, and calling the move off deletes only what it made. It says nothing of any other
+ * folder.
  */
 internal class MoveRecord(private val file: File) {
 
@@ -24,12 +25,17 @@ internal class MoveRecord(private val file: File) {
 
     val entries: Map<String, Entry> get() = all
 
+    /** The [entries] there were when the app's own began to go, null before: from then on a copy may be the only one. */
+    var moved: Set<String>? = null
+        private set
+
     init {
-        // A line without its end was cut short
-        val lines = if (file.exists()) file.readText().split('\n').dropLast(1) else emptyList()
-        target = lines.firstOrNull()
-        lines.drop(1).forEach { line ->
-            val parts = line.split('\t', limit = 5)
+        val lines = if (file.exists()) file.readText().lines() else emptyList()
+        target = lines.firstOrNull()?.ifEmpty { null }
+        // One without its end was cut short
+        lines.drop(1).filter { it.endsWith(END) }.forEach { line ->
+            val parts = line.removeSuffix(END).split('\t', limit = 5)
+            if (parts[0] == MOVED) moved = all.keys.toSet()
             val numbers = parts.drop(1).take(3).mapNotNull { it.toLongOrNull() }
             if (parts.size < 5 || numbers.size < 3) return@forEach
             val entry = Entry(parts[0] == OURS, Identity(numbers[0], numbers[1].toInt(), numbers[2]))
@@ -39,13 +45,20 @@ internal class MoveRecord(private val file: File) {
 
     fun start(target: String) {
         all.clear()
+        moved = null
         this.target = target
-        file.writeText("$target\n")
+        file.writeText(target)
     }
 
     fun put(path: String, entry: Entry) {
         all[path] = entry
         append(if (entry.ours) OURS else THEIRS, path, entry.identity)
+    }
+
+    /** The app's own begin to go; what of them is [moved]. */
+    fun move(): Set<String> = moved ?: all.keys.toSet().also {
+        append(MOVED)
+        moved = it
     }
 
     fun remove(path: String) {
@@ -54,17 +67,23 @@ internal class MoveRecord(private val file: File) {
 
     fun clear() {
         all.clear()
+        moved = null
         target = null
         file.delete()
     }
 
     private fun append(kind: String, path: String, identity: Identity) =
-        file.appendText("$kind\t${identity.size}\t${identity.files}\t${identity.bytes}\t$path\n")
+        append("$kind\t${identity.size}\t${identity.files}\t${identity.bytes}\t$path")
+
+    /** On a line of its own, also after one that was cut short. */
+    private fun append(line: String) = file.appendText("\n$line$END")
 
     private companion object {
         const val OURS = "+"
         const val THEIRS = "="
         const val GONE = "-"
+        const val MOVED = "!"
+        const val END = "\t."
     }
 }
 
@@ -92,10 +111,10 @@ internal class MoveToFolder(
     private var bytes = 0L
     private var total = 0L
 
-    /** Copies everything in [own] to [target] that isn't there. */
+    /** Copies everything in [own] to [target] that isn't there, in place of a move to another folder. */
     suspend fun copy(own: String, target: String) {
-        if (record.target != target) {
-            record.target?.let { undo(it) }
+        if (record.target != target || record.moved != null) {
+            undo()
             record.start(target)
         }
         settled.clear()
@@ -119,16 +138,20 @@ internal class MoveToFolder(
 
     /** Deletes [own]'s downloads, all of them in [target]; one that came in just before the switch is copied first. */
     suspend fun clear(own: String, target: String) {
+        if (record.target != target) record.start(target)
+        val moved = record.move()
         settled.clear()
         eachSeries(own) { ref, uri ->
             folder(ref) {
-                entries(uri).forEach { node ->
+                // With the folder gone these may be the only ones
+                if (raw.list(target) !is Listing.Listed) throw NotMovedException()
+                entries(uri).filter { it.name != PART }.forEach { node ->
                     currentCoroutineContext().ensureActive()
-                    // A recorded one that differs is half deleted
-                    val isNew = "${ref.path}/${node.name}" !in record.entries
+                    val isNew = "${ref.path}/${node.name}" !in moved
                     if (isNew && !node.name.endsWith(Downloader.TMP_DIR_SUFFIX)) settle(ref, uri, node, target)
-                    if (!fs.delete(uri, node.name)) throw NotMovedException()
+                    discard(uri, node.name)
                 }
+                discard(uri, null)
                 removeIfEmpty(own, ref)
             }
         }
@@ -139,11 +162,21 @@ internal class MoveToFolder(
         record.clear()
     }
 
-    /** Deletes the copies in [target], those still as they were made. */
-    suspend fun undo(target: String) {
-        record.entries.keys.toList().forEach { path ->
-            currentCoroutineContext().ensureActive()
-            takeBack(target, path)
+    /**
+     * Deletes the copies that can be reached, those still as they were made, in the folder they were made in. Once the
+     * app's own began to go they all stay.
+     */
+    suspend fun undo() {
+        val target = record.target
+        if (target != null && record.moved == null) {
+            record.entries.keys.toList().forEach { path ->
+                currentCoroutineContext().ensureActive()
+                try {
+                    takeBack(target, path)
+                } catch (_: NotMovedException) {
+                    // What stays there under its name is whole
+                }
+            }
         }
         record.clear()
     }
@@ -219,10 +252,18 @@ internal class MoveToFolder(
 
     private fun replace(from: String, name: String, to: String, there: String?, path: String, identity: Identity) {
         record.put(path, MoveRecord.Entry(ours = true, identity))
-        if (there != null && !fs.delete(to, there)) throw NotMovedException()
-        if (entries(to).any { it.name == PART } && !fs.delete(to, PART)) throw NotMovedException()
+        discard(to, there)
         val copied = fs.copy(from, name, to, PART) && fs.rename(to, PART, name)
         if (!copied) throw NotMovedException()
+    }
+
+    /**
+     * Deletes [name] of [folder], and what was left there of a copy or a delete. It gives up its name first, so that half
+     * a chapter never goes for one.
+     */
+    private fun discard(folder: String, name: String?) {
+        if (entries(folder).any { it.name == PART } && !fs.delete(folder, PART)) throw NotMovedException()
+        if (name != null && !(fs.rename(folder, name, PART) && fs.delete(folder, PART))) throw NotMovedException()
     }
 
     /** The folder [name] in [parent], made when it isn't there. */
@@ -243,9 +284,7 @@ internal class MoveToFolder(
         val (source, series, name) = path.split('/', limit = 3)
         val parent = existing(target, source) ?: return
         val folder = existing(parent, series) ?: return
-        val names = entries(folder).map { it.name }
-        if (PART in names) fs.delete(folder, PART)
-        if (name in names && fs.identity(folder, name) == entry.identity) fs.delete(folder, name)
+        discard(folder, name.takeIf { fs.identity(folder, it) == entry.identity })
         removeIfEmpty(target, FolderRef(source, series))
     }
 
@@ -263,7 +302,7 @@ internal class MoveToFolder(
     }
 
     private companion object {
-        /** A copy under way; one at a time, and no name of a chapter. */
+        /** A copy or a delete under way; one at a time, and no name of a chapter. */
         const val PART = ".neiro${Downloader.TMP_DIR_SUFFIX}"
 
         /** Left free. */
