@@ -8,7 +8,6 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import java.util.concurrent.ConcurrentSkipListMap
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
@@ -22,6 +21,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager
+import java.util.concurrent.ConcurrentSkipListMap
 
 /**
  * One series' download folder, its chapter folders named as [DownloadProvider] names them ("<group>_<name>", plus
