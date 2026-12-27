@@ -20,9 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
@@ -46,6 +50,9 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
+import java.io.File
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.datetime.TimeZone
@@ -77,19 +84,25 @@ import neiro.home.SavedPage
 import neiro.home.TryNextActions
 import neiro.library.LibraryViews
 import neiro.library.SeriesKey
+import neiro.look.CoverFlight
+import neiro.look.OpeningPlaces
 import neiro.look.TabMark
+import neiro.look.appLook
 import neiro.look.hasColumns
+import neiro.look.landing
 import neiro.look.lookColors
 import neiro.preview.ChapterLanguageDisplay
 import neiro.settings.AppearanceScreen
 import neiro.settings.NeiroSettingsScreen
 import neiro.setup.SetupFirst
 import neiro.setup.SetupLibrary
+import neiro.story.COVER_TOP
 import neiro.story.FactLine
 import neiro.story.GoToIcon
 import neiro.story.LineWord
 import neiro.story.SeriesFact
 import neiro.story.clockHeight
+import neiro.story.seriesStart
 import neiro.story.text
 import neiro.ui.SearchField
 import neiro.uploads.ChapterListFilter
@@ -106,9 +119,6 @@ import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.File
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
 
 typealias Screen = @Composable () -> Unit
 
@@ -124,6 +134,10 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
+    "opening-20" to { Opening(p = 0.2f) },
+    "opening-50" to { Opening(p = 0.5f) },
+    "opening-80" to { Opening(p = 0.8f) },
+    "opening-plain-50" to { Opening(p = 0.5f, hasBanner = false) },
     "setup" to { SetUp(SetupLibrary(isEmpty = true, isRestoring = false)) },
     "setup-library" to { SetUp(SetupLibrary(isEmpty = false, isRestoring = false)) },
     "home" to { Tab(HomeRoute) { Home() } },
@@ -248,6 +262,34 @@ private fun Series(manga: Manga, count: Int, read: Int) {
         onInvertSelection = {},
     )
 }
+
+/** A series [p] of the way out of the library, without what flies with it. */
+@Composable
+private fun Opening(p: Float, hasBanner: Boolean = true) {
+    val part = appLook.opening()
+    val color = lookColors.mid
+    val cover = landing(seriesStart(isAtEnd = false))
+    val foot = with(LocalDensity.current) { (clockHeight() + COVER_TOP + appLook.headerPicture).toPx() }
+    val hasColumns = hasColumns()
+    fun DrawScope.places() = OpeningPlaces(
+        from = CoverFlight.coverOf(center)?.place(),
+        cover = cover,
+        bannerFoot = foot,
+        hasBanner = hasBanner,
+        hasColumns = hasColumns,
+        color = color,
+    )
+    Box(Modifier.drawWithContent { with(part) { list(p, places()) { this@drawWithContent.drawContent() } } }) {
+        Tab(TopLevelRoute.Library) { Library(LibraryDisplayMode.ComfortableGrid) }
+    }
+    Box(Modifier.drawWithContent { with(part) { page(p, places()) { this@drawWithContent.drawContent() } } }) {
+        Series(if (hasBanner) Shelf.reading else Shelf.plain, Shelf.READING, Shelf.READ)
+    }
+}
+
+/** The cover in a list that is nearest to [at]. */
+private fun CoverFlight.Companion.coverOf(at: Offset) = covers.filter { !it.isHeader && it.place() != null }
+    .minByOrNull { (it.place()!!.center - at).getDistanceSquared() }
 
 /** [content] with a series at the end and its chapters first. */
 @Composable

@@ -310,7 +310,7 @@ private suspend fun hasBanner(mangaId: Long): Boolean = withContext(Dispatchers.
 
 /** Where a series' cover is in the window, on a page that starts at [start]. */
 @Composable
-private fun landing(start: Dp): Rect {
+internal fun landing(start: Dp): Rect {
     val margin = appLook.margin
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val width = LocalWindowInfo.current.containerSize.width
