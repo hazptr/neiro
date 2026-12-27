@@ -11,6 +11,7 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
+import neiro.look.withLocalDigits
 import neiro.preview.appLocale
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -19,7 +20,7 @@ import kotlin.time.Clock
 private fun today(): LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 
 private fun format(locale: Locale, parts: String): DateTimeFormatter =
-    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale)
+    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale).withLocalDigits()
 
 /** The day a series was read, as short as a cover needs it; before this year the month. */
 @Composable

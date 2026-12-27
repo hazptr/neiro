@@ -81,6 +81,7 @@ import neiro.home.CoverColors
 import neiro.home.movingCoverColors
 import neiro.look.LookEasing
 import neiro.look.LookReaderBars
+import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.reader.titleTouch
 import tachiyomi.domain.manga.model.asMangaCover
@@ -229,7 +230,7 @@ private fun ChapterButton(previous: Boolean, bars: LookReaderBars, turned: Float
 
 @Composable
 private fun Total(bars: LookReaderBars) {
-    Text(bars.totalPages.toString(), color = lookColors.mid, style = MaterialTheme.typography.labelMedium)
+    Text(bars.totalPages.toString().localDigits(), color = lookColors.mid, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
@@ -257,7 +258,7 @@ private fun Lying(bars: LookReaderBars, cover: CoverColors) {
                     onColor = cover.content,
                     thumbWidth = 52.dp,
                     thumbHeight = 36.dp,
-                    name = bars.currentPage.toString(),
+                    name = bars.currentPage.toString().localDigits(),
                 )
                 Box(Modifier.padding(start = 8.dp)) { Total(bars) }
             } else {
@@ -372,7 +373,7 @@ private fun StandingSlider(bars: LookReaderBars, cover: CoverColors, modifier: M
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    bars.currentPage.toString(),
+                    bars.currentPage.toString().localDigits(),
                     color = cover.content,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,

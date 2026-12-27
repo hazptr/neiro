@@ -31,6 +31,7 @@ import mihon.core.navigation.MangaRoute
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.SectionHeader
 import neiro.look.dotted
+import neiro.look.grouped
 import neiro.look.lookMargin
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
@@ -94,7 +95,7 @@ private fun FailedSheet(oldMusic: OldMusic) {
             failed.groupBy { it.reason }.toSortedMap().forEach { (reason, items) ->
                 item {
                     SectionHeader(
-                        "${stringResource(reason.title)} · ${items.size}",
+                        "${stringResource(reason.title)} · ${grouped(items.size)}",
                         Modifier.padding(start = (SheetInset - lookMargin(16.dp)).coerceAtLeast(0.dp)),
                     ) {
                         if (reason == Reason.SPACE) {

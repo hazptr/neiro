@@ -21,6 +21,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import neiro.look.asOneLine
 
 @Composable
 fun BadgeGroup(
@@ -47,7 +48,8 @@ fun Badge(
         modifier = modifier
             .clip(shape)
             .background(color)
-            .padding(horizontal = 3.dp, vertical = 1.dp),
+            .padding(horizontal = 3.dp, vertical = 1.dp)
+            .asOneLine(MaterialTheme.typography.bodySmall),
         color = textColor,
         fontWeight = FontWeight.Medium,
         maxLines = 1,

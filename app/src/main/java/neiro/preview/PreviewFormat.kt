@@ -13,6 +13,7 @@ import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
+import neiro.look.withLocalDigits
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -42,7 +43,7 @@ internal fun nextDay(at: Long, locale: Locale): String? {
     val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
     if (days < 0) return null
     val pattern = if (days < 7) "EEEE" else DateFormat.getBestDateTimePattern(locale, "dMMM")
-    return DateTimeFormatter.ofPattern(pattern, locale).format(date)
+    return DateTimeFormatter.ofPattern(pattern, locale).withLocalDigits().format(date)
 }
 
 /** "in 3 days", for the middle of a line; the date from a week on. */

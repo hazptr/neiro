@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import neiro.look.appLook
 import neiro.look.windowWidth
+import neiro.ui.TOAST_WIDTH
 import tachiyomi.presentation.core.components.TwoPanelBox
 
 /** What the page keeps clear of, as its Scaffold does: [TwoPanelBox] divides what is left, a cutout at the side taken off. */
@@ -62,14 +63,15 @@ fun overChapters(story: Story): Modifier {
     val sides = pageInsets().asPaddingValues()
     // Clear of the line that curves into the bar
     val least = appLook.railRoom + 8.dp
+    val margin = appLook.margin
     return Modifier.layout { measurable, constraints ->
         val page = constraints.maxWidth
         val start = sides.start(layoutDirection).roundToPx()
         val series = seriesWidth(page, sides, layoutDirection)
         val room = page - start - sides.end(layoutDirection).roundToPx() - series
-        val most = minOf(room - least.roundToPx(), (480.dp + SNACKBAR_SIDE * 2).roundToPx())
+        val most = minOf(room - least.roundToPx(), (TOAST_WIDTH + margin * 2).roundToPx())
         val bar = measurable.measure(constraints.copy(minWidth = 0, maxWidth = most))
-        val down = story.view.footHeight - (sides.calculateBottomPadding() + 8.dp - SNACKBAR_SIDE).roundToPx()
+        val down = story.view.footHeight - sides.calculateBottomPadding().roundToPx()
         // From the series on
         val out = maxOf((room - bar.width) / 2, least.roundToPx())
         layout(page, bar.height) {
@@ -77,9 +79,6 @@ fun overChapters(story: Story): Modifier {
         }
     }
 }
-
-/** What [neiro.ui.SnackbarHost] leaves round a bar. */
-private val SNACKBAR_SIDE = 12.dp
 
 /** As [TwoPanelBox] has it: a change there goes here too. */
 private fun Density.seriesWidth(page: Int, sides: PaddingValues, direction: LayoutDirection): Int {

@@ -65,6 +65,7 @@ import neiro.live.isSold
 import neiro.look.TraySpots
 import neiro.look.appLook
 import neiro.look.dotted
+import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.place.SeriesStand
@@ -322,7 +323,7 @@ private fun newFacts(series: TraySeries, kind: SeriesStand.Kind, details: TrayDe
         state is TrayDetails.State.Failed ->
             stringResource(if (state.offline) MR.strings.neiro_story_offline else MR.strings.neiro_live_failed)
         kind != SeriesStand.Kind.EMPTY ->
-            pluralStringResource(MR.plurals.manga_num_chapters, series.total, series.total)
+            pluralStringResource(MR.plurals.manga_num_chapters, series.total, grouped(series.total))
         state == TrayDetails.State.Asking -> null
         else -> stringResource(MR.strings.neiro_live_no_chapters)
     }

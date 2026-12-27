@@ -39,6 +39,7 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import neiro.home.movingCoverColors
 import neiro.look.Rail
 import neiro.look.appLook
+import neiro.look.grouped
 import neiro.preview.ChapterRow
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
@@ -66,7 +67,7 @@ internal fun UploadsMark(count: Int, isOpen: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "+$count",
+            text = "+${grouped(count)}",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
         )

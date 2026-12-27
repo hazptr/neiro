@@ -58,6 +58,7 @@ import mihon.icons.materialsymbols.roundedfilled.Keep
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import neiro.look.dotted
+import neiro.look.grouped
 import neiro.ui.SheetHandle
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
@@ -428,7 +429,7 @@ private fun SheetLanguages(sources: List<Source>, enabled: Set<String>, onOpen: 
             )
         }
         if (!expanded && languages.size > SHEET_LANGUAGES) {
-            BrowseChip(text = "+${languages.size - SHEET_LANGUAGES}", onClick = { expanded = true })
+            BrowseChip(text = "+${grouped(languages.size - SHEET_LANGUAGES)}", onClick = { expanded = true })
         }
     }
 }

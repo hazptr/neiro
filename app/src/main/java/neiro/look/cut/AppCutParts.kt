@@ -147,8 +147,13 @@ internal object AppCutParts : AppLookParts() {
         Modifier.panel(lookColors.tone).heightIn(min = 30.dp).padding(horizontal = 16.dp, vertical = 4.dp)
 
     @Composable
-    override fun progress(share: Float, modifier: Modifier) =
-        Spacer(modifier.height(6.dp).splitBar(share, lookColors.ink, lookColors.tone))
+    override fun coverProgress(share: Float): Modifier {
+        if (share <= 0f) return Modifier
+        val colors = lookColors
+        return Modifier.splitFoot(share, 6.dp, colors.ink, colors.panel, ground = colors.bg)
+    }
+
+    override val coverProgressHeight: Dp = 6.dp + SplitGap
 
     @Composable
     override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier =

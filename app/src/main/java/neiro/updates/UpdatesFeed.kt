@@ -3,7 +3,9 @@ package neiro.updates
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -23,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -40,13 +43,14 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.LibraryBooks
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
-import mihon.icons.materialsymbols.roundedfilled.Circle
 import neiro.chapters.ScrollingChipRow
 import neiro.chapters.SheetChip
 import neiro.chapters.ShowChip
 import neiro.look.CoverRow
 import neiro.look.UnderCoverRow
 import neiro.look.appLook
+import neiro.look.grouped
+import neiro.look.unreadDot
 import neiro.scroll.updateLabels
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
@@ -281,7 +285,7 @@ private fun SeriesCard(
             text = if (card.selected > 0) {
                 stringResource(MR.strings.neiro_updates_progress, card.selected, count)
             } else {
-                pluralStringResource(MR.plurals.manga_num_chapters, count, count)
+                pluralStringResource(MR.plurals.manga_num_chapters, count, grouped(count))
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -350,12 +354,8 @@ private fun RowScope.ChapterLine(item: UpdatesItem) {
 
 @Composable
 private fun UnreadDot() {
-    Icon(
-        imageVector = MaterialSymbols.RoundedFilled.Circle,
-        contentDescription = stringResource(MR.strings.unread),
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(end = 6.dp).size(8.dp),
-    )
+    val said = stringResource(MR.strings.unread)
+    Spacer(Modifier.semantics { contentDescription = said }.unreadDot(MaterialTheme.colorScheme.primary).height(8.dp))
 }
 
 @Composable

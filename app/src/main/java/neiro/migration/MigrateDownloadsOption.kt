@@ -30,6 +30,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import neiro.look.Checkbox
 import neiro.look.FilterChip
+import neiro.look.grouped
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -89,7 +90,7 @@ fun DownloadsDialogRow(current: Manga) {
         Text(text = stringResource(MR.strings.neiro_migration_downloads), modifier = Modifier.weight(1f))
         count?.let {
             Text(
-                text = it.toString(),
+                text = grouped(it),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

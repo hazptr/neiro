@@ -78,6 +78,7 @@ import neiro.bgm.readerBgmBarAnchor
 import neiro.look.LookEasing
 import neiro.look.LookReaderBars
 import neiro.look.fromStart
+import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.reader.titleTouch
 import tachiyomi.i18n.MR
@@ -286,9 +287,9 @@ private fun PageTrack(state: SliderState, bars: LookReaderBars) {
 private fun PageNumber(page: Int, total: Int) {
     val style = CutType.heading.sized(18.sp).copy(fontFeatureSettings = "tnum")
     Box(contentAlignment = Alignment.Center) {
-        Text(page.toString(), color = lookColors.ink, style = style, maxLines = 1)
+        Text(page.toString().localDigits(), color = lookColors.ink, style = style, maxLines = 1)
         Text(
-            text = total.toString(),
+            text = total.toString().localDigits(),
             modifier = Modifier.clearAndSetSemantics {},
             color = Color.Transparent,
             style = style,

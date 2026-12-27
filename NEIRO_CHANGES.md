@@ -23,6 +23,7 @@ Needs Android 10 or newer.
 - The bars hide while you scroll down. Neiro settings can turn it off.
 - No download folder needed. Pick one later and your downloads move there.
 - Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
+- The library shows how far you are on the covers themselves, in Line and Cut.
 
 ### Changed
 - The high quality reader is on for phones that can run it, unless you turned it off.
@@ -33,6 +34,9 @@ Needs Android 10 or newer.
 - Opening a series moves from its cover into the page, in the way of each look.
 - The library and Try next open much faster.
 - Covers load by themselves after a restore.
+- Messages at the bottom are drawn in your look.
+- Library: unread chapters have a dot and a number, like in Updates.
+- A missing cover shows the series' name.
 - Search in History looks like the one in the library and Browse.
 - Material: the tab bar follows the theme's color.
 - The scroll bar is easier to grab.
@@ -54,6 +58,8 @@ Needs Android 10 or newer.
 - Home missing the page you stopped at from the high quality reader, before Android 14.
 - Dates hidden by long group names in the chapter list.
 - Cut off text with a large font, and mixed up lines in right to left languages.
+- Two kinds of digits next to each other, in Arabic and other languages with their own.
+- Missing covers of local series in folders with a space in the name.
 
 ## Next 9
 The same as 0.21.3.46. From here on Next updates itself.

@@ -40,6 +40,7 @@ import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.UpdateDisabled
+import neiro.look.grouped
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -145,7 +146,7 @@ private fun Notice(
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
             if (count != null) {
                 Text(
-                    text = "×$count",
+                    text = "×${grouped(count)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = tint,
                     // The icon's label says it

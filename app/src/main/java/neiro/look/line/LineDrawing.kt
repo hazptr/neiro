@@ -2,8 +2,6 @@ package neiro.look.line
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,8 +10,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -338,22 +339,37 @@ internal fun lineSideTrack(spots: Density.() -> SideSpots): Modifier {
     }
 }
 
-/** How far something is read, as the line itself; 5 high. */
+/** How far a series is read, as the line along its cover's foot, on a thin one of the page. */
 @Composable
-internal fun Way(share: Float, modifier: Modifier) {
+internal fun lineCoverProgress(share: Float): Modifier {
+    if (share <= 0f) return Modifier
     val colors = lookColors
-    Box(
-        modifier.height(5.dp).drawWithCache {
-            val thin = LineThin.toPx()
-            val peak = 4.5.dp.toPx()
-            val way = wayPath(size.width, share, size.height / 2, thin, peak)
-            val end = if (way == null) 0f else (size.width * share.coerceAtMost(1f)).coerceAtLeast(peak * 1.5f)
-            onDrawBehind {
-                fromStart {
-                    restLine(end, size.width, size.height / 2, colors.rule)
-                    if (way != null) drawPath(way, colors.ink)
-                }
+    val rest = lerp(colors.bg, colors.ink, 0.28f)
+    return Modifier.drawWithContent {
+        drawContent()
+        val high = CoverLine.toPx()
+        val top = size.height - high
+        drawRect(colors.bg, Offset(0f, top - LineThin.toPx()), Size(size.width, high + LineThin.toPx()))
+        drawRect(rest, Offset(0f, top), Size(size.width, high))
+        // Seen from the first chapter on, past the cover's round corner, and still open before the last
+        val end = if (share >= 1f) size.width + high else (size.width * share).coerceIn(high * 2, size.width - high)
+        fromStart { drawRoundRect(colors.ink, Offset(-high, top), Size(end + high, high), CornerRadius(high / 2)) }
+    }
+}
+
+/** How high the line on a cover is. */
+internal val CoverLine = 6.dp
+
+/** A cover there is no picture for: the line across its foot, swollen in the middle. */
+@Composable
+internal fun lineBlank(): Modifier {
+    val rule = lookColors.rule
+    return Modifier.drawWithCache {
+        val swell = Path().apply {
+            line(0f, size.width, size.height * 0.68f, 2.dp.toPx()) {
+                swell(it, size.width / 2, LineThin.toPx() / 2, 4.dp.toPx(), size.width / 5)
             }
-        },
-    )
+        }
+        onDrawBehind { drawPath(swell, rule) }
+    }
 }

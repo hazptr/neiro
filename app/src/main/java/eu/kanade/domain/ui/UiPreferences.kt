@@ -11,6 +11,7 @@ import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import logcat.LogPriority
+import neiro.look.withLocalDigits
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -51,14 +52,14 @@ class UiPreferences(
 
     companion object {
         fun dateFormat(format: String, locale: Locale): DateTimeFormatter = when (format) {
-            "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)
-            else -> DateTimeFormatter.ofPattern(format, locale)
+            "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).withLocalDigits()
+            else -> DateTimeFormatter.ofPattern(format, locale).withLocalDigits()
         }
 
         fun timeFormat(timeFormat: TimeFormat, locale: Locale, is24HourSystem: Boolean): DateTimeFormatter {
             val use24Hours = when (timeFormat) {
                 TimeFormat.FOLLOW_LANGUAGE -> {
-                    return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+                    return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withLocalDigits()
                 }
 
                 TimeFormat.FOLLOW_SYSTEM -> is24HourSystem
@@ -69,13 +70,13 @@ class UiPreferences(
             val skeleton = if (use24Hours) "Hm" else "hm"
             val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
             return try {
-                DateTimeFormatter.ofPattern(pattern, locale)
+                DateTimeFormatter.ofPattern(pattern, locale).withLocalDigits()
             } catch (e: IllegalArgumentException) {
                 val fallbackPattern = if (use24Hours) "HH:mm" else "h:mm a"
                 logcat(LogPriority.ERROR, e) {
                     "Failed to apply best pattern ('$pattern'), falling back to '$fallbackPattern'"
                 }
-                DateTimeFormatter.ofPattern(fallbackPattern, locale)
+                DateTimeFormatter.ofPattern(fallbackPattern, locale).withLocalDigits()
             }
         }
 
@@ -89,7 +90,7 @@ class UiPreferences(
                 .append(dateFormat(dateFormat, locale))
                 .appendLiteral(' ')
                 .append(timeFormat(timeFormat, locale, is24HourSystem))
-                .toFormatter(locale)
+                .toFormatter(locale).withLocalDigits()
         }
     }
 }

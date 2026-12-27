@@ -8,21 +8,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,7 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -60,13 +48,15 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.Navigator
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Close
 import neiro.downloads.DownloadFolderHost
 import neiro.look.LookChangeHost
+import neiro.look.appLook
+import neiro.look.lookColors
 import neiro.match.MatchSheetHost
 import neiro.oldmusic.OldMusicHost
 import neiro.setup.needLineHeight
+import neiro.ui.TOAST_WIDTH
+import neiro.ui.Toast
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
@@ -132,6 +122,7 @@ private fun ResultPill(requests: MigrationMessages) {
         requests.interrupted?.let { show(it) }
         for (message in requests.messages) show(message)
     }
+    val margin = appLook.margin
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible || moving != null,
@@ -141,8 +132,8 @@ private fun ResultPill(requests: MigrationMessages) {
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = margin,
+                    end = margin,
                     bottom = PillLift + with(LocalDensity.current) { needLineHeight.intValue.toDp() },
                 ),
         ) {
@@ -217,56 +208,20 @@ private fun progressText(progress: MoveProgress): MigrationMessage {
 
 @Composable
 private fun Pill(message: MigrationMessage, navigator: Navigator, onDismiss: () -> Unit) {
-    val colours = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(24.dp),
-        color = colours.inverseSurface,
-        contentColor = colours.inverseOnSurface,
-        shadowElevation = 6.dp,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .padding(start = 20.dp, end = if (message.action != null) 4.dp else 20.dp, top = 6.dp, bottom = 6.dp),
-        ) {
-            val parts = message.text.split(" · ")
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(parts.first()) }
-                    parts.drop(1).forEach { part ->
-                        withStyle(SpanStyle(color = colours.inverseOnSurface.copy(alpha = 0.75f))) {
-                            append(" · ")
-                            append(part)
-                        }
-                    }
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            val action = message.action ?: return@Row
-            TextButton(
-                onClick = {
-                    action.onClick(navigator)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.textButtonColors(contentColor = colours.inversePrimary),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(text = action.label, style = MaterialTheme.typography.labelLarge)
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Close,
-                    contentDescription = stringResource(MR.strings.action_close),
-                )
-            }
-        }
-    }
+    val quiet = lookColors.mid
+    val parts = message.text.split(" · ")
+    val action = message.action
+    Toast(
+        message = buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(parts.first()) }
+            withStyle(SpanStyle(color = quiet)) { parts.drop(1).forEach { append(" · $it") } }
+        },
+        modifier = Modifier.widthIn(max = TOAST_WIDTH).semantics { liveRegion = LiveRegionMode.Polite },
+        action = action?.label,
+        onAction = {
+            action?.onClick(navigator)
+            onDismiss()
+        },
+        onClose = onDismiss.takeIf { action != null },
+    )
 }

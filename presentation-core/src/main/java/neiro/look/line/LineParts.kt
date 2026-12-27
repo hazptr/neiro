@@ -3,6 +3,7 @@ package neiro.look.line
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -73,6 +76,8 @@ import neiro.look.LookMark
 import neiro.look.LookParts
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
+import neiro.look.ToastStyle
+import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
@@ -218,7 +223,7 @@ internal object LineParts : LookParts() {
             // An icon stands as high as the numbers beside it
             Text(
                 text = text.orEmpty(),
-                modifier = Modifier.padding(top = 1.dp),
+                modifier = Modifier.padding(top = 1.dp).asOneLine(MaterialTheme.typography.labelMedium),
                 color = tint,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
@@ -354,6 +359,13 @@ internal object LineParts : LookParts() {
             },
         )
         return true
+    }
+
+    @Composable
+    override fun toast(hasAction: Boolean): ToastStyle {
+        val shape = RoundedCornerShape(24.dp)
+        val colors = lookColors
+        return ToastStyle(Modifier.clip(shape).background(colors.panel).border(LineThin, colors.rule, shape))
     }
 
     @Composable

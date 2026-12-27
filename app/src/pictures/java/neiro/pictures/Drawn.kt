@@ -11,7 +11,9 @@ import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
 import coil3.request.SuccessResult
+import tachiyomi.domain.manga.model.MangaCover
 import kotlin.random.Random
 
 /** Pictures for the covers, banners and pages of [Shelf], each made from its address and always the same. */
@@ -19,11 +21,15 @@ internal object Drawn {
 
     private val made = HashMap<String, Bitmap>()
 
-    /** Draws every picture the app asks for, at once. */
+    /** Draws every picture the app asks for, at once; a series without an address for its cover has none. */
     fun loader(context: Context): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(
                 Interceptor { chain ->
+                    val data = chain.request.data
+                    if (data is MangaCover && data.url == null) {
+                        return@Interceptor ErrorResult(null, chain.request, IllegalStateException("No cover"))
+                    }
                     val image = picture(chain.request.data.toString()).asImage()
                     SuccessResult(image, chain.request, DataSource.MEMORY_CACHE)
                 },

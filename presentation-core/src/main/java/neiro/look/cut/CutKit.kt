@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -84,6 +85,21 @@ data class PanelShape(private val start: Boolean = true, private val end: Boolea
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path()
         path.panel(0f, 0f, size.width, size.height, min(density.leanPx(size.height), size.width / 2), start, end)
+        return Outline.Generic(path.mirroredFor(layoutDirection, size.width))
+    }
+}
+
+/** One of the two panels side by side that share a leaning gutter, straight at their outer ends; it reaches over its place there. */
+data class SplitShape(private val isEnd: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val lean = density.leanPx(size.height)
+        val over = (lean - with(density) { Gutter.toPx() }) / 2
+        val path = Path()
+        if (isEnd) {
+            path.panel(-over, 0f, size.width, size.height, lean, end = false)
+        } else {
+            path.panel(0f, 0f, size.width + over, size.height, lean, start = false)
+        }
         return Outline.Generic(path.mirroredFor(layoutDirection, size.width))
     }
 }
@@ -162,6 +178,36 @@ fun Modifier.panelFrame(color: Color): Modifier = drawWithCache {
 /** The split bar: [part] of it in [done], a leaning gutter, the rest in [rest]. Straight at both ends. */
 @Stable
 fun Modifier.splitBar(part: Float, done: Color, rest: Color): Modifier = drawWithCache {
+    val (filled, left) = splitBar(size, part)
+    onDrawBehind {
+        fromStart {
+            drawPath(filled, done)
+            drawPath(left, rest)
+        }
+    }
+}
+
+/** The [splitBar] along the foot of a picture, [height] high on a gutter of [ground]. */
+@Stable
+fun Modifier.splitFoot(part: Float, height: Dp, done: Color, rest: Color, ground: Color): Modifier = drawWithCache {
+    val bar = size.copy(height = height.toPx())
+    val (filled, left) = splitBar(bar, part)
+    val top = size.height - bar.height
+    val gap = SplitGap.toPx()
+    onDrawWithContent {
+        drawContent()
+        drawRect(ground, Offset(0f, top - gap), bar.copy(height = bar.height + gap))
+        translate(top = top) {
+            fromStart {
+                drawPath(filled, done)
+                drawPath(left, rest)
+            }
+        }
+    }
+}
+
+/** The filled part of a split bar and the rest of it. */
+private fun Density.splitBar(size: Size, part: Float): Pair<Path, Path> {
     val lean = leanPx(size.height)
     val gap = 2.dp.toPx()
     val filled = Path()
@@ -176,13 +222,11 @@ fun Modifier.splitBar(part: Float, done: Color, rest: Color): Modifier = drawWit
             left.panel(end - lean / 2 + gap, 0f, size.width, size.height, lean, end = false)
         }
     }
-    onDrawBehind {
-        fromStart {
-            drawPath(filled, done)
-            drawPath(left, rest)
-        }
-    }
+    return filled to left
 }
+
+/** What [splitFoot] has over it. */
+val SplitGap = 1.5.dp
 
 /** Three panels, filled one after another up to [filled], from 0 to 3. */
 @Composable

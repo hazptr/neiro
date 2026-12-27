@@ -43,6 +43,8 @@ internal object Shelf {
 
     val source = StubSource(id = 1, language = "en", name = "Shelf")
 
+    private val withoutCover = setOf(1, 10)
+
     private val titles = listOf(
         "Twenty Thousand Leagues Under the Seas",
         "Moby-Dick; or, The Whale",
@@ -150,7 +152,7 @@ internal object Shelf {
         url = "/series/$at",
         title = titles[at],
         favoriteAt = now - (400 - at).days,
-        thumbnailUrl = "https://neiro.invalid/cover/$at",
+        thumbnailUrl = "https://neiro.invalid/cover/$at".takeIf { at !in withoutCover },
         initialized = true,
     )
 

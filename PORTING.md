@@ -171,6 +171,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Covers fade in** only when they were downloaded just now: `App`'s image loader has
   `transitionFactory(neiro.covers.DownloadedFade(...))` in place of `crossfade(...)`, and `MangaCoverFetcher.fileLoader` a
   `dataSource` parameter, `NETWORK` for a library cover it has just stored.
+- **Covers from a `file://` url** are read from its decoded path (`Type.File` in `MangaCoverFetcher.fetch`, one line), as the
+  local source writes spaces as `%20`.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
   `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
@@ -513,7 +515,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
   `PullRefresh`'s `indicatorPadding` (the picture goes to the top; `behind` says how much of it the clock covers), the tablet selection bar's half width.
 - **Snackbars** can be swiped away: `SnackbarHost` is imported from `neiro.ui` instead of `androidx.compose.material3`, in
-  every file that uses it.
+  every file that uses it. `Toast` in there draws one, on `LookParts.toast`; `MigrationHost`'s result uses it too.
+- **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
+  symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
+  go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
 - **Undo for read marks:** `neiro.undo.ReadMarks` marks and offers Undo (`offerUndo`, Home's Hide too). Deleting the
   downloads and telling the trackers waits until the bar is gone; what waited when the app was closed is finished by
   `NeiroStartup`. `UpdatesViewModel`, `LibraryViewModel` and `MangaViewModel` have a `readMarks` parameter in place of
@@ -591,7 +596,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     in `MainActivity.kt` `openingTransition() ?:` before Mihon's in two transition specs of `NavigatorDisplay`,
     `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
     and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
-    moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier, so every cover a series is
+    moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is
     opened from has it; `afterOpening()` on `MangaScreen`'s `LoadingScreen`. `OpeningScreen` finds its screen by
     `NavEntry.contentKey` starting with the route's name, as Navigation makes it.
   - presentation-core: `AdaptiveSheet` (`lookSheetTop` above the phone sheet's content), `HeadingItem` and

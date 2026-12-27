@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -102,6 +103,8 @@ import neiro.look.LookParts
 import neiro.look.MovingLine
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
+import neiro.look.ToastStyle
+import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
@@ -486,7 +489,7 @@ internal object CutParts : LookParts() {
             contentAlignment = Alignment.Center,
         ) {
             // An icon stands as high as the numbers beside it
-            Text(text.orEmpty(), color = contentColor, style = CutType.label, maxLines = 1)
+            Text(text.orEmpty(), Modifier.asOneLine(CutType.label), contentColor, style = CutType.label, maxLines = 1)
             if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = contentColor)
             }
@@ -623,6 +626,23 @@ internal object CutParts : LookParts() {
                 .splitBar(part, colors.ink, colors.tone),
         )
         return true
+    }
+
+    @Composable
+    override fun toast(hasAction: Boolean): ToastStyle {
+        val colors = lookColors
+        // A rim, so it stands out from the panels under it
+        val rim = Modifier.drawBehind {
+            val out = Gutter.toPx()
+            drawRect(colors.bg, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2))
+        }
+        if (!hasAction) return ToastStyle(rim.background(colors.panel))
+        return ToastStyle(
+            whole = rim,
+            message = Modifier.background(colors.panel, SplitShape(isEnd = false)),
+            action = Modifier.clip(SplitShape(isEnd = true)).background(colors.panel),
+            actionWidth = 88.dp,
+        )
     }
 
     @Composable

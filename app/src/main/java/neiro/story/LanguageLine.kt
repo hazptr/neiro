@@ -18,6 +18,7 @@ import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.only
+import neiro.look.grouped
 import neiro.look.lookColors
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -69,7 +70,7 @@ internal fun LanguageLine(story: Story) {
 /** What the line says: the languages shown, [none] without one, and how many there are; [hidden] while some are. */
 internal fun ChapterSheetState.languageWords(all: String, none: String, hidden: String): Pair<String, String> =
     if (languagesHidden == 0) {
-        all to languages.size.toString()
+        all to grouped(languages.size)
     } else {
         shownLanguages.joinToString(", ") { it.second }.ifEmpty { none } to hidden
     }

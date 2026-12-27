@@ -60,9 +60,9 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
     val name = listOf(size, if (isRtl) "rtl" else "ltr", look, if (isDark) "dark" else "light", font)
         .joinToString("-").lowercase()
 
-    /** Right to left in Arabic, as that is where it is seen. */
+    /** Right to left in Arabic, as that is where it is seen; of Egypt, which has digits of its own. */
     val qualifiers = listOf(
-        if (isRtl) "ar-ldrtl" else "en-ldltr",
+        if (isRtl) "ar-rEG-ldrtl" else "en-ldltr",
         "sw${minOf(size.width, size.height)}dp-w${size.width}dp-h${size.height}dp",
         if (size.width > size.height) "land" else "port",
         if (isDark) "night" else "notnight",

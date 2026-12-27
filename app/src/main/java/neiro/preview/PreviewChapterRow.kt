@@ -24,6 +24,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import neiro.downloads.KeptRow
+import neiro.look.localDigits
 import neiro.uploads.ChapterCopies
 import neiro.uploads.SeriesUploads
 import neiro.uploads.isReadable
@@ -172,7 +173,7 @@ internal fun rowFacts(row: ChapterRow, title: String, date: String?): List<Strin
     date,
     row.languageName,
     row.volume?.takeUnless { title.namesVolume(it) }
-        ?.let { if (it.first().isDigit()) stringResource(MR.strings.preview_chapter_volume, it) else it },
+        ?.let { if (it.first().isDigit()) stringResource(MR.strings.preview_chapter_volume, it.localDigits()) else it },
 )
 
 /** The chapter's views and likes, where the source has them. */

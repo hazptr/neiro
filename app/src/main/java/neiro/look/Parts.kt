@@ -87,9 +87,12 @@ internal abstract class Parts {
     @Composable
     open fun line(): Modifier = Modifier
 
-    /** How much is read, 0 to 1; as high for every share. */
+    /** Goes on a cover in the library: how much is read, 0 to 1, along its foot; nothing before the first chapter. */
     @Composable
-    abstract fun progress(share: Float, modifier: Modifier)
+    open fun coverProgress(share: Float): Modifier = Modifier
+
+    /** What [coverProgress] takes of the cover. */
+    open val coverProgressHeight: Dp = 0.dp
 
     /**
      * Goes on a picture that starts at the screen's top corner: its [edge] to the page, [share] of it read. The cover on

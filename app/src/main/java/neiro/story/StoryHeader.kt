@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -91,7 +90,6 @@ import neiro.look.appLook
 import neiro.look.coverLands
 import neiro.look.dotted
 import neiro.look.lookColors
-import neiro.look.lookCoverShape
 import neiro.look.rememberStill
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
@@ -213,8 +211,6 @@ private fun HeaderCover(story: Story, modifier: Modifier) {
                     view.frame = Rect(it.positionInRoot() + Offset(0f, scrolled), it.size.toSize())
                 }
                 .coverLands(manga.id)
-                // One that is missing isn't opaque, and the banner is behind it
-                .background(lookColors.bg, lookCoverShape(or = MaterialTheme.shapes.small))
                 // Read before what stands beside it
                 .semantics {
                     contentDescription = label
