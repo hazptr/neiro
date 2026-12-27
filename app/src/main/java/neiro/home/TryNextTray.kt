@@ -368,15 +368,17 @@ internal fun TryNextTrayPanel(
     val known by remember(shown) { tray.follow(shown) }.collectAsStateWithLifecycle(shown.known)
     val sizes = rememberTraySizes()
     val look = appLook
+    // How many chapters wait stands there already
+    val hasReason = saysWhy && shown.series.reason !is Reason.NotStarted
     // The bar stays clear of it
     Box(
         Modifier
             .padding(top = look.trayReach + 4.dp)
-            .height(sizes.of(known, isAskedFor = shown.details != null, saysWhy) + GAP)
+            .height(sizes.of(known, isAskedFor = shown.details != null, hasReason) + GAP)
             .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         val series = known ?: return@Box
-        key(shown) { Tray(tray, shown, series, sizes, cover, actions, saysWhy) }
+        key(shown) { Tray(tray, shown, series, sizes, cover, actions, hasReason) }
     }
 }
 
@@ -425,7 +427,7 @@ private fun Tray(
     sizes: TraySizes,
     cover: Density.() -> Float,
     actions: TryNextActions,
-    saysWhy: Boolean,
+    hasReason: Boolean,
 ) {
     val suggestion = (shown.series.reason as? Reason.Like)?.suggestion?.takeUnless { series.manga.favorite }
     TrayPanel(
@@ -439,11 +441,11 @@ private fun Tray(
             onAdd = suggestion?.let { { actions.add(it) } },
             onNotForMe = suggestion?.let { { actions.notForMe(it) } },
         ),
-        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null, saysWhy), GAP) {
+        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null, hasReason), GAP) {
             tray.share.value
         },
         details = shown.details,
-        reason = if (saysWhy) reasonText(shown.series.reason) else null,
+        reason = if (hasReason) reasonText(shown.series.reason) else null,
     )
 }
 
