@@ -30,6 +30,7 @@ Needs Android 10 or newer.
 - Series page: the cover sits at the top, over the banner, and there is no button row anymore.
 - Tablets: the banner goes over the whole series page, and Continue sits under the series.
 - The line over the chapters says how many are unread, next to search, Sort and Filter.
+- Opening a series moves from its cover into the page, in the way of each look.
 - The library and Try next open much faster.
 - Covers load by themselves after a restore.
 - Search in History looks like the one in the library and Browse.
