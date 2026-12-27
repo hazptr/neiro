@@ -527,6 +527,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `Place.within`), on Home, in trays and on the series page; without one the button says so. One line in
   `ReaderViewModel.loadChapterList` after `filterDownloaded` keeps the chapter opened (`DownloadedOnly.withOpened`), which
   Mihon's reader fails without.
+- **Bars go with the list** (`neiro.look.BarScroll` in presentation-core, `neiro.look.goesUp`, `neiro.home.HomeBars`): a page's
+  header and the tabs leave as its list scrolls down. A tab's bars come down as `LocalBarScroll`: the header goes by
+  `modifier = neiro.home.goesUp()` on `UpdatesAppBar` in `UpdateScreen` and on `SearchToolbar` in `HistoryScreen` (one line each), and the lists
+  are followed by Neiro's scroller, or where there is none by `neiro.look.rememberBarList()` as the list's state in `MoreScreen` and
+  `DownloadQueueScreen` (one line each). `BrowseSourceScreen` and presentation's `GlobalSearchScreen` keep their own: a
+  `rememberBarScroll(...)` line, `modifier = bars.list` on the `Scaffold`, `bars.header { }` round the `topBar`, and an import.
+  The series page's is `story.view.bars.list` on `SeriesPullRefresh` in `MangaScreenSmallImpl` (one line). A new list on a tab needs
+  one of these, or the tabs don't know where its top and end are. String `neiro_hide_bars`.
 - **Home's Reading** (`neiro.home`, no hook): when Mihon changes a gesture (holding a chapter, the title in the reader),
   change it in `neiro.gestures` too, which the settings page goes by.
 - **What the reader leaves for Home:** `neiro.home.HomeReader` keeps the page a series was left on.

@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import neiro.look.header
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -32,8 +33,10 @@ fun GlobalSearchScreen(
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
 ) {
+    val bars = neiro.look.rememberBarScroll(state.sourceFilter, state.onlyShowHasResults)
     Scaffold(
-        topBar = { scrollBehavior ->
+        modifier = bars.list,
+        topBar = bars.header { scrollBehavior ->
             GlobalSearchToolbar(
                 searchQuery = state.searchQuery,
                 progress = state.progress,

@@ -29,9 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -55,14 +56,18 @@ import mihon.icons.materialsymbols.rounded.CalendarMonth
 import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.look.BarScroll
+import neiro.look.LocalBarScroll
 import neiro.look.LookIcon
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.WORDS_HEIGHT
 import neiro.look.WordKind
 import neiro.look.appLook
+import neiro.look.goesUp
 import neiro.look.lookColors
 import neiro.look.lookIcon
+import neiro.story.clockHeight
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -135,12 +140,22 @@ internal fun HomeWordsRow(
     /** The camera's place at the sides of the pages. */
     cutout: WindowInsets,
     newCount: Int,
+    /** Reading's bars, whose header they are. */
+    reading: BarScroll,
+    /** How far they have gone up from there, in pixels. */
+    gone: () -> Float,
     onSelect: (TopLevelRoute) -> Unit,
 ) {
     if (words.covered) return
     val colors = lookColors
     val density = LocalDensity.current
-    val top = WindowInsets.statusBars.getTop(density) + with(density) { (HEADER - WORDS_HEIGHT).roundToPx() }
+    val clock = WindowInsets.statusBars.getTop(density)
+    val top = clock + with(density) { (HEADER - WORDS_HEIGHT).roundToPx() }
+    DisposableEffect(reading, words, density, top) {
+        reading.height = with(density) { HEADER.roundToPx() }
+        reading.start = { (words.slot?.top ?: top) - top }
+        onDispose { reading.height = 0 }
+    }
     val sides = LocalLayoutDirection.current.let { cutout.getLeft(density, it) to cutout.getRight(density, it) }
     val actions = with(density) { ACTIONS.roundToPx() }
     val last = pages.lastIndex
@@ -178,18 +193,33 @@ internal fun HomeWordsRow(
                 val placeable = measurable.measure(Constraints.fixedWidth(place.width))
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val aside = (away * constraints.maxWidth).roundToInt() * if (layoutDirection.isRtl) -1 else 1
-                    if (away > -1f && away < 1f) placeable.place(place.left - aside, place.top)
+                    if (away > -1f && away < 1f) {
+                        placeable.place(place.left - aside, place.top - gone().roundToInt())
+                    }
                 }
             }
-            .drawBehind {
+            .drawWithContent {
                 // What scrolls by goes under them, and at the top under the clock's side of them too
                 val y = words.at(position(), IntRect(0, top, 0, top)).top
                 val near = (1 - (y - top) / NEAR.toPx()).coerceIn(0f, 1f)
                 val free = end() * near
                 val width = size.width - free
                 val left = if (layoutDirection.isRtl) free else 0f
-                drawRect(colors.bg, Offset(left, 0f), Size(width, size.height))
-                drawRect(colors.bg, Offset(left, -top.toFloat()), Size(width, top.toFloat()), alpha = near)
+                // The clock's side stays as they go
+                val up = gone().roundToInt()
+                val edge = (clock - y + up).toFloat()
+                drawRect(colors.bg, Offset(left, edge - clock), Size(width, clock.toFloat()), alpha = near)
+                val under = {
+                    drawRect(colors.bg, Offset(left, 0f), Size(width, size.height))
+                    drawRect(
+                        colors.bg,
+                        Offset(left, -(top - clock).toFloat()),
+                        Size(width, (top - clock).toFloat()),
+                        alpha = near,
+                    )
+                    drawContent()
+                }
+                if (up == 0) under() else clipRect(top = edge) { under() }
             },
     )
 }
@@ -253,6 +283,10 @@ fun historyHeader(
         )
     }
 
+/** On the top bar of one of the lists: it goes with that, on Home and as a tab. */
+@Composable
+fun goesUp(): Modifier = Modifier.goesUp(LocalBarScroll.current, if (onHome()) 0.dp else clockHeight())
+
 /** While this is there, a list's own bar has the place of the words. */
 @Composable
 internal fun CoversHomeWords() {
@@ -272,7 +306,7 @@ private fun wordsHeader(covered: Boolean, actions: @Composable RowScope.() -> Un
     }
     // As high as the bar that comes in its place, so the list under it stays where it is
     Box(
-        modifier = Modifier
+        modifier = goesUp()
             .fillMaxWidth()
             .background(lookColors.bg)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))

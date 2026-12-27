@@ -1,13 +1,18 @@
 package neiro.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -22,8 +27,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,6 +55,11 @@ import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import neiro.downloads.DownloadLocation
 import neiro.extension.ExtensionAutoUpdates
+import neiro.look.LocalBarScroll
+import neiro.look.ShowOn
+import neiro.look.goesUp
+import neiro.look.lookColors
+import neiro.story.clockHeight
 import neiro.ui.SnackbarHost
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -59,6 +71,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.isLocal
+import kotlin.math.roundToInt
 
 /**
  * Draws Neiro's Browse in place of Mihon's tabbed one and returns true, so the rest of BrowseTab's content, after
@@ -121,6 +134,10 @@ private fun BrowseHome() {
     }
 
     LaunchedEffect(Unit) { (context as? MainActivity)?.ready = true }
+    val bars = LocalBarScroll.current
+    // Getting sources is no reading, and a search narrows as one types
+    bars?.Stay(getSources || query.isNotBlank())
+    bars?.ShowOn(selected)
 
     // A tap on the Browse tab while it shows, or holding it, puts the cursor in the search box, in place of Mihon's
     // global search
@@ -129,6 +146,7 @@ private fun BrowseHome() {
         // The field comes with this frame when the tab was opened for it
         withFrameNanos {}
         searchFocus.requestFocus()
+        bars?.show()
     }
 
     // From the notification about updates
@@ -215,68 +233,84 @@ private fun BrowseHome() {
 
         // No title bar: the bottom bar already names the screen, so the search bar leads, holding the menu
         Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        ) { contentPadding ->
-            val layoutDirection = LocalLayoutDirection.current
-            Column(
-                modifier = Modifier.padding(
-                    top = contentPadding.calculateTopPadding(),
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                ),
-            ) {
+            topBar = {
                 neiro.ui.SearchField(
                     query = query,
                     onQueryChange = { query = it },
                     placeholder = stringResource(MR.strings.neiro_browse_search_hint),
                     menu = menu,
                     focusRequester = searchFocus,
+                    modifier = Modifier
+                        .goesUp(bars, clockHeight())
+                        .background(lookColors.bg)
+                        // Taps beside it don't go to the rows under it
+                        .pointerInput(Unit) {}
+                        .windowInsetsPadding(
+                            ScaffoldDefaults.contentWindowInsets
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                        ),
                     onSearch = { if (query.isNotBlank()) titleSearch.searchTitles(query, searchedSources) },
                 )
-                val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 8.dp)
-                Box(modifier = Modifier.fillMaxSize()) {
-                    neiro.preview.SeriesPullRefresh(
-                        refreshing = state.isRefreshing,
-                        enabled = !state.isLoading && query.isBlank(),
-                        onRefresh = viewModel::refresh,
-                    ) {
-                        when {
-                            state.isLoading -> LoadingScreen()
-                            query.isNotBlank() -> BrowseSearchContent(
-                                query = query,
-                                state = state,
-                                titleSearch = titleSearch,
-                                askTitleSearch = askTitleSearch,
-                                onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
-                                actions = actions,
-                                onToggleStore = viewModel::toggleStore,
-                                contentPadding = listPadding,
-                            )
-                            state.installed.isEmpty() -> GetSourcesContent(
-                                state = state,
-                                firstRun = true,
-                                actions = actions,
-                                onToggleLanguage = viewModel::toggleLanguage,
-                                onAddLanguage = { addLanguage = true },
-                                onToggleStore = viewModel::toggleStore,
-                                onToggleAdult = viewModel::toggleAdultOffers,
-                                contentPadding = listPadding,
-                            )
-                            else -> BrowseHomeContent(
-                                state = state,
-                                selected = selected,
-                                actions = actions,
-                                onSelect = { chosen = it },
-                                onHideLanguage = viewModel::toggleLanguage,
-                                onAddLanguage = { addLanguage = true },
-                                onOpenDisabled = { showDisabled = true },
-                                onGetSources = { getSources = true },
-                                contentPadding = listPadding,
-                            )
-                        }
+            },
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        ) { contentPadding ->
+            val layoutDirection = LocalLayoutDirection.current
+            val top = contentPadding.calculateTopPadding()
+            Box(
+                modifier = Modifier.fillMaxSize().padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                ),
+            ) {
+                val listPadding = PaddingValues(top = top, bottom = contentPadding.calculateBottomPadding() + 8.dp)
+                neiro.preview.SeriesPullRefresh(
+                    refreshing = state.isRefreshing,
+                    enabled = !state.isLoading && query.isBlank(),
+                    onRefresh = viewModel::refresh,
+                    indicatorPadding = PaddingValues(top = top),
+                ) {
+                    when {
+                        state.isLoading -> LoadingScreen(Modifier.padding(top = top))
+                        query.isNotBlank() -> BrowseSearchContent(
+                            query = query,
+                            state = state,
+                            titleSearch = titleSearch,
+                            askTitleSearch = askTitleSearch,
+                            onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
+                            actions = actions,
+                            onToggleStore = viewModel::toggleStore,
+                            contentPadding = listPadding,
+                        )
+                        state.installed.isEmpty() -> GetSourcesContent(
+                            state = state,
+                            firstRun = true,
+                            actions = actions,
+                            onToggleLanguage = viewModel::toggleLanguage,
+                            onAddLanguage = { addLanguage = true },
+                            onToggleStore = viewModel::toggleStore,
+                            onToggleAdult = viewModel::toggleAdultOffers,
+                            contentPadding = listPadding,
+                        )
+                        else -> BrowseHomeContent(
+                            state = state,
+                            selected = selected,
+                            actions = actions,
+                            onSelect = { chosen = it },
+                            onHideLanguage = viewModel::toggleLanguage,
+                            onAddLanguage = { addLanguage = true },
+                            onOpenDisabled = { showDisabled = true },
+                            onGetSources = { getSources = true },
+                            contentPadding = listPadding,
+                        )
                     }
-                    neiro.ui.RefreshLine(refreshing = state.isRefreshing)
                 }
+                // Under the field, wherever that is
+                neiro.ui.RefreshLine(
+                    refreshing = state.isRefreshing,
+                    modifier = Modifier.offset {
+                        IntOffset(0, top.roundToPx() - (bars?.headerGone()?.roundToInt() ?: 0))
+                    },
+                )
             }
         }
     }

@@ -378,6 +378,7 @@ private fun MangaScreenSmallImpl(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
+            modifier = story.view.bars.list,
             behind = neiro.story.clockHeight(),
         ) {
             neiro.story.StoryBanner(story)

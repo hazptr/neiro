@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +51,10 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import neiro.home.HomePreferences
 import neiro.home.LocalBeside
+import neiro.look.BarScroll
+import neiro.look.LocalBarScroll
+import neiro.look.ShowOn
+import neiro.look.goesUp
 import neiro.story.Word
 import neiro.tray.TrayRows
 import neiro.tray.rememberLibraryTray
@@ -119,7 +124,7 @@ fun libraryViewContent(
 
     LibraryListed.Publish(narrowed, count)
 
-    val header = remember { HeaderScroll() }
+    val bars = LocalBarScroll.current ?: remember { BarScroll() }
     val searching = !searchQuery.isNullOrEmpty()
     val selecting = selection.isNotEmpty()
 
@@ -129,28 +134,19 @@ fun libraryViewContent(
             .padding(
                 start = contentPadding.calculateStartPadding(layoutDirection),
                 end = contentPadding.calculateEndPadding(layoutDirection),
-            )
-            .nestedScroll(header.connection),
+            ),
     ) {
         val pages = rememberSwipePages()
         val gridState = pages.page.gridState
         val listState = pages.page.listState
         val displayMode by remember { getDisplayMode(currentPage) }
         val isList = displayMode == LibraryDisplayMode.List
-        // How far the list's top is from where it starts
-        val scrolled = {
-            if (isList) {
-                listState.layoutInfo.visibleItemsInfo.firstOrNull()?.run { if (index == 0) -offset else FAR_DOWN }
-            } else {
-                gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.run { if (index == 0) -offset.y else FAR_DOWN }
-            } ?: 0
-        }
         val scope = rememberCoroutineScope()
         val items = getItemsForCategory(view)
         val rows = remember(isList, pages.page) { TrayRows.of(if (isList) listState else gridState) }
         val tray = rememberLibraryTray(
-            above = { if (header.isFixed) 0 else header.height },
-            onAbove = { scope.launch { header.hide() } },
+            above = { if (bars.isFixed) 0 else bars.height },
+            onAbove = { scope.launch { bars.hide() } },
             onOpenSeries = onClickManga,
         )
         tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
@@ -162,11 +158,10 @@ fun libraryViewContent(
         val listTop = if (headerHeight == 0) top + USUAL_HEADER else with(density) { headerHeight.toDp() }
         // Turned on its side, a phone has no place for it to stay
         val isLow = LocalConfiguration.current.screenHeightDp < LOW_SCREEN
-        val staysFixed = (searching && !isLow) || selecting
-        LaunchedEffect(rows, staysFixed) {
-            header.isFixed = staysFixed
-            snapshotFlow { rows.isScrolling }.collect { if (!it) header.rest() }
-        }
+        bars.Stay(searching && !isLow)
+        bars.ShowOn(view.id, view.sort, hasActiveFilters)
+        // They come with the view a swipe brings
+        SideEffect { bars.brought = { pages.part } }
         PullRefresh(
             refreshing = isRefreshing,
             enabled = !selecting,
@@ -226,16 +221,13 @@ fun libraryViewContent(
                             hasContinue = onContinueReadingClicked != null,
                             shift = { pages.shift(page) },
                             covered = {
-                                val shown = header.height + header.offset(scrolled()).roundToInt()
-                                shown + with(density) { top.roundToPx() }
+                                bars.height - bars.headerGone().roundToInt() + with(density) { top.roundToPx() }
                             },
                             tray = tray.takeIf { pageView == view && page === pages.page },
                         )
                     }
                 }
             }
-            // Under the refresh indicator, which comes after the content
-            StatusBarScrim(top)
         }
         LibraryHeader(
             tree = tree,
@@ -245,17 +237,12 @@ fun libraryViewContent(
             pages = pages,
             selecting = selecting,
             modifier = Modifier
-                // It goes behind the clock's strip, not under the clock
-                .padding(top = top)
-                .clipToBounds()
-                .onSizeChanged {
-                    headerHeight = it.height + with(density) { top.roundToPx() }
-                    header.height = it.height
-                }
-                .offset { IntOffset(0, header.offset(scrolled()).roundToInt()) }
+                .onSizeChanged { headerHeight = it.height }
+                .goesUp(bars, top)
                 .background(MaterialTheme.colorScheme.background)
                 // Taps between its parts don't go to the covers under it
-                .pointerInput(Unit) {},
+                .pointerInput(Unit) {}
+                .padding(top = top),
         )
     }
     return true
@@ -264,28 +251,10 @@ fun libraryViewContent(
 /** The header's height before it has been measured: the field and the words. */
 private val USUAL_HEADER = 120.dp
 private const val LOW_SCREEN = 480
-private const val FAR_DOWN = Int.MAX_VALUE
 
 @Composable
 private fun SearchSources(onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Word(stringResource(MR.strings.neiro_library_search_sources), onClick, Modifier.padding(vertical = 8.dp))
-}
-
-/** Fades the list out before the status bar, so covers don't clash with its icons. */
-@Composable
-private fun StatusBarScrim(top: Dp) {
-    val scrim = MaterialTheme.colorScheme.background
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(top + 16.dp)
-            .background(
-                Brush.verticalGradient(
-                    top / (top + 16.dp) to scrim,
-                    1f to Color.Transparent,
-                ),
-            ),
-    )
 }
 
 @Composable
