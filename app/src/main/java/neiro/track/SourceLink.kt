@@ -11,12 +11,10 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -29,22 +27,24 @@ import uy.kohesive.injekt.api.get
 @Inject
 class SourceLink(
     private val getManga: GetManga,
-    @AppCoroutineScope private val appScope: CoroutineScope,
+    private val listEntry: ListEntry,
 ) {
-    /** Whether [tracker] has the entry the source of the series [mangaId] names, which is then linked. */
+    /** Whether [tracker] has the entry the source of the series [mangaId] names, which is then linked ([ListEntry]). */
     suspend fun link(tracker: Tracker, mangaId: Long): Boolean {
         val id = getManga.await(mangaId)?.let { idOn(tracker.id, it) } ?: return false
-        val entry = try {
-            withContext(Dispatchers.IO) { tracker.search("id:$id") }.firstOrNull() ?: return false
+        return try {
+            withContext(Dispatchers.IO) {
+                val entry = tracker.search("id:$id").firstOrNull()
+                entry?.let { listEntry.link(tracker, it, mangaId) }
+                entry != null
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "${tracker.name} doesn't give the entry $id" }
-            return false
+        } catch (e: Throwable) {
+            // Mihon's trackers throw errors too, for a status they don't know
+            logcat(LogPriority.WARN, e) { "${tracker.name}: linking the entry $id failed" }
+            false
         }
-        // Goes on when the dialog is closed, as Mihon's own linking does
-        appScope.launch { tracker.register(entry, mangaId) }.join()
-        return true
     }
 
     companion object {

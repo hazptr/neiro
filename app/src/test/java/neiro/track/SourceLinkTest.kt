@@ -7,8 +7,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.interactor.GetManga
@@ -23,9 +21,10 @@ class SourceLinkTest {
         coEvery { await(1) } returns
             Manga.create().copy(trackers = mapOf(MangaTracker.AniList to " 12 ", MangaTracker.NovelUpdates to "x"))
     }
-    private val link = SourceLink(getManga, CoroutineScope(Dispatchers.Unconfined))
+    private val listEntry = mockk<ListEntry>(relaxed = true)
+    private val link = SourceLink(getManga, listEntry)
 
-    private fun tracker(trackerId: Long, find: () -> List<TrackSearch>) = mockk<Tracker>(relaxUnitFun = true) {
+    private fun tracker(trackerId: Long, find: () -> List<TrackSearch>) = mockk<Tracker> {
         every { id } returns trackerId
         every { name } returns "Tracker"
         coEvery { search(any()) } answers { find() }
@@ -36,15 +35,21 @@ class SourceLinkTest {
         val tracker = tracker(2) { listOf(entry) }
         link.link(tracker, 1) shouldBe true
         coVerify(exactly = 1) { tracker.search("id:12") }
-        coVerify(exactly = 1) { tracker.register(entry, 1) }
+        coVerify(exactly = 1) { listEntry.link(tracker, entry, 1) }
     }
 
     @Test
     fun `an entry the tracker hasn't, or can't give, links nothing`() = runBlocking<Unit> {
         listOf(tracker(2) { emptyList() }, tracker(2) { throw IOException() }).forEach { tracker ->
             link.link(tracker, 1) shouldBe false
-            coVerify(exactly = 0) { tracker.register(any(), any()) }
+            coVerify(exactly = 0) { listEntry.link(any(), any(), any()) }
         }
+    }
+
+    @Test
+    fun `an entry that couldn't be linked isn't said to be`() = runBlocking<Unit> {
+        coEvery { listEntry.link(any(), any(), any()) } throws IOException()
+        link.link(tracker(2) { listOf(entry) }, 1) shouldBe false
     }
 
     @Test
