@@ -72,20 +72,16 @@ object SelfUpdate {
         try {
             withContext(Dispatchers.IO) {
                 // One that was left unanswered
-                installer.mySessions.forEach {
-                    if (it.appPackageName ==
-                        context.packageName
-                    ) {
-                        installer.abandonSession(it.sessionId)
-                    }
-                }
+                installer.mySessions
+                    .filter { it.appPackageName == context.packageName }
+                    .forEach { installer.abandonSession(it.sessionId) }
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
                 id = installer.createSession(params)
                 installer.openSession(id).use { session ->
                     session.write("$BASE.apk", apk)
                     apk.profile().takeIf(File::exists)?.let { session.write("$BASE.dm", it) }
-                    context.marker().writeText("")
+                    context.marker().writeText("$id")
                     @SuppressLint("RequestInstallPackagesPolicy")
                     session.commit(context.resultOf(id))
                 }
@@ -94,7 +90,9 @@ object SelfUpdate {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
-            if (id != -1) runCatching { installer.abandonSession(id) }
+            if (id != -1) {
+                val _ = runCatching { installer.abandonSession(id) }
+            }
             installFile(context, apk)
         }
     }
@@ -115,6 +113,8 @@ object SelfUpdate {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
     ).intentSender
 
+    internal fun isCurrent(marker: File, session: Int) = marker.exists() && marker.readText() == "$session"
+
     private fun installFile(context: Context, apk: File) {
         context.marker().delete()
         val intent = Intent(Intent.ACTION_VIEW)
@@ -124,13 +124,19 @@ object SelfUpdate {
     }
 
     internal fun onResult(context: Context, result: Intent) {
+        // One given up for a newer one still reports its end
+        val session = result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (!isCurrent(context.marker(), session)) return
         when (result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val question = IntentCompat.getParcelableExtra(result, Intent.EXTRA_INTENT, Intent::class.java)
                 if (question == null) {
                     installFile(context, apk(context))
                 } else {
-                    context.startActivityOrToast(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    // An earlier question that was left open would come back in place of this one
+                    context.startActivityOrToast(
+                        question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    )
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {}
