@@ -1,10 +1,11 @@
 package neiro.story
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -30,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +51,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getTextLayoutResult
@@ -71,6 +71,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -87,13 +88,11 @@ import neiro.home.HomeMenu
 import neiro.home.HomeMenuItem
 import neiro.look.CoverFlights
 import neiro.look.HeaderTitle
-import neiro.look.PictureEdge
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.rememberStill
-import neiro.look.windowWidth
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.compactCount
@@ -116,6 +115,7 @@ import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.roundToInt
 
 /** What the header says of a series, as written there; empty or null for what isn't known. */
 @Immutable
@@ -167,43 +167,33 @@ internal fun StoryHeader(story: Story, isPane: Boolean) {
             label = "header",
         ) { shown ->
             Column(Modifier.padding(top = clock + COVER_TOP)) {
-                HeaderText(story, shown, isPane)
+                HeaderText(story, shown, isPane, isIn = transition.targetState == EnterExitState.Visible)
                 Links(shown.links)
             }
         }
         HeaderCover(story, Modifier.padding(start = appLook.margin, top = clock + COVER_TOP))
-        Box(
-            Modifier
+        // Mihon's toolbar has its own while selecting, and lies over the one under the clock
+        AnimatedVisibility(
+            visible = !isPane || !story.state.isAnySelected,
+            modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = clock, end = MENU_SIDE)
+                .padding(top = if (isPane) clock + COVER_TOP else clock, end = MENU_SIDE)
+                .offset { IntOffset(0, if (isPane) (story.view.menuAt - MENU.toPx() / 2).roundToInt() else 0) }
                 // Never beside the bar's
                 .graphicsLayer { alpha = 1f - story.view.bar.value }
                 .semantics {
                     isTraversalGroup = true
-                    traversalIndex = -2f
+                    // After the cover where it stands under the names
+                    traversalIndex = if (isPane) -0.5f else -2f
                 },
+            enter = fadeIn(storyFade(BAR_MS)),
+            exit = fadeOut(storyFade(BAR_MS)),
         ) {
-            CompositionLocalProvider(LocalContentColor provides menuColor(story)) { StoryMenu(story, isPane) }
+            val ink = lookColors.ink
+            val color = if (isPane) ink else lerp(ink, Color.White, bannerLight(story).value)
+            CompositionLocalProvider(LocalContentColor provides color) { StoryMenu(story, isPane) }
         }
     }
-}
-
-/** White on the banner, which leaves from behind the menu when the chapters beside it scroll. */
-@Composable
-private fun menuColor(story: Story): Color {
-    val view = story.view
-    val look = appLook
-    val density = LocalDensity.current
-    val width = windowWidth()
-    val isOnBanner by remember(view, look, density, width) {
-        val foot = with(density) {
-            (look.headerPicture - MENU_FOOT - look.pictureCut(PictureEdge.HEADER, width) / 2).toPx()
-        }
-        derivedStateOf { view.gone() - view.scrolled() < foot }
-    }
-    val on by animateFloatAsState(if (isOnBanner) 1f else 0f, storyFade(BAR_MS), label = "menu")
-    val lit by bannerLight(story)
-    return lerp(lookColors.ink, Color.White, lit * on)
 }
 
 @Composable
@@ -284,10 +274,11 @@ private class HeaderPart(
 
 /**
  * What is known about the series: names and numbers beside the cover, what there is to read under it. A tap anywhere opens
- * About, and holding it what there is to copy.
+ * About, and holding it what there is to copy. [isPane]: the menu stands at the end of the last line of the names, of those
+ * that come [in][isIn].
  */
 @Composable
-private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean) {
+private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: Boolean) {
     val margin = appLook.margin
     var isMenuOpen by remember { mutableStateOf(false) }
     val openMenu = { isMenuOpen = true }
@@ -325,10 +316,16 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean) {
         val beside = Constraints(maxWidth = (width - start - margin.roundToPx()).coerceAtLeast(0))
         val coverHeight = (HEADER_COVER * 1.5f).roundToPx()
         val gap = 8.dp.roundToPx()
-        val from = if (facts.hasBanner) UNDER_BANNER else UNDER_MENU
+        val from = when {
+            facts.hasBanner -> UNDER_BANNER
+            isPane -> 0.dp
+            else -> UNDER_MENU
+        }
         val room = HeaderRoom(coverHeight, from.roundToPx(), isLow = facts.hasBanner)
 
-        val state = stateBoxes.map { it.measure(beside) }
+        val menuRoom = if (isPane) (MENU - margin).roundToPx() else 0
+        val besideMenu = Constraints(maxWidth = (beside.maxWidth - menuRoom).coerceAtLeast(0))
+        val state = stateBoxes.dropLast(1).map { it.measure(beside) } + stateBoxes.last().measure(besideMenu)
         val underTitle = 4.dp.roundToPx()
         val between = 2.dp.roundToPx()
         val fixed = underTitle + state.sumOf { it.height } + between * (state.size - 1)
@@ -368,6 +365,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean) {
                 y += it.height + between
             }
             y -= between
+            if (isPane && isIn) story.view.menuAt = y - state.last().height / 2f
             besideParts.forEachIndexed { i, part ->
                 if (part == null) return@forEachIndexed
                 part.placeRelative(start, y + gaps[i])
@@ -580,9 +578,6 @@ private val BESIDE_COVER = 16.dp
 /** Where names start at the earliest, from the cover's top: clear of the menu, and of the foot of a banner in every look. */
 private val UNDER_MENU = 44.dp
 private val UNDER_BANNER = 84.dp
-
-/** What the menu's dots need of a banner's height under the cover's top. */
-private val MENU_FOOT = 16.dp
 private const val LINES = 4
 private const val PANE_LINES = 8
 private const val EXTRA_LINES = 3

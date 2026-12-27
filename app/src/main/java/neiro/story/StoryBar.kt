@@ -72,9 +72,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * The bar with Back, the series' name, how far it is read and the menu. It comes in once the header's own menu has left the
- * screen, or the series has scrolled to its end before that; until then only the clock gets a ground when something goes
- * under it. [isPane]: it stands over the series alone, which the chapters are beside. False while selecting, when Mihon's
- * toolbar shows.
+ * screen; until then only the clock gets a ground when something goes under it. [isPane]: it stands over the series alone,
+ * which the chapters are beside, and comes when the header's menu is where its own will be. False while selecting, when
+ * Mihon's toolbar shows.
  */
 @Composable
 fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Boolean {
@@ -86,13 +86,11 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     val high = barHeight()
     val isSelecting = story.state.isAnySelected
     SideEffect { view.barHeight = if (isPane) 0 else with(density) { (top + high).roundToPx() } }
-    // The header's menu stands right under the clock
-    val isShown by remember(view, density, top) {
+    val isShown by remember(view, density, top, high, isPane) {
+        // In one column the header's menu stands right under the clock
         val menuFoot = with(density) { (top + MENU).toPx() }
-        val least = with(density) { MENU.toPx() / 2 }
-        derivedStateOf {
-            view.scrolled() >= minOf(menuFoot, view.pane?.maxValue?.toFloat() ?: menuFoot).coerceAtLeast(least)
-        }
+        val toBar = with(density) { (COVER_TOP - high / 2).toPx() }
+        derivedStateOf { view.scrolled() >= if (isPane) view.menuAt + toBar else menuFoot }
     }
     val isOnBanner = isClockOnBanner(view) && !isSelecting && !isShown
     SideEffect { view.isClockOnBanner = isOnBanner }
@@ -276,7 +274,7 @@ private fun barHeight(): Dp {
 }
 
 private val BAR = 64.dp
-private val MENU = 48.dp
+internal val MENU = 48.dp
 
 /** From the side of the screen to the menu, in the bar as in the header. */
 internal val MENU_SIDE = 8.dp
