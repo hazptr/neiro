@@ -651,14 +651,25 @@ The changes inside Mihon's files, so a conflict is quick to place:
   new install, `SetupWays` once after the update from a Neiro without looks (0.21.3.45 and older), which the app knows by
   `onboarding_complete` without `neiro_setup_done`. That one starts as the app was: `Setup.onAppStart` sets Material and
   `HomeLayout.LIBRARY_FIRST`. It reads Mihon's
-  `onboarding_complete` and runs Mihon's restore worker with all options. Hooks:
+  `onboarding_complete`.
+  A restore is Mihon's worker, database and options, always started by `neiro.setup.Restore`, which keeps its stage as app
+  state. While one runs, and until its end was seen, `RestoreHost` draws `RestorePage` over the whole navigation and
+  `neiroHome` draws nothing. `RestoreFrom` is the screen that finds other apps' backups: which apps count is by package
+  name (`likeApps`), and a backup's app and time are read from Mihon's file name
+  (`findBackups`), so a merge that changes `BackupCreator`'s file name changes that. Hooks:
   - `BackupNotifier.kt`: `Restore.onProgress`, `onStopped` and `onEnd` first in `showRestoreProgress`,
-    `showRestoreError` and `showRestoreComplete`.
-  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out.
+    `showRestoreError` and `showRestoreComplete`; the progress one's tap opens the app.
+  - `BackupRestoreWorker.kt`: `Restore.onBegin` after `setForegroundSafely()`.
+  - `RestoreBackupScreen.kt`: `startRestore` calls `Restore.start` in place of `BackupRestoreWorker.start`.
+  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out;
+    `RestoreHost` after `CoverFlightHost`; `RestoreIntents.takes` first in `handleIntentAction` keeps a link or shortcut
+    until the restore's end was seen, and takes a backup shared from another app.
+  - `ReaderActivity.kt`: `RestoreIntents.closes` after `super.onCreate`, so a notification opens no chapter during a restore.
+  - `AndroidManifest.xml`: `DeepLinkActivity` takes `SEND` of `application/x-protobuf+gzip`, what Mihon shares a backup as.
   - `MoreScreen.kt`: `NeedRow` for `TextPreferenceWidget` on Data and storage and on Settings; `FittedScaffold` for `Scaffold`
     and `FittedLogo` for `LogoHeader`, so the list fits without scrolling; `BasePreferenceWidget`'s vertical padding
     goes through `neiro.more.rowPadding`.
-  - `SettingsDataScreen.kt`: `RestoringLine` first in the backup group, one line.
+  - `SettingsDataScreen.kt`: `opensRestoreFrom` before `chooseBackup` in Restore backup, one line.
   - `SettingsAdvancedScreen.kt`: the onboarding item is "Setup" and calls `Setup.again()`.
   - `PackageInstallerInstaller.kt`: `FLAG_ACTIVITY_CLEAR_TASK` on Android's question, one line, so one the user left
     doesn't come up again in place of the new one.
@@ -853,10 +864,30 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.9, which wins over Mihon's 60 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.10, which wins over Mihon's 60 and loses to
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
-  which only that build has.
+  which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
+  Dawn's Null adapter as a failure, which `HighQualityCheck` and `HighQualityFailure` need.
+- **High quality reader by default:** `neiro.reader.HighQualityPreference` takes the place of the plain preference in
+  `BasePreferences`: while it's not set, `HighQualityCheck` decides, once per system and library version
+  (`BuildConfig.WEBGPU_VIEWER`), in a file of its own. The value it finds is never stored, so backups stay Mihon's.
+  A driver that ends the app before a first page is drawn turns it off: `WebGpuViewer` and `CoverEffect` have a
+  `HighQualityTrial` for it, which needs the library's `onPagePresented`.
+- **High quality reader failing:** `neiro.reader.HighQualityFailure`. It never switches by itself: `ReadingMode.toViewer`
+  shows its viewer with the message instead (one line), `ReaderActivity.onCreate` has `watch` and `remakeViewer` makes the
+  viewer anew, `WebGpuViewer` sets `onRenderUnavailable`, and `ReaderViewModel.updateHistory` skips the history while the
+  message shows. `MangaCoverDialog` shows the plain picture then (`useNewRenderer`, `CoverEffect` for its
+  `LaunchedEffect`). `HighQualityTest` forces the failures in debug and benchmark builds (`BuildConfig.READER_TESTS`).
+- **Reader settings in the high quality reader:** in `WebGpuViewer`, the page colors (`imageLut`), side padding
+  (`homeScale`), Stretch and Smart fit (`applyFitModeAnchor`), page transitions off (`moveToPage`) and wide pages: rotated
+  or split by Mihon's `processPagedImage` and `processStripImage` before decoding (`processed`), the second half an
+  `InsertPage` after its page (`splitInto`, `lastHalf`, `PageKey.Reader.isInsert`). The sums are in
+  `neiro.reader.HighQualityPages`. `WebGpuViewerContinuous` scrolls as far for a tap as the standard strip.
+  `ReaderSettingsViewModel.navigation` gives strips their own tap zones in both readers. `WebGpuViewerSettings` shares
+  `PagedWidePagesItems`, `WebtoonWidePagesItems` and `WebtoonSidePaddingItem` with `ReadingModePage`, and
+  `SettingsReaderScreen` hides what the reader in use ignores (`isHighQuality`). Mihon's pull request 4195 does most of
+  this its own way: once it's in, take that and keep the colors.
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the

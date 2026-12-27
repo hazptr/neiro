@@ -50,6 +50,7 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
         val isSync = inputData.getBoolean(SYNC_KEY, false)
 
         setForegroundSafely()
+        neiro.setup.Restore.instance.onBegin()
 
         return try {
             withContext(Dispatchers.IO) {

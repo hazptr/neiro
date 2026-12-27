@@ -187,13 +187,15 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         super.destroy()
     }
 
-    private fun scrollByHalfPage(direction: Int) {
-        state.animateScroll(direction * state.height / 2f)
+    /** As far as the standard strip, and at once without page transitions. */
+    private fun scrollByStep(direction: Int) {
+        val distance = direction * state.height * 3 / 4f
+        if (general.usePageTransitions) state.animateScroll(distance) else scrollBy(distance)
     }
 
-    override fun moveRight() = scrollByHalfPage(1)
+    override fun moveRight() = scrollByStep(1)
 
-    override fun moveLeft() = scrollByHalfPage(-1)
+    override fun moveLeft() = scrollByStep(-1)
 
     override fun setChapters(chapters: ViewerChapters) {
         val isOpening = currentPage == null

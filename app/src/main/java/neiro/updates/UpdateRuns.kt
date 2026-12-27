@@ -15,8 +15,10 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,6 +197,9 @@ class UpdateRuns(
             )
         }
         show(session, queue)
+        if (queue.isEmpty() && cause != RunCause.Automatic) {
+            withContext(Dispatchers.Main) { context.toast(MR.strings.neiro_updates_nothing) }
+        }
     }
 
     /** Runs [update] over [queue], publishing it as [running], and records how it ended. */

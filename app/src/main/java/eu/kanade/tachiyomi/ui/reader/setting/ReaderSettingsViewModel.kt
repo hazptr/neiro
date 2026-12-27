@@ -268,7 +268,7 @@ class ReaderSettingsViewModel(
         )
     }
 
-    private val viewerMode = MutableStateFlow<ViewerMode?>(null)
+    private val viewerMode = MutableStateFlow<ReadingMode?>(null)
 
     /**
      * Tap zones of the open viewer. Null until a viewer is made.
@@ -278,16 +278,14 @@ class ReaderSettingsViewModel(
         .flatMapLatest { viewerMode ->
             if (viewerMode == null) return@flatMapLatest flowOf(null)
 
-            val usesWebtoonZones = viewerMode.readingMode.type == ReadingMode.ViewerType.Webtoon &&
-                !viewerMode.isWebGpu
-            val settings = if (usesWebtoonZones) {
+            val settings = if (viewerMode.type == ReadingMode.ViewerType.Webtoon) {
                 simpleLongStrip.map { it.navigation }
             } else {
                 paged.map { it.navigation }
             }
-            val isReversed = viewerMode.readingMode == ReadingMode.RIGHT_TO_LEFT
+            val isReversed = viewerMode == ReadingMode.RIGHT_TO_LEFT
             val defaultNavigation: (ReaderPreferences.TappingInvertMode, Boolean) -> ViewerNavigation =
-                if (viewerMode.readingMode.direction == ReadingMode.Direction.Vertical) {
+                if (viewerMode.direction == ReadingMode.Direction.Vertical) {
                     ::LNavigation
                 } else {
                     ::RightAndLeftNavigation
@@ -300,7 +298,7 @@ class ReaderSettingsViewModel(
      * Called when a viewer is made for [readingMode].
      */
     fun setViewerReadingMode(readingMode: ReadingMode) {
-        viewerMode.value = ViewerMode(readingMode, isWebGpu.get())
+        viewerMode.value = readingMode
     }
 
     fun setReadingMode(readingMode: ReadingMode) = readerViewModel.setMangaReadingMode(readingMode)
@@ -328,9 +326,4 @@ class ReaderSettingsViewModel(
             .map { preferences.read() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, preferences.read())
     }
-
-    private data class ViewerMode(
-        val readingMode: ReadingMode,
-        val isWebGpu: Boolean,
-    )
 }

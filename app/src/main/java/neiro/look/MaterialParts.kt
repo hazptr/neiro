@@ -2,6 +2,7 @@ package neiro.look
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,6 +91,12 @@ internal object MaterialParts : AppLookParts() {
     }
 
     override val rowNames: Dp = 104.dp
+
+    @Composable
+    override fun secondButton(button: MainButton, modifier: Modifier) = mainButton(button, modifier)
+
+    override val secondGround: Color
+        @Composable get() = MaterialTheme.colorScheme.secondaryContainer
 
     @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) =
@@ -377,12 +384,15 @@ private fun MaterialButton(
                 .padding(padding),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = button.together,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                button.leading?.invoke()
+                Text(
+                    text = button.together,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

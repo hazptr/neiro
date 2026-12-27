@@ -30,8 +30,6 @@ import tachiyomi.domain.storage.service.StoragePreferences
 
 /** Something only the user can put right, or that runs because they did. */
 sealed interface Need {
-    data class Restoring(val share: Float) : Need
-    data object Stopped : Need
     data class BadFile(val problem: FileProblem) : Need
     data class Getting(val done: Int, val total: Int) : Need
     data class Updating(val done: Int, val total: Int) : Need
@@ -57,26 +55,23 @@ sealed interface Need {
     data class LoggedOut(val trackers: Int) : Need
 
     /** It is under way, or answers what the user just did: said wherever they are. */
-    val isNow: Boolean get() = this is Restoring || this is Getting || this is BadFile ||
+    val isNow: Boolean get() = this is Getting || this is BadFile ||
         this is Updating || this is Moving || (this is OldMusic && line.isNow)
 
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
-            is Restoring, Stopped, is BadFile, is Updating, is NotRestored, FolderGone, is Moving, is NotMoved,
+            is BadFile, is Updating, is NotRestored, FolderGone, is Moving, is NotMoved,
             is OldMusic, is LoggedOut,
             -> false
         }
 
     val isAboutStorage: Boolean
-        get() = this is Stopped || this is NotRestored || this is FolderGone || this is NotMoved ||
+        get() = this is NotRestored || this is FolderGone || this is NotMoved ||
             this is OldMusic
 }
 
 internal data class NeedFacts(
-    /** How much of a restore is done, null while none runs. */
-    val restoring: Float? = null,
-    val stopped: Boolean = false,
     val problem: FileProblem? = null,
     val missing: List<Long> = emptyList(),
     val hasStores: Boolean = true,
@@ -95,10 +90,6 @@ internal data class NeedFacts(
 
 /** What there is to do, the most pressing first. */
 internal fun needs(facts: NeedFacts): List<Need> = buildList {
-    when {
-        facts.restoring != null -> add(Need.Restoring(facts.restoring))
-        facts.stopped -> add(Need.Stopped)
-    }
     facts.problem?.let { add(Need.BadFile(it)) }
     val getting = facts.getting
     val missing = facts.missing.filter { it in facts.listed || it !in facts.seen }
@@ -106,8 +97,7 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
         getting.running -> add(
             Need.Getting(getting.arrived.size + getting.failed.size + getting.declined.size, getting.wanted.size),
         )
-        // More of them may come
-        facts.restoring != null || missing.isEmpty() -> Unit
+        missing.isEmpty() -> Unit
         !facts.hasStores -> add(Need.NoStore(missing))
         getting.refused -> add(Need.NotAllowed(missing))
         facts.listed.isEmpty() -> add(if (getting.unreachable) Need.Unreachable else Need.Missing(missing))
@@ -149,15 +139,8 @@ class Needs(
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
 
-    private val restoreFacts = combine(
-        restore.running,
-        restore.share,
-        restore.problem,
-        // Afterwards they stopped it on purpose
-        combine(restore.stopped.changes(), setup.stage) { stopped, stage -> stopped && stage != SetupStage.DONE },
-        restore.failed.changes(),
-    ) { running, share, problem, stopped, failed ->
-        NeedFacts(share.takeIf { running }, stopped, problem, notRestored = failed)
+    private val restoreFacts = combine(restore.problem, restore.failed.changes()) { problem, failed ->
+        NeedFacts(problem = problem, notRestored = failed)
     }
 
     private val sourceFacts = combine(
@@ -213,8 +196,6 @@ class Needs(
         ) { restore, sources, storage, loggedOut, atWork ->
             needs(
                 sources.copy(
-                    restoring = restore.restoring,
-                    stopped = restore.stopped,
                     problem = restore.problem,
                     notRestored = restore.notRestored,
                     folderGone = storage.folderGone,

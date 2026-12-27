@@ -1,6 +1,8 @@
 package neiro.look
 
+import android.os.Build
 import android.view.Window
+import android.view.WindowInsetsController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
@@ -17,7 +19,13 @@ fun ClockOnBanner(window: Window, background: Color, isDark: Boolean, isCovered:
     val view = LocalView.current
     val isOnBanner = SeriesOpening.isClockOnBanner && !isCovered
     LaunchedEffect(isOnBanner, background, isDark) {
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
-            !isOnBanner && background.luminance() > 0.5
+        val isDarkOnLight = !isOnBanner && background.luminance() > 0.5
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // The compat one also sets the old view flag, which hands out the insets again
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            window.insetsController?.setSystemBarsAppearance(if (isDarkOnLight) light else 0, light)
+        } else {
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = isDarkOnLight
+        }
     }
 }

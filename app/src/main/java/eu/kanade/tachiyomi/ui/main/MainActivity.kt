@@ -344,6 +344,11 @@ class MainActivity : BaseActivity() {
                                 .waitsForWindow(),
                         )
                         neiro.look.CoverFlightHost(navigator)
+                        neiro.setup.RestoreHost(
+                            navigator,
+                            resultEventBus,
+                            Modifier.padding(contentPadding).consumeWindowInsets(contentPadding),
+                        )
 
                         // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {
@@ -672,6 +677,11 @@ class MainActivity : BaseActivity() {
         navigator: Navigator,
         resultEventBus: ResultEventBus,
     ): Boolean {
+        if (neiro.setup.RestoreIntents.takes(intent, navigator)) {
+            ready = true
+            return true
+        }
+
         val notificationId = intent.getIntExtra("notificationId", -1)
         if (notificationId > -1) {
             NotificationReceiver.dismissNotification(

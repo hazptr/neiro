@@ -58,6 +58,7 @@ import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.onSpot
 import neiro.ui.SheetInset
+import kotlin.math.min
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
 /** How steep the mark at the side is. */
@@ -103,6 +104,19 @@ internal object AppCutParts : AppLookParts() {
     )
 
     @Composable
+    override fun secondButton(button: MainButton, modifier: Modifier) = CutMainButton(
+        label = button.label,
+        number = null,
+        container = button.container,
+        content = button.content,
+        onClick = button.onClick,
+        modifier = modifier.padding(horizontal = PageMargin).fillMaxWidth(),
+        height = 48.dp,
+        enabled = button.enabled,
+        leading = button.leading,
+    )
+
+    @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) = CutMainButton(
         label = button.label,
         number = button.number,
@@ -144,6 +158,27 @@ internal object AppCutParts : AppLookParts() {
                 PictureEdge.END -> remember { PanelShape(start = false) }
             },
         )
+
+    /** The long cut, until there is a picture it cuts. */
+    @Composable
+    override fun pictureOutline(edge: PictureEdge): Modifier {
+        val rule = lookColors.rule
+        return Modifier.drawWithContent {
+            drawContent()
+            fromStart {
+                val inset = 0.75.dp.toPx()
+                val foot = size.height - inset
+                val side = size.width - inset
+                if (edge == PictureEdge.END) {
+                    val lean = min(leanPx(size.height), size.width / 2)
+                    drawLine(rule, Offset(side, 0f), Offset(side - lean, size.height), inset * 2)
+                } else {
+                    val end = Offset(size.width, foot - longCut(size.width.toDp()).toPx())
+                    drawLine(rule, Offset(0f, foot), end, inset * 2)
+                }
+            }
+        }
+    }
 
     override val headerPicture: Dp = 84.dp
 

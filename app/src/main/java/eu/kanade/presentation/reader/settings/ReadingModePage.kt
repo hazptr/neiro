@@ -114,6 +114,43 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
         pref = viewModel.preferences.navigateToPan,
     )
 
+    PagedWidePagesItems(viewModel)
+}
+
+@Composable
+private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel) {
+    HeadingItem(MR.strings.webtoon_viewer)
+
+    val navigationModeWebtoon by viewModel.preferences.navigationModeWebtoon.collectAsState()
+    val webtoonNavInverted by viewModel.preferences.webtoonNavInverted.collectAsState()
+    TapZonesItems(
+        selected = navigationModeWebtoon,
+        onSelect = viewModel.preferences.navigationModeWebtoon::set,
+        invertMode = webtoonNavInverted,
+        onSelectInvertMode = viewModel.preferences.webtoonNavInverted::set,
+    )
+
+    WebtoonSidePaddingItem(viewModel)
+
+    CheckboxItem(
+        label = stringResource(MR.strings.pref_crop_borders),
+        pref = viewModel.preferences.cropBordersWebtoon,
+    )
+
+    WebtoonWidePagesItems(viewModel)
+
+    CheckboxItem(
+        label = stringResource(MR.strings.pref_double_tap_zoom),
+        pref = viewModel.preferences.webtoonDoubleTapZoomEnabled,
+    )
+    CheckboxItem(
+        label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
+        pref = viewModel.preferences.webtoonDisableZoomOut,
+    )
+}
+
+@Composable
+internal fun PagedWidePagesItems(viewModel: ReaderSettingsViewModel) {
     val dualPageSplitPaged by viewModel.preferences.dualPageSplitPaged.collectAsState()
     CheckboxItem(
         label = stringResource(MR.strings.pref_dual_page_split),
@@ -142,37 +179,7 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
 }
 
 @Composable
-private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel) {
-    val numberFormat = remember { NumberFormat.getPercentInstance() }
-
-    HeadingItem(MR.strings.webtoon_viewer)
-
-    val navigationModeWebtoon by viewModel.preferences.navigationModeWebtoon.collectAsState()
-    val webtoonNavInverted by viewModel.preferences.webtoonNavInverted.collectAsState()
-    TapZonesItems(
-        selected = navigationModeWebtoon,
-        onSelect = viewModel.preferences.navigationModeWebtoon::set,
-        invertMode = webtoonNavInverted,
-        onSelectInvertMode = viewModel.preferences.webtoonNavInverted::set,
-    )
-
-    val webtoonSidePadding by viewModel.preferences.webtoonSidePadding.collectAsState()
-    SliderItem(
-        value = webtoonSidePadding,
-        valueRange = ReaderPreferences.let { it.WEBTOON_PADDING_MIN..it.WEBTOON_PADDING_MAX },
-        label = stringResource(MR.strings.pref_webtoon_side_padding),
-        valueString = numberFormat.format(webtoonSidePadding / 100f),
-        onChange = {
-            viewModel.preferences.webtoonSidePadding.set(it)
-        },
-        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    )
-
-    CheckboxItem(
-        label = stringResource(MR.strings.pref_crop_borders),
-        pref = viewModel.preferences.cropBordersWebtoon,
-    )
-
+internal fun WebtoonWidePagesItems(viewModel: ReaderSettingsViewModel) {
     val dualPageSplitWebtoon by viewModel.preferences.dualPageSplitWebtoon.collectAsState()
     CheckboxItem(
         label = stringResource(MR.strings.pref_dual_page_split),
@@ -198,14 +205,21 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
             pref = viewModel.preferences.dualPageRotateToFitInvertWebtoon,
         )
     }
+}
 
-    CheckboxItem(
-        label = stringResource(MR.strings.pref_double_tap_zoom),
-        pref = viewModel.preferences.webtoonDoubleTapZoomEnabled,
-    )
-    CheckboxItem(
-        label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
-        pref = viewModel.preferences.webtoonDisableZoomOut,
+@Composable
+internal fun WebtoonSidePaddingItem(viewModel: ReaderSettingsViewModel) {
+    val numberFormat = remember { NumberFormat.getPercentInstance() }
+    val webtoonSidePadding by viewModel.preferences.webtoonSidePadding.collectAsState()
+    SliderItem(
+        value = webtoonSidePadding,
+        valueRange = ReaderPreferences.let { it.WEBTOON_PADDING_MIN..it.WEBTOON_PADDING_MAX },
+        label = stringResource(MR.strings.pref_webtoon_side_padding),
+        valueString = numberFormat.format(webtoonSidePadding / 100f),
+        onChange = {
+            viewModel.preferences.webtoonSidePadding.set(it)
+        },
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
 }
 

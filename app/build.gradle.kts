@@ -469,8 +469,14 @@ android {
         versionCode = versionCode!! * 100 + neiroRelease
         versionName = "$versionName.$neiroRelease"
         buildConfigField("int", "NEXT_BUILD", "0")
+        buildConfigField("String", "WEBGPU_VIEWER", "\"${neiro.versions.webgpuviewer.get()}\"")
+        // The ways to make the reader fail, see HighQualityTest
+        buildConfigField("boolean", "READER_TESTS", "false")
     }
     buildTypes {
+        listOf("debug", "benchmark").forEach { name ->
+            getByName(name) { buildConfigField("boolean", "READER_TESTS", "true") }
+        }
         // Neiro Next: a release of its own that installs next to Neiro and updates from the next-* tags
         create("next") {
             initWith(getByName("release"))

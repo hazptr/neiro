@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
@@ -94,6 +95,21 @@ internal object AppLineParts : AppLookParts() {
         enabled = button.enabled,
         hold = button.hold,
     )
+
+    @Composable
+    override fun secondButton(button: MainButton, modifier: Modifier) = LineButton(
+        text = button.label,
+        color = button.container,
+        onColor = button.content,
+        onClick = button.onClick,
+        modifier = modifier,
+        enabled = button.enabled,
+        inRow = true,
+        leading = button.leading,
+    )
+
+    override val secondGround: Color
+        @Composable get() = lerp(lookColors.bg, lookColors.ink, 0.16f)
 
     @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) = LineButton(

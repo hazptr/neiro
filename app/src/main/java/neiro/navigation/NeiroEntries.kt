@@ -15,6 +15,8 @@ import neiro.settings.AppearanceScreen
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.NeiroSettingsScreen
 import neiro.settings.SettingsPage
+import neiro.setup.RestoreFromRoute
+import neiro.setup.RestoreFromScreen
 import neiro.updates.LibraryUpdatesRoute
 import neiro.updates.LibraryUpdatesScreen
 import neiro.updates.UpdateHistoryRoute
@@ -51,6 +53,9 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<ExplorerSeriesRoute> { route ->
         ExplorerSeriesScreen(route)
+    }
+    entry<RestoreFromRoute> { route ->
+        RestoreFromScreen(route.withOptions)
     }
     entry<LibraryUpdatesRoute> {
         LibraryUpdatesScreen()
