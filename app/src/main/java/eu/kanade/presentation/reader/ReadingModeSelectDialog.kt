@@ -34,13 +34,15 @@ fun ReadingModeSelectDialog(
 ) {
     val manga by viewModel.mangaFlow.collectAsState()
     val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
+    val automatic by viewModel.automaticMode.collectAsState()
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         DialogContent(
             readingMode = readingMode,
+            automatic = automatic,
             onChangeReadingMode = {
                 viewModel.setReadingMode(it)
-                onChange(it.stringRes)
+                onChange((automatic?.takeIf { _ -> it == ReadingMode.DEFAULT } ?: it).stringRes)
                 onDismissRequest()
             },
         )
@@ -51,15 +53,19 @@ fun ReadingModeSelectDialog(
 private fun DialogContent(
     readingMode: ReadingMode,
     onChangeReadingMode: (ReadingMode) -> Unit,
+    automatic: ReadingMode? = null,
 ) {
     var selected by remember { mutableStateOf(readingMode) }
 
     ModeSelectionDialog(
-        onUseDefault = { onChangeReadingMode(ReadingMode.DEFAULT) }.takeIf { readingMode != ReadingMode.DEFAULT },
+        onUseDefault = { onChangeReadingMode(ReadingMode.DEFAULT) }.takeIf {
+            readingMode != ReadingMode.DEFAULT &&
+                automatic == null
+        },
         onApply = { onChangeReadingMode(selected) },
     ) {
         SettingsIconGrid(MR.strings.pref_category_reading_mode) {
-            items(ReadingModesWithoutDefault) { mode ->
+            items(if (automatic != null) ReadingMode.entries else ReadingModesWithoutDefault) { mode ->
                 IconToggleButton(
                     checked = mode == selected,
                     onCheckedChange = {
@@ -67,7 +73,7 @@ private fun DialogContent(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     imageVector = mode.icon,
-                    title = stringResource(mode.stringRes),
+                    title = neiro.reader.modeName(mode, automatic),
                 )
             }
         }

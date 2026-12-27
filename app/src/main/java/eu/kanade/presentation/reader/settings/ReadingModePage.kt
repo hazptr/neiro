@@ -35,12 +35,13 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
     HeadingItem(MR.strings.pref_category_for_this_series)
     val manga by viewModel.mangaFlow.collectAsState()
     val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
+    val automatic by viewModel.automaticMode.collectAsState()
     SettingsChipRow(MR.strings.pref_category_reading_mode) {
         ReadingMode.entries.forEach {
             FilterChip(
                 selected = it == readingMode,
                 onClick = { viewModel.setReadingMode(it) },
-                label = { Text(stringResource(it.stringRes)) },
+                label = { Text(neiro.reader.modeName(it, automatic)) },
             )
         }
     }

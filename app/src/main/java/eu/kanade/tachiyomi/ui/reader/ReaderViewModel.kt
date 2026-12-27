@@ -131,6 +131,7 @@ class ReaderViewModel(
     private val downloadCache: DownloadCache,
     private val chapterAudio: ChapterAudioSupport,
     readingLog: neiro.readinglog.ReadingLog,
+    private val automaticMode: neiro.reader.AutomaticMode,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -148,6 +149,14 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
+
+    private val neiroFirstOpening = neiro.reader.FirstOpening(
+        automaticMode,
+        chapterCache,
+        viewModelScope,
+        state,
+        show = { mode -> mutableState.update { it.copy(automaticMode = mode) } },
+    )
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.
@@ -372,7 +381,7 @@ class ReaderViewModel(
                 val manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
                 val source = sourceManager.getOrStub(manga.source)
                 incognitoMode = getIncognitoState.await(manga.source)
-                mutableState.update { it.copy(manga = manga, source = source) }
+                mutableState.update { it.copy(manga = manga, source = source, automaticMode = automaticMode.of(manga)) }
                 if (chapterId == -1L) chapterId = initialChapterId
 
                 loader = ChapterLoader(
@@ -410,6 +419,12 @@ class ReaderViewModel(
         chapter: ReaderChapter,
     ): ViewerChapters {
         loader.loadChapter(chapter)
+        neiroFirstOpening.opened(
+            manga = manga!!,
+            chapter = chapter,
+            at = if (chapterPageIndex >= 0) chapterPageIndex else chapter.requestedPage,
+            incognito = incognitoMode,
+        )
 
         val chapterPos = chapterList.indexOf(chapter)
         val newChapters = ViewerChapters(
@@ -913,7 +928,7 @@ class ReaderViewModel(
      * Returns the viewer position used by this manga or the default one.
      */
     fun getMangaReadingMode(resolveDefault: Boolean = true): Int {
-        val default = readerPreferences.defaultReadingMode.get()
+        val default = state.value.automaticMode?.flagValue ?: readerPreferences.defaultReadingMode.get()
         val readingMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
         return when {
             resolveDefault && readingMode == ReadingMode.DEFAULT -> default
@@ -1193,6 +1208,8 @@ class ReaderViewModel(
         val currentPage: Int = -1,
         val dialog: Dialog? = null,
         val menuVisible: Boolean = false,
+        /** Neiro: what the default comes to for this series while it is Automatic. */
+        val automaticMode: ReadingMode? = null,
     ) {
         val currentChapter: ReaderChapter?
             get() = viewerChapters?.currChapter

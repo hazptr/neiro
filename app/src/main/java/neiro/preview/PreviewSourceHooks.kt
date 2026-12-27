@@ -9,12 +9,12 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import neiro.discover.DiscoverFetch
+import neiro.reader.toReaderMode
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
 import neiro.updates.UpdateStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.PreferredReadingMode
 import tachiyomi.domain.manga.repository.MangaRepository
 import kotlin.time.Clock
 
@@ -53,17 +53,11 @@ class PreviewSourceHooks(
         if (manga.preferredReadingMode != null) return
         if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
         try {
-            val mode = mangaRepository.getMangaById(manga.id).preferredReadingMode?.let(::readerMode) ?: return
+            val mode = mangaRepository.getMangaById(manga.id).preferredReadingMode?.toReaderMode() ?: return
             setMangaViewerFlags.awaitSetReadingMode(manga.id, mode.flagValue.toLong())
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Couldn't apply the source's reading mode" }
         }
     }
-}
-
-private fun readerMode(mode: PreferredReadingMode): ReadingMode = when (mode) {
-    PreferredReadingMode.RightToLeft -> ReadingMode.RIGHT_TO_LEFT
-    PreferredReadingMode.LeftToRight -> ReadingMode.LEFT_TO_RIGHT
-    PreferredReadingMode.LongStrip -> ReadingMode.WEBTOON
 }

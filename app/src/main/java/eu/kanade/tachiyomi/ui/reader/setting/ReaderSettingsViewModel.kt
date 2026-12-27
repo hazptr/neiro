@@ -47,12 +47,22 @@ class ReaderSettingsViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
+    /** Neiro: what the default comes to for the series while it is Automatic. */
+    val automaticMode = readerViewModel.state
+        .map { it.automaticMode }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, readerViewModel.state.value.automaticMode)
+
     /**
      * The reading mode the viewer is made for, with the default resolved.
      */
-    val readingMode = combine(mangaFlow, preferences.defaultReadingMode.changes()) { manga, default ->
+    val readingMode = combine(mangaFlow, preferences.defaultReadingMode.changes(), automaticMode) {
+            manga,
+            default,
+            automatic,
+        ->
         ReadingMode.fromPreference(manga?.readingMode?.toInt())
             .takeIf { it != ReadingMode.DEFAULT }
+            ?: automatic
             ?: ReadingMode.fromPreference(default)
     }
         .stateIn(
