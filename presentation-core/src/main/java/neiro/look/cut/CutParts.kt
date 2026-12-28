@@ -643,14 +643,14 @@ internal object CutParts : LookParts() {
     }
 
     @Composable
-    override fun progress(progress: () -> Float, modifier: Modifier): Boolean {
+    override fun progress(progress: () -> Float, modifier: Modifier, isStill: Boolean): Boolean {
         val colors = lookColors
         Spacer(
             modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f) }
-                .splitBar({ progress().coerceIn(0f, 1f) }, colors.ink, colors.tone),
+                .splitBar({ progress().coerceIn(0f, 1f) }, if (isStill) colors.mid else colors.ink, colors.tone),
         )
         return true
     }

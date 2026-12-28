@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
+import neiro.chapters.LockedFilterPreferences
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
@@ -65,6 +66,7 @@ class LibraryMerger(
     private val downloadFiles: DownloadFiles,
     private val messages: MigrationMessages,
     private val readingLog: ReadingLog,
+    private val lockedFilter: LockedFilterPreferences,
     private val context: Context,
 ) {
 
@@ -221,6 +223,7 @@ class LibraryMerger(
         }
         val memberUpdates = members.map { MangaUpdate(it.id) { favoriteAt = null } }
         updateManga.awaitAll(listOf(keeperUpdate) + memberUpdates)
+        if (!keeper.favorite) lockedFilter.copy(first, keeper)
         readingLog.merge(members.map { it.id }, keeper.id)
     }
 

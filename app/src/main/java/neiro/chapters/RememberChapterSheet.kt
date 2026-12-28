@@ -19,6 +19,7 @@ import neiro.thumbnails.setChapterThumbnailsShown
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsGraph
 import neiro.uploads.ChapterUploadsPreferences
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -114,11 +115,14 @@ fun rememberChapterSheetModel(
         shows = work.shows,
         usualGroup = work.usualGroup,
         work = work,
+        locked = series.listFilter.locked,
+        hasLocked = work.hasLocked,
     )
     val actions = ChapterSheetActions(
         onUnread = viewModel::setUnreadFilter,
         onDownloaded = viewModel::setDownloadedFilter,
         onBookmarked = viewModel::setBookmarkedFilter,
+        onLocked = { LockedFilterPreferences.instance.set(manga, it) },
         onLanguagesHidden = hiddenPreference::set,
         onOnePerChapter = { onePerChapter ->
             val newMode = if (onePerChapter) ChapterUploads.Mode.ONE_PER_CHAPTER else ChapterUploads.Mode.ALL_UPLOADS
@@ -163,6 +167,7 @@ fun rememberChapterSheetModel(
         onLanguageDisplay = { languagePreferences.setDisplay(manga, it) },
         onThumbnails = { setChapterThumbnailsShown(manga, it) },
         onClearFilters = {
+            LockedFilterPreferences.instance.set(manga, TriState.DISABLED)
             uploadsGraph.appScope.launch { uploadsGraph.mangaRepository.clearFilters(manga) }
         },
         onReset = viewModel::resetToDefaultSettings,
@@ -171,7 +176,7 @@ fun rememberChapterSheetModel(
     return state to actions
 }
 
-/** All of [manga]'s Show filters off at once: Mihon's setters each write the flags they were given. */
+/** All of [manga]'s Show filters that are Mihon's off at once: Mihon's setters each write the flags they were given. */
 internal suspend fun MangaRepository.clearFilters(manga: Manga) {
     val filters = Manga.CHAPTER_UNREAD_MASK or Manga.CHAPTER_DOWNLOADED_MASK or Manga.CHAPTER_BOOKMARKED_MASK
     val _ = update(MangaUpdate(manga.id) { chapterFlags = manga.chapterFlags and filters.inv() })

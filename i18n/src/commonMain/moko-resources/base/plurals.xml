@@ -341,6 +341,10 @@
         <item quantity="one">%1$s selected</item>
         <item quantity="other">%1$s selected</item>
     </plurals>
+    <plurals name="neiro_queue_failed">
+        <item quantity="one">%1$s chapter failed</item>
+        <item quantity="other">%1$s chapters failed</item>
+    </plurals>
     <plurals name="neiro_updates_keep_failing">
         <item quantity="one">%d series keeps failing</item>
         <item quantity="other">%d series keep failing</item>

@@ -152,6 +152,7 @@ private fun Uploads(
                         downloadStateProvider = { listed.downloadState },
                         downloadProgressProvider = { downloadProgress(upload.id) },
                         onClick = { onDownload(listOf(listed), it) },
+                        chapterId = upload.id,
                     )
                 }
             }

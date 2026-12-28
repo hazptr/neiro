@@ -8,13 +8,16 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import mihon.core.metro.metroGraph
+import neiro.chapters.LockedFilterPreferences
 import neiro.downloads.NotOnSource
 import neiro.preview.ChapterLanguageFilter
 import neiro.preview.ChapterLanguagePreferences
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.time.Instant
 
 /**
  * Mihon's chapter filters, plus Neiro's: the title's hidden languages ([ChapterLanguageFilter]), then one upload per
@@ -26,7 +29,8 @@ object ChapterListFilter {
      * What the filter reads for one title: its [hiddenLanguages], its uploads [mode] and group [order] (its own or the
      * defaults), and, only for One per chapter, the URLs of its rows kept after the source dropped them ([keptUrls]),
      * its [picks] and where its [downloads] are. Equal settings filter alike, so a state holding them changes when they
-     * do.
+     * do. The Locked filter is one of Mihon's kind, applied after these and in no count: [locked] and when a chapter last
+     * opened under it ([openedAt]) are here for such a state alone.
      */
     @Immutable
     data class Settings(
@@ -36,6 +40,8 @@ object ChapterListFilter {
         val keptUrls: Set<String>,
         val picks: List<UploadPick> = emptyList(),
         val downloads: SeriesDownloads? = null,
+        val locked: TriState = TriState.DISABLED,
+        val openedAt: Instant? = null,
     ) {
         /** Whether the settings can hide any chapter. */
         val filters: Boolean
@@ -56,7 +62,7 @@ object ChapterListFilter {
                     picks = uploads.picks(manga).get(),
                     downloads = SeriesDownloads.of(manga),
                     kept = { NotOnSource.kept(manga).keys },
-                )
+                ).copy(locked = LockedFilterPreferences.instance.filter(manga))
             }
 
             /** The settings of a title in [mode]; [kept] is read only for One per chapter. */

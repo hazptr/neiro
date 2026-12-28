@@ -192,7 +192,7 @@ internal val ChapterSheetSection.title: StringResource
         ChapterSheetSection.DISPLAY -> MR.strings.action_display
     }
 
-/** Unread, Downloaded and Bookmarked, each cycling off, only, hide. */
+/** Unread, Downloaded, Bookmarked and, for a title with locked chapters, Locked, each cycling off, only, hide. */
 @Composable
 fun ShowSection(state: ChapterSheetState, actions: ChapterSheetActions) {
     Section(ChapterSheetSection.SHOW) {
@@ -205,6 +205,7 @@ fun ShowSection(state: ChapterSheetState, actions: ChapterSheetActions) {
                 enabled = !state.downloadedLocked,
             )
             ShowChip(MR.strings.action_filter_bookmarked, state.bookmarked, onClick = actions.onBookmarked)
+            if (state.lockedOffered) ShowChip(MR.strings.preview_locked, state.locked, onClick = actions.onLocked)
         }
     }
 }

@@ -38,8 +38,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -59,6 +59,7 @@ import mihon.presentation.core.util.isTabletUi
 import neiro.browse.AddStoreDialog
 import neiro.browse.MigrateSourcesRoute
 import neiro.downloads.DownloadLocation
+import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.AlertDialog
 import neiro.look.LinearProgressIndicator
 import neiro.look.appLook
@@ -126,6 +127,7 @@ private fun settling(need: Need?): () -> Unit {
                 graph.restore.failed.set(0)
             }
             Need.FolderGone -> DownloadLocation.choose(graph.restore.startFolder())
+            Need.NoSpace -> navigator.push(DownloadsExplorerRoute())
             is Need.Moving -> DownloadLocation.graph().ownDownloads.cancel()
             is Need.NotMoved -> notMoved = need
             is Need.OldMusic -> context.metroGraph<OldMusicGraph>().oldMusic.settle(need.line)
@@ -155,9 +157,9 @@ fun NeedRow(title: String, icon: ImageVector, onPreferenceClick: () -> Unit, abo
     )
 }
 
-/** Settles a [need] in one tap: what it is, and what that does. */
+/** Settles a [need] in one tap: what it is, and what that does. TalkBack says it as it appears when it [isSaid]. */
 @Composable
-internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
+internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean = false) {
     val settle = settling(need)
     val oldMusic = (need as? Need.OldMusic)?.line
     if (oldMusic is OldMusicLine.Ask) {
@@ -187,7 +189,7 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
             else -> null
         },
         share = need.share,
-        lines = if (isMatching) 3 else 1,
+        isSaid = isSaid,
         leading = if (isMatching) {
             { MangaBakaFace(24.dp) }
         } else {
@@ -214,41 +216,49 @@ private fun ForgetsOnceSeen(need: Need.Matched) {
 
 private const val SEEN_MS = 6_000L
 
-/** One line of [text] and what a tap does; [running] is what TalkBack says in its place, [share] how much of it is done. */
+/**
+ * One line of [text] and what a tap does, if anything; the [action] goes under a text it doesn't fit beside. [running] is
+ * what TalkBack says in its place, [share] how much of it is done. With [isSaid] TalkBack says the line as it changes.
+ */
 @Composable
 internal fun ActionLine(
     text: String,
-    action: String,
+    action: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     running: String? = null,
     share: Float? = null,
-    lines: Int = 1,
+    isSaid: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Box(
-        modifier = modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier.fillMaxWidth()
+            .then(
+                if (action != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {}
+                },
+            )
+            .then(if (isSaid) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Row(
-            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = appLook.margin),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .padding(horizontal = appLook.margin, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            leading?.invoke()
-            Text(
-                text = text,
-                modifier = Modifier.weight(1f).then(
-                    // Off the bar under it
-                    if (lines >
-                        1
-                    ) {
-                        Modifier.padding(top = 6.dp, bottom = if (share != null) 10.dp else 6.dp)
-                    } else {
-                        Modifier
-                    },
-                ).then(
-                    if (running == null) {
+            Row(
+                modifier = Modifier.padding(end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                leading?.invoke()
+                Text(
+                    text = text,
+                    modifier = if (running == null) {
                         Modifier
                     } else {
                         Modifier.clearAndSetSemantics {
@@ -256,18 +266,16 @@ internal fun ActionLine(
                             liveRegion = LiveRegionMode.Polite
                         }
                     },
-                ),
-                color = lookColors.ink,
-                style = MaterialTheme.typography.bodyLarge.let {
-                    if (lines > 1) it.copy(lineBreak = LineBreak.Heading) else it
-                },
-                maxLines = lines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Answer(action, lookColors.accent)
+                    color = lookColors.ink,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            action?.let { Answer(it, lookColors.accent) }
         }
         if (share != null) {
-            LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(horizontal = appLook.margin))
+            Box(if (isSaid) Modifier.clearAndSetSemantics {} else Modifier) {
+                LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(horizontal = appLook.margin))
+            }
         }
     }
 }
@@ -399,6 +407,7 @@ internal fun needText(need: Need): String = when (need) {
     is Need.Elsewhere -> stringResource(MR.strings.neiro_sources_elsewhere, need.sources.size)
     is Need.NotRestored -> stringResource(MR.strings.neiro_restore_failed, need.count)
     Need.FolderGone -> stringResource(MR.strings.neiro_old_music_lost)
+    Need.NoSpace -> stringResource(MR.strings.neiro_old_music_space)
     is Need.Moving -> stringResource(MR.strings.neiro_migration_moving)
     is Need.NotMoved -> stringResource(MR.strings.neiro_storage_not_moved)
     is Need.OldMusic -> oldMusicText(need.line)
@@ -427,6 +436,7 @@ private val Need.action: StringResource
         is Need.Matching, is Need.Matched,
         -> MR.strings.neiro_setup_show
         Need.FolderGone -> MR.strings.neiro_setup_choose
+        Need.NoSpace -> MR.strings.neiro_queue_free_up
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
         Need.Tracking -> MR.strings.neiro_tracking_set_up

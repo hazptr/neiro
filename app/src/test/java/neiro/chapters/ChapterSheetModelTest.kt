@@ -32,6 +32,8 @@ class ChapterSheetModelTest {
         bookmarked: TriState = TriState.DISABLED,
         languages: List<ChapterLanguage> = listOf(en, es),
         hidden: Set<String> = emptySet(),
+        locked: TriState = TriState.DISABLED,
+        hasLocked: Boolean = false,
         groups: GroupsSummary = GroupsSummary(ChapterUploads.Mode.ALL_UPLOADS, shown = 2, total = 2),
     ) = ChapterSheetState(
         unread = unread,
@@ -50,6 +52,8 @@ class ChapterSheetModelTest {
         displayMode = Manga.CHAPTER_DISPLAY_NAME,
         languageDisplay = ChapterLanguageDisplay.NAME,
         thumbnails = true,
+        locked = locked,
+        hasLocked = hasLocked,
     )
 
     @Test
@@ -63,9 +67,10 @@ class ChapterSheetModelTest {
             unread = TriState.ENABLED_IS,
             downloaded = TriState.ENABLED_NOT,
             bookmarked = TriState.ENABLED_NOT,
+            locked = TriState.ENABLED_NOT,
             hidden = setOf("es-419"),
             groups = GroupsSummary(ChapterUploads.Mode.ONE_PER_CHAPTER, shown = 1, total = 3),
-        ).activeCount shouldBe 4
+        ).activeCount shouldBe 5
     }
 
     @Test
@@ -88,6 +93,15 @@ class ChapterSheetModelTest {
             MR.strings.neiro_not_downloaded,
             MR.strings.neiro_not_bookmarked,
         )
+    }
+
+    @Test
+    fun `Locked is named, and offered for a title with locked chapters or while it is on`() {
+        state(locked = TriState.ENABLED_IS).filterNames shouldBe listOf(MR.strings.preview_locked)
+        state(locked = TriState.ENABLED_NOT).filterNames shouldBe listOf(MR.strings.neiro_not_locked)
+        state().lockedOffered shouldBe false
+        state(hasLocked = true).lockedOffered shouldBe true
+        state(locked = TriState.ENABLED_NOT).lockedOffered shouldBe true
     }
 
     @Test

@@ -108,6 +108,8 @@ import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.GroupsSummary
 import neiro.discover.TryNextSeries
+import neiro.downloads.QueueStatus
+import neiro.downloads.QueueWait
 import neiro.home.Away
 import neiro.home.HomeActions
 import neiro.home.HomeContent
@@ -320,6 +322,12 @@ internal val screens: Map<String, Screen> = linkedMapOf(
         AtSide { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } }
     },
     "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
+    "queue" to { Queue(QueueStatus.Running) },
+    "queue-waiting" to { Queue(QueueStatus.Waiting(QueueWait.WIFI)) },
+    "queue-paused" to { Queue(QueueStatus.Paused, hasFailed = false) },
+    "queue-failed" to { Queue(QueueStatus.Failed, hasQueued = false) },
+    "queue-lines" to { QueueLines() },
+    "more" to { Tab(TopLevelRoute.More) { More() } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
     "toasts" to { Toasts() },
     "settings" to { SettingsMainScreen.Content() },
@@ -568,7 +576,7 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
         work = work,
     )
     val noActions = ChapterSheetActions(
-        {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},
     )
     MangaScreen(
         state = state,

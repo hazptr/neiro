@@ -26,6 +26,7 @@ import neiro.migration.SafStorage
 import neiro.oldmusic.SafMusicFiles
 import neiro.storage.DownloadsMove
 import neiro.storage.hasFolder
+import neiro.storage.isMoving
 import neiro.storage.ownDownloads
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -133,6 +134,8 @@ class OwnDownloads(
 
     /** For [OwnDownloadsWorker]. */
     internal suspend fun run() = working.withLock {
+        // The last run was stopped before it did
+        if (!preferences.isMoving) downloadManager.goOn()
         try {
             if (move.get() == DownloadsMove.COPYING) copy()
             if (move.get() == DownloadsMove.BACK) takeBack()
@@ -143,6 +146,7 @@ class OwnDownloads(
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Moving the downloads to the folder picked stopped" }
+            if (!preferences.isMoving) downloadManager.goOn()
             // A folder that is gone is said by itself, and what is only left to delete is by nobody
             val isStuck = move.get() == DownloadsMove.COPYING && !DownloadLocation.isGone()
             _state.value = if (isStuck) MoveState.Stuck((e as? NotMovedException)?.space) else null
@@ -207,7 +211,7 @@ class OwnDownloads(
         ?.createDirectory("downloads")?.uri?.toString()
 
     private suspend fun pauseDownloads() {
-        if (downloadManager.isDownloaderRunning.first()) downloadManager.pauseDownloads()
+        if (downloadManager.isDownloaderRunning.first()) downloadManager.holdForMove()
     }
 
     companion object {

@@ -71,6 +71,8 @@ data class ChapterRow(
     val isRailAtEnd: Boolean = false,
     /** The other uploads of the chapter, which the row stands for. */
     val uploads: SeriesUploads? = null,
+    /** The chapter's id. */
+    val id: Long = -1,
     /** Whether they are listed under it, and what turns that. */
     val isOpen: Boolean = false,
     val onUploads: () -> Unit = {},
@@ -130,6 +132,7 @@ internal fun chapterRow(chapter: Chapter, now: Long, languageName: (String) -> S
         views = chapter.stats.views?.takeIf { it > 0 },
         likes = chapter.stats.likes?.takeIf { it > 0 },
         hasMusic = chapter.hasMusic,
+        id = chapter.id,
     )
 }
 

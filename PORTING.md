@@ -282,7 +282,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ChapterThumbnailImage` and `asMangaCover` imports go).
   Mihon's `chapterThumbnailRatio` still sizes the image.
 - **Set as default and Reset** of the chapter settings cover Neiro's own too (thumbnails, chapter languages, chapter
-  order): `MangaViewModel.setCurrentSettingsAsDefault` first calls `neiro.series.setChapterSettingsAsDefault` (ahead of Mihon's
+  order, the Locked filter): `MangaViewModel.setCurrentSettingsAsDefault` first calls `neiro.series.setChapterSettingsAsDefault` (ahead of Mihon's
   own defaults, whose old sort the chapter order needs) and
   `resetToDefaultSettings` calls `neiro.series.resetChapterSettings`.
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
@@ -297,7 +297,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro_languages_*` strings.
 - **Chapter sheet:** the series page's chapter settings are one bottom sheet, `neiro.chapters.ChapterSheet`, in
   place of Mihon's tabbed `ChapterSettingsDialog` (unused; only the line below differs from Mihon):
-  Groups, Show chips (Mihon's three filters), Languages, Sort, Display, and a footer with Reset and "Use for all
+  Groups, Show chips (Mihon's three filters and Locked), Languages, Sort, Display, and a footer with Reset and "Use for all
   series". Its Groups row opens the same sheet with only the Groups section (One per chapter, the group list with
   visibility and drag order), which replaces Mihon's `ScanlatorFilterDialog`. Changes apply at once. Each section is its
   own composable over `ChapterSheetState` and `ChapterSheetActions`; `ChapterSheet` takes the sections to show. Hooks:
@@ -768,6 +768,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the selection bar's Download in Mihon's `MangaScreen` takes one more condition. `OpenedChapters` downloads the ones a
   library update finds open: in `LibraryUpdateWorker` it is made in `doWork` before `lastUpdatedTimestamp` is set, asked
   before and after `updateManga`, and one line starts the downloads when there are no new chapters.
+- **Locked filter:** the chapter sheet's Locked chip (`neiro.chapters.LockedFilter`, the same check as the downloads') is a
+  series setting, `chapters_locked`, over the default `pref_neiro_chapters_locked`: `chapterFlags` is shared with Mihon and
+  its forks through backups, and Mihon's default clears bits it doesn't know. It filters where Mihon's bookmarked filter
+  does and, like that, not the library's counts. Hooks: one line in each `applyFilters` (`ChapterFilter.kt` twice,
+  `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `ChapterListFilter`'s, one more condition in
+  `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes, and one
+  line in `MigrateMangaUseCase` before `AutoTracking`'s. The string `neiro_not_locked`.
 - **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
   `AndroidStorageFolderProvider.directory`), so with none picked Mihon's storage puts downloads there. `StorageManager`
   gains a line in `getDownloadsDirectory` (while downloads are on their way to a folder just picked they are still in the
@@ -794,6 +801,37 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String
   `neiro_storage_failed_to_create_file`.
+- **Download queue that goes on by itself:** `neiro.downloads.DownloadQueue` keeps the user's pause, why each chapter
+  failed (those stay in the queue as ERROR until the user retries them) and which may use mobile data; `QueueWork` is what `DownloadWorker.doWork` runs, in place of Mihon's body and its
+  `networkIssue` (the work has a network constraint, and one that has to wait ends and starts again). Touch points:
+  - `Downloader`, with a `neiroQueue` parameter: `neiroQueue.follow` ends the restore in `init`; `hold` and `failed` are
+    ours, the latter in place of `onError` and `stopIfCurrent` in `launchDownloadJob`; `neiroQueue.failed` runs before each
+    `status = ERROR` in `downloadChapter`, whose block for too little space throws a `QueueWaitException`; `startLocked`
+    takes `neiroQueue.toRun` and stops at none, where `editQueue` then calls `stopLocked`; `updateQueue` leaves failed
+    chapters as they are; the two picks of chapters in `launchDownloaderJob` and `launchSourceJob` and
+    `areAllDownloadsFinished` ask `neiroQueue.mayRun`; `stopIfFinished` isn't cancelled; `queueChapters` starts a queue of nothing but failed ones, and waits
+    for the restore as `updateQueue` does.
+  - `DownloadManager`, with the same parameter: `startDownloads` leaves a paused queue alone, `startDownloadNow` ends the
+    pause, and `queueStatus`, `downloadFailures`, `resumeDownloads`, `retryDownloads`, `useMobileData`, `stopMobileData`,
+    `goOn` and `holdForMove` are ours.
+  - Resume in `DownloadQueueViewModel` and `NotificationReceiver` calls `resumeDownloads`; `MangaViewModel` and
+    `UpdatesViewModel` call `retryDownloads` for failed chapters; `LibraryUpdateWorker.doWork`'s `finally` calls `goOn`,
+    and so does `DownloadFolderHost` when the app opens.
+- **What the download queue waits for, and what failed:** `neiro.downloads.QueueSights` has what the app shows of the queue,
+  `QueueNotes` when its two notifications come and go, `QueueNotifications` how they look (with `QueueReceiver` in the
+  manifest). Touch points:
+  - `DownloadQueueViewModel.state` is a `QueuePage`, which is the list of Mihon's sections without the failed chapters;
+    `isDownloaderRunning` went and `retry` is ours.
+  - `DownloadQueueScreen`: `topBar = withQueueLine(...)`, the button goes by `goesOn`, the menu by `isBlank`, Sort by
+    whether there are sections, and `rememberFailedChapters` goes with the list. The view model is a parameter for the
+    pictures.
+  - `DownloadQueueList`: `failed?.over(this)` and `failed?.after(this)` round the sections, and `isStill` on the progress
+    line. Its keys stay strings.
+  - `Downloader`: no `notifier.onError` any more, `DownloadQueue.failed` notifies; `sayPaused` in place of
+    `notifier.onPaused`; what leaves the queue is NOT_DOWNLOADED also when it had failed.
+  - `DownloadManager.downloadChapters` has `isAsked`, false for downloads ahead in `ReaderViewModel` and for new chapters
+    in `MangaViewModel`; it, `startDownloadNow` and `retryDownloads` end with `neiroQueue.asked`.
+  - `MoreScreen`: `queueRow` in place of the queue's row. `ChapterDownloadIndicator` passes a `chapterId` on.
 - **Invalid backup reason:** `RestoreBackupViewModel.validate` builds its `InvalidRestore` message with
   `neiro.backup.BackupErrors.reported(e, uri)` instead of `e.message`, so the restore screen shows the reader's reason
   under "Backup file is corrupted" and the error is logged with its causes.

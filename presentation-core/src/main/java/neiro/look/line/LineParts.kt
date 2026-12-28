@@ -391,12 +391,12 @@ internal object LineParts : LookParts() {
     }
 
     @Composable
-    override fun progress(progress: () -> Float, modifier: Modifier): Boolean {
+    override fun progress(progress: () -> Float, modifier: Modifier, isStill: Boolean): Boolean {
         val colors = lookColors
         val still = Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f) }
         Spacer(
             modifier.then(still).fillMaxWidth().heightIn(min = 8.dp).drawBehind {
-                fromStart { way(progress(), center.y, colors.accent, colors.rule, 4.5.dp) }
+                fromStart { way(progress(), center.y, if (isStill) colors.mid else colors.accent, colors.rule, 4.5.dp) }
             },
         )
         return true

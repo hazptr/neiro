@@ -14,6 +14,7 @@ import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 
 /** What the language line and the filtered line go by. */
@@ -66,6 +67,7 @@ class ChapterLinesTest {
         flags: Long = 0,
         hidden: Set<String> = emptySet(),
         mode: ChapterUploads.Mode = ChapterUploads.Mode.ALL_UPLOADS,
+        locked: TriState = TriState.DISABLED,
     ) = MangaViewModel.State.Success(
         manga = Manga.create().copy(id = 1, source = 7, chapterFlags = flags),
         source = mockk(),
@@ -77,11 +79,14 @@ class ChapterLinesTest {
             chapter(3, 1, "fr", read = true),
             chapter(4, 2, "en", read = true),
             chapter(5, 3, "en", read = false),
-            chapter(6, 3, "fr", read = false),
+            chapter(6, 3, "fr", read = false).let {
+                it.copy(chapter = it.chapter.copy(contentAccess = ContentAccess.Locked))
+            },
         ),
         availableScanlators = emptySet(),
         excludedScanlators = emptySet(),
-        listFilter = ChapterListFilter.Settings.from(hidden, mode, order = emptyList()) { emptySet() },
+        listFilter = ChapterListFilter.Settings.from(hidden, mode, order = emptyList()) { emptySet() }
+            .copy(locked = locked),
     )
 
     @Test
@@ -100,5 +105,13 @@ class ChapterLinesTest {
         series(unread, hidden = setOf("fr")).filteredOut shouldBe 3
         series(unread, hidden = setOf("fr"), mode = ChapterUploads.Mode.ONE_PER_CHAPTER).filteredOut shouldBe 2
         series(Manga.CHAPTER_SHOW_READ, hidden = setOf("fr")).filteredOut shouldBe 1
+    }
+
+    @Test
+    fun `the Locked filter is a filter`() {
+        val without = series(locked = TriState.ENABLED_NOT)
+        without.filterActive shouldBe true
+        without.filteredOut shouldBe 1
+        series(locked = TriState.ENABLED_IS).processedChapters.map { it.id } shouldBe listOf(6L)
     }
 }

@@ -76,6 +76,7 @@ class LibraryMergerTest {
         downloadFiles = downloadFiles,
         messages = messages,
         readingLog = mockk(relaxed = true),
+        lockedFilter = mockk(relaxed = true),
         context = mockk(relaxed = true),
     )
 

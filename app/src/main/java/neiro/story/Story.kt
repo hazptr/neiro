@@ -32,6 +32,7 @@ import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
 import neiro.home.HomePreferences
 import neiro.look.BarScroll
+import neiro.look.FoldPart
 import neiro.look.ListUnfolds
 import neiro.look.PaneUnfolds
 import neiro.look.SeriesOpening
@@ -229,7 +230,7 @@ internal class StoryView(
     fun toggleFold(chapters: StoryList) {
         val isOpening = !foldOpen
         val part = unfolds.parts.firstNotNullOfOrNull { it as? FoldPart }
-            ?: FoldPart.of(chapters, unfolds, isOpening)?.also { cut = it.rows }
+            ?: chapters.foldPart(unfolds, isOpening)?.also { cut = it.rows }
         foldOpen = isOpening
         isFoldListed = true
         val onEnd = {

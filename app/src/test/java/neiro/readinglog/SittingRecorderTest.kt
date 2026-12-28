@@ -30,12 +30,14 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import neiro.chapters.LockedFilterPreferences
 import neiro.db.TestDatabase
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -137,8 +139,10 @@ class SittingRecorderTest {
     private fun readerLeft(incognito: Boolean) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
-        mockkObject(ChapterListFilter.Settings.Companion)
+        mockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
         try {
+            val lockedFilter = mockk<LockedFilterPreferences> { every { filter(any()) } returns TriState.DISABLED }
+            every { LockedFilterPreferences.instance } returns lockedFilter
             every { ChapterListFilter.Settings.of(any()) } returns
                 ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
             coEvery { anyConstructed<ChapterLoader>().loadChapter(any()) } answers {
@@ -200,7 +204,7 @@ class SittingRecorderTest {
             t.column("SELECT count(*) FROM history") shouldBe listOf(if (incognito) "0" else "1")
             written
         } finally {
-            unmockkObject(ChapterListFilter.Settings.Companion)
+            unmockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
             unmockkConstructor(ChapterLoader::class)
             Dispatchers.resetMain()
         }

@@ -45,6 +45,7 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
  * Everything the chapter sheet shows for one title.
  *
  * @property downloadedLocked whether the app's downloaded-only mode holds [downloaded] on Only.
+ * @property locked the filter of locked chapters, offered when the title [hasLocked] ones or it is on ([lockedOffered]).
  * @property languages the title's languages and their labels ([ChapterLanguageFilter.labels]).
  * @property hiddenLanguages the keys of the hidden languages.
  * @property groupRows the title's groups in the list's order ([sortGroupRows]); null until known.
@@ -84,6 +85,8 @@ data class ChapterSheetState(
     val shows: Map<String, Int> = emptyMap(),
     val usualGroup: String? = null,
     val work: ChapterWork? = null,
+    val locked: TriState = TriState.DISABLED,
+    val hasLocked: Boolean = false,
 ) {
 
     /**
@@ -95,6 +98,7 @@ data class ChapterSheetState(
             unread != TriState.DISABLED,
             !downloadedLocked && downloaded != TriState.DISABLED,
             bookmarked != TriState.DISABLED,
+            locked != TriState.DISABLED,
             groups.shown < groups.total,
         ).count { it }
 
@@ -104,7 +108,11 @@ data class ChapterSheetState(
             unread.name(MR.strings.action_filter_unread, MR.strings.label_read_chapters),
             downloaded.name(MR.strings.label_downloaded, MR.strings.neiro_not_downloaded),
             bookmarked.name(MR.strings.action_filter_bookmarked, MR.strings.neiro_not_bookmarked),
+            locked.name(MR.strings.preview_locked, MR.strings.neiro_not_locked),
         )
+
+    val lockedOffered: Boolean
+        get() = hasLocked || locked != TriState.DISABLED
 
     /** Those of [languages] that aren't hidden. */
     val shownLanguages: List<Pair<ChapterLanguage, String>>
@@ -161,6 +169,7 @@ class ChapterSheetActions(
     val onUnread: (TriState) -> Unit,
     val onDownloaded: (TriState) -> Unit,
     val onBookmarked: (TriState) -> Unit,
+    val onLocked: (TriState) -> Unit,
     val onLanguagesHidden: (Set<String>) -> Unit,
     val onOnePerChapter: (Boolean) -> Unit,
     val onGroupsHidden: (Set<String>) -> Unit,

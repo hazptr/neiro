@@ -20,6 +20,7 @@ import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
 import neiro.downloads.MoveState
 import neiro.downloads.OwnDownloads
+import neiro.downloads.QueueSights
 import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
 import neiro.track.AutoTracking
@@ -49,6 +50,9 @@ sealed interface Need {
     /** The folder picked is gone, its card or the app's access to it. */
     data object FolderGone : Need
 
+    /** The download queue stands still for want of it. */
+    data object NoSpace : Need
+
     /** Downloads are on their way from the app's own storage to the folder picked. */
     data class Moving(val share: Float) : Need
 
@@ -71,14 +75,17 @@ sealed interface Need {
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
-            is BadFile, is Updating, is NotRestored, FolderGone, is Moving, is NotMoved,
+            is BadFile, is Updating, is NotRestored, FolderGone, NoSpace, is Moving, is NotMoved,
             is OldMusic, is LoggedOut, is Matching, is Matched, Tracking,
             -> false
         }
 
     val isAboutStorage: Boolean
-        get() = this is NotRestored || this is FolderGone || this is NotMoved ||
-            this is OldMusic
+        get() = this is NotRestored || this is FolderGone || this is NoSpace ||
+            this is NotMoved || this is OldMusic
+
+    /** The download queue doesn't go on before the user has seen to it. */
+    val stopsDownloads: Boolean get() = this is FolderGone || this is NoSpace
 }
 
 internal data class NeedFacts(
@@ -93,6 +100,7 @@ internal data class NeedFacts(
     val updating: RunningUpdate? = null,
     val notRestored: Int = 0,
     val folderGone: Boolean = false,
+    val noSpace: Boolean = false,
     val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
     val loggedOut: Int = 0,
@@ -123,7 +131,11 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
     }
     facts.updating?.let { add(Need.Updating(it.done, it.total)) }
     if (facts.notRestored > 0) add(Need.NotRestored(facts.notRestored))
-    if (facts.folderGone) add(Need.FolderGone)
+    if (facts.folderGone) {
+        add(Need.FolderGone)
+    } else if (facts.noSpace) {
+        add(Need.NoSpace)
+    }
     when (facts.move) {
         null -> Unit
         is MoveState.Running -> add(Need.Moving(facts.move.share))
@@ -154,6 +166,7 @@ class Needs(
     updates: UpdateRuns,
     autoTracking: AutoTracking,
     trackingAnswers: TrackingAnswers,
+    queue: QueueSights,
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
 
@@ -182,7 +195,8 @@ class Needs(
         storagePreferences.baseStorageDirectory.changes(),
         DownloadLocation.picks,
         ownDownloads.state,
-    ) { _, _, move -> NeedFacts(folderGone = DownloadLocation.isGone(), move = move) }
+        queue.lacksSpace,
+    ) { _, _, move, noSpace -> NeedFacts(folderGone = DownloadLocation.isGone(), noSpace = noSpace, move = move) }
 
     private val loggedOut = combine(
         db.followed("manga_track").map {
@@ -229,6 +243,7 @@ class Needs(
                     problem = restore.problem,
                     notRestored = restore.notRestored,
                     folderGone = storage.folderGone,
+                    noSpace = storage.noSpace,
                     move = storage.move,
                     oldMusic = atWork.oldMusic,
                     updating = atWork.updating,

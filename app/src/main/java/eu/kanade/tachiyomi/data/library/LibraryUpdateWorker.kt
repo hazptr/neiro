@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -147,6 +148,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 }
             } finally {
                 notifier.cancelProgressNotification()
+                // Also when it was stopped before it could start what it queued
+                withContext(NonCancellable) { downloadManager.goOn() }
             }
         }
     }

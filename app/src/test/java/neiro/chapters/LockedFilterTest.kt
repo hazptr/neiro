@@ -1,0 +1,181 @@
+package neiro.chapters
+
+import eu.kanade.domain.chapter.model.applyFilters
+import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.ui.manga.ChapterList
+import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import neiro.db.TestDatabase
+import neiro.series.FakeSharedPreferences
+import neiro.series.SeriesSettings
+import neiro.uploads.ChapterListFilter
+import neiro.uploads.ChapterUploads
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.TriState
+import tachiyomi.core.common.preference.TriState.DISABLED
+import tachiyomi.core.common.preference.TriState.ENABLED_IS
+import tachiyomi.core.common.preference.TriState.ENABLED_NOT
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
+import tachiyomi.domain.manga.model.Manga
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+
+class LockedFilterTest {
+
+    private val now = Clock.System.now()
+    private val chapters = listOf(
+        chapter(1, ContentAccess.Open),
+        chapter(2, ContentAccess.Unlocked),
+        chapter(3, ContentAccess.Scheduled(now - 1.hours)),
+        chapter(4, ContentAccess.Locked),
+        chapter(5, ContentAccess.Scheduled(now + 1.hours)),
+        chapter(6, ContentAccess.Open, "\uD83D\uDD12 Chapter 6"),
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val t = TestDatabase()
+    private val shared = FakeSharedPreferences()
+    private val settings = SeriesSettings(t.db, shared, scope, { false })
+    private val preferences = LockedFilterPreferences(shared, settings)
+
+    private val inLibrary = manga(1)
+    private val choosing = manga(2)
+    private val browsed = manga(3)
+    private val current = manga(4)
+    private val all = listOf(inLibrary, choosing, browsed, current)
+
+    init {
+        runBlocking {
+            all.forEach { t.manga(it.id, url = it.url, source = it.source, favorite = it.id <= 2) }
+        }
+    }
+
+    @AfterEach
+    fun close() {
+        scope.cancel()
+        t.close()
+    }
+
+    private fun manga(id: Long) = Manga.create().copy(id = id, source = 7, url = "/series/$id")
+
+    private fun chapter(id: Long, access: ContentAccess, name: String = "Chapter $id") =
+        Chapter.create().copy(id = id, url = "/$id", name = name, contentAccess = access)
+
+    private fun shown(filter: TriState) =
+        LockedFilter.apply(chapters.asSequence(), filter) { it }.map { it.id }.toList()
+
+    private fun <T> withFilter(manga: Manga, filter: TriState, block: () -> T): T {
+        preferences.set(manga, filter)
+        mockkObject(LockedFilterPreferences.Companion, ChapterListFilter.Settings.Companion)
+        return try {
+            every { LockedFilterPreferences.instance } returns preferences
+            every { ChapterListFilter.Settings.of(any()) } returns listed
+            block()
+        } finally {
+            unmockkObject(LockedFilterPreferences.Companion, ChapterListFilter.Settings.Companion)
+        }
+    }
+
+    private val listed =
+        ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
+
+    @Test
+    fun `only locked, without locked, off`() {
+        shown(DISABLED) shouldBe listOf(1L, 2L, 3L, 4L, 5L, 6L)
+        shown(ENABLED_IS) shouldBe listOf(4L, 5L, 6L)
+        shown(ENABLED_NOT) shouldBe listOf(1L, 2L, 3L)
+    }
+
+    @Test
+    fun `the reader skips hidden ones, but not the one opened, and only when it skips filtered`() {
+        fun read(filter: TriState, skips: Boolean, id: Long = 1) = withFilter(current, filter) {
+            LockedFilter.forReader(chapters, current, id, skips).map { it.id }
+        }
+        read(ENABLED_NOT, skips = true) shouldBe listOf(1L, 2L, 3L)
+        read(ENABLED_NOT, skips = true, id = 5) shouldBe listOf(1L, 2L, 3L, 5L)
+        read(ENABLED_IS, skips = true) shouldBe listOf(1L, 4L, 5L, 6L)
+        read(ENABLED_NOT, skips = false) shouldBe chapters.map { it.id }
+        read(DISABLED, skips = true) shouldBe chapters.map { it.id }
+    }
+
+    @Test
+    fun `the next unread chapter is one the filter leaves`(): Unit = withFilter(current, ENABLED_IS) {
+        val ascending = current.copy(chapterFlags = Manga.CHAPTER_SORT_ASC or Manga.CHAPTER_SORTING_ALPHABET)
+        // Its name starts with the lock, so it sorts last
+        chapters.applyFilters(ascending, false, mockk()).map { it.id } shouldBe listOf(4L, 5L, 6L)
+        chapters.getNextUnread(ascending, false, mockk())?.id shouldBe 4L
+        val items = chapters.map { ChapterList.Item(it, Download.State.NOT_DOWNLOADED) }
+        items.getNextUnread(ascending, false)?.id shouldBe 4L
+    }
+
+    @Test
+    fun `a chapter is listed once its time comes`() = runBlocking<Unit> {
+        val opening = listOf(chapter(1, ContentAccess.Scheduled(Clock.System.now() + 300.milliseconds)))
+        suspend fun states(filter: TriState) = LockedFilter.asChaptersOpen(
+            flowOf(listed.copy(locked = filter)),
+            settings = { it },
+            chapters = { opening },
+        ) { _, settings -> settings }
+            .toList()
+            .distinct()
+
+        val states = states(ENABLED_NOT)
+        states.map { it.openedAt } shouldBe
+            listOf(null, (opening.single().contentAccess as ContentAccess.Scheduled).unlockAt)
+        LockedFilter.apply(opening.asSequence(), ENABLED_NOT) { it }.toList() shouldBe opening
+        states(DISABLED) shouldBe listOf(listed)
+    }
+
+    @Test
+    fun `it is off by default, and kept by series`() = runBlocking<Unit> {
+        all.map(preferences::filter) shouldBe List(4) { DISABLED }
+        preferences.set(current, ENABLED_NOT)
+        settings.flush()
+        val again = LockedFilterPreferences(shared, SeriesSettings(t.db, shared, scope, { false }))
+        all.map(again::filter) shouldBe listOf(DISABLED, DISABLED, DISABLED, ENABLED_NOT)
+        again.reset(current)
+        again.filter(current) shouldBe DISABLED
+    }
+
+    @Test
+    fun `set as default is for new series, and library ones keep theirs`() = runBlocking<Unit> {
+        preferences.set(choosing, ENABLED_IS)
+        preferences.set(current, ENABLED_NOT)
+        preferences.setAsDefault(current, applyToExisting = false)
+        all.map(preferences::filter) shouldBe listOf(DISABLED, ENABLED_IS, ENABLED_NOT, ENABLED_NOT)
+        // Off is a choice of its own now
+        preferences.set(current, DISABLED)
+        preferences.filter(current) shouldBe DISABLED
+    }
+
+    @Test
+    fun `set as default for existing series too`() = runBlocking<Unit> {
+        preferences.set(choosing, ENABLED_IS)
+        preferences.set(current, ENABLED_NOT)
+        preferences.setAsDefault(current, applyToExisting = true)
+        all.map(preferences::filter) shouldBe List(4) { ENABLED_NOT }
+    }
+
+    @Test
+    fun `a migration takes it along, and off too`() {
+        preferences.set(inLibrary, ENABLED_NOT)
+        preferences.copy(inLibrary, browsed)
+        preferences.filter(browsed) shouldBe ENABLED_NOT
+        preferences.copy(choosing, browsed)
+        preferences.filter(browsed) shouldBe DISABLED
+    }
+}
