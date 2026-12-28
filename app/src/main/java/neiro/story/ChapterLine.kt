@@ -259,6 +259,7 @@ fun ChapterLine(
                 downloadStateProvider = downloadState,
                 downloadProgressProvider = downloadProgress,
                 onClick = { onDownloadClick?.invoke(it) },
+                chapterId = row.id,
             )
         }
     }

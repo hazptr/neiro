@@ -2,6 +2,7 @@ package neiro.downloads
 
 import androidx.work.ListenableWorker.Result
 import com.hippo.unifile.UniFile
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadNotifier
 import eu.kanade.tachiyomi.data.download.DownloadProvider
@@ -52,6 +53,7 @@ import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.milliseconds
@@ -94,6 +96,7 @@ class DownloadQueueTest {
     private var connection = WIFI
     private val connectionChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val said = CopyOnWriteArrayList<QueueWait?>()
+    private val messages = CopyOnWriteArrayList<StringResource>()
     private var restarts = 0
 
     private var isMoveStuck = false
@@ -104,7 +107,9 @@ class DownloadQueueTest {
             it.connection = { connection }
             it.connectionChanges = { connectionChanges }
             it.isMoveStuck = { isMoveStuck }
+            it.notes = mockk(relaxed = true)
             it.say = { wait -> said += wait }
+            it.message = { text -> messages += text }
         }
         val downloader = Downloader(
             scope = scope,
@@ -406,6 +411,31 @@ class DownloadQueueTest {
         every { DiskUtil.getAvailableStorageSpace(any<UniFile>()) } returns -1L
         again.run() shouldBe Result.success()
         again.states shouldBe emptyMap()
+    }
+
+    @Test
+    fun `asked for a download that has to wait it says why, once for each reason`() = runBlocking<Unit> {
+        val app = App()
+        connection = MOBILE
+        app.manager.downloadChapters(manga, listOf(chapter(1)), isAsked = false)
+        messages shouldBe emptyList()
+        app.manager.downloadChapters(manga, listOf(chapter(2)))
+        app.manager.downloadChapters(manga, listOf(chapter(3)))
+        messages shouldBe listOf(MR.strings.neiro_updates_wait_wifi)
+        app.queue.paused.set(true)
+        app.manager.downloadChapters(manga, listOf(chapter(9)))
+        messages.last() shouldBe MR.strings.neiro_queue_paused
+        app.queue.paused.set(false)
+        connection = WIFI
+        app.run()
+        messages.size shouldBe 2
+        connection = MOBILE
+        app.manager.downloadChapters(manga, listOf(chapter(10)))
+        messages.last() shouldBe MR.strings.neiro_updates_wait_wifi
+        app.queue.seen(true)
+        app.queue.paused.set(true)
+        app.manager.downloadChapters(manga, listOf(chapter(11)))
+        messages.size shouldBe 3
     }
 
     @Test

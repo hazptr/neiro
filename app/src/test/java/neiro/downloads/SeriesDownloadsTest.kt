@@ -36,9 +36,11 @@ class SeriesDownloadsTest {
     @Test
     fun `the next ones are those from the place on that aren't there yet`() = runBlocking<Unit> {
         downloads.start(manga, DownloadAction.NEXT_5_CHAPTERS)
-        coVerify { manager.downloadChapters(manga, listOf(4L, 6, 7, 8, 9).map { chapters[it.toInt() - 1] }, any()) }
+        coVerify {
+            manager.downloadChapters(manga, listOf(4L, 6, 7, 8, 9).map { chapters[it.toInt() - 1] }, any(), any())
+        }
         downloads.start(manga, DownloadAction.NEXT_1_CHAPTER)
-        coVerify { manager.downloadChapters(manga, listOf(chapters[3]), any()) }
+        coVerify { manager.downloadChapters(manga, listOf(chapters[3]), any(), any()) }
     }
 
     @Test
@@ -61,6 +63,6 @@ class SeriesDownloadsTest {
         val withLocked = chapters.map { if (it.id in 6L..7L) it.copy(contentAccess = ContentAccess.Locked) else it }
         coEvery { places.of(any(), any(), any()) } returns Place(next = withLocked[3], ahead = withLocked.drop(3))
         downloads.start(manga, DownloadAction.NEXT_5_CHAPTERS)
-        coVerify { manager.downloadChapters(manga, listOf(4L, 8, 9).map { chapters[it.toInt() - 1] }, any()) }
+        coVerify { manager.downloadChapters(manga, listOf(4L, 8, 9).map { chapters[it.toInt() - 1] }, any(), any()) }
     }
 }

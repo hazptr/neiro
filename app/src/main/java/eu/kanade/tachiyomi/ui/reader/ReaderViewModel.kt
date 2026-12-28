@@ -694,6 +694,7 @@ class ReaderViewModel(
             downloadManager.downloadChapters(
                 manga,
                 chaptersToDownload,
+                isAsked = false,
             )
         }
     }

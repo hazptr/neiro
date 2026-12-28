@@ -67,6 +67,7 @@ fun MoreScreen(
             item { HorizontalDivider() }
 
             item {
+                if (neiro.downloads.queueRow(onClickDownloadQueue)) return@item
                 val downloadQueueState = downloadQueueStateProvider()
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_download_queue),
@@ -112,7 +113,7 @@ fun MoreScreen(
             }
             item {
                 NeedRow(
-                    about = { it.isAboutStorage },
+                    about = { it.isAboutStorage && it !is Need.NoSpace },
                     title = stringResource(MR.strings.label_data_storage),
                     icon = MaterialSymbols.Rounded.Storage,
                     onPreferenceClick = onClickDataAndStorage,

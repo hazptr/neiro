@@ -1,20 +1,13 @@
 package neiro.downloads
 
 import android.app.Application
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.core.app.NotificationManagerCompat
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.data.notification.Notifications
-import eu.kanade.tachiyomi.ui.main.MainActivity
-import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -33,7 +26,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.metroGraph
 import neiro.storage.hasFolder
 import neiro.storage.isMoving
-import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.storage.displayablePath
@@ -46,13 +38,13 @@ import uy.kohesive.injekt.api.get
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
-import mihon.icons.materialsymbols.R as MaterialSymbolsR
 
 @ContributesTo(AppScope::class)
 interface DownloadLocationGraph {
     val storagePreferences: StoragePreferences
     val storageManager: StorageManager
     val downloadManager: DownloadManager
+    val downloadQueue: DownloadQueue
     val downloadPreferences: DownloadPreferences
     val downloadCache: DownloadCache
     val ownDownloads: OwnDownloads
@@ -67,8 +59,6 @@ object DownloadLocation {
 
     /** Extra of the notification's intent: open the picker. */
     internal const val EXTRA_PICK = "neiro.pick_download_folder"
-
-    private const val NOTIFICATION_ID = -211
 
     private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 
@@ -99,7 +89,7 @@ object DownloadLocation {
     fun hasFolder(): Boolean = graph().storagePreferences.hasFolder && !isGone()
 
     /** Shows the notification asking for a folder; replaced by tests. */
-    internal var notify: () -> Unit = { showNotification(Injekt.get<Application>()) }
+    internal var notify: () -> Unit = { graph().downloadQueue.say(QueueWait.FOLDER) }
 
     /** Says that a folder can't be picked; replaced by tests. */
     internal var refuse: (String) -> Unit = {
@@ -213,7 +203,7 @@ object DownloadLocation {
             val followed = if (isSame) null else followed(graph.storageManager.changes)
             graph.ownDownloads.pick(value)
             _asking.value = false
-            NotificationManagerCompat.from(Injekt.get<Application>()).cancel(NOTIFICATION_ID)
+            graph.downloadQueue.say(null)
             scope.launch {
                 withTimeoutOrNull(10.seconds) { followed?.join() }
                 // It may have been gone when it was last read
@@ -244,30 +234,5 @@ object DownloadLocation {
     /** Completes on the next change of the storage, the one after now. */
     private fun followed(changes: SharedFlow<Unit>) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         changes.drop(changes.replayCache.size).first()
-    }
-
-    private fun showNotification(context: Context) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = Constants.SHORTCUT_DOWNLOADS
-            putExtra(EXTRA_PICK, true)
-        }
-        val pending = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        context.notify(NOTIFICATION_ID, Notifications.CHANNEL_DOWNLOADER_ERROR) {
-            setSmallIcon(MaterialSymbolsR.drawable.rounded_filled_warning)
-            setContentTitle(context.stringResource(MR.strings.neiro_old_music_lost))
-            setContentIntent(pending)
-            setAutoCancel(true)
-            addAction(
-                MaterialSymbolsR.drawable.rounded_filled_warning,
-                context.stringResource(MR.strings.onboarding_storage_action_select),
-                pending,
-            )
-        }
     }
 }

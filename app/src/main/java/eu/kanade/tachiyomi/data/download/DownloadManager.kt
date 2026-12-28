@@ -92,6 +92,7 @@ class DownloadManager(
         // The downloader looks at the queue again
         downloader.updateQueue { it }
         startDownloads()
+        neiroQueue.asked(queueState.value, isStarted = true)
     }
 
     /** Downloads the chapters queued now without Wi-Fi, until there is Wi-Fi, [stopMobileData] or the process ends. */
@@ -160,6 +161,7 @@ class DownloadManager(
             listOf(existing.firstOrNull() ?: toAdd) + others
         }
         startDownloads()
+        neiroQueue.asked(queueState.value, isStarted = true)
     }
 
     private suspend fun downloadFromChapterId(chapterId: Long): Download? {
@@ -192,11 +194,19 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      * @param chapters the list of chapters to enqueue.
      * @param autoStart whether to start the downloader after enqueing the chapters.
+     * @param isAsked whether the user asked for just these, and is told when they have to wait.
      */
-    suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        if (downloader.queueChapters(manga, chapters, autoStart)) {
+    suspend fun downloadChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean = true,
+        isAsked: Boolean = autoStart,
+    ) {
+        val isStarted = downloader.queueChapters(manga, chapters, autoStart)
+        if (isStarted) {
             startDownloads()
         }
+        if (isAsked) neiroQueue.asked(queueState.value, isStarted)
     }
 
     /**

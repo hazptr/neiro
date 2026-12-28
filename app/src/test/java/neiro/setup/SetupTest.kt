@@ -186,6 +186,14 @@ class SetupTest {
     }
 
     @Test
+    fun `a queue without space is said until the folder itself is gone`() {
+        val need = needs(NeedFacts(noSpace = true)).single()
+        need shouldBe Need.NoSpace
+        (need.isAboutStorage && need.stopsDownloads && !need.isNow) shouldBe true
+        needs(NeedFacts(noSpace = true, folderGone = true)) shouldBe listOf(Need.FolderGone)
+    }
+
+    @Test
     fun `the rest in order`() {
         needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = 2)) shouldBe
             listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(2))

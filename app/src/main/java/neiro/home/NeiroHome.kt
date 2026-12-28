@@ -225,8 +225,11 @@ private fun SetUpHome(
                     TopLevelRoute.Updates -> newChapters()
                     TopLevelRoute.Browse ->
                         extensionUpdates() ?: TabMark().takeIf { needs.any { need -> need.isAboutSources } }
+                    DownloadsRoute -> TabMark().takeIf { needs.any { need -> need.stopsDownloads } }
                     // Not for trackers and old music, which they may leave as they are
-                    TopLevelRoute.More if needs.any { it.isAboutStorage && it !is Need.OldMusic } ||
+                    TopLevelRoute.More if needs.any {
+                        it.isAboutStorage && it !is Need.OldMusic && !(it.stopsDownloads && DownloadsRoute in bar)
+                    } ||
                         hasNewSettings() -> TabMark()
                     else -> null
                 }

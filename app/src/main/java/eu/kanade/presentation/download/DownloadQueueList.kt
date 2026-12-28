@@ -79,6 +79,8 @@ fun DownloadQueueList(
     onCancel: (Download) -> Unit,
     onCancelSeries: (Download) -> Unit,
     modifier: Modifier = Modifier,
+    isRunning: Boolean = true,
+    failed: neiro.downloads.FailedChapters? = null,
 ) {
     val sectionsState = remember { sections.toMutableStateList() }
     // While a section is dragged its downloads are hidden, so it moves past whole sections
@@ -151,6 +153,7 @@ fun DownloadQueueList(
         state = lazyListState,
         contentPadding = contentPadding,
     ) {
+        failed?.over(this)
         sectionsState.forEach { section ->
             item(key = section.key) {
                 ReorderableItem(reorderableState, section.key, enabled = draggingSectionId == null) { isDragging ->
@@ -196,11 +199,13 @@ fun DownloadQueueList(
                             onMoveSeries = { toTop -> onMoveSeries(download, toTop) },
                             onCancel = { onCancel(download) },
                             onCancelSeries = { onCancelSeries(download) },
+                            isRunning = isRunning,
                         )
                     }
                 }
             }
         }
+        failed?.after(this)
     }
 }
 
@@ -314,6 +319,7 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
     modifier: Modifier = Modifier,
+    isRunning: Boolean = true,
 ) {
     val progress by remember(download) { download.pagesProgressFlow() }.collectAsState(null)
     val animatedProgress by animateFloatAsState(
@@ -368,6 +374,7 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = MaterialTheme.padding.extraSmall),
+                    isStill = !isRunning,
                 )
             }
             DownloadQueueItemMenu(

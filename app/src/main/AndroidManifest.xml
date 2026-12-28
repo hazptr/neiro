@@ -227,6 +227,10 @@
             android:exported="false" />
 
         <receiver
+            android:name="neiro.downloads.QueueReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="neiro.app.SelfUpdateReceiver"
             android:exported="false">
             <intent-filter>

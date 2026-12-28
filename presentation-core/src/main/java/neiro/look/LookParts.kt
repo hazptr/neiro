@@ -198,9 +198,9 @@ abstract class LookParts {
     @Composable
     open fun tag(text: String, color: Color, modifier: Modifier): Boolean = false
 
-    /** How far some work is, 0 to 1. */
+    /** How far some work is, 0 to 1; one that [isStill] isn't going on now. */
     @Composable
-    open fun progress(progress: () -> Float, modifier: Modifier): Boolean = false
+    open fun progress(progress: () -> Float, modifier: Modifier, isStill: Boolean): Boolean = false
 
     /** What a message for a while stands on, [hasAction] with something to do about it beside it. */
     @Composable
@@ -484,7 +484,7 @@ fun lookTag(text: String, color: Color, modifier: Modifier): Boolean =
 
 @Composable
 fun lookProgress(progress: () -> Float, modifier: Modifier): Boolean =
-    LocalLookParts.current.progress(progress, modifier)
+    LocalLookParts.current.progress(progress, modifier, isStill = false)
 
 @Composable
 fun lookToast(hasAction: Boolean): ToastStyle = LocalLookParts.current.toast(hasAction)

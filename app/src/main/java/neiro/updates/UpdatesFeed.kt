@@ -364,5 +364,6 @@ private fun DownloadButton(item: UpdatesItem, selectionMode: Boolean, actions: U
         downloadStateProvider = item.downloadStateProvider,
         downloadProgressProvider = item.downloadProgressProvider,
         onClick = { actions.download(listOf(item), it) },
+        chapterId = item.update.chapterId,
     )
 }

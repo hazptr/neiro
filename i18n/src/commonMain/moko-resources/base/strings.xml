@@ -676,6 +676,13 @@
     <string name="neiro_storage_not_moved">Downloads not moved</string>
     <string name="neiro_storage_keep">Keep in the app</string>
     <string name="neiro_storage_failed_to_create_file">Failed to create file: %s</string>
+    <string name="neiro_queue_paused">Paused by you</string>
+    <string name="neiro_queue_queued">Queued</string>
+    <string name="neiro_queue_mobile_data">Using mobile data</string>
+    <string name="neiro_queue_use_mobile_data">Use mobile data</string>
+    <string name="neiro_queue_free_up">Free up</string>
+    <string name="neiro_queue_retry_all">Retry all failed</string>
+    <string name="neiro_queue_remove_all">Remove all failed</string>
     <string name="neiro_kept_from">From %1$s</string>
     <string name="neiro_match_title">Match downloads from %1$s</string>
     <string name="neiro_match_button">Match %1$d</string>

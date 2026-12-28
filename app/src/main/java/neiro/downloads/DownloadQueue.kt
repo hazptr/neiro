@@ -11,16 +11,13 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.download.model.Download
-import eu.kanade.tachiyomi.data.notification.NotificationHandler
-import eu.kanade.tachiyomi.data.notification.NotificationReceiver
-import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.util.system.NetworkState
 import eu.kanade.tachiyomi.util.system.activeNetworkState
-import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.connectivityManager
-import eu.kanade.tachiyomi.util.system.notify
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -49,14 +46,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import neiro.library.LibraryUpdateProgress
-import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import mihon.icons.materialsymbols.R as MaterialSymbolsR
 
 /** What the download queue does. */
 sealed interface QueueStatus {
@@ -77,6 +72,16 @@ sealed interface QueueStatus {
     data object MobileData : QueueStatus
 
     data object Running : QueueStatus
+
+    /** Said wherever the queue isn't simply running. */
+    val text: StringResource?
+        get() = when (this) {
+            Paused -> MR.strings.neiro_queue_paused
+            Queued -> MR.strings.neiro_queue_queued
+            is Waiting -> wait.text
+            MobileData -> MR.strings.neiro_queue_mobile_data
+            Empty, Failed, Running -> null
+        }
 }
 
 /** What a queue waits for, the first that is so; [text] says it. */
@@ -116,7 +121,7 @@ class DownloadQueue(
     /** Whether the user paused it. */
     val paused = preferenceStore.getBoolean(Preference.appStateKey("neiro_queue_paused"), false)
 
-    private val isOutOfSpace = preferenceStore.getBoolean(Preference.appStateKey("neiro_queue_no_space"), false)
+    internal val isOutOfSpace = preferenceStore.getBoolean(Preference.appStateKey("neiro_queue_no_space"), false)
 
     private val stored = preferenceStore.getObjectFromString<Map<Long, String?>>(
         key = Preference.appStateKey("neiro_queue_failures"),
@@ -162,8 +167,33 @@ class DownloadQueue(
         else -> null
     }
 
-    /** Shows what the queue waits for, or takes that away. */
-    internal var say: (QueueWait?) -> Unit = ::showNotification
+    internal var notes = QueueNotes(
+        system = QueueNotifications(context, SecurityPreferences(preferenceStore)),
+        said = preferenceStore.getString(Preference.appStateKey("neiro_queue_said"), ""),
+        network = ::network,
+        networkChanges = { connectionChanges() },
+        pending = ::pending,
+    )
+
+    /** Notifies of what the queue waits for, or takes that away. */
+    internal var say: (QueueWait?) -> Unit = { wait -> notes.say(wait?.let(QueueStatus::Waiting)) }
+
+    internal var message: suspend (StringResource) -> Unit = {
+        withContext(Dispatchers.Main) { context.toast(it) }
+    }
+
+    /** What the last message said; null once the queue has run. */
+    private var told: QueueStatus? = null
+
+    /** Whether the queue is what the user looks at, which says all of this itself. */
+    @Volatile
+    private var isSeen = false
+
+    @Volatile
+    private var queued: StateFlow<List<Download>>? = null
+
+    /** What is still to be downloaded. */
+    private fun pending(): List<Download> = queued?.value.orEmpty().filterNot { it.chapter.id in failures.value }
 
     /** What keeps any chapter from being downloaded now, as far as it can be told beforehand. */
     fun obstacle(): QueueWait? = when {
@@ -189,15 +219,41 @@ class DownloadQueue(
     internal fun hold(wait: QueueWait?) {
         held = wait
         isOutOfSpace.set(wait == QueueWait.SPACE)
+        if (wait == null) {
+            told = null
+            notes.started()
+        }
         // For that one the app asks
         val isAsked = wait == QueueWait.FOLDER && DownloadLocation.holdsBack()
         if (!isAsked) say(wait)
     }
 
+    /** The user paused it. */
+    fun sayPaused() = notes.say(QueueStatus.Paused)
+
     /** From Mihon's start of downloads: the work for [queue] starts later when there is no connection for it. */
     fun starting(queue: List<Download>) {
-        val wait = network() ?: return
-        if (queue.any(::isPending)) say(wait)
+        if (queue.any(::isPending)) say(network())
+    }
+
+    /**
+     * The user asked for one of [queue]. Says why it isn't downloaded, once for each reason; [isStarted]: the downloader
+     * looks for space again.
+     */
+    suspend fun asked(queue: List<Download>, isStarted: Boolean) {
+        if (isSeen) return
+        val status = withContext(Dispatchers.IO) { status(queue, isRunning = true, paused.get()) }
+        val wait = (status as? QueueStatus.Waiting)?.wait
+        // The app asks for the folder
+        if (wait == QueueWait.FOLDER || (isStarted && wait == QueueWait.SPACE) || status == told) return
+        told = status
+        if (status == QueueStatus.Paused || wait != null) status.text?.let { message(it) }
+    }
+
+    /** The queue came in sight, or went. */
+    internal fun seen(isSeen: Boolean) {
+        this.isSeen = isSeen
+        notes.seen(isSeen)
     }
 
     suspend fun awaitRestored() = restored.await()
@@ -206,6 +262,7 @@ class DownloadQueue(
     suspend fun follow(queue: StateFlow<List<Download>>) {
         _failures.value = withContext(Dispatchers.IO) { stored.get() }
         queue.value.forEach { if (it.chapter.id in failures.value) it.status = Download.State.ERROR }
+        queued = queue
         restored.complete(Unit)
         withContext(Dispatchers.Default) {
             launch {
@@ -223,6 +280,7 @@ class DownloadQueue(
                         kept.filterKeys { it in ids }
                     }
                 }
+                notes.changed()
             }
         }
     }
@@ -237,6 +295,7 @@ class DownloadQueue(
         obstacle()?.let { throw QueueWaitException(it) }
         val id = download.chapter.id
         change { it + (id to error?.message) }
+        notes.failed(download, error?.message)
         _mobileData.update { it - id }
         // The next try may be hours later, when these addresses are no longer good
         download.pages = null
@@ -293,6 +352,7 @@ class DownloadQueue(
         if (changed == _failures.value) return
         _failures.value = changed
         stored.set(changed)
+        notes.keep(changed.keys)
     }
 
     /** What [queue] does, [running] being whether its worker is. */
@@ -366,23 +426,4 @@ class DownloadQueue(
         context.connectivityManager.registerDefaultNetworkCallback(callback)
         awaitClose { context.connectivityManager.unregisterNetworkCallback(callback) }
     }.debounce(300.milliseconds)
-
-    private fun showNotification(wait: QueueWait?) {
-        // The system may start it again at once, and the move has its own notification
-        if (wait == null || wait == QueueWait.SYSTEM || wait == QueueWait.MOVE || wait == QueueWait.MOVE_STUCK) {
-            return context.cancelNotification(Notifications.ID_DOWNLOAD_CHAPTER_PAUSED)
-        }
-        context.notify(Notifications.ID_DOWNLOAD_CHAPTER_PAUSED, Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
-            setContentTitle(context.stringResource(MR.strings.download_notifier_downloader_title))
-            setContentText(context.stringResource(wait.text))
-            setSmallIcon(MaterialSymbolsR.drawable.rounded_filled_pause)
-            setOnlyAlertOnce(true)
-            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
-            addAction(
-                MaterialSymbolsR.drawable.rounded_close,
-                context.stringResource(MR.strings.action_cancel_all),
-                NotificationReceiver.clearDownloadsPendingBroadcast(context),
-            )
-        }
-    }
 }

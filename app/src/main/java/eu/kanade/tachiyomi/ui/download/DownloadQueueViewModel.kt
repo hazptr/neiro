@@ -9,12 +9,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
@@ -26,18 +23,8 @@ class DownloadQueueViewModel(
     private val downloadManager: DownloadManager,
 ) : ViewModel() {
 
-    val state: StateFlow<List<DownloadQueueSection>> = downloadManager.queueState
-        .let(neiro.library.LockedDownloads::queue)
-        .map { downloads ->
-            downloads
-                .groupBy { it.source.id }
-                .map { (id, downloads) -> DownloadQueueSection(id, downloads.first().source.name, downloads) }
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
-
-    val isDownloaderRunning = downloadManager.isDownloaderRunning
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), false)
+    val state: StateFlow<neiro.downloads.QueuePage> = neiro.downloads.queuePage(downloadManager)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), neiro.downloads.QueuePage())
 
     fun startDownloads() {
         downloadManager.resumeDownloads()
@@ -50,6 +37,10 @@ class DownloadQueueViewModel(
     fun clearQueue() {
         if (neiro.library.LockedDownloads.cancelShown(viewModelScope)) return
         viewModelScope.launch { downloadManager.clearQueue() }
+    }
+
+    fun retry(downloads: List<Download>) {
+        viewModelScope.launch { downloadManager.retryDownloads(downloads.map { it.chapter.id }) }
     }
 
     fun reorder(downloads: List<Download>) {

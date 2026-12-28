@@ -52,9 +52,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 
 @Composable
-fun DownloadQueueScreen() {
+fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
     val navigator = LocalNavigator.current
-    val viewModel = metroViewModel<DownloadQueueViewModel>()
     val downloadList by viewModel.state.collectAsStateWithLifecycle()
     val downloadCount by remember {
         derivedStateOf { downloadList.sumOf { it.downloads.size } }
@@ -85,7 +84,7 @@ fun DownloadQueueScreen() {
     }
 
     Scaffold(
-        topBar = {
+        topBar = neiro.downloads.withQueueLine(downloadList, scrollBehavior.state) {
             AppBar(
                 titleContent = titleContent@{
                     val title = stringResource(MR.strings.label_download_queue)
@@ -111,7 +110,7 @@ fun DownloadQueueScreen() {
                 },
                 navigateUp = neiro.home.upUnlessTab(navigator::pop),
                 actions = {
-                    if (downloadList.isNotEmpty()) {
+                    if (!downloadList.isBlank) {
                         var sortExpanded by remember { mutableStateOf(false) }
                         val onDismissRequest = { sortExpanded = false }
                         DropdownMenu(
@@ -177,12 +176,12 @@ fun DownloadQueueScreen() {
                         }
 
                         AppBarActions(
-                            listOf(
+                            listOfNotNull(
                                 AppBar.Action(
                                     title = stringResource(MR.strings.action_sort),
                                     icon = MaterialSymbols.AutoMirroredRounded.Sort,
                                     onClick = { sortExpanded = true },
-                                ),
+                                ).takeIf { downloadList.isNotEmpty() },
                                 AppBar.OverflowAction(
                                     title = stringResource(MR.strings.action_cancel_all),
                                     icon = MaterialSymbols.Rounded.Close,
@@ -197,7 +196,7 @@ fun DownloadQueueScreen() {
             )
         },
         floatingActionButton = {
-            val isRunning by viewModel.isDownloaderRunning.collectAsStateWithLifecycle()
+            val isRunning = downloadList.goesOn
             SmallExtendedFloatingActionButton(
                 text = {
                     val id = if (isRunning) {
@@ -230,7 +229,8 @@ fun DownloadQueueScreen() {
             )
         },
     ) { contentPadding ->
-        if (downloadList.isEmpty()) {
+        if (downloadList.status == null) return@Scaffold
+        if (downloadList.isBlank) {
             EmptyScreen(
                 stringRes = MR.strings.information_no_downloads,
                 modifier = Modifier.padding(contentPadding),
@@ -239,16 +239,25 @@ fun DownloadQueueScreen() {
             return@Scaffold
         }
 
+        val lazyListState = neiro.look.rememberBarList()
+        val failed = neiro.downloads.rememberFailedChapters(
+            page = downloadList,
+            list = lazyListState,
+            onRetry = viewModel::retry,
+            onRemove = viewModel::cancel,
+        )
         DownloadQueueList(
-            sections = downloadList,
-            lazyListState = neiro.look.rememberBarList(),
+            sections = downloadList.sections,
+            lazyListState = lazyListState,
             contentPadding = contentPadding,
             onReorder = viewModel::reorder,
             onMove = viewModel::move,
             onMoveSeries = viewModel::moveSeries,
             onCancel = { viewModel.cancel(listOf(it)) },
             onCancelSeries = viewModel::cancelSeries,
-            modifier = Modifier.nestedScroll(nestedScrollConnection),
+            modifier = Modifier.nestedScroll(nestedScrollConnection).then(failed.modifier()),
+            isRunning = downloadList.isRunning,
+            failed = failed,
         )
     }
 }

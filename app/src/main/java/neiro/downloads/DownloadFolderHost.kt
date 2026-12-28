@@ -25,6 +25,9 @@ import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.flow.first
+import mihon.core.metro.metroGraph
+import mihon.core.navigation.LocalNavigator
+import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.AlertDialog
 import neiro.setup.Restore
 import tachiyomi.core.common.preference.Preference
@@ -45,6 +48,7 @@ fun rememberPicking(): Preference<String> = remember { DownloadLocation.picking(
 @Composable
 fun DownloadFolderHost() {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val asking by DownloadLocation.asking.collectAsState()
     var picking by remember { mutableStateOf(false) }
@@ -69,13 +73,17 @@ fun DownloadFolderHost() {
         }
     }
 
-    // The notification's tap, on a cold start or into the open app
+    // A notification's tap, on a cold start or into the open app
     val activity = context as? ComponentActivity
     DisposableEffect(activity) {
         fun take(intent: Intent?) {
-            if (intent?.getBooleanExtra(DownloadLocation.EXTRA_PICK, false) != true) return
-            intent.removeExtra(DownloadLocation.EXTRA_PICK)
-            if (DownloadLocation.isGone()) DownloadLocation.ask()
+            intent ?: return
+            fun has(extra: String) = intent.getBooleanExtra(extra, false).also { intent.removeExtra(extra) }
+            if (has(DownloadLocation.EXTRA_PICK) && DownloadLocation.isGone()) DownloadLocation.ask()
+            if (has(QueueNotifications.EXTRA_FAILED)) {
+                context.metroGraph<QueueSightsGraph>().queueSights.failedAsked.value = true
+            }
+            if (has(QueueNotifications.EXTRA_FREE_UP)) navigator.push(DownloadsExplorerRoute())
         }
         take(activity?.intent)
         val listener = Consumer<Intent> { take(it) }

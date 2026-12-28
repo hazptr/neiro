@@ -204,7 +204,8 @@ class Downloader(
         }
 
         if (isPaused && queueState.value.isNotEmpty()) {
-            notifier.onPaused()
+            notifier.onComplete()
+            neiroQueue.sayPaused()
         } else {
             notifier.onComplete()
         }
@@ -358,7 +359,6 @@ class Downloader(
             return hold(e.wait, owner)
         }
         download.status = Download.State.ERROR
-        notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         withContext(NonCancellable) { stopIfFinished(owner) }
     }
 
@@ -444,7 +444,6 @@ class Downloader(
         }.getOrElse { e ->
             neiroQueue.failed(download, e)
             download.status = Download.State.ERROR
-            notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
             return
         }
 
@@ -549,7 +548,6 @@ class Downloader(
             logcat(LogPriority.ERROR, error)
             neiroQueue.failed(download, error)
             download.status = Download.State.ERROR
-            notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         }
     }
 
@@ -592,7 +590,6 @@ class Downloader(
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error(e)
-            notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
         }
     }
 
@@ -810,7 +807,7 @@ class Downloader(
             val downloads = queue.filter { predicate(it) }
             store.removeAll(downloads)
             downloads.forEach { download ->
-                if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
+                if (download.status != Download.State.DOWNLOADED) {
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
@@ -830,7 +827,7 @@ class Downloader(
     private fun internalClearQueue() {
         _queueState.update {
             it.forEach { download ->
-                if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
+                if (download.status != Download.State.DOWNLOADED) {
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }

@@ -850,9 +850,9 @@ class MangaViewModel(
      * Downloads the given list of chapters with the manager.
      * @param chapters the list of chapters to download.
      */
-    private suspend fun downloadChapters(chapters: List<Chapter>) {
+    private suspend fun downloadChapters(chapters: List<Chapter>, isAsked: Boolean = true) {
         val manga = successState?.manga ?: return
-        downloadManager.downloadChapters(manga, chapters)
+        downloadManager.downloadChapters(manga, chapters, isAsked = isAsked)
     }
 
     /**
@@ -892,7 +892,7 @@ class MangaViewModel(
             val chaptersToDownload = filterChaptersForDownload.await(manga, chapters)
 
             if (chaptersToDownload.isNotEmpty()) {
-                downloadChapters(chaptersToDownload)
+                downloadChapters(chaptersToDownload, isAsked = false)
             }
         }
     }

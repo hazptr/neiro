@@ -58,6 +58,7 @@ fun ChapterDownloadIndicator(
     downloadProgressProvider: () -> Int,
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
+    chapterId: Long? = null,
 ) {
     if (neiro.downloads.downloadIndicator(
             enabled,
@@ -65,6 +66,7 @@ fun ChapterDownloadIndicator(
             downloadProgressProvider,
             onClick,
             modifier,
+            chapterId,
         )
     ) {
         return

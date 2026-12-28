@@ -810,6 +810,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Resume in `DownloadQueueViewModel` and `NotificationReceiver` calls `resumeDownloads`; `MangaViewModel` and
     `UpdatesViewModel` call `retryDownloads` for failed chapters; `LibraryUpdateWorker.doWork`'s `finally` calls `goOn`,
     and so does `DownloadFolderHost` when the app opens.
+- **What the download queue waits for, and what failed:** `neiro.downloads.QueueSights` has what the app shows of the queue,
+  `QueueNotes` when its two notifications come and go, `QueueNotifications` how they look (with `QueueReceiver` in the
+  manifest). Touch points:
+  - `DownloadQueueViewModel.state` is a `QueuePage`, which is the list of Mihon's sections without the failed chapters;
+    `isDownloaderRunning` went and `retry` is ours.
+  - `DownloadQueueScreen`: `topBar = withQueueLine(...)`, the button goes by `goesOn`, the menu by `isBlank`, Sort by
+    whether there are sections, and `rememberFailedChapters` goes with the list. The view model is a parameter for the
+    pictures.
+  - `DownloadQueueList`: `failed?.over(this)` and `failed?.after(this)` round the sections, and `isStill` on the progress
+    line. Its keys stay strings.
+  - `Downloader`: no `notifier.onError` any more, `DownloadQueue.failed` notifies; `sayPaused` in place of
+    `notifier.onPaused`; what leaves the queue is NOT_DOWNLOADED also when it had failed.
+  - `DownloadManager.downloadChapters` has `isAsked`, false for downloads ahead in `ReaderViewModel` and for new chapters
+    in `MangaViewModel`; it, `startDownloadNow` and `retryDownloads` end with `neiroQueue.asked`.
+  - `MoreScreen`: `queueRow` in place of the queue's row. `ChapterDownloadIndicator` passes a `chapterId` on.
 - **Invalid backup reason:** `RestoreBackupViewModel.validate` builds its `InvalidRestore` message with
   `neiro.backup.BackupErrors.reported(e, uri)` instead of `e.message`, so the restore screen shows the reader's reason
   under "Backup file is corrupted" and the error is logged with its causes.
