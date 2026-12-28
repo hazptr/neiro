@@ -27,9 +27,9 @@ import kotlin.time.Duration.Companion.seconds
 @SingleIn(AppScope::class)
 class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
 
-    // Its limit for searches, 30 a minute and five at once, which lookups by id are kept to
+    // It took two lookups by id a second for over a minute, and refused some at four
     private val client by lazy {
-        networkHelper.client.newBuilder().rateLimit(permits = 5, period = 15.seconds).build()
+        networkHelper.client.newBuilder().rateLimit(permits = 5, period = 3.seconds).build()
     }
 
     /** The entries with [id] on [tracker]. */
