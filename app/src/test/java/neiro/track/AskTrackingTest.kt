@@ -52,6 +52,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** When a series is asked about, what is found for it, and what comes of the answers. */
 class AskTrackingTest {
@@ -341,6 +342,36 @@ class AskTrackingTest {
         auto.matchOthers.set(false)
         find()!!.trackers.map { it.trackerId } shouldBe listOf(2L)
         coVerify(exactly = 1) { catalog.byId(any(), any()) }
+    }
+
+    @Test
+    fun `one entry linked by hand gives the others with the switch on, also one the source names nowhere`() {
+        manga = manga.copy(trackers = emptyMap())
+        tracked = listOf(
+            mockk {
+                every { trackerId } returns 2
+                every { remoteId } returns 5
+                every { remoteUrl } returns ""
+            },
+        )
+        coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(catalogEntry(5, 6))
+        find().shouldBeNull()
+
+        auto.matchOthers.set(true)
+        comesUp() shouldBe true
+        find()!!.trackers shouldBe listOf(FoundOn(1, FoundOn.State.THERE, "6"))
+        ask.seen(manga, AskedBy.OPENING)
+        comesUp() shouldBe false
+    }
+
+    @Test
+    fun `the others wait their turn at a busy catalog when an entry is selected`() = runBlocking<Unit> {
+        auto.matchOthers.set(true)
+        coEvery { catalog.byId(MangaTracker.AniList, "5") } coAnswers {
+            delay(5.seconds)
+            listOf(catalogEntry(5, 6))
+        }
+        ask.matching(MangaTracker.AniList, "5", listOf(mal)) shouldBe listOf(FoundOn(1, FoundOn.State.THERE, "6"))
     }
 
     @Test

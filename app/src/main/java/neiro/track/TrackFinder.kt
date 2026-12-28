@@ -67,11 +67,15 @@ class TrackFinder(
         return unlinked(manga).filterValues { "${it.id}" !in leftOut }
     }
 
-    /** Those of [open] that [manga] has or can get an id for from its source. */
-    suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
+    /**
+     * Those of [open] that [manga] has or can get an id for from its source, or [byLinked] from an entry the user linked:
+     * one search is enough for the catalog to know the others.
+     */
+    suspend fun missing(manga: Manga, byLinked: Boolean = false): Map<MangaTracker, Tracker> {
         val named = named(manga).keys
-        if (named.isEmpty()) return emptyMap()
-        val isMatched = matchOthers.get() && named.any { it in MangaBakaCatalog.TRACKERS }
+        val known = if (byLinked && matchOthers.get()) named + linked(manga).keys else named
+        val isMatched = matchOthers.get() && known.any { it in MangaBakaCatalog.TRACKERS }
+        if (named.isEmpty() && !isMatched) return emptyMap()
         return open(manga).filterKeys { isMatched || it in named }
     }
 
@@ -92,16 +96,29 @@ class TrackFinder(
     suspend fun entry(tracker: Tracker, id: String): TrackSearch? =
         tracker.search(query(trackerOf(tracker.id)!!, id)).firstOrNull()
 
-    /** The ids of [manga] on [wanted]: those its source names, then those the catalog has for them. */
-    suspend fun ids(manga: Manga, wanted: Set<MangaTracker>): Map<MangaTracker, String> {
+    /** The ids of the entries [manga] is linked to. */
+    private suspend fun linked(manga: Manga): Map<MangaTracker, String> =
+        tracks.getTracksByMangaId(manga.id).mapNotNull(::idOf).toMap()
+
+    /**
+     * The ids of [manga] on [wanted]: those its source names, then those the catalog has for them, or [byLinked] for the
+     * entries the user linked.
+     */
+    suspend fun ids(
+        manga: Manga,
+        wanted: Set<MangaTracker>,
+        byLinked: Boolean = false,
+    ): Map<MangaTracker, String> {
         val named = named(manga)
         if (!matchOthers.get() || wanted.none { it !in named && it in MangaBakaCatalog.TRACKERS }) return named
-        return catalogIds(manga, named) + named
+        val linked = linked(manga)
+        // Where the user linked another entry than the source names, the source's isn't followed
+        return catalogIds(manga, if (byLinked) linked + named else named, named + linked) + named
     }
 
     /** The id of [manga] on [site]: the one it is linked to, else the source's, else one the catalog has for others. */
     suspend fun idOn(site: MangaTracker, manga: Manga): String? {
-        val linked = tracks.getTracksByMangaId(manga.id).mapNotNull(::idOf).toMap()
+        val linked = linked(manga)
         linked[site]?.let { return it }
         val named = named(manga)
         if (named.isNotEmpty()) ids(manga, setOf(site))[site]?.let { return it }
@@ -120,14 +137,17 @@ class TrackFinder(
         return SameSeries.byId(mapOf(site to id), catalog.byId(site, id))?.ids.orEmpty()
     }
 
-    private suspend fun catalogIds(manga: Manga, named: Map<MangaTracker, String>): Map<MangaTracker, String> {
-        // Where the user linked another entry than the source names, the source's isn't followed
-        val known = named + tracks.getTracksByMangaId(manga.id).mapNotNull(::idOf)
+    /** What the catalog has for the ids [asked], unless that speaks against those [known] of [manga]. */
+    private suspend fun catalogIds(
+        manga: Manga,
+        asked: Map<MangaTracker, String>,
+        known: Map<MangaTracker, String>,
+    ): Map<MangaTracker, String> {
         val about = known.mapKeys { it.key.key }.hashCode()
         val now = Clock.System.now()
         val kept = answers.get().filterValues { now - it.at < FRESH }
         kept[manga.id]?.takeIf { it.about == about }?.let { return it.ids }
-        val found = named.entries.sortedBy { it.key }.firstNotNullOfOrNull { (site, id) ->
+        val found = asked.entries.sortedBy { it.key }.firstNotNullOfOrNull { (site, id) ->
             catalog.byId(site, id).ifEmpty { null }
         }
         val ids = SameSeries.byId(known, found.orEmpty())?.ids.orEmpty()

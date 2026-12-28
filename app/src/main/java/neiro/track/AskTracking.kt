@@ -80,8 +80,8 @@ class AskTracking(
     private val looking = HashMap<Long, Deferred<Found?>>()
 
     /**
-     * How long a tracker is waited for by nobody: going through many series, their turn comes late, as trackers take only
-     * so many requests a minute.
+     * How long a tracker is waited for when nothing is held up by it: going through many series, their turn comes late, as
+     * trackers take only so many requests a minute. Tracked before that, a series is put on it later.
      */
     internal var longPatience = 60.seconds
 
@@ -96,7 +96,7 @@ class AskTracking(
      */
     private suspend fun missing(manga: Manga): Map<MangaTracker, Tracker> {
         if (auto.start.get() != StartTracking.ASK || finder.isIncognito(manga)) return emptyMap()
-        val missing = finder.missing(manga)
+        val missing = finder.missing(manga, byLinked = true)
         if (missing.isEmpty() || !finder.isTracked(manga)) return missing
         val asked = asked(manga)
         return missing.filterValues { "${it.id}" !in asked }
@@ -193,7 +193,7 @@ class AskTracking(
 
     /** Null when the catalog doesn't answer: what the source names is enough to ask. */
     private suspend fun idsOf(manga: Manga, wanted: Set<MangaTracker>): Map<MangaTracker, String>? = try {
-        withTimeoutOrNull(longPatience) { finder.ids(manga, wanted) }
+        withTimeoutOrNull(longPatience) { finder.ids(manga, wanted, byLinked = true) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -314,7 +314,7 @@ class AskTracking(
             }
             val found = trackers.map { tracker ->
                 async {
-                    lookUp(tracker) {
+                    lookUp(tracker, longPatience) {
                         (ids.await() ?: throw IOException("No ids"))[TrackFinder.trackerOf(tracker.id)!!]
                     }
                 }
