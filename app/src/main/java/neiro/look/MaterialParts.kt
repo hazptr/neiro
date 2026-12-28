@@ -213,11 +213,12 @@ internal object MaterialParts : AppLookParts() {
         val ground = MaterialTheme.colorScheme.surfaceContainerHigh
         return Modifier.drawBehind {
             drawRect(ground)
-            val at = spots().cover.let { if (layoutDirection == LayoutDirection.Ltr) it else size.width - it }
+            val tray = spots()
+            val at = tray.cover.let { if (layoutDirection == LayoutDirection.Ltr) it else size.width - it }
             val half = trayReach.toPx()
             val tip = Path().apply {
                 moveTo(at - half, 0f)
-                lineTo(at, -half)
+                lineTo(at, -half * tray.share)
                 lineTo(at + half, 0f)
                 close()
             }

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -121,7 +122,7 @@ internal fun lineStripMark(place: Density.() -> Rect): Modifier {
 
 /**
  * The tray's upper edge: swollen under the cover, and on past it round the corner and down into the button, thick all
- * the way there. Without a button it runs out to both sides.
+ * the way there. Without a button it runs out to both sides. As the tray opens it is drawn, from the cover on.
  */
 @Composable
 internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
@@ -134,8 +135,12 @@ internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
             val round = 22.dp.toPx()
             val side = size.width - TraySide.toPx()
             val turn = if (at.button == null) size.width else side - round
+            // How far it is drawn on this side of the cover, and on the other all the way round
+            val back = at.cover * (1 - (at.share * 2.2f).coerceAtMost(1f))
+            val way = ((at.button ?: 0f) + size.width - at.cover) * at.share
+            val swells = (at.share * 4).coerceAtMost(1f)
             val swell = Path().apply {
-                line(0f, turn, 0f, 3.dp.toPx()) { x ->
+                line(back, minOf(turn, at.cover + way), 0f, 3.dp.toPx()) { x ->
                     // At rest where the screen ends, thick where it goes on
                     val from = LineThin.toPx() / 2
                     val plain = if (x < at.cover ||
@@ -145,11 +150,12 @@ internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
                     } else {
                         from
                     }
-                    maxOf(plain, swell(x, at.cover, plain, 6.dp.toPx(), 34.dp.toPx()))
+                    maxOf(plain, swell(x, at.cover, plain, 6.dp.toPx(), 34.dp.toPx()) * swells)
                 }
             }
             drawPath(swell, colors.ink)
-            if (at.button == null) return@fromStart
+            val left = at.cover + way - turn
+            if (at.button == null || left <= 0f) return@fromStart
             val down = Path().apply {
                 moveTo(turn - 1f, 0f)
                 quadraticTo(side, 0f, side, round)
@@ -157,7 +163,12 @@ internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
                 // Level where it meets the button's end, at the page's margin
                 quadraticTo(side, at.button, size.width - LineMargin.toPx() - 1f, at.button)
             }
-            drawPath(down, colors.ink, style = Stroke(half * 2))
+            val drawn = if (at.share >= 1f) {
+                down
+            } else {
+                Path().also { PathMeasure().apply { setPath(down, false) }.getSegment(0f, left, it) }
+            }
+            drawPath(drawn, colors.ink, style = Stroke(half * 2))
         }
     }
 }

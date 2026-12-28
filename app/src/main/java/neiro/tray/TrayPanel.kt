@@ -1,7 +1,6 @@
 package neiro.tray
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -66,6 +66,7 @@ import neiro.look.dotted
 import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
+import neiro.look.lookMotion
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.firstOf
@@ -129,7 +130,7 @@ class TrayActions(
 )
 
 /**
- * What a tray, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
+ * What a tray that asks, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
  * as much of it in sight as it is open. It grows out of the row over it. Without a [height] it is as high as it needs to
  * be, and says so in [onHeight].
  */
@@ -156,7 +157,7 @@ internal fun Modifier.opening(height: Dp?, gap: Dp, onHeight: (Int) -> Unit = {}
 /**
  * A series opened under its cover, whose middle is at [cover], in pixels from the start: its page, and reading on. One
  * not started or read as a long strip has no page there: what is over the button is all there is.
- * [details] is of one that isn't in the library; [reason] is why it is there, the first thing said.
+ * [details] is of one that isn't in the library; [reason] is why it is there, the first thing said. It is open by [share].
  */
 @Composable
 internal fun TrayPanel(
@@ -168,6 +169,7 @@ internal fun TrayPanel(
     modifier: Modifier = Modifier,
     details: TrayDetails? = null,
     reason: String? = null,
+    share: () -> Float = { 1f },
 ) {
     val look = appLook
     val context = LocalContext.current
@@ -179,11 +181,22 @@ internal fun TrayPanel(
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var buttonAt by remember { mutableFloatStateOf(0f) }
     val name = series.manga.title
+    val height = sizes.of(series, isAskedFor = details != null, saysWhy = reason != null)
+    val guess = series.guess
+    // Until it is known there likely is one, at the foot
+    val hasFoot = stand == null && guess != SeriesStand.Kind.EMPTY && guess != SeriesStand.Kind.UP_TO_DATE
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(sizes.of(series, isAskedFor = details != null, saysWhy = reason != null))
-            .then(look.trayEdge { TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }) })
+            .height(height)
+            .then(
+                look.trayEdge {
+                    val foot = if (hasFoot) (height - TRAY_PAD - TRAY_BUTTON / 2).toPx() else null
+                    TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f } ?: foot, share())
+                },
+            )
+            // The line is drawn over and over, what stands here once
+            .graphicsLayer {}
             .onPlaced { root = it }
             .semantics { paneTitle = name }
             .padding(horizontal = look.margin, vertical = TRAY_PAD),
@@ -389,7 +402,7 @@ private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifi
     ) {
         Crossfade(
             page.takeIf { it is PlacePage.Kept || it is PlacePage.Live },
-            animationSpec = tween(180),
+            animationSpec = lookMotion.goes,
             label = "trayPage",
         ) {
             when (it) {
