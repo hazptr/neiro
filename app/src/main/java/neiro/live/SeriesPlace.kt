@@ -107,7 +107,7 @@ class SeriesPlace internal constructor(
         try {
             scope.launch { from.saved.changes.collect { changed.trySend(Unit) } }
             scope.launch { from.downloadedOnly.changes.collect { changed.trySend(Unit) } }
-            scope.launch { from.uploads.changes().collect { changed.trySend(Unit) } }
+            scope.launch { from.uploads.changes().drop(1).collect { changed.trySend(Unit) } }
             scope.launch { from.loaders.pageByPage.changes.drop(1).collect { changed.trySend(Unit) } }
             read()
             for (event in changed) {

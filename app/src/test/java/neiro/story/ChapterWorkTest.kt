@@ -78,7 +78,8 @@ class ChapterWorkTest {
             work.count shouldBe count
             work.read shouldBe read
             work.last shouldBe read.toDouble()
-            work.ids shouldHaveSize count
+            // Of the nine the source has
+            work.leftOut shouldHaveSize 9 - count
             work.shows.values.single() shouldBe count
             work.list(isOpen = true).ordered.filterIsInstance<ChapterList.Item>() shouldHaveSize count
         }

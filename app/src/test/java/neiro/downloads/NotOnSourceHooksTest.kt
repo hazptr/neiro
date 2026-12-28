@@ -451,7 +451,7 @@ class NotOnSourceHooksTest {
             fake.validNames(firstArg(), secondArg(), thirdArg()).any { it in fake.folders }
         }
         // 1-3 downloaded; the page lists 1 and 2 (3 and 4 by excluded groups)
-        runBlocking { excludedDownloads(manga, setOf(1L, 2L)) } shouldBe 1
-        runBlocking { excludedDownloads(manga, setOf(1L, 2L, 3L, 4L)) } shouldBe 0
+        excludedDownloads(manga, fake.db.filter { it.id > 2 }) shouldBe 1
+        excludedDownloads(manga, emptyList()) shouldBe 0
     }
 }

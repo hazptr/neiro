@@ -31,6 +31,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import kotlin.time.Instant
 
 class SeriesAheadTest {
     private val mangas = mockk<MangaRepository> {
@@ -60,7 +61,7 @@ class SeriesAheadTest {
     fun reset() = unmockkStatic(SystemClock::class)
 
     @Test
-    fun `what the finger's press read is there for everyone who asks`() = runBlocking {
+    fun `what the finger's press read is there for everyone who asks`(): Unit = runBlocking {
         ahead.pressed(1)
         delay(200)
         coVerify(exactly = 1) { chapters.getChapterByMangaId(1, false) }
@@ -71,7 +72,7 @@ class SeriesAheadTest {
     }
 
     @Test
-    fun `a finger that scrolls reads nothing`() = runBlocking {
+    fun `a finger that scrolls reads nothing`(): Unit = runBlocking {
         ahead.pressed(1)
         ahead.moved()
         delay(100)
@@ -79,7 +80,7 @@ class SeriesAheadTest {
     }
 
     @Test
-    fun `hidden groups are only in all of them`() = runBlocking {
+    fun `hidden groups are only in all of them`(): Unit = runBlocking {
         coEvery { mangas.getExcludedScanlators(1) } returns setOf("Larkspur")
         val read = ahead.of(1).shouldNotBeNull()
         read.shown.shouldBeEmpty()
@@ -89,7 +90,7 @@ class SeriesAheadTest {
 
     @Test
     fun `a page in the library starts with it and goes on once something changes`() = runTest {
-        coEvery { mangas.getMangaById(1) } returns Manga.create().copy(favorite = true)
+        coEvery { mangas.getMangaById(1) } returns Manga.create().copy(favoriteAt = Instant.fromEpochSeconds(1))
         ahead.of(1)
         val starts = async(UnconfinedTestDispatcher(testScheduler)) { ahead.first(1).toList() }
         advanceTimeBy(1000)
@@ -99,13 +100,13 @@ class SeriesAheadTest {
     }
 
     @Test
-    fun `one that isn't in the library doesn't`() = runBlocking {
+    fun `one that isn't in the library doesn't`(): Unit = runBlocking {
         ahead.of(1)
         ahead.first(1).toList().shouldBeEmpty()
     }
 
     @Test
-    fun `it is read again later, and a series that is gone stops nothing`() = runBlocking {
+    fun `it is read again later, and a series that is gone stops nothing`(): Unit = runBlocking {
         ahead.of(1).shouldNotBeNull()
         ahead.justRead(1).shouldNotBeNull()
         every { SystemClock.elapsedRealtime() } returns 9000
