@@ -47,7 +47,7 @@ class AskOffer(val manga: Manga, val place: Double?, val found: Found, val by: A
 
     fun track(ask: AskTracking) = ask.track(
         manga,
-        picks = selected.map { AutoTracking.Pick(it.trackerId, it.id, it.listed) },
+        picks = selected.map { AutoTracking.Pick(it.trackerId, it.id, it.listed, isMatched = it.isMatched) },
         not = left,
     )
 

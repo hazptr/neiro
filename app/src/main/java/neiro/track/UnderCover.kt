@@ -109,7 +109,6 @@ internal fun UnderCover(story: Story) {
                         actions = AskActions(
                             onTrack = tracking::track,
                             onSkip = tracking::skip,
-                            onChoose = tracking.ask::choose,
                             onSeen = { tracking.ask.seen(tray.manga, tray.by) },
                         ),
                         modifier = Modifier.opening(null, 0.dp, { trayHeight(it) }) { tracking.share },
@@ -214,10 +213,6 @@ private fun trackLine(story: Story): TrackLine? {
         ?: return TrackLine(emptyList()).takeIf { story.tracking.isTrackable }
     return TrackLine(shown.map { it.first }, stands, setOfNotNull(mine, last))
 }
-
-/** The one of [tracks] the series is furthest on, then one with a score; [mine] is how far it is read here. */
-internal fun furthest(tracks: List<StoryTrack>, mine: Double): StoryTrack? =
-    tracks.maxWithOrNull(compareBy({ it.place ?: mine }, { it.score != null }, { -tracks.indexOf(it) }))
 
 @Composable
 private fun TrackLineRow(line: TrackLine, onClick: () -> Unit, modifier: Modifier) {

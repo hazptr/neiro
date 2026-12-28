@@ -87,7 +87,6 @@ import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.SeriesPullRefresh
 import neiro.setup.emptyLibraryActions
-import neiro.track.TrackMessages
 import neiro.tray.coverTaps
 import neiro.ui.SnackbarHost
 import neiro.undo.ReadMarks
@@ -168,7 +167,6 @@ fun HomeTab() {
     }
     val add = metroViewModel<HomeViewModel>().add
     AddSeriesDialogs(add)
-    TrackMessages(snackbars)
     val tryNextActions = remember(add) {
         TryNextActions(
             open = { navigator.push(MangaRoute(it.mangaId, fromSource = it.reason is TryNextSeries.Reason.Like)) },

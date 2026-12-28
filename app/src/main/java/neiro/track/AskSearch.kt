@@ -1,5 +1,6 @@
 package neiro.track
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ import mihon.presentation.core.util.isTabletUi
 import neiro.settings.NeiroSettingsScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 /** The search that is open over the tray of [offer]. */
 @Composable
@@ -31,14 +34,11 @@ internal fun AskSearch(offer: AskOffer, onTracked: () -> Unit) {
 }
 
 /**
- * Says in [snackbars] what was set in a tray's menu and, on the page of the series [mangaId], what of it couldn't be
- * linked; [onTracking] opens its trackers.
+ * Says in [snackbars] what of the series [mangaId] couldn't be linked; [onTracking] opens its trackers.
  */
 @Composable
-fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long? = null, onTracking: () -> Unit = {}) {
+fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () -> Unit) {
     val context = LocalContext.current
-    val navigator = LocalNavigator.current
-    val isTabletUi = isTabletUi()
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val openTracking by rememberUpdatedState(onTracking)
@@ -48,17 +48,6 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long? = null, onTrackin
             if (snackbars.showSnackbar(message, action) == SnackbarResult.ActionPerformed) onAction()
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            launch {
-                graph.askTracking.chosen.collect { start ->
-                    val message = with(context) {
-                        "${stringResource(MR.strings.neiro_start_tracking)}: ${stringResource(start.title)}"
-                    }
-                    say(message, context.stringResource(MR.strings.label_settings)) {
-                        navigator.openSettings(NeiroSettingsScreen, isTabletUi)
-                    }
-                }
-            }
-            if (mangaId == null) return@repeatOnLifecycle
             graph.autoTracking.picks(mangaId).collect { picks ->
                 val names = picks.filter { it.hasFailed }.map { graph.askTracking.nameOf(it.trackerId) }
                 if (names.isEmpty()) return@collect
@@ -79,4 +68,27 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long? = null, onTrackin
 fun hasTracker(trackers: TrackerManager): Boolean {
     val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
     return loggedIn.any { it !is EnhancedTracker }
+}
+
+/** The two answers about tracking, for each tracker one the library is tracked on. */
+@Composable
+fun TrackingAnswerRows(trackers: TrackerManager) = Column {
+    val context = LocalContext.current
+    val graph = remember { context.metroGraph<AutoTrackingGraph>() }
+    val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
+    val trackedOn by graph.trackingAnswers.trackedOn.collectAsState(emptySet())
+    val matches by graph.trackingAnswers.matches.collectAsState(null)
+    loggedIn.filter { TrackFinder.trackerOf(it.id) != null }.forEach { tracker ->
+        SwitchPreferenceWidget(
+            title = stringResource(MR.strings.neiro_track_library),
+            subtitle = tracker.name,
+            checked = tracker.id in trackedOn,
+            onCheckedChanged = { graph.autoTracking.trackLibrary(listOf(tracker.id), it) },
+        )
+    }
+    SwitchPreferenceWidget(
+        title = stringResource(MR.strings.neiro_match_mangabaka),
+        checked = matches == true,
+        onCheckedChanged = graph.autoTracking::matchWithMangaBaka,
+    )
 }

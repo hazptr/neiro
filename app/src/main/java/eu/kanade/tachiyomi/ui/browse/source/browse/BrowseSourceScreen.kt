@@ -203,7 +203,6 @@ fun BrowseSourceScreen(
         else -> {}
     }
     neiro.filters.SavedFiltersHost(viewModel.neiroFilters, snackbarHostState)
-    neiro.track.TrackMessages(snackbarHostState)
 
     ResultEffect<BrowseSearchEvent> {
         if (it.genre) viewModel.neiroFilters.searchGenre(it.query) else viewModel.neiroFilters.search(it.query)

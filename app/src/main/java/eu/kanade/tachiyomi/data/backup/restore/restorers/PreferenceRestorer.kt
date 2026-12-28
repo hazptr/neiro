@@ -40,6 +40,7 @@ class PreferenceRestorer(
             preferenceStore,
             backupCategories,
         )
+        context.metroGraph<neiro.track.AutoTrackingGraph>().trackingAnswers.carryOld()
 
         LibraryUpdateWorker.setupTask(context)
         BackupCreateWorker.setupTask(context)

@@ -226,7 +226,14 @@ class EntrySearch internal constructor(
     fun track() {
         fun track(found: List<FoundOn>) {
             val picks = found.map {
-                AutoTracking.Pick(it.trackerId, it.id, it.listed, isPrivate = isPrivate, isChange = start.isChange)
+                AutoTracking.Pick(
+                    it.trackerId,
+                    it.id,
+                    it.listed,
+                    isPrivate = isPrivate,
+                    isChange = start.isChange,
+                    isMatched = it.isMatched,
+                )
             }
             ask.track(manga, picks, not = emptySet())
         }

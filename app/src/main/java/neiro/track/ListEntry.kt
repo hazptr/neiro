@@ -16,8 +16,8 @@ import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
 
 /**
- * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is on
- * the user's list to Reading and pushes the chapters read here, it leaves such an entry as it is.
+ * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is
+ * on the user's list to Reading and pushes the chapters read here, it leaves such an entry as it is.
  */
 @Inject
 class ListEntry(
@@ -27,13 +27,14 @@ class ListEntry(
 ) {
     /**
      * Links the series [mangaId] to [entry], what [tracker]'s search gave, in place of another one there only when that
-     * [isChange]. Throws when anything stays unclear.
+     * [isChange]. Returns whether it is new on the user's list, null when nothing had to be done. Throws when anything
+     * stays unclear.
      */
-    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long, isChange: Boolean = false) {
+    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long, isChange: Boolean = false): Boolean? =
         // Once begun it's finished, or the list has an entry the app doesn't know of
         withContext(NonCancellable + FailedAnswers.throwing) {
             val now = tracks.getTracksByMangaId(mangaId).find { it.trackerId == tracker.id }
-            if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext
+            if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext null
             entry.manga_id = mangaId
             val listed = tracker.listed(entry)
             if (listed != null) {
@@ -43,8 +44,8 @@ class ListEntry(
                 add(tracker, entry, mangaId)
             }
             tracks.upsert(entry.toDomainTrack(idRequired = false)!!)
+            listed == null
         }
-    }
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
         val chapters = getChapters.await(mangaId)

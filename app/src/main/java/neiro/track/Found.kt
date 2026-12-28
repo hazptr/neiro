@@ -18,9 +18,15 @@ data class Found(
     val hasAny: Boolean get() = trackers.any { it.isThere }
 }
 
-/** What one tracker has. */
+/** What one tracker has; [isMatched]: MangaBaka gave the id. */
 @Serializable
-data class FoundOn(val trackerId: Long, val state: State, val id: String = "", val listed: Listed? = null) {
+data class FoundOn(
+    val trackerId: Long,
+    val state: State,
+    val id: String = "",
+    val listed: Listed? = null,
+    val isMatched: Boolean = false,
+) {
 
     val isThere: Boolean get() = state == State.THERE
 

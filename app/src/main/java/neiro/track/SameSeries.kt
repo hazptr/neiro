@@ -13,8 +13,20 @@ object SameSeries {
         found.singleOrNull()?.takeIf { it.type in COMICS && fits(it, known) }
 
     /**
-     * The one of [found] with a name and an author of [manga]. Without an author it's none: short titles that match a single
-     * entry were too often another series.
+     * The comics of [found] called [title], by any of their names. Only one is a match to offer: of 270 series 232 had
+     * one and it was right, but where the catalog lacks a series another may have its name, so the user says so.
+     */
+    fun named(title: String, found: List<MangaBakaCatalog.Entry>): List<MangaBakaCatalog.Entry> {
+        if (title.isBlank()) return emptyList()
+        val name = SeriesName.key(title)
+        return found.filter { entry ->
+            entry.type in COMICS && entry.mergedWith == null && entry.names.any { SeriesName.key(it) == name }
+        }
+    }
+
+    /**
+     * The one of [found] with a name and an author of [manga]. Without an author it's none: short titles that match a
+     * single entry were too often another series.
      */
     fun byName(manga: Manga, found: List<TrackSearch>): TrackSearch? {
         val series = Known(manga)
@@ -44,7 +56,16 @@ object SameSeries {
 
     private fun fits(entry: MangaBakaCatalog.Entry, known: Map<MangaTracker, String>): Boolean {
         val ids = entry.ids
-        return known.none { (tracker, id) -> ids[tracker]?.let { it != id } == true }
+        return known.none { (tracker, id) -> ids[tracker]?.let { it != id && isSameKind(tracker, it, id) } == true }
+    }
+
+    /**
+     * Whether both ids are written the same way: some sources have a name where the catalog has a number, or old ids.
+     */
+    private fun isSameKind(tracker: MangaTracker, one: String, other: String): Boolean {
+        val (first, second) = one.toLongOrNull() to other.toLongOrNull()
+        if (tracker == MangaTracker.MangaUpdates) return (first ?: 0) >= NEW_IDS && (second ?: 0) >= NEW_IDS
+        return (first == null) == (second == null)
     }
 
     /** Who [credits] name, each written the same whatever the order of the names and the spelling of long vowels. */
@@ -57,6 +78,8 @@ object SameSeries {
                 .ifEmpty { null }
         }
 
+    /** The ids of MangaUpdates from before its links had them in base 36 are far below. */
+    private const val NEW_IDS = 1_000_000_000L
     private val COMICS = setOf("manga", "manhwa", "manhua", "oel")
     private val BETWEEN_PEOPLE = Regex("""[,;/&、，]""")
     private val LONG_VOWEL = Regex("""([ou])[ou]""")

@@ -67,4 +67,51 @@ class SameSeriesTest {
         SameSeries.byName(manga, listOf(found("Harbour", "Aoi Mori", "Novel"))) shouldBe null
         SameSeries.byName(manga.copy(author = null), listOf(it)) shouldBe null
     }
+
+    @Test
+    fun `by its name a series is every comic called that, in any language, but no novel and no double`() {
+        fun called(id: Long, vararg names: String, type: String = "manga", mergedWith: Long? = null) =
+            MangaBakaCatalog.Entry(
+                id = id,
+                type = type,
+                title = names.first(),
+                secondaryTitles = mapOf("en" to names.drop(1).map { MangaBakaCatalog.Title(it) }, "ja" to null),
+                mergedWith = mergedWith,
+            )
+
+        val found = listOf(
+            called(1, "Minato", "harbour!"),
+            called(2, "Harbour lights"),
+            called(3, "Harbour", type = "novel"),
+            called(4, "Harbour", mergedWith = 1),
+            called(5, "Harbour", type = "manhwa"),
+        )
+        SameSeries.named("Harbour", found).map { it.id } shouldBe listOf(1L, 5L)
+        SameSeries.named("Pier", found) shouldBe emptyList()
+        SameSeries.named(" ", found) shouldBe emptyList()
+    }
+
+    @Test
+    fun `ids written another way don't speak against each other`() {
+        fun fits(tracker: MangaTracker, theirs: String, id: String) = SameSeries.byId(
+            mapOf(tracker to id),
+            listOf(
+                MangaBakaCatalog.Entry(
+                    id = 1,
+                    type = "manga",
+                    source = mapOf(
+                        (if (tracker == MangaTracker.Kitsu) "kitsu" else "manga_updates") to
+                            MangaBakaCatalog.SourceId(JsonPrimitive(theirs)),
+                    ),
+                ),
+            ),
+        ) != null
+        fits(MangaTracker.Kitsu, "12", "13") shouldBe false
+        fits(MangaTracker.Kitsu, "12", "harbour") shouldBe true
+        val new = "pb8uwds".toLong(36)
+        fits(MangaTracker.MangaUpdates, "pb8uwds", "$new") shouldBe true
+        fits(MangaTracker.MangaUpdates, "pb8uwds", "${new + 1}") shouldBe false
+        // From before its links had them in base 36
+        fits(MangaTracker.MangaUpdates, "pb8uwds", "1234") shouldBe true
+    }
 }

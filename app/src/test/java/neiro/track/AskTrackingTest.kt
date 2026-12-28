@@ -30,6 +30,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -108,15 +109,20 @@ class AskTrackingTest {
         every { get(any(), any()) } answers { settings[firstArg<SeriesKey>() to secondArg()] }
         every { set(any(), any(), any()) } answers { settings[firstArg<SeriesKey>() to secondArg()] = thirdArg() }
     }
+    private val trackerManager = mockk<TrackerManager> {
+        every { loggedInTrackers() } answers { loggedIn }
+        every { get(any<Long>()) } answers { loggedIn.find { it.id == firstArg<Long>() } }
+        every { loggedInTrackersFlow() } answers { flowOf(loggedIn) }
+    }
+    private val said = TrackingAnswers(store, trackerManager)
     private val finder = TrackFinder(
         tracks = mockk { coEvery { getTracksByMangaId(any()) } answers { tracked } },
-        trackerManager = mockk<TrackerManager> {
-            every { loggedInTrackers() } answers { loggedIn }
-            every { get(any<Long>()) } answers { loggedIn.find { it.id == firstArg<Long>() } }
-        },
+        trackerManager = trackerManager,
         seriesSettings = seriesSettings,
         incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
         catalog = catalog,
+        said = said,
+        getLibrary = mockk(),
         preferenceStore = store,
     )
     private val auto = AutoTracking(
@@ -127,6 +133,8 @@ class AskTrackingTest {
         trackPreferences = TrackPreferences(store),
         seriesSettings = seriesSettings,
         finder = finder,
+        said = said,
+        matched = mockk(relaxed = true),
         listEntry = listEntry,
         preferenceStore = store,
     )
@@ -140,7 +148,15 @@ class AskTrackingTest {
         seriesSettings = seriesSettings,
         finder = finder,
         auto = auto,
-        updateFromRemote = updateFromRemote,
+        titles = TitleLookup(
+            context = context,
+            getManga = getManga,
+            finder = finder,
+            catalog = catalog,
+            updateFromRemote = updateFromRemote,
+            appScope = CoroutineScope(Dispatchers.Unconfined),
+            preferenceStore = store,
+        ),
         appScope = CoroutineScope(Dispatchers.Unconfined),
         preferenceStore = store,
     )
@@ -170,6 +186,12 @@ class AskTrackingTest {
         ),
     )
 
+    private fun linkedOn(tracker: Long, id: Long = 1) = mockk<Track> {
+        every { trackerId } returns tracker
+        every { remoteId } returns id
+        every { remoteUrl } returns ""
+    }
+
     private fun comesUp() = runBlocking { ask.find(1)?.let { ask.comesUp(1, it) } ?: false }
 
     private fun find() = runBlocking { ask.find(1) }
@@ -193,7 +215,7 @@ class AskTrackingTest {
 
     @Test
     fun `one that is on another tracker already is asked about too`() {
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+        tracked = listOf(linkedOn(2))
         comesUp() shouldBe true
         find()!!.trackers.map { it.trackerId } shouldBe listOf(1L)
         ask.skip(manga)
@@ -211,7 +233,7 @@ class AskTrackingTest {
 
     @Test
     fun `opened by hand it counts for nothing`() {
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+        tracked = listOf(linkedOn(2))
         ask.seen(manga, AskedBy.HAND)
         comesUp() shouldBe true
     }
@@ -230,14 +252,14 @@ class AskTrackingTest {
     // When nothing is looked up
 
     @Test
-    fun `automatic and off ask nothing`() {
+    fun `where the library is tracked nothing is asked`() {
         find()
         askedFor(1)
-        for (start in listOf(StartTracking.AUTOMATIC, StartTracking.OFF)) {
-            auto.start.set(start)
-            find().shouldBeNull()
-            runBlocking { ask.known(1) }.shouldBeNull()
-        }
+        said.setLibrary(listOf(2, 1), true)
+        find().shouldBeNull()
+        runBlocking { ask.known(1) }.shouldBeNull()
+        said.setLibrary(listOf(1), false)
+        find()!!.trackers.map { it.trackerId } shouldBe listOf(1L)
         askedFor(1)
     }
 
@@ -262,7 +284,7 @@ class AskTrackingTest {
 
     @Test
     fun `no lookup for a series tracked everywhere, nor for trackers that link by themselves`() {
-        tracked = listOf(2L, 1L).map { id -> mockk { every { trackerId } returns id } }
+        tracked = listOf(2L, 1L).map { linkedOn(it) }
         find().shouldBeNull()
         tracked = emptyList()
         loggedIn =
@@ -277,7 +299,7 @@ class AskTrackingTest {
     fun `one that links by itself doesn't stand for the others`() {
         val enhanced = tracker(6)
         loggedIn = listOf(aniList, enhanced)
-        tracked = listOf(mockk { every { trackerId } returns 6 })
+        tracked = listOf(linkedOn(6))
         find()!!.trackers.map { it.trackerId } shouldBe listOf(2L)
     }
 
@@ -317,7 +339,7 @@ class AskTrackingTest {
         for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
             manga = manga.copy(trackers = named)
             for (isOn in listOf(false, true)) {
-                auto.matchOthers.set(isOn)
+                said.setMangaBaka(isOn)
                 find().shouldBeNull()
                 runBlocking { ask.isOffered(1) } shouldBe false
             }
@@ -335,11 +357,11 @@ class AskTrackingTest {
         coVerify(exactly = 0) { catalog.byId(any(), any()) }
         coVerify(exactly = 0) { mal.search(any()) }
 
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         find()!!.trackers shouldBe
-            listOf(FoundOn(2, FoundOn.State.THERE, "5"), FoundOn(1, FoundOn.State.THERE, "6"))
+            listOf(FoundOn(2, FoundOn.State.THERE, "5"), FoundOn(1, FoundOn.State.THERE, "6", isMatched = true))
 
-        auto.matchOthers.set(false)
+        said.setMangaBaka(false)
         find()!!.trackers.map { it.trackerId } shouldBe listOf(2L)
         coVerify(exactly = 1) { catalog.byId(any(), any()) }
     }
@@ -347,31 +369,26 @@ class AskTrackingTest {
     @Test
     fun `one entry linked by hand gives the others with the switch on, also one the source names nowhere`() {
         manga = manga.copy(trackers = emptyMap())
-        tracked = listOf(
-            mockk {
-                every { trackerId } returns 2
-                every { remoteId } returns 5
-                every { remoteUrl } returns ""
-            },
-        )
+        tracked = listOf(linkedOn(2, 5))
         coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(catalogEntry(5, 6))
         find().shouldBeNull()
 
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         comesUp() shouldBe true
-        find()!!.trackers shouldBe listOf(FoundOn(1, FoundOn.State.THERE, "6"))
+        find()!!.trackers shouldBe listOf(FoundOn(1, FoundOn.State.THERE, "6", isMatched = true))
         ask.seen(manga, AskedBy.OPENING)
         comesUp() shouldBe false
     }
 
     @Test
     fun `the others wait their turn at a busy catalog when an entry is selected`() = runBlocking<Unit> {
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         coEvery { catalog.byId(MangaTracker.AniList, "5") } coAnswers {
             delay(5.seconds)
             listOf(catalogEntry(5, 6))
         }
-        ask.matching(MangaTracker.AniList, "5", listOf(mal)) shouldBe listOf(FoundOn(1, FoundOn.State.THERE, "6"))
+        ask.matching(MangaTracker.AniList, "5", listOf(mal)) shouldBe
+            listOf(FoundOn(1, FoundOn.State.THERE, "6", isMatched = true))
     }
 
     @Test
@@ -455,9 +472,6 @@ class AskTrackingTest {
         isIncognito = true
         find()
         isIncognito = false
-        auto.start.set(StartTracking.OFF)
-        find()
-        auto.start.set(StartTracking.ASK)
         ask.skip(manga)
         find()
         sourceAskedFor(0)
@@ -466,7 +480,7 @@ class AskTrackingTest {
     @Test
     fun `without the catalog the ids of the source are enough, and it is asked again`() {
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         coEvery { catalog.byId(any(), any()) } throws IOException()
         repeat(2) { find()!!.trackers.filter { it.isThere }.map { it.trackerId } shouldBe listOf(2L) }
         coVerify(exactly = 2) { catalog.byId(any(), any()) }
@@ -493,7 +507,7 @@ class AskTrackingTest {
         ask.offer(1, find()!!, AskedBy.ADDING)!!.skip(ask)
         ask.known(1).shouldBeNull()
         find().shouldBeNull()
-        auto.start.set(StartTracking.AUTOMATIC)
+        said.setLibrary(listOf(2, 1), true)
         chapters = listOf(Chapter.create().copy(read = true))
         auto.onRead(1)
         verify(exactly = 0) { AutoTrackingWorker.start(any()) }
@@ -530,7 +544,7 @@ class AskTrackingTest {
     fun `a tracked series is asked about for the new tracker, once`() {
         loggedIn = listOf(aniList)
         ask.track(manga, listOf(AutoTracking.Pick(2, "5")), emptySet())
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+        tracked = listOf(linkedOn(2))
         find().shouldBeNull()
 
         loggedIn = listOf(aniList, mal)
@@ -544,7 +558,7 @@ class AskTrackingTest {
     @Test
     fun `an answer goes along when the series is migrated`() = runBlocking<Unit> {
         val old = manga
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+        tracked = listOf(linkedOn(2))
         ask.seen(old, AskedBy.ADDING)
         manga = old.copy(url = "/2")
         comesUp() shouldBe true
@@ -568,21 +582,18 @@ class AskTrackingTest {
         isTrackable() shouldBe true
         askedFor(0)
 
-        tracked = listOf(mockk { every { trackerId } returns 2 })
+        tracked = listOf(linkedOn(2))
         isTrackable() shouldBe false
         // One that links by itself doesn't stand for the others
         loggedIn = listOf(aniList, tracker(6))
-        tracked = listOf(mockk { every { trackerId } returns 6 })
+        tracked = listOf(linkedOn(6))
         isTrackable() shouldBe true
         loggedIn = listOf(tracker(6))
         isTrackable() shouldBe false
     }
 
     @Test
-    fun `there is no way while it's off, in incognito, for a locked view, or outside the library`() {
-        auto.start.set(StartTracking.OFF)
-        isTrackable() shouldBe false
-        auto.start.set(StartTracking.ASK)
+    fun `there is no way in incognito, for a locked view, or outside the library`() {
         isIncognito = true
         isTrackable() shouldBe false
         isIncognito = false
@@ -600,7 +611,7 @@ class AskTrackingTest {
 
     @Test
     fun `automatic leaves a way only where it has nothing to go by, or failed`() {
-        auto.start.set(StartTracking.AUTOMATIC)
+        said.setLibrary(listOf(2, 1), true)
         isTrackable() shouldBe false
         auto.failed.set(setOf("1"))
         isTrackable() shouldBe true

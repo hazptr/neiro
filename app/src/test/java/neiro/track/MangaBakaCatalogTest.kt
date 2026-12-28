@@ -5,6 +5,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
@@ -14,15 +15,23 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class MangaBakaCatalogTest {
 
     private val answers = HashMap<String, Pair<Int, String>>()
+    private var retryAfter = "0"
+    private var requests = 0
     private val client = OkHttpClient.Builder().addInterceptor(
         Interceptor { chain ->
             val url = chain.request().url
             val (code, body) = answers[url.encodedPath.removePrefix("/v1/")] ?: (404 to "{}")
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
+            requests++
+            Response.Builder().header(
+                "Retry-After",
+                retryAfter,
+            ).request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
                 .body(body.toResponseBody()).build()
         },
     ).build()
@@ -63,5 +72,39 @@ class MangaBakaCatalogTest {
         catalog.byId(MangaTracker.Hikka, "x") shouldBe emptyList()
         answers["source/anilist/7"] = 429 to "{}"
         shouldThrow<HttpException> { catalog.byId(MangaTracker.AniList, "7") }.code shouldBe 429
+    }
+
+    @Test
+    fun `a search gives all names, the year and the cover, and does without them`() = runBlocking<Unit> {
+        answers["series/search"] = 200 to """{"status":200,"pagination":{},"data":[
+            {"id":1,"type":"manga","merged_with":null,"title":"Harbour","native_title":"港","romanized_title":"Minato",
+            "secondary_titles":{"en":[{"type":"alternative","title":"The Harbour"}],"fr":null},
+            "titles":[{"title":"Le Port"}],"year":2019,"cover":{"raw":{},"x150":{"x1":"1","x2":"2","x3":"3"}},
+            "source":{"anilist":{"id":5}}},{"id":2,"type":"novel"}]}"""
+        val (full, bare) = catalog.search("Harbour")
+        full.names shouldBe listOf("Harbour", "港", "Minato", "The Harbour", "Le Port")
+        Match.of(full) shouldBe Match(
+            title = "Harbour",
+            type = "manga",
+            year = 2019,
+            cover = "2",
+            ids = mapOf(MangaTracker.MangaBaka to "1", MangaTracker.AniList to "5"),
+        )
+        bare.names shouldBe emptyList()
+    }
+
+    @Test
+    fun `it is left alone as long as it wants, and asked nothing more when that is too long`() = runBlocking<Unit> {
+        retryAfter = "1"
+        answers["source/anilist/5"] = 429 to "{}"
+        val began = TimeSource.Monotonic.markNow()
+        shouldThrow<HttpException> { catalog.byId(MangaTracker.AniList, "5") }
+        (began.elapsedNow() >= 1.seconds) shouldBe true
+        requests shouldBe 2
+
+        retryAfter = "3600"
+        delay(1.seconds)
+        repeat(2) { shouldThrow<HttpException> { catalog.byId(MangaTracker.AniList, "5") }.code shouldBe 429 }
+        requests shouldBe 3
     }
 }

@@ -82,8 +82,6 @@ import kotlin.time.Duration.Companion.seconds
 class AskActions(
     val onTrack: () -> Unit,
     val onSkip: () -> Unit,
-    /** Sets how series are tracked from now on. */
-    val onChoose: (StartTracking) -> Unit,
     /** Half of it was in sight for a second. */
     val onSeen: () -> Unit,
 )
@@ -134,12 +132,12 @@ internal fun AskPanel(
         }
         if (isWide) {
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                FoundEntry(offer, actions, Modifier.weight(1f))
+                FoundEntry(offer, Modifier.weight(1f))
                 Column(Modifier.width(SIDE)) { side(SIDE) }
             }
         } else {
             Column {
-                FoundEntry(offer, actions)
+                FoundEntry(offer)
                 Spacer(Modifier.height(10.dp))
                 side(room)
             }
@@ -149,7 +147,7 @@ internal fun AskPanel(
 
 /** The entry: what it looks like and is called, so it can be told whether it is the series. */
 @Composable
-private fun FoundEntry(offer: AskOffer, actions: AskActions, modifier: Modifier = Modifier) {
+private fun FoundEntry(offer: AskOffer, modifier: Modifier = Modifier) {
     val found = offer.found
     val name = found.title.ifEmpty { offer.manga.title }
     val question = stringResource(MR.strings.neiro_tracking_question, name)
@@ -181,7 +179,6 @@ private fun FoundEntry(offer: AskOffer, actions: AskActions, modifier: Modifier 
                 color = lookColors.accent,
             )
         }
-        Box(Modifier.offset(x = 14.dp, y = (-10).dp)) { Dots(actions) }
     }
 }
 
@@ -197,30 +194,6 @@ private fun EntryCover(url: String, name: String) {
         // Of no series of the app: only its address counts
         val cover = MangaCover(mangaId = -1, sourceId = -1, isMangaFavorite = false, url = url, lastModified = null)
         appLook.cover(cover, name, modifier)
-    }
-}
-
-@Composable
-private fun Dots(actions: AskActions) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { isOpen = true }) {
-            Icon(
-                imageVector = MaterialSymbols.Rounded.MoreVert,
-                contentDescription = stringResource(MR.strings.action_menu_overflow_description),
-                tint = lookColors.mid,
-            )
-        }
-        val items = listOf(
-            HomeMenuItem(MR.strings.neiro_tracking_always, MaterialSymbols.Rounded.Sync) {
-                actions.onTrack()
-                actions.onChoose(StartTracking.AUTOMATIC)
-            },
-            HomeMenuItem(MR.strings.neiro_tracking_never, MaterialSymbols.Rounded.Block) {
-                actions.onChoose(StartTracking.OFF)
-            },
-        )
-        HomeMenu(items, isOpen) { isOpen = false }
     }
 }
 

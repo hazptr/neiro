@@ -32,7 +32,8 @@ import neiro.place.SeriesStand
 import neiro.track.AskTracking
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
-import neiro.track.TrackFinder
+import neiro.track.SeriesTracks
+import neiro.track.TrackingAnswers
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -61,6 +62,8 @@ class StoryViewModel(
     private val places: SeriesPlaces,
     private val getTracks: GetTracks,
     private val trackers: TrackerManager,
+    private val shownTracks: SeriesTracks,
+    private val said: TrackingAnswers,
     private val auto: AutoTracking,
     private val ask: AskTracking,
     private val getManga: GetManga,
@@ -135,7 +138,7 @@ class StoryViewModel(
         )
         val tracking = PageTracking(id, auto, ask)
         this.tracking = tracking
-        val shown = combine(getTracks.subscribe(id), auto.picks(id), ::tracksOf)
+        val shown = combine(getTracks.subscribe(id), auto.picks(id), shownTracks::of)
         viewModelScope.launch {
             firstStand = ahead.of(id)?.stand
             // The page doesn't wait for the trackers
@@ -146,7 +149,7 @@ class StoryViewModel(
             isKnown = true
             val changes = combine(
                 shown.flowOn(Dispatchers.IO),
-                auto.start.changes(),
+                said.trackedOn,
                 auto.failed.changes(),
                 trackers.loggedInTrackersFlow(),
                 getManga.subscribe(id).map { it.favorite }.distinctUntilChanged(),
@@ -155,27 +158,6 @@ class StoryViewModel(
                 tracks = it
                 tracking.check()
             }
-        }
-    }
-
-    private fun tracksOf(tracks: List<Track>, picks: List<AutoTracking.Pick>): List<StoryTrack> {
-        val linked = tracks.associateBy { it.trackerId }
-        val picked = picks.filterNot { it.hasFailed }.associateBy { it.trackerId }
-        return trackers.loggedInTrackers().mapNotNull { tracker ->
-            val track = linked[tracker.id]
-            val pick = picked[tracker.id]
-            if (track == null && pick == null) return@mapNotNull null
-            StoryTrack(
-                trackerId = tracker.id,
-                site = TrackFinder.trackerOf(tracker.id),
-                status = (if (track != null) track.status else pick?.listed?.status)?.let(tracker::getStatus),
-                place = if (track != null) track.lastChapterRead else pick?.listed?.place,
-                score = if (track != null) {
-                    tracker.displayScore(track).takeIf { track.score > 0 }
-                } else {
-                    pick?.listed?.score
-                },
-            )
         }
     }
 

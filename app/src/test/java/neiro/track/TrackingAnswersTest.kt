@@ -1,0 +1,93 @@
+package neiro.track
+
+import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import neiro.series.FakeSharedPreferences
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
+
+class TrackingAnswersTest {
+
+    // 6 links by itself
+    private var loggedIn = listOf(2L, 1L, 6L)
+    private val store = AndroidPreferenceStore(FakeSharedPreferences())
+    private val said = TrackingAnswers(
+        store,
+        mockk<TrackerManager> {
+            every { loggedInTrackers() } answers { loggedIn.map(::tracker) }
+            every { loggedInTrackersFlow() } answers { flowOf(loggedIn.map(::tracker)) }
+        },
+    )
+
+    private fun tracker(trackerId: Long) = mockk<BaseTracker> { every { id } returns trackerId }
+
+    private fun open() = runBlocking { said.open.first() }
+
+    private fun matches() = runBlocking { said.matches.first() }
+
+    private fun carry(start: String? = null, match: Boolean? = null) {
+        start?.let { store.getString("pref_neiro_start_tracking", "").set(it) }
+        match?.let { store.getBoolean("pref_neiro_match_trackers", false).set(it) }
+        if (TrackingAnswers.hasOld(store)) said.carryOld()
+        TrackingAnswers.hasOld(store).shouldBeFalse()
+    }
+
+    @Test
+    fun `each question is asked until it is answered, and the library's again for a new tracker`() {
+        open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = true)
+        matches() shouldBe null
+        said.setMangaBaka(false)
+        matches() shouldBe false
+        open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = false)
+        said.setLibrary(listOf(2), true)
+        said.setLibrary(listOf(1), false)
+        open().isAny.shouldBeFalse()
+        said.trackedOn() shouldBe setOf(2L)
+
+        loggedIn = listOf(2, 1, 3)
+        open() shouldBe TrackingAnswers.Questions(listOf(3), asksMangaBaka = false)
+        // Logged out and in again
+        loggedIn = listOf(1)
+        open().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `without a tracker to ask about nothing is asked`() {
+        loggedIn = listOf(6)
+        open().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `automatic and matching were a yes to both`() {
+        carry("AUTOMATIC", match = true)
+        said.trackedOn() shouldBe setOf(2L, 1L)
+        matches() shouldBe true
+        open().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `asking and never were a no to the library, never one to matching too`() {
+        carry("ASK")
+        said.trackedOn() shouldBe emptySet()
+        open() shouldBe TrackingAnswers.Questions(emptyList(), asksMangaBaka = true)
+        carry("OFF", match = true)
+        matches() shouldBe false
+        open().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `settings nobody touched leave both to be asked`() {
+        carry()
+        open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = true)
+        carry(match = true)
+        open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = false)
+        matches() shouldBe true
+    }
+}

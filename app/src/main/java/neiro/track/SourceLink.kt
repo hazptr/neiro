@@ -36,7 +36,7 @@ class SourceLink(
         return try {
             withContext(Dispatchers.IO) {
                 val entry = tracker.search("id:$id").firstOrNull()
-                entry?.let { listEntry.link(tracker, it, mangaId) }
+                val _ = entry?.let { listEntry.link(tracker, it, mangaId) }
                 entry != null
             }
         } catch (e: CancellationException) {

@@ -24,6 +24,8 @@ import neiro.messages.Messages
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import neiro.setup.Setup
+import neiro.track.AutoTrackingGraph
+import neiro.track.TrackingAnswers
 import neiro.undo.ReadMarksGraph
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -71,7 +73,8 @@ object NeiroStartup {
     /**
      * From Mihon's `App.onCreate`, on the main thread. Moves what Neiro kept of the tachiyomix 1.7 members before Mihon
      * had its own into Mihon's: the series and chapter details in Neiro's tables (in the background), and the content
-     * rating limit into [maxContentRating], and the six tabs of before into today's. Loads the series settings and the kept rows in the background, and when the
+     * rating limit into [maxContentRating], the six tabs of before into today's, and the old settings for tracking into
+     * the two answers of now. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
      * Finishes the marks the app was closed under. Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
@@ -89,6 +92,9 @@ object NeiroStartup {
         Messages.start(app)
         carryContentRatingLimit(preferenceStore, maxContentRating)
         HomePreferences(preferenceStore).carryOldTabs()
+        if (TrackingAnswers.hasOld(preferenceStore)) {
+            app.metroGraph<AutoTrackingGraph>().trackingAnswers.carryOld()
+        }
         // The pictures of categories, until 0.21.3.42
         scope.launch(Dispatchers.IO) { val _ = File(app.filesDir, "neiro_view_images").deleteRecursively() }
         Setup.onAppStart(preferenceStore, app.appGraph.basePreferences)

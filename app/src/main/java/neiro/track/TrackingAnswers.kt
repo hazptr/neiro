@@ -1,0 +1,95 @@
+package neiro.track
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import tachiyomi.core.common.preference.PreferenceStore
+
+/**
+ * What the user said to the two questions about tracking: which trackers the library is tracked on, and whether series
+ * are matched with MangaBaka. Each may not have been asked yet, which counts as no.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class TrackingAnswers(private val preferences: PreferenceStore, private val trackerManager: TrackerManager) {
+
+    /** The answer for each tracker, by its id. */
+    private val library = preferences.getObjectFromString(
+        key = "pref_neiro_track_library",
+        defaultValue = emptyMap(),
+        serializer = { Json.encodeToString(it) },
+        deserializer = { Json.decodeFromString<Map<Long, Boolean>>(it) },
+    )
+
+    private val mangaBaka = preferences.getBoolean("pref_neiro_match_mangabaka", false)
+
+    /** The trackers the library is tracked on, by their ids, also while the user is logged out there. */
+    val trackedOn: Flow<Set<Long>> = library.changes().map { yes(it) }.distinctUntilChanged()
+
+    /** Whether MangaBaka may be asked; null while the user wasn't. */
+    val matches: Flow<Boolean?> = mangaBaka.changes().map { matchesOrNull() }.distinctUntilChanged()
+
+    /** What is still to be asked. A login that is renewed asks nothing. */
+    val open: Flow<Questions> = combine(trackerManager.loggedInTrackersFlow(), library.changes(), matches) { _, _, _ ->
+        openNow()
+    }.distinctUntilChanged()
+
+    /** [trackers] have no answer yet, by their ids; [asksMangaBaka] comes first. */
+    data class Questions(val trackers: List<Long>, val asksMangaBaka: Boolean) {
+        val isAny: Boolean get() = trackers.isNotEmpty() || asksMangaBaka
+    }
+
+    fun trackedOn(): Set<Long> = yes(library.get())
+
+    fun matchesWithMangaBaka(): Boolean = mangaBaka.get()
+
+    fun openNow(): Questions {
+        val own = ownTrackers()
+        val answered = library.get().keys
+        return Questions(own.filter { it !in answered }, own.isNotEmpty() && !mangaBaka.isSet())
+    }
+
+    private fun matchesOrNull(): Boolean? = mangaBaka.get().takeIf { mangaBaka.isSet() }
+
+    private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
+
+    /** Those that don't link by themselves. */
+    private fun ownTrackers(): List<Long> =
+        trackerManager.loggedInTrackers().map { it.id }.filter { TrackFinder.trackerOf(it) != null }
+
+    internal fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
+        library.set(library.get() + trackers.associateWith { isTracked })
+    }
+
+    internal fun setMangaBaka(isUsed: Boolean) = mangaBaka.set(isUsed)
+
+    /**
+     * Makes answers of Start tracking and Match other trackers, which these took the place of in 0.21.3.48, also when
+     * they come from a backup.
+     */
+    fun carryOld() {
+        val start = preferences.oldStart()
+        val match = preferences.oldMatch()
+        if (start.isSet()) setLibrary(ownTrackers(), start.get() == "AUTOMATIC")
+        // Off looked up nothing at all
+        val isOff = start.get() == "OFF"
+        if (match.isSet() || isOff) setMangaBaka(match.get() && !isOff)
+        if (start.isSet()) start.delete()
+        if (match.isSet()) match.delete()
+    }
+
+    companion object {
+        /** Whether [carryOld] has anything to do. */
+        fun hasOld(preferences: PreferenceStore): Boolean =
+            preferences.oldStart().isSet() || preferences.oldMatch().isSet()
+
+        private fun PreferenceStore.oldStart() = getString("pref_neiro_start_tracking", "")
+        private fun PreferenceStore.oldMatch() = getBoolean("pref_neiro_match_trackers", false)
+    }
+}

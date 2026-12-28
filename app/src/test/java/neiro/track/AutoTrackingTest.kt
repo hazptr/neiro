@@ -1,5 +1,6 @@
 package neiro.track
 
+import android.content.Context
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.BaseTracker
@@ -7,6 +8,7 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.util.system.isOnline
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -15,12 +17,15 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import neiro.library.HiddenSeries
@@ -71,7 +76,10 @@ class AutoTrackingTest {
     private val trackerManager = mockk<TrackerManager> {
         every { loggedInTrackers() } answers { loggedIn }
         every { get(any<Long>()) } answers { loggedIn.find { it.id == firstArg<Long>() } }
+        every { loggedInTrackersFlow() } answers { flowOf(loggedIn) }
     }
+    private val said = TrackingAnswers(store, trackerManager).apply { setLibrary(listOf(2, 1), true) }
+    private val context = mockk<Context>()
     private val seriesSettings = mockk<SeriesSettings> {
         every { get(any(), any()) } returns null
         every { get(any(), SeriesSettings.TRACKERS_UNLINKED) } answers { settings[firstArg()] }
@@ -80,7 +88,7 @@ class AutoTrackingTest {
     private var isIncognito = false
 
     private val auto = AutoTracking(
-        context = mockk(),
+        context = context,
         appScope = CoroutineScope(Dispatchers.Unconfined),
         getManga = mockk { coEvery { await(any<Long>()) } answers { manga.takeIf { it.id == firstArg<Long>() } } },
         getChapters = mockk {
@@ -94,23 +102,30 @@ class AutoTrackingTest {
             seriesSettings = seriesSettings,
             incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
             catalog = catalog,
+            said = said,
+            getLibrary = mockk(),
             preferenceStore = store,
         ),
+        said = said,
+        matched = mockk(relaxed = true),
         listEntry = mockk {
             coEvery { link(any(), any(), any(), any()) } answers {
                 linked += firstArg<Tracker>().id to secondArg<TrackSearch>().title
                 if (secondArg<TrackSearch>().private) hidden += firstArg<Tracker>().id
                 if (arg(3)) changed += firstArg<Tracker>().id
+                true
             }
         },
         preferenceStore = store,
-    ).apply { start.set(StartTracking.AUTOMATIC) }
+    )
 
     @BeforeEach
     fun setUp() {
         HiddenSeries.publish(emptySet(), emptySet())
         mockkObject(AutoTrackingWorker.Companion)
         every { AutoTrackingWorker.start(any()) } just runs
+        mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
+        every { context.isOnline() } returns true
         coEvery { catalog.byId(any(), any()) } returns emptyList()
     }
 
@@ -118,6 +133,7 @@ class AutoTrackingTest {
     fun tearDown() {
         HiddenSeries.reset()
         unmockkObject(AutoTrackingWorker.Companion)
+        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
     }
 
     private fun entry(aniList: Int, mal: Int?) = MangaBakaCatalog.Entry(
@@ -163,16 +179,16 @@ class AutoTrackingTest {
 
     @Test
     fun `nothing happens while it's off or asks, in incognito, or with no tracker missing`() = runBlocking<Unit> {
-        auto.start.set(StartTracking.ASK)
+        said.setLibrary(listOf(2, 1), false)
         auto.onRead(1)
         auto.onAdded(1)
-        auto.start.set(StartTracking.AUTOMATIC)
+        said.setLibrary(listOf(2, 1), true)
         isIncognito = true
         auto.onAdded(1)
         isIncognito = false
-        auto.start.set(StartTracking.OFF)
+        said.setLibrary(listOf(2, 1), false)
         auto.onRead(1)
-        auto.start.set(StartTracking.AUTOMATIC)
+        said.setLibrary(listOf(2, 1), true)
         loggedIn = emptyList()
         auto.onRead(1)
         // One that links by itself
@@ -195,10 +211,10 @@ class AutoTrackingTest {
 
     @Test
     fun `the source's ids are enough`() = runBlocking<Unit> {
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to " 5 ", MangaTracker.MyAnimeList to "6"))
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5", 1L to "id:6")
         asked(0)
     }
@@ -206,7 +222,7 @@ class AutoTrackingTest {
     @Test
     fun `without an id from the source nothing is looked up, also when the user linked another tracker`() =
         runBlocking<Unit> {
-            auto.matchOthers.set(true)
+            said.setMangaBaka(true)
             for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
                 manga = manga.copy(trackers = named)
                 auto.onRead(1)
@@ -215,7 +231,7 @@ class AutoTrackingTest {
             tracked = listOf(linkedOn(2, 5))
             auto.onRead(1)
             starts(0)
-            auto.run() shouldBe true
+            auto.run() shouldBe AutoTracking.Outcome.DONE
             linked.shouldBeEmpty()
             asked(0)
         }
@@ -225,7 +241,7 @@ class AutoTrackingTest {
         coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5")
         asked(0)
 
@@ -234,10 +250,10 @@ class AutoTrackingTest {
         starts(1)
 
         linked.clear()
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         repeat(2) {
             auto.onRead(1)
-            auto.run() shouldBe true
+            auto.run() shouldBe AutoTracking.Outcome.DONE
         }
         linked shouldBe listOf(1L to "id:6", 1L to "id:6")
         asked(1)
@@ -249,65 +265,68 @@ class AutoTrackingTest {
         manga = manga.copy(trackers = mapOf(MangaTracker.Kitsu to "3"))
         auto.onRead(1)
         starts(0)
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5", 1L to "id:6")
     }
 
     @Test
     fun `where the user linked another entry than the source names the others stay out`() = runBlocking<Unit> {
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
         tracked = listOf(linkedOn(2, 7))
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked.shouldBeEmpty()
     }
 
     @Test
     fun `a tracker unlinked by hand stays out, also after a migration`() = runBlocking<Unit> {
+        tracked = listOf(linkedOn(1, 6))
         auto.onUnlinked(1, 2)
+        tracked = emptyList()
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(1L to "id:6")
 
         val old = manga
         manga = manga.copy(id = 2, url = "/2")
         auto.onMigrated(old, manga)
         auto.onUnlinked(2, 1)
-        settings.values.toSet() shouldBe setOf("[\"2\"]", "[\"1\",\"2\"]")
+        settings.values.toSet() shouldBe setOf("[\"2\"]", "[\"1\",\"2\",\"all\"]")
         auto.onRead(2)
         starts(1)
     }
 
     @Test
     fun `offline it waits and goes on later`() = runBlocking<Unit> {
-        auto.matchOthers.set(true)
+        said.setMangaBaka(true)
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
         coEvery { catalog.byId(any(), any()) } throws IOException()
         auto.onRead(1)
-        auto.run() shouldBe false
-        linked.shouldBeEmpty()
+        auto.run() shouldBe AutoTracking.Outcome.LATER
+        // The source's own needs nobody else
+        linked shouldBe listOf(2L to "id:5")
+        tracked = listOf(linkedOn(2, 5))
 
         coEvery { catalog.byId(any(), any()) } returns listOf(entry(aniList = 5, mal = 6))
         coEvery { mal.search(any()) } throws IOException()
-        auto.run() shouldBe false
+        auto.run() shouldBe AutoTracking.Outcome.LATER
         linked shouldBe listOf(2L to "id:5")
 
-        tracked = listOf(linkedOn(2, 5))
         coEvery { mal.search("id:6") } returns listOf(TrackSearch().apply { title = "back" })
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5", 1L to "back")
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
     }
 
     @Test
     fun `an entry a tracker no longer has isn't tried again`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } throws HttpException(404)
         auto.onRead(1)
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(1L to "id:6")
     }
 
@@ -315,12 +334,12 @@ class AutoTrackingTest {
 
     @Test
     fun `what was picked is linked, also while series aren't tracked by themselves`() = runBlocking<Unit> {
-        auto.start.set(StartTracking.ASK)
+        said.setLibrary(listOf(2, 1), false)
         auto.track(1, listOf(AutoTracking.Pick(2, "5"), AutoTracking.Pick(1, "6")))
         starts(1)
         linked.shouldBeEmpty()
         picks().size shouldBe 2
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5", 1L to "id:6")
         picks().shouldBeEmpty()
     }
@@ -329,14 +348,16 @@ class AutoTrackingTest {
     fun `one tracker failing holds up no other, and is told of once`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } throws IOException()
         auto.track(1, listOf(AutoTracking.Pick(2, "5"), AutoTracking.Pick(1, "6")))
-        auto.run() shouldBe false
+        auto.run() shouldBe AutoTracking.Outcome.LATER
         linked shouldBe listOf(1L to "id:6")
         picks() shouldBe listOf(AutoTracking.Pick(2, "5"))
 
-        auto.giveUp()
+        // The first did something
+        repeat(4) { auto.run() shouldBe AutoTracking.Outcome.LATER }
+        auto.run() shouldBe AutoTracking.Outcome.FAILED
         picks() shouldBe listOf(AutoTracking.Pick(2, "5", hasFailed = true))
         // Nothing is left to try
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         auto.forgetFailed(1)
         picks().shouldBeEmpty()
     }
@@ -345,12 +366,12 @@ class AutoTrackingTest {
     fun `an entry that is gone fails at once, one of a series that is gone is dropped`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } returns emptyList()
         auto.track(1, listOf(AutoTracking.Pick(2, "5")))
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         picks().single().hasFailed shouldBe true
 
         manga = manga.copy(id = 2)
         auto.track(1, listOf(AutoTracking.Pick(1, "6")))
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         picks().map { it.trackerId } shouldBe listOf(2L)
         linked.shouldBeEmpty()
     }
@@ -362,7 +383,7 @@ class AutoTrackingTest {
             auto.track(1, listOf(AutoTracking.Pick(2, "5", isPrivate = true), AutoTracking.Pick(1, "6")))
             // Picked anew before the first was linked
             auto.track(1, listOf(AutoTracking.Pick(1, "7", isChange = true)))
-            auto.run() shouldBe true
+            auto.run() shouldBe AutoTracking.Outcome.DONE
             linked shouldBe listOf(2L to "id:5", 1L to "id:7")
             hidden shouldBe listOf(2L)
             changed shouldBe listOf(1L)
@@ -373,14 +394,14 @@ class AutoTrackingTest {
         coEvery { aniList.search(any()) } returns emptyList()
         coEvery { mal.search(any()) } throws IOException()
         auto.onRead(1)
-        auto.run() shouldBe false
+        auto.run() shouldBe AutoTracking.Outcome.LATER
         auto.failed.get().shouldBeEmpty()
-        auto.giveUp()
+        repeat(4) { auto.run() }
         auto.failed.get() shouldBe setOf("1")
 
         auto.failed.set(emptySet())
         coEvery { mal.search(any()) } returns emptyList()
-        auto.run() shouldBe true
+        auto.run() shouldBe AutoTracking.Outcome.DONE
         auto.failed.get() shouldBe setOf("1")
     }
 }

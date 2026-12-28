@@ -432,6 +432,7 @@ class SeriesSettings internal constructor(
         const val CHAPTERS_FROM_PLACE = "chapters_from_place"
         const val PAGE_SHAPE = "page_shape"
         const val TRACKERS_UNLINKED = "trackers_unlinked"
+        const val TRACKERS_MATCHED = "trackers_matched"
         const val TRACKING_ASKED = "tracking_asked"
 
         /** How long [allForBackup] waits for the queued writes. */

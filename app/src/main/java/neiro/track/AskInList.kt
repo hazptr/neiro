@@ -140,10 +140,6 @@ class AskInList internal constructor(
                     offer.skip(ask)
                     close()
                 },
-                onChoose = {
-                    ask.choose(it)
-                    close()
-                },
                 onSeen = { ask.seen(offer.manga, offer.by) },
             ),
             modifier = modifier
