@@ -13,6 +13,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import neiro.home.HomeChoice
+import neiro.place.PlaceReader
+import neiro.place.SeriesStand
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
@@ -24,9 +27,13 @@ import tachiyomi.domain.manga.repository.MangaRepository
  */
 @Inject
 @SingleIn(AppScope::class)
-class SeriesAhead(private val mangas: MangaRepository, private val chapters: ChapterRepository) {
-    /** [shown] are without the groups the reader hid, [all] with them. */
-    class Read(val manga: Manga, val shown: List<Chapter>, val all: List<Chapter>)
+class SeriesAhead(
+    private val mangas: MangaRepository,
+    private val chapters: ChapterRepository,
+    private val places: PlaceReader,
+) {
+    /** [shown] are the chapters without the groups the reader hid, [all] with them. */
+    class Read(val manga: Manga, val shown: List<Chapter>, val all: List<Chapter>, val stand: SeriesStand)
 
     private class Held(val mangaId: Long, val time: Long, val read: Deferred<Read?>)
 
@@ -63,7 +70,9 @@ class SeriesAhead(private val mangas: MangaRepository, private val chapters: Cha
                 val manga = mangas.getMangaById(mangaId)
                 val all = chapters.getChapterByMangaId(mangaId)
                 val hidesGroups = mangas.getExcludedScanlators(mangaId).isNotEmpty()
-                Read(manga, if (hidesGroups) chapters.getChapterByMangaId(mangaId, true) else all, all)
+                val shown = if (hidesGroups) chapters.getChapterByMangaId(mangaId, true) else all
+                val stand = SeriesStand.of(places.of(manga, read = shown to all), manga.status in HomeChoice.FINISHED)
+                Read(manga, shown, all, stand)
             }.getOrNull()
         }
         val new = Held(mangaId, now, read)

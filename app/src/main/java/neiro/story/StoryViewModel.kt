@@ -77,7 +77,8 @@ class StoryViewModel(
     private var place: SeriesPlace? by mutableStateOf(null)
 
     /** Null until it is known, a few frames. */
-    val stand: SeriesStand? get() = place?.stand
+    val stand: SeriesStand? get() = place?.stand ?: firstStand
+    private var firstStand: SeriesStand? by mutableStateOf(null)
 
     /** How much of the chapter it is at is read, 0 when that isn't known. */
     val share: Float get() = place?.share ?: 0f
@@ -92,7 +93,7 @@ class StoryViewModel(
     var tracking: PageTracking? by mutableStateOf(null)
         private set
 
-    /** Whether [tracks] and [tracking] are read: they are there from the first frame on, or not at all. */
+    /** Whether [stand], [tracks] and [tracking] are read: they are there from the first frame on, or not at all. */
     var isKnown by mutableStateOf(false)
         private set
 
@@ -124,7 +125,7 @@ class StoryViewModel(
         isPrepared = true
         viewModelScope.launch(Dispatchers.Default) {
             val state = states.filterIsInstance<MangaViewModel.State.Success>().first()
-            inputs.compareAndSet(null, ChapterInput.of(loaders.context, state))
+            inputs.compareAndSet(null, ChapterInput.of(loaders.context, state, ahead.of(state.manga.id)?.stand))
         }
     }
 
@@ -142,7 +143,8 @@ class StoryViewModel(
         this.tracking = tracking
         val shown = combine(getTracks.subscribe(id), auto.picks(id), ::tracksOf)
         viewModelScope.launch {
-            // The page doesn't wait for it
+            firstStand = ahead.of(id)?.stand
+            // The page doesn't wait for the trackers
             withTimeoutOrNull(WAIT) {
                 // In one go: between the two the main thread has a page to build
                 tracks = withContext(Dispatchers.IO) { shown.first().also { tracking.load() } }

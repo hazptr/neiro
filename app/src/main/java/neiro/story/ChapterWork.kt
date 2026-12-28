@@ -42,11 +42,11 @@ internal data class ChapterInput(
 ) {
     companion object {
         /** What [rememberChapterWork] will ask for first, before there is a page. */
-        fun of(context: Context, state: MangaViewModel.State.Success): ChapterInput {
+        fun of(context: Context, state: MangaViewModel.State.Success, stand: SeriesStand?): ChapterInput {
             val settings = chapterSettings(context, state.manga)
             return ChapterInput(
                 state = state,
-                stand = null,
+                stand = stand,
                 kept = NotOnSource.kept(state.manga),
                 fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
                 hiddenLanguages = settings.hidden,
@@ -184,6 +184,8 @@ fun rememberChapterWork(state: MangaViewModel.State): ChapterWork? {
         ranking = settings.ranking,
         locale = appLocale(),
     )
-    SideEffect { model.workOn(input) }
+    // Without knowing where the series stands the chapters would be in another order at first
+    val isKnown = model.isKnown
+    SideEffect { if (isKnown) model.workOn(input) }
     return model.work
 }

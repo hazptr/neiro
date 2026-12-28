@@ -36,9 +36,14 @@ class PlaceReader(
 
     /**
      * The place in [manga]. [open] is the chapter the reader has open, as it is now, with its mark: History and the
-     * chapter's progress are written while the reader closes.
+     * chapter's progress are written while the reader closes. [read] are its chapters without the groups the reader hid,
+     * and all, if they are read already.
      */
-    suspend fun of(manga: Manga, open: Pair<Chapter, ReadMark>? = null): Place {
+    suspend fun of(
+        manga: Manga,
+        open: Pair<Chapter, ReadMark>? = null,
+        read: Pair<List<Chapter>, List<Chapter>>? = null,
+    ): Place {
         // A page is kept only of a chapter that was read in
         val kept = savedPages.of(listOf(manga.id))[manga.id]?.chapterId
         val marks = db.query(
@@ -54,8 +59,10 @@ class PlaceReader(
         fun now(chapters: List<Chapter>) =
             if (open == null) chapters else chapters.map { if (it.id == open.first.id) open.first else it }
 
-        val all = now(getChapters.await(manga.id))
-        val listed = if (getExcludedScanlators.await(manga.id).isEmpty()) {
+        val all = now(read?.second ?: getChapters.await(manga.id))
+        val listed = if (read != null) {
+            now(read.first)
+        } else if (getExcludedScanlators.await(manga.id).isEmpty()) {
             all
         } else {
             now(getChapters.await(manga.id, applyScanlatorFilter = true))

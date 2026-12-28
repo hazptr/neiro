@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import neiro.look.PictureEdge
 import neiro.look.Rail
@@ -78,6 +79,9 @@ private suspend fun fade(step: (Float) -> Unit) {
 }
 
 private const val FADE_MS = 120f
+
+/** What comes sooner needs no bars: they would only flash. */
+private const val BARS_MS = 150L
 
 /** On a [column] of the page. */
 @Composable
@@ -187,6 +191,7 @@ fun StoryWaits() {
     val isStill = rememberStill()
     LaunchedEffect(Unit) {
         snapshotFlow { SeriesOpening.move?.isMoving == true }.first { !it }
+        delay(BARS_MS)
         if (!isStill) fade { share = it }
         share = 1f
     }

@@ -13,6 +13,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import neiro.place.Place
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -30,7 +31,7 @@ class SeriesAheadTest {
         coEvery { getChapterByMangaId(any(), false) } returns listOf(Chapter.create())
         coEvery { getChapterByMangaId(any(), true) } returns emptyList()
     }
-    private val ahead = SeriesAhead(mangas, chapters)
+    private val ahead = SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any()) } returns Place() })
 
     @BeforeEach
     fun clock() {
