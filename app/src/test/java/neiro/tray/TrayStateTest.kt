@@ -1,6 +1,5 @@
 package neiro.tray
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.BroadcastFrameClock
 import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.floats.shouldBeGreaterThan
@@ -30,8 +29,6 @@ class TrayStateTest {
         override fun put(index: Int, offset: Int) = error("Not put")
         override fun scroll(by: Float): Float = by.also { moved += it }
     }
-
-    private fun measured() = TrayState<Unit>(TrayState.Moves(220, 220, FastOutSlowInEasing))
 
     /** Runs [block] with a frame every 16 ms, up to [until] of them. */
     private fun TestScope.frames(until: Int = Int.MAX_VALUE, block: suspend () -> Unit): Job {
@@ -112,30 +109,6 @@ class TrayStateTest {
         rows.moved shouldBe 0f
         val _ = frames { state.close(rows, ids) }
         rows.moved shouldBeLessThan 0f
-    }
-
-    @Test
-    fun `a row at the foot goes up by what its tray turns out to be`() = runTest {
-        val rows = object : Screen(listOf(TrayRows.Item(5L, top = 800, bottom = 1000))) {
-            var top = 0
-            override fun put(index: Int, offset: Int) {
-                index shouldBe 5
-                top = -offset
-            }
-        }
-        val clock = BroadcastFrameClock()
-        var height = 268
-        val opening = launch(clock) { measured().open(5, Unit, rows, (0L..5L).toList(), { height }) }
-        runCurrent()
-        rows.top shouldBe 800
-        var now = 0L
-        while (opening.isActive) {
-            clock.sendFrame(now)
-            runCurrent()
-            now += 16_000_000
-            if (now > 48_000_000) height = 300
-        }
-        rows.top shouldBe 500
     }
 
     @Test

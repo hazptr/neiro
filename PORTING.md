@@ -925,11 +925,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   is `neiro.track.linkingFirst(mangaId) { ... }`. A tap on a tracker not linked yet looks the source's id up with the
   tracker's own `id:` search and registers what it gives; where it gives nothing, and for a tracker that is linked,
   the search opens. It knows trackers by Mihon's ids (`TRACKERS`): add new ones there.
-- **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.EntrySearchScreen` (Tracker search below) draw it in
-  the looks. The hooks in `TrackInfoDialog.kt` are the import of the first and the line of `entry<TrackerSearchRoute>`.
+- **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.MatchScreen` (the list below, for one tracker) draw
+  it in the looks. The hooks in `TrackInfoDialog.kt` are the import of the first and the line of `entry<TrackerSearchRoute>`.
   Mihon's `TrackInfoDialogHome`, `TrackerSearchScreen` with its view model, and `TrackerSearch` aren't shown: compare them
-  after a merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
-  for a status, number, date and unlinking are Mihon's.
+  after a merge. One of their menus is used and so internal: `TrackInfoItemMenu`. The dialogs for a status, number, date and
+  unlinking are Mihon's.
 - **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the library
   is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`). `carryOld`
   makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`) and in one line after `restorePreferences`
@@ -959,19 +959,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the page
   shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by `ListChanges`).
-  `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to pick from. No screen
-  uses them yet: until then the two below do the asking and searching. A new tracker's words for a status go into
-  `ListStatus`.
-- **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
-  `PageTracking` opens it in the header (`UnderCover`, which also has the row); Browse and Home put it in their lists
-  (`AskInList`, `TryNextTray`) with the library's `TrayState`. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages`
-  line and `story.view.touches.on` on both lists, `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check,
-  or the row would push the page. `BrowseSourceComfortableGrid`, `BrowseSourceCompactGrid` and `BrowseSourceList` take
-  `state`, `modifier` and `items` from `ask`.
+  `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to pick from. A new
+  tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open, `UnderCover` the row under the
+  cover, `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list. `TrackingOnPage` starts it once the page has opened,
+  the only place that may: until then the page keeps the row's room and reads nothing. What unfolds goes through
+  `ListUnfolds` (`neiro.look`), on a tablet's pane through `PaneUnfolds`: the list has its room from the first frame, and is
+  drawn further up until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages` line (what a tracker
+  refused) and `story.view.touches.on` on both lists: the popup opens by itself only on a page nobody touched.
+  `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row would push the page.
   `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores the source's tracker ids.
-- **Tracker search:** `neiro.track.EntrySearch` is one search over all trackers a series isn't on, `TrackingSearch.kt` draws
-  it, `SameSeries` has the order and what is selected from the start. It opens from the tray, the row on the series page
-  (`AskTracking.isTrackable`) and the tracking sheet; what it tracks goes through `AutoTracking.track`. No hooks of its own.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and

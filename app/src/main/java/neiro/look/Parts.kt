@@ -1,5 +1,8 @@
 package neiro.look
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
@@ -8,17 +11,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -171,6 +178,23 @@ internal abstract class Parts {
             trayButton(button, modifier.weight(1f))
         }
 
+    /** Quiet, and only as wide as its [label]; it stands at the page's margin. */
+    @Composable
+    open fun quietButton(label: String, onClick: () -> Unit) = Box(
+        Modifier
+            .padding(start = margin)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(quietGround)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = lookColors.ink, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
+
+    protected open val quietGround: Color
+        @Composable get() = secondGround
+
     /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x] from its side. */
     @Composable
     open fun rail(rail: Rail, x: Dp): Modifier = Modifier
@@ -320,10 +344,15 @@ internal class MainButton(
 
 /**
  * The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. The
- * tray is open by [share].
+ * tray is open by [share]. One that [isRound] has no button, and what is in it is to be picked from.
  */
 @Immutable
-internal class TraySpots(val cover: Float, val button: Float?, val share: Float = 1f)
+internal class TraySpots(
+    val cover: Float,
+    val button: Float?,
+    val share: Float = 1f,
+    val isRound: Boolean = false,
+)
 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]

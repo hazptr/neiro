@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import logcat.LogPriority
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
@@ -79,3 +80,7 @@ class ListEntry(
             .lastOrNull()?.key ?: 0.0
     }
 }
+
+/** An entry on the user's list, in the tracker's own numbers; [score] as it writes it, null without one. */
+@Serializable
+data class Listed(val status: Long, val place: Double, val score: String? = null)

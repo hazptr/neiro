@@ -312,11 +312,10 @@ internal fun HomePage(
         bar = padding.calculateBottomPadding(),
         onOpenPage = tryNextActions.open,
     )
-    val actionsInRow = remember(tryNextActions, tray) { tray.holding(tryNextActions) }
     LaunchedEffect(added) { added.collect { if (it.id != tray.openId) onAdded() } }
     val bottom = padding.calculateBottomPadding()
     val top = padding.calculateTopPadding()
-    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::twice).then(tray.touches.on)
+    val taps = Modifier.coverTaps(tray.taps, { it < tray.rowFoot - scroll.value }, tray::twice)
     val page: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { shown ->
         SeriesPullRefresh(
             refreshing = false,
@@ -346,7 +345,7 @@ internal fun HomePage(
                     val sides = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                     HomeWordsSlot(Modifier.windowInsetsPadding(sides))
                     val new by alsoNew.collectAsStateWithLifecycle()
-                    SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, actionsInRow)
+                    SideBySide(content.reading, new, tryNext, height, top, row, tray, actions, tryNextActions)
                     Spacer(Modifier.height(24.dp))
                 }
                 ClockVeil(top, lookColors.bg, { scroll.value.toFloat() }) { 0f }
@@ -359,11 +358,11 @@ internal fun HomePage(
             page {
                 if (content.reading.isEmpty()) {
                     Spacer(Modifier.height(top + if (words != null) HEADER else 0.dp))
-                    if (tryNext != null) TryNextWall(tryNext, width, tray, actionsInRow)
+                    if (tryNext != null) TryNextWall(tryNext, width, tray, tryNextActions)
                 } else {
                     // Its room is kept until the row is there, so the picture stays as it is
                     val next: @Composable (Dp) -> Unit = {
-                        if (tryNext != null) TryNextRow(tryNext, tray, actionsInRow, cover = it)
+                        if (tryNext != null) TryNextRow(tryNext, tray, tryNextActions, cover = it)
                     }
                     val under = next.takeUnless { tryNext?.isEmpty() == true }
                     Hero(content.reading, pager, height, top, actions, under) { pictureHeight = it }

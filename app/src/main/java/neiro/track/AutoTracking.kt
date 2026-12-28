@@ -18,10 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -107,11 +104,6 @@ class AutoTracking(
     /** How often in a row nothing could be linked. */
     private val vain = preferenceStore.getInt(Preference.appStateKey("neiro_tracking_vain"), 0)
 
-    private val mutableAdded = MutableSharedFlow<Long>(extraBufferCapacity = 8)
-
-    /** The series being added to the library, one by one. */
-    val added: SharedFlow<Long> = mutableAdded.asSharedFlow()
-
     // One that was replaced still finishes the entry it's at
     private val running = Mutex()
 
@@ -184,10 +176,7 @@ class AutoTracking(
 
     /** The series [mangaId] was added to the library. */
     fun onAdded(mangaId: Long) {
-        appScope.launch {
-            mutableAdded.emit(mangaId)
-            consider(mangaId)
-        }
+        appScope.launch { consider(mangaId) }
     }
 
     /** A chapter of the series [mangaId] was read, outside incognito mode. */
@@ -614,7 +603,6 @@ data class LibraryRun(val total: Int = 0, val done: Int = 0, val matched: Int = 
 @ContributesTo(AppScope::class)
 interface AutoTrackingGraph {
     val autoTracking: AutoTracking
-    val askTracking: AskTracking
     val trackingAnswers: TrackingAnswers
     val matchedLinks: MatchedLinks
     val seriesTrackings: SeriesTrackings

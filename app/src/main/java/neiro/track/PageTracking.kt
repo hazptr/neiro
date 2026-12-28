@@ -1,169 +1,174 @@
 package neiro.track
 
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
-import neiro.look.LookEasing
-import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import neiro.look.ListUnfolds
+import neiro.look.UnfoldPlace
+import neiro.look.UnfoldSlot
 
-/**
- * What the page of the series [mangaId] has about tracking it, besides the trackers it is on: what was found for it
- * ([offer]), in the row under the cover, and in the [tray] while that is open.
- */
+/** What the popup under the cover asks. */
+sealed interface TrackPopup {
+
+    /** Whether [match] is the series, to be put on [trackerIds]. */
+    data class Same(val match: Match, val trackerIds: List<Long>) : TrackPopup
+
+    /** One of [all]. */
+    data class Status(val all: List<ListStatus>) : TrackPopup
+
+    data object Score : TrackPopup
+}
+
+/** [tracking] on its series' page, and what the user has open of it: kept while the screen turns. */
 @Stable
-class PageTracking(private val mangaId: Long, private val auto: AutoTracking, val ask: AskTracking) {
-
-    /** The offer in the row; one that comes in while the page is open is there only after its tray was. */
-    var offer: AskOffer? by mutableStateOf(null)
+class PageTracking internal constructor(
+    val tracking: SeriesTracking,
+    private val trackerManager: TrackerManager,
+    private val scope: CoroutineScope,
+    val state: StateFlow<TrackState?> = tracking.state,
+) {
+    /** The page is drawn and still, and what is known may come in. */
+    var isIn by mutableStateOf(false)
         private set
 
-    /** The user may look for its entries: the row leads to the search when nothing was found. */
-    var isTrackable: Boolean by mutableStateOf(false)
+    /** What the popup shows, also while it closes. */
+    var popup: TrackPopup? by mutableStateOf(null)
         private set
-
-    /** The search the row opened. */
-    var search: SearchStart? by mutableStateOf(null)
-        private set
-
-    /** What the tray shows, also while it closes. */
-    var tray: AskOffer? by mutableStateOf(null)
-        private set
-
     var isOpen by mutableStateOf(false)
         private set
 
-    /** How far the tray is open. */
-    var share by mutableFloatStateOf(0f)
+    /** It came by itself, and holds nobody who goes back. */
+    var isUnasked by mutableStateOf(false)
         private set
 
-    private var isAsked = false
-    private var moves = 0
+    /** The list, while that is open. */
+    var matches: MatchList? by mutableStateOf(null)
+        private set
 
-    /** Before the page is drawn. */
-    suspend fun load() {
-        isTrackable = ask.isTrackable(mangaId)
-        offer = ask.known(mangaId)?.let { ask.offer(mangaId, it, AskedBy.HAND) }
+    /** Whether to stop tracking is asked. */
+    var isStopping by mutableStateOf(false)
+    private var listing: CoroutineScope? = null
+
+    fun start() {
+        if (isIn) return
+        isIn = true
+        tracking.start()
     }
 
-    /** Takes the offer away when it isn't one any more: the series was linked, or left the library. */
-    suspend fun check() {
-        isTrackable = ask.isTrackable(mangaId)
-        if (offer == null && tray == null) return
-        if (!ask.isOffered(mangaId)) {
-            offer = null
-            isOpen = false
-        }
-    }
-
-    /**
-     * The page is there: asks about the series if it is time to, once. It waits until something may come up, as [isFree]
-     * says; [move] shows it.
-     */
-    suspend fun opened(isFree: suspend () -> Boolean, move: suspend () -> Unit) {
-        if (isAsked) return
-        delay(AFTER_PAGE)
-        if (offer == null) delay(UNKNOWN - AFTER_PAGE)
-        val found = ask.find(mangaId) ?: return
-        while (!isFree()) delay(BUSY)
-        if (!ask.comesUp(mangaId, found)) return
-        isAsked = true
-        open(ask.offer(mangaId, found, AskedBy.OPENING) ?: return, move)
-    }
-
-    /** Asks about the series whenever it is added to the library. */
-    suspend fun followAdded(isFree: suspend () -> Boolean, move: suspend () -> Unit): Unit =
-        auto.added.filter { it == mangaId }.collectLatest {
-            val found = ask.find(mangaId) ?: return@collectLatest
-            while (!isFree()) delay(BUSY)
-            isAsked = true
-            open(ask.offer(mangaId, found, AskedBy.ADDING) ?: return@collectLatest, move)
-        }
-
-    /** Opens the tray from the row. */
-    suspend fun open(move: suspend () -> Unit) = offer?.let { open(it, move) }
-
-    internal suspend fun open(next: AskOffer, move: suspend () -> Unit) {
-        if (isOpen) return
-        isOpen = true
-        tray = next
-        try {
-            move()
-        } finally {
-            if (isOpen) {
-                share = 1f
-                offer = next
-            }
-        }
-    }
-
-    fun track() {
-        val tray = tray ?: return
-        tray.track(ask)
-        answered()
-    }
-
-    fun skip() {
-        tray?.skip(ask)
-        answered()
-    }
-
-    /** The series is tracked, or never will be. */
-    fun answered() {
-        isTrackable = false
-        offer = null
-        isOpen = false
-    }
-
-    fun search() {
-        search = SearchStart()
-    }
-
-    fun endSearch() {
-        search = null
-    }
-
+    /** The page is left for good. */
     fun close() {
+        if (isIn) tracking.close()
+    }
+
+    internal fun open(popup: TrackPopup, isUnasked: Boolean) {
+        this.popup = popup
+        this.isUnasked = isUnasked
+        isOpen = true
+        if (popup is TrackPopup.Same) tracking.popupShown()
+    }
+
+    internal fun shut() {
         isOpen = false
     }
 
-    /** Opens it at once. */
-    fun jump() {
-        share = 1f
+    internal fun gone() {
+        if (!isOpen) popup = null
     }
 
-    /** Opens or closes it, as [isOpen] says; [onFrame] follows. */
-    suspend fun move(onFrame: () -> Unit = {}) {
-        val mine = ++moves
-        val to = if (isOpen) 1f else 0f
-        try {
-            val duration = if (isOpen) OPEN_MS else CLOSE_MS
-            animate(share, to, animationSpec = tween(duration, easing = LookEasing)) { value, _ ->
-                if (mine != moves) return@animate
-                share = value
-                onFrame()
-            }
-        } finally {
-            if (mine == moves && !isOpen) {
-                share = 0f
-                tray = null
-            }
+    fun openList() {
+        if (listing != null) return
+        // Under the list the popup is there because he left it
+        isUnasked = false
+        val scope = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext[Job]))
+        listing = scope
+        matches = tracking.list(scope)
+    }
+
+    fun closeList() {
+        listing?.cancel()
+        listing = null
+        matches = null
+    }
+
+    /** Asks for the status, and [opens] with what there is to pick from; without any it's up to [orElse]. */
+    fun askStatus(opens: (TrackPopup) -> Unit, orElse: () -> Unit) {
+        val _ = scope.launch {
+            val all = withContext(Dispatchers.Default) { tracking.statuses() }
+            if (all.isEmpty()) orElse() else opens(TrackPopup.Status(all))
         }
     }
 
-    companion object {
-        const val OPEN_MS = 300
-        const val CLOSE_MS = 240
+    fun tracker(id: Long): Tracker? = trackerManager.get(id)
 
-        /** How long after the page stands a tray opens, and how long that is looked at before anything is asked. */
-        val AFTER_PAGE = 450.milliseconds
-        val UNKNOWN = 1000.milliseconds
-        private val BUSY = 300.milliseconds
+    internal fun nameOf(id: Long): String = tracker(id)?.name.orEmpty()
+
+    internal fun namesOf(ids: List<Long>): List<String> = ids.mapNotNull { tracker(it)?.name }
+
+    /** Whether the user picks its entry on any of [tracks]; else its source does. */
+    internal fun isPicked(tracks: List<Long>) = tracks.any { tracker(it) !is EnhancedTracker }
+
+    /** Whether any of [tracks] takes a score. */
+    internal fun hasScore(tracks: List<Long>) = tracks.any { tracker(it)?.getScoreList()?.isNotEmpty() == true }
+}
+
+/** Where things stand under the cover, and how they come and go there. [hasRow]: there is room for the row from the start. */
+@Stable
+internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private val bar: () -> Int) {
+
+    /** The row, and what MangaBaka does where that has no room in it. */
+    val row = UnfoldSlot(hasRow)
+    val line = UnfoldSlot(false)
+    val place = UnfoldPlace()
+
+    var width by mutableIntStateOf(0)
+
+    /** How high the row and its line are, and the popup, in pixels. */
+    var closed = 0
+    var open = 0
+
+    /** Where the slot is on the screen. */
+    var at: LayoutCoordinates? = null
+
+    /** The popup, which stands over the row and pushes on what is under it. */
+    inner class PopupPart(share: Float) : ListUnfolds.Part(share) {
+        override fun height(list: ListUnfolds) = (open - closed).coerceAtLeast(0)
+
+        override fun top(list: ListUnfolds) = list.place?.let(place::topIn)?.plus(closed)
+
+        // Its start stays in sight
+        override fun over(): Float {
+            val at = at?.takeIf { it.isAttached } ?: return 0f
+            val top = at.positionInRoot().y
+            val screen = at.findRootCoordinates().size.height
+            return minOf(top + open - (screen - foot()), top - bar()).coerceAtLeast(0f)
+        }
     }
+
+    /** How much of the popup is in sight. */
+    var part: PopupPart? = null
+        private set
+
+    fun move(page: PageTracking, unfolds: ListUnfolds) {
+        val part = part ?: PopupPart(if (page.isOpen) 0f else 1f).also { part = it }
+        unfolds.move(part, page.isOpen) { page.gone() }
+    }
+
+    /** For a popup that was open before the page was made anew. */
+    fun share(page: PageTracking): Float =
+        (part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }).share
 }

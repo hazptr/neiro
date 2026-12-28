@@ -1,7 +1,6 @@
 package neiro.story
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.kanade.presentation.manga.DownloadAction
@@ -35,6 +33,7 @@ import neiro.downloads.KeptRow
 import neiro.home.HomePreferences
 import neiro.look.BarScroll
 import neiro.look.ListUnfolds
+import neiro.look.PaneUnfolds
 import neiro.look.SeriesOpening
 import neiro.look.UnfoldPlace
 import neiro.look.hasColumns
@@ -46,9 +45,10 @@ import neiro.preview.ChapterLanguages
 import neiro.preview.rememberBanner
 import neiro.related.rememberSeriesRelated
 import neiro.related.seriesRelatedOf
-import neiro.track.AskOnPage
 import neiro.track.PageTracking
 import neiro.track.Touches
+import neiro.track.TrackSlot
+import neiro.track.TrackingOnPage
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.util.collectAsState
@@ -153,6 +153,9 @@ class Story internal constructor(
     @Composable
     internal fun arrives(column: ArrivalColumn): Modifier =
         Modifier.fillMaxWidth().arrives(view.arrival, column, banner != null, isAtEnd)
+
+    @Composable
+    internal fun paneArrives(): Modifier = arrives(ArrivalColumn.SERIES).then(view.paneUnfolds.modifier())
 
     @Composable
     fun listArrives(isPane: Boolean): Modifier =
@@ -287,19 +290,18 @@ internal class StoryView(
 
     val touches = Touches()
 
-    /** What stands under the cover, the room it takes with a tray open, and where that ends. */
-    var underCover: LayoutCoordinates? = null
-    var trayRoom = 0
-    var trayEnd = 0
+    /** What stands under the cover, once it does. */
+    var track: TrackSlot? = null
+        private set
 
-    private val scrolls: ScrollableState? get() = pane ?: list
+    /** [hasRow]: with room for the trackers from the start. */
+    fun trackSlot(hasRow: Boolean): TrackSlot =
+        track ?: TrackSlot(hasRow, foot = { footHeight.toFloat() }, bar = { barHeight }).also { track = it }
 
-    val isScrolling: Boolean get() = scrolls?.isScrollInProgress == true
+    val paneUnfolds = PaneUnfolds { pane }
 
-    /** Moves the series up by [by] pixels at once. */
-    fun scroll(by: Float) {
-        val _ = scrolls?.dispatchRawDelta(by)
-    }
+    /** [unfolds] of the side the series is on. */
+    val across: ListUnfolds get() = if (pane != null) paneUnfolds else unfolds
 
     /** How high [StoryFoot] is, in pixels. */
     var footHeight by mutableIntStateOf(0)
@@ -397,6 +399,6 @@ fun rememberStory(
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
     val story = Story(work, nextUpdate, actions, sheet, list, model, related, view, banner, isAtEnd)
-    AskOnPage(story)
+    TrackingOnPage(story)
     return story
 }

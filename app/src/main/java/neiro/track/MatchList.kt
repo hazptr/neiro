@@ -19,7 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The list a series' entry is picked from, by MangaBaka or one tracker at a time. A tap on one is
- * [SeriesTracking.track]. With [isKnownEmpty], as MangaBaka has nothing, a single tracker is searched at once.
+ * [SeriesTracking.track]. With [isKnownEmpty], as MangaBaka has nothing, a single tracker is searched at once. [only]
+ * is the one tracker the entry is for, if it is for one: then a tap is [SeriesTracking.trackOn].
  */
 class MatchList internal constructor(
     private val mangaId: Long,
@@ -27,6 +28,7 @@ class MatchList internal constructor(
     private val app: SeriesTrackings,
     private val isKnownEmpty: Boolean,
     private val dispatcher: CoroutineDispatcher,
+    val only: Long? = null,
 ) {
     /**
      * What is found for [words] on the tracker [trackerId], or by MangaBaka where that is null. [firstTracker] is the
@@ -57,8 +59,8 @@ class MatchList internal constructor(
         scope.launch(dispatcher) {
             val manga = app.getManga.await(mangaId) ?: return@launch
             val trackers = app.finder.own().values.map { it.id }
-            val first = trackers.firstOrNull() ?: return@launch
-            val isTracker = !app.finder.asksCatalog || (isKnownEmpty && isAloneOrAsked(manga, trackers))
+            val first = only ?: trackers.firstOrNull() ?: return@launch
+            val isTracker = only != null || !app.finder.asksCatalog || (isKnownEmpty && isAloneOrAsked(manga, trackers))
             mutableState.value = State(manga.title, first.takeIf { isTracker }, first, Results.Searching)
             search()
         }

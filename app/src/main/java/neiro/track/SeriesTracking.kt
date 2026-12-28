@@ -293,6 +293,15 @@ class SeriesTracking internal constructor(
         if (!match.isFromCatalog && app.finder.asksCatalog) app.auto.trackByIds(manga, isEverywhere = false)
     }
 
+    /** Puts it on [match] on the tracker [trackerId], whose own search gave it, and leaves the others as they are. */
+    fun trackOn(trackerId: Long, match: Match) = act { manga ->
+        val id = TrackFinder.trackerOf(trackerId)?.let { match.ids[it] } ?: return@act
+        val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
+        app.finder.letIn(manga, setOf(trackerId))
+        setAsked(manga)
+        app.auto.track(mangaId, listOf(AutoTracking.Pick(trackerId, id, isChange = isChange)))
+    }
+
     /** None of these: it is neither asked about nor looked for by itself again. */
     fun noneOfThese() = act { setAsked(it, NO_MATCH) }
 
@@ -314,11 +323,13 @@ class SeriesTracking internal constructor(
     /** [points] of 10, 0 for none. */
     fun setScore(points: Int) = act { app.changes.setScore(it, points) }
 
-    /** The list to pick its entry from, in [scope]. */
-    fun list(scope: CoroutineScope): MatchList {
+    internal suspend fun manga(): Manga? = app.getManga.await(mangaId)
+
+    /** The list to pick its entry from, in [scope]; [only] that on one tracker. */
+    fun list(scope: CoroutineScope, only: Long? = null): MatchList {
         val now = state.value as? TrackState.Untracked
         val isKnownEmpty = now?.lookup == Lookup.NoMatch || now?.adding?.let { !it.isSearching } == true
-        return MatchList(mangaId, scope, app, isKnownEmpty, dispatcher)
+        return MatchList(mangaId, scope, app, isKnownEmpty, dispatcher, only)
     }
 
     private fun act(block: suspend (Manga) -> Unit) {

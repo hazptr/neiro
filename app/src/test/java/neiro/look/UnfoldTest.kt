@@ -1,6 +1,7 @@
 package neiro.look
 
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class UnfoldTest {
@@ -36,6 +37,17 @@ class UnfoldTest {
             Band(0f, 0f, 0f, 0.5f),
             Band(0f, 1000f, 200f, 1f),
         )
+    }
+
+    @Test
+    fun `something is there until it is shut, at once where no page is shown`() {
+        val unfolds = PaneUnfolds { null }
+        val slot = UnfoldSlot(isThere = false)
+        slot.show(true, unfolds)
+        slot.isListed shouldBe true
+        slot.show(false, unfolds)
+        slot.isListed shouldBe false
+        unfolds.isMoving shouldBe false
     }
 
     private infix fun Band.shouldBeBand(other: Band) = listOf(this) shouldContainExactly listOf(other)

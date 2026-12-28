@@ -5,11 +5,9 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -33,42 +31,25 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import mihon.core.metro.metroGraph
 import neiro.discover.TryNextSeries
 import neiro.discover.TryNextSeries.Reason
 import neiro.live.SeriesPlace
-import neiro.look.LookEasing
 import neiro.look.LookMotion
 import neiro.look.appLook
 import neiro.look.lookMotion
 import neiro.look.uncovered
-import neiro.track.AskActions
-import neiro.track.AskOffer
-import neiro.track.AskPanel
-import neiro.track.AskSearch
-import neiro.track.AskTracking
-import neiro.track.AskedBy
-import neiro.track.AutoTrackingGraph
-import neiro.track.PageTracking
-import neiro.track.Touches
 import neiro.tray.CoverTaps
 import neiro.tray.TrayActions
 import neiro.tray.TrayDetails
@@ -76,12 +57,10 @@ import neiro.tray.TrayPanel
 import neiro.tray.TraySeries
 import neiro.tray.TraySizes
 import neiro.tray.TrayViewModel
-import neiro.tray.opening
 import neiro.tray.rememberTraySizes
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.isLocal
 import kotlin.math.roundToInt
-import kotlin.time.Clock
 
 /** The series of Try next that lies open under the row, at most one, and the way there. */
 @Stable
@@ -93,31 +72,15 @@ internal class TryNextTray(
     var motion: LookMotion,
     private val openPage: (TryNextSeries) -> Unit,
 ) {
-    /** What is drawn, also while it closes. */
-    sealed interface Shown {
-        val series: TryNextSeries
-    }
-
-    /** The series itself. Without [known] its room only is there. */
+    /** What is drawn, also while it closes. Without [known] its room only is there. */
     class Opened(
-        override val series: TryNextSeries,
+        val series: TryNextSeries,
         val place: SeriesPlace,
         val details: TrayDetails?,
         val known: TraySeries?,
-    ) : Shown
+    )
 
-    /** Whether it is to be tracked, once it was added. */
-    class Asked(override val series: TryNextSeries, val offer: AskOffer) : Shown
-
-    /** One being added: it stays in the row, at [index], as long as that is asked about. */
-    private class Held(val series: TryNextSeries, val index: Int)
-
-    private var held: Held? by mutableStateOf(null)
-    private var listed: List<TryNextSeries> = emptyList()
-
-    val touches = Touches()
-
-    var shown: Shown? by mutableStateOf(null)
+    var shown: Opened? by mutableStateOf(null)
         private set
 
     var openId: Long? by mutableStateOf(null)
@@ -158,57 +121,15 @@ internal class TryNextTray(
 
     /** [row] with the open one where and what it was. */
     fun listed(row: List<TryNextSeries>): List<TryNextSeries> {
-        val waits = held?.let { row.keeping(it.series, it.index) } ?: row
         val open = shown?.series?.takeIf { it.mangaId == openId }
-        listed = open?.let { waits.keeping(it, index) } ?: waits
+        val listed = open?.let { row.keeping(it, index) } ?: row
         if (open != null) index = listed.indexOfFirst { it.mangaId == open.mangaId }
         return listed
     }
 
-    /** [actions], with a series that is being added staying where it is. */
-    fun holding(actions: TryNextActions) = TryNextActions(
-        open = actions.open,
-        add = { suggestion ->
-            val at = listed.indexOfFirst { it.mangaId == suggestion.best.id }
-            held = listed.getOrNull(at)?.let { Held(it, at) }
-            actions.add(suggestion)
-        },
-        notForMe = {
-            held = null
-            actions.notForMe(it)
-        },
-        hide = actions.hide,
-    )
-
-    /** Asks about the series [mangaId], which was added here. [isFree]: nothing lies over the page. */
-    suspend fun added(mangaId: Long, ask: AskTracking, isFree: () -> Boolean) {
-        val series = held?.series?.takeIf { it.mangaId == mangaId } ?: return
-        val touched = touches.count
-        try {
-            val offer = ask.find(mangaId)?.let { ask.offer(mangaId, it, AskedBy.ADDING) } ?: return
-            if (touches.isDown || touches.count != touched || !isFree()) return
-            if (openId == null) index = held?.index ?: return
-            ask(series, offer)
-        } finally {
-            held = null
-        }
-    }
-
-    private suspend fun ask(series: TryNextSeries, offer: AskOffer) = touches.moves {
-        move?.cancelAndJoin()
-        // What is open about the series itself makes way
-        share.animateTo(0f, tween(PageTracking.CLOSE_MS, easing = LookEasing))
-        model.stop()
-        index = listed.indexOfFirst { it.mangaId == series.mangaId }
-        openId = series.mangaId
-        foot = 0
-        move = scope.launch { grow(Asked(series, offer), tween(PageTracking.OPEN_MS, easing = LookEasing)) }
-        move?.join()
-    }
-
     /** Closes it when its series left the [row] for another reason than being added. */
     suspend fun check(row: List<TryNextSeries>) {
-        val open = (shown as? Opened)?.series?.takeIf { it.mangaId == openId } ?: return
+        val open = shown?.series?.takeIf { it.mangaId == openId } ?: return
         if (row.any { it.mangaId == open.mangaId }) return
         val isAdded = open.reason is Reason.Like && model.series(open.mangaId).first().manga.favorite
         if (!isAdded) close()
@@ -259,9 +180,9 @@ internal class TryNextTray(
         }
     }
 
-    private suspend fun grow(next: Shown, way: FiniteAnimationSpec<Float>) = coroutineScope {
+    private suspend fun grow(next: Opened, way: FiniteAnimationSpec<Float>) = coroutineScope {
         shown = next
-        if (next is Asked) room = 0f else withFrameNanos {}
+        withFrameNanos {}
         launch { share.animateTo(1f, way) }
         // Once its room is there
         repeat(2) { withFrameNanos {} }
@@ -330,7 +251,7 @@ internal fun rememberTryNextTray(
         }
     }
     SideEffect {
-        openId = tray.openId.takeIf { tray.shown is TryNextTray.Opened }
+        openId = tray.openId
         tray.toPage = toPage
         tray.motion = motion
         with(density) {
@@ -342,22 +263,7 @@ internal fun rememberTryNextTray(
     LaunchedEffect(row, tray.shown) { tray.check(row) }
     LaunchedEffect(toPage) { if (toPage) tray.close() }
     val isHere = isCurrentTab(HomeRoute)
-    val asked = tray.shown as? TryNextTray.Asked
-    // One that asks came by itself and doesn't hold anyone
-    BackHandler(enabled = tray.openId != null && asked == null && isHere) { tray.close() }
-    val graph = remember { context.metroGraph<AutoTrackingGraph>() }
-    val window = LocalWindowInfo.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    if (isHere) {
-        LaunchedEffect(tray, lifecycle) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                graph.autoTracking.added.collectLatest { id ->
-                    tray.added(id, graph.askTracking) { window.isWindowFocused }
-                }
-            }
-        }
-    }
-    asked?.let { AskSearch(it.offer, onTracked = tray::close) }
+    BackHandler(enabled = tray.openId != null && isHere) { tray.close() }
     return tray
 }
 
@@ -372,10 +278,7 @@ internal fun TryNextTrayPanel(
     actions: TryNextActions,
     saysWhy: Boolean = false,
 ) {
-    val shown = when (val shown = tray.shown ?: return) {
-        is TryNextTray.Asked -> return key(shown) { AskTray(tray, shown.offer, cover) }
-        is TryNextTray.Opened -> shown
-    }
+    val shown = tray.shown ?: return
     val known by remember(shown) { tray.follow(shown) }.collectAsStateWithLifecycle(shown.known)
     val sizes = rememberTraySizes()
     val look = appLook
@@ -394,39 +297,6 @@ internal fun TryNextTrayPanel(
     ) {
         val series = known ?: return@Box
         key(shown) { Tray(tray, shown, series, sizes, cover, actions, hasReason) }
-    }
-}
-
-/** The tray that asks, with all of its room there from the start. */
-@Composable
-private fun AskTray(tray: TryNextTray, offer: AskOffer, cover: Density.() -> Float) {
-    val context = LocalContext.current
-    val ask = remember { context.metroGraph<AutoTrackingGraph>() }.askTracking
-    var height by remember { mutableIntStateOf(0) }
-    val room = with(LocalDensity.current) { height.toDp() }
-    Box(
-        Modifier
-            .padding(top = appLook.trayReach + 4.dp)
-            .heightIn(min = room)
-            .onGloballyPositioned { if (height > 0) tray.foot = tray.footOf(it) },
-    ) {
-        AskPanel(
-            offer = offer,
-            tracker = ask::tracker,
-            cover = cover,
-            actions = AskActions(
-                onTrack = {
-                    offer.track(ask)
-                    tray.close()
-                },
-                onSkip = {
-                    offer.skip(ask)
-                    tray.close()
-                },
-                onSeen = { ask.seen(offer.manga, offer.by) },
-            ),
-            modifier = Modifier.opening(null, GAP, { height = it }) { tray.share.value },
-        )
     }
 }
 

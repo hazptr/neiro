@@ -93,12 +93,6 @@ class TrackFinder(
     /** Whether the ids of [manga] lead anywhere, also where the user took it off before. */
     suspend fun hasIds(manga: Manga): Boolean = reachable(manga, unlinked(manga), isByHand = true).isNotEmpty()
 
-    /** Those the user is to be asked about for [manga]: the others that it can be put on. */
-    suspend fun offered(manga: Manga): Map<MangaTracker, Tracker> {
-        val trackedOn = said.trackedOn()
-        return reachable(manga, open(manga).filterValues { it.id !in trackedOn }, isByHand = true)
-    }
-
     private suspend fun reachable(
         manga: Manga,
         trackers: Map<MangaTracker, Tracker>,
@@ -196,26 +190,11 @@ class TrackFinder(
         return catalogIds(manga, if (byLinked) linked + named else named, named + linked) + named
     }
 
-    /** The id of [manga] on [site]: the one it is linked to, else the source's, else one the catalog has for others. */
-    suspend fun idOn(site: MangaTracker, manga: Manga): String? {
-        val linked = linked(manga)
-        linked[site]?.let { return it }
-        val named = named(manga)
-        if (named.isNotEmpty()) ids(manga, setOf(site))[site]?.let { return it }
-        return linked.firstNotNullOfOrNull { (other, id) -> idsBy(other, id)[site] }
-    }
-
     /** The ids the source of [manga] names. */
     fun named(manga: Manga): Map<MangaTracker, String> =
         manga.trackers.mapValues { (site, id) ->
             MangaBakaCatalog.idOn(site, id.trim())
         }.filterValues { it.isNotEmpty() }
-
-    /** The ids of the entry with [id] on [site] on the others. */
-    suspend fun idsBy(site: MangaTracker, id: String): Map<MangaTracker, String> {
-        if (!asksCatalog || site !in MangaBakaCatalog.TRACKERS) return emptyMap()
-        return SameSeries.byId(mapOf(site to id), catalog.byId(site, id))?.ids.orEmpty()
-    }
 
     /** What the catalog has for the ids [asked], unless that speaks against those [known] of [manga]. */
     private suspend fun catalogIds(

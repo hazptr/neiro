@@ -2,6 +2,7 @@ package neiro.story
 
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import neiro.look.ListUnfolds
+import neiro.look.PlacePart
 import neiro.look.UnfoldPlace
 import neiro.look.itemOf
 import kotlin.math.ceil
@@ -9,15 +10,7 @@ import kotlin.math.ceil
 // What unfolds on the series page
 
 /** The uploads with the [ids], under their chapter. */
-internal class UploadsPart(
-    val ids: Set<Long>,
-    private val place: UnfoldPlace,
-    share: Float,
-) : ListUnfolds.Part(share) {
-    override fun height(list: ListUnfolds) = place.height
-
-    override fun top(list: ListUnfolds) = list.place?.let(place::topIn)
-}
+internal class UploadsPart(val ids: Set<Long>, place: UnfoldPlace, share: Float) : PlacePart(place, share)
 
 /**
  * The chapters before your place, of which the first [rows] are listed on the way: from the row [first] to the row

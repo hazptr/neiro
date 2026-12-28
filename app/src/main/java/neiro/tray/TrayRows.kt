@@ -25,30 +25,29 @@ interface TrayRows {
     class Item(val key: Any, val top: Int, val bottom: Int)
 
     companion object {
-        /** Of [state], where [lead] other items come before the series. */
-        fun of(state: ScrollableState, lead: () -> Int = { 0 }): TrayRows =
-            if (state is LazyGridState) Grid(state, lead) else Rows(state as LazyListState, lead)
+        fun of(state: ScrollableState): TrayRows =
+            if (state is LazyGridState) Grid(state) else Rows(state as LazyListState)
     }
 
-    private class Grid(private val state: LazyGridState, private val lead: () -> Int) : TrayRows {
+    private class Grid(private val state: LazyGridState) : TrayRows {
         override val span get() = state.layoutInfo.maxSpan
         override val shown
             get() = state.layoutInfo.visibleItemsInfo.map { Item(it.key, it.offset.y, it.offset.y + it.size.height) }
         override val bottom get() = state.layoutInfo.run { viewportEndOffset - afterContentPadding }
         override val inset get() = -state.layoutInfo.viewportStartOffset
         override val isScrolling get() = state.isScrollInProgress
-        override fun put(index: Int, offset: Int) = state.requestScrollToItem(index + lead(), offset)
+        override fun put(index: Int, offset: Int) = state.requestScrollToItem(index, offset)
         override fun scroll(by: Float) = state.dispatchRawDelta(by)
     }
 
-    private class Rows(private val state: LazyListState, private val lead: () -> Int) : TrayRows {
+    private class Rows(private val state: LazyListState) : TrayRows {
         override val span get() = if (state.layoutInfo.totalItemsCount == 0) 0 else 1
         override val shown
             get() = state.layoutInfo.visibleItemsInfo.map { Item(it.key, it.offset, it.offset + it.size) }
         override val bottom get() = state.layoutInfo.run { viewportEndOffset - afterContentPadding }
         override val inset get() = -state.layoutInfo.viewportStartOffset
         override val isScrolling get() = state.isScrollInProgress
-        override fun put(index: Int, offset: Int) = state.requestScrollToItem(index + lead(), offset)
+        override fun put(index: Int, offset: Int) = state.requestScrollToItem(index, offset)
         override fun scroll(by: Float) = state.dispatchRawDelta(by)
     }
 }

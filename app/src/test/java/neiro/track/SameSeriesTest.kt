@@ -58,17 +58,6 @@ class SameSeriesTest {
     }
 
     @Test
-    fun `it is sure with a name and an author, and only of one`() {
-        val it = found("Harbour", "Aoi Mori")
-        SameSeries.byName(manga, listOf(found("Harbour", "Rin Abe"), it)) shouldBe it
-        SameSeries.byName(manga, listOf(it, found("Minato", "Aoi Mori"))) shouldBe null
-        SameSeries.byName(manga, listOf(found("Harbour"))) shouldBe null
-        SameSeries.byName(manga, listOf(found("Other days", "Aoi Mori"))) shouldBe null
-        SameSeries.byName(manga, listOf(found("Harbour", "Aoi Mori", "Novel"))) shouldBe null
-        SameSeries.byName(manga.copy(author = null), listOf(it)) shouldBe null
-    }
-
-    @Test
     fun `by its name a series is every comic called that, in any language, but no novel and no double`() {
         fun called(id: Long, vararg names: String, type: String = "manga", mergedWith: Long? = null) =
             MangaBakaCatalog.Entry(

@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -29,16 +28,14 @@ import neiro.live.LiveLoaders
 import neiro.live.SeriesPlace
 import neiro.live.SeriesPlaces
 import neiro.place.SeriesStand
-import neiro.track.AskTracking
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
+import neiro.track.SeriesTrackings
 import neiro.track.SeriesTracks
-import neiro.track.TrackingAnswers
+import neiro.track.TrackFinder
 import tachiyomi.domain.chapter.repository.ChapterRepository
-import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.domain.track.model.Track
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -63,10 +60,9 @@ class StoryViewModel(
     private val getTracks: GetTracks,
     private val trackers: TrackerManager,
     private val shownTracks: SeriesTracks,
-    private val said: TrackingAnswers,
     private val auto: AutoTracking,
-    private val ask: AskTracking,
-    private val getManga: GetManga,
+    private val finder: TrackFinder,
+    private val trackings: SeriesTrackings,
     private val chapters: ChapterRepository,
     private val ahead: SeriesAhead,
 ) : ViewModel() {
@@ -88,9 +84,13 @@ class StoryViewModel(
     val linked: Set<MangaTracker> by derivedStateOf { tracks.mapNotNullTo(HashSet()) { it.site } }
 
     var tracking: PageTracking? by mutableStateOf(null)
+        internal set
+
+    /** Whether it can be on one of the user's trackers. */
+    var canTrack by mutableStateOf(false)
         private set
 
-    /** Whether [stand], [tracks] and [tracking] are read: they are there from the first frame on, or not at all. */
+    /** Whether [stand] and [tracks] are read: they are there from the first frame on, or not at all. */
     var isKnown by mutableStateOf(false)
         private set
 
@@ -136,29 +136,25 @@ class StoryViewModel(
             width = loaders.context.resources.displayMetrics.widthPixels,
             shows = emptySet(),
         )
-        val tracking = PageTracking(id, auto, ask)
-        this.tracking = tracking
+        tracking?.close()
+        tracking = PageTracking(trackings.of(id, viewModelScope), trackers, viewModelScope)
         val shown = combine(getTracks.subscribe(id), auto.picks(id), shownTracks::of)
         viewModelScope.launch {
             firstStand = ahead.of(id)?.stand
             // The page doesn't wait for the trackers
             withTimeoutOrNull(WAIT) {
                 // In one go: between the two the main thread has a page to build
-                tracks = withContext(Dispatchers.IO) { shown.first().also { tracking.load() } }
+                val (read, canTrack) = withContext(Dispatchers.IO) { shown.first() to finder.own().isNotEmpty() }
+                tracks = read
+                this@StoryViewModel.canTrack = canTrack
             }
             isKnown = true
-            val changes = combine(
-                shown.flowOn(Dispatchers.IO),
-                said.trackedOn,
-                auto.failed.changes(),
-                trackers.loggedInTrackersFlow(),
-                getManga.subscribe(id).map { it.favorite }.distinctUntilChanged(),
-            ) { tracks, _, _, _, _ -> tracks }
-            changes.collect {
-                tracks = it
-                tracking.check()
-            }
+            shown.flowOn(Dispatchers.IO).collect { tracks = it }
         }
+    }
+
+    override fun onCleared() {
+        tracking?.close()
     }
 
     /** Opens the reader where the series stands. */

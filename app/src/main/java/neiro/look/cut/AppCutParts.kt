@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -321,6 +322,18 @@ internal object AppCutParts : AppLookParts() {
                 between = true,
             )
         }
+
+    /** From the screen's edge. */
+    @Composable
+    override fun quietButton(label: String, onClick: () -> Unit) = Box(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .panel(lookColors.tone, start = false)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(start = 30.dp, end = 34.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = lookColors.ink, style = CutType.heading.sized(18.sp), maxLines = 1) }
 
     @Composable
     override fun wordStyle(kind: WordKind) = WordStyle(

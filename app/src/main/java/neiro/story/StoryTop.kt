@@ -112,7 +112,7 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 /** The series' own side where the screen has room for two. */
 @Composable
 fun StoryPane(story: Story) {
-    Column(story.arrives(ArrivalColumn.SERIES)) {
+    Column(story.paneArrives()) {
         StoryHeader(story, isPane = true)
         SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
         LikeThis(story)

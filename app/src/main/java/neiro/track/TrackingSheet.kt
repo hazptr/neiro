@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,12 +41,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.track.TrackInfoItemMenu
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.util.lang.toJavaLocalDate
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
+import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import mihon.presentation.core.util.isTabletUi
@@ -77,6 +84,7 @@ fun TrackInfoDialogHome(
     onRemoved: (TrackItem) -> Unit,
     onCopyLink: (TrackItem) -> Unit,
     onTogglePrivate: (TrackItem) -> Unit,
+    matched: Set<Long> = matchedOf(trackItems.firstNotNullOfOrNull { it.track?.mangaId }),
 ) {
     val look = appLook
     val name = stringResource(MR.strings.manga_tracking_tab)
@@ -125,6 +133,12 @@ fun TrackInfoDialogHome(
                                 }
                             }
                         }
+                        if (item.tracker.id in matched) {
+                            BakaWords(
+                                stringResource(MR.strings.neiro_tracking_matched_by),
+                                Modifier.padding(bottom = 10.dp),
+                            )
+                        }
                         val hasScore = item.tracker.getScoreList().isNotEmpty()
                         val hasDates = item.tracker.supportsReadingDates
                         Facts(
@@ -153,6 +167,18 @@ fun TrackInfoDialogHome(
             }
         }
     }
+}
+
+/** The trackers of the series [mangaId] whose entry MangaBaka gave. */
+@Composable
+private fun matchedOf(mangaId: Long?): Set<Long> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val matched = remember(mangaId) {
+        val trackings = context.metroGraph<AutoTrackingGraph>().seriesTrackings
+        mangaId?.let { trackings.of(it, scope).matched.flowOn(Dispatchers.Default) } ?: emptyFlow()
+    }
+    return matched.collectAsStateWithLifecycle(emptySet()).value
 }
 
 /** A tracker the series isn't on yet. */

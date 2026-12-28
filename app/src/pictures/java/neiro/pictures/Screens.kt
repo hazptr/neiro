@@ -75,7 +75,6 @@ import eu.kanade.presentation.track.TrackStatusSelector
 import eu.kanade.presentation.updates.UpdateScreen
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.track.Tracker
-import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -94,7 +93,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
-import mihon.core.metro.metroGraph
 import mihon.core.navigation.rememberNavigator
 import mihon.presentation.core.util.isTabletUi
 import neiro.browse.BrowseActions
@@ -161,17 +159,16 @@ import neiro.story.SeriesFact
 import neiro.story.clockHeight
 import neiro.story.seriesStart
 import neiro.story.text
-import neiro.track.AutoTracking.Pick
-import neiro.track.AutoTrackingGraph
-import neiro.track.EntrySearch
-import neiro.track.EntrySearchContent
-import neiro.track.FoundOn
+import neiro.track.Adding
 import neiro.track.LibraryRun
-import neiro.track.Listed
+import neiro.track.ListStatus
+import neiro.track.Lookup
+import neiro.track.MatchList
 import neiro.track.MatchMangaBakaRow
-import neiro.track.SearchStart
 import neiro.track.TrackInfoDialogHome
 import neiro.track.TrackLibraryRow
+import neiro.track.TrackPopup
+import neiro.track.TrackState
 import neiro.track.TrackingQuestion
 import neiro.track.TrackingQuestionPage
 import neiro.ui.SearchField
@@ -215,26 +212,31 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
     "series-right-done" to { AtEnd { Series(Shelf.reading, count = 3, read = 3) } },
     "series-line" to { FactLines() },
-    "ask-row" to { Row(listOf(Pick(1, "1", Listed(1, 14.0)), Pick(2, "2", Listed(1, 16.0, "8.5")))) { Reading() } },
-    "ask-quiet" to { LoggedIn(listOf(1, 2)) { Reading() } },
-    "ask-offer" to { Offered(askNew, isOpen = false) { Reading() } },
-    "ask" to { Offered(askNew) { Reading() } },
-    "ask-one" to { Offered(askOne) { Reading() } },
-    "ask-some" to { Offered(askSome) { Series(Shelf.long, Shelf.FOUND, read = 0) } },
-    "ask-none" to { Offered(askNew, isSelected = false) { Reading() } },
-    "ask-browse" to { AskInBrowse(LibraryDisplayMode.ComfortableGrid) },
-    "ask-browse-list" to { AskInBrowse(LibraryDisplayMode.List) },
-    "ask-home" to { Tab(HomeRoute) { AskAtHome() } },
+    "track" to { Tracks(TrackState.Untracked(isOneTap = false)) },
+    "track-searching" to { Tracks(TrackState.Untracked(false, Lookup.Searching)) },
+    "track-one" to { Tracks(TrackState.Untracked(false, oneFound)) },
+    "track-several" to { Tracks(TrackState.Untracked(false, Lookup.Several(3))) },
+    "track-none" to { Tracks(TrackState.Untracked(false, Lookup.NoMatch)) },
+    "track-silent" to { Tracks(TrackState.Untracked(false, Lookup.NoAnswer)) },
+    "track-none-for" to { Tracks(TrackState.Untracked(true, adding = Adding(false, listOf(1, 7)))) },
+    "track-row-searching" to { Tracks(tracked(2, adding = Adding(true, listOf(1, 3)), canUndo = true)) },
+    "track-row-added" to
+        { Tracks(tracked(2, 1, 3, adding = Adding(false, listOf(1, 3), listOf(1, 3)), canUndo = true)) },
+    "track-row" to { Tracks(tracked(2, 1)) },
+    "track-row-score" to { Tracks(tracked(2, 1, 3, 4, 7, 5, points = 8, status = ListStatus.PLAN_TO_READ)) },
+    "track-same" to { Tracks(TrackState.Untracked(false, oneFound), TrackPopup.Same(oneFound.match, listOf(2))) },
+    "track-same-long" to { Tracks(TrackState.Untracked(false, oneFound), TrackPopup.Same(longFound, listOf(1, 2, 7))) },
+    "track-status" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) },
+    "track-score" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) },
+    "track-score-new" to { Tracks(tracked(2, 1), TrackPopup.Score) },
+    "match" to { Sheet { Matches(MatchList.Results.Found(allFound)) } },
+    "match-tracker" to { Sheet { Matches(MatchList.Results.Found(allFound), on = 2) } },
+    "match-searching" to { Sheet { Matches(MatchList.Results.Searching) } },
+    "match-none" to { Sheet { Matches(MatchList.Results.NoMatch) } },
+    "match-none-tracker" to { Sheet { Matches(MatchList.Results.NoMatch, on = 2) } },
+    "match-silent" to { Sheet { Matches(MatchList.Results.NoAnswer) } },
     "tracking" to { Sheet { Tracking(isFull = true) } },
     "tracking-few" to { Sheet { Tracking(isFull = false) } },
-    "search-sure" to { Search(there(2)) },
-    "search-next" to { Search(there(2), there(1, HELD), at = 1) },
-    "search-unsure" to { Search() },
-    "search-one" to { Search(there(2), on = listOf(2)) },
-    "search-private" to { Search(there(2), there(1, HELD), isPrivate = true) },
-    "search-matching" to { Search(there(2), there(1, HELD), asked = 7) },
-    "search-five" to { Search(there(2), FoundOn(1, FoundOn.State.NO_ANSWER), on = listOf(2, 1, 7, 3, 4)) },
-    "search-none" to { Search(found = emptyList()) },
     "tracking-status" to {
         val tracker = tracker(1)
         Sheet { TrackStatusSelector(1, {}, tracker.getStatusList().associateWith(tracker::getStatus), {}, {}) }
@@ -434,52 +436,8 @@ private fun Tracking(isFull: Boolean) {
         onRemoved = {},
         onCopyLink = {},
         onTogglePrivate = {},
+        matched = setOf(2, 7),
     )
-}
-
-private val HELD = Listed(status = 3, place = 8.0)
-
-/** What a search finds on any tracker: the series, others of its name, a novel and one that says little of itself. */
-private val trackFound = listOf(0, 3, 4, 5, 6, 7, 11).map { at ->
-    TrackSearch.create(2).apply {
-        val series = Shelf.series(at)
-        remote_id = if (at == 0) 2 else 100L + at
-        title = series.title
-        tracking_url = ""
-        cover_url = series.thumbnailUrl.orEmpty()
-        authors = listOf("Jules Verne", "Alphonse de Neuville")
-        publishing_type = if (at == 4) "LIGHT_NOVEL" else "MANGA"
-        publishing_status = if (at % 2 == 0) "FINISHED" else "NOT_YET_RELEASED"
-        start_date = if (at == 11) "" else "1870-3-20"
-        total_chapters = if (at % 2 == 0) 47 else 0
-        score = 81.0
-        summary = Shelf.reading.description.orEmpty()
-    }
-}
-
-/** The search on the trackers [on], [at] one of them, with [selected] and still [asked] for on one. */
-@Composable
-private fun Search(
-    vararg selected: FoundOn,
-    on: List<Long> = listOf(2, 1, 7),
-    at: Long = 2,
-    asked: Long? = null,
-    isPrivate: Boolean = false,
-    found: List<TrackSearch> = trackFound,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val search = remember {
-        val sides = on.map { EntrySearch.Side(tracker(it)) }
-        val now = sides.first { it.tracker.id == at }
-        now.results = Result.success(found)
-        now.isSuggested = true
-        sides.find { it.tracker.id == asked }?.isAsked = true
-        val start = SearchStart(selected = selected.toList())
-        val ask = context.metroGraph<AutoTrackingGraph>().askTracking
-        EntrySearch(Shelf.reading, place = null, sides, now, start, ask, scope, scope).also { it.isPrivate = isPrivate }
-    }
-    Sheet { EntrySearchContent(search, onBack = {}, onTrack = {}) }
 }
 
 /** [content] as [tab], with the app's bar and Home's words. */
@@ -554,7 +512,7 @@ private fun RestoreFrom(state: RestoreFromState) =
     RestoreFromContent(state, isChecking = false, RestoreFromActions({}, {}, {}, {}, {}, {}))
 
 @Composable
-private fun Reading() = Series(Shelf.reading, Shelf.READING, Shelf.READ)
+internal fun Reading() = Series(Shelf.reading, Shelf.READING, Shelf.READ)
 
 @Composable
 internal fun Series(manga: Manga, count: Int, read: Int) {

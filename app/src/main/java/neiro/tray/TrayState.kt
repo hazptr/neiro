@@ -1,8 +1,5 @@
 package neiro.tray
 
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -41,16 +38,12 @@ class Tray<T>(id: Long, content: T, serial: Int, share: Float = 0f) {
 /**
  * Which series lies open in a list, at most one, and the way there. A tray has its whole height in the list from the first
  * frame to the last; what is after it is drawn over that until it is open ([Tray.unopened]), and the list only goes up or
- * down where a row has to make way. With [moves] a tray grows in the list instead, and the row that was tapped is put to
- * its place again with every frame.
+ * down where a row has to make way.
  */
 @Stable
-class TrayState<T>(private val moves: Moves? = null) {
+class TrayState<T> {
 
-    /** How long it takes to [open] and to [close], in milliseconds, each with [easing]. */
-    class Moves(val open: Int, val close: Int, val easing: Easing)
-
-    /** The look's, for trays without [moves]. */
+    /** The look's. */
     var motion = LookMotion()
 
     /** How much higher than its screen the list is laid out while trays move, so what they push off it stays there. */
@@ -126,10 +119,8 @@ class TrayState<T>(private val moves: Moves? = null) {
             trays += Tray(id, content, serial++)
         }
         openId = id
-        if (moves == null) {
-            trays.first { it.id == id }.height = height()
-            room = trays.sumOf { it.height }
-        }
+        trays.first { it.id == id }.height = height()
+        room = trays.sumOf { it.height }
         val shown = rows.shown
         val row = shown.firstOrNull { it.key == id }
         // Where it is seen
@@ -187,15 +178,9 @@ class TrayState<T>(private val moves: Moves? = null) {
             if (held) way?.go(progress)
         }
         isMoving = true
-        if (moves != null) way?.put(0f)
         try {
             try {
-                if (moves == null) {
-                    motion.unfold(isOpening, ::step)
-                } else {
-                    val spec = tween<Float>(if (isOpening) moves.open else moves.close, easing = moves.easing)
-                    animate(0f, 1f, animationSpec = spec) { progress, _ -> step(progress) }
-                }
+                motion.unfold(isOpening, ::step)
             } finally {
                 if (mine == move) {
                     val first = rows.shown.firstOrNull()?.key
@@ -204,11 +189,11 @@ class TrayState<T>(private val moves: Moves? = null) {
                     trays.removeAll { it.id != openId }
                     room = 0
                     // Else the list keeps its place by itself
-                    if (held && (moves != null || isFirstGone)) way?.put(1f)
+                    if (held && isFirstGone) way?.put(1f)
                 }
             }
             // The list closes up over what went, in this frame
-            if (moves == null) withFrameNanos {}
+            withFrameNanos {}
         } finally {
             if (mine == move) isMoving = false
         }
@@ -222,7 +207,6 @@ class TrayState<T>(private val moves: Moves? = null) {
         private var at = anchor.top.toFloat()
 
         fun go(progress: Float) {
-            if (moves != null) return put(progress)
             at -= rows.scroll(at - (seen - up() * progress + over(ids, anchor.index)))
         }
 
@@ -232,7 +216,7 @@ class TrayState<T>(private val moves: Moves? = null) {
 
         /** As far as its tray needs, or down when without that the list ends over its foot. */
         private fun up(): Float {
-            if (openId != null || moves != null) return anchor.lift().toFloat()
+            if (openId != null) return anchor.lift().toFloat()
             val end = rows.shown.lastOrNull()?.takeIf { it.key == END } ?: return 0f
             val left = end.top - (at - anchor.top) - trays.sumOf { it.height }
             return -(rows.bottom - laidOut - left).coerceAtLeast(0f)

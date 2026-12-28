@@ -1,0 +1,333 @@
+package neiro.track
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.capitalize
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.toLowerCase
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.util.system.toast
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
+import neiro.home.movingCoverColors
+import neiro.look.AlertDialog
+import neiro.look.LocalCoversFly
+import neiro.look.MainButton
+import neiro.look.TraySpots
+import neiro.look.appLook
+import neiro.look.dotted
+import neiro.look.localDigits
+import neiro.look.lookColors
+import neiro.look.lookCoverShape
+import neiro.story.Quiet
+import neiro.tray.TRAY_PAD
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.LabeledCheckbox
+import tachiyomi.presentation.core.i18n.stringResource
+
+/** What a tap in a [TrackPopup] does. */
+internal class PopupActions(
+    val onNo: () -> Unit,
+    val onTrack: () -> Unit,
+    val onStatus: (ListStatus) -> Unit,
+    /** Of 10, 0 for none. */
+    val onScore: (Int) -> Unit,
+)
+
+/**
+ * The [popup] under the cover of [manga], whose middle is at [cover], in pixels from the start: one question and its
+ * answers. It is open by [share]; [nameOf] a tracker's id.
+ */
+@Composable
+internal fun TrackPopupPanel(
+    popup: TrackPopup,
+    state: TrackState?,
+    manga: Manga,
+    nameOf: (Long) -> String,
+    cover: Density.() -> Float,
+    share: () -> Float,
+    actions: PopupActions,
+    modifier: Modifier = Modifier,
+) {
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var buttonAt by remember { mutableFloatStateOf(0f) }
+    val title = stringResource(
+        when (popup) {
+            is TrackPopup.Same -> MR.strings.neiro_tracking_same
+            is TrackPopup.Status -> MR.strings.neiro_tracking_what_status
+            TrackPopup.Score -> MR.strings.neiro_tracking_what_score
+        },
+    )
+    val hasButton = popup is TrackPopup.Same
+    val edge = appLook.trayEdge {
+        TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }, share(), isRound = !hasButton)
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(edge)
+            .onPlaced { root = it }
+            // What it lies on isn't pressed through it
+            .pointerInput(Unit) { detectTapGestures {} }
+            // Apart from the header it is in: the question is read as one
+            .semantics(mergeDescendants = true) {
+                paneTitle = title
+                isTraversalGroup = true
+                heading()
+            },
+    ) {
+        val tracked = state as? TrackState.Tracked
+        when (popup) {
+            is TrackPopup.Same -> Same(popup, title, manga, nameOf, actions) {
+                val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it) ?: return@Same
+                buttonAt = at.y + it.size.height / 2f
+            }
+            is TrackPopup.Status -> Statuses(title, popup.all, tracked?.status, actions.onStatus)
+            TrackPopup.Score -> Scores(title, tracked?.points, actions.onScore)
+        }
+    }
+}
+
+@Composable
+private fun PopupTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text = text,
+    modifier = modifier,
+    color = lookColors.ink,
+    style = appLook.fitted(MaterialTheme.typography.titleLarge, text),
+)
+
+/** Whether an entry is the series, shown so that this can be told. */
+@Composable
+private fun Same(
+    popup: TrackPopup.Same,
+    title: String,
+    manga: Manga,
+    nameOf: (Long) -> String,
+    actions: PopupActions,
+    onButton: (LayoutCoordinates) -> Unit,
+) = Column(Modifier.padding(horizontal = appLook.margin, vertical = TRAY_PAD)) {
+    val match = popup.match
+    Row(horizontalArrangement = Arrangement.spacedBy(TRAY_PAD)) {
+        Column(Modifier.weight(1f)) {
+            PopupTitle(title)
+            Text(
+                text = match.title,
+                modifier = Modifier.padding(top = 8.dp),
+                color = lookColors.ink,
+                style = appLook.fitted(MaterialTheme.typography.titleMedium, match.title),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val facts = factsOf(match)
+            if (facts.isNotEmpty()) Quiet(facts, Modifier.padding(top = 2.dp), lookColors.ink)
+            BakaWords(
+                stringResource(MR.strings.neiro_tracking_found_by),
+                Modifier.padding(top = 10.dp),
+            )
+        }
+        EntryCover(match, 88.dp)
+    }
+    Spacer(Modifier.height(TRAY_PAD))
+    val trackers = popup.trackerIds
+    val label = if (trackers.size == 1) {
+        stringResource(MR.strings.neiro_tracking_track_on, nameOf(trackers[0]))
+    } else {
+        stringResource(MR.strings.neiro_tracking_track_on_all, trackers.size)
+    }
+    val colors = movingCoverColors(manga.asMangaCover())
+    appLook.trayButtons(
+        no = stringResource(MR.strings.neiro_tracking_no),
+        onNo = actions.onNo,
+        button = MainButton(label, null, label, colors.container, colors.content, actions.onTrack),
+        modifier = Modifier.onPlaced(onButton),
+    )
+}
+
+/** "Manhwa · 2023" */
+@Composable
+internal fun factsOf(match: Match): String {
+    val locale = LocalLocale.current
+    val type = match.type.trim().replace('_', ' ').toLowerCase(locale).capitalize(locale)
+    return listOfNotNull(type.ifEmpty { null }, match.year?.toString()?.localDigits()).dotted()
+}
+
+@Composable
+internal fun EntryCover(match: Match, width: Dp, height: Dp = width * 1.5f) {
+    val modifier = Modifier.size(width, height).clearAndSetSemantics {}
+    if (match.cover.isEmpty()) {
+        Spacer(modifier.background(lookColors.ink.copy(alpha = 0.12f), lookCoverShape(MaterialTheme.shapes.small)))
+        return
+    }
+    CompositionLocalProvider(LocalCoversFly provides false) {
+        // Of no series of the app: only its address counts
+        val cover =
+            MangaCover(mangaId = -1, sourceId = -1, isMangaFavorite = false, url = match.cover, lastModified = null)
+        appLook.cover(cover, match.title, modifier)
+    }
+}
+
+@Composable
+private fun Statuses(title: String, all: List<ListStatus>, now: ListStatus?, onPick: (ListStatus) -> Unit) =
+    Column(Modifier.padding(top = TRAY_PAD, bottom = 10.dp, end = RIM).selectableGroup()) {
+        val margin = appLook.margin
+        PopupTitle(title, Modifier.padding(horizontal = margin).padding(bottom = 8.dp))
+        all.forEach { status ->
+            val isNow = status == now
+            val label = stringResource(status.label)
+            val style = MaterialTheme.typography.bodyLarge
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(isNow, role = Role.RadioButton) { onPick(status) }
+                    .heightIn(min = 48.dp)
+                    .padding(start = margin, end = margin),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.weight(1f),
+                    color = if (isNow) lookColors.accent else lookColors.ink,
+                    style = appLook.fitted(if (isNow) style.copy(fontWeight = FontWeight.Bold) else style, label),
+                )
+                if (isNow) {
+                    Icon(
+                        MaterialSymbols.Rounded.Check,
+                        contentDescription = null,
+                        tint = lookColors.accent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+    }
+
+@Composable
+private fun Scores(title: String, now: Int?, onPick: (Int) -> Unit) =
+    Column(Modifier.padding(top = TRAY_PAD, bottom = 10.dp, end = RIM).selectableGroup()) {
+        val margin = appLook.margin
+        PopupTitle(title, Modifier.padding(horizontal = margin).padding(bottom = 8.dp))
+        (1..10).chunked(ACROSS).forEach { row ->
+            Row(Modifier.padding(horizontal = margin - 8.dp)) {
+                row.forEach { points -> ScoreCell(points, points == now, Modifier.weight(1f)) { onPick(points) } }
+            }
+        }
+        if (now != null) {
+            Box(
+                Modifier
+                    .padding(start = margin - 12.dp)
+                    .selectable(false, role = Role.RadioButton) { onPick(0) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { Quiet(stringResource(MR.strings.neiro_tracking_no_score)) }
+        }
+    }
+
+@Composable
+private fun ScoreCell(points: Int, isNow: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.selectable(isNow, role = Role.RadioButton, onClick = onClick).heightIn(min = 56.dp),
+    contentAlignment = Alignment.Center,
+) {
+    val ground = if (isNow) Modifier.background(lookColors.accent, appLook.swatchShape) else Modifier
+    Box(Modifier.size(44.dp).then(ground), contentAlignment = Alignment.Center) {
+        Text(
+            text = "$points".localDigits(),
+            color = if (isNow) lookColors.onAccent else lookColors.ink,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Whether a series comes off all trackers, and with the box ticked off the lists there. */
+@Composable
+internal fun StopTracking(page: PageTracking) {
+    val state = page.state.value as? TrackState.Tracked
+    val names = remember { page.namesOf(state?.on.orEmpty().filter { it.site != null }.map { it.trackerId }) }
+    val context = LocalContext.current.applicationContext
+    StopTrackingDialog(names, onDismissRequest = { page.isStopping = false }) { isOffLists ->
+        page.isStopping = false
+        page.tracking.stop(isOffLists) { left ->
+            context.toast(context.stringResource(MR.strings.neiro_tracking_left, left.joinToString()))
+        }
+    }
+}
+
+@Composable
+private fun StopTrackingDialog(
+    names: List<String>,
+    onDismissRequest: () -> Unit,
+    onStop: (isOffLists: Boolean) -> Unit,
+) {
+    var isOffLists by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(stringResource(MR.strings.neiro_tracking_stop_ask)) },
+        text = if (names.isEmpty()) {
+            null
+        } else {
+            {
+                LabeledCheckbox(
+                    label = stringResource(MR.strings.neiro_tracking_stop_lists, allOf(names)),
+                    checked = isOffLists,
+                    onCheckedChange = { isOffLists = it },
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) }
+        },
+        confirmButton = {
+            TextButton(onClick = { onStop(isOffLists) }) { Text(stringResource(MR.strings.action_ok)) }
+        },
+    )
+}
+
+private const val ACROSS = 5
+
+/** What the line down the popup's side takes. */
+private val RIM = 8.dp

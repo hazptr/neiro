@@ -126,7 +126,8 @@ internal fun lineStripMark(place: Density.() -> Rect): Modifier {
 
 /**
  * The tray's upper edge: swollen under the cover, and on past it round the corner and down into the button, thick all
- * the way there. Without a button it runs out to both sides. As the tray opens it is drawn, from the cover on.
+ * the way there; without one it goes back along the foot where the tray [isRound][TraySpots.isRound], else it runs out to
+ * both sides. As the tray opens it is drawn, from the cover on.
  */
 @Composable
 internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
@@ -138,18 +139,19 @@ internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
             val half = TrayLine.toPx() / 2
             val round = 22.dp.toPx()
             val side = size.width - TraySide.toPx()
-            val turn = if (at.button == null) size.width else side - round
+            val isTurned = at.button != null || at.isRound
+            val turn = if (isTurned) side - round else size.width
             // How far it is drawn on this side of the cover, and on the other all the way round
             val back = at.cover * (1 - (at.share * 2.2f).coerceAtMost(1f))
-            val way = ((at.button ?: 0f) + size.width - at.cover) * at.share
+            val foot = size.height - half
+            val all = (if (at.isRound) foot + size.width else at.button ?: 0f) + size.width - at.cover
+            val way = all * at.share
             val swells = (at.share * 4).coerceAtMost(1f)
             val swell = Path().apply {
                 line(back, minOf(turn, at.cover + way), 0f, 3.dp.toPx()) { x ->
                     // At rest where the screen ends, thick where it goes on
                     val from = LineThin.toPx() / 2
-                    val plain = if (x < at.cover ||
-                        at.button != null
-                    ) {
+                    val plain = if (x < at.cover || isTurned) {
                         from + (half - from) * (x / at.cover).coerceAtMost(1f)
                     } else {
                         from
@@ -159,13 +161,26 @@ internal fun lineTrayEdge(spots: Density.() -> TraySpots): Modifier {
             }
             drawPath(swell, colors.ink)
             val left = at.cover + way - turn
-            if (at.button == null || left <= 0f) return@fromStart
+            if (!isTurned || left <= 0f) return@fromStart
             val down = Path().apply {
                 moveTo(turn - 1f, 0f)
                 quadraticTo(side, 0f, side, round)
-                lineTo(side, at.button - round)
+                val end = at.button ?: foot
+                lineTo(side, end - round)
                 // Level where it meets the button's end, at the page's margin
-                quadraticTo(side, at.button, size.width - LineMargin.toPx() - 1f, at.button)
+                quadraticTo(
+                    side,
+                    end,
+                    if (at.button ==
+                        null
+                    ) {
+                        side - round
+                    } else {
+                        size.width - LineMargin.toPx() - 1f
+                    },
+                    end,
+                )
+                if (at.button == null) lineTo(0f, end)
             }
             val drawn = if (at.share >= 1f) {
                 down

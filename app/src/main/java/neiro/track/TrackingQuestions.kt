@@ -259,8 +259,9 @@ private fun titleOf(question: TrackingQuestion): String = when (question) {
     )
 }
 
+/** "AniList and Kitsu", "all 3 trackers" */
 @Composable
-private fun allOf(names: List<String>): String = when (names.size) {
+internal fun allOf(names: List<String>): String = when (names.size) {
     1 -> names[0]
     2 -> stringResource(MR.strings.neiro_tracking_two, names[0], names[1])
     else -> stringResource(MR.strings.neiro_tracking_all, names.size)

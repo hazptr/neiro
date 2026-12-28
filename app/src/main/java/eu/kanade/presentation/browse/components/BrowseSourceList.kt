@@ -22,10 +22,7 @@ fun BrowseSourceList(
     onMangaClick: (Manga) -> Unit,
     onMangaLongClick: (Manga) -> Unit,
 ) {
-    val ask = neiro.track.rememberAskInList(mangaList)
     LazyColumn(
-        state = ask.list,
-        modifier = ask.touches.on,
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
     ) {
         item {
@@ -34,7 +31,7 @@ fun BrowseSourceList(
             }
         }
 
-        ask.items(this, count = mangaList.itemCount) { index ->
+        items(count = mangaList.itemCount) { index ->
             val manga by mangaList[index]?.collectAsState() ?: return@items
             BrowseSourceListItem(
                 manga = manga,

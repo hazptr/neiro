@@ -368,7 +368,7 @@ private fun SearchResultItem(
 }
 
 @Composable
-internal fun SearchResultItemDropDownMenu(
+private fun SearchResultItemDropDownMenu(
     expanded: Boolean,
     onCollapseMenu: () -> Unit,
     onCopyName: () -> Unit,

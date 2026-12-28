@@ -1,5 +1,7 @@
 package neiro.look
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -98,7 +101,7 @@ private fun Constraints.higher(by: Int) =
 
 /** The parts of the page's [list] on their way open or shut. */
 @Stable
-internal class ListUnfolds(private val list: () -> LazyListState?) {
+internal open class ListUnfolds(private val list: () -> LazyListState?) {
 
     abstract class Part(share: Float) {
         /** How much of it is in sight, 0 to 1. */
@@ -115,6 +118,12 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
 
         /** How far the page has come down for it: without it the list ends over the screen's foot. */
         var down = 0f
+
+        /** How far it still goes on under the screen's foot when it is open, for one that is to be seen whole. */
+        open fun over(): Float = 0f
+
+        /** How far the page has gone up for that. */
+        internal var raised = 0f
     }
 
     val parts = mutableStateListOf<Part>()
@@ -122,6 +131,8 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     val isMoving: Boolean get() = parts.isNotEmpty()
 
     val info: LazyListLayoutInfo? get() = list()?.layoutInfo
+
+    protected open val scrolls: ScrollableState? get() = list()
 
     /** How much higher than its screen the list is laid out. */
     var room = 0
@@ -143,6 +154,7 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     /** Opens or shuts [part] from where it is, and says so [onEnd]; at once while there is no list. */
     fun move(part: Part, isOpening: Boolean, onEnd: () -> Unit = {}) {
         part.job?.cancel()
+        part.raised = 0f
         part.onEnd = onEnd
         val (scope, motion) = setting?.let { it.scope to it.motion } ?: return end(part)
         if (part !in parts) parts += part
@@ -152,6 +164,7 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
             motion.unfold(isOpening) { done ->
                 part.share = lerp(from, if (isOpening) 1f else 0f, done)
                 lower(part, lerp(down, if (isOpening) 0f else lack(part) ?: down, done))
+                if (isOpening) raise(part, done)
             }
             end(part)
         }
@@ -169,7 +182,7 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     }
 
     /** How much the list is too short for its screen without [part]; null where its end is far away. */
-    private fun lack(part: Part): Float? {
+    protected open fun lack(part: Part): Float? {
         val info = info ?: return null
         val end = info.visibleItemsInfo.lastOrNull()?.takeIf { it.key == ROOM } ?: return null
         val foot = info.viewportEndOffset - info.afterContentPadding - room
@@ -177,10 +190,17 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     }
 
     private fun lower(part: Part, to: Float) {
-        val list = list() ?: return
+        val list = scrolls ?: return
         // From there it is the finger's
         if (to == part.down || list.isScrollInProgress) return
         part.down -= list.dispatchRawDelta(part.down - to)
+    }
+
+    private fun raise(part: Part, done: Float) {
+        val list = scrolls ?: return
+        val to = (part.over() + part.raised) * done
+        if (to <= part.raised || list.isScrollInProgress) return
+        part.raised += list.dispatchRawDelta(to - part.raised)
     }
 
     /** How far up what follows all of them is drawn. */
@@ -221,7 +241,7 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
         }
         .withRoom({ roomNow() }) { room = it }
 
-    private fun roomNow(): Int =
+    protected open fun roomNow(): Int =
         if (!isMoving) 0 else Snapshot.withoutReadObservation { parts.sumOf { it.height(this) } }
 
     /** Goes on the list. */
@@ -259,6 +279,49 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
 
     private companion object {
         const val ROOM = "neiro-room"
+    }
+}
+
+/** [ListUnfolds] for a page that is laid out whole and scrolls in [pane]. */
+@Stable
+internal class PaneUnfolds(private val pane: () -> ScrollState?) : ListUnfolds({ null }) {
+    override val scrolls: ScrollableState? get() = pane()
+
+    override fun lack(part: Part): Float? {
+        val pane = pane() ?: return null
+        return (pane.value + part.down - (pane.maxValue - part.height(this))).coerceAtLeast(0f)
+    }
+
+    override fun roomNow(): Int = 0
+}
+
+/** What is at [place] in the page, on its way there or gone. */
+internal open class PlacePart(private val place: UnfoldPlace, share: Float) : ListUnfolds.Part(share) {
+    override fun height(list: ListUnfolds) = place.height
+
+    override fun top(list: ListUnfolds) = list.place?.let(place::topIn)
+}
+
+/** Something in the page that comes and goes while that is read; it [isThere] from the start, or not. */
+@Stable
+internal class UnfoldSlot(isThere: Boolean) {
+    val place = UnfoldPlace()
+    private var isOpen = isThere
+    private var part: PlacePart? = null
+
+    /** Whether it is in the page: until it is shut. */
+    var isListed by mutableStateOf(isThere)
+        private set
+
+    fun show(isThere: Boolean, unfolds: ListUnfolds) {
+        if (isThere == isOpen) return
+        isOpen = isThere
+        isListed = true
+        val moved = part ?: PlacePart(place, if (isThere) 0f else 1f).also { part = it }
+        unfolds.move(moved, isThere) {
+            part = null
+            isListed = isOpen
+        }
     }
 }
 

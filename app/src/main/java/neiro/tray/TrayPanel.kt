@@ -32,11 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -45,9 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DownloadDropdownMenu
@@ -84,7 +79,6 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 /** What is known of a series before its [SeriesPlace] is: [read] of its [total] chapters, its source's [language]. */
@@ -128,31 +122,6 @@ class TrayActions(
     val onAdd: (() -> Unit)? = null,
     val onNotForMe: (() -> Unit)? = null,
 )
-
-/**
- * What a tray that asks, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
- * as much of it in sight as it is open. It grows out of the row over it. Without a [height] it is as high as it needs to
- * be, and says so in [onHeight].
- */
-@Composable
-internal fun Modifier.opening(height: Dp?, gap: Dp, onHeight: (Int) -> Unit = {}, share: () -> Float): Modifier {
-    val reach = appLook.trayReach
-    val whole = remember { intArrayOf(0) }
-    return layout { measurable, constraints ->
-        val full = height?.roundToPx()
-        val placeable = measurable.measure(
-            constraints.copy(minHeight = full ?: 0, maxHeight = full ?: Constraints.Infinity),
-        )
-        whole[0] = placeable.height + gap.roundToPx()
-        onHeight(whole[0])
-        layout(placeable.width, (whole[0] * share()).roundToInt()) { placeable.place(0, 0) }
-    }.drawWithContent {
-        val open = share()
-        clipRect(top = -reach.toPx() * open, bottom = whole[0] * open) {
-            this@drawWithContent.drawContent()
-        }
-    }
-}
 
 /**
  * A series opened under its cover, whose middle is at [cover], in pixels from the start: its page, and reading on. One

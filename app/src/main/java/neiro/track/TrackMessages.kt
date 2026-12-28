@@ -12,16 +12,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
-
-/** The search that is open over the tray of [offer]. */
-@Composable
-internal fun AskSearch(offer: AskOffer, onTracked: () -> Unit) {
-    val start = offer.search ?: return
-    EntrySearchSheet(offer.manga.id, start, onTracked, onDismissRequest = offer::endSearch)
-}
 
 /**
  * Says in [snackbars] what of the series [mangaId] couldn't be linked; [onTracking] opens its trackers.
@@ -30,6 +24,7 @@ internal fun AskSearch(offer: AskOffer, onTracked: () -> Unit) {
 fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () -> Unit) {
     val context = LocalContext.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
+    val trackers = remember { context.appGraph.trackerManager }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val openTracking by rememberUpdatedState(onTracking)
     LaunchedEffect(graph, snackbars, mangaId, lifecycle) {
@@ -39,7 +34,7 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () ->
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             graph.autoTracking.picks(mangaId).collect { picks ->
-                val names = picks.filter { it.hasFailed }.map { graph.askTracking.nameOf(it.trackerId) }
+                val names = picks.filter { it.hasFailed }.map { trackers.get(it.trackerId)?.name.orEmpty() }
                 if (names.isEmpty()) return@collect
                 graph.autoTracking.forgetFailed(mangaId)
                 launch {

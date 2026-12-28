@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
 import neiro.library.HiddenSeries
+import neiro.story.StoryTrack
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
@@ -37,7 +39,9 @@ class SeriesTrackingTest {
     private lateinit var page: SeriesTracking
 
     @AfterEach
-    fun tearDown() = world.close()
+    fun tearDown() {
+        if (::world.isInitialized) world.close()
+    }
 
     private fun test(vararg ids: Pair<MangaTracker, String>, block: suspend TestScope.() -> Unit) =
         runTest {
@@ -376,6 +380,63 @@ class SeriesTrackingTest {
         world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
         world.asked.last() shouldBe "AniList 5"
         world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(1L)
+    }
+
+    @Test
+    fun `what is picked for one tracker leaves the others alone`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        open()
+        page.track(Match.of(world.entry(aniList = 5)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L)
+
+        world.searches[1] = listOf(world.found(1, 6))
+        val list = page.list(backgroundScope, only = 1)
+        after(1)
+        val now = list.state.value!!
+        now.trackerId shouldBe 1L
+        page.trackOn(1, now.results.shouldBeInstanceOf<MatchList.Results.Found>().matches.single())
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+        // MangaBaka gave only the first
+        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
+    }
+
+    @Test
+    fun `a popup stays until it is folded, and one under the list isn't unasked any more`() = test {
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        val on = PageTracking(page, mockk(), backgroundScope)
+        // Never started, there is nothing to end
+        on.close()
+        on.start()
+        val match = (after(1) as TrackState.Untracked).lookup.shouldBeInstanceOf<Lookup.One>()
+        match.opens.shouldBeTrue()
+        on.open(TrackPopup.Same(match.match, match.trackerIds), isUnasked = true)
+        after(1)
+        (lookup() as Lookup.One).opens.shouldBeFalse()
+        on.isUnasked.shouldBeTrue()
+        on.openList()
+        on.matches!!.only shouldBe null
+        on.isUnasked.shouldBeFalse()
+        on.closeList()
+        on.matches shouldBe null
+        on.shut()
+        on.popup.shouldBeInstanceOf<TrackPopup.Same>()
+        on.gone()
+        on.popup shouldBe null
+    }
+
+    @Test
+    fun `the row says where the series is furthest`() {
+        fun track(id: Long, place: Double?, score: String? = null) =
+            StoryTrack(id, site = null, status = null, place, score)
+        furthest(listOf(track(1, 8.0), track(2, 12.0), track(3, 12.0, "7")), mine = 0.0)?.trackerId shouldBe 3
+        furthest(listOf(track(1, 8.0), track(2, 8.0)), mine = 0.0)?.trackerId shouldBe 1
+        // One that is still being linked has the place of the app
+        furthest(listOf(track(1, 8.0), track(2, null)), mine = 9.0)?.trackerId shouldBe 2
+        furthest(emptyList(), mine = 9.0) shouldBe null
     }
 
     @Test

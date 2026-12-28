@@ -24,17 +24,6 @@ object SameSeries {
         }
     }
 
-    /**
-     * The one of [found] with a name and an author of [manga]. Without an author it's none: short titles that match a
-     * single entry were too often another series.
-     */
-    fun byName(manga: Manga, found: List<TrackSearch>): TrackSearch? {
-        val series = Known(manga)
-        return found.singleOrNull {
-            it.publishing_type.lowercase() in COMICS && series.hasName(it) && series.hasAuthor(it)
-        }
-    }
-
     /** [found] for [manga]'s own name: what has one of its names first, then its author's, novels last. */
     fun ordered(manga: Manga, found: List<TrackSearch>): List<TrackSearch> {
         val series = Known(manga)

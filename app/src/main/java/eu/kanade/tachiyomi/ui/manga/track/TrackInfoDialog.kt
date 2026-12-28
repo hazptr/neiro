@@ -1026,7 +1026,7 @@ fun TrackInfoDialog(
                         TrackerRemoveScreen(route.mangaId, route.track, route.serviceId)
                     }
                     entry<TrackerSearchRoute> { route ->
-                        neiro.track.EntrySearchScreen(route, sheetNavigator::pop, onDismissRequest)
+                        neiro.track.MatchScreen(route, onDismissRequest)
                     }
                     entry<TrackChapterSelectorRoute> { route ->
                         TrackChapterSelectorScreen(route.track, route.serviceId)
