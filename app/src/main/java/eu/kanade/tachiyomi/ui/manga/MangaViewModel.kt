@@ -218,7 +218,7 @@ class MangaViewModel(
 
     private val mangaAndChapters = combine(
         flow {
-            seriesAhead.of(mangaId)?.takeIf { it.manga.favorite }?.let { emit(it.manga to it.shown) }
+            emitAll(seriesAhead.first(mangaId))
             // So an entry outside the library isn't shown with its old chapter settings first
             defaultChapterFlagsJob.join()
             emitAll(getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true))

@@ -75,8 +75,11 @@ internal val LANGUAGE_TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 internal val NO_LANGUAGE = setOf("all", "mul", "und", "other", "zxx")
 
 /** [value] trimmed when it is a tag that names one language (not "all" or "und"), else null. */
-internal fun languageTag(value: String?): String? =
-    value?.trim()?.takeIf { LANGUAGE_TAG.matches(it) && it.lowercase() !in NO_LANGUAGE }
+internal fun languageTag(value: String?): String? {
+    // Nearly all are like "en", and every chapter of a series is asked for its own
+    if (value != null && value.length == 2 && value.all { it in 'a'..'z' }) return value
+    return value?.trim()?.takeIf { LANGUAGE_TAG.matches(it) && it.lowercase() !in NO_LANGUAGE }
+}
 
 /** Whether two tags name one language, whatever its script or region. */
 internal fun isSameLanguage(tag: String, other: String): Boolean =

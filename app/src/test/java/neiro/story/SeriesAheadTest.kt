@@ -5,14 +5,24 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import neiro.data.db.NeiroDb
 import neiro.place.Place
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -31,7 +41,14 @@ class SeriesAheadTest {
         coEvery { getChapterByMangaId(any(), false) } returns listOf(Chapter.create())
         coEvery { getChapterByMangaId(any(), true) } returns emptyList()
     }
-    private val ahead = SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any()) } returns Place() })
+    private val changes = MutableSharedFlow<Unit>()
+    private val db = mockk<NeiroDb> {
+        every { followed(*anyVararg()) } returns flow {
+            emit(Unit)
+            emitAll(changes)
+        }
+    }
+    private val ahead = SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any()) } returns Place() }, db)
 
     @BeforeEach
     fun clock() {
@@ -71,9 +88,28 @@ class SeriesAheadTest {
     }
 
     @Test
+    fun `a page in the library starts with it and goes on once something changes`() = runTest {
+        coEvery { mangas.getMangaById(1) } returns Manga.create().copy(favorite = true)
+        ahead.of(1)
+        val starts = async(UnconfinedTestDispatcher(testScheduler)) { ahead.first(1).toList() }
+        advanceTimeBy(1000)
+        starts.isCompleted shouldBe false
+        changes.emit(Unit)
+        starts.await().single().second shouldHaveSize 1
+    }
+
+    @Test
+    fun `one that isn't in the library doesn't`() = runBlocking {
+        ahead.of(1)
+        ahead.first(1).toList().shouldBeEmpty()
+    }
+
+    @Test
     fun `it is read again later, and a series that is gone stops nothing`() = runBlocking {
         ahead.of(1).shouldNotBeNull()
-        every { SystemClock.elapsedRealtime() } returns 7000
+        ahead.justRead(1).shouldNotBeNull()
+        every { SystemClock.elapsedRealtime() } returns 9000
+        ahead.justRead(1).shouldBeNull()
         coEvery { mangas.getMangaById(1) } throws NullPointerException()
         ahead.of(1).shouldBeNull()
     }

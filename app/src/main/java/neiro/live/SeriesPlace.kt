@@ -29,6 +29,7 @@ import neiro.home.SavedPage
 import neiro.home.SavedPages
 import neiro.place.PlaceReader
 import neiro.place.SeriesStand
+import neiro.story.SeriesAhead
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -44,6 +45,7 @@ class SeriesPlaces(
     internal val downloadedOnly: DownloadedOnly,
     internal val uploads: ChapterUploadsPreferences,
     internal val db: NeiroDb,
+    internal val ahead: SeriesAhead,
 ) {
     /**
      * Follows the series [mangaId] while [scope] runs, until closed. Its page is loaded [width] pixels wide, where it
@@ -122,7 +124,9 @@ class SeriesPlace internal constructor(
         val manga = from.loaders.getManga.await(mangaId) ?: return
         this.manga = manga
         val (found, saved) = withContext(Dispatchers.IO) {
-            val stand = SeriesStand.of(from.reader.of(manga), manga.status in HomeChoice.FINISHED)
+            // Only the first time: later something has changed
+            val known = if (stand == null) from.ahead.justRead(mangaId)?.stand else null
+            val stand = known ?: SeriesStand.of(from.reader.of(manga), manga.status in HomeChoice.FINISHED)
             stand to from.saved.of(listOf(mangaId))[mangaId]?.takeIf { page -> stand.chapter?.let(page::isOf) == true }
         }
         val same = stand?.let { it.kind == found.kind && it.chapter?.id == found.chapter?.id && it.page == found.page }

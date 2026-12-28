@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 14
+### Changed
+- Opening a series is much faster: the page is there while its cover is still on the way, with all its chapters.
+
 ## Next 13
 ### Fixed
 - Chapters came in a few at a time on slow devices when opening a series: the page now appears at once.

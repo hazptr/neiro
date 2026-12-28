@@ -5,14 +5,19 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import neiro.data.db.NeiroDb
 import neiro.home.HomeChoice
 import neiro.place.PlaceReader
 import neiro.place.SeriesStand
@@ -31,6 +36,7 @@ class SeriesAhead(
     private val mangas: MangaRepository,
     private val chapters: ChapterRepository,
     private val places: PlaceReader,
+    private val db: NeiroDb,
 ) {
     /** [shown] are the chapters without the groups the reader hid, [all] with them. */
     class Read(val manga: Manga, val shown: List<Chapter>, val all: List<Chapter>, val stand: SeriesStand)
@@ -48,7 +54,8 @@ class SeriesAhead(
         press?.cancel()
         press = scope.launch {
             delay(PRESS_MS)
-            read(mangaId)
+            held = null
+            val _ = read(mangaId)
         }
     }
 
@@ -61,11 +68,26 @@ class SeriesAhead(
     /** What there is of [mangaId], read now if it wasn't; null if it can't be read. */
     suspend fun of(mangaId: Long): Read? = read(mangaId).await()
 
+    /** The same, but only for a page that is opening: null later, and when nothing was read for it. */
+    suspend fun justRead(mangaId: Long): Read? = fresh(mangaId)?.read?.await()
+
+    /**
+     * What a page that is opening starts with, if its series is in the library: another one's settings are made first. Over
+     * once something changes or the page has been there for long: reading it all again would hold that up on slow devices.
+     */
+    fun first(mangaId: Long): Flow<Pair<Manga, List<Chapter>>> = flow {
+        val read = justRead(mangaId)?.takeIf { it.manga.favorite } ?: return@flow
+        emit(read.manga to read.shown)
+        withTimeoutOrNull(BUILT_MS) { db.followed("manga", "chapter", "excluded_scanlator").drop(1).first() }
+    }
+
+    private fun fresh(mangaId: Long): Held? =
+        held?.takeIf { it.mangaId == mangaId && SystemClock.elapsedRealtime() - it.time < FRESH_MS }
+
     @Synchronized
     private fun read(mangaId: Long): Deferred<Read?> {
-        val now = SystemClock.elapsedRealtime()
-        held?.takeIf { it.mangaId == mangaId && now - it.time < FRESH_MS }?.let { return it.read }
-        val read = scope.async(start = CoroutineStart.LAZY) {
+        fresh(mangaId)?.let { return it.read }
+        val read = scope.async {
             runCatching {
                 val manga = mangas.getMangaById(mangaId)
                 val all = chapters.getChapterByMangaId(mangaId)
@@ -75,9 +97,8 @@ class SeriesAhead(
                 Read(manga, shown, all, stand)
             }.getOrNull()
         }
-        val new = Held(mangaId, now, read)
+        val new = Held(mangaId, SystemClock.elapsedRealtime(), read)
         held = new
-        read.start()
         // The page has its own by then
         scope.launch {
             delay(FRESH_MS)
@@ -89,6 +110,7 @@ class SeriesAhead(
     private companion object {
         /** A finger that scrolls has moved by then. */
         const val PRESS_MS = 25L
-        const val FRESH_MS = 1000L
+        const val BUILT_MS = 3000L
+        const val FRESH_MS = 3000L
     }
 }
