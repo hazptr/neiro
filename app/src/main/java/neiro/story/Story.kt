@@ -49,6 +49,7 @@ import neiro.preview.Banner
 import neiro.preview.ChapterLanguages
 import neiro.preview.rememberBanner
 import neiro.related.rememberSeriesRelated
+import neiro.related.seriesRelatedOf
 import neiro.track.AskOnPage
 import neiro.track.PageTracking
 import neiro.track.Touches
@@ -334,6 +335,7 @@ internal class StoryView(
 /** The series page's own state, before Mihon's is there, so both come at once. */
 @Composable
 fun storyOf(mangaId: Long): StoryViewModel {
+    val _ = seriesRelatedOf(mangaId)
     return metroViewModel<StoryViewModel>().also { it.start(mangaId) }
 }
 

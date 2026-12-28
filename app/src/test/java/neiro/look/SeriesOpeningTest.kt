@@ -39,6 +39,7 @@ class SeriesOpeningTest {
     fun reset() {
         SeriesOpening.screens.clear()
         SeriesOpening.forget()
+        listOf(first, second).forEach { route -> SeriesOpening.headerOf(route.mangaId)?.let(SeriesOpening::leavePage) }
     }
 
     private fun setting(part: OpeningPart, isStill: Boolean, isBeside: Boolean) = OpeningSetting(
@@ -76,7 +77,9 @@ class SeriesOpeningTest {
         job.cancel()
     }
 
-    private fun shows(vararg routes: NavKey) = routes.forEach { route ->
+    /** Its screen is there, and a series' page is built unless it still [waits]. */
+    private fun shows(route: NavKey, waits: Boolean = false) {
+        if (route is MangaRoute && !waits) page(route).frame = Rect(0f, 0f, 1f, 1f)
         SeriesOpening.screens += mockk<OpeningScreen> {
             every { picture } returns ScreenPicture()
             every { isDrawn } returns true
@@ -135,6 +138,16 @@ class SeriesOpeningTest {
     }
 
     @Test
+    fun `it waits for what its page is built of, but not for long`() = opening {
+        go(Shelf, first)
+        shows(first, waits = true)
+        wait(400)
+        SeriesOpening.p shouldBe 0f
+        wait(400)
+        SeriesOpening.p shouldBe 1f
+    }
+
+    @Test
     fun `slow frames delay it, they skip nothing`() = opening {
         frame = 100
         go(Shelf, first)
@@ -149,8 +162,9 @@ class SeriesOpeningTest {
     fun `going back on the way turns around from there`() = opening {
         go(Shelf, first)
         shows(first)
-        wait(60)
+        wait(100)
         val before = SeriesOpening.p
+        (before > 0f) shouldBe true
         val move = SeriesOpening.move
         go(Shelf)
         SeriesOpening.move shouldBe move
@@ -243,8 +257,8 @@ class SeriesOpeningTest {
     @Test
     fun `one waited for in its place comes in over its bars`() = opening {
         go(Shelf, first)
-        shows(first)
-        wait(400)
+        shows(first, waits = true)
+        wait(800)
         page(first).arrival.isIn shouldBe false
     }
 

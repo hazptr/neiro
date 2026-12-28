@@ -191,8 +191,8 @@ internal object SeriesOpening {
         running?.cancel()
         running = scope.launch {
             if (!setting.isStill) {
-                // Where it goes comes in with this frame or the next, which may take long: nothing of the way is skipped
-                withTimeoutOrNull(SCREEN_WAIT) { until { isDrawn(move.goal(to)) } }
+                // Where it goes is there first: building it takes several frames' time, which would hold it up on its way
+                withTimeoutOrNull(SCREEN_WAIT) { ready { isDrawn(move.goal(to)) && (to == 0f || isBuilt(move.page)) } }
                 move.look()
                 val from = p
                 val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
@@ -211,6 +211,20 @@ internal object SeriesOpening {
             land(move, to)
         }
     }
+
+    /** Until it [isThere] and a frame was on time: what has just come in may bring some more. */
+    private suspend fun ready(isThere: () -> Boolean) {
+        var last = 0L
+        var late = 0
+        while (true) {
+            val now = withFrameNanos { it }
+            if (isThere() && (now - last < ON_TIME_NS || late++ == MOST_LATE)) return
+            last = now
+        }
+    }
+
+    /** Whether the page has its series, not only its place on the screen. */
+    private fun isBuilt(page: MangaRoute): Boolean = headerOf(page.mangaId)?.frame?.let { it != Rect.Zero } == true
 
     private suspend fun land(move: Move, to: Float) {
         p = to
@@ -338,6 +352,8 @@ internal object SeriesOpening {
     const val SLOW_FRAME_MS = 33f
     private const val SCREEN_WAIT = 500L
     private const val PAGE_WAIT = 2000L
+    private const val MOST_LATE = 4
+    private const val ON_TIME_NS = 20_000_000L
     private const val TOUCH_MS = 1500L
 
     /** How much of the way back a finger goes before it lets go. */

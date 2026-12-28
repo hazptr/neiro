@@ -60,9 +60,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga>> {
     val source = state.source
-    val viewModel = assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> {
-        create(mangaId = state.manga.id)
-    }
+    val viewModel = seriesRelatedOf(state.manga.id)
     val manga = state.manga
     val chaptersLoaded = state.chapters.isNotEmpty()
     LaunchedEffect(manga.initialized, chaptersLoaded, state.isRefreshingData) {
@@ -70,6 +68,11 @@ fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga
     }
     return viewModel.titles.collectAsStateWithLifecycle()
 }
+
+/** Reads the stored list from the first call on. */
+@Composable
+internal fun seriesRelatedOf(mangaId: Long): SeriesRelatedViewModel =
+    assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> { create(mangaId = mangaId) }
 
 /** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the sheet. */
 @Composable
@@ -134,7 +137,7 @@ class SeriesRelatedViewModel(
     /** The titles shown: without the series locked views hide. */
     val titles: StateFlow<List<Manga>> = combine(mutableTitles, HiddenSeries.hiddenKeys) { titles, keys ->
         HiddenSeries.listed(titles, keys) { SeriesKey.of(it) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var initialRefreshOver = false
     private var refreshing = false
