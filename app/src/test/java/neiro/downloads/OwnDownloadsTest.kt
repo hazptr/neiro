@@ -162,7 +162,8 @@ class OwnDownloadsTest {
         ownDownloads.state.value shouldBe null
         at("/card") shouldBe listOf("one")
         at("/app") shouldBe emptyList()
-        coVerify { manager.pauseDownloads() }
+        coVerify { manager.holdForMove() }
+        coVerify(exactly = 0) { manager.pauseDownloads() }
         verify { cache.invalidateCache() }
         verify(exactly = 1) { manager.startDownloads() }
     }
@@ -196,6 +197,20 @@ class OwnDownloadsTest {
         move shouldBe DownloadsMove.NONE
         at("/usb") shouldBe listOf("one")
         at("/card") shouldBe emptyList()
+    }
+
+    @Test
+    fun `stopped or failed after the switch, the queue goes on all the same`() {
+        pick("/card")
+        preferences.downloadsMove.set(DownloadsMove.CLEARING)
+        run()
+        coVerify(exactly = 1) { manager.goOn() }
+        every { cache.invalidateCache() } throws IllegalStateException()
+        pick("/usb")
+        reachable += "/usb"
+        run()
+        preferences.isMoving shouldBe false
+        coVerify(exactly = 2) { manager.goOn() }
     }
 
     @Test

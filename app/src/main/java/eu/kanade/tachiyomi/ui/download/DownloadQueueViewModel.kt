@@ -40,7 +40,7 @@ class DownloadQueueViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), false)
 
     fun startDownloads() {
-        downloadManager.startDownloads()
+        downloadManager.resumeDownloads()
     }
 
     fun pauseDownloads() {

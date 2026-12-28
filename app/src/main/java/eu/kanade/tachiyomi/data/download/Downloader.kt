@@ -92,6 +92,7 @@ class Downloader(
     private val chapterAudio: ChapterAudioSupport,
     private val store: DownloadStore,
     private val notifier: DownloadNotifier,
+    private val neiroQueue: neiro.downloads.DownloadQueue,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -122,6 +123,7 @@ class Downloader(
     init {
         scope.launch(Dispatchers.Main, CoroutineStart.UNDISPATCHED) {
             addAllToQueue(withContext(Dispatchers.IO) { store.restore() })
+            neiroQueue.follow(queueState)
         }
     }
 
@@ -144,16 +146,24 @@ class Downloader(
         if (downloaderJob === owner && owner.isActive && areAllDownloadsFinished()) stopLocked()
     }
 
-    private suspend fun stopIfCurrent(owner: Job) = lock.withLock {
-        if (downloaderJob === owner && owner.isActive) stopLocked()
-    }
-
     /**
      * Pauses and stops the downloader, keeping the queue for a later start
      */
     suspend fun pause() = lock.withLock {
         pauseLocked()
         stopLocked()
+    }
+
+    /**
+     * Stops the downloader until [wait] is over, keeping the queue. From a download job only while it's of the run of
+     * [owner].
+     */
+    suspend fun hold(wait: neiro.downloads.QueueWait, owner: Job? = null) = lock.withLock {
+        if (owner != null && (downloaderJob !== owner || !owner.isActive)) return@withLock
+        pauseLocked()
+        isPaused = false
+        notifier.onComplete()
+        neiroQueue.hold(wait)
     }
 
     /**
@@ -171,10 +181,11 @@ class Downloader(
             return false
         }
 
-        val pending = queueState.value.filter { it.status != Download.State.DOWNLOADED }
+        val pending = neiroQueue.toRun(queueState.value)
         pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
 
         isPaused = false
+        if (pending.isEmpty()) return false
 
         launchDownloaderJob()
 
@@ -229,7 +240,7 @@ class Downloader(
                 while (true) {
                     val activeDownloads = queue.asSequence()
                         // Ignore completed downloads, leave them in the queue
-                        .filter { it.status.value <= Download.State.DOWNLOADING.value }
+                        .filter { it.status.value <= Download.State.DOWNLOADING.value && neiroQueue.mayRun(it) }
                         .groupBy { it.source }
                         .toList()
                         .take(parallelCount)
@@ -294,7 +305,7 @@ class Downloader(
                     queue.firstOrNull {
                         it.source == source &&
                             (it.status == Download.State.QUEUE || it.status == Download.State.DOWNLOADING) &&
-                            it !in downloadJobs
+                            it !in downloadJobs && neiroQueue.mayRun(it)
                     }
                 }
                 .filterNotNull()
@@ -327,16 +338,28 @@ class Downloader(
             if (download.status == Download.State.DOWNLOADED) {
                 removeFromQueue(download)
             }
-            stopIfFinished(owner)
+            // The source's job is canceled once its last chapter failed
+            withContext(NonCancellable) { stopIfFinished(owner) }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            notifier.onError(e.message)
-            stopIfCurrent(owner)
+            failed(download, e, owner)
         } finally {
             // Also when the chapter fails before its pages, so the source moves on to the next one
             pagesStarted.complete(Unit)
         }
+    }
+
+    /** Ends [download] with [error], or holds the whole queue when that is what it takes. */
+    private suspend fun failed(download: Download, error: Throwable, owner: Job) {
+        try {
+            neiroQueue.failed(download, error)
+        } catch (e: neiro.downloads.QueueWaitException) {
+            return hold(e.wait, owner)
+        }
+        download.status = Download.State.ERROR
+        notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
+        withContext(NonCancellable) { stopIfFinished(owner) }
     }
 
     /**
@@ -358,7 +381,8 @@ class Downloader(
         if (chapters.isEmpty()) return false
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
-        val wasEmpty = queueState.value.isEmpty()
+        neiroQueue.awaitRestored()
+        val wasEmpty = areAllDownloadsFinished()
         val chaptersToQueue = withContext(Dispatchers.IO) {
             val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
@@ -418,6 +442,7 @@ class Downloader(
         val mangaDir = neiro.migration.DownloadFolders.series(provider, download.source, download.manga.title) {
             provider.getMangaDir(download.manga.title, download.source)
         }.getOrElse { e ->
+            neiroQueue.failed(download, e)
             download.status = Download.State.ERROR
             notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
             return
@@ -425,14 +450,7 @@ class Downloader(
 
         val availSpace = DiskUtil.getAvailableStorageSpace(mangaDir)
         if (availSpace != -1L && availSpace < MIN_DISK_SPACE) {
-            download.status = Download.State.ERROR
-            notifier.onError(
-                context.stringResource(MR.strings.download_insufficient_space),
-                download.chapter.name,
-                download.manga.title,
-                download.manga.id,
-            )
-            return
+            throw neiro.downloads.QueueWaitException(neiro.downloads.QueueWait.SPACE)
         }
 
         val chapterDirname = provider.getChapterDirName(
@@ -497,6 +515,7 @@ class Downloader(
             // Do after download completes
 
             if (!isDownloadSuccessful(download, tmpDir)) {
+                neiroQueue.failed(download, neiroQueue.pageError(download))
                 download.status = Download.State.ERROR
                 return
             }
@@ -528,6 +547,7 @@ class Downloader(
             if (error is CancellationException) throw error
             // If the page list threw, it will resume here
             logcat(LogPriority.ERROR, error)
+            neiroQueue.failed(download, error)
             download.status = Download.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         }
@@ -759,7 +779,7 @@ class Downloader(
      * Returns true if all the queued downloads are in DOWNLOADED or ERROR state.
      */
     private fun areAllDownloadsFinished(): Boolean {
-        return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
+        return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value && neiroQueue.mayRun(it) }
     }
 
     private fun addAllToQueue(downloads: List<Download>) {
@@ -824,6 +844,7 @@ class Downloader(
      * queued or removed meanwhile aren't lost to a stale copy of the queue.
      */
     suspend fun updateQueue(transform: (List<Download>) -> List<Download>) = editQueue {
+        neiroQueue.awaitRestored()
         // One update, since chapters are queued without the lock
         _queueState.update { queue ->
             val downloads = transform(queue).distinctBy { it.chapter.id }
@@ -835,7 +856,7 @@ class Downloader(
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
-            downloads.forEach { it.status = Download.State.QUEUE }
+            downloads.filter(neiroQueue::isPending).forEach { it.status = Download.State.QUEUE }
             store.clear()
             store.addAll(downloads)
             downloads
@@ -859,7 +880,7 @@ class Downloader(
             if (queueState.value.isEmpty()) {
                 stopLocked()
             } else {
-                val _ = startLocked()
+                if (!startLocked()) stopLocked()
             }
         }
     }

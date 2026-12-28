@@ -81,6 +81,7 @@ class NotOnSourceHooksTest {
         },
         downloader = downloader,
         pendingDeleter = pendingDeleter,
+        neiroQueue = mockk(relaxed = true),
     )
 
     @BeforeEach
@@ -311,6 +312,7 @@ class NotOnSourceHooksTest {
                 chapterAudio = mockk(relaxed = true),
                 store = mockk(relaxed = true) { coEvery { restore() } returns emptyList() },
                 notifier = mockk(relaxed = true),
+                neiroQueue = mockk(relaxed = true),
             )
             val c5 = chapter(5, "/c5")
             runBlocking { real.queueChapters(manga, listOf(c4, c5), autoStart = false) }

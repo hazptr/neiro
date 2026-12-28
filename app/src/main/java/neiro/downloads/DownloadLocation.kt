@@ -37,6 +37,7 @@ import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.storage.displayablePath
+import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
@@ -52,6 +53,7 @@ interface DownloadLocationGraph {
     val storagePreferences: StoragePreferences
     val storageManager: StorageManager
     val downloadManager: DownloadManager
+    val downloadPreferences: DownloadPreferences
     val downloadCache: DownloadCache
     val ownDownloads: OwnDownloads
 }

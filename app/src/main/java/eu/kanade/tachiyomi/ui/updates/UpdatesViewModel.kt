@@ -273,7 +273,7 @@ class UpdatesViewModel(
                 ChapterDownloadAction.START -> {
                     downloadChapters(items)
                     if (items.any { it.downloadStateProvider() == Download.State.ERROR }) {
-                        downloadManager.startDownloads()
+                        downloadManager.retryDownloads(items.map { it.update.chapterId })
                     }
                 }
                 ChapterDownloadAction.START_NOW -> {

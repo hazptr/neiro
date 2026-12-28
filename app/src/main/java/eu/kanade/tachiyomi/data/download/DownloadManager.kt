@@ -51,6 +51,7 @@ class DownloadManager(
     private val downloadPreferences: DownloadPreferences,
     private val downloader: Downloader,
     private val pendingDeleter: DownloadPendingDeleter,
+    private val neiroQueue: neiro.downloads.DownloadQueue,
 ) {
 
     val queueState
@@ -64,15 +65,63 @@ class DownloadManager(
      */
     fun startDownloads() {
         if (downloader.isRunning) return
+        if (neiroQueue.paused.get()) return
         if (neiro.downloads.DownloadLocation.holdsBack()) return
+        neiroQueue.starting(queueState.value)
 
-        DownloadWorker.start(context)
+        DownloadWorker.start(context, neiroQueue)
     }
+
+    /** What the queue does, and why it doesn't when it doesn't. */
+    val queueStatus: Flow<neiro.downloads.QueueStatus>
+        get() = neiroQueue.status(queueState, isDownloaderRunning)
+
+    /** Why the failed chapters in the queue did, by chapter id. */
+    val downloadFailures get() = neiroQueue.failures
+
+    /** Ends the user's pause, and starts what waits for the user. Failed chapters stay as they are. */
+    fun resumeDownloads() {
+        neiroQueue.paused.set(false)
+        startDownloads()
+    }
+
+    /** Puts [chapterIds], or all that failed, back in the queue where they are; they wait with it when it does. */
+    suspend fun retryDownloads(chapterIds: Collection<Long>? = null) {
+        neiroQueue.awaitRestored()
+        neiroQueue.retry(queueState.value, chapterIds)
+        // The downloader looks at the queue again
+        downloader.updateQueue { it }
+        startDownloads()
+    }
+
+    /** Downloads the chapters queued now without Wi-Fi, until there is Wi-Fi, [stopMobileData] or the process ends. */
+    fun useMobileData() {
+        neiroQueue.useMobileData(queueState.value.filter(neiroQueue::isPending).map { it.chapter.id })
+        startDownloads()
+    }
+
+    /** As [useMobileData] for one chapter, which goes first. */
+    suspend fun useMobileData(chapterId: Long) {
+        neiroQueue.useMobileData(listOf(chapterId))
+        startDownloadNow(chapterId)
+    }
+
+    fun stopMobileData() = neiroQueue.stopMobileData()
+
+    /** Starts what is in the queue, if anything, without asking for a folder that is gone. */
+    suspend fun goOn() = withContext(Dispatchers.IO) {
+        neiroQueue.awaitRestored()
+        if (queueState.value.any(neiroQueue::isPending) && !neiro.downloads.DownloadLocation.isGone()) startDownloads()
+    }
+
+    /** Stops the downloads for the move of their folder, whose end starts them again. */
+    suspend fun holdForMove() = downloader.hold(neiro.downloads.QueueWait.MOVE)
 
     /**
      * Tells the downloader to pause downloads.
      */
     suspend fun pauseDownloads() {
+        neiroQueue.paused.set(queueState.value.isNotEmpty())
         downloader.pause()
     }
 
@@ -104,6 +153,8 @@ class DownloadManager(
     suspend fun startDownloadNow(chapterId: Long) {
         // If not in queue try to start a new download
         val toAdd = getQueuedDownloadOrNull(chapterId) ?: downloadFromChapterId(chapterId) ?: return
+        neiroQueue.retry(queueState.value, listOf(chapterId))
+        neiroQueue.paused.set(false)
         downloader.updateQueue { queue ->
             val (existing, others) = queue.partition { it.chapter.id == chapterId }
             listOf(existing.firstOrNull() ?: toAdd) + others

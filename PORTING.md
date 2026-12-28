@@ -794,6 +794,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `downloadImage` and `copyImageFromCache`, `ComicInfo.xml`) call `neiro.downloads.StorageWrites.directory`/`file`,
   which throw an `IOException` naming the path instead of a bare null check. String
   `neiro_storage_failed_to_create_file`.
+- **Download queue that goes on by itself:** `neiro.downloads.DownloadQueue` keeps the user's pause, why each chapter
+  failed (those stay in the queue as ERROR until the user retries them) and which may use mobile data; `QueueWork` is what `DownloadWorker.doWork` runs, in place of Mihon's body and its
+  `networkIssue` (the work has a network constraint, and one that has to wait ends and starts again). Touch points:
+  - `Downloader`, with a `neiroQueue` parameter: `neiroQueue.follow` ends the restore in `init`; `hold` and `failed` are
+    ours, the latter in place of `onError` and `stopIfCurrent` in `launchDownloadJob`; `neiroQueue.failed` runs before each
+    `status = ERROR` in `downloadChapter`, whose block for too little space throws a `QueueWaitException`; `startLocked`
+    takes `neiroQueue.toRun` and stops at none, where `editQueue` then calls `stopLocked`; `updateQueue` leaves failed
+    chapters as they are; the two picks of chapters in `launchDownloaderJob` and `launchSourceJob` and
+    `areAllDownloadsFinished` ask `neiroQueue.mayRun`; `stopIfFinished` isn't cancelled; `queueChapters` starts a queue of nothing but failed ones, and waits
+    for the restore as `updateQueue` does.
+  - `DownloadManager`, with the same parameter: `startDownloads` leaves a paused queue alone, `startDownloadNow` ends the
+    pause, and `queueStatus`, `downloadFailures`, `resumeDownloads`, `retryDownloads`, `useMobileData`, `stopMobileData`,
+    `goOn` and `holdForMove` are ours.
+  - Resume in `DownloadQueueViewModel` and `NotificationReceiver` calls `resumeDownloads`; `MangaViewModel` and
+    `UpdatesViewModel` call `retryDownloads` for failed chapters; `LibraryUpdateWorker.doWork`'s `finally` calls `goOn`,
+    and so does `DownloadFolderHost` when the app opens.
 - **Invalid backup reason:** `RestoreBackupViewModel.validate` builds its `InvalidRestore` message with
   `neiro.backup.BackupErrors.reported(e, uri)` instead of `e.message`, so the restore screen shows the reader's reason
   under "Backup file is corrupted" and the error is logged with its causes.

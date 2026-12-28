@@ -19,8 +19,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.flow.first
 import neiro.look.AlertDialog
 import neiro.setup.Restore
@@ -88,6 +91,15 @@ fun DownloadFolderHost() {
     }
 
     LaunchedEffect(Unit) { DownloadLocation.graph().ownDownloads.freeQueue() }
+
+    // What was left when the app was closed, and a queue waiting for Wi-Fi once it may do without. A library update
+    // starts it itself
+    LaunchedEffect(Unit) {
+        val graph = DownloadLocation.graph()
+        graph.downloadPreferences.downloadOnlyOverWifi.changes().collect {
+            if (!context.workManager.isRunning(LibraryUpdateWorker.TAG)) graph.downloadManager.goOn()
+        }
+    }
 
     // Chapters queued while the queue waits for a folder: ask again. Mihon starts an empty queue itself, and what fills one
     // without that is the last session's, already turned down

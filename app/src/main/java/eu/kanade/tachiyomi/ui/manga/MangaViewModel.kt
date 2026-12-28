@@ -730,7 +730,7 @@ class MangaViewModel(
             ChapterDownloadAction.START -> {
                 startDownload(items.map { it.chapter }, false)
                 if (items.any { it.downloadState == Download.State.ERROR }) {
-                    downloadManager.startDownloads()
+                    appScope.launch { downloadManager.retryDownloads(items.map { it.id }) }
                 }
             }
             ChapterDownloadAction.START_NOW -> {

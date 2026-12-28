@@ -13,19 +13,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.notification.Notifications
-import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
-import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.R
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * This worker owns the lifecycle of the downloader: it starts the downloader and stops it when the
@@ -37,7 +31,7 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
 
     @Inject private lateinit var downloader: Downloader
 
-    @Inject private lateinit var downloadPreferences: DownloadPreferences
+    @Inject private lateinit var neiroQueue: neiro.downloads.DownloadQueue
 
     init {
         graph.inject(this)
@@ -59,48 +53,21 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         )
     }
 
-    override suspend fun doWork(): Result {
-        var networkIssue = networkIssue()
-        if (networkIssue != null) {
-            downloader.stop(networkIssue)
-            return Result.failure()
-        }
-
-        if (!downloader.start()) return Result.failure()
-
-        try {
-            setForegroundSafely()
-
-            while (networkIssue == null && downloader.isRunning) {
-                delay(1.seconds)
-                networkIssue = networkIssue()
-            }
-        } finally {
-            // Stopped by WorkManager means already canceled, and taking the lock would then throw instead of stopping
-            if (downloader.isRunning && (networkIssue != null || isStopped)) {
-                withContext(NonCancellable) { downloader.stop(networkIssue) }
-            }
-        }
-
-        return Result.success()
-    }
-
-    private fun networkIssue(): String? {
-        val state = applicationContext.activeNetworkState()
-        return when {
-            !state.isOnline -> applicationContext.getString(R.string.download_notifier_no_network)
-            downloadPreferences.downloadOnlyOverWifi.get() && !state.isWifi ->
-                applicationContext.getString(R.string.download_notifier_text_only_wifi)
-            else -> null
-        }
-    }
+    override suspend fun doWork(): Result = neiro.downloads.QueueWork(
+        downloader = downloader,
+        queue = neiroQueue,
+        isStopped = ::isStopped,
+        toForeground = { setForegroundSafely() },
+        restart = { start(applicationContext, neiroQueue) },
+    ).run()
 
     companion object {
         private const val TAG = "Downloader"
 
-        fun start(context: Context) {
+        fun start(context: Context, neiroQueue: neiro.downloads.DownloadQueue) {
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                 .addTag(TAG)
+                .setConstraints(neiroQueue.constraints())
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
