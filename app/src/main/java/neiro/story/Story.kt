@@ -16,18 +16,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import dev.zacsweers.metrox.viewmodel.metroViewModel
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import eu.kanade.tachiyomi.ui.manga.ChapterList
@@ -35,12 +32,9 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.flow.first
 import neiro.chapters.ChapterSheetModel
 import neiro.downloads.KeptRow
-import neiro.downloads.rememberNotOnSource
 import neiro.home.HomePreferences
 import neiro.look.BarScroll
 import neiro.look.SeriesOpening
-import neiro.look.SeriesOpening.FRAME_MS
-import neiro.look.SeriesOpening.SLOW_FRAME_MS
 import neiro.look.hasColumns
 import neiro.look.isLow
 import neiro.look.rememberStill
@@ -54,10 +48,8 @@ import neiro.track.AskOnPage
 import neiro.track.PageTracking
 import neiro.track.Touches
 import neiro.uploads.SeriesUploads
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.source.local.isLocal
 import kotlin.time.Instant
 
 /** What the series page can do besides reading, from Mihon's screen; null where the series has no such thing. */
@@ -336,7 +328,8 @@ internal class StoryView(
 @Composable
 fun storyOf(mangaId: Long): StoryViewModel {
     val _ = seriesRelatedOf(mangaId)
-    return metroViewModel<StoryViewModel>().also { it.start(mangaId) }
+    val context = LocalContext.current
+    return viewModel { SeriesModels.of(context).story(mangaId) }.also { it.start(mangaId) }
 }
 
 @Composable

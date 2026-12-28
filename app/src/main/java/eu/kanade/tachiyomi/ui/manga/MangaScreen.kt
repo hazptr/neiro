@@ -81,7 +81,7 @@ fun MangaScreen(
     val isTabletUi = isTabletUi()
     val viewModel =
         assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
-            create(mangaId = mangaId, isFromSource = fromSource)
+            neiro.story.SeriesModels.of(context).manga(mangaId, fromSource)
         }
 
     val state by viewModel.state.collectAsStateWithLifecycle()

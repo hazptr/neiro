@@ -18,16 +18,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import dev.zacsweers.metro.ContributesIntoMap
-import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
-import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
-import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -45,6 +41,7 @@ import logcat.LogPriority
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.look.appLook
+import neiro.story.SeriesModels
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
@@ -71,8 +68,10 @@ fun rememberSeriesRelated(state: MangaViewModel.State.Success): State<List<Manga
 
 /** Reads the stored list from the first call on. */
 @Composable
-internal fun seriesRelatedOf(mangaId: Long): SeriesRelatedViewModel =
-    assistedMetroViewModel<SeriesRelatedViewModel, SeriesRelatedViewModel.Factory> { create(mangaId = mangaId) }
+internal fun seriesRelatedOf(mangaId: Long): SeriesRelatedViewModel {
+    val context = LocalContext.current
+    return viewModel { SeriesModels.of(context).related(mangaId) }
+}
 
 /** The row itself, for a non-empty [titles]: up to four covers, "More like this · N", opening the sheet. */
 @Composable
@@ -126,9 +125,7 @@ class SeriesRelatedViewModel(
 ) : ViewModel() {
 
     @AssistedFactory
-    @ManualViewModelAssistedFactoryKey
-    @ContributesIntoMap(AppScope::class)
-    interface Factory : ManualViewModelAssistedFactory {
+    interface Factory {
         fun create(mangaId: Long): SeriesRelatedViewModel
     }
 

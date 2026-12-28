@@ -39,21 +39,12 @@ class SeriesAheadTest {
 
     @Test
     fun `what the finger's press read is there for everyone who asks`(): Unit = runBlocking {
-        ahead.pressed(1)
-        delay(200)
+        ahead.anew(1).shouldNotBeNull()
         coVerify(exactly = 1) { chapters.getChapterByMangaId(1, false) }
         val read = ahead.of(1).shouldNotBeNull()
         read.shown shouldHaveSize 1
         ahead.of(1).shouldNotBeNull()
         coVerify(exactly = 1) { chapters.getChapterByMangaId(any(), any()) }
-    }
-
-    @Test
-    fun `a finger that scrolls reads nothing`(): Unit = runBlocking {
-        ahead.pressed(1)
-        ahead.moved()
-        delay(100)
-        coVerify(exactly = 0) { mangas.getMangaById(any()) }
     }
 
     @Test

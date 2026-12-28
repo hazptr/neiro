@@ -189,14 +189,14 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
             dropped = change.id.value.takeIf { isSecond }
             if (!isSecond) {
                 SeriesOpening.touch = Touch(at, now)
-                CoverFlight.coverAt(at)?.let { SeriesOpening.setting.ahead.pressed(it.mangaId) }
+                CoverFlight.coverAt(at)?.let { SeriesOpening.setting.models.pressed(it.mangaId) }
                 pressed = change.position
             }
         }
         pressed?.let {
             if ((change.position - it).getDistance() < requireDensity().run { SLOP.toPx() }) return@let
             pressed = null
-            SeriesOpening.setting.ahead.moved()
+            SeriesOpening.setting.models.drop()
         }
         if (dropped != null) {
             pointerEvent.changes.forEach { it.consume() }

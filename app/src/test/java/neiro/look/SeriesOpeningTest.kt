@@ -53,7 +53,7 @@ class SeriesOpeningTest {
         isBeside = { isBeside },
         hasBanner = { true },
         view = mockk(),
-        ahead = mockk(),
+        models = mockk(),
     )
 
     private fun opening(

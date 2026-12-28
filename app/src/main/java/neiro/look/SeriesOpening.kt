@@ -32,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import neiro.story.Arrival
-import neiro.story.SeriesAhead
+import neiro.story.SeriesModels
 import neiro.story.StoryView
 import kotlin.math.abs
 
@@ -192,7 +192,9 @@ internal object SeriesOpening {
         running = scope.launch {
             if (!setting.isStill) {
                 // Where it goes is there first: building it takes several frames' time, which would hold it up on its way
-                withTimeoutOrNull(SCREEN_WAIT) { ready { isDrawn(move.goal(to)) && (to == 0f || isBuilt(move.page)) } }
+                withTimeoutOrNull(SCREEN_WAIT) {
+                    if (to == 1f) ready { isDrawn(move.page) && isBuilt(move.page) } else until { isDrawn(move.list) }
+                }
                 move.look()
                 val from = p
                 val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
@@ -394,7 +396,7 @@ internal class OpeningSetting(
     /** Whether a series has a picture to stand its cover on, by what the app has of it. */
     val hasBanner: suspend (Long) -> Boolean,
     val view: View,
-    val ahead: SeriesAhead,
+    val models: SeriesModels,
 )
 
 /** The [layer] a screen, [isPage] or the list, was drawn to before it was gone. */

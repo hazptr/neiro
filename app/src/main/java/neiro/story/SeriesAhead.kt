@@ -7,13 +7,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import neiro.data.db.NeiroDb
 import neiro.home.HomeChoice
@@ -43,25 +42,14 @@ class SeriesAhead(
     private class Held(val mangaId: Long, val over: CompletableDeferred<Unit>, val read: Deferred<Read?>)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var press: Job? = null
 
     @Volatile
     private var held: Held? = null
 
-    /** A finger came down on the cover of [mangaId]. */
-    fun pressed(mangaId: Long) {
-        press?.cancel()
-        press = scope.launch {
-            delay(PRESS_MS)
-            held = null
-            val _ = read(mangaId)
-        }
-    }
-
-    /** It scrolls: nothing opens. */
-    fun moved() {
-        press?.cancel()
-        press = null
+    /** What there is of [mangaId] now, whatever was read before. */
+    suspend fun anew(mangaId: Long): Read? = withContext(Dispatchers.IO) {
+        held = null
+        of(mangaId)
     }
 
     /** What there is of [mangaId], read now if it wasn't; null if it can't be read, or not soon. */
@@ -118,8 +106,6 @@ class SeriesAhead(
     }
 
     private companion object {
-        /** A finger that scrolls has moved by then. */
-        const val PRESS_MS = 25L
         const val READ_MS = 1000L
         const val FRESH_MS = 3000L
     }

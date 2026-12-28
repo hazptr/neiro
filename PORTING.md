@@ -518,7 +518,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `bottomContentPadding`, as the foot lies over the list. A series opening out of its cover is built as
   soon as its series is known, on its way too (`Arrival`).
   `SeriesAhead` reads it (its chapters, groups and place) from the moment a finger is on its cover: `MangaViewModel` has it as a
-  parameter and `mangaAndChapters` emits that first, and `ui/manga/MangaScreen` calls `prepare` on `storyOf`. `StoryWaits` has bars only for one that is in its place before
+  parameter and `mangaAndChapters` emits that first, and `ui/manga/MangaScreen` calls `prepare` on `storyOf`. `SeriesModels`
+  makes the page's view models then too, if the series is in the library and nothing of it has to be fetched: `ui/manga/MangaScreen`
+  gets `MangaViewModel` from it instead of from the factory. `StoryWaits` has bars only for one that is in its place before
   that. `story.rows` are the `chapters` of `sharedChapterItems`, and `story.listArrives(isPane)` goes on both lists' modifiers. In the tablet's the foot is under the first column only:
   `storyTail` follows `sharedChapterItems` (Line's rail on to the foot's), and `SnackbarHost` gets `overChapters(story)`. The
   status bar's signs are white on a banner: `ClockOnBanner` in `MainActivity`, after

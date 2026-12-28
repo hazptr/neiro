@@ -68,6 +68,7 @@ import neiro.home.rememberIsBeside
 import neiro.preview.Banner
 import neiro.preview.shownBanner
 import neiro.story.COVER_TOP
+import neiro.story.SeriesModels
 import neiro.story.StoryView
 import neiro.story.clockHeight
 import neiro.story.landing
@@ -291,7 +292,7 @@ fun CoverFlightHost(navigator: Navigator) {
         hasColumns = hasColumns(),
         color = lookColors.mid,
         view = LocalView.current,
-        ahead = remember { context.metroGraph<HomeGraph>().seriesAhead },
+        models = remember { SeriesModels.of(context) },
     )
     val scope = rememberCoroutineScope()
     val front = (navigator.routes.lastOrNull { it !is TrackInfoDialogRoute } as? MangaRoute)?.mangaId

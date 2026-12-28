@@ -10,7 +10,7 @@ import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import mihon.core.metro.metroGraph
 import neiro.place.PlaceReader
-import neiro.story.SeriesAhead
+import neiro.story.SeriesModels
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -154,5 +154,5 @@ interface HomeGraph {
     val savedPages: SavedPages
     val getManga: GetManga
     val placeReader: PlaceReader
-    val seriesAhead: SeriesAhead
+    val seriesModels: SeriesModels
 }
