@@ -930,12 +930,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's `TrackInfoDialogHome`, `TrackerSearchScreen` with its view model, and `TrackerSearch` aren't shown: compare them
   after a merge. Two of their menus are used and so internal: `TrackInfoItemMenu`, `SearchResultItemDropDownMenu`. The dialogs
   for a status, number, date and unlinking are Mihon's.
-- **Start tracking:** `pref_neiro_start_tracking` is Ask, Automatic or Off (`StartTracking`). `neiro.track.TrackFinder` finds a
-  series' entries for both, only from the ids its source names: with none, nothing is looked up. With Match other trackers
-  (`pref_neiro_match_trackers`, off) `MangaBakaCatalog` gives the ids on the user's other trackers for them (`SameSeries`),
-  which is never asked while that is off. `AutoTracking` links in `AutoTrackingWorker`: what was picked, or by itself a series
-  in the library with a read chapter (`failed` has those it couldn't). It never goes through `Tracker.register`: Mihon's `bind`
-  sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
+- **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the library
+  is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`). `carryOld`
+  makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`) and in one line after `restorePreferences`
+  in `PreferenceRestorer.restoreApp`. `TrackFinder` has the rule: any id the source names counts, its own for a
+  tracker is the entry there, and `MangaBakaCatalog` has the others by it (`SameSeries` turns down what speaks against the
+  source). `AutoTracking` links in `AutoTrackingWorker`: what was picked, what the user had tracked by its ids, after a yes the
+  started series of the library (`LibraryRun`), and later ones once read (`failed` has those it couldn't). `MatchedLinks` marks
+  the links MangaBaka gave the id of. It never goes through `Tracker.register`: Mihon's `bind` sets an entry on the user's list
+  to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
   - `ApolloExtensions.dataOrElse`: `neiro.network.FailedAnswers.check` before its last line, or a GraphQL request that failed
@@ -946,14 +949,20 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
-  Trackers unlinked by hand are a series setting (`SeriesSettings.TRACKERS_UNLINKED`, those logged in to when it was
-  skipped too), as are those it was asked about for (`TRACKING_ASKED`), so they are in backups.
+  Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
+  Stop tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`) and the matched links
+  (`TRACKERS_MATCHED`, as "tracker:entry").
+- **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the page
+  shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by `ListChanges`).
+  `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to pick from. No screen
+  uses them yet: until then the two below do the asking and searching. A new tracker's words for a status go into
+  `ListStatus`.
 - **Asking to track:** `neiro.track.AskTracking` has the rules and what was found, `AskPanel` the tray. On the series page
   `PageTracking` opens it in the header (`UnderCover`, which also has the row); Browse and Home put it in their lists
   (`AskInList`, `TryNextTray`) with the library's `TrayState`. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages`
   line and `story.view.touches.on` on both lists, `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check,
   or the row would push the page. `BrowseSourceComfortableGrid`, `BrowseSourceCompactGrid` and `BrowseSourceList` take
-  `state`, `modifier` and `items` from `ask`, `BrowseSourceScreen` has one `TrackMessages` line.
+  `state`, `modifier` and `items` from `ask`.
   `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores the source's tracker ids.
 - **Tracker search:** `neiro.track.EntrySearch` is one search over all trackers a series isn't on, `TrackingSearch.kt` draws
   it, `SameSeries` has the order and what is selected from the start. It opens from the tray, the row on the series page
