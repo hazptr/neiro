@@ -539,7 +539,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
   `PullRefresh`'s `indicatorPadding` (the picture goes to the top; `behind` says how much of it the clock covers), the tablet selection bar's half width.
 - **Snackbars** can be swiped away: `SnackbarHost` is imported from `neiro.ui` instead of `androidx.compose.material3`, in
-  every file that uses it. `Toast` in there draws one, on `LookParts.toast`; `MigrationHost`'s result uses it too.
+  every file that uses it. `Toast` in there draws one, on `LookParts.toast`; `MigrationHost`'s result uses it too. How they
+  come and go is `ComesAndGoes`, in place of Material's host, whose times are copied in `SnackbarDuration.millis`.
+- **Toasts** are messages of the app (`neiro.messages`): `ToastExtensions.toast` in core makes a `neiro.messages.Message`
+  in place of `Toast.makeText`, one line, so a new call needs nothing. `Messages` shows it in a window of its own over the
+  `BaseActivity` in front, its sheets and dialogs, and moves it to the next one when that goes. It stays Android's toast
+  while no window of the app is seen, and when none is in front for a second (a share sheet, a file picker). Material's
+  reader menu has `modifier = neiro.messages.messagesOverBar()` on its bottom column (`ReaderAppBars`), so messages stand
+  over it. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
 - **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
   symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.

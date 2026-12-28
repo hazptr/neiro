@@ -3,7 +3,6 @@ package neiro.look.line
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -387,9 +386,12 @@ internal object LineParts : LookParts() {
 
     @Composable
     override fun toast(hasAction: Boolean): ToastStyle {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = remember { RoundedCornerShape(24.dp) }
         val colors = lookColors
-        return ToastStyle(Modifier.clip(shape).background(colors.panel).border(LineThin, colors.rule, shape))
+        return ToastStyle(
+            whole = Modifier.clip(shape).background(colors.panel),
+            opening = remember(colors.mid) { LineRound(shape, colors.mid) { TransformOrigin(0.5f, 1f) } },
+        )
     }
 
     @Composable

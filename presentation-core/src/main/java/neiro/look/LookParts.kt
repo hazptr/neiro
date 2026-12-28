@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,8 +201,14 @@ abstract class LookParts {
     @Composable
     open fun toast(hasAction: Boolean): ToastStyle {
         val shape = RoundedCornerShape(16.dp)
-        return ToastStyle(Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape))
+        return ToastStyle(
+            whole = Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape),
+            opening = remember { FadeIn(LookMotion.UNCOVER_MS) },
+        )
     }
+
+    /** Goes round a message as it leaves: [gone] goes from 0 to 1, read while drawing. */
+    open fun toastLeaving(gone: () -> Float): Modifier = Modifier.graphicsLayer { alpha = 1f - gone() }
 
     /** The button floating over a list. */
     @Composable
@@ -251,9 +259,13 @@ abstract class LookParts {
     open fun icon(icon: LookIcon, selected: Boolean): ImageVector? = null
 }
 
-/** [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least. */
+/**
+ * [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least.
+ * It comes by [opening].
+ */
 class ToastStyle(
     val whole: Modifier,
+    val opening: Reveal,
     val message: Modifier = Modifier,
     val action: Modifier = Modifier,
     val actionWidth: Dp = 48.dp,
@@ -469,6 +481,9 @@ fun lookProgress(progress: () -> Float, modifier: Modifier): Boolean =
 
 @Composable
 fun lookToast(hasAction: Boolean): ToastStyle = LocalLookParts.current.toast(hasAction)
+
+@Composable
+fun lookToastLeaving(gone: () -> Float): Modifier = LocalLookParts.current.toastLeaving(gone)
 
 @Composable
 fun lookField(focused: Boolean): LookField? = LocalLookParts.current.field(focused)

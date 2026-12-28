@@ -3,6 +3,8 @@ package neiro.look.cut
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -47,5 +49,21 @@ data class CutEdges(val start: Float, val end: Float) {
             val at = lerp(first, last, from)
             return CutEdges(lerp(at, first, part), lerp(at, last, part))
         }
+    }
+}
+
+/** Comes straight up from its foot, and stops. */
+class CutRise(override val millis: Int) : Reveal {
+    override fun ContentDrawScope.draw(spent: Float) = sunk(1 - doneOf(spent, millis))
+}
+
+/** Draws the content below its place, by [part] of its height, and nothing under its foot. */
+internal fun ContentDrawScope.sunk(part: Float) {
+    if (part <= 0f) return drawContent()
+    val content = this
+    // With its rim
+    val over = Gutter.toPx()
+    clipRect(-over, -over, size.width + over, size.height + over) {
+        translate(top = (size.height + over * 2) * part) { content.drawContent() }
     }
 }

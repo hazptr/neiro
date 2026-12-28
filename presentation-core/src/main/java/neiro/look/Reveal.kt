@@ -2,12 +2,16 @@ package neiro.look
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** How a look opens something, in [millis]: what is uncovered of it, and the line that is drawn. */
@@ -79,3 +83,18 @@ private class RevealNode(var how: Reveal) : Modifier.Node(), DrawModifierNode {
 
 /** How much of [millis] is done [spent] ms after its start, as the looks move. */
 fun doneOf(spent: Float, millis: Int): Float = LookEasing.transform((spent / millis).coerceIn(0f, 1f))
+
+/** Only seen better and better, as Android's messages. */
+class FadeIn(override val millis: Int) : Reveal {
+    private val paint = Paint()
+
+    override fun ContentDrawScope.draw(spent: Float) {
+        if (spent >= millis) return drawContent()
+        // With its shadow
+        val over = 24.dp.toPx()
+        paint.alpha = spent / millis
+        drawContext.canvas.withSaveLayer(Rect(-over, -over, size.width + over, size.height + over), paint) {
+            drawContent()
+        }
+    }
+}

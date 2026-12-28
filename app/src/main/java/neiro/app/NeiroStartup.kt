@@ -20,6 +20,7 @@ import neiro.home.HomeReaderGraph
 import neiro.library.HiddenSeries
 import neiro.library.ViewLocksGraph
 import neiro.look.LookDraft
+import neiro.messages.Messages
 import neiro.preview.PreviewGraph
 import neiro.series.SeriesSettingsGraph
 import neiro.setup.Setup
@@ -75,7 +76,7 @@ object NeiroStartup {
      * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
      * Finishes the marks the app was closed under. Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
      * its own defaults ([Setup.onAppStart]).
-     * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
+     * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]), and says what toasts would ([Messages]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
     fun onCreate(
         app: Application,
@@ -85,6 +86,7 @@ object NeiroStartup {
     ) {
         app.registerActivityLifecycleCallbacks(EdgeToEdge)
         app.registerActivityLifecycleCallbacks(LauncherIconSwitch)
+        Messages.start(app)
         carryContentRatingLimit(preferenceStore, maxContentRating)
         HomePreferences(preferenceStore).carryOldTabs()
         // The pictures of categories, until 0.21.3.42

@@ -119,6 +119,7 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
+import neiro.messages.MessagesOver
 import neiro.settings.hasNewSettings
 import neiro.setup.Need
 import neiro.setup.NeedLineOverTabs
@@ -379,6 +380,13 @@ internal fun HomeLayout(
         }.coerceAtLeast(0)
     }
     SideEffect { bars.way = { way() } }
+    MessagesOver {
+        when {
+            !barShown -> 0
+            footGone() >= 1f -> barHeight.intValue - way()
+            else -> barHeight.intValue
+        }
+    }
     val stays = barsStay() || selecting
     val swiped = {
         swipedTo(pagerState.currentPage, pagerState.currentPageOffsetFraction) { page ->

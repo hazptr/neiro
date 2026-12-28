@@ -80,6 +80,7 @@ import neiro.look.LookReaderBars
 import neiro.look.fromStart
 import neiro.look.localDigits
 import neiro.look.lookColors
+import neiro.messages.messagesOverBar
 import neiro.reader.titleTouch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -125,7 +126,7 @@ internal fun CutReaderBars(bars: LookReaderBars) {
             enter = slideInVertically(slide) { it } + fadeIn(fade),
             exit = slideOutVertically(slide) { it } + fadeOut(fade),
         ) {
-            Column {
+            Column(messagesOverBar()) {
                 if (bars.showAutoScrollControls && isFlat) {
                     AutoScrollControls(
                         onFaster = bars.onAutoScrollFaster,

@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -29,43 +31,86 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookToast
+import neiro.look.reveal
 import neiro.look.wholeWords
+import neiro.messages.messagesOverThis
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.abs
 import kotlin.math.sign
-import androidx.compose.material3.SnackbarHost as MaterialSnackbarHost
 
 /** Every bar of the app that says something for a while; it can be swiped away to either side and down. */
 @Composable
-fun SnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) =
-    MaterialSnackbarHost(hostState, modifier) { data ->
+fun SnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    val current = hostState.currentSnackbarData
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(current) {
+        val visuals = current?.visuals ?: return@LaunchedEffect
+        delay(visuals.duration.millis(hasAction = visuals.actionLabel != null, accessibility))
+        current.dismiss()
+    }
+    ComesAndGoes(current, modifier.then(messagesOverThis(isThere = current != null))) { data ->
         val visuals = data.visuals
-        val margin = appLook.margin
         Toast(
             message = AnnotatedString(visuals.message),
             modifier = Modifier
                 .swipeAway(data::dismiss)
-                .widthIn(max = TOAST_WIDTH + margin * 2)
-                .padding(horizontal = margin, vertical = TOAST_FOOT),
+                .toastPlace()
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    dismiss {
+                        data.dismiss()
+                        true
+                    }
+                },
             action = visuals.actionLabel,
             onAction = data::performAction,
             onClose = if (visuals.withDismissAction) data::dismiss else null,
         )
     }
+}
+
+/** Material's times. */
+private fun SnackbarDuration.millis(hasAction: Boolean, accessibility: AccessibilityManager?): Long {
+    val millis = when (this) {
+        SnackbarDuration.Indefinite -> Long.MAX_VALUE
+        SnackbarDuration.Long -> 10_000L
+        SnackbarDuration.Short -> 4_000L
+    }
+    return accessibility?.calculateRecommendedTimeoutMillis(
+        originalTimeoutMillis = millis,
+        containsIcons = true,
+        containsText = true,
+        containsControls = hasAction,
+    ) ?: millis
+}
+
+/** A message's room at the foot of a page. */
+@Composable
+internal fun Modifier.toastPlace(): Modifier {
+    val margin = appLook.margin
+    return widthIn(max = TOAST_WIDTH + margin * 2).padding(horizontal = margin, vertical = TOAST_FOOT)
+}
 
 /** A [message] for a while with what can be done about it, as the look draws it. */
 @Composable
@@ -79,7 +124,7 @@ internal fun Toast(
     val colors = lookColors
     val style = lookToast(hasAction = action != null)
     Row(
-        modifier.fillMaxWidth().then(style.whole).heightIn(min = 48.dp).height(IntrinsicSize.Min),
+        modifier.fillMaxWidth().reveal(style.opening).then(style.whole).heightIn(min = 48.dp).height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).fillMaxHeight().then(style.message), contentAlignment = Alignment.CenterStart) {
@@ -90,7 +135,13 @@ internal fun Toast(
                 modifier = Modifier.padding(start = 16.dp, top = over, end = 16.dp, bottom = over),
                 color = colors.ink,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (LocalDensity.current.fontScale > 1f) 3 else 2,
+                maxLines = if (action == null) {
+                    4
+                } else if (LocalDensity.current.fontScale > 1f) {
+                    3
+                } else {
+                    2
+                },
                 overflow = TextOverflow.Ellipsis,
             )
         }

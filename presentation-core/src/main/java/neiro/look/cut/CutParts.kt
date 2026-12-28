@@ -654,14 +654,19 @@ internal object CutParts : LookParts() {
             val out = Gutter.toPx()
             drawRect(colors.bg, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2))
         }
-        if (!hasAction) return ToastStyle(rim.background(colors.panel))
+        val rise = remember { CutRise(CutStyle.motion.sheetMs) }
+        if (!hasAction) return ToastStyle(rim.background(colors.panel), rise)
         return ToastStyle(
             whole = rim,
+            opening = rise,
             message = Modifier.background(colors.panel, SplitShape(isEnd = false)),
             action = Modifier.clip(SplitShape(isEnd = true)).background(colors.panel),
             actionWidth = 88.dp,
         )
     }
+
+    override fun toastLeaving(gone: () -> Float): Modifier =
+        Modifier.drawWithContent { sunk(gone()) }.graphicsLayer {}
 
     @Composable
     override fun floatingButton(

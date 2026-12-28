@@ -540,6 +540,9 @@ class ReaderActivity : BaseActivity() {
             overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
         }
         neiro.look.WindowMotion.close(this)
+        // Not on the page under it
+        readingModeToast?.cancel()
+        menuToggleToast?.cancel()
     }
 
     @Composable
