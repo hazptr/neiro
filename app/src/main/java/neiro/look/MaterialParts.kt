@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import neiro.selection.LocalTabsPlace
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
 /** Material's own parts and distances: steps of 4 and 8, 16 at the sides of a page. */
@@ -134,7 +137,18 @@ internal object MaterialParts : AppLookParts() {
                 .padding(top = 8.dp, end = if (foot.end == null) margin + foot.endCorner else 0.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FootAction(foot, false, FOOT_SIDE, MaterialTheme.colorScheme.primary, MaterialTheme.typography.labelMedium)
+            val since = rememberSince(foot.start.active, LookMotion.TICK_MS)
+            FootAction(
+                foot,
+                false,
+                FOOT_SIDE,
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.typography.labelMedium,
+                inside = Modifier.graphicsLayer {
+                    if (foot.start.active) scaleX = lerp(0.6f, 1f, doneOf(since(), LookMotion.TICK_MS))
+                    scaleY = scaleX
+                },
+            )
             val button = foot.button
             if (button == null) {
                 FootText(foot.text, Modifier.weight(1f))
@@ -213,11 +227,12 @@ internal object MaterialParts : AppLookParts() {
         val ground = MaterialTheme.colorScheme.surfaceContainerHigh
         return Modifier.drawBehind {
             drawRect(ground)
-            val at = spots().cover.let { if (layoutDirection == LayoutDirection.Ltr) it else size.width - it }
+            val tray = spots()
+            val at = tray.cover.let { if (layoutDirection == LayoutDirection.Ltr) it else size.width - it }
             val half = trayReach.toPx()
             val tip = Path().apply {
                 moveTo(at - half, 0f)
-                lineTo(at, -half)
+                lineTo(at, -half * tray.share)
                 lineTo(at + half, 0f)
                 close()
             }
@@ -312,6 +327,39 @@ internal object MaterialParts : AppLookParts() {
         leading: @Composable () -> Unit,
     ) = MaterialSeriesLink(label, onClick, modifier, leading)
 
+    override fun tick() = Tick(Offset(5.4f, 12f), Offset(9.6f, 16.1f), Offset(18.5f, 7.2f), wide = 2f)
+
+    @Composable
+    override fun downloadMark(): DownloadMark = downloads.of(lookColors)
+
+    private val downloads = PerColors(::MaterialDownload)
+
+    override val actionStyle: ActionStyle
+        @Composable get() {
+            val scheme = MaterialTheme.colorScheme
+            val ground = if (LocalTabsPlace.current == null) scheme.surfaceContainer else scheme.surfaceContainerHigh
+            return ActionStyle(56.dp, top = 8.dp, foot = 8.dp, ground, MaterialTheme.typography.labelSmall)
+        }
+
+    @Composable
+    override fun actionTrack(count: Int, floats: Boolean): Modifier = if (floats) pill() else Modifier
+
+    /** One bar fades into the other. Under one that floats this is there soon, or the page would show through both. */
+    @Composable
+    override fun actionsCome(isUnder: () -> Boolean, floats: Boolean, part: () -> Float): Modifier {
+        val ground = if (floats) Modifier else Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+        return Modifier
+            .graphicsLayer { alpha = if (isUnder()) (part() * 3).coerceAtMost(1f) else part() }
+            .then(ground)
+    }
+
+    override fun actionsCover(part: () -> Float): Modifier = Modifier.graphicsLayer { alpha = 1 - part() }
+
+    /** What floats over a page's foot. */
+    @Composable
+    private fun pill() =
+        Modifier.shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+
     @Composable
     override fun barStyle(metrics: BarMetrics) = BarStyle(
         height = metrics.touch + INSET * 2,
@@ -326,11 +374,9 @@ internal object MaterialParts : AppLookParts() {
     )
 
     @Composable
-    override fun barTrack(spots: () -> BarSpots): Modifier {
+    override fun barTrack(spots: () -> BarSpots, sunk: () -> Float): Modifier {
         val pill = MaterialTheme.colorScheme.primary
-        return Modifier
-            .shadow(3.dp, CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        return pill()
             .drawBehind {
                 val at = spots()
                 // Held, it swells

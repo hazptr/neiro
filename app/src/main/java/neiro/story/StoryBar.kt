@@ -60,6 +60,7 @@ import neiro.look.PictureEdge
 import neiro.look.appLook
 import neiro.look.barsStay
 import neiro.look.lookColors
+import neiro.look.turns
 import neiro.look.windowWidth
 import neiro.related.RelatedTitlesSheetHost
 import neiro.related.neiroMangaOverflowActions
@@ -98,20 +99,18 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     val isOnBanner = isClockOnBanner(view) && !isSelecting && !isShown
     SideEffect { view.isClockOnBanner = isOnBanner }
     val ground = lookColors.bg
-    if (isPane || !isSelecting) {
-        val onBanner = animateFloatAsState(if (isOnBanner) 1f else 0f, storyFade(BAR_MS), label = "clock")
-        ClockVeil(top, Modifier.fillMaxWidth().underClock(top), { lerp(ground, Color.Black, onBanner.value) }) {
-            // Whole when the cover comes under it
-            fun under(way: Float) = (way / with(density) { COVER_TOP.toPx() }).coerceAtMost(1f)
-            lerp(under(view.gone()), under(view.scrolled()) * ON_BANNER, onBanner.value)
-        }
+    val onBanner = animateFloatAsState(if (isOnBanner) 1f else 0f, storyFade(BAR_MS), label = "clock")
+    ClockVeil(top, Modifier.fillMaxWidth().underClock(top), { lerp(ground, Color.Black, onBanner.value) }) {
+        // Whole when the cover comes under it
+        fun under(way: Float) = (way / with(density) { COVER_TOP.toPx() }).coerceAtMost(1f)
+        lerp(under(view.gone()), under(view.scrolled()) * ON_BANNER, onBanner.value)
     }
     if (isSelecting) return false
 
     val shown = animateFloatAsState(if (isShown) 1f else 0f, storyFade(BAR_MS), label = "bar")
     SideEffect { view.bar = shown }
     val isThere by remember(shown) { derivedStateOf { shown.value > 0f } }
-    Box(modifier.then(if (isPane) overPane(story) else Modifier).fillMaxWidth().height(top + high)) {
+    Box(modifier.then(if (isPane) overPane(story) else Modifier).fillMaxWidth().height(top + high).turns(false)) {
         if (isThere) Bar(story, isPane, list, Modifier.graphicsLayer { alpha = shown.value }.background(ground))
         // At the bar's foot, or the status bar's
         RefreshLine(

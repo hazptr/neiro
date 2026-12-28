@@ -532,7 +532,7 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
             ranking = emptyList(),
             locale = Locale.getDefault(),
         )
-        runBlocking { ChapterWork.Worker { chapters.map { it.chapter } }.work(input) }
+        runBlocking { ChapterWork.Worker { _, _ -> chapters.map { it.chapter } }.work(input) }
     }
     val sheet = ChapterSheetState(
         unread = TriState.DISABLED,
@@ -782,7 +782,7 @@ private fun Home(
         },
         scroll = LocalHomeWords.current?.scroll ?: rememberScrollState(),
         padding = padding,
-        actions = remember { HomeActions({ _, _, _ -> }, {}, {}, {}, {}, {}) },
+        actions = remember { HomeActions({ _, _ -> }, {}, {}, {}, {}, {}) },
         onUpdate = {},
         tryNext = tryNext,
         tryNextActions = remember { TryNextActions({}, {}, {}, {}) },

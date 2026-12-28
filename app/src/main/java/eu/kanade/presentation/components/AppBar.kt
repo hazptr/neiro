@@ -137,9 +137,7 @@ fun AppBar(
         scrollBehavior,
     )
     if (look) return
-    Column(
-        modifier = modifier,
-    ) {
+    neiro.look.HeaderColumn(modifier, isActionMode) {
         TopAppBar(
             navigationIcon = {
                 if (isActionMode) {

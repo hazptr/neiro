@@ -20,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -106,10 +107,13 @@ internal fun TryNextWall(all: List<TryNextSeries>, width: Dp, tray: TryNextTray,
     val step = tryNextWidth(width, look) + look.gap
     val columns = wallColumns(width, look)
     val openId = tray.shown?.series?.mangaId
-    tray.listed(all).chunked(columns).forEach { row ->
+    val rows = tray.listed(all).chunked(columns)
+    val openRow = rows.indexOfFirst { row -> row.any { it.mangaId == openId } }
+    rows.forEachIndexed { at, row ->
         val open = row.indexOfFirst { it.mangaId == openId }
+        val under = if (openRow in 0..<at) Modifier.graphicsLayer { translationY = -tray.unopened } else Modifier
         Row(
-            modifier = Modifier
+            modifier = under
                 .padding(start = look.margin, end = look.margin, top = 4.dp, bottom = 8.dp)
                 .onGloballyPositioned { if (open >= 0) tray.rowFoot = tray.footOf(it) },
             horizontalArrangement = Arrangement.spacedBy(look.gap),

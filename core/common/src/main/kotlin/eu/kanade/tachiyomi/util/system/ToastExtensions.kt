@@ -32,7 +32,7 @@ fun Context.toast(
     duration: Int = Toast.LENGTH_SHORT,
     block: (Toast) -> Unit = {},
 ): Toast {
-    return Toast.makeText(applicationContext, text.orEmpty(), duration).also {
+    return neiro.messages.Message(applicationContext, text.orEmpty(), duration).also {
         block(it)
         it.show()
     }

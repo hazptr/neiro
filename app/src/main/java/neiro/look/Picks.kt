@@ -1,7 +1,6 @@
 package neiro.look
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,7 +52,7 @@ internal fun <T> Picks(
     picture: @Composable (T) -> Unit,
 ) = BoxWithConstraints(Modifier.padding(top = 8.dp).fillMaxWidth()) {
     val index = all.indexOf(picked)
-    val at by animateFloatAsState(index.toFloat(), tween(260, easing = LookEasing), label = "picked")
+    val at by animateFloatAsState(index.toFloat(), lookMotion.slide(), label = "picked")
     val each = cell ?: ((maxWidth - side * 2) / all.size)
     fun middle(place: Float) = side + each * (place + 0.5f)
     val first = with(LocalDensity.current) { (middle(index.toFloat()) - maxWidth / 2).roundToPx() }

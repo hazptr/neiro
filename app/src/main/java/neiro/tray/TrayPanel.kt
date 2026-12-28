@@ -1,8 +1,6 @@
 package neiro.tray
 
-import android.graphics.Rect
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,10 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -69,6 +66,7 @@ import neiro.look.dotted
 import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
+import neiro.look.lookMotion
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.firstOf
@@ -132,7 +130,7 @@ class TrayActions(
 )
 
 /**
- * What a tray, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
+ * What a tray that asks, [height] high with [gap] after it, takes and shows while it is open by [share]: whole from the start, and
  * as much of it in sight as it is open. It grows out of the row over it. Without a [height] it is as high as it needs to
  * be, and says so in [onHeight].
  */
@@ -159,7 +157,7 @@ internal fun Modifier.opening(height: Dp?, gap: Dp, onHeight: (Int) -> Unit = {}
 /**
  * A series opened under its cover, whose middle is at [cover], in pixels from the start: its page, and reading on. One
  * not started or read as a long strip has no page there: what is over the button is all there is.
- * [details] is of one that isn't in the library; [reason] is why it is there, the first thing said.
+ * [details] is of one that isn't in the library; [reason] is why it is there, the first thing said. It is open by [share].
  */
 @Composable
 internal fun TrayPanel(
@@ -171,30 +169,41 @@ internal fun TrayPanel(
     modifier: Modifier = Modifier,
     details: TrayDetails? = null,
     reason: String? = null,
+    share: () -> Float = { 1f },
 ) {
     val look = appLook
     val context = LocalContext.current
-    val picture = remember(place) { PictureSpot() }
     val stand = place.stand
     val kind = stand?.kind ?: series.guess
-    val onRead = { place.read(context, picture.window) }
+    val onRead = { place.read(context) }
     val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
     val hasButton = button != null
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var buttonAt by remember { mutableFloatStateOf(0f) }
     val name = series.manga.title
+    val height = sizes.of(series, isAskedFor = details != null, saysWhy = reason != null)
+    val guess = series.guess
+    // Until it is known there likely is one, at the foot
+    val hasFoot = stand == null && guess != SeriesStand.Kind.EMPTY && guess != SeriesStand.Kind.UP_TO_DATE
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(sizes.of(series, isAskedFor = details != null, saysWhy = reason != null))
-            .then(look.trayEdge { TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }) })
+            .height(height)
+            .then(
+                look.trayEdge {
+                    val foot = if (hasFoot) (height - TRAY_PAD - TRAY_BUTTON / 2).toPx() else null
+                    TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f } ?: foot, share())
+                },
+            )
+            // The line is drawn over and over, what stands here once
+            .graphicsLayer {}
             .onPlaced { root = it }
             .semantics { paneTitle = name }
             .padding(horizontal = look.margin, vertical = TRAY_PAD),
         horizontalArrangement = Arrangement.spacedBy(TRAY_PAD),
     ) {
         if (series.hasPage) {
-            TrayPicture(place, picture, onRead, Modifier.width(sizes.picture).fillMaxHeight())
+            TrayPicture(place, onRead, Modifier.width(sizes.picture).fillMaxHeight())
         }
         val isAsking = details?.state == TrayDetails.State.Asking
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -372,14 +381,9 @@ private fun DownloadWord(onDownload: (DownloadAction) -> Unit) {
     }
 }
 
-/** Where a tray's picture is in the window, which the reader opens from; null while not all of it is in sight. */
-private class PictureSpot {
-    var window: Rect? = null
-}
-
 /** The page the series is at; what is in its way stands in its place, so nothing beside it moves. */
 @Composable
-private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Unit, modifier: Modifier) {
+private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifier) {
     val page = place.page
     val click = when {
         page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
@@ -391,12 +395,6 @@ private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Uni
     }
     Box(
         modifier
-            .onGloballyPositioned {
-                val seen = it.boundsInWindow()
-                spot.window = seen.takeIf { rect -> rect.height >= it.size.height * 0.98f }?.run {
-                    Rect(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
-                }
-            }
             .clip(lookCoverShape(MaterialTheme.shapes.small))
             .background(lookColors.ink.copy(alpha = 0.08f))
             .then(click),
@@ -404,7 +402,7 @@ private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Uni
     ) {
         Crossfade(
             page.takeIf { it is PlacePage.Kept || it is PlacePage.Live },
-            animationSpec = tween(180),
+            animationSpec = lookMotion.goes,
             label = "trayPage",
         ) {
             when (it) {

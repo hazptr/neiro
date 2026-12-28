@@ -44,7 +44,6 @@ import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.selectedBackground
 import java.time.format.DateTimeFormatter
 
 /** A series in a list: its cover and name, [line] under it, [end] at the end. [open]: its [UnderCoverRow]s follow. */
@@ -124,7 +123,7 @@ private fun TouchRow(
     val look = appLook
     Row(
         modifier = modifier
-            .selectedBackground(selected)
+            .pickedRow(selected)
             .then(if (rail != null) look.rail(rail, look.margin + COVER / 2) else Modifier)
             .semantics { if (selected) this.selected = true }
             .combinedClickable(onLongClick = onLongClick, onClick = onClick)

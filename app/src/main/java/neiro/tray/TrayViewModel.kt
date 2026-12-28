@@ -89,7 +89,7 @@ class TrayViewModel(
         viewModelScope.launch {
             val place = places.follow(mangaId, this, width = 1, shows = emptySet())
             when (snapshotFlow { place.stand }.filterNotNull().first().kind) {
-                SeriesStand.Kind.MIDDLE, SeriesStand.Kind.NOT_STARTED -> place.read(context, frame = null)
+                SeriesStand.Kind.MIDDLE, SeriesStand.Kind.NOT_STARTED -> place.read(context)
                 else -> otherwise()
             }
             place.close()

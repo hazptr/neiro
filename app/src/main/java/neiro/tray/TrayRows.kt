@@ -19,6 +19,9 @@ interface TrayRows {
 
     fun put(index: Int, offset: Int)
 
+    /** Moves up what it shows by [by] pixels; returns by how much it did, which is less at its ends. */
+    fun scroll(by: Float): Float
+
     class Item(val key: Any, val top: Int, val bottom: Int)
 
     companion object {
@@ -35,6 +38,7 @@ interface TrayRows {
         override val inset get() = -state.layoutInfo.viewportStartOffset
         override val isScrolling get() = state.isScrollInProgress
         override fun put(index: Int, offset: Int) = state.requestScrollToItem(index + lead(), offset)
+        override fun scroll(by: Float) = state.dispatchRawDelta(by)
     }
 
     private class Rows(private val state: LazyListState, private val lead: () -> Int) : TrayRows {
@@ -45,5 +49,6 @@ interface TrayRows {
         override val inset get() = -state.layoutInfo.viewportStartOffset
         override val isScrolling get() = state.isScrollInProgress
         override fun put(index: Int, offset: Int) = state.requestScrollToItem(index + lead(), offset)
+        override fun scroll(by: Float) = state.dispatchRawDelta(by)
     }
 }

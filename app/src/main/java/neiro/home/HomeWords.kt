@@ -1,5 +1,6 @@
 package neiro.home
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,8 @@ import neiro.look.appLook
 import neiro.look.goesUp
 import neiro.look.lookColors
 import neiro.look.lookIcon
+import neiro.look.lookMotion
+import neiro.look.turns
 import neiro.story.clockHeight
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -129,7 +133,8 @@ internal fun HomeWordsSlot(modifier: Modifier) {
 
 /**
  * The words for [pages] over them. [position] is the page shown, with the part of the way to the next; below 0 and past
- * the last, the words leave with their page. [newCount] is how many chapters are new.
+ * the last, the words leave with their page. The [mark] may still be on its way there. [newCount] is how many chapters
+ * are new.
  */
 @Composable
 internal fun HomeWordsRow(
@@ -137,6 +142,9 @@ internal fun HomeWordsRow(
     pages: List<TopLevelRoute>,
     selected: Int,
     position: () -> Float,
+    mark: () -> Float,
+    /** How much of them is there. */
+    seen: () -> Float,
     /** The camera's place at the sides of the pages. */
     cutout: WindowInsets,
     newCount: Int,
@@ -146,7 +154,9 @@ internal fun HomeWordsRow(
     gone: () -> Float,
     onSelect: (TopLevelRoute) -> Unit,
 ) {
-    if (words.covered) return
+    val there = animateFloatAsState(if (words.covered) 0f else 1f, lookMotion.swap, label = "words")
+    val isGone by remember(words) { derivedStateOf { words.covered && there.value == 0f } }
+    if (isGone) return
     val colors = lookColors
     val density = LocalDensity.current
     val clock = WindowInsets.statusBars.getTop(density)
@@ -178,7 +188,7 @@ internal fun HomeWordsRow(
             )
         },
         selected = selected.coerceIn(0, last),
-        place = position,
+        place = mark,
         end = end,
         modifier = Modifier
             // Before the page they're over
@@ -194,11 +204,18 @@ internal fun HomeWordsRow(
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val aside = (away * constraints.maxWidth).roundToInt() * if (layoutDirection.isRtl) -1 else 1
                     if (away > -1f && away < 1f) {
-                        placeable.place(place.left - aside, place.top - gone().roundToInt())
+                        placeable.placeWithLayer(place.left - aside, place.top - gone().roundToInt()) {
+                            alpha = seen() * there.value
+                        }
                     }
                 }
             }
             .drawWithContent {
+                // The header that comes in their place, or goes, is under them and has a ground
+                if (words.covered || there.value < 1f) {
+                    drawContent()
+                    return@drawWithContent
+                }
                 // What scrolls by goes under them, and at the top under the clock's side of them too
                 val y = words.at(position(), IntRect(0, top, 0, top)).top
                 val near = (1 - (y - top) / NEAR.toPx()).coerceIn(0f, 1f)
@@ -307,6 +324,7 @@ private fun wordsHeader(covered: Boolean, actions: @Composable RowScope.() -> Un
     // As high as the bar that comes in its place, so the list under it stays where it is
     Box(
         modifier = goesUp()
+            .turns(false)
             .fillMaxWidth()
             .background(lookColors.bg)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))

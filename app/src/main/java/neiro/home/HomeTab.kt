@@ -1,7 +1,6 @@
 package neiro.home
 
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Process
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
@@ -79,6 +78,7 @@ import neiro.discover.TryNext
 import neiro.discover.TryNextSeries
 import neiro.library.AddSeriesDialogs
 import neiro.library.SeriesKey
+import neiro.look.KeepsLastTab
 import neiro.look.LocalBarScroll
 import neiro.look.PictureEdge
 import neiro.look.WORDS_HEIGHT
@@ -120,6 +120,7 @@ fun HomeTab() {
     val scroll = words?.scroll ?: rememberScrollState()
 
     val isRead = content != null
+    KeepsLastTab(!isRead)
     LaunchedEffect(isRead) {
         val first = content ?: return@LaunchedEffect
         // The splash goes when the picture is there too, not before it
@@ -145,11 +146,11 @@ fun HomeTab() {
 
     val actions = remember {
         HomeActions(
-            read = { series, image, frame ->
+            read = { series, image ->
                 if (series.isUpToDate || series.isMissing) {
                     navigator.push(MangaRoute(series.mangaId))
                 } else {
-                    HomeReader.open(context, series, image, frame)
+                    HomeReader.open(context, series, image)
                 }
             },
             openSeries = { navigator.push(MangaRoute(it.mangaId)) },
@@ -248,8 +249,8 @@ private fun LoadContinueAhead(graph: HomeUiGraph, first: HomeSeries?) {
 /** What can be done with a series on Home. */
 @Immutable
 internal class HomeActions(
-    /** Reads on, or opens a series that has nothing to go on with; with the picture shown and its place in the window, which the reader opens from. */
-    val read: (HomeSeries, Bitmap?, Rect?) -> Unit,
+    /** Reads on, or opens a series that has nothing to go on with; with the picture shown, which the reader opens on. */
+    val read: (HomeSeries, Bitmap?) -> Unit,
     val openSeries: (HomeSeries) -> Unit,
     val readNew: (NewSeries) -> Unit,
     val openNew: (NewSeries) -> Unit,

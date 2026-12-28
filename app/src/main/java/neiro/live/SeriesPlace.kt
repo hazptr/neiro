@@ -1,7 +1,6 @@
 package neiro.live
 
 import android.content.Context
-import android.graphics.Rect
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -159,8 +158,8 @@ class SeriesPlace internal constructor(
         }
     }
 
-    /** Opens the reader there, from the page's picture when that is at [frame] in the window; a finished one anew. */
-    fun read(context: Context, frame: Rect?) {
+    /** Opens the reader there, on the page's picture when that is known; a finished one anew. */
+    fun read(context: Context) {
         val stand = stand ?: return
         val chapter = stand.chapter ?: return
         if (stand.isMissing) {
@@ -172,8 +171,7 @@ class SeriesPlace internal constructor(
         when {
             stand.kind == SeriesStand.Kind.FINISHED ->
                 HomeReader.openAt(context, mangaId, (stand.first ?: chapter).id, 0, top = null)
-            kept != null && shown is PlacePage.Kept && frame != null ->
-                HomeReader.open(context, kept, shown.image, frame)
+            kept != null && shown is PlacePage.Kept -> HomeReader.open(context, kept, shown.image)
             else -> {
                 val index = (shown as? PlacePage.Live)?.index ?: stand.page.takeIf { it != SeriesStand.LAST } ?: 0
                 HomeReader.openAt(context, mangaId, chapter.id, index, kept?.top)

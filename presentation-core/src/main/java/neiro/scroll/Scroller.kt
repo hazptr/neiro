@@ -58,7 +58,6 @@ import kotlinx.coroutines.launch
 import neiro.look.LocalBarScroll
 import neiro.look.LocalLookParts
 import neiro.look.LocalTabFill
-import neiro.look.rememberStill
 import tachiyomi.presentation.core.components.ThumbPosition
 import kotlin.math.abs
 import kotlin.math.max
@@ -89,13 +88,10 @@ internal fun scroller(
     }
     val tab = LocalTabFill.current
     val fill = remember { tab?.takeList() }
-    if (fill != null) {
-        val isStill = rememberStill()
-        LaunchedEffect(fill) { fill.run(isStill) }
-    }
+    if (fill != null) LaunchedEffect(fill) { fill.run() }
     Layout(
         contents = listOf<@Composable () -> Unit>(
-            { if (fill == null) content() else Box(fill.modifier, propagateMinConstraints = true) { content() } },
+            content,
             { ScrollerOverlay(state, list, thumbAllowed, padding) },
         ),
         modifier = modifier.scrubs(state, list, padding),

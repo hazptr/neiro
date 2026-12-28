@@ -11,20 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,11 +62,14 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
+import neiro.look.AlertDialog
 import neiro.look.FilterChip
 import neiro.look.dotted
+import neiro.look.pickedRow
 import neiro.match.MatchRequest
 import neiro.match.matchGraph
 import neiro.names.SeriesName
+import neiro.selection.ActionGround
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -78,7 +78,6 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.selectedBackground
 
 /** The downloads explorer's series list; [mangaId]: only that library series' folder. */
 @Serializable
@@ -201,7 +200,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                 scrollBehavior = scrollBehavior,
             )
         },
-        bottomBar = { if (selections.isNotEmpty()) verbs.Bar(selections) },
+        bottomBar = { verbs.Bar(selections) },
     ) { padding ->
         if (shown == null) {
             LoadingScreen(Modifier.padding(padding))
@@ -329,7 +328,15 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
             )
         },
         bottomBar = {
-            if (series != null && chosen.isNotEmpty()) verbs.Bar(listOf(ExplorerSelection(series, chosen)))
+            verbs.Bar(
+                if (series == null ||
+                    chosen.isEmpty()
+                ) {
+                    emptyList()
+                } else {
+                    listOf(ExplorerSelection(series, chosen))
+                },
+            )
         },
     ) { padding ->
         if (all == null) {
@@ -392,15 +399,9 @@ private fun ExplorerRow(title: String, supporting: String, status: String?, sele
                 )
             }
         },
-        modifier = (if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier).selectedBackground(selected),
+        modifier = (if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier).pickedRow(selected),
         // The mark is behind it
-        colors = if (selected) {
-            ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-            )
-        } else {
-            ListItemDefaults.colors()
-        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 
@@ -545,19 +546,17 @@ private class Verbs(
         )
     }.build()
 
+    /** Nothing without a selection. */
     @Composable
-    fun Bar(selections: List<ExplorerSelection>) {
-        Surface(tonalElevation = 3.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                actions(selections).forEach { TextButton(onClick = it.onClick) { Text(it.title) } }
-            }
+    fun Bar(selections: List<ExplorerSelection>) = ActionGround(selections.takeIf { it.isNotEmpty() }) { shown, _ ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            actions(shown).forEach { TextButton(onClick = it.onClick) { Text(it.title) } }
         }
     }
 }

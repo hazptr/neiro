@@ -61,6 +61,14 @@ class StoryListTest {
     }
 
     @Test
+    fun `while it opens only the first of those before your place are listed`() {
+        fun StoryList.cut(count: Int) = cutTo(count).map { (it as? ChapterList.Item)?.id }
+        list(open = true).cut(1) shouldBe listOf(1L, 4L, 5L, null, 8L, 9L)
+        list(open = true).cut(3) shouldBe list(open = true).ids()
+        list().cut(1) shouldBe list().ids()
+    }
+
+    @Test
     fun `sorted oldest first it is not turned around`() {
         list(listed = listed.reversed(), descending = false).ids() shouldBe listOf(4L, 5L, null, 8L, 9L)
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 
 /** The room of an action at a side of a [Foot]. */
 internal val FOOT_SIDE = 76.dp
@@ -53,10 +55,12 @@ internal fun FootAction(
     ground: Color = Color.Unspecified,
     isLow: Boolean = false,
     side: FootSide? = if (isEnd) foot.end else foot.start,
+    /** Goes on its icon. */
+    inside: Modifier = Modifier,
 ) {
     if (side == null) return
     val corner = if (isEnd) foot.endCorner else foot.startCorner
-    val color = if (side.active) active else MaterialTheme.colorScheme.onBackground
+    val color = turningColor(if (side.active) active else MaterialTheme.colorScheme.onBackground)
     Box(modifier.width(width + corner)) {
         Column(
             modifier = Modifier
@@ -77,14 +81,18 @@ internal fun FootAction(
                 if (ground.isSpecified) Alignment.Top else Alignment.CenterVertically,
             ),
         ) {
-            Icon(
-                side.icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier
+            Box(
+                Modifier
                     .drawBehind { if (ground.isSpecified) drawCircle(ground, size.width / 2 + 5.dp.toPx()) }
-                    .size(22.dp),
-            )
+                    .then(inside),
+            ) {
+                Icon(side.icon, contentDescription = null, Modifier.size(22.dp), color)
+                if (side.activeIcon !== side.icon) {
+                    val filled = rememberTurning(if (side.active) 1f else 0f, lookMotion.swap, ::lerp)
+                    val over = Modifier.graphicsLayer { alpha = filled() }.size(22.dp)
+                    Icon(side.activeIcon, contentDescription = null, over, color)
+                }
+            }
             val label = if (isLow) side.label else inLines(side.label)
             val isTwo = '\n' in label
             Text(

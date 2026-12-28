@@ -1,7 +1,5 @@
 package neiro.home
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +68,7 @@ import neiro.library.SideTree
 import neiro.library.SideViews
 import neiro.library.viewName
 import neiro.look.LookBar
-import neiro.look.LookEasing
+import neiro.look.LookMotion
 import neiro.look.SideSpot
 import neiro.look.SideSpots
 import neiro.look.SideStyle
@@ -78,6 +76,7 @@ import neiro.look.TabMark
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
+import neiro.look.lookMotion
 
 /**
  * The bar at the side of a wide window: the places as words resting on its foot, in the user's order, with the library's
@@ -100,7 +99,8 @@ internal fun SideBar(
     val rows = remember { SideRows() }
     val view = tree?.shown?.takeIf { isLibrary }
     val glide = remember(shown, view?.id) { SideGlide(rows.drawn) }
-    LaunchedEffect(glide) { glide.run() }
+    val motion = lookMotion
+    LaunchedEffect(glide) { glide.run(motion) }
     val direction = LocalLayoutDirection.current
     val spots: Density.() -> SideSpots = {
         val top = insets.getTop(this).toFloat()
@@ -296,13 +296,13 @@ private fun SideSpot.moved(by: Float) = SideSpot(top + by, foot + by, low + by, 
 
 /** The mark on its way from [from] to the row picked, wherever that scrolls meanwhile. */
 private class SideGlide(private val from: SideSpot?) {
-    private val part = Animatable(if (from == null) 1f else 0f)
+    private var part by mutableFloatStateOf(if (from == null) 1f else 0f)
 
-    suspend fun run() {
-        part.animateTo(1f, tween(240, easing = LookEasing))
+    suspend fun run(motion: LookMotion) {
+        if (part < 1f) motion.slide(0f, 1f) { part = it }
     }
 
-    fun toward(to: SideSpot): SideSpot = if (from == null || part.value == 1f) to else from.toward(to, part.value)
+    fun toward(to: SideSpot): SideSpot = if (from == null || part == 1f) to else from.toward(to, part)
 }
 
 private val WIDTH = 128.dp

@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -137,10 +138,9 @@ import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
 import mihon.presentation.core.util.isTabletUi
 import neiro.app.isFromStore
+import neiro.look.pageMotion
 import neiro.look.waitsForWindow
 import neiro.navigation.neiroEntries
-import soup.compose.material.motion.animation.materialSharedAxisX
-import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -308,7 +308,7 @@ class MainActivity : BaseActivity() {
                 ) { contentPadding ->
                     // Consume insets already used by app state banners
                     Box {
-                        val slideDistance = rememberSlideDistance()
+                        val pages = pageMotion()
                         NavigatorDisplay(
                             navigator = navigator,
                             sceneStrategies = listOf(
@@ -317,12 +317,10 @@ class MainActivity : BaseActivity() {
                                 neiro.home.rememberBesideStrategy(navigator),
                             ),
                             transitionSpec = {
-                                neiro.look.openingTransition()
-                                    ?: materialSharedAxisX(forward = true, slideDistance = slideDistance)
+                                neiro.look.openingTransition() ?: pages.open()
                             },
                             popTransitionSpec = {
-                                neiro.look.openingTransition()
-                                    ?: materialSharedAxisX(forward = false, slideDistance = slideDistance)
+                                neiro.look.openingTransition() ?: pages.close()
                             },
                             predictivePopTransitionSpec = { predictiveBackPop() },
                             entryDecorators = listOf(
@@ -341,7 +339,8 @@ class MainActivity : BaseActivity() {
                             modifier = Modifier
                                 .padding(contentPadding)
                                 .consumeWindowInsets(contentPadding)
-                                .waitsForWindow(),
+                                .waitsForWindow()
+                                .clipToBounds(),
                         )
                         neiro.look.CoverFlightHost(navigator)
                         neiro.setup.RestoreHost(

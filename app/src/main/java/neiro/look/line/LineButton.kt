@@ -27,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
@@ -48,10 +51,16 @@ import neiro.look.Hold
 import neiro.look.LargestFirst
 import neiro.look.LookColors
 import neiro.look.LookEasing
+import neiro.look.LookMotion.Companion.RING_MS
 import neiro.look.MainButton
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.rememberSince
 import neiro.look.rememberStill
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * The main button: the line comes in thick from the start edge, opens into it, and goes on thin to the other. [inRow] it
@@ -72,6 +81,7 @@ internal fun LineButton(
     inRow: Boolean = false,
     isTurned: Boolean = false,
     before: (DrawScope.() -> BeadBefore?)? = null,
+    inside: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val rule = lookColors.rule
@@ -114,7 +124,7 @@ internal fun LineButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = if (before == null) Modifier else Modifier.comesWithButton(),
+            modifier = if (before == null) inside else inside.comesWithButton(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -122,6 +132,34 @@ internal fun LineButton(
             BeadText(text, onColor)
         }
     }
+}
+
+/** How far off its place the line is [spent] ms after it was plucked, in dp: up first, then to and fro, less and less. */
+internal fun plucked(spent: Float): Float =
+    if (spent < RING_MS) -11 * sin(spent * 0.045f) * exp(-spent / 120) * (1 - spent / RING_MS) else 0f
+
+/** The piece of the line at the top that was plucked at [centre], over the one at rest, on the page's ground. */
+private fun DrawScope.pluckedLine(bend: Float, centre: Float, colors: LookColors) {
+    val spread = 26.dp.toPx()
+    val from = (centre - spread * 2.5f).coerceAtLeast(0f)
+    val to = centre + spread * 2.5f
+    val cy = LineThin.toPx() / 2
+    val off = { x: Float -> bend.dp.toPx() * exp(-((x - centre) / spread).pow(2)) }
+    drawRect(colors.bg, Offset(from, 0f), Size(to - from, LineThin.toPx()))
+    // As much thicker there
+    val more = minOf(1.5f, abs(bend) / 4).dp.toPx() / 2
+    val line = Path().apply {
+        line(from, to, cy, 2.dp.toPx(), bend = off) { cy + more * exp(-((it - centre) / spread).pow(2)) }
+    }
+    drawPath(line, if (abs(bend) > 0.4f) colors.accent else colors.rule)
+}
+
+/** The line again, into which the button from [side] on sinks [picking] of the way; null before. */
+private fun DrawScope.sinking(picking: Float, side: Dp, colors: LookColors): BeadBefore? {
+    if (picking == 0f) return null
+    val left = side.toPx() - BEAD_SPREADS.toPx()
+    val run = 20.dp.toPx() + BEAD_RUNS.toPx()
+    return BeadBefore(1 - picking, left, size.width - left, LineThin.toPx(), run, colors.rule)
 }
 
 /** The mark of the bar that stood there, else a piece of the line until the button has [grown] out of it. */
@@ -254,6 +292,7 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
         }
     }
     var high by remember { mutableIntStateOf(0) }
+    val since = rememberSince(foot.start.active, RING_MS)
     val ground = if (rail != null) {
         Modifier.curvesInto(rail, foot.isAtEnd) { FootTop.toPx() + high / 2f }
     } else {
@@ -262,16 +301,21 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
             .meetsEdges(colors.rule) { LineThin.toPx() / 2 }
             .drawBehind {
                 // Across the top at rest, so the list ends at something
-                fromStart { restLine(0f, size.width, LineThin.toPx() / 2, colors.rule) }
+                fromStart {
+                    restLine(0f, size.width, LineThin.toPx() / 2, colors.rule)
+                    val bend = if (foot.start.active) plucked(since()) else 0f
+                    if (bend != 0f) pluckedLine(bend, (foot.startCorner + FOOT_SIDE / 2).toPx(), colors)
+                }
             }
     }
     Box(
         modifier = with(LineJoint) { if (rail == null) ground.isFoot() else ground }
             .then(modifier)
             .fillMaxWidth()
-            .padding(top = FootTop, bottom = 6.dp),
+            .padding(top = FootTop, bottom = FootUnder),
     ) {
         val side = FOOT_SIDE + foot.corner
+        val things = Modifier.graphicsLayer { alpha = lineThings(foot.picking()) }
         if (button == null && rail != null) {
             Box(
                 modifier = Modifier
@@ -311,21 +355,25 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 enabled = button.enabled,
                 hold = button.hold,
                 isTurned = foot.isStartInside,
-                before = { beadBefore(rail == null, grown.value, colors) },
+                before = {
+                    sinking(foot.picking(), side + run, colors) ?: beadBefore(rail == null, grown.value, colors)
+                },
+                inside = things,
             )
         }
         val under = if (button == null && rail == null) Color.Unspecified else colors.bg
         val style = MaterialTheme.typography.labelMedium
         // The library's stays on the thick end of the line
         val (first, last) = if (foot.isStartInside) foot.end to foot.start else foot.start to foot.end
-        val start = Modifier.align(Alignment.TopStart).comesWithButton()
-        val end = Modifier.align(Alignment.TopEnd).comesWithButton()
+        val start = Modifier.align(Alignment.TopStart).then(things).comesWithButton()
+        val end = Modifier.align(Alignment.TopEnd).then(things).comesWithButton()
         FootAction(foot, false, FOOT_SIDE, colors.accent, style, start, under, side = first)
         FootAction(foot, true, FOOT_SIDE, colors.accent, style, end, under, side = last)
     }
 }
 
-private val FootTop = 8.dp
+internal val FootTop = 8.dp
+internal val FootUnder = 6.dp
 
 /** Farther than a button or the bar is from the screen's side. */
 internal val OFF_SCREEN = 2000.dp

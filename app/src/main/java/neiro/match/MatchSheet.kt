@@ -1,5 +1,6 @@
 package neiro.match
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -82,6 +84,7 @@ import neiro.chapters.ChoiceRow
 import neiro.chapters.groupLabel
 import neiro.look.Checkbox
 import neiro.look.RadioButton
+import neiro.look.SheetWindow
 import neiro.look.grouped
 import neiro.look.lookSheetShape
 import neiro.story.numberOf
@@ -135,6 +138,7 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
             dismissOnClickOutside = false,
         ),
     ) {
+        SheetWindow()
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             val now = shown ?: return@Box
             val state = now.state
@@ -175,8 +179,12 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
 @Composable
 private fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
     val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 600.dp
+    val left = remember { Animatable(1f) }
+    val comes = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(Unit) { left.animateTo(0f, comes) }
     Surface(
         modifier = Modifier
+            .graphicsLayer { translationY = size.height * left.value }
             .widthIn(max = 640.dp)
             .fillMaxWidth()
             .statusBarsPadding()

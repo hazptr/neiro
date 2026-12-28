@@ -1,10 +1,7 @@
 package neiro.home
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ViewGroup
@@ -18,7 +15,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.interactor.GetIncognitoState
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -67,7 +63,7 @@ import kotlin.time.TimeSource
 
 /**
  * Home's side of the reader: keeps the page a series is left on ([SavedPages]), and opens the reader from Home on that
- * page, its picture growing into place and staying until the page itself is there. Browse's preview opens it at its own
+ * page, whose picture is in it until the page itself is there. Browse's preview opens it at its own
  * place the same way, without a picture ([openAt]).
  */
 object HomeReader {
@@ -87,36 +83,32 @@ object HomeReader {
         val mangaId: Long,
         val chapterId: Long,
         val top: SavedPage.StripTop?,
-        val picture: Picture?,
+        val picture: Bitmap?,
         val at: Long = SystemClock.elapsedRealtime(),
     )
-
-    private class Picture(val image: Bitmap, val crop: PageCrop, val frame: Rect)
 
     private var opening: Opening? = null
 
     /**
-     * Opens [series]' next chapter from Home, where [image], the page it was left on, is at [frame] in the window. The
-     * picture goes along only when it is of that chapter; without it the reader opens there plainly.
+     * Opens [series]' next chapter from Home, with [image], the page it was left on. That goes along only when it is of
+     * that chapter; without it the reader opens there plainly.
      */
-    fun open(context: Context, series: HomeSeries, image: Bitmap?, frame: Rect?) {
+    fun open(context: Context, series: HomeSeries, image: Bitmap?) {
         val page = series.page?.takeIf { it.chapterId == series.chapterId }
         when {
             page == null ->
                 context.startActivity(ReaderActivity.newIntent(context, series.mangaId, series.chapterId))
-            image != null && frame != null -> open(context, page, image, frame)
+            image != null -> open(context, page, image)
             else -> openAt(context, page.mangaId, page.chapterId, page.page, page.top)
         }
     }
 
-    /** Opens [page]'s chapter there, from its picture [image], which is at [frame] in the window. */
-    fun open(context: Context, page: SavedPage, image: Bitmap, frame: Rect) {
-        val intent = ReaderActivity.newIntent(context, page.mangaId, page.chapterId)
-        if (!frame.isEmpty) {
-            opening = Opening(page.mangaId, page.chapterId, page.top, Picture(image, page.crop, frame))
-            intent.putExtra(FROM_HOME, true)
-        }
-        context.startActivity(intent)
+    /** Opens [page]'s chapter there, on its picture [image]. */
+    fun open(context: Context, page: SavedPage, image: Bitmap) {
+        opening = Opening(page.mangaId, page.chapterId, page.top, image)
+        context.startActivity(
+            ReaderActivity.newIntent(context, page.mangaId, page.chapterId).putExtra(FROM_HOME, true),
+        )
     }
 
     /** Opens a chapter on [page], by index, or as a strip with [top] at the top of the screen. */
@@ -141,30 +133,8 @@ object HomeReader {
                 SystemClock.elapsedRealtime() - it.at < 5_000
         }
         opening = null
-        val fromHome = activity.intent.getBooleanExtra(FROM_HOME, false)
-        if (fromHome) fade(activity, open = true)
         session.comeBack()
-        if (fromHome && opened != null) session.arrive(opened)
-    }
-
-    /** From `ReaderActivity.finish`: a reader opened on Home's picture fades back to it. */
-    fun onFinish(activity: ReaderActivity) {
-        if (activity.intent.getBooleanExtra(FROM_HOME, false)) fade(activity, open = false)
-    }
-
-    private fun fade(activity: Activity, open: Boolean) {
-        val enter = if (open) R.anim.neiro_home_reader_enter else R.anim.neiro_home_stay
-        val exit = if (open) R.anim.neiro_home_stay else R.anim.neiro_home_reader_exit
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            activity.overrideActivityTransition(
-                if (open) Activity.OVERRIDE_TRANSITION_OPEN else Activity.OVERRIDE_TRANSITION_CLOSE,
-                enter,
-                exit,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            activity.overridePendingTransition(enter, exit)
-        }
+        if (opened != null) session.arrive(opened)
     }
 
     /** One open reader. */
@@ -316,7 +286,7 @@ object HomeReader {
             }
         }
 
-        /** Grows Home's picture into place over the reader and takes it away once the page itself is on screen. */
+        /** Lays Home's picture over the reader and takes it away once the page itself is on screen. */
         fun arrive(opening: Opening) {
             val picture = opening.picture
             if (picture == null) {
@@ -324,16 +294,14 @@ object HomeReader {
                 return
             }
             val decor = activity.window.decorView as ViewGroup
-            val overlay = ArrivingPage(activity, picture.image, picture.crop, picture.frame)
+            val overlay = ArrivingPage(activity, picture)
             decor.addView(overlay, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             activity.lifecycleScope.launch {
                 try {
-                    launch { overlay.grow() }
                     val _ = withTimeoutOrNull(ARRIVE_WAIT) {
                         restore(opening.chapterId, opening.top) { overlay.touched }
                         // The page draws once before the picture on top goes
                         repeat(2) { awaitFrame() }
-                        overlay.awaitGrown()
                     }
                     overlay.fade()
                 } finally {

@@ -499,8 +499,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   library search event still goes to Library. The saved bar is `pref_neiro_tabs`; `HomePreferences.carryOldTabs` (at
   each start, for restored backups) turns the six tabs' `pref_neiro_tab_order` and `pref_neiro_hidden_tabs` into it, and
   keeps the old bar in `neiro_old_tabs` for setup's Library first.
-  A tab opened over another is built after its ground is there (`neiro.look.TabFill`), its first list from the top down over
-  several frames (`ListFill`, in Neiro's scroller). So nothing that grows with the library, the updates or the extensions is worked
+  A tab opened over another is built after the frame of the tap (`neiro.look.TabFill`), its first list from the top down over
+  several frames (`ListFill`, in Neiro's scroller). The page before stays over it until it is whole (`neiro.home.TabTurn`),
+  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. So nothing that grows with the library, the updates or the extensions is worked
   out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
   `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
   `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.
@@ -538,7 +539,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   goes into `StoryBar`'s, what it adds to the info box or action row into `StoryAbout` or the menu. Out: the phone
   `PullRefresh`'s `indicatorPadding` (the picture goes to the top; `behind` says how much of it the clock covers), the tablet selection bar's half width.
 - **Snackbars** can be swiped away: `SnackbarHost` is imported from `neiro.ui` instead of `androidx.compose.material3`, in
-  every file that uses it. `Toast` in there draws one, on `LookParts.toast`; `MigrationHost`'s result uses it too.
+  every file that uses it. `Toast` in there draws one, on `LookParts.toast`; `MigrationHost`'s result uses it too. How they
+  come and go is `ComesAndGoes`, in place of Material's host, whose times are copied in `SnackbarDuration.millis`.
+- **Toasts** are messages of the app (`neiro.messages`): `ToastExtensions.toast` in core makes a `neiro.messages.Message`
+  in place of `Toast.makeText`, one line, so a new call needs nothing. `Messages` shows it in a window of its own over the
+  `BaseActivity` in front, its sheets and dialogs, and moves it to the next one when that goes. It stays Android's toast
+  while no window of the app is seen, and when none is in front for a second (a share sheet, a file picker). Material's
+  reader menu has `modifier = neiro.messages.messagesOverBar()` on its bottom column (`ReaderAppBars`), so messages stand
+  over it. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
 - **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
   symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
@@ -566,8 +574,36 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Home's Reading** (`neiro.home`, no hook): when Mihon changes a gesture (holding a chapter, the title in the reader),
   change it in `neiro.gestures` too, which the settings page goes by.
 - **What the reader leaves for Home:** `neiro.home.HomeReader` keeps the page a series was left on.
-  `ReaderActivity.onCreate` calls `HomeReader.attach(this) { viewer }` after `LockedSeries.guardReader`, and `finish`
-  ends with `HomeReader.onFinish(this)`.
+  `ReaderActivity.onCreate` calls `HomeReader.attach(this) { viewer }` after `LockedSeries.guardReader`.
+- **How things move** (`neiro.look.LookMotion`): the times and curves of each look, the only place for them; the reader's
+  and the WebView's windows have them again in `res/anim` and `res/interpolator` (`neiro_beside_*`, `neiro_over_*`), and
+  `WindowMotionTest` compares the two.
+  - Pages: in `MainActivity.kt` `pageMotion()` is in place of `rememberSlideDistance()`, its `open()` and `close()` of
+    `materialSharedAxisX` in the two transition specs, and `clipToBounds()` last in the display's modifier.
+    `TwoPaneSettingsScene.kt` has the same with `within(...)`.
+  - The reader and the WebView: `WindowMotion.open(this)` after Mihon's own transition in `onCreate` of `ReaderActivity`
+    and `WebViewActivity`, `WindowMotion.close(this)` last in `finish`. Mihon's `shared_axis_x_*` stay and are never seen.
+  - The status bar leaves once the reader is in (`neiro.reader.OpeningBars`): in `ReaderActivity` a field, a line in
+    `onCreate` before `setMenuVisibility`, `onEnterAnimationComplete`, and `hides()` in `setMenuVisibility`'s second `if`.
+  - Sheets, menus and dialogs: Material's parts take `LookMotion.scheme`, which has no springs for what moves
+    (`LookTheme`). `AlertDialog` is imported from `neiro.look` instead of `androidx.compose.material3` in every file that
+    uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
+    has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
+    What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
+    presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
+  - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads (`ListUnfolds`) and trays
+    (`TrayState`). No hook of its own: it comes with `story.listArrives`, `story.rows`, `storyEnd` and `storyTail`, so both
+    lists in `MangaScreen` have to keep them. `LibraryViewList` has its own copy of the two calls in Mihon's
+    `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
+  - Selecting (`neiro.selection`): `MangaBottomActionMenu` and `LibraryBottomActionMenu` begin with `chapterActions(...)` and
+    `seriesActions(...)` and return, so Mihon's bars after them go unused; a new action there goes into these too. They lie
+    in the place of the tabs, whose `HomeLayout` hears of it by `ShowBottomNavEvent`, or over `StoryFoot`, which stays.
+    One header fades into the other: `HeaderColumn(modifier, isActionMode)` in place of `AppBar`'s `Column`, and
+    `TurningScaffold` in place of Material's in presentation-core's `Scaffold.kt` (its parameters so far).
+    `Modifier.pickedRow` is what a picked row has, in `MigrateMangaScreen` and `ClearDatabaseScreen` in place of
+    `selectedBackground`.
+  - Downloads: `ChapterDownloadIndicator` begins with `neiro.downloads.downloadIndicator(...)` and returns, so Mihon's
+    rings after it go unused; the bar in `DownloadQueueList` has `lookMotion.slide()` for its `animateFloatAsState`.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.
@@ -612,11 +648,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
     `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`:
     `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`.
-    `ChapterDownloadIndicator`: `lookIcon` round the
-    downloaded mark; it and the downloading one have a `contentDescription`.
   - A series opening out of its cover and going back into it (`neiro.look.SeriesOpening`, the two screens in
     `OpeningScreen`, the cover in the air in `CoverFlight`; how each look does it is `AppLookParts.opening`):
-    in `MainActivity.kt` `openingTransition() ?:` before Mihon's in two transition specs of `NavigatorDisplay`,
+    in `MainActivity.kt` `openingTransition() ?:` first in two transition specs of `NavigatorDisplay`,
     `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
     and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
     moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is
@@ -807,7 +841,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (chips for grouping and Mihon's filters, `UpdatesHeader`, a card per series and day): `UpdateScreen`'s `PullRefresh`
   content starts with it and returns, so Mihon's list after it (`UpdatesUiItem.kt`) goes unused;
   `UpdatesBottomBar` gives `neiro.updates.Unusable` for four of its actions where Mihon gives null, which
-  `MangaBottomActionMenu`'s `Button` greys, so the others keep their place; `HistoryScreen`'s day headings are
+  `neiro.selection` greys, so the others keep their place; `HistoryScreen`'s day headings are
   `neiro.look.SectionHeader`, as New's;
   `UpdatesViewModel`'s `updateItems` goes through `UpdateGrouping.ordered`, so a range selects what is between on screen;
   `LibraryTab`'s message goes through `UpdateNotices` and only when an update runs already (the line over the tabs says the rest); `SettingsLibraryScreen` gains

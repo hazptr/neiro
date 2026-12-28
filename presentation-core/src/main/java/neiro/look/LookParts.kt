@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.annotation.StyleRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +102,18 @@ abstract class LookParts {
     @Composable
     open fun sheetTop(): Boolean = false
 
+    /** How a menu opens [from] a place in it, read while drawing; null for Material's way. */
+    @Composable
+    open fun menuOpening(from: () -> TransformOrigin): Reveal? = null
+
+    /** How a dialog opens, whose title ends at [titleFoot], NaN without one; null for Android's way. */
+    @Composable
+    open fun dialogOpening(titleFoot: () -> Float): Reveal? = null
+
+    /** What moves a dialog's window, null for Android's. */
+    @get:StyleRes
+    open val dialogWindow: Int? = null
+
     @Composable
     open fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean = false
 
@@ -142,6 +159,10 @@ abstract class LookParts {
     @Composable
     open fun selected(): Modifier? = null
 
+    /** How a list's row that can be picked shows it is. */
+    @Composable
+    open fun pickedRow(): PickMark = materialPickedRow()
+
     /** The shape of the app's own sheets, which come up from the foot of the screen; null for their round corners. */
     @Composable
     open fun sheetShape(): Shape? = null
@@ -185,8 +206,14 @@ abstract class LookParts {
     @Composable
     open fun toast(hasAction: Boolean): ToastStyle {
         val shape = RoundedCornerShape(16.dp)
-        return ToastStyle(Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape))
+        return ToastStyle(
+            whole = Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape),
+            opening = remember { FadeIn(LookMotion.UNCOVER_MS) },
+        )
     }
+
+    /** Goes round a message as it leaves: [gone] goes from 0 to 1, read while drawing. */
+    open fun toastLeaving(gone: () -> Float): Modifier = Modifier.graphicsLayer { alpha = 1f - gone() }
 
     /** The button floating over a list. */
     @Composable
@@ -237,9 +264,13 @@ abstract class LookParts {
     open fun icon(icon: LookIcon, selected: Boolean): ImageVector? = null
 }
 
-/** [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least. */
+/**
+ * [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least.
+ * It comes by [opening].
+ */
 class ToastStyle(
     val whole: Modifier,
+    val opening: Reveal,
     val message: Modifier = Modifier,
     val action: Modifier = Modifier,
     val actionWidth: Dp = 48.dp,
@@ -350,17 +381,19 @@ fun lookHeader(
     isActionMode: Boolean,
     onCancelActionMode: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
-): Boolean = LocalLookParts.current.header(
-    titleContent,
-    modifier,
-    backgroundColor,
-    navigateUp,
-    navigationIcon,
-    actions,
-    isActionMode,
-    onCancelActionMode,
-    scrollBehavior,
-)
+): Boolean = key(isActionMode) {
+    LocalLookParts.current.header(
+        titleContent,
+        modifier.turns(isActionMode),
+        backgroundColor,
+        navigateUp,
+        navigationIcon,
+        actions,
+        isActionMode,
+        onCancelActionMode,
+        scrollBehavior,
+    )
+}
 
 @Composable
 fun lookTitle(title: String?, subtitle: String?, modifier: Modifier): Boolean =
@@ -374,7 +407,10 @@ fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modi
     LocalLookParts.current.empty(message, actions, modifier)
 
 @Composable
-fun lookLoading(modifier: Modifier): Boolean = LocalLookParts.current.loading(modifier)
+fun lookLoading(modifier: Modifier): Boolean {
+    KeepsLastTab()
+    return LocalLookParts.current.loading(modifier)
+}
 
 @Composable
 fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier, behind: Dp = 0.dp): Boolean =
@@ -452,6 +488,9 @@ fun lookProgress(progress: () -> Float, modifier: Modifier): Boolean =
 
 @Composable
 fun lookToast(hasAction: Boolean): ToastStyle = LocalLookParts.current.toast(hasAction)
+
+@Composable
+fun lookToastLeaving(gone: () -> Float): Modifier = LocalLookParts.current.toastLeaving(gone)
 
 @Composable
 fun lookField(focused: Boolean): LookField? = LocalLookParts.current.field(focused)

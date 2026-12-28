@@ -2,6 +2,7 @@ package neiro.story
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -84,7 +85,9 @@ fun UnderRow(
     downloadProgress: (Long) -> Int,
 ) {
     val uploads = row.uploads
-    if (uploads != null && story.view.isOpen(uploads)) Uploads(story, row, item, uploads, onDownload, downloadProgress)
+    if (uploads != null && story.view.lists(uploads)) {
+        Column(story.view.placeOf(uploads).on) { Uploads(story, row, item, uploads, onDownload, downloadProgress) }
+    }
     story.list.after(item.id).forEach { StoryLineRow(story, it) }
 }
 

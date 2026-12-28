@@ -3,7 +3,6 @@ package neiro.look.line
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,17 +24,20 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
@@ -73,7 +75,10 @@ import neiro.look.LookEasing
 import neiro.look.LookField
 import neiro.look.LookIcon
 import neiro.look.LookMark
+import neiro.look.LookMotion
 import neiro.look.LookParts
+import neiro.look.PickMark
+import neiro.look.Reveal
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
 import neiro.look.ToastStyle
@@ -81,6 +86,8 @@ import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
+import neiro.look.pickMark
+import tachiyomi.presentation.core.R
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 
 internal object LineParts : LookParts() {
@@ -182,6 +189,25 @@ internal object LineParts : LookParts() {
         LineSheetTop()
         return true
     }
+
+    @Composable
+    override fun menuOpening(from: () -> TransformOrigin): Reveal {
+        val shape = MaterialTheme.shapes.large
+        val color = lookColors.mid
+        return remember(shape, color, from) { LineRound(shape, color, from) }
+    }
+
+    @Composable
+    override fun dialogOpening(titleFoot: () -> Float): Reveal {
+        val color = lookColors.rule
+        return remember(color, titleFoot) {
+            LineAcross(LookMotion.DRAW_MS, color, spread = 40.dp, peak = 5.dp, stays = false) {
+                titleFoot() + 8.dp.toPx()
+            }
+        }
+    }
+
+    override val dialogWindow = R.style.NeiroWindow_FadesIn
 
     @Composable
     override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {
@@ -288,6 +314,21 @@ internal object LineParts : LookParts() {
         }
     }
 
+    /** The bar grows both ways from the middle, over its ground. */
+    @Composable
+    override fun pickedRow(): PickMark {
+        val accent = lookColors.accent
+        return remember(accent) {
+            pickMark(LookMotion.UNCOVER_MS) { seen, drawn ->
+                drawRect(accent, alpha = 0.10f * seen)
+                val high = size.height * drawn
+                fromStart {
+                    drawRect(accent, Offset(0f, (size.height - high) / 2), Size(5.dp.toPx(), high), alpha = seen)
+                }
+            }
+        }
+    }
+
     @Composable
     override fun choice(
         selected: Boolean,
@@ -363,9 +404,12 @@ internal object LineParts : LookParts() {
 
     @Composable
     override fun toast(hasAction: Boolean): ToastStyle {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = remember { RoundedCornerShape(24.dp) }
         val colors = lookColors
-        return ToastStyle(Modifier.clip(shape).background(colors.panel).border(LineThin, colors.rule, shape))
+        return ToastStyle(
+            whole = Modifier.clip(shape).background(colors.panel),
+            opening = remember(colors.mid) { LineRound(shape, colors.mid) { TransformOrigin(0.5f, 1f) } },
+        )
     }
 
     @Composable

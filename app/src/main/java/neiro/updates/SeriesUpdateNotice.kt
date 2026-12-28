@@ -1,11 +1,8 @@
 package neiro.updates
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -41,6 +38,7 @@ import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.UpdateDisabled
 import neiro.look.grouped
+import neiro.look.lookMotion
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -66,8 +64,8 @@ fun SeriesUpdateNotice(manga: Manga, refreshing: Boolean, onRefresh: () -> Unit)
     if (shown != null && last != shown) last = shown
     AnimatedVisibility(
         visible = shown != null,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        enter = fadeIn(lookMotion.swap),
+        exit = fadeOut(lookMotion.swap),
     ) {
         last?.let {
             if (it.status ==
@@ -159,7 +157,7 @@ private fun Notice(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (open) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).animateContentSize().padding(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
             buttons()
         }

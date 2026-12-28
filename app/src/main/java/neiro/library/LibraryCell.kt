@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +56,9 @@ import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
-import neiro.look.lookSelected
+import neiro.look.overMark
+import neiro.look.picked
+import neiro.look.pickedRow
 import neiro.look.unreadDot
 import neiro.look.wholeWords
 import neiro.story.Quiet
@@ -166,12 +169,12 @@ private fun ListCell(
 ) {
     val margin = appLook.margin
     Row(
-        modifier = Modifier.fillMaxWidth().then(if (isSelected) lookSelected() ?: Modifier else Modifier),
+        modifier = Modifier.fillMaxWidth().pickedRow(isSelected),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Out to the screen's side, so it is large enough for a finger
         Box(cover.padding(start = margin, top = 8.dp, bottom = 8.dp)) {
-            CellCover(item, share, isSelected, onContinue = null, touch = Modifier.width(LIST_COVER))
+            CellCover(item, share, isSelected, null, Modifier.width(LIST_COVER), inRow = true)
         }
         Column(name.weight(1f).padding(start = 12.dp, top = 8.dp, end = margin, bottom = 8.dp)) {
             CellName(item.libraryManga.manga.title)
@@ -196,17 +199,21 @@ private fun CellCover(
     onContinue: (() -> Unit)?,
     touch: Modifier,
     title: String = item.libraryManga.manga.title,
+    inRow: Boolean = false,
     marks: @Composable BoxScope.() -> Unit = {},
 ) {
     val data = item.libraryManga.manga.asMangaCover()
-    GridCover(data, title, isSelected, touch, appLook.coverProgress(share)) {
+    GridCover(data, title, isSelected, touch, appLook.coverProgress(share), inRow) {
         marks()
         val mark = Modifier.align(Alignment.BottomEnd).padding(bottom = coverFoot(share))
         if (onContinue != null) ContinueMark(onContinue, mark)
     }
 }
 
-/** A cover as wide as its place, [marks] on it and the check over all while it [isSelected]. */
+/**
+ * A cover as wide as its place, [marks] on it and the look's mark over all while it [isSelected]. [inRow]: the row it is
+ * in is marked too.
+ */
 @Composable
 internal fun GridCover(
     cover: MangaCover,
@@ -214,29 +221,20 @@ internal fun GridCover(
     isSelected: Boolean,
     touch: Modifier = Modifier,
     picture: Modifier = Modifier,
+    inRow: Boolean = false,
     marks: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = lookCoverShape(MaterialTheme.shapes.extraSmall)
-    val colors = lookColors
-    Box(Modifier.clip(shape).then(touch)) {
-        val picked = if (isSelected) Modifier.graphicsLayer { alpha = 0.55f } else Modifier
-        appLook.cover(cover, title, Modifier.fillMaxWidth().then(picked).then(picture))
+    val bg = lookColors.bg
+    val dim = remember(bg) { overMark(drawMs = 0) { seen, _ -> drawRect(bg, alpha = PICKED_DIM * seen) } }
+    Box(Modifier.clip(shape).then(touch).picked(isSelected, appLook.pickedCover(draws = !inRow))) {
+        appLook.cover(cover, title, Modifier.fillMaxWidth().picked(isSelected, dim).then(picture))
         marks()
-        if (isSelected) {
-            Box(Modifier.matchParentSize().border(3.dp, colors.accent, shape))
-            Icon(
-                lookIcon(LookIcon.CHECK, MaterialSymbols.Rounded.Check, selected = true),
-                contentDescription = null,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(colors.accent, lookCoverShape(CircleShape))
-                    .padding(4.dp)
-                    .size(20.dp),
-                tint = colors.onAccent,
-            )
-        }
     }
 }
+
+/** How much of the page there is over the picture of a picked cover. */
+private const val PICKED_DIM = 0.45f
 
 /** What the look takes of the cover's foot to say how much is read. */
 @Composable

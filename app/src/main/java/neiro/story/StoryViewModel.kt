@@ -181,7 +181,7 @@ class StoryViewModel(
 
     /** Opens the reader where the series stands. */
     fun read(context: Context) {
-        place?.read(context, frame = null)
+        place?.read(context)
     }
 
     private companion object {

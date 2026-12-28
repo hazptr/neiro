@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
@@ -31,12 +32,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import neiro.look.ActionStyle
 import neiro.look.AppLookParts
 import neiro.look.ArrivalPart
 import neiro.look.BarMetrics
 import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
+import neiro.look.DownloadMark
 import neiro.look.Foot
 import neiro.look.HeaderTitle
 import neiro.look.LineArrival
@@ -47,6 +50,7 @@ import neiro.look.MarkShape
 import neiro.look.NamedCover
 import neiro.look.NumberText
 import neiro.look.OpeningPart
+import neiro.look.PerColors
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.SideSpots
@@ -265,6 +269,36 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun wordChip(word: LookChip, kind: WordKind) = LineSideWord(word, isEnd = kind == WordKind.LISTINGS)
 
+    override fun tick() = lineTick()
+
+    @Composable
+    override fun downloadMark(): DownloadMark = downloads.of(lookColors)
+
+    private val downloads = PerColors(::LineDownload)
+
+    @Composable
+    override fun pickedCover(draws: Boolean) = linePickedCover(draws)
+
+    override val actionStyle: ActionStyle
+        @Composable get() = ActionStyle(
+            58.dp,
+            top = FootTop,
+            foot = FootUnder,
+            lookColors.bg,
+            MaterialTheme.typography.labelSmall,
+        )
+
+    @Composable
+    override fun actionTrack(count: Int, floats: Boolean): Modifier = lineActionTrack(count, ActionStyle.SIDE)
+
+    @Composable
+    override fun actionsCome(isUnder: () -> Boolean, floats: Boolean, part: () -> Float): Modifier =
+        lineActionsCome(isUnder, part)
+
+    override fun actionsCover(part: () -> Float): Modifier = Modifier.graphicsLayer { alpha = lineBefore(part()) }
+
+    override fun sunk(part: Float): Float = part
+
     @Composable
     override fun barStyle(metrics: BarMetrics) = BarStyle(
         height = metrics.icon + 40.dp,
@@ -275,7 +309,7 @@ internal object AppLineParts : AppLookParts() {
     )
 
     @Composable
-    override fun barTrack(spots: () -> BarSpots) = lineBarTrack(spots)
+    override fun barTrack(spots: () -> BarSpots, sunk: () -> Float) = lineBarTrack(spots, sunk)
 
     @Composable
     override fun sideStyle(): SideStyle {

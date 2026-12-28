@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import neiro.home.HomePreferences
 import neiro.live.SeriesPlace
+import neiro.look.lookMotion
+import neiro.look.uncovered
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.source.local.isLocal
 
@@ -43,6 +45,12 @@ class LibraryTray(
 ) {
     val span: Int get() = model.state.span
     val isMoving: Boolean get() = model.state.isMoving
+
+    /** While trays move, how much there is after the list's end, in pixels: the height of an item [TrayState.END]. */
+    val room: Int get() = model.state.room
+
+    /** Goes on the list. */
+    val inRoom: Modifier = model.state.inRoom
 
     /** The trays among [items], in their order, with the place of each one's series. */
     fun placed(items: List<LibraryItem>): List<Pair<Tray<SeriesPlace>, Int>> = model.state.trays
@@ -148,8 +156,8 @@ class LibraryTray(
     )
 
     /**
-     * [tray], [gap] under the row of [item], whose cover's middle is at [cover] in a list of that width. It grows out
-     * of the row by [Tray.share].
+     * [tray], [gap] under the row of [item], whose cover's middle is at [cover] in a list of that width. It is uncovered
+     * from the row on by [Tray.share].
      */
     @Composable
     fun Content(
@@ -163,7 +171,6 @@ class LibraryTray(
         val manga = series.manga
         val width = remember(tray) { floatArrayOf(0f) }
         val known = known(series, item.sourceLanguage)
-        val height = sizes.of(known)
         TrayPanel(
             series = known,
             place = tray.content,
@@ -176,8 +183,12 @@ class LibraryTray(
                 )
             },
             modifier = modifier
-                .opening(height, gap) { tray.share }
-                .onSizeChanged { width[0] = it.width.toFloat() },
+                .onSizeChanged {
+                    width[0] = it.width.toFloat()
+                    tray.height = it.height
+                }
+                .uncovered(gap) { tray.share },
+            share = { tray.share },
         )
     }
 }
@@ -190,6 +201,7 @@ fun rememberLibraryTray(above: () -> Int, onAbove: () -> Unit, onOpenSeries: (Lo
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val sizes = rememberTraySizes()
+    val motion = lookMotion
     val open = rememberUpdatedState(onOpenSeries)
     // The app was closed with it open. The list comes back at its place, which counts the tray
     val _ = rememberSaveable(
@@ -205,7 +217,8 @@ fun rememberLibraryTray(above: () -> Int, onAbove: () -> Unit, onOpenSeries: (Lo
             },
         ),
     ) { model.state }
-    return remember(model, context, scope, density, sizes) {
+    return remember(model, context, scope, density, sizes, motion) {
+        model.state.motion = motion
         LibraryTray(model, context, scope, density, sizes, above, onAbove) { open.value(it) }
     }
 }

@@ -4,8 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
@@ -57,7 +56,10 @@ import neiro.discover.TryNextSeries
 import neiro.discover.TryNextSeries.Reason
 import neiro.live.SeriesPlace
 import neiro.look.LookEasing
+import neiro.look.LookMotion
 import neiro.look.appLook
+import neiro.look.lookMotion
+import neiro.look.uncovered
 import neiro.track.AskActions
 import neiro.track.AskOffer
 import neiro.track.AskPanel
@@ -73,7 +75,6 @@ import neiro.tray.TrayDetails
 import neiro.tray.TrayPanel
 import neiro.tray.TraySeries
 import neiro.tray.TraySizes
-import neiro.tray.TrayState
 import neiro.tray.TrayViewModel
 import neiro.tray.opening
 import neiro.tray.rememberTraySizes
@@ -89,6 +90,7 @@ internal class TryNextTray(
     private val scope: CoroutineScope,
     private val scroll: ScrollState,
     private val context: Context,
+    var motion: LookMotion,
     private val openPage: (TryNextSeries) -> Unit,
 ) {
     /** What is drawn, also while it closes. */
@@ -133,6 +135,10 @@ internal class TryNextTray(
     /** Of the page's content, not scrolled, in pixels: where the row of covers ends, and where the tray does. */
     var rowFoot by mutableIntStateOf(0)
     var foot by mutableIntStateOf(0)
+
+    /** How much the tray takes of the page, from the first frame on; what is after it is drawn over that until it is open. */
+    var room = 0f
+    val unopened: Float get() = room * (1 - share.value)
 
     /** The width of the tray's picture and how much of the page the bar covers, in pixels. */
     var pictureWidth = 0
@@ -196,7 +202,7 @@ internal class TryNextTray(
         index = listed.indexOfFirst { it.mangaId == series.mangaId }
         openId = series.mangaId
         foot = 0
-        move = scope.launch { grow(Asked(series, offer), PageTracking.OPEN_MS, LookEasing) }
+        move = scope.launch { grow(Asked(series, offer), tween(PageTracking.OPEN_MS, easing = LookEasing)) }
         move?.join()
     }
 
@@ -249,19 +255,20 @@ internal class TryNextTray(
             val known = model.series(series.mangaId).first()
             val next = follow(series, known)
             val _ = snapshotFlow { next.place.stand }.first { it != null }
-            grow(next, TrayState.MOVE_MS, FastOutSlowInEasing)
+            grow(next, motion.unfold(isOpening = true))
         }
     }
 
-    private suspend fun grow(next: Shown, duration: Int, easing: Easing) = coroutineScope {
+    private suspend fun grow(next: Shown, way: FiniteAnimationSpec<Float>) = coroutineScope {
         shown = next
-        launch { share.animateTo(1f, tween(duration, easing = easing)) }
+        if (next is Asked) room = 0f else withFrameNanos {}
+        launch { share.animateTo(1f, way) }
         // Once its room is there
         repeat(2) { withFrameNanos {} }
         val foot = snapshotFlow { foot }.first { it > 0 }
         val lift = foot - (scroll.viewportSize - bar)
         taps.lifted = lift > scroll.value
-        if (taps.lifted) scroll.animateScrollTo(lift, tween(duration, easing = easing))
+        if (taps.lifted) scroll.animateScrollTo(lift, way)
     }
 
     /** What there is to say of [shown], as it changes. */
@@ -276,13 +283,15 @@ internal class TryNextTray(
         model.stop()
         move?.cancel()
         move = scope.launch {
+            val way = motion.unfold<Float>(isOpening = false)
             // Its room goes at the end, so the page is at its new foot by then
             val rest = (scroll.maxValue - (foot - rowFoot)).coerceAtLeast(0)
             if (scroll.value > rest) {
-                launch { scroll.animateScrollTo(rest, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing)) }
+                launch { scroll.animateScrollTo(rest, way) }
             }
-            share.animateTo(0f, tween(TrayState.MOVE_MS, easing = FastOutSlowInEasing))
+            share.animateTo(0f, way)
             shown = null
+            room = 0f
             foot = 0
         }
     }
@@ -312,8 +321,9 @@ internal fun rememberTryNextTray(
     val openPage by rememberUpdatedState(onOpenPage)
     val toPage by HomePreferences.instance.libraryCoverToPage.collectAsState()
     val context = LocalContext.current
+    val motion = lookMotion
     val tray = remember(model, scroll, context) {
-        TryNextTray(model, scope, scroll, context) { openPage(it) }.apply {
+        TryNextTray(model, scope, scroll, context, motion) { openPage(it) }.apply {
             pictureWidth = with(density) { sizes.picture.roundToPx() }
             this.toPage = toPage
             if (!toPage) row.find { it.mangaId == openId }?.let(::restore)
@@ -322,6 +332,7 @@ internal fun rememberTryNextTray(
     SideEffect {
         openId = tray.openId.takeIf { tray.shown is TryNextTray.Opened }
         tray.toPage = toPage
+        tray.motion = motion
         with(density) {
             tray.pictureWidth = sizes.picture.roundToPx()
             tray.bar = bar.roundToPx()
@@ -370,11 +381,15 @@ internal fun TryNextTrayPanel(
     val look = appLook
     // How many chapters wait stands there already
     val hasReason = saysWhy && shown.series.reason !is Reason.NotStarted
+    val over = look.trayReach + 4.dp
+    val height = sizes.of(known, isAskedFor = shown.details != null, hasReason) + GAP
+    val room = with(LocalDensity.current) { (over + height).toPx() }
+    SideEffect { tray.room = room }
     // The bar stays clear of it
     Box(
         Modifier
-            .padding(top = look.trayReach + 4.dp)
-            .height(sizes.of(known, isAskedFor = shown.details != null, hasReason) + GAP)
+            .padding(top = over)
+            .height(height)
             .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         val series = known ?: return@Box
@@ -441,11 +456,10 @@ private fun Tray(
             onAdd = suggestion?.let { { actions.add(it) } },
             onNotForMe = suggestion?.let { { actions.notForMe(it) } },
         ),
-        modifier = Modifier.opening(sizes.of(series, isAskedFor = shown.details != null, hasReason), GAP) {
-            tray.share.value
-        },
+        modifier = Modifier.uncovered(GAP) { tray.share.value },
         details = shown.details,
         reason = if (hasReason) reasonText(shown.series.reason) else null,
+        share = { tray.share.value },
     )
 }
 

@@ -1,7 +1,6 @@
 package neiro.updates
 
 import android.app.Application
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -271,16 +270,14 @@ internal fun UpdateCard(
         }
     }
     val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    if (lookCard(modifier.fillMaxWidth().then(click).animateContentSize(), content)) return
+    if (lookCard(modifier.fillMaxWidth().then(click), content)) return
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = click
-                .animateContentSize()
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            modifier = click.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             content = content,
         )
     }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +32,7 @@ import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.chapters.sortModeLabel
 import neiro.library.SeriesKey
+import neiro.look.AlertDialog
 import neiro.look.LookIcon
 import neiro.look.lookColors
 import neiro.look.lookIcon

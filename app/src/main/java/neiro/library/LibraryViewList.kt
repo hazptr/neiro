@@ -1,29 +1,30 @@
 package neiro.library
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,21 +32,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.zIndex
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.presentation.core.util.isTabletUi
 import neiro.gestures.CoverAction
@@ -53,27 +57,31 @@ import neiro.gestures.GesturePreferences
 import neiro.home.HomePreferences
 import neiro.home.LocalBeside
 import neiro.look.Hold
+import neiro.look.LookMotion
 import neiro.look.appLook
 import neiro.look.lookColors
+import neiro.look.lookMotion
 import neiro.look.windowWidth
+import neiro.scroll.ScrollLabels
 import neiro.scroll.libraryLabels
 import neiro.tray.LibraryTray
 import neiro.tray.Tray
 import neiro.tray.TrayPlacing
 import neiro.tray.TrayRows
+import neiro.tray.TrayState
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
-import tachiyomi.presentation.core.components.FastScrollLazyColumn
-import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
+import tachiyomi.presentation.core.components.VerticalFastScroller
+import tachiyomi.presentation.core.components.VerticalGridFastScroller
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
 import kotlin.math.roundToInt
 
 /**
- * One view's series in the library's display mode, keyed by series, so a change of view shuffles them ([ViewShuffle]):
- * series in both views glide to their new places, the others shrink away or grow in. While searching, [after] ends it.
+ * One view's series in the library's display mode, keyed by series, so a change of view shuffles them: series in both
+ * views glide to their new places, the others go first and come last. While searching, [after] ends it.
  * [hasContinue] puts a button on the covers that reads on. [shift] moves it sideways, for a swipe between views.
  * [covered] is how much of it the header is over, in pixels.
  */
@@ -99,18 +107,16 @@ internal fun LibraryViewList(
     covered: () -> Int,
     tray: LibraryTray? = null,
 ) {
-    val slide = Modifier.graphicsLayer { translationX = shift() }
     val shuffle = remember { ViewShuffle() }
+    val motion = lookMotion
     // The view last shown survives leaving the screen, so coming back (from a series, another tab) keeps the place
     val shownView = rememberSaveable { mutableLongStateOf(viewId) }
-    // Started in composition, so series entering are hidden from their first frame; read unobserved, as it's written here
+    // In composition, for the series that enter with it; read unobserved, as it's written here
     if (Snapshot.withoutReadObservation { shownView.longValue } != viewId) {
         Snapshot.withoutReadObservation {
             val list = displayMode == LibraryDisplayMode.List
-            val first = if (list) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
             tray?.clear()
-            val span = if (list) 1 else gridState.layoutInfo.maxSpan.coerceAtLeast(1)
-            shuffle.start(items, first, span)
+            shuffle.start()
             if (list) listState.requestScrollToItem(0) else gridState.requestScrollToItem(0)
         }
         shownView.longValue = viewId
@@ -130,8 +136,10 @@ internal fun LibraryViewList(
             gridState.requestScrollToItem(0)
         }
     }
-    shuffle.shown(items)
-    LaunchedEffect(viewId) { shuffle.run() }
+    LaunchedEffect(viewId) {
+        withFrameNanos {}
+        shuffle.end()
+    }
 
     val isList = displayMode == LibraryDisplayMode.List
     val grid = LibraryGrid.of(displayMode)
@@ -144,6 +152,19 @@ internal fun LibraryViewList(
     // The trays to draw, in the order of the list, with the place of their series in it
     val open = tray?.placed(items).orEmpty()
     val labels = libraryLabels(items, sort, open, covered)
+    // What is under a tray goes down with its foot, on its layer
+    val slide: (Int) -> Modifier = { at ->
+        Modifier.graphicsLayer {
+            translationX = shift()
+            translationY = -unopened(open, at, tray?.span ?: 1, items.size)
+        }
+    }
+    val inRoom = tray?.inRoom ?: Modifier
+    // Read where the list is built, so the end of a way composes nothing else
+    val hasEnd = { (tray?.room ?: 0) > 0 }
+    val end: @Composable () -> Unit = {
+        Spacer(Modifier.height(with(LocalDensity.current) { (tray?.room ?: 0).toDp() }))
+    }
     val focus = LocalFocusManager.current
     val beside = LocalBeside.current
     val coverToPage = HomePreferences.instance.libraryCoverToPage.collectAsState().value || beside != null
@@ -189,30 +210,26 @@ internal fun LibraryViewList(
         }
     }
     if (isList) {
-        FastScrollLazyColumn(
-            modifier = Modifier.fillMaxSize().then(taps),
-            state = listState,
-            contentPadding = contentPadding + PaddingValues(bottom = 8.dp),
-            labels = labels,
-        ) {
+        LibraryColumn(listState, contentPadding + PaddingValues(bottom = 8.dp), labels, taps, inRoom) {
             withTrays(items.size, span = 1, open, { from, until ->
                 itemsIndexed(
                     items = items.subList(from, until),
                     key = { _, it -> it.id },
                     contentType = { _, _ -> "library_list_item" },
-                ) { i, it ->
-                    val moved = shuffled(shuffle, it.id, from + i, glides = tray?.isMoving != true)
-                    cell(slide.then(moved).fillMaxWidth(), it)
+                ) { at, it ->
+                    val moved = shuffled(shuffle, motion, glides = tray?.isMoving != true)
+                    cell(slide(from + at).then(moved).fillMaxWidth(), it)
                 }
             }) { opened, at ->
                 item(key = opened.key, contentType = TRAY) {
                     tray?.Content(opened, items[at], {
                         (grid.padding + LIST_COVER / 2).toPx()
-                    }, grid.after, slide)
+                    }, grid.after, slide(at))
                 }
             }
-            if (items.isEmpty()) item(key = EMPTY_KEY) { Box(slide) { empty() } }
-            if (after != null) item(key = AFTER_KEY) { Box(slide) { after() } }
+            if (items.isEmpty()) item(key = EMPTY_KEY) { Box(slide(0)) { empty() } }
+            if (after != null) item(key = AFTER_KEY) { Box(slide(items.size)) { after() } }
+            if (hasEnd()) item(key = TrayState.END) { end() }
         }
     } else {
         val width = windowWidth()
@@ -224,7 +241,7 @@ internal fun LibraryViewList(
         }
         // Not read from the layout where the list is built: that changes with every frame, and the list with it
         val span = tray?.span ?: 1
-        FastScrollLazyVerticalGrid(
+        LibraryCovers(
             columns = if (columns ==
                 0
             ) {
@@ -241,22 +258,22 @@ internal fun LibraryViewList(
                     },
                 )
             },
-            modifier = Modifier.fillMaxSize().then(taps),
             state = gridState,
             contentPadding = contentPadding + PaddingValues(grid.padding, GRID_TOP, grid.padding, grid.padding),
-            topContentPadding = contentPadding.calculateTopPadding(),
+            top = contentPadding.calculateTopPadding(),
+            between = grid.between,
             labels = labels,
-            // The space between rows is part of them, so a tray can open from nothing
-            horizontalArrangement = Arrangement.spacedBy(grid.between),
+            modifier = taps,
+            inRoom = inRoom,
         ) {
             withTrays(items.size, span, open, { from, until ->
                 itemsIndexed(
                     items = items.subList(from, until),
                     key = { _, it -> it.id },
                     contentType = { _, _ -> "library_grid_item" },
-                ) { i, it ->
-                    val moved = shuffled(shuffle, it.id, from + i, glides = tray?.isMoving != true)
-                    cell(slide.then(moved).padding(bottom = grid.after), it)
+                ) { at, it ->
+                    val moved = shuffled(shuffle, motion, glides = tray?.isMoving != true)
+                    cell(slide(from + at).then(moved).padding(bottom = grid.after), it)
                 }
             }) { opened, at ->
                 item(key = opened.key, span = { GridItemSpan(maxLineSpan) }, contentType = TRAY) {
@@ -265,40 +282,92 @@ internal fun LibraryViewList(
                         item = items[at],
                         cover = { width -> grid.middle(at % span, span, width, this) },
                         gap = grid.after,
-                        modifier = slide.edgeToEdge(grid.padding),
+                        modifier = slide(at).edgeToEdge(grid.padding),
                     )
                 }
             }
             val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-            if (items.isEmpty()) item(key = EMPTY_KEY, span = whole) { Box(slide) { empty() } }
-            if (after != null) item(key = AFTER_KEY, span = whole) { Box(slide) { after() } }
+            if (items.isEmpty()) item(key = EMPTY_KEY, span = whole) { Box(slide(0)) { empty() } }
+            if (after != null) item(key = AFTER_KEY, span = whole) { Box(slide(items.size)) { after() } }
+            if (hasEnd()) item(key = TrayState.END, span = whole) { end() }
         }
     }
 }
 
-/** A list item's part in the shuffle: its placement glides, and it fades and scales when it enters or leaves. */
-private fun LazyItemScope.shuffled(shuffle: ViewShuffle, id: Long, index: Int, glides: Boolean): Modifier {
-    val delay = shuffle.delay(index)
-    return Modifier
-        .animateItem(
-            fadeInSpec = null,
-            placementSpec = if (glides) tween<IntOffset>(ViewShuffle.MOVE_MS, delay, FastOutSlowInEasing) else null,
-            fadeOutSpec = tween(ViewShuffle.FADE_MS, delay),
-        )
-        .graphicsLayer { shuffle.apply(this, id, delay) }
+/** Mihon's `FastScrollLazyColumn` with trays: [inRoom] goes on the list, not on its scroller. */
+@Composable
+private fun LibraryColumn(
+    state: LazyListState,
+    contentPadding: PaddingValues,
+    labels: ScrollLabels,
+    modifier: Modifier,
+    inRoom: Modifier,
+    content: LazyListScope.() -> Unit,
+) = VerticalFastScroller(
+    listState = state,
+    modifier = Modifier.fillMaxSize().then(modifier),
+    topContentPadding = contentPadding.calculateTopPadding(),
+    endContentPadding = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+    labels = labels,
+) { LazyColumn(modifier = inRoom, state = state, contentPadding = contentPadding, content = content) }
+
+/** As [LibraryColumn], in place of `FastScrollLazyVerticalGrid`. */
+@Composable
+private fun LibraryCovers(
+    columns: GridCells,
+    state: LazyGridState,
+    contentPadding: PaddingValues,
+    top: Dp,
+    between: Dp,
+    labels: ScrollLabels,
+    modifier: Modifier,
+    inRoom: Modifier,
+    content: LazyGridScope.() -> Unit,
+) = VerticalGridFastScroller(
+    state = state,
+    modifier = Modifier.fillMaxSize().then(modifier),
+    topContentPadding = top,
+    labels = labels,
+) {
+    LazyVerticalGrid(
+        columns = columns,
+        modifier = inRoom,
+        state = state,
+        contentPadding = contentPadding,
+        // The space between rows is part of them, so a tray's height is all that comes with it
+        horizontalArrangement = Arrangement.spacedBy(between),
+        content = content,
+    )
 }
 
-/** A grid item's part in the shuffle, as [shuffled] for lists. */
-private fun LazyGridItemScope.shuffled(shuffle: ViewShuffle, id: Long, index: Int, glides: Boolean): Modifier {
-    val delay = shuffle.delay(index)
-    return Modifier
-        .animateItem(
-            fadeInSpec = null,
-            placementSpec = if (glides) tween<IntOffset>(ViewShuffle.MOVE_MS, delay, FastOutSlowInEasing) else null,
-            fadeOutSpec = tween(ViewShuffle.FADE_MS, delay),
-        )
-        .graphicsLayer { shuffle.apply(this, id, delay) }
+/** How far further up than in the list what is at [index] of [count] series is seen, for the [open] trays before it. */
+private fun unopened(open: List<Pair<Tray<*>, Int>>, index: Int, span: Int, count: Int): Float {
+    var sum = 0f
+    open.fastForEach { (tray, at) -> if (TrayPlacing.after(at, span, count) <= index) sum += tray.unopened }
+    return sum
 }
+
+/** A list item's part in the shuffle: it glides to its place, over those that enter, and fades when it leaves. */
+@Composable
+private fun LazyItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier =
+    Modifier
+        .zIndex(remember { shuffle.layer })
+        .animateItem(
+            fadeInSpec = motion.comes.takeIf { shuffle.isOn },
+            placementSpec = if (glides) motion.slide() else null,
+            fadeOutSpec = motion.goes,
+        )
+
+/** A grid item's part in the shuffle, as [shuffled] for lists. */
+@Composable
+private fun LazyGridItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier =
+    Modifier
+        .zIndex(remember { shuffle.layer })
+        .animateItem(
+            fadeInSpec = motion.comes.takeIf { shuffle.isOn },
+            placementSpec = if (glides) motion.slide() else null,
+            fadeOutSpec = motion.goes,
+        )
 
 /** [count] series in runs of [series], with a [tray] after the row, [span] across, of each one that is [open]. */
 internal inline fun <T> withTrays(
@@ -379,77 +448,21 @@ private const val TRAY = "neiro_tray"
 /** Where the first cover of the list starts too. */
 private val GRID_TOP = 8.dp
 
-/**
- * A change of view: series only in the new view grow and fade in, series only in the old one shrink (their fade is the
- * list's own), each starting [STAGGER_MS] after the row above it, counted from the first row in sight. One clock drives
- * them all, read only when drawing, so a large library animates without recomposing.
- */
-@Stable
+/** A change of view, while the new one's series are built: only then do those that weren't in the last fade in. */
 private class ViewShuffle {
-    private val elapsed = mutableFloatStateOf(TOTAL_MS.toFloat())
-    private var shown: Set<Long> = emptySet()
-    private var entering: Set<Long> = emptySet()
-    private var leaving: Set<Long> = emptySet()
-    private var firstRow = 0
-    private var span = 1
+    var isOn = false
+        private set
 
-    /** Starts a change of view to [items], from what was shown, with [first] the list's item in sight first. */
-    fun start(items: List<LibraryItem>, first: Int, span: Int) {
-        val next = items.mapTo(HashSet(items.size)) { it.id }
-        // The first view shown just appears
-        if (shown.isNotEmpty()) {
-            entering = next - shown
-            leaving = shown - next
-            elapsed.floatValue = 0f
-        }
-        this.span = span
-        firstRow = first / span
+    /** What is built from here on lies under what was there before. */
+    var layer = 0f
+        private set
+
+    fun start() {
+        isOn = true
+        layer--
     }
 
-    /** Notes the series shown now, for the next change of view. */
-    fun shown(items: List<LibraryItem>) {
-        shown = items.mapTo(HashSet(items.size)) { it.id }
-    }
-
-    /** Runs the change started, if any. */
-    suspend fun run() {
-        if (elapsed.floatValue >= TOTAL_MS) return
-        animate(0f, TOTAL_MS.toFloat(), animationSpec = tween(TOTAL_MS, easing = LinearEasing)) { value, _ ->
-            elapsed.floatValue = value
-        }
-        entering = emptySet()
-        leaving = emptySet()
-    }
-
-    /** The delay of the series at [index] while a change runs (by its row in sight), else none. */
-    fun delay(index: Int): Int {
-        if (Snapshot.withoutReadObservation { elapsed.floatValue } >= TOTAL_MS) return 0
-        val row = (index / span - firstRow).coerceIn(0, MAX_ROWS)
-        return row * STAGGER_MS
-    }
-
-    /** Scales and fades [layer], series [id]'s, as the change runs, starting after [delay]. */
-    fun apply(layer: GraphicsLayerScope, id: Long, delay: Int) {
-        val time = elapsed.floatValue
-        val entering = id in entering
-        if (!entering && id !in leaving) return
-        val fraction = FastOutSlowInEasing.transform(((time - delay) / FADE_MS).coerceIn(0f, 1f))
-        if (entering) {
-            layer.alpha = fraction
-            layer.scaleX = ENTER_SCALE + (1 - ENTER_SCALE) * fraction
-        } else {
-            layer.scaleX = 1 - (1 - LEAVE_SCALE) * fraction
-        }
-        layer.scaleY = layer.scaleX
-    }
-
-    companion object {
-        const val FADE_MS = 200
-        const val MOVE_MS = 220
-        const val STAGGER_MS = 20
-        private const val MAX_ROWS = 4
-        private const val TOTAL_MS = MOVE_MS + MAX_ROWS * STAGGER_MS
-        private const val ENTER_SCALE = 0.85f
-        private const val LEAVE_SCALE = 0.8f
+    fun end() {
+        isOn = false
     }
 }

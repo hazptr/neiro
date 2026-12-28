@@ -5,13 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,9 +112,14 @@ import neiro.look.appLook
 import neiro.look.barsStay
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
-import neiro.look.rememberStill
+import neiro.look.lookMotion
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
+import neiro.messages.MessagesOver
+import neiro.selection.LocalTabsPlace
+import neiro.selection.TabsPlace
+import neiro.selection.rememberPicking
+import neiro.selection.untouched
 import neiro.settings.hasNewSettings
 import neiro.setup.Need
 import neiro.setup.NeedLineOverTabs
@@ -314,12 +315,16 @@ internal fun HomeLayout(
     val pages = remember(tabs, words) { tabs.flatMap { if (it == HomeRoute) words else listOf(it) } }
     val currentIndex = pages.indexOf(tabNavigator.current).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = currentIndex) { pages.size }
-    FollowTab(tabNavigator, pages, words, currentIndex, pagerState)
+    val turn = remember(pagerState) { TabTurn(pagerState) }
+    FollowTab(tabNavigator, pages, words, currentIndex, pagerState, turn)
 
     val bars = rememberSaveable(saver = HomeBars.Saver) { HomeBars() }
     val latestPages by rememberUpdatedState(pages)
     LaunchedEffect(bars, pagerState) {
-        snapshotFlow { latestPages.getOrNull(pagerState.settledPage) }.filterNotNull().collect(bars::show)
+        // The page left keeps its bars as they are
+        snapshotFlow { if (turn.left == null) latestPages.getOrNull(pagerState.settledPage) else null }
+            .filterNotNull()
+            .collect(bars::show)
     }
     val between = remember(bars, pagerState) {
         { part: BarScroll.() -> Float ->
@@ -334,6 +339,7 @@ internal fun HomeLayout(
         if (!it.visible && !selecting) goneBefore = between(BarScroll::footGone)
         selecting = !it.visible
     }
+    val picking = rememberPicking(selecting)
     val footGone = { if (selecting) goneBefore else between(BarScroll::footGone) }
 
     val shownPage = pages.getOrElse(pagerState.currentPage) { pages[currentIndex] }
@@ -358,8 +364,8 @@ internal fun HomeLayout(
 
     // Read at layout time, so the bar sliding away relayouts the tabs without recomposing them
     val barHeight = remember { mutableIntStateOf(0) }
-    val barShown by rememberUpdatedState(!selecting)
-    val barInsets = remember { FloatingBarInsets { if (barShown) barHeight.intValue else 0 } }
+    // What can be done with what is picked is as high, so nothing in the page moves
+    val barInsets = remember { FloatingBarInsets { barHeight.intValue } }
     // The series has the window's end
     val beside = LocalBeside.current?.open != null
     val window = wholeWindow()
@@ -375,13 +381,26 @@ internal fun HomeLayout(
         }.coerceAtLeast(0)
     }
     SideEffect { bars.way = { way() } }
+    MessagesOver {
+        when {
+            footGone() >= 1f && !selecting -> barHeight.intValue - way()
+            else -> barHeight.intValue
+        }
+    }
     val stays = barsStay() || selecting
     val swiped = {
         swipedTo(pagerState.currentPage, pagerState.currentPageOffsetFraction) { page ->
             pages.getOrNull(page)?.let { tabs.indexOf(if (it in words) HomeRoute else it) }
         }
     }
-    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, barMetrics(barSize), named, onTab, holds)
+    val metrics = barMetrics(barSize)
+    val tabStyle = appLook.barStyle(metrics)
+    val latestGone by rememberUpdatedState(footGone)
+    val tabsPlace = remember(tabStyle, atSide) {
+        if (atSide) return@remember null
+        TabsPlace(tabStyle, height = { barHeight.intValue - needLineHeight.intValue }, gone = { latestGone() })
+    }
+    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, metrics, named, onTab, holds, picking::value)
     val categories by preferences.sideCategories.collectAsState()
     val inBar = atSide && categories != SideCategories.HEADER
     // Without categories there is only All, which Library is
@@ -398,9 +417,10 @@ internal fun HomeLayout(
     val shownPages: @Composable () -> Unit = {
         val homeWords = rememberHomeWords()
         Box(Modifier.fillMaxSize()) {
-            TabPager(pages, pagerState, userScrollEnabled = swipe && !selecting) { tab ->
+            TabPager(pages, pagerState, turn, userScrollEnabled = swipe && !selecting) { tab ->
                 CompositionLocalProvider(
                     LocalFloatingBarInsets provides barInsets,
+                    LocalTabsPlace provides tabsPlace,
                     LocalViewsAtSide provides (sideTree != null),
                     LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
@@ -414,36 +434,24 @@ internal fun HomeLayout(
             }
             if (words.size > 1 && HomeRoute in tabs) {
                 val first = pages.indexOf(HomeRoute)
+                val at = { pagerState.currentPage + pagerState.currentPageOffsetFraction - first }
+                val position = { turn.wordsAt(at(), words) }
                 HomeWordsRow(
                     words = homeWords,
                     pages = words,
-                    selected = pagerState.currentPage - first,
-                    position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - first },
+                    selected = (pagerState.currentPage - first).takeIf { it in words.indices || turn.left !in words }
+                        ?: words.indexOf(turn.left),
+                    position = position,
+                    mark = { turn.markAt(at(), words) },
+                    seen = { turn.wordsSeen(at(), words) },
                     cutout = cutout,
                     newCount = newCount(),
                     reading = bars.of(HomeRoute),
-                    gone = {
-                        val at = pagerState.currentPage + pagerState.currentPageOffsetFraction - first
-                        bars.between(words, at, BarScroll::headerGone)
-                    },
+                    gone = { bars.between(words, position(), BarScroll::headerGone) },
                     // Only Reading does something when picked again: the lists' tabs go elsewhere then
                     onSelect = { if (it == HomeRoute || it != tabNavigator.current) onTab(it) },
                 )
             }
-        }
-    }
-
-    val foot: @Composable BoxScope.(@Composable () -> Unit) -> Unit = { bar ->
-        AnimatedVisibility(
-            visible = !selecting,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .onSizeChanged { barHeight.intValue = it.height }
-                .graphicsLayer { translationY = footGone() * way() },
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            bar()
         }
     }
 
@@ -460,13 +468,19 @@ internal fun HomeLayout(
                 .then(if (atSide) Modifier.consumeWindowInsets(stripInsets()) else Modifier)
             EdgedPane(start = atSide, end = false, page) {
                 shownPages()
-                foot {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { barHeight.intValue = it.height }
+                        .graphicsLayer { translationY = footGone() * way() },
+                ) {
+                    val givesWay = Modifier.untouched(selecting).then(appLook.actionsCover(picking::value))
                     if (!atSide) {
-                        PlacedBar(bar, need, isWide, footGone)
+                        PlacedBar(bar, need, isWide, givesWay, footGone)
                     } else if (need != null) {
                         val end = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                             .only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
-                        NeedLineOverTabs(need, Modifier.background(lookColors.bg).windowInsetsPadding(end))
+                        NeedLineOverTabs(need, givesWay.background(lookColors.bg).windowInsetsPadding(end))
                     }
                 }
             }
@@ -482,7 +496,9 @@ private fun FollowTab(
     words: List<TopLevelRoute>,
     currentIndex: Int,
     pagerState: PagerState,
+    turn: TabTurn,
 ) {
+    val motion = lookMotion
     // The list changes while the effects below run: the user rearranges tabs, a hidden tab is opened and closed
     val latestPages by rememberUpdatedState(pages)
     LaunchedEffect(pagerState) {
@@ -495,17 +511,16 @@ private fun FollowTab(
         while (pagerState.settledPage != currentIndex) {
             // A drag in progress takes precedence and cancels the scroll; try again once it ends
             try {
-                // The words' mark goes along from one of them to another
-                if (pages.getOrNull(pagerState.settledPage) in words && pages[currentIndex] in words) {
-                    pagerState.animateScrollToPage(currentIndex)
-                } else {
-                    pagerState.scrollToPage(currentIndex)
-                }
+                turn.start(pages.getOrNull(pagerState.currentPage), pages[currentIndex], words)
+                pagerState.scrollToPage(currentIndex)
             } catch (e: CancellationException) {
                 ensureActive()
+                turn.end()
                 snapshotFlow { pagerState.isScrollInProgress }.first { !it }
             }
         }
+        launch { turn.slideWords(motion) }
+        turn.run(pages[currentIndex], motion)
     }
 }
 
@@ -552,11 +567,11 @@ private fun extensionUpdates(): TabMark? {
 private fun TabPager(
     pages: List<TopLevelRoute>,
     state: PagerState,
+    turn: TabTurn,
     userScrollEnabled: Boolean,
     content: @Composable (TopLevelRoute) -> Unit,
 ) {
     val stateHolder = rememberSaveableStateHolder()
-    val isStill = rememberStill()
     // The page the app opens on, or comes back to from a series, is there at once
     val isShown = remember { booleanArrayOf(false) }
     LaunchedEffect(isShown) {
@@ -571,10 +586,11 @@ private fun TabPager(
     ) { page ->
         val tab = pages[page]
         val fill = remember { TabFill(isIn = !isShown[0]) }
-        LaunchedEffect(fill) { fill.run(isStill) }
+        TurnsWith(turn, tab, fill)
+        LaunchedEffect(fill) { fill.run() }
         stateHolder.SaveableStateProvider(tab.toString()) {
             CompositionLocalProvider(LocalTabFill provides fill) {
-                Box(Modifier.fillMaxSize().then(fill.modifier)) { if (fill.isBuilt) content(tab) }
+                Box(turn.page(tab, page).fillMaxSize()) { if (fill.isBuilt) content(tab) }
             }
         }
     }
@@ -582,17 +598,23 @@ private fun TabPager(
 
 /**
  * The [bar], clear of the screen's edges, over it what runs, [need]; in a wide window at its start. The tabs fade out
- * under that one as far as they are [gone].
+ * under that one as far as they are [gone]; [tabs] goes on them.
  */
 @Composable
-internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean, gone: () -> Float = { 0f }) {
+internal fun PlacedBar(
+    bar: LookBar,
+    need: Need?,
+    isWide: Boolean,
+    tabs: Modifier = Modifier,
+    gone: () -> Float = { 0f },
+) {
     val margin = appLook.margin
     val floats = appLook.barStyle(bar.metrics).floats
     val isClear = floats && need == null
     Column {
         if (need != null) NeedLineOverTabs(need, Modifier.background(lookColors.bg))
         BoxWithConstraints(
-            Modifier
+            tabs
                 .fillMaxWidth()
                 // Taps between the tabs stay with the bar, and the page doesn't show under a line
                 .then(if (isClear) Modifier else Modifier.background(lookColors.bg).pointerInput(Unit) {})

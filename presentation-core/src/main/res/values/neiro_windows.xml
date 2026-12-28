@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A window whose content opens by itself, and fades away -->
+    <style name="NeiroWindow" parent="">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/neiro_window_out</item>
+    </style>
+
+    <style name="NeiroWindow.FadesIn">
+        <item name="android:windowEnterAnimation">@anim/neiro_window_in</item>
+    </style>
+</resources>

@@ -98,14 +98,15 @@ fun storyTail(list: LazyListScope, story: Story) = with(list) {
         )
         Spacer(appLook.rail(rail, appLook.margin + RAIL).fillMaxWidth().height(appLook.railRoom))
     }
+    story.view.unfolds.end(this)
 }
 
 internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
-    if (story.isRead) return@with
-    item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
+    if (!story.isRead) item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
+    story.view.unfolds.end(this)
 }
 
 /** The series' own side where the screen has room for two. */

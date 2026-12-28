@@ -2,11 +2,6 @@ package neiro.migration
 
 import android.os.SystemClock
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,8 +48,10 @@ import neiro.look.LookChangeHost
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.match.MatchSheetHost
+import neiro.messages.messagesOverThis
 import neiro.oldmusic.OldMusicHost
 import neiro.setup.needLineHeight
+import neiro.ui.ComesAndGoes
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
 import tachiyomi.i18n.MR
@@ -124,11 +121,11 @@ private fun ResultPill(requests: MigrationMessages) {
     }
     val margin = appLook.margin
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = visible || moving != null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+        val isThere = visible || moving != null
+        ComesAndGoes(
+            message = Unit.takeIf { isThere },
             modifier = Modifier
+                .then(messagesOverThis(isThere))
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(
@@ -137,7 +134,7 @@ private fun ResultPill(requests: MigrationMessages) {
                     bottom = PillLift + with(LocalDensity.current) { needLineHeight.intValue.toDp() },
                 ),
         ) {
-            val message = moving ?: shown ?: return@AnimatedVisibility
+            val message = moving ?: shown ?: return@ComesAndGoes
             Pill(message, navigator, onDismiss = { dismissed.trySend(Unit) })
         }
     }

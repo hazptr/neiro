@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavMetadataKey
 import androidx.navigation3.runtime.contains
@@ -21,8 +22,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import mihon.presentation.core.util.isTabletUi
-import soup.compose.material.motion.animation.materialSharedAxisX
-import soup.compose.material.motion.animation.rememberSlideDistance
+import neiro.look.pageMotion
 import tachiyomi.presentation.core.components.TwoPanelBox
 
 val LocalBackButtonVisibility = compositionLocalOf { true }
@@ -44,15 +44,13 @@ data class TwoPaneSettingsScene<T : Any>(
             startContent = { firstEntry.Content() },
             endContent = {
                 CompositionLocalProvider(LocalBackButtonVisibility provides false) {
-                    val slideDistance = rememberSlideDistance()
+                    val pages = pageMotion()
                     AnimatedContent(
                         targetState = secondEntry to detailDepth,
+                        modifier = Modifier.clipToBounds(),
                         contentKey = { (entry) -> entry.contentKey },
                         transitionSpec = {
-                            materialSharedAxisX(
-                                forward = targetState.second >= initialState.second,
-                                slideDistance = slideDistance,
-                            )
+                            pages.within(from = initialState.second, to = targetState.second)
                         },
                     ) { (entry) ->
                         entry.Content()

@@ -26,4 +26,15 @@ class StoryViewTest {
         turned.isOpen(uploads) shouldBe true
         turned.isOpen(SeriesUploads(Manga.create(), ChapterCopies(third, emptyList()))) shouldBe false
     }
+
+    @Test
+    fun `uploads are listed as long as they are open`() {
+        val (first, second) = (1L..2L).map { Chapter.create().copy(id = it) }
+        val uploads = SeriesUploads(Manga.create(), ChapterCopies(first, listOf(second)))
+        val view = StoryView(foldOpen = true)
+        view.toggle(uploads)
+        view.lists(uploads) shouldBe true
+        view.toggle(uploads)
+        view.lists(uploads) shouldBe false
+    }
 }

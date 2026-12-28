@@ -66,6 +66,8 @@ import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookListHeading
+import neiro.look.pickedRow
+import neiro.look.turningColor
 import neiro.preview.ChapterCounts
 import neiro.preview.ChapterRow
 import neiro.preview.GroupCredit
@@ -81,7 +83,6 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.selectedBackground
 
 /** What the row of [item] shows besides what Mihon passes it. */
 @Composable
@@ -151,7 +152,16 @@ fun ChapterLine(
     val colors = lookColors
     val isQuiet = read || row.locked
     // Told from the unread at a glance, also where the look's quiet text is nearly as light
-    val quiet = if (read) colors.done else colors.mid
+    val quiet = turningColor(if (read) colors.done else colors.mid)
+    val ink = turningColor(
+        if (!isQuiet) {
+            colors.ink
+        } else if (read) {
+            colors.done
+        } else {
+            colors.mid
+        },
+    )
     val name = remember(title, row.number) { titleWithout(title, row.number) }
     val shownDate = date.takeIf { row.isDated && it != stringResource(MR.strings.not_applicable) }
     // Without a name of its own its number is the title, and the rest one line beside it
@@ -160,7 +170,7 @@ fun ChapterLine(
     val unread = stringResource(MR.strings.unread)
     Row(
         modifier = Modifier
-            .selectedBackground(selected)
+            .pickedRow(selected)
             .storyRail(row, read, cover)
             .semantics {
                 this.selected = selected
@@ -191,7 +201,7 @@ fun ChapterLine(
                     Text(
                         text = name,
                         modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = title },
-                        color = if (isQuiet) quiet else colors.ink,
+                        color = ink,
                         style = look.fitted(MaterialTheme.typography.bodyLarge, name),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

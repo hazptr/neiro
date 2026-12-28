@@ -83,6 +83,7 @@ import neiro.look.LookEasing
 import neiro.look.LookReaderBars
 import neiro.look.localDigits
 import neiro.look.lookColors
+import neiro.messages.messagesOverBar
 import neiro.reader.titleTouch
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -125,7 +126,7 @@ internal fun LineReaderBars(bars: LookReaderBars) {
             enter = slideInVertically(slide) { it } + fadeIn(fade),
             exit = slideOutVertically(slide) { it } + fadeOut(fade),
         ) {
-            Column {
+            Column(messagesOverBar()) {
                 if (bars.showAutoScrollControls && horizontal) {
                     AutoScrollControls(
                         onFaster = bars.onAutoScrollFaster,

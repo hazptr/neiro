@@ -84,14 +84,13 @@ internal fun Hero(
     next: (@Composable (cover: Dp) -> Unit)?,
     onPictureHeight: (Int) -> Unit,
 ) {
-    val frame = remember { PictureFrame() }
     SubcomposeLayout { constraints ->
         val width = constraints.maxWidth
         fun part(part: HeroPart, high: Int? = null, content: @Composable () -> Unit) =
             subcompose(part, content).single()
                 .measure(if (high == null) Constraints.fixedWidth(width) else Constraints.fixed(width, high))
 
-        val text = part(HeroPart.TEXT) { HeroText(series, pager, frame, actions) }
+        val text = part(HeroPart.TEXT) { HeroText(series, pager, actions) }
         val strip = if (series.size > 1) part(HeroPart.STRIP) { CoverStrip(series, pager, actions) } else null
         val fit = homeFit(
             width = width,
@@ -101,7 +100,7 @@ internal fun Hero(
             next = next?.let { part(HeroPart.NEXT_ROOM) { TryNextRoom(Modifier.onlyMeasured()) }.height },
         )
         val picture = part(HeroPart.PICTURE, fit.picture) {
-            HeroPicture(series, pager, frame, actions, Modifier.onSizeChanged { onPictureHeight(it.height) })
+            HeroPicture(series, pager, actions, Modifier.onSizeChanged { onPictureHeight(it.height) })
         }
         val under = next?.let { part(HeroPart.NEXT) { Column { it(fit.cover.toDp()) } } }
         val parts = listOfNotNull(picture, text, strip.takeIf { fit.hasStrip }, under)
@@ -120,7 +119,6 @@ private enum class HeroPart { TEXT, STRIP, NEXT_ROOM, PICTURE, NEXT }
 private fun HeroPicture(
     series: List<HomeSeries>,
     pager: PagerState,
-    frame: PictureFrame,
     actions: HomeActions,
     modifier: Modifier,
 ) {
@@ -129,7 +127,6 @@ private fun HeroPicture(
     Pictures(
         series = series,
         pager = pager,
-        frame = frame,
         actions = actions,
         modifier = modifier.then(appLook.pictureEdge(PictureEdge.FOOT, item.share?.toFloat() ?: 0f, color)),
     )
@@ -137,7 +134,7 @@ private fun HeroPicture(
 
 /** What the picture is of, Continue and Home's words. */
 @Composable
-private fun HeroText(series: List<HomeSeries>, pager: PagerState, frame: PictureFrame, actions: HomeActions) {
+private fun HeroText(series: List<HomeSeries>, pager: PagerState, actions: HomeActions) {
     val item = series.getOrNull(pager.targetPage) ?: series.first()
     val cover = movingCoverColors(item.cover)
     val look = appLook
@@ -147,7 +144,7 @@ private fun HeroText(series: List<HomeSeries>, pager: PagerState, frame: Picture
         val toRead = item.takeUnless { it.isUpToDate } ?: series.firstOrNull { !it.isUpToDate }
         if (toRead != null) {
             val button = continueButton(toRead, cover) {
-                actions.read(toRead, toRead.page?.file?.let(PageImages::get), frame.rect)
+                actions.read(toRead, toRead.page?.file?.let(PageImages::get))
             }
             val room = if (item.isUpToDate) Modifier.onlyMeasured() else Modifier
             look.mainButton(button, room.padding(top = 12.dp))

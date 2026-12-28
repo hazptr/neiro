@@ -79,6 +79,11 @@ fun MangaBottomActionMenu(
     onDownloadClicked: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
 ) {
+    val own = neiro.selection.chapterActions(
+        visible, modifier, onBookmarkClicked, onRemoveBookmarkClicked, onMarkAsReadClicked, onMarkAsUnreadClicked,
+        onMarkPreviousAsReadClicked, onDownloadClicked, onDeleteClicked,
+    )
+    if (own) return
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(expandFrom = Alignment.Bottom),
@@ -242,6 +247,17 @@ fun LibraryBottomActionMenu(
     onMigrateClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val own = neiro.selection.seriesActions(
+        visible,
+        modifier,
+        onChangeCategoryClicked,
+        onMarkAsReadClicked,
+        onMarkAsUnreadClicked,
+        onDownloadClicked,
+        onDeleteClicked,
+        onMigrateClicked,
+    )
+    if (own) return
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(animationSpec = tween(delayMillis = 300)),
