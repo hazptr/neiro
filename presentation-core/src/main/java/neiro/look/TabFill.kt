@@ -1,41 +1,58 @@
 package neiro.look
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 
 /**
- * A tab opened over another: its ground is there in the next frame, what stands on it is built after that and fades in,
+ * A tab opened over another, which is still seen until all of this one [isWhole]: it is built after the frame of the tap,
  * its list from the top down ([ListFill]). One that [isIn] already is built at once.
  */
 @Stable
 class TabFill(isIn: Boolean) {
     var isBuilt by mutableStateOf(isIn)
         private set
-
-    private val fade = FadeIn(isIn)
-    val modifier: Modifier get() = fade.modifier
+    private var isLaidOut = isIn
 
     /** The tab's first list, until it has come: later ones are built at once. */
-    private var list: ListFill? = if (isIn) null else ListFill()
+    private var next: ListFill? = if (isIn) null else ListFill()
+    private var list: ListFill? = null
 
-    internal fun takeList(): ListFill? = list.also { list = null }
+    /** How much of it still loads. */
+    internal var loading = 0
 
-    suspend fun run(isStill: Boolean) {
+    /** Asked in every frame, not observed. */
+    val isWhole: Boolean get() = isLaidOut && loading == 0 && list?.isWhole != false
+
+    internal fun takeList(): ListFill? = next?.also {
+        list = it
+        next = null
+    }
+
+    suspend fun run() {
         if (isBuilt) return
-        // The ground is drawn in this frame
         withFrameNanos {}
         isBuilt = true
-        fade.run(isStill)
+        // Only then is it known what it has
+        withFrameNanos {}
+        isLaidOut = true
+    }
+}
+
+/** While this is there and [isOn], the tab it is on isn't whole. */
+@Composable
+fun KeepsLastTab(isOn: Boolean = true) {
+    val fill = LocalTabFill.current ?: return
+    if (!isOn) return
+    DisposableEffect(fill) {
+        fill.loading++
+        onDispose { fill.loading-- }
     }
 }
 
@@ -48,11 +65,10 @@ val LocalTabFill = compositionLocalOf<TabFill?> { null }
  */
 @Stable
 class ListFill {
-    private val fade = FadeIn(isIn = false)
-    internal val modifier: Modifier get() = fade.modifier
-
     /** How high it may be, 0 for not built yet, [WHOLE] for all its room. */
     private var shown by mutableIntStateOf(0)
+
+    internal val isWhole: Boolean get() = shown == WHOLE
 
     // Noted while it is measured, for the frame after
     private var room = 0
@@ -73,10 +89,9 @@ class ListFill {
         slowest = maxOf(slowest, nanos / more.toFloat())
     }
 
-    internal suspend fun run(isStill: Boolean): Unit = coroutineScope {
+    internal suspend fun run() {
         // What is over the list is drawn first
         while (room == 0) withFrameNanos {}
-        launch { fade.run(isStill) }
         while (shown != WHOLE) {
             withFrameNanos { shown = next(measured, slowest, room) }
         }
@@ -100,28 +115,5 @@ class ListFill {
             val next = measured + fits.coerceAtMost(room.toFloat()).toInt().coerceAtLeast(least)
             return if (next >= room) WHOLE else next
         }
-    }
-}
-
-/** The frame that builds what fades in may take long: nothing of the fade is skipped for it. */
-private class FadeIn(isIn: Boolean) {
-    private var seen by mutableFloatStateOf(if (isIn) 1f else 0f)
-    val modifier: Modifier = Modifier.graphicsLayer { alpha = seen }
-
-    suspend fun run(isStill: Boolean) {
-        if (isStill) seen = 1f
-        var last = 0L
-        while (seen < 1f) {
-            withFrameNanos { now ->
-                val millis = if (last == 0L) FRAME_MS else ((now - last) / 1e6f).coerceAtMost(FRAME_MS * 2)
-                seen = (seen + millis / WHOLE_MS).coerceAtMost(1f)
-                last = now
-            }
-        }
-    }
-
-    private companion object {
-        const val WHOLE_MS = 70f
-        const val FRAME_MS = 1000 / 60f
     }
 }

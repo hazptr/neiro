@@ -499,8 +499,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   library search event still goes to Library. The saved bar is `pref_neiro_tabs`; `HomePreferences.carryOldTabs` (at
   each start, for restored backups) turns the six tabs' `pref_neiro_tab_order` and `pref_neiro_hidden_tabs` into it, and
   keeps the old bar in `neiro_old_tabs` for setup's Library first.
-  A tab opened over another is built after its ground is there (`neiro.look.TabFill`), its first list from the top down over
-  several frames (`ListFill`, in Neiro's scroller). So nothing that grows with the library, the updates or the extensions is worked
+  A tab opened over another is built after the frame of the tap (`neiro.look.TabFill`), its first list from the top down over
+  several frames (`ListFill`, in Neiro's scroller). The page before stays over it until it is whole (`neiro.home.TabTurn`),
+  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. So nothing that grows with the library, the updates or the extensions is worked
   out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
   `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
   `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.
@@ -568,6 +569,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **What the reader leaves for Home:** `neiro.home.HomeReader` keeps the page a series was left on.
   `ReaderActivity.onCreate` calls `HomeReader.attach(this) { viewer }` after `LockedSeries.guardReader`, and `finish`
   ends with `HomeReader.onFinish(this)`.
+- **How things move** (`neiro.look.LookMotion`, no hook): the times and curves of each look, the only place for them.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.

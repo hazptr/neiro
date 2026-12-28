@@ -129,7 +129,8 @@ internal fun HomeWordsSlot(modifier: Modifier) {
 
 /**
  * The words for [pages] over them. [position] is the page shown, with the part of the way to the next; below 0 and past
- * the last, the words leave with their page. [newCount] is how many chapters are new.
+ * the last, the words leave with their page. The [mark] may still be on its way there. [newCount] is how many chapters
+ * are new.
  */
 @Composable
 internal fun HomeWordsRow(
@@ -137,6 +138,9 @@ internal fun HomeWordsRow(
     pages: List<TopLevelRoute>,
     selected: Int,
     position: () -> Float,
+    mark: () -> Float,
+    /** How much of them is there. */
+    seen: () -> Float,
     /** The camera's place at the sides of the pages. */
     cutout: WindowInsets,
     newCount: Int,
@@ -178,7 +182,7 @@ internal fun HomeWordsRow(
             )
         },
         selected = selected.coerceIn(0, last),
-        place = position,
+        place = mark,
         end = end,
         modifier = Modifier
             // Before the page they're over
@@ -194,7 +198,7 @@ internal fun HomeWordsRow(
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val aside = (away * constraints.maxWidth).roundToInt() * if (layoutDirection.isRtl) -1 else 1
                     if (away > -1f && away < 1f) {
-                        placeable.place(place.left - aside, place.top - gone().roundToInt())
+                        placeable.placeWithLayer(place.left - aside, place.top - gone().roundToInt()) { alpha = seen() }
                     }
                 }
             }

@@ -79,6 +79,7 @@ import neiro.discover.TryNext
 import neiro.discover.TryNextSeries
 import neiro.library.AddSeriesDialogs
 import neiro.library.SeriesKey
+import neiro.look.KeepsLastTab
 import neiro.look.LocalBarScroll
 import neiro.look.PictureEdge
 import neiro.look.WORDS_HEIGHT
@@ -120,6 +121,7 @@ fun HomeTab() {
     val scroll = words?.scroll ?: rememberScrollState()
 
     val isRead = content != null
+    KeepsLastTab(!isRead)
     LaunchedEffect(isRead) {
         val first = content ?: return@LaunchedEffect
         // The splash goes when the picture is there too, not before it

@@ -29,6 +29,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import neiro.look.KeepsLastTab
 import neiro.look.lookColors
 import tachiyomi.domain.manga.model.MangaCover
 import java.util.concurrent.ConcurrentHashMap
@@ -65,6 +66,7 @@ internal fun rememberCoverColors(cover: MangaCover): CoverColors {
 internal fun movingCoverColors(cover: MangaCover): CoverColors {
     val colors = lookColors
     val to = rememberCoverColors(cover).let { if (it.isLoaded) it else CoverColors(colors.mid, colors.bg, false) }
+    KeepsLastTab(!to.isLoaded)
     val spec = if (to.isLoaded) tween<Color>(250) else snap()
     val container by animateColorAsState(to.container, spec, label = "coverColor")
     val content by animateColorAsState(to.content, spec, label = "coverText")

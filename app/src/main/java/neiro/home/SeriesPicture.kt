@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import neiro.look.KeepsLastTab
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.Banner
@@ -165,6 +166,7 @@ internal fun SeriesPicture(series: HomeSeries, modifier: Modifier, named: Boolea
         banner != null -> Shown.Wide(banner)
         else -> Shown.Cover
     }
+    KeepsLastTab(shown == null)
     // Another one fades in over the one before, which stays under it until then: no dip in between
     val layers = remember { mutableStateListOf<Layer>().apply { if (shown != null) add(Layer(shown, Animatable(1f))) } }
     LaunchedEffect(shown) {

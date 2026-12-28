@@ -374,7 +374,10 @@ fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modi
     LocalLookParts.current.empty(message, actions, modifier)
 
 @Composable
-fun lookLoading(modifier: Modifier): Boolean = LocalLookParts.current.loading(modifier)
+fun lookLoading(modifier: Modifier): Boolean {
+    KeepsLastTab()
+    return LocalLookParts.current.loading(modifier)
+}
 
 @Composable
 fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier, behind: Dp = 0.dp): Boolean =
