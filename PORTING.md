@@ -920,6 +920,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   line and `story.view.touches.on` on both lists, `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check,
   or the row would push the page. `BrowseSourceComfortableGrid`, `BrowseSourceCompactGrid` and `BrowseSourceList` take
   `state`, `modifier` and `items` from `ask`, `BrowseSourceScreen` has one `TrackMessages` line.
+  `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores the source's tracker ids.
 - **Tracker search:** `neiro.track.EntrySearch` is one search over all trackers a series isn't on, `TrackingSearch.kt` draws
   it, `SameSeries` has the order and what is selected from the start. It opens from the tray, the row on the series page
   (`AskTracking.isTrackable`) and the tracking sheet; what it tracks goes through `AutoTracking.track`. No hooks of its own.

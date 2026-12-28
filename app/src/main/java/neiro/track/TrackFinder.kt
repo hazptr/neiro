@@ -108,7 +108,8 @@ class TrackFinder(
         return linked.firstNotNullOfOrNull { (other, id) -> idsBy(other, id)[site] }
     }
 
-    private fun named(manga: Manga): Map<MangaTracker, String> =
+    /** The ids the source of [manga] names. */
+    fun named(manga: Manga): Map<MangaTracker, String> =
         manga.trackers.mapValues { (site, id) ->
             MangaBakaCatalog.idOn(site, id.trim())
         }.filterValues { it.isNotEmpty() }

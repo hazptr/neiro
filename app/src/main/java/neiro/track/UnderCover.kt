@@ -43,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -170,7 +171,8 @@ internal fun AskOnPage(story: Story) {
             }
             launch { tracking.followAdded(::isFree) { shown.openTray() } }
             val _ = snapshotFlow { SeriesOpening.move?.isMoving == true }.first { !it }
-            tracking.opened(::isFree) { shown.openTray() }
+            // Its source may name it on a tracker only now
+            snapshotFlow { shown.manga.trackers }.collectLatest { tracking.opened(::isFree) { shown.openTray() } }
         }
     }
     LaunchedEffect(tracking.isOpen) {

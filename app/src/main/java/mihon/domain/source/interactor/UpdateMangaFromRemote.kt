@@ -82,6 +82,7 @@ class UpdateMangaFromRemote(
                     fetchedManga
                 } else {
                     manga.toSManga().apply { memo = fetchedManga.memo }
+                        .also { neiro.track.SourceLink.keepIds(fetchedManga, it) }
                 }
                 val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
                 awaitUpdateFromSource(manga, remoteManga, language, manualFetch)

@@ -63,16 +63,17 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
     }
 
     /**
-     * The page is there: asks about the series if it is time to, once. [isFree] says whether something may come up;
-     * [move] shows it.
+     * The page is there: asks about the series if it is time to, once. It waits until something may come up, as [isFree]
+     * says; [move] shows it.
      */
     suspend fun opened(isFree: suspend () -> Boolean, move: suspend () -> Unit) {
         if (isAsked) return
         delay(AFTER_PAGE)
         if (offer == null) delay(UNKNOWN - AFTER_PAGE)
-        val found = ask.find(mangaId)
+        val found = ask.find(mangaId) ?: return
+        while (!isFree()) delay(BUSY)
+        if (!ask.comesUp(mangaId, found)) return
         isAsked = true
-        if (found == null || !ask.comesUp(mangaId, found) || !isFree()) return
         open(ask.offer(mangaId, found, AskedBy.OPENING) ?: return, move)
     }
 
@@ -80,7 +81,9 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
     suspend fun followAdded(isFree: suspend () -> Boolean, move: suspend () -> Unit): Unit =
         auto.added.filter { it == mangaId }.collectLatest {
             val found = ask.find(mangaId) ?: return@collectLatest
-            if (isFree()) open(ask.offer(mangaId, found, AskedBy.ADDING) ?: return@collectLatest, move)
+            while (!isFree()) delay(BUSY)
+            isAsked = true
+            open(ask.offer(mangaId, found, AskedBy.ADDING) ?: return@collectLatest, move)
         }
 
     /** Opens the tray from the row. */
@@ -161,5 +164,6 @@ class PageTracking(private val mangaId: Long, private val auto: AutoTracking, va
         /** How long after the page stands a tray opens, and how long that is looked at before anything is asked. */
         val AFTER_PAGE = 450.milliseconds
         val UNKNOWN = 1000.milliseconds
+        private val BUSY = 300.milliseconds
     }
 }

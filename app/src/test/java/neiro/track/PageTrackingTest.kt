@@ -58,13 +58,19 @@ class PageTrackingTest {
     }
 
     @Test
-    fun `it doesn't open twice, nor under a finger or a sheet, nor when it isn't time`() = runTest {
-        page.opened({ false }, show())
+    fun `it waits for a finger or a sheet, and opens once, when it is time`() = runTest {
+        var isFree = false
+        val opening = launch { page.opened({ isFree }, show()) }
+        advanceTimeBy(5000)
         page.isOpen shouldBe false
         // A row that came late would push the page
         page.offer.shouldBeNull()
+        isFree = true
+        opening.join()
+        page.isOpen shouldBe true
+        page.close()
         page.opened({ true }, show())
-        openedAt shouldBe -1
+        page.isOpen shouldBe false
 
         comesUp = false
         val other = PageTracking(1, auto, ask)
@@ -86,6 +92,16 @@ class PageTrackingTest {
     }
 
     @Test
+    fun `one that nothing was found for is looked for again when its source names it`() = runTest {
+        coEvery { ask.find(1) } returns null
+        page.opened({ true }, show())
+        page.isOpen shouldBe false
+        coEvery { ask.find(1) } returns found
+        page.opened({ true }, show())
+        page.isOpen shouldBe true
+    }
+
+    @Test
     fun `adding asks whether or not it was asked before, about this series only`() = runTest {
         comesUp = false
         val following = launch { page.followAdded({ true }, show()) }
@@ -97,6 +113,10 @@ class PageTrackingTest {
         runCurrent()
         page.isOpen shouldBe true
         page.tray?.by shouldBe AskedBy.ADDING
+        page.close()
+        comesUp = true
+        page.opened({ true }, show())
+        page.isOpen shouldBe false
         following.cancel()
     }
 

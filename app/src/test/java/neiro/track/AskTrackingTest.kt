@@ -22,8 +22,10 @@ import io.mockk.runs
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonPrimitive
+import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.FakeSharedPreferences
@@ -47,6 +50,7 @@ import tachiyomi.domain.track.model.Track
 import java.io.IOException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /** When a series is asked about, what is found for it, and what comes of the answers. */
@@ -59,6 +63,7 @@ class AskTrackingTest {
         title = "Harbour",
         url = "/1",
         favoriteAt = now - 100.days,
+        initialized = true,
         trackers = mapOf(MangaTracker.AniList to "5", MangaTracker.MyAnimeList to "6"),
     )
     private var chapters = listOf(Chapter.create())
@@ -124,6 +129,9 @@ class AskTrackingTest {
         listEntry = listEntry,
         preferenceStore = store,
     )
+    private val updateFromRemote = mockk<UpdateMangaFromRemote> {
+        coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } returns Result.failure(IOException())
+    }
     private val ask = AskTracking(
         context = context,
         getManga = getManga,
@@ -131,6 +139,7 @@ class AskTrackingTest {
         seriesSettings = seriesSettings,
         finder = finder,
         auto = auto,
+        updateFromRemote = updateFromRemote,
         appScope = CoroutineScope(Dispatchers.Unconfined),
         preferenceStore = store,
     )
@@ -169,15 +178,14 @@ class AskTrackingTest {
     // When it comes up
 
     @Test
-    fun `any series in the library is asked about on opening, however old, once`() {
+    fun `any series in the library is asked about on every opening, however old, until it is skipped`() {
         comesUp() shouldBe true
         ask.seen(manga, AskedBy.OPENING)
-        comesUp() shouldBe false
-
-        // Another is asked about right after, whatever the answer was
-        manga = manga.copy(url = "/2")
         comesUp() shouldBe true
         ask.skip(manga)
+        comesUp() shouldBe false
+
+        // Another is asked about right after
         manga = manga.copy(url = "/3")
         comesUp() shouldBe true
     }
@@ -192,7 +200,17 @@ class AskTrackingTest {
     }
 
     @Test
+    fun `one that was just tracked isn't asked about while it is linked, unless that failed`() {
+        val found = find()!!
+        auto.track(1, listOf(AutoTracking.Pick(2, "5"), AutoTracking.Pick(1, "6")))
+        runBlocking { ask.comesUp(1, found) } shouldBe false
+        auto.track(1, listOf(AutoTracking.Pick(2, "5", hasFailed = true)))
+        runBlocking { ask.comesUp(1, found) } shouldBe true
+    }
+
+    @Test
     fun `opened by hand it counts for nothing`() {
+        tracked = listOf(mockk { every { trackerId } returns 2 })
         ask.seen(manga, AskedBy.HAND)
         comesUp() shouldBe true
     }
@@ -287,6 +305,7 @@ class AskTrackingTest {
 
         manga = manga.copy(trackers = manga.trackers + (MangaTracker.AniList to "7"))
         coEvery { mal.search(any()) } coAnswers { awaitCancellation() }
+        ask.longPatience = 100.milliseconds
         val began = Clock.System.now()
         find()!!.trackers.map { it.state } shouldBe listOf(FoundOn.State.THERE, FoundOn.State.NO_ANSWER)
         (Clock.System.now() - began < 1.minutes) shouldBe true
@@ -353,23 +372,73 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `leaving while it looks ends the lookup and keeps nothing`() = runBlocking<Unit> {
-        var isAsked = false
-        var isEnded = false
+    fun `leaving while it looks doesn't end the lookup, and coming back joins it`() = runBlocking<Unit> {
+        val isAsked = CompletableDeferred<Unit>()
+        val answers = CompletableDeferred<Unit>()
         coEvery { mal.search(any()) } coAnswers {
-            isAsked = true
-            try {
-                awaitCancellation()
-            } finally {
-                isEnded = true
-            }
+            isAsked.complete(Unit)
+            answers.await()
+            listOf(entry(1, "Harbour"))
         }
         val looking = launch(Dispatchers.Default) { ask.find(1) }
-        while (!isAsked) delay(1)
+        isAsked.await()
         looking.cancelAndJoin()
-        isEnded shouldBe true
-        ask.known(1).shouldBeNull()
+        val again = async(Dispatchers.Default) { ask.find(1) }
+        delay(50)
+        answers.complete(Unit)
+        val found = again.await().shouldNotBeNull()
+        ask.known(1) shouldBe found
+        coVerify(exactly = 1) { mal.search(any()) }
         coVerify(exactly = 0) { listEntry.link(any(), any(), any()) }
+    }
+
+    private fun sourceAskedFor(times: Int) =
+        coVerify(exactly = times) { updateFromRemote.invoke(any<Manga>(), any(), any(), any(), any()) }
+
+    @Test
+    fun `a source that named no ids is asked for them once`() {
+        val ids = manga.trackers
+        manga = manga.copy(trackers = emptyMap())
+        find().shouldBeNull()
+        // It didn't answer
+        coEvery { updateFromRemote.invoke(any<Manga>(), any(), any(), any(), any()) } coAnswers {
+            manga = manga.copy(trackers = ids)
+            Result.success(mockk())
+        }
+        comesUp() shouldBe true
+        sourceAskedFor(2)
+
+        manga = manga.copy(trackers = emptyMap())
+        find().shouldBeNull()
+        sourceAskedFor(2)
+    }
+
+    @Test
+    fun `the source isn't asked where nothing would be looked up, nor while the page fetches the details`() {
+        val inLibrary = manga.copy(trackers = emptyMap())
+        for (other in listOf(inLibrary.copy(favoriteAt = null), inLibrary.copy(initialized = false))) {
+            manga = other
+            find()
+        }
+        manga = inLibrary
+        isIncognito = true
+        find()
+        isIncognito = false
+        auto.start.set(StartTracking.OFF)
+        find()
+        auto.start.set(StartTracking.ASK)
+        ask.skip(manga)
+        find()
+        sourceAskedFor(0)
+    }
+
+    @Test
+    fun `without the catalog the ids of the source are enough, and it is asked again`() {
+        manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
+        auto.matchOthers.set(true)
+        coEvery { catalog.byId(any(), any()) } throws IOException()
+        repeat(2) { find()!!.trackers.filter { it.isThere }.map { it.trackerId } shouldBe listOf(2L) }
+        coVerify(exactly = 2) { catalog.byId(any(), any()) }
     }
 
     // The answers
@@ -418,22 +487,9 @@ class AskTrackingTest {
     }
 
     @Test
-    fun `one that was left comes up again for a new tracker, once`() {
-        loggedIn = listOf(aniList)
-        ask.seen(manga, AskedBy.OPENING)
-        comesUp() shouldBe false
-
-        loggedIn = listOf(aniList, mal)
-        comesUp() shouldBe true
-        findOn() shouldBe listOf(2L, 1L)
-        ask.seen(manga, AskedBy.OPENING)
-        comesUp() shouldBe false
-    }
-
-    @Test
     fun `a new tracker that doesn't have the series brings nothing up`() {
         loggedIn = listOf(aniList)
-        ask.seen(manga, AskedBy.ADDING)
+        ask.skip(manga)
         coEvery { mal.search(any()) } returns emptyList()
         loggedIn = listOf(aniList, mal)
         comesUp() shouldBe false
@@ -457,11 +513,14 @@ class AskTrackingTest {
     @Test
     fun `an answer goes along when the series is migrated`() = runBlocking<Unit> {
         val old = manga
+        tracked = listOf(mockk { every { trackerId } returns 2 })
         ask.seen(old, AskedBy.ADDING)
         manga = old.copy(url = "/2")
         comesUp() shouldBe true
         auto.onMigrated(old, manga)
         comesUp() shouldBe false
+        tracked = emptyList()
+        comesUp() shouldBe true
         ask.skip(old)
         auto.onMigrated(old, manga)
         find().shouldBeNull()

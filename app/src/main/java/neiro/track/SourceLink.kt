@@ -9,6 +9,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,11 @@ class SourceLink(
 
         /** The tracker with Mihon's [id], when series can be looked up on it by the ids sources give. */
         fun trackerOf(id: Long): MangaTracker? = TRACKERS[id]
+
+        /** Takes the ids of [fetched] over [to] a series whose other details stay as they are. */
+        fun keepIds(fetched: SManga, to: SManga) {
+            if (fetched.trackers.isNotEmpty()) to.trackers = fetched.trackers
+        }
 
         private fun idOn(trackerId: Long, manga: Manga): String? =
             manga.trackers[trackerOf(trackerId)]?.trim()?.ifEmpty { null }

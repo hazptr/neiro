@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,11 +20,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.library.SeriesKey
 import neiro.network.FailedAnswers
 import neiro.series.SeriesSettings
@@ -36,6 +40,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import java.io.IOException
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** What brought a tray about tracking up. */
@@ -54,6 +59,7 @@ class AskTracking(
     private val seriesSettings: SeriesSettings,
     private val finder: TrackFinder,
     private val auto: AutoTracking,
+    private val updateFromRemote: UpdateMangaFromRemote,
     @AppCoroutineScope private val appScope: CoroutineScope,
     preferenceStore: PreferenceStore,
 ) {
@@ -63,6 +69,21 @@ class AskTracking(
         serializer = { Json.encodeToString(it) },
         deserializer = { Json.decodeFromString<Map<Long, Found>>(it) },
     )
+
+    /** The series, by id, whose source was asked for tracker ids. */
+    private val sourceAsked = preferenceStore.getStringSet(
+        Preference.appStateKey("neiro_tracking_source_asked"),
+        emptySet(),
+    )
+
+    /** The lookups under way, by series id. */
+    private val looking = HashMap<Long, Deferred<Found?>>()
+
+    /**
+     * How long a tracker is waited for by nobody: going through many series, their turn comes late, as trackers take only
+     * so many requests a minute.
+     */
+    internal var longPatience = 60.seconds
 
     private val mutableChosen = MutableSharedFlow<StartTracking>(extraBufferCapacity = 1)
 
@@ -133,17 +154,35 @@ class AskTracking(
         return kept(manga, missing)?.takeIf { missing.isNotEmpty() && it.hasAny }
     }
 
-    /** What the trackers have for the series [mangaId], null when it is nothing or can't be said now. */
-    suspend fun find(mangaId: Long): Found? = withContext(Dispatchers.IO) {
-        val manga = getManga.await(mangaId) ?: return@withContext null
+    /**
+     * What the trackers have for the series [mangaId], null when it is nothing or can't be said now. A lookup goes on when
+     * nobody waits for it any more: the page was left, and has it at once the next time.
+     */
+    suspend fun find(mangaId: Long): Found? = synchronized(looking) {
+        looking.getOrPut(mangaId) {
+            appScope.async(Dispatchers.IO, CoroutineStart.LAZY) {
+                try {
+                    lookFor(mangaId)
+                } finally {
+                    synchronized(looking) { looking -= mangaId }
+                }
+            }
+        }
+    }.await()
+
+    private suspend fun lookFor(mangaId: Long): Found? {
+        askSource(mangaId)
+        val manga = getManga.await(mangaId) ?: return null
         val missing = missing(manga)
-        if (missing.isEmpty()) return@withContext null
+        if (missing.isEmpty()) return null
         val kept = kept(manga, missing)?.takeIf { Clock.System.now() - it.at < TrackFinder.FRESH }
-        if (kept != null) return@withContext kept.takeIf { it.hasAny }
-        if (!context.isOnline()) return@withContext null
-        try {
-            val ids = finder.ids(manga, missing.keys)
-            ask(missing, ids).toFound(manga, missing).also { keep(manga, it) }.takeIf { it.hasAny }
+        if (kept != null) return kept.takeIf { it.hasAny }
+        if (!context.isOnline()) return null
+        return try {
+            val ids = idsOf(manga, missing.keys)
+            val found = ask(missing, ids ?: finder.named(manga)).toFound(manga, missing)
+            if (ids != null) keep(manga, found)
+            found.takeIf { it.hasAny }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -152,16 +191,50 @@ class AskTracking(
         }
     }
 
-    /**
-     * Whether a tray about the series [mangaId] comes up by itself as its page is opened: when it was [found] on a
-     * tracker it wasn't asked about yet.
-     */
-    suspend fun comesUp(mangaId: Long, found: Found): Boolean {
-        val asked = asked(getManga.await(mangaId) ?: return false)
-        return found.trackers.any { it.isThere && "${it.trackerId}" !in asked }
+    /** Null when the catalog doesn't answer: what the source names is enough to ask. */
+    private suspend fun idsOf(manga: Manga, wanted: Set<MangaTracker>): Map<MangaTracker, String>? = try {
+        withTimeoutOrNull(longPatience) { finder.ids(manga, wanted) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "Tracking: no other ids" }
+        null
     }
 
-    /** A tray about [manga] was in sight long enough to count: only a tracker logged in to later brings it up again. */
+    /**
+     * Has the source name the ids of the series [mangaId], once: one that was added before the app kept them has none, until
+     * its details are fetched again.
+     */
+    private suspend fun askSource(mangaId: Long) {
+        if ("$mangaId" in sourceAsked.get() || auto.start.get() != StartTracking.ASK) return
+        // The page itself fetches one without details
+        val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return
+        if (finder.named(manga).isNotEmpty() || finder.isTracked(manga) || finder.isIncognito(manga)) return
+        if (finder.open(manga).isEmpty() || !context.isOnline()) return
+        val isAnswered = try {
+            updateFromRemote(manga).isSuccess
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Extensions throw errors too
+            logcat(LogPriority.WARN, e) { "Tracking: no answer from the source" }
+            false
+        }
+        if (isAnswered) synchronized(sourceAsked) { sourceAsked.set(sourceAsked.get() + "$mangaId") }
+    }
+
+    /**
+     * Whether a tray about the series [mangaId] comes up by itself as its page is opened: when it was [found] on a
+     * tracker there is to ask about, every time until it is tracked or skipped.
+     */
+    suspend fun comesUp(mangaId: Long, found: Found): Boolean {
+        val missing = missing(getManga.await(mangaId) ?: return false).values.map { it.id }
+        // What was picked is about to be linked
+        val picked = auto.picks(mangaId).first().filterNot { it.hasFailed }.map { it.trackerId }
+        return found.trackers.any { it.isThere && it.trackerId in missing && it.trackerId !in picked }
+    }
+
+    /** A tray about [manga] was in sight long enough to count, for one that is on another tracker already. */
     fun seen(manga: Manga, by: AskedBy) {
         if (by != AskedBy.HAND) setAsked(manga)
     }
@@ -223,7 +296,7 @@ class AskTracking(
 
     private suspend fun ask(trackers: Map<MangaTracker, Tracker>, ids: Map<MangaTracker, String>): List<Answer> =
         coroutineScope {
-            trackers.map { (site, tracker) -> async { lookUp(tracker) { ids[site] } } }.awaitAll()
+            trackers.map { (site, tracker) -> async { lookUp(tracker, longPatience) { ids[site] } } }.awaitAll()
         }
 
     /** What [trackers] have for the entry with [id] on [site]. */
@@ -258,15 +331,23 @@ class AskTracking(
     internal suspend fun listedAs(tracker: Tracker, id: String, entry: TrackSearch): Listed? =
         answer(tracker) { Answer(tracker, FoundOn.State.THERE, id, entry, listed(tracker, entry)) }.listed
 
-    private suspend fun lookUp(tracker: Tracker, idOf: suspend () -> String?): Answer = answer(tracker) {
+    private suspend fun lookUp(
+        tracker: Tracker,
+        patience: Duration = PATIENCE,
+        idOf: suspend () -> String?,
+    ): Answer = answer(tracker, patience) {
         val id = idOf()
         val entry = id?.let { finder.entry(tracker, it) } ?: return@answer Answer(tracker, FoundOn.State.NOT_FOUND)
         Answer(tracker, FoundOn.State.THERE, id, entry, listed(tracker, entry))
     }
 
     /** What [ask] gives, unless [tracker] fails or takes too long. */
-    private suspend fun answer(tracker: Tracker, ask: suspend () -> Answer): Answer = try {
-        withContext(FailedAnswers.throwing) { withTimeoutOrNull(PATIENCE) { ask() } }
+    private suspend fun answer(
+        tracker: Tracker,
+        patience: Duration = PATIENCE,
+        ask: suspend () -> Answer,
+    ): Answer = try {
+        withContext(FailedAnswers.throwing) { withTimeoutOrNull(patience) { ask() } }
             ?: Answer(tracker, FoundOn.State.NO_ANSWER)
     } catch (e: CancellationException) {
         throw e
@@ -310,7 +391,7 @@ class AskTracking(
     private companion object {
         const val NOT_FOUND = 404
 
-        /** How long a tracker is waited for. */
+        /** How long a tracker is waited for by someone who asked. */
         val PATIENCE = 4.seconds
 
         const val MOST_KEPT = 300
