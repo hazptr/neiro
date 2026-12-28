@@ -1,14 +1,17 @@
 package neiro.story
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import neiro.chapters.chapterSettings
 import neiro.chapters.rememberChapterSettings
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow
+import neiro.downloads.NotOnSource
 import neiro.downloads.hiddenDownloads
 import neiro.downloads.rememberNotOnSource
 import neiro.match.unmatched
@@ -36,7 +39,24 @@ internal data class ChapterInput(
     val mode: ChapterUploads.Mode,
     val ranking: List<String>,
     val locale: Locale,
-)
+) {
+    companion object {
+        /** What [rememberChapterWork] will ask for first, before there is a page. */
+        fun of(context: Context, state: MangaViewModel.State.Success): ChapterInput {
+            val settings = chapterSettings(context, state.manga)
+            return ChapterInput(
+                state = state,
+                stand = null,
+                kept = NotOnSource.kept(state.manga),
+                fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
+                hiddenLanguages = settings.hidden,
+                mode = settings.mode,
+                ranking = settings.ranking,
+                locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
+            )
+        }
+    }
+}
 
 /**
  * All that the page says of a series' chapters and takes longer the more there are, worked out from one [input] away from

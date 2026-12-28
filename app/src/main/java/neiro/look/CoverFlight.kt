@@ -178,6 +178,10 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
             .filter { it.mangaId == mangaId && !it.isHeader && it.isSeen() }
             .minByOrNull { cover -> cover.place()?.let { distance(it, at) } ?: Float.MAX_VALUE }
 
+        /** The one a finger at [at] is on. */
+        fun coverAt(at: Offset): CoverNode? =
+            covers.firstOrNull { !it.isHeader && it.place()?.contains(at) == true && it.isSeen() }
+
         fun headerOf(mangaId: Long): CoverNode? =
             covers.firstOrNull { it.isHeader && it.mangaId == mangaId && it.place() != null }
 
@@ -274,6 +278,7 @@ internal fun CoverLands(mangaId: Long, header: StoryView) {
 /** Over all screens: tells the opening what they are, and draws the cover in the air. */
 @Composable
 fun CoverFlightHost(navigator: Navigator) {
+    val context = LocalContext.current
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val setting = OpeningSetting(
         part = appLook.opening(),
@@ -286,6 +291,7 @@ fun CoverFlightHost(navigator: Navigator) {
         hasColumns = hasColumns(),
         color = lookColors.mid,
         view = LocalView.current,
+        ahead = remember { context.metroGraph<HomeGraph>().seriesAhead },
     )
     val scope = rememberCoroutineScope()
     val front = (navigator.routes.lastOrNull { it !is TrackInfoDialogRoute } as? MangaRoute)?.mangaId

@@ -32,6 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import neiro.story.Arrival
+import neiro.story.SeriesAhead
 import neiro.story.StoryView
 import kotlin.math.abs
 
@@ -329,7 +330,7 @@ internal object SeriesOpening {
         while (!done()) withFrameNanos { }
     }
 
-    private const val MOVE_MS = 220
+    private const val MOVE_MS = 170
     private const val LEAST_MS = 120f
     const val FRAME_MS = 16f
 
@@ -346,7 +347,7 @@ internal object SeriesOpening {
     private const val SIGNS_FROM = 0.85f
 
     /** How long both screens are kept: held-up frames make the way longer, and taking one down while the page comes in too. */
-    const val KEEP_MS = MOVE_MS + 380
+    const val KEEP_MS = MOVE_MS + 430
 }
 
 /** A touch at [at], in root pixels. */
@@ -377,6 +378,7 @@ internal class OpeningSetting(
     /** Whether a series has a picture to stand its cover on, by what the app has of it. */
     val hasBanner: suspend (Long) -> Boolean,
     val view: View,
+    val ahead: SeriesAhead,
 )
 
 /** The [layer] a screen, [isPage] or the list, was drawn to before it was gone. */

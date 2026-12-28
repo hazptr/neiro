@@ -1,0 +1,79 @@
+package neiro.story
+
+import android.os.SystemClock
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+
+class SeriesAheadTest {
+    private val mangas = mockk<MangaRepository> {
+        coEvery { getMangaById(any()) } returns Manga.create()
+        coEvery { getExcludedScanlators(any()) } returns emptySet()
+    }
+    private val chapters = mockk<ChapterRepository> {
+        coEvery { getChapterByMangaId(any(), false) } returns listOf(Chapter.create())
+        coEvery { getChapterByMangaId(any(), true) } returns emptyList()
+    }
+    private val ahead = SeriesAhead(mangas, chapters)
+
+    @BeforeEach
+    fun clock() {
+        mockkStatic(SystemClock::class)
+        every { SystemClock.elapsedRealtime() } returns 5000
+    }
+
+    @AfterEach
+    fun reset() = unmockkStatic(SystemClock::class)
+
+    @Test
+    fun `what the finger's press read is there for everyone who asks`() = runBlocking {
+        ahead.pressed(1)
+        delay(200)
+        coVerify(exactly = 1) { chapters.getChapterByMangaId(1, false) }
+        val read = ahead.of(1).shouldNotBeNull()
+        read.shown shouldHaveSize 1
+        ahead.of(1).shouldNotBeNull()
+        coVerify(exactly = 1) { chapters.getChapterByMangaId(any(), any()) }
+    }
+
+    @Test
+    fun `a finger that scrolls reads nothing`() = runBlocking {
+        ahead.pressed(1)
+        ahead.moved()
+        delay(100)
+        coVerify(exactly = 0) { mangas.getMangaById(any()) }
+    }
+
+    @Test
+    fun `hidden groups are only in all of them`() = runBlocking {
+        coEvery { mangas.getExcludedScanlators(1) } returns setOf("Larkspur")
+        val read = ahead.of(1).shouldNotBeNull()
+        read.shown.shouldBeEmpty()
+        read.all shouldHaveSize 1
+        Unit
+    }
+
+    @Test
+    fun `it is read again later, and a series that is gone stops nothing`() = runBlocking {
+        ahead.of(1).shouldNotBeNull()
+        every { SystemClock.elapsedRealtime() } returns 7000
+        coEvery { mangas.getMangaById(1) } throws NullPointerException()
+        ahead.of(1).shouldBeNull()
+    }
+}

@@ -52,6 +52,7 @@ class SeriesOpeningTest {
         isBeside = { isBeside },
         hasBanner = { true },
         view = mockk(),
+        ahead = mockk(),
     )
 
     private fun opening(
@@ -112,11 +113,11 @@ class SeriesOpeningTest {
     }
 
     @Test
-    fun `a series opens in 220 ms and is over once the list is gone`() = opening {
+    fun `a series opens in 170 ms and is over once the list is gone`() = opening {
         go(Shelf, first)
         SeriesOpening.p shouldBe 0f
         shows(first)
-        wait(250)
+        wait(200)
         SeriesOpening.p shouldBe 1f
         SeriesOpening.move.shouldNotBeNull().isMoving shouldBe false
         leaves(Shelf)

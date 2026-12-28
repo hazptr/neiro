@@ -144,6 +144,7 @@ class MangaViewModel(
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
     private val seriesDownloads: neiro.downloads.SeriesDownloads,
+    private val seriesAhead: neiro.story.SeriesAhead,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -208,7 +209,7 @@ class MangaViewModel(
 
     private var hasPromptedToAddBefore = false
 
-    private val defaultChapterFlagsJob = viewModelScope.launch(Dispatchers.IO) {
+    private val defaultChapterFlagsJob = viewModelScope.launch {
         val manga = getMangaAndChapters.awaitManga(mangaId)
         if (!manga.favorite) {
             setMangaDefaultChapterFlags.await(manga)
@@ -217,6 +218,7 @@ class MangaViewModel(
 
     private val mangaAndChapters = combine(
         flow {
+            seriesAhead.of(mangaId)?.takeIf { it.manga.favorite }?.let { emit(it.manga to it.shown) }
             // So an entry outside the library isn't shown with its old chapter settings first
             defaultChapterFlagsJob.join()
             emitAll(getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true))

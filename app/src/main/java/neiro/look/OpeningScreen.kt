@@ -114,6 +114,9 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
     /** The finger that is on its second tap of two. */
     private var dropped: Long? = null
 
+    /** Where the finger came down, until it moves. */
+    private var pressed: Offset? = null
+
     var isDrawn = false
         private set
 
@@ -184,7 +187,16 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
             val isSecond = last != null && SeriesOpening.move?.page?.let(::shows) == true &&
                 now - last.time < DOUBLE_MS && (at - last.at).getDistance() < with(requireDensity()) { 24.dp.toPx() }
             dropped = change.id.value.takeIf { isSecond }
-            if (!isSecond) SeriesOpening.touch = Touch(at, now)
+            if (!isSecond) {
+                SeriesOpening.touch = Touch(at, now)
+                CoverFlight.coverAt(at)?.let { SeriesOpening.setting.ahead.pressed(it.mangaId) }
+                pressed = change.position
+            }
+        }
+        pressed?.let {
+            if ((change.position - it).getDistance() < requireDensity().run { SLOP.toPx() }) return@let
+            pressed = null
+            SeriesOpening.setting.ahead.moved()
         }
         if (dropped != null) {
             pointerEvent.changes.forEach { it.consume() }
@@ -198,6 +210,7 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
 
     private companion object {
         const val DOUBLE_MS = 300
+        val SLOP = 8.dp
 
         fun strategy(isTwice: Boolean) = if (isTwice) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     }

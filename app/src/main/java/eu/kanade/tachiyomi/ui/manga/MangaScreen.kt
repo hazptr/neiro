@@ -86,7 +86,7 @@ fun MangaScreen(
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    val isStoryKnown = neiro.story.storyOf(mangaId).isKnown
+    val isStoryKnown = neiro.story.storyOf(mangaId).also { it.prepare(viewModel.state) }.isKnown
     val chapterWork = neiro.story.rememberChapterWork(state)
     if (chapterWork == null || !isStoryKnown) {
         neiro.story.StoryWaits()

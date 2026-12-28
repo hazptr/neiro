@@ -15,12 +15,13 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.tachiyomi.data.track.TrackerManager
-import kotlinx.coroutines.Deferred
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -36,7 +37,6 @@ import neiro.track.AskTracking
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
 import neiro.track.TrackFinder
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -71,6 +71,7 @@ class StoryViewModel(
     private val ask: AskTracking,
     private val getManga: GetManga,
     private val chapters: ChapterRepository,
+    private val ahead: SeriesAhead,
 ) : ViewModel() {
 
     private var place: SeriesPlace? by mutableStateOf(null)
@@ -95,21 +96,17 @@ class StoryViewModel(
     var isKnown by mutableStateOf(false)
         private set
 
+    private var isPrepared = false
     private val inputs = MutableStateFlow<ChapterInput?>(null)
 
     /** The newest there is, null until there is one. */
     var work: ChapterWork? by mutableStateOf(null)
         private set
 
-    /** The series' chapters, read while Mihon reads its own of them. */
-    @Volatile
-    private var ahead: Deferred<List<Chapter>>? = null
-
     init {
         val worker = ChapterWork.Worker { mangaId, ids ->
-            val first = ahead?.await()?.takeIf { read -> read.mapTo(HashSet()) { it.id }.containsAll(ids) }
-            ahead = null
-            first ?: chapters.getChapterByMangaId(mangaId)
+            ahead.of(mangaId)?.all?.takeIf { read -> read.mapTo(HashSet()) { it.id }.containsAll(ids) }
+                ?: chapters.getChapterByMangaId(mangaId)
         }
         viewModelScope.launch {
             // What comes in while it works is done next, and only the last of it
@@ -121,10 +118,19 @@ class StoryViewModel(
         inputs.value = input
     }
 
+    /** Works on the first of Mihon's [states] at once: the page would only ask for it a frame later. */
+    fun prepare(states: StateFlow<MangaViewModel.State>) {
+        if (isPrepared) return
+        isPrepared = true
+        viewModelScope.launch(Dispatchers.Default) {
+            val state = states.filterIsInstance<MangaViewModel.State.Success>().first()
+            inputs.compareAndSet(null, ChapterInput.of(loaders.context, state))
+        }
+    }
+
     /** Follows the series [id], from the first call on. */
     fun start(id: Long) {
         if (place?.mangaId == id) return
-        ahead = viewModelScope.async(Dispatchers.IO) { chapters.getChapterByMangaId(id) }
         place?.close()
         place = places.follow(
             mangaId = id,
@@ -138,8 +144,8 @@ class StoryViewModel(
         viewModelScope.launch {
             // The page doesn't wait for it
             withTimeoutOrNull(WAIT) {
-                tracks = withContext(Dispatchers.IO) { shown.first() }
-                withContext(Dispatchers.IO) { tracking.load() }
+                // In one go: between the two the main thread has a page to build
+                tracks = withContext(Dispatchers.IO) { shown.first().also { tracking.load() } }
             }
             isKnown = true
             val changes = combine(

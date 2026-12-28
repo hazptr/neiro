@@ -1,5 +1,6 @@
 package neiro.chapters
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +33,19 @@ internal class ChapterSettings(
     val mode: ChapterUploads.Mode,
 ) {
     val ranking: List<String> = ChapterUploadsPreferences.effectiveOrder(titleOrder, preferred)
+}
+
+/** The [ChapterSettings] of [manga] as they are now. */
+internal fun chapterSettings(context: Context, manga: Manga): ChapterSettings {
+    val uploads = context.metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences
+    val titleMode = uploads.titleMode(manga).get()
+    return ChapterSettings(
+        hidden = context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences.hidden(manga).get(),
+        titleMode = titleMode,
+        titleOrder = uploads.titleOrder(manga).get(),
+        preferred = uploads.preferredGroups.get(),
+        mode = ChapterUploadsPreferences.effectiveMode(titleMode, uploads.mode.get()),
+    )
 }
 
 @Composable
