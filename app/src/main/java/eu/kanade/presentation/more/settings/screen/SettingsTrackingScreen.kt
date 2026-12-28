@@ -86,6 +86,9 @@ data object SettingsTrackingScreen : SearchableSettings {
     }
 
     @Composable
+    override fun Content() = neiro.track.TrackingSettings(this)
+
+    @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val trackPreferences = remember { context.appGraph.trackPreferences }
@@ -128,6 +131,7 @@ data object SettingsTrackingScreen : SearchableSettings {
         }
 
         return listOf(
+            *neiro.track.trackingPreferences(),
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack,
                 title = stringResource(MR.strings.pref_auto_update_manga_sync),

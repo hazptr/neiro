@@ -22,6 +22,9 @@ import neiro.downloads.MoveState
 import neiro.downloads.OwnDownloads
 import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
+import neiro.track.AutoTracking
+import neiro.track.LibraryRun
+import neiro.track.TrackingAnswers
 import neiro.updates.RunningUpdate
 import neiro.updates.UpdateRuns
 import tachiyomi.core.common.preference.Preference
@@ -54,15 +57,22 @@ sealed interface Need {
     data class OldMusic(val line: OldMusicLine) : Need
     data class LoggedOut(val trackers: Int) : Need
 
+    /** MangaBaka goes through the library, and what came of it, which goes by itself. */
+    data class Matching(val done: Int, val total: Int) : Need
+    data class Matched(val count: Int, val total: Int) : Need
+
+    /** The user is logged in to a tracker and wasn't asked about it. */
+    data object Tracking : Need
+
     /** It is under way, or answers what the user just did: said wherever they are. */
     val isNow: Boolean get() = this is Getting || this is BadFile ||
-        this is Updating || this is Moving || (this is OldMusic && line.isNow)
+        this is Updating || this is Moving || (this is OldMusic && line.isNow) || this is Matching || this is Matched
 
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
             is BadFile, is Updating, is NotRestored, FolderGone, is Moving, is NotMoved,
-            is OldMusic, is LoggedOut,
+            is OldMusic, is LoggedOut, is Matching, is Matched, Tracking,
             -> false
         }
 
@@ -86,6 +96,8 @@ internal data class NeedFacts(
     val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
     val loggedOut: Int = 0,
+    val matching: LibraryRun? = null,
+    val asksTracking: Boolean = false,
 )
 
 /** What there is to do, the most pressing first. */
@@ -119,6 +131,10 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
     }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
     if (facts.loggedOut > 0) add(Need.LoggedOut(facts.loggedOut))
+    facts.matching?.let {
+        add(if (it.isOver) Need.Matched(it.matched, it.total) else Need.Matching(it.done, it.total))
+    }
+    if (facts.asksTracking) add(Need.Tracking)
 }
 
 /** What there is to do now ([needs]), worked out from the library and the settings. */
@@ -136,6 +152,8 @@ class Needs(
     db: NeiroDb,
     oldMusic: OldMusic,
     updates: UpdateRuns,
+    autoTracking: AutoTracking,
+    trackingAnswers: TrackingAnswers,
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
 
@@ -190,8 +208,20 @@ class Needs(
             storage,
             loggedOut,
             // One question at a time
-            combine(oldMusic.line, setup.stage, updates.running) { line, stage, updating ->
-                NeedFacts(oldMusic = line.takeIf { stage == SetupStage.DONE }, updating = updating)
+            combine(
+                oldMusic.line,
+                setup.stage,
+                updates.running,
+                autoTracking.libraryRun,
+                trackingAnswers.open,
+            ) { line, stage, updating, matching, questions ->
+                val isSetUp = stage == SetupStage.DONE
+                NeedFacts(
+                    oldMusic = line.takeIf { isSetUp },
+                    updating = updating,
+                    matching = matching.takeIf { isSetUp },
+                    asksTracking = isSetUp && questions.isAny,
+                )
             },
         ) { restore, sources, storage, loggedOut, atWork ->
             needs(
@@ -202,6 +232,8 @@ class Needs(
                     move = storage.move,
                     oldMusic = atWork.oldMusic,
                     updating = atWork.updating,
+                    matching = atWork.matching,
+                    asksTracking = atWork.asksTracking,
                     loggedOut = loggedOut,
                 ),
             )

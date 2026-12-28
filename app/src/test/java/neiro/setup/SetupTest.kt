@@ -11,6 +11,7 @@ import neiro.home.HomePreferences
 import neiro.look.Look
 import neiro.look.LookPreferences
 import neiro.series.FakeSharedPreferences
+import neiro.track.LibraryRun
 import neiro.updates.RunningUpdate
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -189,6 +190,16 @@ class SetupTest {
     fun `the rest in order`() {
         needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = 2)) shouldBe
             listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(2))
+    }
+
+    @Test
+    fun `MangaBaka's way through the library is said over the tabs, what is to be asked only on Home`() {
+        val facts = NeedFacts(matching = LibraryRun(total = 38, done = 12, matched = 8), asksTracking = true)
+        needs(facts) shouldBe listOf(Need.Matching(12, 38), Need.Tracking)
+        needs(facts).filter { it.isNow } shouldBe listOf(Need.Matching(12, 38))
+        val over = needs(NeedFacts(matching = LibraryRun(total = 38, done = 38, matched = 24)))
+        over shouldBe listOf(Need.Matched(24, 38))
+        over.single().isNow shouldBe true
     }
 
     @Test

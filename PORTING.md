@@ -460,7 +460,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro.gestures.GesturesScreen`); its route entry, and Appearance's, is in
   `neiro.navigation.NeiroEntries`. Music's preferences stay in Mihon's
   `ReaderPreferences` and `DownloadPreferences`; the reader sheet keeps its own music switch.
-  New settings get a dot until their page, Neiro or Appearance, has been opened (`neiro.settings.NewSettings`; none on a
+  New settings get a dot until their page, Neiro, Appearance or Tracking, has been opened (`neiro.settings.NewSettings`; none on a
   fresh install), and so do the More tab, Settings and the page's row on the way there: `BasePreferenceWidget`'s title `Text` modifier starts
   with `neiro.settings.newSettingDot(title)` instead of `Modifier` (matched by title, as Mihon's search highlight is). A
   release that adds a
@@ -952,6 +952,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
   Stop tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
+- **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
+  `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and
+  its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two answers.
+  The questions are `TrackingQuestions.kt`, on setup's page. The library's run and "Tracking, Set up" are `Need`s
+  (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the page
   shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by `ListChanges`).
   `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to pick from. No screen

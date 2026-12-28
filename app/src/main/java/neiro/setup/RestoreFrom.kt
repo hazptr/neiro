@@ -291,7 +291,7 @@ internal fun RestoreFromContent(state: RestoreFromState, isChecking: Boolean, ac
 
 /** One column, in the middle of a wide window. */
 @Composable
-private fun Centred(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun Centred(modifier: Modifier, content: @Composable () -> Unit) {
     Box(modifier.fillMaxWidth(), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) { content() }
     }

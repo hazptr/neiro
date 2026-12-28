@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -165,11 +166,12 @@ class AutoTracking(
      * for a connection. Once over it stays until [forgetLibraryRun].
      */
     val libraryRun: Flow<LibraryRun?> by lazy {
-        val isRunning = AutoTrackingWorker.isRunning(context).distinctUntilChanged().transformLatest { isRunning ->
-            // It starts anew whenever something is added
-            if (!isRunning) delay(BETWEEN_WORKS)
-            emit(isRunning)
-        }
+        val isRunning = AutoTrackingWorker.isRunning(context).distinctUntilChanged().withIndex()
+            .transformLatest { (at, isRunning) ->
+                // It starts anew whenever something is added
+                if (!isRunning && at > 0) delay(BETWEEN_WORKS)
+                emit(isRunning)
+            }
         combine(library.changes(), isRunning) { run, isRunning ->
             run.takeIf { it.total > 0 && (it.isOver || isRunning) }
         }.distinctUntilChanged().flowOn(Dispatchers.Default)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -218,14 +219,14 @@ fun lookSettingsRow(
             .padding(horizontal = look.margin - INNER),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        icon?.let { Box(Modifier.padding(start = INNER).width(32.dp).then(faded)) { it() } }
+        icon?.let { Box(Modifier.padding(start = INNER).widthIn(min = 32.dp).then(faded)) { it() } }
         Column(Modifier.weight(1f).padding(vertical = rowPadding(14.dp)).then(faded)) {
             title?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     text = it,
                     modifier = newSettingDot(it).padding(horizontal = INNER),
                     style = look.fitted(MaterialTheme.typography.titleMedium, it),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

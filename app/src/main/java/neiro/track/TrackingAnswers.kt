@@ -3,6 +3,7 @@ package neiro.track
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -50,7 +51,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     fun matchesWithMangaBaka(): Boolean = mangaBaka.get()
 
     fun openNow(): Questions {
-        val own = ownTrackers()
+        val own = ownTrackers().map { it.id }
         val answered = library.get().keys
         return Questions(own.filter { it !in answered }, own.isNotEmpty() && !mangaBaka.isSet())
     }
@@ -59,9 +60,9 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
 
     private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
 
-    /** Those that don't link by themselves. */
-    private fun ownTrackers(): List<Long> =
-        trackerManager.loggedInTrackers().map { it.id }.filter { TrackFinder.trackerOf(it) != null }
+    /** Those the user is logged in to, without the ones that link by themselves. */
+    fun ownTrackers(): List<Tracker> =
+        trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) != null }
 
     internal fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
         library.set(library.get() + trackers.associateWith { isTracked })
@@ -76,7 +77,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     fun carryOld() {
         val start = preferences.oldStart()
         val match = preferences.oldMatch()
-        if (start.isSet()) setLibrary(ownTrackers(), start.get() == "AUTOMATIC")
+        if (start.isSet()) setLibrary(ownTrackers().map { it.id }, start.get() == "AUTOMATIC")
         // Off looked up nothing at all
         val isOff = start.get() == "OFF"
         if (match.isSet() || isOff) setMangaBaka(match.get() && !isOff)

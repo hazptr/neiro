@@ -2,6 +2,7 @@ package neiro.look
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -41,6 +42,17 @@ class PageMotion internal constructor(private val move: PageMove, private val to
             EnterTransition.None togetherWith
                 slideOutHorizontally(slides(PageMove.CLOSE_MS)) { near } +
                 fadeOut(clears(after = PageMove.CLOSE_MS - PageMove.CLEAR_MS))
+    }
+
+    /** The next of a page's questions, or the one before, takes the place of the one there, which is gone at once. */
+    fun step(isNext: Boolean): ContentTransform {
+        val from = if (isNext) near else -near
+        return ContentTransform(
+            targetContentEnter = slideInHorizontally(tween(PageMove.OPEN_MS, easing = LookEasing)) { from } +
+                fadeIn(tween(PageMove.OPEN_MS, easing = LookEasing)),
+            initialContentExit = ExitTransition.None,
+            sizeTransform = null,
+        )
     }
 
     /** In a pane whose pages are so many deep: the deeper one lies above the other. */

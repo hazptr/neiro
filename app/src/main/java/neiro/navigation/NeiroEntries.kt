@@ -2,6 +2,7 @@ package neiro.navigation
 
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import mihon.core.navigation.TwoPaneSettingsScene
 import neiro.browse.MigrateSourcesRoute
 import neiro.browse.MigrateSourcesScreen
 import neiro.browse.SearchAllRoute
@@ -17,6 +18,8 @@ import neiro.settings.NeiroSettingsScreen
 import neiro.settings.SettingsPage
 import neiro.setup.RestoreFromRoute
 import neiro.setup.RestoreFromScreen
+import neiro.track.TrackingQuestionsRoute
+import neiro.track.TrackingQuestionsScreen
 import neiro.updates.LibraryUpdatesRoute
 import neiro.updates.LibraryUpdatesScreen
 import neiro.updates.UpdateHistoryRoute
@@ -59,6 +62,9 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<LibraryUpdatesRoute> {
         LibraryUpdatesScreen()
+    }
+    entry<TrackingQuestionsRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
+        TrackingQuestionsScreen()
     }
     entry<UpdateHistoryRoute> {
         UpdateHistoryScreen()

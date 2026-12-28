@@ -33,6 +33,7 @@ import uy.kohesive.injekt.api.get
 enum class SettingsPage(val title: StringResource, internal val key: String) {
     NEIRO(MR.strings.neiro_settings, "neiro_settings_seen"),
     APPEARANCE(MR.strings.pref_category_appearance, "neiro_appearance_seen"),
+    TRACKING(MR.strings.pref_category_tracking, "neiro_tracking_seen"),
 }
 
 /**
@@ -51,8 +52,8 @@ enum class NewSetting(val title: StringResource, val since: Int, val page: Setti
     Look(MR.strings.neiro_look, 3947, SettingsPage.APPEARANCE),
     AppIcon(MR.strings.neiro_icon, 3947, SettingsPage.APPEARANCE),
     HideBars(MR.strings.neiro_hide_bars, 3947),
-    TrackLibrary(MR.strings.neiro_track_library, 3948),
-    MatchMangaBaka(MR.strings.neiro_match_mangabaka, 3948),
+    TrackLibrary(MR.strings.neiro_track_library, 3948, SettingsPage.TRACKING),
+    MatchMangaBaka(MR.strings.neiro_match_mangabaka, 3948, SettingsPage.TRACKING),
     ;
 
     companion object {

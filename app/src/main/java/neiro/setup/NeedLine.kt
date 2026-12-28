@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -37,15 +39,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.delay
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.presentation.core.util.isTabletUi
@@ -62,6 +69,9 @@ import neiro.oldmusic.OldMusicLine
 import neiro.oldmusic.action
 import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
+import neiro.track.AutoTracking
+import neiro.track.MangaBakaFace
+import neiro.track.TrackingQuestionsRoute
 import neiro.updates.LibraryUpdatesRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
@@ -119,7 +129,12 @@ private fun settling(need: Need?): () -> Unit {
             is Need.Moving -> DownloadLocation.graph().ownDownloads.cancel()
             is Need.NotMoved -> notMoved = need
             is Need.OldMusic -> context.metroGraph<OldMusicGraph>().oldMusic.settle(need.line)
-            is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+            is Need.LoggedOut, is Need.Matching -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+            is Need.Matched -> {
+                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+                AutoTracking.instance.forgetLibraryRun()
+            }
+            Need.Tracking -> navigator.push(TrackingQuestionsRoute)
         }
     }
 }
@@ -157,16 +172,47 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier) {
         )
         return
     }
+    if (need is Need.Matched) ForgetsOnceSeen(need)
+    val isMatching = need is Need.Matching || need is Need.Matched
     ActionLine(
         text = needText(need),
         action = stringResource(need.action),
         onClick = settle,
         modifier = modifier,
         // TalkBack says that it began, not each number
-        running = stringResource(MR.strings.neiro_old_music_running).takeIf { oldMusic != null },
+        running = when {
+            oldMusic != null -> stringResource(MR.strings.neiro_old_music_running)
+            need is Need.Matching -> stringResource(MR.strings.neiro_matching_mangabaka)
+            need is Need.Matched -> needText(need)
+            else -> null
+        },
         share = need.share,
+        lines = if (isMatching) 3 else 1,
+        leading = if (isMatching) {
+            { MangaBakaFace(24.dp) }
+        } else {
+            null
+        },
     )
 }
+
+/** The line about [need] was on screen long enough to be read: it goes. Else it is there again another time. */
+@Composable
+private fun ForgetsOnceSeen(need: Need.Matched) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(need, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(
+                accessibility?.calculateRecommendedTimeoutMillis(SEEN_MS, containsText = true, containsControls = true)
+                    ?: SEEN_MS,
+            )
+            AutoTracking.instance.forgetLibraryRun()
+        }
+    }
+}
+
+private const val SEEN_MS = 6_000L
 
 /** One line of [text] and what a tap does; [running] is what TalkBack says in its place, [share] how much of it is done. */
 @Composable
@@ -177,6 +223,7 @@ internal fun ActionLine(
     modifier: Modifier = Modifier,
     running: String? = null,
     share: Float? = null,
+    lines: Int = 1,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Box(
@@ -192,6 +239,15 @@ internal fun ActionLine(
             Text(
                 text = text,
                 modifier = Modifier.weight(1f).then(
+                    // Off the bar under it
+                    if (lines >
+                        1
+                    ) {
+                        Modifier.padding(top = 6.dp, bottom = if (share != null) 10.dp else 6.dp)
+                    } else {
+                        Modifier
+                    },
+                ).then(
                     if (running == null) {
                         Modifier
                     } else {
@@ -202,8 +258,10 @@ internal fun ActionLine(
                     },
                 ),
                 color = lookColors.ink,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
+                style = MaterialTheme.typography.bodyLarge.let {
+                    if (lines > 1) it.copy(lineBreak = LineBreak.Heading) else it
+                },
+                maxLines = lines,
                 overflow = TextOverflow.Ellipsis,
             )
             Answer(action, lookColors.accent)
@@ -346,6 +404,12 @@ internal fun needText(need: Need): String = when (need) {
     is Need.OldMusic -> oldMusicText(need.line)
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
+    is Need.Matching -> listOf(
+        stringResource(MR.strings.neiro_matching_mangabaka),
+        stringResource(MR.strings.neiro_track_progress, need.done, need.total),
+    ).dotted()
+    is Need.Matched -> stringResource(MR.strings.neiro_matched_mangabaka, need.count, need.total)
+    Need.Tracking -> stringResource(MR.strings.pref_category_tracking)
 }
 
 @Composable
@@ -359,10 +423,13 @@ private val Need.action: StringResource
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
         is Need.Missing -> MR.strings.neiro_sources_get
         is Need.NoStore -> MR.strings.neiro_browse_add_store
-        is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved -> MR.strings.neiro_setup_show
+        is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved,
+        is Need.Matching, is Need.Matched,
+        -> MR.strings.neiro_setup_show
         Need.FolderGone -> MR.strings.neiro_setup_choose
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
+        Need.Tracking -> MR.strings.neiro_tracking_set_up
     }
 
 private val Need.share: Float?
@@ -370,6 +437,7 @@ private val Need.share: Float?
         is Need.Moving -> share
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
         is Need.Updating -> done / total.coerceAtLeast(1).toFloat()
+        is Need.Matching -> done / total.coerceAtLeast(1).toFloat()
         is Need.OldMusic -> (line as? OldMusicLine.Running)?.share
         else -> null
     }

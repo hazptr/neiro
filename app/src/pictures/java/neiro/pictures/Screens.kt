@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.preference.PreferenceManager
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
@@ -64,6 +65,7 @@ import eu.kanade.presentation.library.DisplayPage
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
+import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.track.TrackChapterSelector
@@ -164,9 +166,14 @@ import neiro.track.AutoTrackingGraph
 import neiro.track.EntrySearch
 import neiro.track.EntrySearchContent
 import neiro.track.FoundOn
+import neiro.track.LibraryRun
 import neiro.track.Listed
+import neiro.track.MatchMangaBakaRow
 import neiro.track.SearchStart
 import neiro.track.TrackInfoDialogHome
+import neiro.track.TrackLibraryRow
+import neiro.track.TrackingQuestion
+import neiro.track.TrackingQuestionPage
 import neiro.ui.SearchField
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
@@ -305,13 +312,29 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
+    "history-matching" to { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } },
+    "history-matched" to { Tab(TopLevelRoute.History, Need.Matched(24, 38)) { History(message = null) } },
+    "history-matching-side" to {
+        AtSide { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } }
+    },
+    "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
     "snackbar" to { Tab(TopLevelRoute.History) { History("Marked 128 chapters of 12 series as read", "Undo") } },
     "toasts" to { Toasts() },
     "settings" to { SettingsMainScreen.Content() },
     "settings-neiro" to { NeiroSettingsScreen.Content() },
     "settings-appearance" to { AppearanceScreen.Content() },
     "settings-appearance-scrolled" to { Scrolled { AppearanceScreen.Content() } },
-    "settings-neiro-trackers" to { LoggedIn(listOf(1, 2)) { NeiroSettingsScreen.Content() } },
+    "settings-tracking" to { Answered { SettingsTrackingScreen.Content() } },
+    "settings-tracking-new" to { LoggedIn(listOf(1, 2)) { SettingsTrackingScreen.Content() } },
+    "settings-tracking-rows" to { TrackingRows() },
+    "question-mangabaka" to { Question(TrackingQuestion.MangaBaka(listOf("AniList"))) },
+    "question-mangabaka-more" to { Question(TrackingQuestion.MangaBaka(listOf("AniList", "Kitsu"))) },
+    "question-library" to { Question(library(listOf("AniList"), count = 52)) },
+    "question-library-alone" to { Question(library(listOf("AniList"), count = 38, isMatching = false)) },
+    "question-library-more" to {
+        Question(library(listOf("MyAnimeList", "Anime-Planet"), count = 1238, isMatching = false, isMore = true))
+    },
+    "question-library-uncounted" to { Question(library(listOf("AniList"), count = null)) },
     "reader" to { Reader() },
 )
 
@@ -461,15 +484,48 @@ private fun Search(
 
 /** [content] as [tab], with the app's bar and Home's words. */
 @Composable
-private fun Tab(tab: TopLevelRoute, content: Screen) {
+private fun Tab(tab: TopLevelRoute, need: Need? = null, content: Screen) {
     val bar = HomeTabs.parse("")
     HomeLayout(
         tabNavigator = rememberNavigator(tab),
         tabs = bar,
         words = HomeTabs.words(bar),
         mark = { if (it == TopLevelRoute.Browse) TabMark(3, "3") else null },
-        need = null,
+        need = need,
     ) { if (it == tab) content() }
+}
+
+@Composable
+private fun Question(question: TrackingQuestion) = TrackingQuestionPage(question) {}
+
+private fun library(names: List<String>, count: Int?, isMatching: Boolean = true, isMore: Boolean = false) =
+    TrackingQuestion.Library(names, isMore, isMatching, count)
+
+/** Logged in to two trackers, with a yes to both questions. */
+@Composable
+private fun Answered(content: Screen) = LoggedIn(listOf(1, 2)) {
+    val preferences = PreferenceManager.getDefaultSharedPreferences(LocalContext.current)
+    remember {
+        preferences.edit().putString("pref_neiro_track_library", """{"1":true,"2":true}""")
+            .putBoolean("pref_neiro_match_mangabaka", true).commit()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            preferences.edit().remove("pref_neiro_track_library").remove("pref_neiro_match_mangabaka").commit()
+        }
+    }
+    content()
+}
+
+@Composable
+private fun TrackingRows() = Scaffold { padding ->
+    Column(Modifier.padding(padding)) {
+        TrackLibraryRow(mapOf(1L to "MyAnimeList", 2L to "AniList"), setOf(1, 2)) {}
+        MatchMangaBakaRow(isOn = true, LibraryRun(38, 12), matched = 8) {}
+        MatchMangaBakaRow(isOn = true, run = null, matched = 24) {}
+        MatchMangaBakaRow(isOn = false, run = null, matched = 24) {}
+        TrackLibraryRow(mapOf(1L to "MyAnimeList"), emptySet()) {}
+    }
 }
 
 private val likeApps = listOf("app.mihon" to "Mihon", "app.komikku" to "Komikku").map { (id, name) ->
