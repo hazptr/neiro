@@ -191,18 +191,17 @@ internal object SeriesOpening {
         running?.cancel()
         running = scope.launch {
             if (!setting.isStill) {
-                // Where it goes is there first: building it takes several frames' time, which would hold it up on its way
-                withTimeoutOrNull(SCREEN_WAIT) {
-                    if (to == 1f) ready { isDrawn(move.page) && isBuilt(move.page) } else until { isDrawn(move.list) }
-                }
-                move.look()
                 val from = p
                 val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
                 val whole = maxOf(LEAST_MS, MOVE_MS * abs(to - from)) * scale
                 var spent = 0f
+                var first = 0L
                 var last = 0L
                 while (spent < whole) {
                     withFrameNanos { now ->
+                        if (first == 0L) first = now
+                        // Where it goes is there first: building it would hold it up on its way
+                        if (last == 0L && !isThere(move, to) && now - first < WAIT_NS) return@withFrameNanos
                         spent += if (last == 0L) FRAME_MS else ((now - last) / 1e6f).coerceAtMost(SLOW_FRAME_MS)
                         last = now
                         move.look()
@@ -214,19 +213,10 @@ internal object SeriesOpening {
         }
     }
 
-    /** Until it [isThere] and a frame was on time: what has just come in may bring some more. */
-    private suspend fun ready(isThere: () -> Boolean) {
-        var last = 0L
-        var late = 0
-        while (true) {
-            val now = withFrameNanos { it }
-            if (isThere() && (now - last < ON_TIME_NS || late++ == MOST_LATE)) return
-            last = now
-        }
-    }
-
-    /** Whether the page has its series, not only its place on the screen. */
-    private fun isBuilt(page: MangaRoute): Boolean = headerOf(page.mangaId)?.frame?.let { it != Rect.Zero } == true
+    /** Whether what [move] ends at is drawn; a page with its series, not only its place on the screen. */
+    private fun isThere(move: Move, to: Float): Boolean =
+        isDrawn(move.goal(to)) &&
+            (to == 0f || headerOf(move.page.mangaId)?.frame?.let { it != Rect.Zero } == true)
 
     private suspend fun land(move: Move, to: Float) {
         p = to
@@ -352,10 +342,8 @@ internal object SeriesOpening {
 
     /** What a held-up frame counts at most. */
     const val SLOW_FRAME_MS = 33f
-    private const val SCREEN_WAIT = 500L
     private const val PAGE_WAIT = 2000L
-    private const val MOST_LATE = 4
-    private const val ON_TIME_NS = 20_000_000L
+    private const val WAIT_NS = 500_000_000L
     private const val TOUCH_MS = 1500L
 
     /** How much of the way back a finger goes before it lets go. */
