@@ -7,9 +7,12 @@ import java.util.concurrent.TimeUnit
 /**
  * A [SharedPreferences] in memory. Edits apply at once; the listeners registered when an edit applies hear of it
  * later, on one other thread, as the platform posts them to the main thread. A commit is an apply that reports
- * [failCommits].
+ * [failCommits]. With [tellsAtOnce] the listeners hear of it before the edit returns, for tests in virtual time.
  */
-class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPreferences {
+class FakeSharedPreferences(
+    initial: Map<String, Any> = emptyMap(),
+    private val tellsAtOnce: Boolean = false,
+) : SharedPreferences {
 
     private val values = HashMap<String, Any>(initial)
     private val listeners = LinkedHashSet<SharedPreferences.OnSharedPreferenceChangeListener>()
@@ -108,9 +111,10 @@ class FakeSharedPreferences(initial: Map<String, Any> = emptyMap()) : SharedPref
                 listeners.toList()
             }
             val keys = changes.keys.toList()
-            main.execute {
+            val tell = Runnable {
                 keys.forEach { key -> notify.forEach { it.onSharedPreferenceChanged(this@FakeSharedPreferences, key) } }
             }
+            if (tellsAtOnce) tell.run() else main.execute(tell)
         }
     }
 }

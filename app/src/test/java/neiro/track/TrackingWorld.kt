@@ -1,0 +1,285 @@
+package neiro.track
+
+import android.content.Context
+import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.util.system.isOnline
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.runs
+import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.serialization.json.JsonPrimitive
+import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.data.db.NeiroDb
+import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
+import neiro.series.FakeSharedPreferences
+import neiro.series.SeriesSettings
+import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
+import java.io.IOException
+import kotlin.time.Instant
+
+/**
+ * Everything around tracking, in memory: the library, the links, three trackers with the user's lists, and MangaBaka.
+ * Nothing here reaches a site. The app's own work runs on [dispatcher]. Links are made when [work] is called.
+ */
+class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
+
+    val appScope = CoroutineScope(dispatcher)
+
+    val series = MutableStateFlow<Map<Long, Manga>>(emptyMap())
+    val links = MutableStateFlow<List<Track>>(emptyList())
+    val unread = HashSet<Long>()
+    val incognito = MutableStateFlow(false)
+    var isOnline = true
+
+    /** The user's lists: the entries by tracker. */
+    val lists = HashMap<Long, MutableSet<Long>>()
+
+    /** The trackers that don't answer. */
+    val broken = HashSet<Long>()
+
+    /** What a tracker finds for words. */
+    val searches = HashMap<Long, List<TrackSearch>>()
+
+    val aniList = tracker(2, "AniList")
+    val mal = tracker(1, "MyAnimeList")
+    val shikimori = tracker(4, "Shikimori")
+    private val sites = listOf(aniList, mal, shikimori)
+    val loggedIn = MutableStateFlow<List<BaseTracker>>(listOf(aniList))
+
+    /** What MangaBaka was asked, by id or by name. */
+    val asked = ArrayList<String>()
+    var byId: suspend (MangaTracker, String) -> List<MangaBakaCatalog.Entry> = { _, _ -> emptyList() }
+    var byName: suspend (String) -> List<MangaBakaCatalog.Entry> = { emptyList() }
+
+    val store = AndroidPreferenceStore(FakeSharedPreferences(tellsAtOnce = true))
+    private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
+
+    private fun tracker(trackerId: Long, called: String) =
+        mockk<BaseTracker>(moreInterfaces = arrayOf(DeletableTracker::class)) {
+            every { id } returns trackerId
+            every { name } returns called
+            every { isLoggedIn } returns true
+            every { getStatus(any()) } returns null
+            every { displayScore(any()) } answers { "${firstArg<Track>().score}" }
+            every { get10PointScore(any()) } answers { firstArg<Track>().score }
+            coEvery { search(any()) } coAnswers {
+                if (trackerId in broken) throw IOException()
+                val id = firstArg<String>().removePrefix("id:").toLongOrNull()
+                if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
+            }
+            coEvery { (this@mockk as DeletableTracker).delete(any()) } answers {
+                if (trackerId in broken) throw IOException()
+                lists[trackerId]?.remove(firstArg<Track>().remoteId)
+            }
+        }
+
+    fun found(tracker: Long, id: Long, called: String = "Harbour") = TrackSearch.create(tracker).apply {
+        title = called
+        remote_id = id
+        tracking_url = ""
+        publishing_type = "Manga"
+        start_date = "2019-04-01"
+        cover_url = "cover"
+    }
+
+    val getManga = mockk<GetManga> {
+        coEvery { await(any<Long>()) } answers { series.value[firstArg()] }
+        every { subscribe(any<Long>()) } answers {
+            val id = firstArg<Long>()
+            series.mapNotNull { it[id] }
+        }
+    }
+    private val getChapters = mockk<GetChaptersByMangaId> {
+        coEvery { await(any(), any()) } answers {
+            listOf(Chapter.create().copy(read = firstArg<Long>() !in unread))
+        }
+    }
+    private val getLibrary = mockk<GetLibraryManga> {
+        coEvery { await() } answers {
+            series.value.values.filter { it.favorite }.map {
+                LibraryManga(it, emptyList(), 10, if (it.id in unread) 0 else 1, 0, null, null, null)
+            }
+        }
+    }
+    private val repository = mockk<TrackRepository> {
+        coEvery { getTracks() } answers { links.value }
+        coEvery { getTracksByMangaId(any()) } answers { links.value.filter { it.mangaId == firstArg<Long>() } }
+        every { getTracksByMangaIdAsFlow(any()) } answers {
+            val id = firstArg<Long>()
+            links.map { all -> all.filter { it.mangaId == id } }
+        }
+        coEvery { delete(any(), any()) } answers {
+            links.value = links.value.filterNot { it.mangaId == firstArg<Long>() && it.trackerId == secondArg<Long>() }
+        }
+    }
+    val settings = mockk<SeriesSettings> {
+        every { get(any(), any()) } answers { settingsNow.value[firstArg<SeriesKey>() to secondArg()] }
+        every { set(any(), any(), any()) } answers {
+            val slot = firstArg<SeriesKey>() to secondArg<String>()
+            val value = thirdArg<String?>()
+            settingsNow.value = if (value == null) settingsNow.value - slot else settingsNow.value + (slot to value)
+        }
+        every { changes() } answers { settingsNow.map { } }
+    }
+    private val getIncognito = mockk<GetIncognitoState> {
+        coEvery { await(any()) } answers { incognito.value }
+        every { subscribe(any()) } returns incognito
+    }
+    val trackerManager = mockk<TrackerManager> {
+        every { loggedInTrackers() } answers { loggedIn.value }
+        every { loggedInTrackersFlow() } returns loggedIn
+        every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
+    }
+    private val catalog = mockk<MangaBakaCatalog> {
+        coEvery { byId(any(), any()) } coAnswers {
+            asked += "${firstArg<MangaTracker>().name} ${secondArg<String>()}"
+            this@TrackingWorld.byId(firstArg(), secondArg())
+        }
+        coEvery { search(any()) } coAnswers {
+            asked += firstArg<String>()
+            byName(firstArg())
+        }
+    }
+    private val context = mockk<Context>()
+
+    /** As the app's: the user's list keeps what is there, and another entry only gives way to a change. */
+    private val listEntry = mockk<ListEntry> {
+        coEvery { link(any(), any(), any(), any()) } answers {
+            val tracker = firstArg<Tracker>().id
+            val entry = secondArg<TrackSearch>()
+            val old = links.value.find { it.mangaId == thirdArg<Long>() && it.trackerId == tracker }
+            if (old != null && (!arg<Boolean>(3) || old.remoteId == entry.remote_id)) {
+                null
+            } else {
+                links.value = links.value - listOfNotNull(old).toSet() + link(thirdArg(), tracker, entry.remote_id)
+                lists.getOrPut(tracker) { HashSet() }.add(entry.remote_id)
+            }
+        }
+    }
+    private val updateFromRemote = mockk<UpdateMangaFromRemote> {
+        coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } returns Result.failure(IOException())
+    }
+
+    val said = TrackingAnswers(store, trackerManager)
+    val finder = TrackFinder(repository, trackerManager, settings, getIncognito, catalog, said, getLibrary, store)
+    val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
+    val auto = AutoTracking(
+        context = context,
+        appScope = appScope,
+        getManga = getManga,
+        getChapters = getChapters,
+        trackPreferences = TrackPreferences(store),
+        seriesSettings = settings,
+        finder = finder,
+        said = said,
+        matched = matched,
+        listEntry = listEntry,
+        preferenceStore = store,
+    )
+    val titles = TitleLookup(context, getManga, finder, catalog, updateFromRemote, appScope, store)
+    val app = SeriesTrackings(
+        context = context,
+        getManga = getManga,
+        getTracks = GetTracks(repository),
+        getChapters = getChapters,
+        getIncognito = getIncognito,
+        trackerManager = trackerManager,
+        settings = settings,
+        said = said,
+        finder = finder,
+        titles = titles,
+        auto = auto,
+        matched = matched,
+        changes = ListChanges(finder),
+        catalog = catalog,
+        shown = SeriesTracks(trackerManager),
+        appScope = appScope,
+    )
+
+    /** Whether there is work for the worker, and whether it runs. */
+    var isWorkWaiting = false
+    val isRunning = MutableStateFlow(false)
+
+    init {
+        HiddenSeries.publish(emptySet(), emptySet())
+        mockkObject(AutoTrackingWorker.Companion)
+        every { AutoTrackingWorker.start(any()) } answers { isWorkWaiting = true }
+        every { AutoTrackingWorker.isRunning(any()) } returns isRunning
+        mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
+        every { context.isOnline() } answers { isOnline }
+    }
+
+    override fun close() {
+        HiddenSeries.reset()
+        unmockkObject(AutoTrackingWorker.Companion)
+        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
+    }
+
+    fun link(mangaId: Long, tracker: Long, remoteId: Long) =
+        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0, 1, 0.0, "", null, null, false)
+
+    fun manga(id: Long, vararg ids: Pair<MangaTracker, String>, called: String = "Harbour") = Manga.create().copy(
+        id = id,
+        source = 9,
+        url = "/$id",
+        title = called,
+        favoriteAt = Instant.fromEpochSeconds(1),
+        trackers = ids.toMap(),
+    )
+
+    fun has(vararg manga: Manga) {
+        series.value += manga.associateBy { it.id }
+    }
+
+    /** An entry of MangaBaka's. */
+    fun entry(
+        aniList: Int? = null,
+        mal: Int? = null,
+        shikimori: Int? = null,
+        called: String = "Harbour",
+        id: Long = 9,
+        type: String = "manga",
+    ) = MangaBakaCatalog.Entry(
+        id = id,
+        type = type,
+        title = called,
+        source = mapOf("anilist" to aniList, "my_anime_list" to mal, "shikimori" to shikimori)
+            .mapValues { (_, id) -> id?.let { MangaBakaCatalog.SourceId(JsonPrimitive(it)) } },
+    )
+
+    /** The links of the series [mangaId], as tracker to entry. */
+    fun linked(mangaId: Long = 1): Map<Long, Long> =
+        links.value.filter { it.mangaId == mangaId }.associate { it.trackerId to it.remoteId }
+
+    suspend fun work(): AutoTracking.Outcome {
+        isWorkWaiting = false
+        return auto.run()
+    }
+}

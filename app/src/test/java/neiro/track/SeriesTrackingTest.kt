@@ -1,0 +1,394 @@
+package neiro.track
+
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.maps.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
+import neiro.library.HiddenSeries
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.domain.manga.model.MangaTracker.AniList
+import tachiyomi.domain.manga.model.MangaTracker.Kitsu
+import tachiyomi.domain.manga.model.MangaTracker.MangaBaka
+import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
+import tachiyomi.source.local.LocalSource
+import java.io.IOException
+
+/** What the page of a series shows, when, and what comes of the taps on it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SeriesTrackingTest {
+
+    private lateinit var world: TrackingWorld
+    private lateinit var page: SeriesTracking
+
+    @AfterEach
+    fun tearDown() = world.close()
+
+    private fun test(vararg ids: Pair<MangaTracker, String>, block: suspend TestScope.() -> Unit) =
+        runTest {
+            world = TrackingWorld(StandardTestDispatcher(testScheduler))
+            world.said.setMangaBaka(true)
+            world.has(world.manga(1, *ids))
+            newPage()
+            block()
+        }
+
+    private fun TestScope.newPage() {
+        page = SeriesTracking(1, backgroundScope, world.app, StandardTestDispatcher(testScheduler), testTimeSource)
+    }
+
+    private fun TestScope.after(millis: Long): TrackState? {
+        advanceTimeBy(millis)
+        runCurrent()
+        return page.state.value
+    }
+
+    private fun TestScope.open(): TrackState? {
+        page.start()
+        return after(1)
+    }
+
+    private fun lookup() = (page.state.value as TrackState.Untracked).lookup
+
+    private fun adding() = when (val now = page.state.value) {
+        is TrackState.Untracked -> now.adding
+        is TrackState.Tracked -> now.adding
+        else -> null
+    }
+
+    private suspend fun TestScope.work(): TrackState? {
+        val _ = world.work()
+        return after(1)
+    }
+
+    private fun change(to: Manga.() -> Manga) = world.has(world.series.value.getValue(1).to())
+
+    // By its name
+
+    @Test
+    fun `nothing happens before the page is drawn`() = test {
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        after(60_000) shouldBe null
+        world.asked.shouldBeEmpty()
+        open()
+        world.asked shouldBe listOf("Harbour")
+    }
+
+    @Test
+    fun `one match opens the popup by itself, once, and tracks it on a tap`() = test {
+        world.byName =
+            { listOf(world.entry(aniList = 5, mal = 6), world.entry(aniList = 7, called = "Harbour lights")) }
+        open()
+        val one = lookup().shouldBeInstanceOf<Lookup.One>()
+        one.opens.shouldBeTrue()
+        one.trackerIds shouldBe listOf(2L)
+        page.popupShown()
+        after(1)
+        lookup() shouldBe one.copy(opens = false)
+        page.close()
+
+        // Known the next time, and it isn't opened again
+        newPage()
+        open()
+        lookup() shouldBe one.copy(opens = false)
+        world.asked shouldHaveSize 1
+
+        page.track(one.match)
+        after(1).shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
+        world.linked().shouldBeEmpty()
+        work().shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(2L)
+        world.linked() shouldBe mapOf(2L to 5L)
+        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
+    }
+
+    @Test
+    fun `searching shows after half a second and stands long enough to be read`() = test {
+        world.byName = {
+            delay(550)
+            listOf(world.entry(aniList = 5))
+        }
+        open()
+        after(498)
+        lookup() shouldBe Lookup.None
+        after(2)
+        lookup() shouldBe Lookup.Searching
+        after(590)
+        lookup() shouldBe Lookup.Searching
+        after(20)
+        lookup().shouldBeInstanceOf<Lookup.One>()
+    }
+
+    @Test
+    fun `a quick answer never says searching`() = test {
+        world.byName = {
+            delay(450)
+            emptyList()
+        }
+        open()
+        repeat(60) {
+            after(10)
+            (lookup() == Lookup.Searching).shouldBeFalse()
+        }
+        lookup() shouldBe Lookup.NoMatch
+    }
+
+    @Test
+    fun `leaving doesn't end the lookup`() = test {
+        val answer = CompletableDeferred<Unit>()
+        world.byName = {
+            answer.await()
+            listOf(world.entry(aniList = 5))
+        }
+        open()
+        page.close()
+        after(3000)
+        answer.complete(Unit)
+        after(1)
+        newPage()
+        open()
+        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeTrue()
+        world.asked shouldHaveSize 1
+    }
+
+    @Test
+    fun `several, none on the user's trackers, and no answer`() = test {
+        world.byName = { listOf(world.entry(aniList = 5), world.entry(aniList = 7, id = 8)) }
+        open()
+        lookup() shouldBe Lookup.Several(2)
+        page.close()
+
+        change { copy(title = "Minato") }
+        world.byName = { listOf(world.entry(mal = 6, called = "Minato")) }
+        newPage()
+        open()
+        lookup() shouldBe Lookup.NoMatch
+        page.close()
+
+        change { copy(title = "Quay") }
+        world.byName = { throw IOException() }
+        newPage()
+        open()
+        lookup() shouldBe Lookup.NoAnswer
+        page.close()
+
+        // That isn't kept
+        world.byName = { listOf(world.entry(aniList = 5, called = "Quay")) }
+        newPage()
+        open()
+        lookup().shouldBeInstanceOf<Lookup.One>()
+    }
+
+    @Test
+    fun `none of these ends the asking`() = test {
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        open()
+        page.noneOfThese()
+        after(1) shouldBe TrackState.Untracked(isOneTap = false)
+    }
+
+    @Test
+    fun `in incognito, for a locked view, Local, without MangaBaka or a connection there is only Track`() = test {
+        val plain = TrackState.Untracked(isOneTap = false)
+        world.incognito.value = true
+        open() shouldBe plain
+        world.incognito.value = false
+        HiddenSeries.publish(hidden = emptySet(), locked = setOf(1))
+        after(1)
+        page.close()
+        newPage()
+        world.asked.clear()
+        open() shouldBe plain
+        HiddenSeries.publish(emptySet(), emptySet())
+        world.said.setMangaBaka(false)
+        after(1) shouldBe plain
+        change { copy(source = LocalSource.ID) }
+        world.said.setMangaBaka(true)
+        after(1) shouldBe plain
+        world.isOnline = false
+        change { copy(source = 9) }
+        after(10_000) shouldBe plain
+        world.asked.shouldBeEmpty()
+    }
+
+    @Test
+    fun `outside the library or without a tracker there is nothing`() = test {
+        change { copy(favoriteAt = null) }
+        open() shouldBe TrackState.Nothing
+        world.has(world.manga(1))
+        world.loggedIn.value = emptyList()
+        after(1) shouldBe TrackState.Nothing
+    }
+
+    // By its ids
+
+    @Test
+    fun `with an id Track is one tap, and nothing is looked up before it`() = test(AniList to "5") {
+        open() shouldBe TrackState.Untracked(isOneTap = true)
+        world.asked.shouldBeEmpty()
+        world.isWorkWaiting.shouldBeFalse()
+        page.track()
+        after(1).shouldBeInstanceOf<TrackState.Tracked>()
+        work().shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
+        world.linked() shouldBe mapOf(2L to 5L)
+        page.undo()
+        after(1) shouldBe TrackState.Untracked(isOneTap = true)
+        world.linked().shouldBeEmpty()
+    }
+
+    @Test
+    fun `where the library is tracked a started series follows by itself`() = test(AniList to "5") {
+        world.said.setLibrary(listOf(2), true)
+        open().shouldBeInstanceOf<TrackState.Tracked>()
+        work()
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    @Test
+    fun `under the row it says what MangaBaka looks for, and then what it did`() = test(AniList to "5") {
+        world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
+        world.byId = { _, _ ->
+            delay(2000)
+            listOf(world.entry(aniList = 5, mal = 6))
+        }
+        open()
+        page.track()
+        after(1)
+        backgroundScope.launch { world.work() }
+        after(400)
+        adding() shouldBe null
+        after(200)
+        adding() shouldBe Adding(isSearching = true, listOf(1, 4))
+        after(2000)
+        adding() shouldBe Adding(isSearching = false, listOf(1, 4), added = listOf(1))
+        adding()!!.notFound shouldBe listOf(4L)
+        page.state.value.shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(2L, 1L)
+    }
+
+    @Test
+    fun `ids that lead nowhere say so, and the list starts on the tracker`() = test(Kitsu to "3") {
+        open() shouldBe TrackState.Untracked(isOneTap = true)
+        page.track()
+        after(1)
+        work()
+        page.state.value shouldBe
+            TrackState.Untracked(isOneTap = false, adding = Adding(isSearching = false, listOf(2)))
+        page.close()
+        newPage()
+        open() shouldBe TrackState.Untracked(isOneTap = false, adding = Adding(isSearching = false, listOf(2)))
+
+        world.searches[2] = listOf(world.found(2, 5))
+        val list = page.list(backgroundScope)
+        after(1)
+        val now = list.state.value!!
+        now.trackerId shouldBe 2L
+        now.results.shouldBeInstanceOf<MatchList.Results.Found>().matches.single().ids shouldBe mapOf(AniList to "5")
+    }
+
+    // The list and the rest
+
+    @Test
+    fun `the list searches MangaBaka, then a tracker when the user says so`() = test {
+        world.byName = { words ->
+            when (words) {
+                "Harbour" -> listOf(
+                    world.entry(aniList = 1, called = "Harbour lights", id = 1),
+                    world.entry(aniList = 2, id = 2, type = "novel", called = "Quay"),
+                    world.entry(mal = 3, id = 3),
+                    world.entry(aniList = 4, id = 4),
+                )
+                "x" -> throw IOException()
+                else -> emptyList()
+            }
+        }
+        val list = page.list(backgroundScope)
+        after(1)
+        fun results() = list.state.value!!.results
+        list.state.value!!.trackerId shouldBe null
+        // Those on none of his trackers aren't of use
+        results().shouldBeInstanceOf<MatchList.Results.Found>().matches.map { it.ids[MangaBaka] } shouldBe
+            listOf("4", "1", "2")
+        list.search("Pier")
+        after(1)
+        results() shouldBe MatchList.Results.NoMatch
+        list.search("x")
+        after(1)
+        results() shouldBe MatchList.Results.NoAnswer
+
+        world.searches[2] = listOf(world.found(2, 5))
+        list.searchOn(2)
+        after(1)
+        results().shouldBeInstanceOf<MatchList.Results.Found>().matches.single().isFromCatalog.shouldBeFalse()
+    }
+
+    @Test
+    fun `without MangaBaka the list starts on the first tracker, and may still ask it once`() = test {
+        world.said.setMangaBaka(false)
+        val list = page.list(backgroundScope)
+        after(1)
+        list.state.value!!.trackerId shouldBe 2L
+        world.asked.shouldBeEmpty()
+        list.searchOn(null)
+        after(1)
+        world.asked shouldBe listOf("Harbour")
+        world.said.matchesWithMangaBaka().shouldBeFalse()
+    }
+
+    @Test
+    fun `another match takes the place of the wrong one and leaves the lists alone`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        open()
+        page.track(Match.of(world.entry(aniList = 5, mal = 6)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+
+        page.track(Match.of(world.entry(aniList = 7)))
+        after(1)
+        work()
+        // The other tracker had only the wrong one
+        world.linked() shouldBe mapOf(2L to 7L)
+        world.lists shouldBe mapOf(2L to setOf(5L, 7L), 1L to setOf(6L))
+    }
+
+    @Test
+    fun `an entry from a tracker's own list leads to the others`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
+        open()
+        page.track(Match.of(AniList, world.found(2, 5)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+        world.asked.last() shouldBe "AniList 5"
+        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(1L)
+    }
+
+    @Test
+    fun `stop names the trackers whose lists it is still on`() = test(AniList to "5", MyAnimeList to "6") {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        open()
+        page.track()
+        after(1)
+        work()
+        world.broken += 1
+        var left = emptyList<String>()
+        page.stop(isOffLists = true) { left = it }
+        after(1) shouldBe TrackState.Untracked(isOneTap = true)
+        left shouldBe listOf("MyAnimeList")
+    }
+}

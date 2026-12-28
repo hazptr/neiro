@@ -615,4 +615,5 @@ interface AutoTrackingGraph {
     val askTracking: AskTracking
     val trackingAnswers: TrackingAnswers
     val matchedLinks: MatchedLinks
+    val seriesTrackings: SeriesTrackings
 }
