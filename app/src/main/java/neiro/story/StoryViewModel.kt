@@ -106,7 +106,7 @@ class StoryViewModel(
 
     init {
         val worker = ChapterWork.Worker { mangaId, ids ->
-            ahead.of(mangaId)?.all?.takeIf { read -> read.mapTo(HashSet()) { it.id }.containsAll(ids) }
+            ahead.justRead(mangaId)?.all?.takeIf { read -> read.mapTo(HashSet()) { it.id }.containsAll(ids) }
                 ?: chapters.getChapterByMangaId(mangaId)
         }
         viewModelScope.launch {

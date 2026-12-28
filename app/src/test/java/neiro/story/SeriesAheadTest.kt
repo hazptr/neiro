@@ -1,6 +1,5 @@
 package neiro.story
 
-import android.os.SystemClock
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
@@ -10,22 +9,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 import neiro.data.db.NeiroDb
 import neiro.place.Place
-import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -42,23 +31,11 @@ class SeriesAheadTest {
         coEvery { getChapterByMangaId(any(), false) } returns listOf(Chapter.create())
         coEvery { getChapterByMangaId(any(), true) } returns emptyList()
     }
-    private val changes = MutableSharedFlow<Unit>()
+    private val listeners = mutableListOf<() -> Unit>()
     private val db = mockk<NeiroDb> {
-        every { followed(*anyVararg()) } returns flow {
-            emit(Unit)
-            emitAll(changes)
-        }
+        every { onMihonChange(*anyVararg(), listener = capture(listeners)) } returns AutoCloseable {}
     }
     private val ahead = SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any()) } returns Place() }, db)
-
-    @BeforeEach
-    fun clock() {
-        mockkStatic(SystemClock::class)
-        every { SystemClock.elapsedRealtime() } returns 5000
-    }
-
-    @AfterEach
-    fun reset() = unmockkStatic(SystemClock::class)
 
     @Test
     fun `what the finger's press read is there for everyone who asks`(): Unit = runBlocking {
@@ -89,14 +66,30 @@ class SeriesAheadTest {
     }
 
     @Test
-    fun `a page in the library starts with it and goes on once something changes`() = runTest {
+    fun `a page in the library starts with it and goes on once something changes`(): Unit = runBlocking {
         coEvery { mangas.getMangaById(1) } returns Manga.create().copy(favoriteAt = Instant.fromEpochSeconds(1))
         ahead.of(1)
-        val starts = async(UnconfinedTestDispatcher(testScheduler)) { ahead.first(1).toList() }
-        advanceTimeBy(1000)
+        val starts = async { ahead.first(1).toList() }
+        delay(200)
         starts.isCompleted shouldBe false
-        changes.emit(Unit)
+        listeners.single()()
         starts.await().single().second shouldHaveSize 1
+    }
+
+    @Test
+    fun `a change makes it be read again, also one that comes while it is read`(): Unit = runBlocking {
+        ahead.of(1).shouldNotBeNull()
+        listeners.single()()
+        ahead.justRead(1).shouldBeNull()
+        ahead.of(1).shouldNotBeNull()
+        coVerify(exactly = 2) { chapters.getChapterByMangaId(1, false) }
+        listeners.last()()
+        coEvery { mangas.getMangaById(1) } coAnswers {
+            listeners.last()()
+            Manga.create()
+        }
+        ahead.of(1).shouldNotBeNull()
+        ahead.justRead(1).shouldBeNull()
     }
 
     @Test
@@ -106,10 +99,10 @@ class SeriesAheadTest {
     }
 
     @Test
-    fun `it is read again later, and a series that is gone stops nothing`(): Unit = runBlocking {
+    fun `it is over after a while, and a series that is gone stops nothing`(): Unit = runBlocking {
         ahead.of(1).shouldNotBeNull()
         ahead.justRead(1).shouldNotBeNull()
-        every { SystemClock.elapsedRealtime() } returns 9000
+        delay(3300)
         ahead.justRead(1).shouldBeNull()
         coEvery { mangas.getMangaById(1) } throws NullPointerException()
         ahead.of(1).shouldBeNull()
