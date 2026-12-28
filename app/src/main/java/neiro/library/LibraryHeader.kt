@@ -1,8 +1,5 @@
 package neiro.library
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +44,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FilterList
 import neiro.look.LookIcon
+import neiro.look.LookMotion
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.WordKind
@@ -55,6 +53,7 @@ import neiro.look.dotted
 import neiro.look.grouped
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
+import neiro.look.lookMotion
 import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.ui.SearchField
@@ -76,10 +75,9 @@ internal class ViewMark(at: Int) {
         if (index >= 0) at = index.toFloat()
     }
 
-    suspend fun glide(index: Int) =
-        animate(at, index.toFloat(), animationSpec = tween(MOVE_MS, easing = FastOutSlowInEasing)) { value, _ ->
-            at = value
-        }
+    suspend fun glide(index: Int, motion: LookMotion) {
+        if (at != index.toFloat()) motion.slide(at, index.toFloat()) { at = it }
+    }
 }
 
 /**
@@ -159,7 +157,8 @@ private fun ViewWords(
     // Another view's subviews don't glide in from this one's
     val mark = remember(if (isMinor) views.first().id else null) { ViewMark(selected) }
     pages.marks[place] = { view -> mark.land(indexOf(view)) }
-    LaunchedEffect(mark, selected) { mark.glide(selected) }
+    val motion = lookMotion
+    LaunchedEffect(mark, selected) { mark.glide(selected, motion) }
     val words = views.map { view ->
         val label = name(view)
         val look = switcher.look(view)
@@ -277,7 +276,6 @@ internal fun viewName(view: Category): String =
 
 /** What the search field is higher than the bar that has its place while selecting. */
 private val SELECTING_GAP = 8.dp
-private const val MOVE_MS = 240
 
 /** More views than this are hard to find as words. */
 private const val MANY = 8

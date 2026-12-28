@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import neiro.look.LoadingMark
 import neiro.look.LookColors
+import neiro.look.LookMotion
 import neiro.look.LookParts
 import neiro.look.LookStyle
 
@@ -19,6 +20,8 @@ internal object CutStyle : LookStyle() {
     override val parts: LookParts = CutParts
 
     override fun loading(): LoadingMark = CutLoadingMark()
+
+    override val motion = LookMotion(slideMs = CUT_MS)
 
     override fun colors(dark: Boolean, black: Boolean): LookColors = when {
         black -> Black

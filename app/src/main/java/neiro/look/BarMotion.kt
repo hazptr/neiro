@@ -5,16 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.sqrt
 
 /** The widths of a bar's tabs at rest: the one [picked], and without its name when that leaves the others too little. */
 internal data class TabWidths(val picked: Dp, val named: Boolean) {
@@ -118,85 +113,38 @@ internal data class BarGoal(val sizes: BarSizes, val at: Float, val open: Float,
 
 /**
  * Moves the bar to its goal. What pulls the mark is followed exactly; any other change leaves the bar where it is, off
- * its goal, and springs take up the difference. So nothing jumps, whatever comes in between.
+ * its goal, and slides the difference away. So nothing jumps, whatever comes in between.
  */
 @Stable
-internal class BarMotion(private var goal: BarGoal) {
+internal class BarMotion(private var goal: BarGoal, private val motion: LookMotion) {
     var spots by mutableStateOf(goal.place())
         private set
 
-    private var target = spots.values
-    private val size = target.size
-    private val off = FloatArray(size)
-    private val speed = FloatArray(size)
-    private val stiffness = FloatArray(size) { WIDTH }
-
-    /** The speed of the finger that holds the mark's two ends. */
-    private val flung = FloatArray(2)
-    private val fromAt = size - 3
-    private val toAt = size - 2
+    /** How far it was from its goal when that changed, [spent] milliseconds ago. */
+    private var off = FloatArray(spots.values.size)
+    private var spent = Float.POSITIVE_INFINITY
 
     suspend fun run(goal: () -> BarGoal) {
-        val scale = currentCoroutineContext()[MotionDurationScale]
         while (true) {
             snapshotFlow(goal).first { it != this.goal }
-            var last = 0L
-            do {
-                val moves = withFrameNanos { now ->
-                    // The page opening holds frames up: go on from there then, not from where it would have been
-                    val seconds = if (last == 0L) FRAME else ((now - last) / 1e9f).coerceAtMost(FRAME * 2)
-                    last = now
-                    step(goal(), seconds / (scale?.scaleFactor ?: 1f))
-                }
-            } while (moves)
+            eachFrame { step(goal(), it) }
         }
     }
 
-    /** Goes on for [seconds], endless with animations off; returns whether there is more to do. */
-    fun step(to: BarGoal, seconds: Float): Boolean {
+    /** Goes on for [millis]; returns whether there is more to do. */
+    fun step(to: BarGoal, millis: Float): Boolean {
         val next = to.place().values
         if (to != goal && (to.pull == null || to.pull != goal.pull)) {
-            for (i in 0 until size) off[i] += target[i] - next[i]
-            val forward = off[fromAt] + off[toAt] < 0
-            stiffness[fromAt] = if (forward) TRAILING else LEADING
-            stiffness[toAt] = if (forward) LEADING else TRAILING
-        } else if (to.pull == BarPull.FINGER) {
-            // Let go, it keeps the finger's speed
-            for (i in fromAt..toAt) flung[i - fromAt] = (next[i] - target[i]) / seconds
+            off = FloatArray(next.size) { spots.values[it] - next[it] }
+            spent = 0f
         }
-        if (to.pull == null && goal.pull == BarPull.FINGER) for (i in 0..1) speed[fromAt + i] += flung[i]
-        if (to.pull != BarPull.FINGER) flung.fill(0f)
         goal = to
-        target = next
-        if (seconds.isFinite()) spring(seconds)
-        val rests = seconds.isInfinite() || off.indices.all { abs(off[it]) < 0.2f && abs(speed[it]) < 5f }
-        if (rests) {
-            off.fill(0f)
-            speed.fill(0f)
-        }
-        spots = BarSpots(FloatArray(size) { target[it] + off[it] }, to.sizes.room, to.sizes.icon)
-        return !rests || to.pull != null
-    }
-
-    private fun spring(seconds: Float) {
-        val steps = ceil(seconds / 0.004f).toInt()
-        val time = seconds / steps
-        for (i in 0 until size) {
-            // Only the mark bounces: a width that did would cut its name
-            val damping = 2 * sqrt(stiffness[i]) * if (i == fromAt || i == toAt) BOUNCE else 1f
-            repeat(steps) {
-                speed[i] -= (stiffness[i] * off[i] + damping * speed[i]) * time
-                off[i] += speed[i] * time
-            }
-        }
+        spent += millis
+        val left = motion.slideLeft(spent)
+        spots = BarSpots(FloatArray(next.size) { next[it] + off[it] * left }, to.sizes.room, to.sizes.icon)
+        return left > 0f || to.pull != null
     }
 }
 
-private const val FRAME = 1 / 60f
-
 /** How far the mark's ends run apart halfway between two tabs that a finger moves it between, as a share of the way. */
 private const val STRETCH = 0.15f
-private const val LEADING = 800f
-private const val TRAILING = 320f
-private const val WIDTH = 450f
-private const val BOUNCE = 0.78f

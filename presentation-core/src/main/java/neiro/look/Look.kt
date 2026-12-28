@@ -111,6 +111,8 @@ abstract class LookStyle {
 
     open fun loading(): LoadingMark = LoadingRing()
 
+    open val motion = LookMotion()
+
     /** What it draws with over [theme]; [defaultTheme]: that is the app's default theme. */
     fun colorsOver(theme: ColorScheme, defaultTheme: Boolean, dark: Boolean, black: Boolean): LookColors =
         (if (defaultTheme) colors(dark, black && dark) else null) ?: LookColors.of(theme)

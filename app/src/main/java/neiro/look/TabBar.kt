@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -46,7 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -121,9 +122,14 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                 else -> BarGoal(sizes, shown.toFloat(), shown.toFloat())
             }
         }
-        val motion = remember(sizes.room, sizes.count) { BarMotion(goal()) }
+        val slide = lookMotion
+        val motion = remember(sizes.room, sizes.count, slide) { BarMotion(goal(), slide) }
         LaunchedEffect(motion) { motion.run { goal() } }
         val held = remember { derivedStateOf { finger.value != null } }
+        // Laid out where they will be; on the way there they are only drawn elsewhere
+        val rest by remember(sizes, going) {
+            derivedStateOf { sizes.place((going.value ?: selected).toFloat()) }
+        }
         val near = remember { derivedStateOf { goal().at.roundToInt() } }
         val open = { index: Int ->
             going.value = index
@@ -159,6 +165,7 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                         index = index,
                         style = style,
                         name = with(LocalDensity.current) { sizes.name(index).toDp() },
+                        rest = { rest },
                         spots = { motion.spots },
                         isNear = { near.value == index },
                         isHeld = { held.value },
@@ -244,6 +251,7 @@ private fun Tab(
     style: BarStyle,
     /** Its space beside the icon, 0 without. */
     name: Dp,
+    rest: () -> BarSpots,
     spots: () -> BarSpots,
     /** Whether the mark is at it, or on the way to it. */
     isNear: () -> Boolean,
@@ -263,7 +271,7 @@ private fun Tab(
     Box(
         modifier = Modifier
             .layout { measurable, constraints ->
-                val at = spots()
+                val at = rest()
                 val w = at.start(index + 1).roundToInt() - at.start(index).roundToInt()
                 val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
                 layout(w, placeable.height) { placeable.place(0, 0) }
@@ -278,11 +286,19 @@ private fun Tab(
                 onLongClick = hold?.run,
                 onClick = onClick,
             ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
         // The ripple would outlast the press that a drag ends
         if (!isHeld()) Spacer(Modifier.matchParentSize().clip(style.press).indication(touches, ripple()))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+        Row(
+            modifier = Modifier.graphicsLayer {
+                // Whole pixels, or the text blurs
+                translationX =
+                    (spots().content(index).roundToInt() - rest().start(index).roundToInt()) * toEnd.toFloat()
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             BadgedBox(badge = { if (mark != null) NewBadge(mark, isInverted = isFilled && style.hasAccentMark) }) {
                 val painter = lookIcon(tab.icon, isFilled)?.let { rememberVectorPainter(it) }
                     ?: tab.options(isFilled).icon
@@ -295,10 +311,8 @@ private fun Tab(
                             role = Role.Image
                         }
                         .drawBehind {
-                            val share = iconShare()
-                            val tint = ColorFilter.tint(lerp(style.other, style.picked, share))
-                            // Smallest where it fills
-                            scale(1 - 0.6f * share * (1 - share)) { with(painter) { draw(size, colorFilter = tint) } }
+                            val tint = ColorFilter.tint(lerp(style.other, style.picked, iconShare()))
+                            with(painter) { draw(size, colorFilter = tint) }
                         },
                 )
             }
@@ -306,13 +320,17 @@ private fun Tab(
                 BasicText(
                     text = title,
                     modifier = Modifier
-                        .graphicsLayer {
-                            clip = true
-                            alpha = (size.width / name.toPx()).coerceAtMost(1f)
-                        }
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
-                            layout(spots().name(index).toInt(), placeable.height) { placeable.placeRelative(0, 0) }
+                            layout(0, placeable.height) {
+                                placeable.place(if (layoutDirection == LayoutDirection.Ltr) 0 else -placeable.width, 0)
+                            }
+                        }
+                        .graphicsLayer { alpha = (spots().name(index) / name.toPx()).coerceIn(0f, 1f) }
+                        .drawWithContent {
+                            val open = spots().name(index)
+                            val from = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - open
+                            clipRect(left = from, right = from + open) { this@drawWithContent.drawContent() }
                         }
                         .padding(start = nameGap(mark != null))
                         .clearAndSetSemantics {},

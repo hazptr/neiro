@@ -76,36 +76,29 @@ class BarMotionTest {
     }
 
     @Test
-    fun `it stretches towards the new tab and settles there`() {
+    fun `it slides to the new tab in the look's time and never past it`() {
         for ((from, to) in listOf(0 to 3, 3 to 0)) {
-            val motion = BarMotion(rest(from, plain))
-            var longest = 0f
-            var first = true
+            val motion = BarMotion(rest(from, plain), LookMotion(slideMs = 200))
+            var last = motion.spots.from
             val steps = motion.settle(rest(to, plain)) {
-                longest = maxOf(longest, it.to - it.from)
-                if (first) {
-                    val start = plain.place(from.toFloat())
-                    val (ahead, behind) = abs(it.to - start.to) to abs(it.from - start.from)
-                    if (to > from) ahead shouldBeGreaterThan behind else behind shouldBeGreaterThan ahead
-                }
-                first = false
+                it.to - it.from shouldBe (100f plusOrMinus 0.01f)
+                if (to > from) it.from shouldBeGreaterThanOrEqual last else it.from shouldBeLessThanOrEqual last
+                last = it.from
             }
-            longest shouldBeGreaterThan 130f
             motion.spots.isAt(to)
-            // Under 0.6 s to the last fifth of a pixel
-            steps shouldBeLessThan 36
+            steps shouldBe 12
         }
     }
 
     @Test
     fun `another tap on the way goes on without a jump`() {
-        val motion = BarMotion(rest(0))
+        val motion = BarMotion(rest(0), LookMotion())
         var last = motion.spots.values
         for (tab in listOf(4, 1, 3, 0, 2)) {
             repeat(5) {
                 motion.step(rest(tab), FRAME)
                 motion.spots.check()
-                motion.spots.values.indices.forEach { i -> abs(motion.spots.values[i] - last[i]) shouldBeLessThan 90f }
+                motion.spots.values.indices.forEach { i -> abs(motion.spots.values[i] - last[i]) shouldBeLessThan 160f }
                 last = motion.spots.values
             }
         }
@@ -118,7 +111,7 @@ class BarMotionTest {
 
     @Test
     fun `a swipe moves it with the finger`() {
-        val motion = BarMotion(rest(1))
+        val motion = BarMotion(rest(1), LookMotion())
         for (at in listOf(1.01f, 1.2f, 1.5f, 1.8f, 1.99f)) {
             motion.step(swipe(at), FRAME) shouldBe true
             motion.spots.check()
@@ -130,7 +123,7 @@ class BarMotionTest {
 
     @Test
     fun `a finger drags it, the names stay until it is let go`() {
-        val motion = BarMotion(rest(0))
+        val motion = BarMotion(rest(0), LookMotion())
         for (x in 60..350 step 10) {
             motion.step(finger(x.toFloat(), 0), FRAME) shouldBe true
             motion.spots.check()
@@ -156,13 +149,13 @@ class BarMotionTest {
 
     @Test
     fun `with animations off it simply changes`() {
-        val motion = BarMotion(rest(0))
+        val motion = BarMotion(rest(0), LookMotion())
         motion.step(rest(3), Float.POSITIVE_INFINITY) shouldBe false
         motion.spots.isAt(3)
         motion.spots.name(3) shouldBe 60f
     }
 
     private companion object {
-        const val FRAME = 1 / 60f
+        const val FRAME = 1000 / 60f
     }
 }

@@ -2,7 +2,6 @@ package neiro.look
 
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -119,9 +118,10 @@ internal fun PlaceWords(
     val scroll = rememberScrollState()
     val widths = remember { mutableStateMapOf<Int, Int>() }
     fun start(index: Int): Int = ((if (before == null) 0 else BEFORE) until index).sumOf { widths[it] ?: 0 }
+    val motion = lookMotion
     LaunchedEffect(selected, widths[selected], scroll.maxValue) {
         val middle = start(selected ?: return@LaunchedEffect) + (widths[selected] ?: return@LaunchedEffect) / 2
-        scroll.animateScrollTo((middle - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue))
+        scroll.animateScrollTo((middle - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue), motion.slide())
     }
     val track = look.wordTrack(kind) {
         val at = place().coerceIn(0f, (words.size - 1).coerceAtLeast(0).toFloat())
@@ -193,7 +193,7 @@ internal fun ChoiceWords(
     after: LookChip? = null,
     side: LookChip? = null,
 ) {
-    val place by animateFloatAsState((selected ?: 0).toFloat(), tween(260, easing = LookEasing), label = "word")
+    val place by animateFloatAsState((selected ?: 0).toFloat(), lookMotion.slide(), label = "word")
     PlaceWords(words, selected, { place }, modifier, kind = kind, before = before, after = after, side = side)
 }
 
