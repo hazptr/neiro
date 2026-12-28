@@ -2,7 +2,6 @@ package neiro.look
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +25,7 @@ internal fun NumberText(number: ChapterNumber, color: Color = lookColors.ink) = 
     maxLines = 1,
     softWrap = false,
     // "200.5" fits too, and keeps off what follows
-    autoSize = TextAutoSize.StepBased(
+    autoSize = LargestFirst(
         MaterialTheme.typography.titleMedium.fontSize * 0.7f,
         MaterialTheme.typography.titleMedium.fontSize,
         0.5.sp,

@@ -391,13 +391,16 @@ private fun MangaScreenSmallImpl(
                 endContentPadding = contentPadding.calculateEndPadding(layoutDirection),
                 labels = neiro.story.storyLabels(story),
             ) {
+                val hiddenFoot = neiro.story.hiddenFoot(story, contentPadding.calculateBottomPadding())
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight().then(story.listArrives(isPane = false)),
+                    modifier = Modifier.fillMaxHeight().padding(
+                        bottom = hiddenFoot,
+                    ).then(story.listArrives(isPane = false)),
                     state = chapterListState,
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
                         end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = contentPadding.calculateBottomPadding(),
+                        bottom = contentPadding.calculateBottomPadding() - hiddenFoot,
                     ),
                 ) {
                     neiro.story.storyItems(this, story, isPane = false)

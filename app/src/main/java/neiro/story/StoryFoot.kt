@@ -121,6 +121,10 @@ fun StoryFoot(story: Story) {
     }
 }
 
+/** How much of the list's [foot] is out of it: what would lie behind the bar unseen isn't built. */
+@Composable
+fun hiddenFoot(story: Story, foot: Dp): Dp = if (appLook.isFootSolid && !story.state.isAnySelected) foot else 0.dp
+
 /** "40 hidden" for a series whose languages or groups are all hidden. */
 @Composable
 private fun withoutChapters(story: Story): String {

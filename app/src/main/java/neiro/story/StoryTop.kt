@@ -67,8 +67,10 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
     if (!isPane && story.showsRelated(beside = false)) {
         part("story-like-this") { LikeThis(story) }
     }
-    part("story-unmatched") {
-        Column { UnmatchedChips(story.work, enabled = !story.state.isAnySelected) }
+    if (story.work.unmatched.isNotEmpty()) {
+        part("story-unmatched") {
+            Column { UnmatchedChips(story.work, enabled = !story.state.isAnySelected) }
+        }
     }
     val aboveLine = count
     if (story.list.folded.isNotEmpty()) part("story-fold") { FoldLine(story) }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.filters.icon
+import neiro.look.LargestFirst
 import neiro.look.LookChip
 import neiro.look.lookColors
 
@@ -90,7 +90,7 @@ private fun ActionPanel(action: PanelAction, modifier: Modifier) {
             style = CutType.label.fitted(action.label),
             textAlign = TextAlign.Center,
             // A single word gets smaller before it breaks
-            autoSize = TextAutoSize.StepBased(
+            autoSize = LargestFirst(
                 CutType.label.fontSize * (0.7f / LocalDensity.current.fontScale.coerceAtLeast(1f)),
                 CutType.label.fontSize,
                 0.5.sp,

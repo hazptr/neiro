@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import neiro.look.Foot
 import neiro.look.FootAction
 import neiro.look.FootText
 import neiro.look.Hold
+import neiro.look.LargestFirst
 import neiro.look.LookColors
 import neiro.look.LookEasing
 import neiro.look.MainButton
@@ -144,7 +144,7 @@ private fun BeadText(text: String, color: Color) = Text(
     text = text,
     color = color,
     style = LineType.button,
-    autoSize = TextAutoSize.StepBased(LineType.button.fontSize * 0.7f, LineType.button.fontSize, 0.5.sp),
+    autoSize = LargestFirst(LineType.button.fontSize * 0.7f, LineType.button.fontSize, 0.5.sp),
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
 )

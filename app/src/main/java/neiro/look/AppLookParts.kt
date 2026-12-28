@@ -38,4 +38,4 @@ internal val appLook: AppLookParts
 
 /** A long name is set smaller before it is cut. */
 internal fun titleSize(style: TextStyle): TextAutoSize =
-    TextAutoSize.StepBased(style.fontSize * 0.75f, style.fontSize, 1.sp)
+    LargestFirst(style.fontSize * 0.75f, style.fontSize, 1.sp)

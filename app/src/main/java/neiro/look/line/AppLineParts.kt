@@ -161,6 +161,8 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun foot(foot: Foot, modifier: Modifier) = LineFoot(foot, modifier)
 
+    override val isFootSolid: Boolean = false
+
     @Composable
     override fun coverProgress(share: Float) = lineCoverProgress(share)
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,7 +91,7 @@ internal fun FootAction(
                 text = label,
                 color = color,
                 style = if (isTwo) style.copy(lineHeight = 1.15.em) else style,
-                autoSize = TextAutoSize.StepBased(
+                autoSize = LargestFirst(
                     style.fontSize * (0.75f / LocalDensity.current.fontScale.coerceAtLeast(1f)),
                     style.fontSize,
                     0.5.sp,

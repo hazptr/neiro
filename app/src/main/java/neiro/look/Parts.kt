@@ -94,6 +94,9 @@ internal abstract class Parts {
     @Composable
     abstract fun foot(foot: Foot, modifier: Modifier)
 
+    /** Nothing shows through a [foot] that isn't beside the chapters. */
+    open val isFootSolid: Boolean = true
+
     /** Goes on a line of a list that isn't one of its rows. */
     @Composable
     open fun line(): Modifier = Modifier
