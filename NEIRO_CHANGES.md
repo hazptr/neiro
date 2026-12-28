@@ -5,6 +5,50 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.47
+Needs Android 10 or newer.
+
+### Added
+- Default reading mode can be Automatic: each series opens as a long strip or as pages, the way it was made. On unless you picked a mode.
+- Tracking: add or open a series and Neiro asks to put it on your trackers, if its source links to them. Neiro settings can make it automatic or turn it off.
+- Match other trackers in Neiro settings finds the series on your other trackers too, through MangaBaka. Off by default.
+- Tracker search: track on several trackers at once.
+- Series page: a row under the cover shows your trackers and where you are on them.
+- Series page: hold the description to copy the title, link, text or cover.
+- A cover from a link: open the cover, Edit cover, Link.
+- Restoring a backup has its own page with progress, and finds the backups and downloads of Mihon and apps like it.
+- Browse: Updates shows the extensions waiting for you, with Update all.
+- Search in Browse lets you pick the stores. Get sources can show all languages at once.
+- One screen for look, colors and app icon, with a preview.
+- The bars hide while you scroll down. Neiro settings can turn it off.
+- Tablets: the series can be on the left or the right of its chapters.
+- No download folder needed. Pick one later and your downloads move there.
+- The setup asks about notifications.
+- "Show hidden" under Filter > Display shows hidden categories. Tap the open padlock or eye to close a category again.
+
+### Changed
+- Series open much faster and move out of their cover, in the way of each look. The library, tabs and Try next are faster too.
+- Updating Neiro takes one tap, starting with the next update. Android 11 and older still ask.
+- Series page: the cover sits at the top, over the banner, and the buttons are at the bottom.
+- The line over the chapters says how many are unread, next to search, Sort and Filter.
+- The high quality reader is on for phones that can run it, unless you turned it off. It says so when it can't run.
+- Home fits the screen without scrolling. Tap a cover under Try next to see why it is there.
+- Locked chapters are left out of downloads. If new chapters download by themselves, they do once they open.
+- Lock and Hide in a category's menu are one choice.
+- One loading animation in the reader, that of your look.
+- The scroll bar is easier to grab, and messages at the bottom can be swiped away.
+
+### Fixed
+- "Neiro isn't responding" after leaving the app with an extension's install question open.
+- High quality reader: black lines between pages, animated pages staying black, slow pages, and holding a page picking the wrong one.
+- High quality reader: opening a chapter marked the previous one as read, in the long strip.
+- High quality reader: grayscale, inverted colors, tap zones, padding, wide pages, zoom and fit settings.
+- Some series' banners missing.
+- Back closes the keyboard before it clears a search.
+- Dates hidden by long group names in the chapter list.
+- Cut off text with a large font, and mixed up lines in right to left languages.
+- Missing covers of local series in folders with a space in the name.
+
 ## Next 17
 ### Changed
 - Opening a series and going back start moving sooner after your tap.
