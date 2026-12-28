@@ -567,9 +567,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Home's Reading** (`neiro.home`, no hook): when Mihon changes a gesture (holding a chapter, the title in the reader),
   change it in `neiro.gestures` too, which the settings page goes by.
 - **What the reader leaves for Home:** `neiro.home.HomeReader` keeps the page a series was left on.
-  `ReaderActivity.onCreate` calls `HomeReader.attach(this) { viewer }` after `LockedSeries.guardReader`, and `finish`
-  ends with `HomeReader.onFinish(this)`.
-- **How things move** (`neiro.look.LookMotion`, no hook): the times and curves of each look, the only place for them.
+  `ReaderActivity.onCreate` calls `HomeReader.attach(this) { viewer }` after `LockedSeries.guardReader`.
+- **How things move** (`neiro.look.LookMotion`): the times and curves of each look, the only place for them; the reader's
+  and the WebView's windows have them again in `res/anim` and `res/interpolator` (`neiro_beside_*`, `neiro_over_*`), and
+  `WindowMotionTest` compares the two.
+  - Pages: in `MainActivity.kt` `pageMotion()` is in place of `rememberSlideDistance()`, its `open()` and `close()` of
+    `materialSharedAxisX` in the two transition specs, and `clipToBounds()` last in the display's modifier.
+    `TwoPaneSettingsScene.kt` has the same with `within(...)`.
+  - The reader and the WebView: `WindowMotion.open(this)` after Mihon's own transition in `onCreate` of `ReaderActivity`
+    and `WebViewActivity`, `WindowMotion.close(this)` last in `finish`. Mihon's `shared_axis_x_*` stay and are never seen.
+  - The status bar leaves once the reader is in (`neiro.reader.OpeningBars`): in `ReaderActivity` a field, a line in
+    `onCreate` before `setMenuVisibility`, `onEnterAnimationComplete`, and `hides()` in `setMenuVisibility`'s second `if`.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.
@@ -618,7 +626,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     downloaded mark; it and the downloading one have a `contentDescription`.
   - A series opening out of its cover and going back into it (`neiro.look.SeriesOpening`, the two screens in
     `OpeningScreen`, the cover in the air in `CoverFlight`; how each look does it is `AppLookParts.opening`):
-    in `MainActivity.kt` `openingTransition() ?:` before Mihon's in two transition specs of `NavigatorDisplay`,
+    in `MainActivity.kt` `openingTransition() ?:` first in two transition specs of `NavigatorDisplay`,
     `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
     and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
     moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is

@@ -157,7 +157,7 @@ private fun SmallHome(reading: List<HomeSeries>, bar: Dp) = BoxWithConstraints {
     val isWide = maxWidth >= Widths.WIDE
     val words = rememberHomeWords()
     val pager = rememberPagerState { reading.size }
-    val actions = remember { HomeActions({ _, _, _ -> }, {}, {}, {}, {}, {}) }
+    val actions = remember { HomeActions({ _, _ -> }, {}, {}, {}, {}, {}) }
     val height = maxHeight - bar
     Box(Modifier.fillMaxSize().onPlaced { words.page = it }) {
         CompositionLocalProvider(LocalHomeWords provides words) {

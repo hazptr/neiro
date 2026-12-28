@@ -154,11 +154,9 @@ private fun SeriesRow(
         ) {
             series.forEachIndexed { index, item ->
                 key(item.mangaId) {
-                    val frame = remember { PictureFrame() }
                     Column(Modifier.width(widths[index]).semantics { isTraversalGroup = true }) {
                         RowPicture(
                             series = item,
-                            frame = frame,
                             actions = actions,
                             isLoaded = index in inSight,
                             isFaded = item.isUpToDate && first >= 0,
@@ -177,7 +175,6 @@ private fun SeriesRow(
                         if (!item.isUpToDate) {
                             RowButton(
                                 item,
-                                frame,
                                 widths[index],
                                 isFirst = index == first,
                                 actions,
@@ -195,14 +192,12 @@ private fun SeriesRow(
 @Composable
 private fun Alone(series: HomeSeries, width: Dp, high: Dp, actions: HomeActions) {
     val look = appLook
-    val frame = remember(series.mangaId) { PictureFrame() }
     var buttonHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
         if (!series.isUpToDate) Spacer(Modifier.matchParentSize().then(look.rowLine { buttonHeight }))
         Row(Modifier.padding(horizontal = look.margin), Arrangement.spacedBy(20.dp)) {
             RowPicture(
                 series = series,
-                frame = frame,
                 actions = actions,
                 isLoaded = true,
                 isFaded = false,
@@ -215,7 +210,6 @@ private fun Alone(series: HomeSeries, width: Dp, high: Dp, actions: HomeActions)
                 if (!series.isUpToDate) {
                     RowButton(
                         series,
-                        frame,
                         BUTTON_ALONE,
                         isFirst = true,
                         actions,
@@ -230,7 +224,6 @@ private fun Alone(series: HomeSeries, width: Dp, high: Dp, actions: HomeActions)
 @Composable
 private fun RowPicture(
     series: HomeSeries,
-    frame: PictureFrame,
     actions: HomeActions,
     isLoaded: Boolean,
     isFaded: Boolean,
@@ -239,12 +232,11 @@ private fun RowPicture(
     val state = stateOf(series)
     Box(
         modifier
-            .framing(frame)
             .alpha(if (isFaded) CAUGHT_UP else 1f)
             .clip(lookCoverShape(or = MaterialTheme.shapes.small))
             .semantics { if (state != null) stateDescription = state },
     ) {
-        TouchPicture(series, frame, actions, Modifier.fillMaxSize()) {
+        TouchPicture(series, actions, Modifier.fillMaxSize()) {
             if (isLoaded) {
                 SeriesPicture(series, Modifier.fillMaxSize(), named = true)
             } else {
@@ -259,7 +251,6 @@ private fun RowPicture(
 @Composable
 private fun RowButton(
     series: HomeSeries,
-    frame: PictureFrame,
     width: Dp,
     isFirst: Boolean,
     actions: HomeActions,
@@ -274,7 +265,7 @@ private fun RowButton(
     }
     val numbered = width >= look.rowNumberFrom * LocalDensity.current.fontScale
     val button = continueButton(series, own, numbered) {
-        actions.read(series, series.page?.file?.let(PageImages::get), frame.rect)
+        actions.read(series, series.page?.file?.let(PageImages::get))
     }
     look.rowButton(button, modifier)
 }

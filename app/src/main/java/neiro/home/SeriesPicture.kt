@@ -1,7 +1,6 @@
 package neiro.home
 
 import android.graphics.Bitmap
-import android.graphics.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
@@ -33,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
@@ -53,29 +50,11 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
-import kotlin.math.roundToInt
-
-/** Where the pictures are in the window. */
-@Stable
-internal class PictureFrame {
-    var rect: Rect? = null
-}
-
-internal fun Modifier.framing(frame: PictureFrame): Modifier = onGloballyPositioned {
-    val at = it.positionInWindow()
-    frame.rect = Rect(
-        at.x.roundToInt(),
-        at.y.roundToInt(),
-        at.x.roundToInt() + it.size.width,
-        at.y.roundToInt() + it.size.height,
-    )
-}
 
 @Composable
 internal fun Pictures(
     series: List<HomeSeries>,
     pager: PagerState,
-    frame: PictureFrame,
     actions: HomeActions,
     modifier: Modifier,
 ) {
@@ -86,7 +65,7 @@ internal fun Pictures(
     val current = series.getOrNull(pager.currentPage)
     SideEffect { shown.series = current }
     if (leaving != null) LaunchedEffect(leaving) { leaving.alpha.animateTo(0f, tween(PICTURE_FADE)) }
-    Box(modifier.framing(frame)) {
+    Box(modifier) {
         HorizontalPager(
             state = pager,
             modifier = Modifier
@@ -96,7 +75,7 @@ internal fun Pictures(
             key = { series.getOrNull(it)?.mangaId ?: it },
         ) { page ->
             val item = series.getOrNull(page) ?: return@HorizontalPager
-            TouchPicture(item, frame, actions, Modifier.fillMaxSize()) {
+            TouchPicture(item, actions, Modifier.fillMaxSize()) {
                 SeriesPicture(item, Modifier.fillMaxSize())
             }
         }
@@ -106,11 +85,10 @@ internal fun Pictures(
     }
 }
 
-/** A [picture] of [series], which is at [frame]: a tap reads on, holding it opens the menu, whose actions TalkBack lists. */
+/** A [picture] of [series]: a tap reads on, holding it opens the menu, whose actions TalkBack lists. */
 @Composable
 internal fun TouchPicture(
     series: HomeSeries,
-    frame: PictureFrame,
     actions: HomeActions,
     modifier: Modifier,
     picture: @Composable () -> Unit,
@@ -131,7 +109,7 @@ internal fun TouchPicture(
                     }
                 }
                 .seriesClick(series.title, label, openMenu) {
-                    actions.read(series, series.page?.file?.let(PageImages::get), frame.rect)
+                    actions.read(series, series.page?.file?.let(PageImages::get))
                 },
         ) { picture() }
     }

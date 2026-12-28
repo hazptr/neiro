@@ -32,7 +32,7 @@ internal fun rememberTabHolds(
     val onHome: () -> Unit = {
         scope.launch {
             val series = withTimeoutOrNull(3.seconds) { home.next() }
-            if (series == null) onTab(HomeRoute) else HomeReader.open(context, series, image = null, frame = null)
+            if (series == null) onTab(HomeRoute) else HomeReader.open(context, series, image = null)
         }
     }
     val holds = TabGesture.entries.associate { gesture ->

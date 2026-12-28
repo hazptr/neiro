@@ -1,6 +1,5 @@
 package neiro.tray
 
-import android.graphics.Rect
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -37,9 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -174,10 +171,9 @@ internal fun TrayPanel(
 ) {
     val look = appLook
     val context = LocalContext.current
-    val picture = remember(place) { PictureSpot() }
     val stand = place.stand
     val kind = stand?.kind ?: series.guess
-    val onRead = { place.read(context, picture.window) }
+    val onRead = { place.read(context) }
     val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
     val hasButton = button != null
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -194,7 +190,7 @@ internal fun TrayPanel(
         horizontalArrangement = Arrangement.spacedBy(TRAY_PAD),
     ) {
         if (series.hasPage) {
-            TrayPicture(place, picture, onRead, Modifier.width(sizes.picture).fillMaxHeight())
+            TrayPicture(place, onRead, Modifier.width(sizes.picture).fillMaxHeight())
         }
         val isAsking = details?.state == TrayDetails.State.Asking
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -372,14 +368,9 @@ private fun DownloadWord(onDownload: (DownloadAction) -> Unit) {
     }
 }
 
-/** Where a tray's picture is in the window, which the reader opens from; null while not all of it is in sight. */
-private class PictureSpot {
-    var window: Rect? = null
-}
-
 /** The page the series is at; what is in its way stands in its place, so nothing beside it moves. */
 @Composable
-private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Unit, modifier: Modifier) {
+private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifier) {
     val page = place.page
     val click = when {
         page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
@@ -391,12 +382,6 @@ private fun TrayPicture(place: SeriesPlace, spot: PictureSpot, onRead: () -> Uni
     }
     Box(
         modifier
-            .onGloballyPositioned {
-                val seen = it.boundsInWindow()
-                spot.window = seen.takeIf { rect -> rect.height >= it.size.height * 0.98f }?.run {
-                    Rect(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
-                }
-            }
             .clip(lookCoverShape(MaterialTheme.shapes.small))
             .background(lookColors.ink.copy(alpha = 0.08f))
             .then(click),

@@ -1,5 +1,7 @@
 package neiro.look
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -12,7 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 
 /** How a look moves: the times and curves, which a screen picks from and never makes up. */
 @Immutable
-class LookMotion(private val slideMs: Int = 260) {
+class LookMotion(private val slideMs: Int = 260, val pages: PageMove = PageMove.BESIDE) {
     /** A mark goes along its line to another place, and what changes place with it. */
     fun <T> slide(): FiniteAnimationSpec<T> = tween(slideMs, easing = LookEasing)
 
@@ -37,8 +39,33 @@ class LookMotion(private val slideMs: Int = 260) {
     /** A tab's page, off the next one. */
     val pageMs = 60f
 
+    /** The status bar, once the reader has slid in under it. */
+    val barsMs = 120L
+
     private companion object {
         const val GOES_MS = 60
+    }
+}
+
+/**
+ * How a page takes the place of the one before, and goes again: [PageMotion] on the app's pages, and the files in
+ * `res/anim` on the reader's window and the WebView's, which say the same.
+ */
+enum class PageMove(val easing: Easing) {
+    /** The two lie side by side and move their whole width. */
+    BESIDE(CubicBezierEasing(0.35f, 0f, 0.25f, 1f)),
+
+    /** From near its place, over the one before, which stays. */
+    OVER(LookEasing),
+    ;
+
+    companion object {
+        const val OPEN_MS = 240
+        const val CLOSE_MS = 200
+
+        /** [OVER]: how far from its place it starts, in dp, and how long it can be seen through. */
+        const val NEAR = 48
+        const val CLEAR_MS = 50
     }
 }
 

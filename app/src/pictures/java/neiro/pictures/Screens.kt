@@ -782,7 +782,7 @@ private fun Home(
         },
         scroll = LocalHomeWords.current?.scroll ?: rememberScrollState(),
         padding = padding,
-        actions = remember { HomeActions({ _, _, _ -> }, {}, {}, {}, {}, {}) },
+        actions = remember { HomeActions({ _, _ -> }, {}, {}, {}, {}, {}) },
         onUpdate = {},
         tryNext = tryNext,
         tryNextActions = remember { TryNextActions({}, {}, {}, {}) },

@@ -23,6 +23,9 @@ enum class Look(internal val style: LookStyle) {
     /** Its [LoadingMark], for one place. */
     fun loading(): LoadingMark = style.loading()
 
+    /** How it moves, for what isn't drawn in a [LookTheme]. */
+    val motion: LookMotion get() = style.motion
+
     /** What it draws with in a [LookTheme] with these parameters. */
     fun colorsOver(theme: ColorScheme, defaultTheme: Boolean, dark: Boolean, black: Boolean): LookColors =
         style.colorsOver(theme, defaultTheme, dark, black)
@@ -120,6 +123,8 @@ abstract class LookStyle {
 
 private object NoStyle : LookStyle() {
     override val parts = NoParts
+
+    override val motion = LookMotion(pages = PageMove.OVER)
 }
 
 private object NoParts : LookParts()

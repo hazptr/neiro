@@ -168,6 +168,8 @@ class ReaderActivity : BaseActivity() {
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
+    private var openingBars: neiro.reader.OpeningBars? = null
+
     private var isLoadingViewer by mutableStateOf(false)
 
     /**
@@ -201,6 +203,7 @@ class ReaderActivity : BaseActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.shared_axis_x_push_enter, R.anim.shared_axis_x_push_exit)
         }
+        neiro.look.WindowMotion.open(this)
 
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -396,6 +399,7 @@ class ReaderActivity : BaseActivity() {
             Notifications.ID_NEW_CHAPTERS,
         )
 
+        if (savedInstanceState == null) openingBars = neiro.reader.OpeningBars(this)
         setMenuVisibility(viewModel.state.value.menuVisible)
 
         // Finish when incognito mode is disabled
@@ -508,6 +512,11 @@ class ReaderActivity : BaseActivity() {
         }
     }
 
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        openingBars?.arrived()
+    }
+
     override fun onProvideAssistContent(outContent: AssistContent) {
         super.onProvideAssistContent(outContent)
         assistUrl?.let { outContent.webUri = it.toUri() }
@@ -530,7 +539,7 @@ class ReaderActivity : BaseActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.shared_axis_x_pop_enter, R.anim.shared_axis_x_pop_exit)
         }
-        neiro.home.HomeReader.onFinish(this)
+        neiro.look.WindowMotion.close(this)
     }
 
     @Composable
@@ -787,7 +796,7 @@ class ReaderActivity : BaseActivity() {
             // The end of the last chapter shows it too
             isAutoScrolling = false
             windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
-        } else if (readerPreferences.fullscreen.get()) {
+        } else if (readerPreferences.fullscreen.get() && openingBars?.hides() != true) {
             windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
