@@ -1,5 +1,6 @@
 package neiro.series
 
+import neiro.chapters.LockedFilterPreferences
 import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguageDisplay
 import neiro.thumbnails.ChapterThumbnailPreferences
@@ -52,6 +53,7 @@ internal object SeriesSettingsImport {
             value.takeIf { ChapterLanguageDisplay.entries.any { it.value == value } }
         },
         SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
+        SeriesSettings.CHAPTERS_LOCKED to { value -> value.takeIf { it in LockedFilterPreferences.VALUES } },
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
         SeriesSettings.TRACKERS_UNLINKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
         SeriesSettings.TRACKING_ASKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },

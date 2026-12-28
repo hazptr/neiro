@@ -430,6 +430,7 @@ class SeriesSettings internal constructor(
         const val UNMATCHED_DISMISSED = "unmatched_dismissed"
         const val HOME_HIDDEN = "home_hidden"
         const val CHAPTERS_FROM_PLACE = "chapters_from_place"
+        const val CHAPTERS_LOCKED = "chapters_locked"
         const val PAGE_SHAPE = "page_shape"
         const val TRACKERS_UNLINKED = "trackers_unlinked"
         const val TRACKING_ASKED = "tracking_asked"

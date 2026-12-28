@@ -639,6 +639,7 @@
     <string name="neiro_uploads_hidden">Hidden %1$s</string>
     <string name="neiro_story_clear">Clear</string>
     <string name="neiro_not_bookmarked">Not bookmarked</string>
+    <string name="neiro_not_locked">Not locked</string>
     <string name="neiro_languages_several">Several…</string>
     <string name="neiro_story_volume">Volume %1$s</string>
     <string name="neiro_story_no_volume">No volume</string>

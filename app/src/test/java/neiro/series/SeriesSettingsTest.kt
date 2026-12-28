@@ -28,6 +28,7 @@ import neiro.db.TestDatabase
 import neiro.library.SeriesKey
 import neiro.migrators.MigratorStore
 import neiro.readinglog.ReadingLog
+import neiro.series.SeriesSettings.Companion.CHAPTERS_LOCKED
 import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGES_HIDDEN
 import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGE_DISPLAY
 import neiro.series.SeriesSettings.Companion.CHAPTER_THUMBNAILS
@@ -362,6 +363,7 @@ class SeriesSettingsTest {
         settings.set(b, UPLOADS_SEEDED, "[\"C\"]")
         settings.set(a, CHAPTER_LANGUAGE_DISPLAY, "code")
         settings.set(b, CHAPTER_LANGUAGES_HIDDEN, "[\"es\",\"ja\"]")
+        settings.set(a, CHAPTERS_LOCKED, "without")
         settings.flush()
         val expected = settings.all()
 
@@ -387,6 +389,7 @@ class SeriesSettingsTest {
 
         expected[Slot(b, CHAPTER_THUMBNAILS)] shouldBe "shown"
         expected[Slot(b, CHAPTER_LANGUAGES_HIDDEN)] shouldBe "[\"es\",\"ja\"]"
+        restored.all()[Slot(a, CHAPTERS_LOCKED)] shouldBe "without"
         restored.all() shouldBe expected
         freshPreferences.all shouldBe
             mapOf("pref_neiro_uploads_mode" to "ONE_PER_CHAPTER", "pref_neiro_chapter_thumbnails" to false)

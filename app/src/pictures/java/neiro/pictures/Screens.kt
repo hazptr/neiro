@@ -562,7 +562,7 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
         work = work,
     )
     val noActions = ChapterSheetActions(
-        {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {},
     )
     MangaScreen(
         state = state,

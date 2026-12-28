@@ -14,6 +14,7 @@ import neiro.downloads.KeptRow
 import neiro.downloads.NotOnSource
 import neiro.downloads.hiddenDownloads
 import neiro.downloads.rememberNotOnSource
+import neiro.live.isSold
 import neiro.match.unmatched
 import neiro.place.SeriesStand
 import neiro.preview.ChapterLanguage
@@ -28,6 +29,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
 import java.util.Locale
+import kotlin.time.Clock
 
 /** What [ChapterWork] goes by: Mihon's [state], and what else is known and set. */
 internal data class ChapterInput(
@@ -76,6 +78,8 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
 
     /** The chapters Mihon doesn't hand out: the excluded groups'. */
     internal val leftOut: List<Chapter> = facts.leftOut
+
+    internal val hasLocked: Boolean = Clock.System.now().let { now -> uploads.any { it.isSold(now) } }
 
     /** The languages of the series and their labels. */
     internal val labels: List<Pair<ChapterLanguage, String>> =

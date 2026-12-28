@@ -236,6 +236,12 @@ class MangaViewModel(
             chapters = chapters.toChapterListItems(manga),
             listFilter = listFilter,
         )
+    }.let { series ->
+        neiro.chapters.LockedFilter.asChaptersOpen(
+            series,
+            settings = { it.listFilter },
+            chapters = { it.chapters.fastMap { item -> item.chapter } },
+        ) { one, settings -> one.copy(listFilter = settings) }
     }
 
     private val scanlators = combine(
@@ -1214,7 +1220,8 @@ class MangaViewModel(
             }
 
             val filterActive: Boolean
-                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly)
+                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) ||
+                    listFilter.locked != TriState.DISABLED
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.
@@ -1228,6 +1235,7 @@ class MangaViewModel(
                 val chapterSort = getChapterSort(manga)
                 return asSequence()
                     .let { listed.of(it, { item -> item.id }) { item, others -> item.copy(others = others) } }
+                    .let { neiro.chapters.LockedFilter.apply(it, listFilter.locked) { item -> item.chapter } }
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }

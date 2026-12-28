@@ -4,6 +4,7 @@ import android.content.Context
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import neiro.chapters.LockedFilterPreferences
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MigrationSink
 import neiro.look.counted
@@ -25,6 +26,7 @@ class MigrationEnds(
     private val coverCache: CoverCache,
     private val messages: MigrationMessages,
     private val readingLog: ReadingLog,
+    private val lockedFilter: LockedFilterPreferences,
 ) : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
@@ -47,6 +49,9 @@ class MigrationEnds(
             ),
         )
         if (!updated) return false
+        getManga.await(end.current)?.let { current ->
+            getManga.await(end.target)?.let { lockedFilter.copy(current, it) }
+        }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         if (recovered) message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
         return true

@@ -282,7 +282,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ChapterThumbnailImage` and `asMangaCover` imports go).
   Mihon's `chapterThumbnailRatio` still sizes the image.
 - **Set as default and Reset** of the chapter settings cover Neiro's own too (thumbnails, chapter languages, chapter
-  order): `MangaViewModel.setCurrentSettingsAsDefault` first calls `neiro.series.setChapterSettingsAsDefault` (ahead of Mihon's
+  order, the Locked filter): `MangaViewModel.setCurrentSettingsAsDefault` first calls `neiro.series.setChapterSettingsAsDefault` (ahead of Mihon's
   own defaults, whose old sort the chapter order needs) and
   `resetToDefaultSettings` calls `neiro.series.resetChapterSettings`.
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
@@ -297,7 +297,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro_languages_*` strings.
 - **Chapter sheet:** the series page's chapter settings are one bottom sheet, `neiro.chapters.ChapterSheet`, in
   place of Mihon's tabbed `ChapterSettingsDialog` (unused; only the line below differs from Mihon):
-  Groups, Show chips (Mihon's three filters), Languages, Sort, Display, and a footer with Reset and "Use for all
+  Groups, Show chips (Mihon's three filters and Locked), Languages, Sort, Display, and a footer with Reset and "Use for all
   series". Its Groups row opens the same sheet with only the Groups section (One per chapter, the group list with
   visibility and drag order), which replaces Mihon's `ScanlatorFilterDialog`. Changes apply at once. Each section is its
   own composable over `ChapterSheetState` and `ChapterSheetActions`; `ChapterSheet` takes the sections to show. Hooks:
@@ -768,6 +768,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   the selection bar's Download in Mihon's `MangaScreen` takes one more condition. `OpenedChapters` downloads the ones a
   library update finds open: in `LibraryUpdateWorker` it is made in `doWork` before `lastUpdatedTimestamp` is set, asked
   before and after `updateManga`, and one line starts the downloads when there are no new chapters.
+- **Locked filter:** the chapter sheet's Locked chip (`neiro.chapters.LockedFilter`, the same check as the downloads') is a
+  series setting, `chapters_locked`, over the default `pref_neiro_chapters_locked`: `chapterFlags` is shared with Mihon and
+  its forks through backups, and Mihon's default clears bits it doesn't know. It filters where Mihon's bookmarked filter
+  does and, like that, not the library's counts. Hooks: one line in each `applyFilters` (`ChapterFilter.kt` twice,
+  `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `ChapterListFilter`'s, one more condition in
+  `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes, and one
+  line in `MigrateMangaUseCase` before `AutoTracking`'s. The string `neiro_not_locked`.
 - **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
   `AndroidStorageFolderProvider.directory`), so with none picked Mihon's storage puts downloads there. `StorageManager`
   gains a line in `getDownloadsDirectory` (while downloads are on their way to a folder just picked they are still in the

@@ -24,6 +24,7 @@ fun List<Chapter>.applyFilters(
     val bookmarkedFilter = manga.bookmarkedFilter
 
     return neiro.uploads.ChapterListFilter.apply(this, manga) { it }
+        .let { neiro.chapters.LockedFilter.apply(it.asSequence(), manga) { chapter -> chapter }.toList() }
         .filter { chapter -> applyFilter(unreadFilter) { !chapter.read } }
         .filter { chapter -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
         .filter { chapter ->
@@ -52,6 +53,7 @@ fun List<ChapterList.Item>.applyFilters(manga: Manga, downloadedOnly: Boolean): 
     val bookmarkedFilter = manga.bookmarkedFilter
     return asSequence()
         .let { neiro.uploads.ChapterListFilter.apply(it, manga) { item -> item.chapter } }
+        .let { neiro.chapters.LockedFilter.apply(it, manga) { item -> item.chapter } }
         .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
         .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
         .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
