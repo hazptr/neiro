@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.drawable.toBitmap
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.network.GET
@@ -19,6 +20,8 @@ import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import okhttp3.OkHttpClient
@@ -39,6 +42,11 @@ object SelfUpdate {
     private const val BASE = "base"
 
     private fun File.profile() = File(parentFile, "$nameWithoutExtension.dm")
+
+    private val installing = MutableStateFlow(false)
+
+    /** From asking Android until it has a question for the user, or an error. When it is done the app is closed. */
+    val isInstalling = installing.asStateFlow()
 
     /** The marker that the app was replaced from here. */
     private fun Context.marker() = File(noBackupFilesDir, "self-update")
@@ -65,6 +73,8 @@ object SelfUpdate {
 
     /** Asks Android to install [apk]. */
     suspend fun install(context: Context, apk: File) {
+        // Another one now would end it
+        if (installing.value) return
         // Xiaomi's installer fails what doesn't come as a file
         if (context.hasMiuiPackageInstaller) return installFile(context, apk)
         val installer = context.packageManager.packageInstaller
@@ -77,11 +87,18 @@ object SelfUpdate {
                     .forEach { installer.abandonSession(it.sessionId) }
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
+                // An app may update itself without a question. Where there is one, newer versions show these in it
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                params.setAppLabel(context.applicationInfo.loadLabel(context.packageManager))
+                params.setAppIcon(context.applicationInfo.loadIcon(context.packageManager).toBitmap())
                 id = installer.createSession(params)
                 installer.openSession(id).use { session ->
                     session.write("$BASE.apk", apk)
                     apk.profile().takeIf(File::exists)?.let { session.write("$BASE.dm", it) }
                     context.marker().writeText("$id")
+                    installing.value = true
                     @SuppressLint("RequestInstallPackagesPolicy")
                     session.commit(context.resultOf(id))
                 }
@@ -90,6 +107,7 @@ object SelfUpdate {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
+            installing.value = false
             if (id != -1) {
                 val _ = runCatching { installer.abandonSession(id) }
             }
@@ -127,6 +145,7 @@ object SelfUpdate {
         // One given up for a newer one still reports its end
         val session = result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         if (!isCurrent(context.marker(), session)) return
+        installing.value = false
         when (result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val question = IntentCompat.getParcelableExtra(result, Intent.EXTRA_INTENT, Intent::class.java)

@@ -24,11 +24,13 @@ fun NewUpdateScreen(
         }
 
     val state by viewModel.state.collectAsState()
+    val isInstalling by neiro.app.SelfUpdate.isInstalling.collectAsState()
 
     NewUpdateScreen(
         versionName = versionName,
         stage = state.stage,
         downloadProgress = { state.downloadProgress },
+        isInstalling = isInstalling,
         changelogInfo = state.changelogInfo,
         onOpenInBrowser = { context.openInBrowser(releaseLink) },
         onAcceptUpdate = {

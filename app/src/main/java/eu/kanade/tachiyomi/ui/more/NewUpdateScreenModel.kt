@@ -63,6 +63,7 @@ class NewUpdateScreenModel(
             try {
                 withContext(Dispatchers.IO) { downloadApk() }
                 state.update { it.copy(downloadProgress = 100, stage = Stage.Downloaded) }
+                installUpdate()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -41,6 +41,7 @@ fun NewUpdateScreen(
     onAcceptUpdate: () -> Unit,
     onRejectUpdate: () -> Unit,
     onSkipUpdate: () -> Unit,
+    isInstalling: Boolean = false,
 ) {
     var showSkipDialog by remember { mutableStateOf(false) }
     if (showSkipDialog) {
@@ -72,16 +73,17 @@ fun NewUpdateScreen(
         headingText = stringResource(MR.strings.update_check_notification_update_available),
         subtitleText = versionName,
         acceptText = when (stage) {
-            NewUpdateScreenModel.Stage.Available -> stringResource(MR.strings.update_check_confirm)
+            NewUpdateScreenModel.Stage.Available -> stringResource(MR.strings.ext_update)
             NewUpdateScreenModel.Stage.Downloading -> stringResource(
                 MR.strings.downloading_with_progress,
                 downloadProgress(),
             )
+            NewUpdateScreenModel.Stage.Downloaded if isInstalling -> stringResource(MR.strings.ext_installing)
             NewUpdateScreenModel.Stage.Downloaded -> stringResource(MR.strings.action_install)
             NewUpdateScreenModel.Stage.Failed -> stringResource(MR.strings.action_retry)
         },
         onAcceptClick = onAcceptUpdate,
-        canAccept = stage != NewUpdateScreenModel.Stage.Downloading,
+        canAccept = stage != NewUpdateScreenModel.Stage.Downloading && !isInstalling,
         rejectText = stringResource(MR.strings.action_not_now),
         onRejectClick = onRejectUpdate,
         rejectAction = {
