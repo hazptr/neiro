@@ -70,7 +70,9 @@ import neiro.look.lookColors
 import neiro.look.onSpot
 import neiro.tray.TRAY_BUTTON
 import neiro.ui.SheetInset
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverData
 
 /** How steep the mark at the side is. */
@@ -259,12 +261,13 @@ internal object AppCutParts : AppLookParts() {
         val ground = lookColors.panel
         return Modifier.drawBehind {
             fromStart {
-                val at = spots().cover
+                val tray = spots()
+                val at = tray.cover
                 val reach = trayReach.toPx()
                 val path = Path().apply {
                     moveTo(0f, 0f)
                     lineTo(at - reach * 1.6f, 0f)
-                    lineTo(at + reach, -reach)
+                    lineTo(at + reach, -reach * tray.share)
                     lineTo(at + reach * 0.7f, 0f)
                     lineTo(size.width, 0f)
                     lineTo(size.width, size.height)
@@ -277,6 +280,9 @@ internal object AppCutParts : AppLookParts() {
     }
 
     override val trayReach: Dp = 14.dp
+
+    /** Level at both ends of its way. */
+    override fun Density.unfoldLean(share: Float): Float = 44.dp.toPx() * sin(PI.toFloat() * share)
 
     @Composable
     override fun trayButton(button: MainButton, modifier: Modifier) = CutMainButton(

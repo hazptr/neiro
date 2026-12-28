@@ -107,6 +107,16 @@ internal class StoryList private constructor(
         else -> key in foldedKeys
     }
 
+    /** With only the first [count] of those before your place, and what follows them. */
+    fun cutTo(count: Int): List<ChapterList> {
+        val left = rows - count
+        if (left <= 0 || items.size != ordered.size) return items
+        return object : AbstractList<ChapterList>() {
+            override val size get() = items.size - left
+            override fun get(index: Int) = items[if (index < count) index else index + left]
+        }
+    }
+
     fun at(missing: ChapterList.MissingCount): List<StoryLine> = lines[missing.id].orEmpty()
 
     /** [facts] tell why a chapter isn't listed: only [hidden] groups have it, or nobody has. */

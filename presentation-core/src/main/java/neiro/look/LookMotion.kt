@@ -20,6 +20,7 @@ class LookMotion(
     val pages: PageMove = PageMove.BESIDE,
     val sheetMs: Int = 280,
     sheetAwayMs: Int? = 200,
+    private val unfoldMs: Int = 240,
 ) {
     /** What Material's own parts move with; a sheet rises by it in [sheetMs]. */
     val scheme: MotionScheme = NoBounce(sheetMs, sheetAwayMs)
@@ -41,6 +42,22 @@ class LookMotion(
         }
     }
 
+    /** What is uncovered inside a page goes open or shut, and what is under it makes way or comes back. */
+    fun <T> unfold(isOpening: Boolean): FiniteAnimationSpec<T> = tween(unfoldTime(isOpening), easing = LookEasing)
+
+    /** The same while a list is built for it: [onMove] gets how much of the way is done, to 1. See [eachFrame]. */
+    suspend fun unfold(isOpening: Boolean, onMove: (Float) -> Unit) {
+        val millis = unfoldTime(isOpening)
+        var spent = 0f
+        eachFrame {
+            spent += it
+            onMove(doneOf(spent, millis))
+            spent < millis
+        }
+    }
+
+    private fun unfoldTime(isOpening: Boolean) = if (isOpening) unfoldMs else FOLD_MS
+
     /** What isn't among the others any more, and what is new among them, once that is gone. */
     val goes: FiniteAnimationSpec<Float> = tween(GOES_MS, easing = LinearEasing)
     val comes: FiniteAnimationSpec<Float> = tween(90, delayMillis = GOES_MS, easing = LinearEasing)
@@ -53,6 +70,7 @@ class LookMotion(
 
     companion object {
         private const val GOES_MS = 60
+        private const val FOLD_MS = 160
 
         /** A menu is uncovered. */
         const val UNCOVER_MS = 160

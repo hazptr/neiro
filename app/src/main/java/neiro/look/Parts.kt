@@ -153,6 +153,9 @@ internal abstract class Parts {
 
     open val trayReach: Dp = 0.dp
 
+    /** How much higher the edge of what unfolds is at the end than at the start, open by [share]. */
+    open fun Density.unfoldLean(share: Float): Float = 0f
+
     /** The tray's [mainButton], from edge to edge of the space it gets. */
     @Composable
     abstract fun trayButton(button: MainButton, modifier: Modifier)
@@ -262,9 +265,12 @@ internal class MainButton(
     val leading: (@Composable () -> Unit)? = null,
 )
 
-/** The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. */
+/**
+ * The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. The
+ * tray is open by [share].
+ */
 @Immutable
-internal class TraySpots(val cover: Float, val button: Float?)
+internal class TraySpots(val cover: Float, val button: Float?, val share: Float = 1f)
 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]

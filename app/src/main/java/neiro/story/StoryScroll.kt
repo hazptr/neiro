@@ -16,7 +16,7 @@ fun storyLabels(story: Story): ScrollLabels {
     return remember(list, view) {
         val rows by lazy(LazyThreadSafetyMode.NONE) { chapterLabels(list) }
         val here = list.placeIndex
-        ScrollLabels(place = { here?.let { view.chaptersAt + it } }) { rows[it] }
+        ScrollLabels(place = { here?.takeIf { view.cut == null }?.let { view.chaptersAt + it } }) { rows[it] }
     }
 }
 

@@ -591,6 +591,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
     has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
+  - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads (`ListUnfolds`) and trays
+    (`TrayState`). No hook of its own: it comes with `story.listArrives`, `story.rows`, `storyEnd` and `storyTail`, so both
+    lists in `MangaScreen` have to keep them. `LibraryViewList` has its own copy of the two calls in Mihon's
+    `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.
