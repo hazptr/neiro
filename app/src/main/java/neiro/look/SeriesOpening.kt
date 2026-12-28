@@ -142,10 +142,12 @@ internal object SeriesOpening {
             return
         }
         next.flight = cover?.let { CoverFlight(it, isOpening = true) }
+        next.isBannerKnown = false
         scope.launch {
             val hasBanner = setting.hasBanner(page.mangaId)
             // Not on its way any more
             if (p == 0f) next.hasBanner = hasBanner
+            next.isBannerKnown = true
         }
         begin(next, 0f)
         go(next, 1f)
@@ -215,7 +217,7 @@ internal object SeriesOpening {
 
     /** Whether what [move] ends at is drawn; a page with its series, not only its place on the screen. */
     private fun isThere(move: Move, to: Float): Boolean =
-        isDrawn(move.goal(to)) &&
+        isDrawn(move.goal(to)) && move.isBannerKnown &&
             (to == 0f || headerOf(move.page.mangaId)?.frame?.let { it != Rect.Zero } == true)
 
     private suspend fun land(move: Move, to: Float) {
@@ -411,6 +413,7 @@ internal class Move(val page: MangaRoute, val list: NavKey, val isBeside: Boolea
 
     /** Whether the page has a banner, as far as it was known at the start: one that comes in later changes nothing. */
     var hasBanner = false
+    var isBannerKnown = true
 
     /** The screen that is there alone at [p], 0 or 1. */
     fun goal(p: Float): NavKey = if (p == 1f) page else list

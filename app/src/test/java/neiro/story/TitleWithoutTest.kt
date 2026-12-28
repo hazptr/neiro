@@ -12,6 +12,7 @@ class TitleWithoutTest {
         titleWithout("Episode 7", "7") shouldBe ""
         titleWithout("12. Low tide", "12") shouldBe "Low tide"
         titleWithout("12", "12") shouldBe ""
+        titleWithout("Chapter 19a - Low tide", "19a") shouldBe "Low tide"
     }
 
     @Test
