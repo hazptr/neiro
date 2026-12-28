@@ -51,6 +51,7 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.look.AlertDialog
 import neiro.look.Checkbox
 import neiro.look.Switch
+import neiro.look.pickedRow
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.interactor.GetSourcesWithNonLibraryManga
@@ -64,7 +65,6 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
 fun ClearDatabaseScreen() {
@@ -197,7 +197,7 @@ private fun ClearDatabaseItem(
 ) {
     Row(
         modifier = Modifier
-            .selectedBackground(isSelected)
+            .pickedRow(isSelected)
             .clickable(onClick = onClickSelect)
             .padding(horizontal = 8.dp)
             .height(56.dp),

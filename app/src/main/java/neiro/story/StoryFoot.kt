@@ -43,6 +43,8 @@ import neiro.look.appLook
 import neiro.look.hasColumns
 import neiro.look.lookColors
 import neiro.place.SeriesStand
+import neiro.selection.rememberPicking
+import neiro.selection.untouched
 import neiro.uploads.ChapterUploads
 import neiro.uploads.SameChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -56,17 +58,19 @@ import kotlin.math.sqrt
 /** Mihon's own button for reading is never shown. */
 const val FOOT_READS = true
 
-/** The bar at the page's foot: the library, reading, downloads. Nothing while selecting, whose actions stand there. */
+/** The bar at the page's foot: the library, reading, downloads. While selecting, the actions for that lie over it. */
 @Composable
 fun StoryFoot(story: Story) {
-    if (story.state.isAnySelected) return
+    val isSelecting = story.state.isAnySelected
+    val picking = rememberPicking(isSelecting)
     val favorite = story.manga.favorite
     val actions = story.actions
     var downloads by remember { mutableStateOf(false) }
     val foot = Foot(
         start = FootSide(
             label = stringResource(if (favorite) MR.strings.in_library else MR.strings.action_add),
-            icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+            icon = MaterialSymbols.Rounded.Favorite,
+            activeIcon = MaterialSymbols.RoundedFilled.Favorite,
             onClick = actions.onLibrary,
             onLongClick = actions.onCategories,
             active = favorite,
@@ -95,6 +99,7 @@ fun StoryFoot(story: Story) {
         corner = cornerRoom(),
         rail = if (hasColumns()) story.view::rail else null,
         isAtEnd = story.isAtEnd,
+        picking = picking::value,
     )
     // Beside the chapters it leaves them their side down to the screen's foot, all but dimmed under three buttons
     val sides = if (hasColumns()) {
@@ -110,7 +115,7 @@ fun StoryFoot(story: Story) {
     } else {
         Modifier
     }
-    Box(sides) {
+    Box(sides.untouched(isSelecting)) {
         appLook.foot(
             foot,
             // What is behind it takes no taps through it
@@ -123,7 +128,7 @@ fun StoryFoot(story: Story) {
 
 /** How much of the list's [foot] is out of it: what would lie behind the bar unseen isn't built. */
 @Composable
-fun hiddenFoot(story: Story, foot: Dp): Dp = if (appLook.isFootSolid && !story.state.isAnySelected) foot else 0.dp
+fun hiddenFoot(foot: Dp): Dp = if (appLook.isFootSolid) foot else 0.dp
 
 /** "40 hidden" for a series whose languages or groups are all hidden. */
 @Composable

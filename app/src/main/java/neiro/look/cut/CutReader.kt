@@ -262,7 +262,7 @@ private fun PageTrack(state: SliderState, bars: LookReaderBars) {
     val total = bars.totalPages
     if (!bars.showsPages) {
         val part = (state.value - 1f) / (total - 1)
-        Spacer(Modifier.fillMaxWidth().height(6.dp).splitBar(part, colors.ink, rest))
+        Spacer(Modifier.fillMaxWidth().height(6.dp).splitBar({ part }, colors.ink, rest))
         return
     }
     Spacer(

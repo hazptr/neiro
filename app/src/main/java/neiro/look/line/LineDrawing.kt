@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import neiro.look.BarSpots
 import neiro.look.LookEasing
 import neiro.look.PictureEdge
@@ -39,7 +40,10 @@ import neiro.look.TraySpots
 import neiro.look.WordSpots
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.lookMotion
 import neiro.look.onSpot
+import neiro.look.rememberTurning
+import neiro.selection.LocalTabsPlace
 import neiro.story.HEADER_COVER
 
 // The places the one line goes in Line's parts
@@ -211,15 +215,18 @@ internal fun lineWordTrack(minor: Boolean, spots: Density.() -> WordSpots): Modi
 internal fun lineRail(rail: Rail, x: Dp): Modifier {
     val colors = lookColors
     val read = rail.color.takeOrElse { colors.mid }
+    // Gets as thick as it is to be where some is read now
+    val done = rememberTurning(DoneShares(rail), lookMotion.slide(), DoneShares::to)
     return Modifier.drawWithCache {
+        val shares = done()
         val cross = x.toPx()
         val middle = size.height / 2
         val from = if (rail.above) 0f else middle
         val to = if (rail.below) size.height else middle
         val thin = LineThin.toPx() / 2
         val thick = 2.5.dp.toPx()
-        fun half(done: Boolean) = if (done) thick else thin
-        val own = half(rail.done)
+        fun half(done: Float) = lerp(thin, thick, done)
+        val own = half(shares.here)
         val bend = 14.dp.toPx()
         val isHere = rail.mark == RailMark.HERE
         val isPicked = rail.mark == RailMark.PICKED
@@ -239,13 +246,13 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
             null
         }
         val path = Path()
-        val isColoured = isHere || rail.done || rail.doneAbove || rail.doneBelow
+        val isColoured = isHere || shares.most > 0f
         if (isColoured) {
             path.line(from, to, cross, 1.5.dp.toPx(), vertical = true) { y ->
                 val plain = when {
-                    rail.above && y < bend -> meet(half(rail.doneAbove), own, y / bend)
+                    rail.above && y < bend -> meet(half(shares.above), own, y / bend)
                     rail.below && y > size.height - bend ->
-                        meet(half(rail.doneBelow), own, (size.height - y) / bend)
+                        meet(half(shares.below), own, (size.height - y) / bend)
                     else -> own
                 }
                 if (isHere) maxOf(plain, swell(y, middle, 0f, 8.dp.toPx(), 11.dp.toPx())) else plain
@@ -259,7 +266,7 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
                     restLine(middle + gap, to, cross, colors.rule, vertical = true)
                     return@fromStart
                 }
-                val shown = if (isColoured) read else colors.rule
+                val shown = if (isHere) read else lerp(colors.rule, read, shares.most)
                 if (branch != null) {
                     // From under the line to the upload, which is a bead when it is the one listed. The line ends in the
                     // last one
@@ -271,10 +278,24 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
                 if (isColoured) drawPath(path, shown) else restLine(from, to, cross, shown, vertical = true)
                 if (branch != null) return@fromStart
                 val end = maxOf(own, 2.5.dp.toPx())
-                if (!rail.above && rail.done) drawCircle(shown, end, Offset(cross, from))
+                if (!rail.above && shares.here > 0f) drawCircle(shown, end, Offset(cross, from))
                 if (!rail.below) drawCircle(shown, end, Offset(cross, to))
             }
         }
+    }
+}
+
+/** How much of a row's line, and of its neighbours', is as thick as what is read. */
+private data class DoneShares(val above: Float, val here: Float, val below: Float) {
+    constructor(rail: Rail) : this(share(rail.doneAbove), share(rail.done), share(rail.doneBelow))
+
+    val most: Float get() = maxOf(above, here, below)
+
+    fun to(other: DoneShares, part: Float) =
+        DoneShares(lerp(above, other.above, part), lerp(here, other.here, part), lerp(below, other.below, part))
+
+    private companion object {
+        fun share(isDone: Boolean) = if (isDone) 1f else 0f
     }
 }
 
@@ -293,7 +314,7 @@ internal val BeadOver = 22.dp
 
 /** Along the bar from tab to tab, up to each icon and on after it, and open into a bead at the one shown. */
 @Composable
-internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
+internal fun lineBarTrack(spots: () -> BarSpots, sunk: () -> Float): Modifier {
     val colors = lookColors
     // Drawn once, not again for every frame that scrolls behind it
     val sides = Modifier.drawBehind {
@@ -317,16 +338,65 @@ internal fun lineBarTrack(spots: () -> BarSpots): Modifier {
                 drawn = content + at.icon + at.name(index) + beside
             }
             restLine(drawn, size.width, center.y, colors.rule)
-            val out = BeadOut.toPx()
-            val height = at.icon + BeadOver.toPx() + 6.dp.toPx() * at.held
+            // It sinks along the line, which it is as thick as in the end
+            val down = sunk()
+            if (down == 1f) return@fromStart
+            val out = BeadOut.toPx() - BEAD_SPREADS.toPx() * down
+            val height = lerp(at.icon + BeadOver.toPx() + 6.dp.toPx() * at.held, LineThin.toPx(), down)
+            val run = 12.dp.toPx() + BEAD_RUNS.toPx() * down
             val thin = LineThin.toPx() / 2
             drawPath(
-                beadPath(at.from + out, at.to - out, center.y, height, 12.dp.toPx(), thin, thin, overlap = 2.dp.toPx()),
-                colors.ink,
+                beadPath(at.from + out, at.to - out, center.y, height, run, thin, thin, overlap = 2.dp.toPx()),
+                lerp(colors.ink, colors.rule, down),
             )
         }
     }
 }
+
+/** The line the actions for what is picked stand on, open round each of [count] icons. */
+@Composable
+internal fun lineActionTrack(count: Int, side: Dp): Modifier {
+    val rule = lookColors.rule
+    return Modifier.drawBehind {
+        val gap = ACTION_GAP.toPx() / 2
+        val inside = side.toPx()
+        val step = (size.width - inside * 2) / count
+        var from = -OFF_SCREEN.toPx()
+        for (index in 0 until count) {
+            val at = inside + step * (index + 0.5f)
+            restLine(from, at - gap, center.y, rule)
+            from = at + gap
+        }
+        restLine(from, size.width + OFF_SCREEN.toPx(), center.y, rule)
+    }
+}
+
+/** They come once what stood there has gone, on the page's ground; a page's foot has its edge over them. */
+@Composable
+internal fun lineActionsCome(isUnder: () -> Boolean, part: () -> Float): Modifier {
+    val colors = lookColors
+    val isFoot = LocalTabsPlace.current == null
+    return Modifier.drawBehind {
+        val seen = if (isUnder()) 1f else lineAfter(part())
+        drawRect(colors.bg, alpha = seen)
+        if (isFoot) drawRect(colors.rule, size = Size(size.width, LineThin.toPx()), alpha = seen)
+    }.graphicsLayer { alpha = lineAfter(part()) }
+}
+
+/** How much is seen of what goes from the line, in the first half of the way, and of what comes on it in the other. */
+internal fun lineAfter(part: Float): Float = (part * 2 - 1).coerceIn(0f, 1f)
+
+/** Of what stood there, but for the bead's last bit, over which that comes. */
+internal fun lineBefore(part: Float): Float = (2 - part * 2).coerceIn(0f, 1f)
+
+/** Of the things on it, which are gone when the first of the others comes. */
+internal fun lineThings(part: Float): Float = (1 - part * 2).coerceIn(0f, 1f)
+
+private val ACTION_GAP = 44.dp
+
+/** What a bead gets longer by at each side as it sinks into the line, and its shoulders. */
+internal val BEAD_SPREADS = 30.dp
+internal val BEAD_RUNS = 40.dp
 
 /** The bar's edge is the line, swollen beside the row shown; half of that lies over the page. */
 @Composable

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -157,6 +158,10 @@ abstract class LookParts {
     /** A selected row's background, null for the theme's. */
     @Composable
     open fun selected(): Modifier? = null
+
+    /** How a list's row that can be picked shows it is. */
+    @Composable
+    open fun pickedRow(): PickMark = materialPickedRow()
 
     /** The shape of the app's own sheets, which come up from the foot of the screen; null for their round corners. */
     @Composable
@@ -376,17 +381,19 @@ fun lookHeader(
     isActionMode: Boolean,
     onCancelActionMode: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
-): Boolean = LocalLookParts.current.header(
-    titleContent,
-    modifier,
-    backgroundColor,
-    navigateUp,
-    navigationIcon,
-    actions,
-    isActionMode,
-    onCancelActionMode,
-    scrollBehavior,
-)
+): Boolean = key(isActionMode) {
+    LocalLookParts.current.header(
+        titleContent,
+        modifier.turns(isActionMode),
+        backgroundColor,
+        navigateUp,
+        navigationIcon,
+        actions,
+        isActionMode,
+        onCancelActionMode,
+        scrollBehavior,
+    )
+}
 
 @Composable
 fun lookTitle(title: String?, subtitle: String?, modifier: Modifier): Boolean =

@@ -10,11 +10,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -231,12 +234,62 @@ internal abstract class Parts {
     @Composable
     abstract fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier, leading: @Composable () -> Unit)
 
+    /** Its tick; every call is another one. */
+    abstract fun tick(): Tick
+
+    @Composable
+    abstract fun downloadMark(): DownloadMark
+
+    /** How a cover shows that it is picked, over its picture: a rim of 3 dp and a tick. It [draws] the rim, or fades it in. */
+    @Composable
+    open fun pickedCover(draws: Boolean): PickMark {
+        val colors = lookColors
+        val shape = lookCoverShape(MaterialTheme.shapes.extraSmall)
+        val disc = lookCoverShape(CircleShape)
+        return remember(colors, shape, disc) {
+            val tick = tick()
+            overMark(LookMotion.SWAP_MS) { seen, _ ->
+                drawOutline(shape.createOutline(size, layoutDirection, this), colors.accent, seen, Stroke(6.dp.toPx()))
+                pickedTick(
+                    tick,
+                    disc.createOutline(discSize(), layoutDirection, this),
+                    colors.accent,
+                    colors.onAccent,
+                    seen,
+                )
+            }
+        }
+    }
+
+    @get:Composable
+    abstract val actionStyle: ActionStyle
+
+    /** Goes on a row of [count] actions for what is picked: what they stand on. It [floats] in place of tabs that do. */
+    @Composable
+    abstract fun actionTrack(count: Int, floats: Boolean): Modifier
+
+    /**
+     * Goes on all of these actions, as far as they are there: [part] is read while drawing. What [floats] has no ground;
+     * else that is there from the start while tabs lie over them ([isUnder]), which go with [actionsCover].
+     */
+    @Composable
+    abstract fun actionsCome(isUnder: () -> Boolean, floats: Boolean, part: () -> Float): Modifier
+
+    /** Goes on the tabs: they give their place to such actions, or get it back. */
+    abstract fun actionsCover(part: () -> Float): Modifier
+
+    /** How far the mark of the tab shown has sunk into what it stands on, [part] of the way to such actions. */
+    open fun sunk(part: Float): Float = 0f
+
     @Composable
     abstract fun barStyle(metrics: BarMetrics): BarStyle
 
-    /** Goes on the tabs' row: what they stand on, and the mark of the one shown. [spots] is read while drawing. */
+    /**
+     * Goes on the tabs' row: what they stand on, and the mark of the one shown. [spots] and how far that has [sunk] are
+     * read while drawing.
+     */
     @Composable
-    abstract fun barTrack(spots: () -> BarSpots): Modifier
+    abstract fun barTrack(spots: () -> BarSpots, sunk: () -> Float): Modifier
 
     @Composable
     abstract fun sideStyle(): SideStyle
@@ -275,7 +328,8 @@ internal class TraySpots(val cover: Float, val button: Float?, val share: Float 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]
  * is what the screen's round corners take of each side. [rail] is null where no chapters are beside it; they are at its
- * end, or at its start when the series [isAtEnd].
+ * end, or at its start when the series [isAtEnd]. How far the actions for what is picked have its place, [picking] says
+ * while drawing.
  */
 internal class Foot(
     val start: FootSide,
@@ -285,6 +339,7 @@ internal class Foot(
     val corner: Dp = 0.dp,
     val rail: FootRail? = null,
     val isAtEnd: Boolean = false,
+    val picking: () -> Float = { 0f },
 ) {
     /** At the foot of the series' side, one of its own sides within the page. */
     val isBeside: Boolean get() = rail != null
@@ -302,10 +357,11 @@ internal class Foot(
  */
 internal typealias FootRail = () -> ClosedFloatingPointRange<Float>?
 
-/** [menu] opens at it. */
+/** [menu] opens at it. While it is [active] it has [activeIcon], which lies over the other. */
 internal class FootSide(
     val label: String,
     val icon: ImageVector,
+    val activeIcon: ImageVector = icon,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
     val active: Boolean = false,
@@ -366,6 +422,19 @@ internal class ChapterNumber(
     val content: Color = Color.Unspecified,
     val isRailAtEnd: Boolean = false,
 )
+
+/**
+ * The actions for what is picked at a page's foot: as high as its [Foot], with [top] and [foot] over and under them. One
+ * that is held shows its [name], on their [ground].
+ */
+@Immutable
+internal class ActionStyle(val height: Dp, val top: Dp, val foot: Dp, val ground: Color, val name: TextStyle) {
+    companion object {
+        /** At their sides. */
+        val SIDE = 8.dp
+        val MAX_WIDTH = 600.dp
+    }
+}
 
 /** The bar's sizes as set by the user. */
 @Immutable

@@ -595,6 +595,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
     (`TrayState`). No hook of its own: it comes with `story.listArrives`, `story.rows`, `storyEnd` and `storyTail`, so both
     lists in `MangaScreen` have to keep them. `LibraryViewList` has its own copy of the two calls in Mihon's
     `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
+  - Selecting (`neiro.selection`): `MangaBottomActionMenu` and `LibraryBottomActionMenu` begin with `chapterActions(...)` and
+    `seriesActions(...)` and return, so Mihon's bars after them go unused; a new action there goes into these too. They lie
+    in the place of the tabs, whose `HomeLayout` hears of it by `ShowBottomNavEvent`, or over `StoryFoot`, which stays.
+    One header fades into the other: `HeaderColumn(modifier, isActionMode)` in place of `AppBar`'s `Column`, and
+    `TurningScaffold` in place of Material's in presentation-core's `Scaffold.kt` (its parameters so far).
+    `Modifier.pickedRow` is what a picked row has, in `MigrateMangaScreen` and `ClearDatabaseScreen` in place of
+    `selectedBackground`.
+  - Downloads: `ChapterDownloadIndicator` begins with `neiro.downloads.downloadIndicator(...)` and returns, so Mihon's
+    rings after it go unused; the bar in `DownloadQueueList` has `lookMotion.slide()` for its `animateFloatAsState`.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.
@@ -639,8 +648,6 @@ The changes inside Mihon's files, so a conflict is quick to place:
     Mihon adds goes there too), `BasePreferenceWidget`, `PreferenceGroupHeader`: first line.
     `TextPreferenceWidget`: `lookRowIcon` round the default `iconTint`. `MoreScreen`:
     `HorizontalDivider` from `neiro.look`, there, in `LogoHeader` and in `BrowseSourceScreen`.
-    `ChapterDownloadIndicator`: `lookIcon` round the
-    downloaded mark; it and the downloading one have a `contentDescription`.
   - A series opening out of its cover and going back into it (`neiro.look.SeriesOpening`, the two screens in
     `OpeningScreen`, the cover in the air in `CoverFlight`; how each look does it is `AppLookParts.opening`):
     in `MainActivity.kt` `openingTransition() ?:` first in two transition specs of `NavigatorDisplay`,
@@ -834,7 +841,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (chips for grouping and Mihon's filters, `UpdatesHeader`, a card per series and day): `UpdateScreen`'s `PullRefresh`
   content starts with it and returns, so Mihon's list after it (`UpdatesUiItem.kt`) goes unused;
   `UpdatesBottomBar` gives `neiro.updates.Unusable` for four of its actions where Mihon gives null, which
-  `MangaBottomActionMenu`'s `Button` greys, so the others keep their place; `HistoryScreen`'s day headings are
+  `neiro.selection` greys, so the others keep their place; `HistoryScreen`'s day headings are
   `neiro.look.SectionHeader`, as New's;
   `UpdatesViewModel`'s `updateItems` goes through `UpdateGrouping.ordered`, so a range selects what is between on screen;
   `LibraryTab`'s message goes through `UpdateNotices` and only when an update runs already (the line over the tabs says the rest); `SettingsLibraryScreen` gains

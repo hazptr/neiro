@@ -5,13 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -120,6 +116,10 @@ import neiro.look.lookMotion
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
 import neiro.messages.MessagesOver
+import neiro.selection.LocalTabsPlace
+import neiro.selection.TabsPlace
+import neiro.selection.rememberPicking
+import neiro.selection.untouched
 import neiro.settings.hasNewSettings
 import neiro.setup.Need
 import neiro.setup.NeedLineOverTabs
@@ -339,6 +339,7 @@ internal fun HomeLayout(
         if (!it.visible && !selecting) goneBefore = between(BarScroll::footGone)
         selecting = !it.visible
     }
+    val picking = rememberPicking(selecting)
     val footGone = { if (selecting) goneBefore else between(BarScroll::footGone) }
 
     val shownPage = pages.getOrElse(pagerState.currentPage) { pages[currentIndex] }
@@ -363,8 +364,8 @@ internal fun HomeLayout(
 
     // Read at layout time, so the bar sliding away relayouts the tabs without recomposing them
     val barHeight = remember { mutableIntStateOf(0) }
-    val barShown by rememberUpdatedState(!selecting)
-    val barInsets = remember { FloatingBarInsets { if (barShown) barHeight.intValue else 0 } }
+    // What can be done with what is picked is as high, so nothing in the page moves
+    val barInsets = remember { FloatingBarInsets { barHeight.intValue } }
     // The series has the window's end
     val beside = LocalBeside.current?.open != null
     val window = wholeWindow()
@@ -382,8 +383,7 @@ internal fun HomeLayout(
     SideEffect { bars.way = { way() } }
     MessagesOver {
         when {
-            !barShown -> 0
-            footGone() >= 1f -> barHeight.intValue - way()
+            footGone() >= 1f && !selecting -> barHeight.intValue - way()
             else -> barHeight.intValue
         }
     }
@@ -393,7 +393,14 @@ internal fun HomeLayout(
             pages.getOrNull(page)?.let { tabs.indexOf(if (it in words) HomeRoute else it) }
         }
     }
-    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, barMetrics(barSize), named, onTab, holds)
+    val metrics = barMetrics(barSize)
+    val tabStyle = appLook.barStyle(metrics)
+    val latestGone by rememberUpdatedState(footGone)
+    val tabsPlace = remember(tabStyle, atSide) {
+        if (atSide) return@remember null
+        TabsPlace(tabStyle, height = { barHeight.intValue - needLineHeight.intValue }, gone = { latestGone() })
+    }
+    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, metrics, named, onTab, holds, picking::value)
     val categories by preferences.sideCategories.collectAsState()
     val inBar = atSide && categories != SideCategories.HEADER
     // Without categories there is only All, which Library is
@@ -413,6 +420,7 @@ internal fun HomeLayout(
             TabPager(pages, pagerState, turn, userScrollEnabled = swipe && !selecting) { tab ->
                 CompositionLocalProvider(
                     LocalFloatingBarInsets provides barInsets,
+                    LocalTabsPlace provides tabsPlace,
                     LocalViewsAtSide provides (sideTree != null),
                     LocalPaneWidth provides if (atSide) paneWidth - sideWidth else LocalPaneWidth.current,
                     LocalHomeWords provides homeWords.takeIf { words.size > 1 && tab in words },
@@ -447,20 +455,6 @@ internal fun HomeLayout(
         }
     }
 
-    val foot: @Composable BoxScope.(@Composable () -> Unit) -> Unit = { bar ->
-        AnimatedVisibility(
-            visible = !selecting,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .onSizeChanged { barHeight.intValue = it.height }
-                .graphicsLayer { translationY = footGone() * way() },
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            bar()
-        }
-    }
-
     // The tabs draw under the bar; their Scaffolds keep content clear of it through LocalFloatingBarInsets
     Surface(Modifier.fillMaxSize()) {
         Row {
@@ -474,13 +468,19 @@ internal fun HomeLayout(
                 .then(if (atSide) Modifier.consumeWindowInsets(stripInsets()) else Modifier)
             EdgedPane(start = atSide, end = false, page) {
                 shownPages()
-                foot {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { barHeight.intValue = it.height }
+                        .graphicsLayer { translationY = footGone() * way() },
+                ) {
+                    val givesWay = Modifier.untouched(selecting).then(appLook.actionsCover(picking::value))
                     if (!atSide) {
-                        PlacedBar(bar, need, isWide, footGone)
+                        PlacedBar(bar, need, isWide, givesWay, footGone)
                     } else if (need != null) {
                         val end = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                             .only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
-                        NeedLineOverTabs(need, Modifier.background(lookColors.bg).windowInsetsPadding(end))
+                        NeedLineOverTabs(need, givesWay.background(lookColors.bg).windowInsetsPadding(end))
                     }
                 }
             }
@@ -598,17 +598,23 @@ private fun TabPager(
 
 /**
  * The [bar], clear of the screen's edges, over it what runs, [need]; in a wide window at its start. The tabs fade out
- * under that one as far as they are [gone].
+ * under that one as far as they are [gone]; [tabs] goes on them.
  */
 @Composable
-internal fun PlacedBar(bar: LookBar, need: Need?, isWide: Boolean, gone: () -> Float = { 0f }) {
+internal fun PlacedBar(
+    bar: LookBar,
+    need: Need?,
+    isWide: Boolean,
+    tabs: Modifier = Modifier,
+    gone: () -> Float = { 0f },
+) {
     val margin = appLook.margin
     val floats = appLook.barStyle(bar.metrics).floats
     val isClear = floats && need == null
     Column {
         if (need != null) NeedLineOverTabs(need, Modifier.background(lookColors.bg))
         BoxWithConstraints(
-            Modifier
+            tabs
                 .fillMaxWidth()
                 // Taps between the tabs stay with the bar, and the page doesn't show under a line
                 .then(if (isClear) Modifier else Modifier.background(lookColors.bg).pointerInput(Unit) {})

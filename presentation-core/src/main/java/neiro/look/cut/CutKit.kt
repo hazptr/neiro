@@ -181,10 +181,10 @@ fun Modifier.panelFrame(color: Color): Modifier = drawWithCache {
     onDrawBehind { fromStart { drawPath(path, color, style = Stroke(width)) } }
 }
 
-/** The split bar: [part] of it in [done], a leaning gutter, the rest in [rest]. Straight at both ends. */
+/** The split bar: [part] of it, read while drawing, in [done], a leaning gutter, the rest in [rest]. Straight at both ends. */
 @Stable
-fun Modifier.splitBar(part: Float, done: Color, rest: Color): Modifier = drawWithCache {
-    val (filled, left) = splitBar(size, part)
+fun Modifier.splitBar(part: () -> Float, done: Color, rest: Color): Modifier = drawWithCache {
+    val (filled, left) = splitBar(size, part())
     onDrawBehind {
         fromStart {
             drawPath(filled, done)

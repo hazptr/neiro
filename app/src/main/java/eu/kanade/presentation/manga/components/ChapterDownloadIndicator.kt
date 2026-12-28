@@ -59,6 +59,16 @@ fun ChapterDownloadIndicator(
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (neiro.downloads.downloadIndicator(
+            enabled,
+            downloadStateProvider(),
+            downloadProgressProvider,
+            onClick,
+            modifier,
+        )
+    ) {
+        return
+    }
     when (val downloadState = downloadStateProvider()) {
         Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
             enabled = enabled,

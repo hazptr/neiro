@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -124,7 +125,13 @@ abstract class LookStyle {
 private object NoStyle : LookStyle() {
     override val parts = NoParts
 
-    override val motion = LookMotion(pages = PageMove.OVER, sheetMs = 300, sheetAwayMs = null)
+    override val motion = LookMotion(
+        pages = PageMove.OVER,
+        sheetMs = 300,
+        sheetAwayMs = null,
+        pickMs = LookMotion.SWAP_MS,
+        pickEasing = LinearEasing,
+    )
 }
 
 private object NoParts : LookParts()

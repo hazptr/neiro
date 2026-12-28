@@ -316,7 +316,11 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     modifier: Modifier = Modifier,
 ) {
     val progress by remember(download) { download.pagesProgressFlow() }.collectAsState(null)
-    val animatedProgress by animateFloatAsState(progress?.fraction ?: 0f, label = "progress")
+    val animatedProgress by animateFloatAsState(
+        progress?.fraction ?: 0f,
+        neiro.look.lookMotion.slide(),
+        label = "progress",
+    )
 
     Surface(
         modifier = modifier,

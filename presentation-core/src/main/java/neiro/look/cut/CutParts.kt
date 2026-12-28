@@ -70,8 +70,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -103,6 +105,7 @@ import neiro.look.LookMark
 import neiro.look.LookMotion
 import neiro.look.LookParts
 import neiro.look.MovingLine
+import neiro.look.PickMark
 import neiro.look.Reveal
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
@@ -554,6 +557,13 @@ internal object CutParts : LookParts() {
         return Modifier.panel(start = false, maxLean = 16.dp) { tone }
     }
 
+    /** Cut out from the start, and back again. */
+    @Composable
+    override fun pickedRow(): PickMark {
+        val tone = lookColors.tone
+        return remember(tone) { cutPickedRow(tone) }
+    }
+
     @Composable
     override fun choice(
         selected: Boolean,
@@ -635,13 +645,12 @@ internal object CutParts : LookParts() {
     @Composable
     override fun progress(progress: () -> Float, modifier: Modifier): Boolean {
         val colors = lookColors
-        val part = progress().coerceIn(0f, 1f)
         Spacer(
             modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .progressSemantics(part)
-                .splitBar(part, colors.ink, colors.tone),
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f) }
+                .splitBar({ progress().coerceIn(0f, 1f) }, colors.ink, colors.tone),
         )
         return true
     }

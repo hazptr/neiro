@@ -21,6 +21,9 @@ class LookMotion(
     val sheetMs: Int = 280,
     sheetAwayMs: Int? = 200,
     private val unfoldMs: Int = 240,
+    /** What can be done with what is picked takes its place. */
+    val pickMs: Int = FOLD_MS,
+    private val pickEasing: Easing = LookEasing,
 ) {
     /** What Material's own parts move with; a sheet rises by it in [sheetMs]. */
     val scheme: MotionScheme = NoBounce(sheetMs, sheetAwayMs)
@@ -62,6 +65,13 @@ class LookMotion(
     val goes: FiniteAnimationSpec<Float> = tween(GOES_MS, easing = LinearEasing)
     val comes: FiniteAnimationSpec<Float> = tween(90, delayMillis = GOES_MS, easing = LinearEasing)
 
+    /** What can be done with what is picked takes its place, or gives it back. */
+    fun <T> pick(isOn: Boolean): FiniteAnimationSpec<T> =
+        tween(if (isOn) pickMs else minOf(pickMs, FOLD_MS), easing = pickEasing)
+
+    /** One thing is there in place of another. */
+    val swap: FiniteAnimationSpec<Float> = tween(SWAP_MS, easing = LinearEasing)
+
     /** A tab's page, off the next one. */
     val pageMs = 60f
 
@@ -69,7 +79,7 @@ class LookMotion(
     val barsMs = 120L
 
     companion object {
-        private const val GOES_MS = 60
+        const val GOES_MS = 60
         private const val FOLD_MS = 160
 
         /** A menu is uncovered. */
@@ -80,6 +90,18 @@ class LookMotion(
 
         /** A menu or a dialog fades away. */
         const val AWAY_MS = 120
+
+        /** A header, a colour or a heart is there in place of another. */
+        const val SWAP_MS = 90
+
+        /** What is read or downloaded fills up to where it is now. */
+        const val FILL_MS = 260
+
+        /** A tick is drawn at the end of a download. */
+        const val TICK_MS = 180
+
+        /** The line rings out, once it is plucked. */
+        const val RING_MS = 360
     }
 }
 

@@ -54,6 +54,7 @@ import neiro.look.grouped
 import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.look.lookMotion
+import neiro.look.turns
 import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.ui.SearchField
@@ -222,7 +223,9 @@ private fun LibrarySearch(listed: Int, onHeight: (Int) -> Unit) {
             ),
         ),
         focusRequester = remember { FocusRequester() },
-        modifier = Modifier.onFocusChanged { isFocused = it.hasFocus }.onSizeChanged { onHeight(it.height) },
+        modifier = Modifier.onFocusChanged {
+            isFocused = it.hasFocus
+        }.onSizeChanged { onHeight(it.height) }.turns(false),
     )
 }
 

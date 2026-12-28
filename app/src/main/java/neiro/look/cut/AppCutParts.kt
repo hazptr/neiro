@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import neiro.look.ActionStyle
 import neiro.look.AppLookParts
 import neiro.look.ArrivalPart
 import neiro.look.BarMetrics
@@ -51,11 +52,13 @@ import neiro.look.BarSpots
 import neiro.look.BarStyle
 import neiro.look.ChapterNumber
 import neiro.look.CutArrival
+import neiro.look.DownloadMark
 import neiro.look.Foot
 import neiro.look.HeaderTitle
 import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
+import neiro.look.PerColors
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.SideSpots
@@ -391,6 +394,25 @@ internal object AppCutParts : AppLookParts() {
     override fun coverage(runs: List<ClosedFloatingPointRange<Float>>, modifier: Modifier) =
         Spacer(modifier.height(8.dp).coverageBar(runs, lookColors.ink, lookColors.tone, rest = 8.dp))
 
+    override fun tick() = cutTick()
+
+    @Composable
+    override fun downloadMark(): DownloadMark = downloads.of(lookColors)
+
+    private val downloads = PerColors(::CutDownload)
+
+    override val actionStyle: ActionStyle
+        @Composable get() = ActionStyle(56.dp, top = 5.dp, foot = 5.dp, lookColors.panel, CutType.label)
+
+    @Composable
+    override fun actionTrack(count: Int, floats: Boolean): Modifier = cutActionPanels(count)
+
+    @Composable
+    override fun actionsCome(isUnder: () -> Boolean, floats: Boolean, part: () -> Float): Modifier =
+        Modifier.cutTo { if (isUnder()) 1f else part() }.background(lookColors.bg)
+
+    override fun actionsCover(part: () -> Float): Modifier = Modifier.cutFrom(part)
+
     @Composable
     override fun barStyle(metrics: BarMetrics) = BarStyle(
         height = metrics.touch + 8.dp,
@@ -404,7 +426,7 @@ internal object AppCutParts : AppLookParts() {
     )
 
     @Composable
-    override fun barTrack(spots: () -> BarSpots): Modifier {
+    override fun barTrack(spots: () -> BarSpots, sunk: () -> Float): Modifier {
         val colors = lookColors
         // Drawn once, not cut out again for every frame that scrolls behind it
         return Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)

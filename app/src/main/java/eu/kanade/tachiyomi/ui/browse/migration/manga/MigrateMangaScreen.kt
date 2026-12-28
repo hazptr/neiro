@@ -27,6 +27,7 @@ import mihon.core.navigation.MigrationConfigRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import neiro.look.SmallExtendedFloatingActionButton
+import neiro.look.pickedRow
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -34,7 +35,6 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.presentation.core.util.shouldExpandFAB
 
 @Composable
@@ -150,7 +150,7 @@ private fun MigrateMangaItem(
     modifier: Modifier = Modifier,
 ) {
     BaseMangaListItem(
-        modifier = modifier.selectedBackground(isSelected),
+        modifier = modifier.pickedRow(isSelected),
         manga = manga,
         onClickItem = { onClickItem(manga) },
         onClickCover = { onClickCover(manga) },

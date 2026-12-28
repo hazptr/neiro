@@ -13,8 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import neiro.look.ChapterNumber
 import neiro.look.lookColors
+import neiro.look.lookMotion
+import neiro.look.rememberTurning
+import neiro.look.turningColor
 
 /** The number is the row's picture: large, on the series' colour where reading goes on, with how far along the foot. */
 @Composable
@@ -43,10 +47,10 @@ internal fun CutNumber(number: ChapterNumber) {
             modifier = Modifier.clearAndSetSemantics {},
             color = if (number.isHere) {
                 number.content
-            } else if (number.isQuiet) {
-                colors.done
             } else {
-                colors.ink
+                turningColor(
+                    if (number.isQuiet) colors.done else colors.ink,
+                )
             },
             style = CutType.number.sized(
                 size.sp,
@@ -55,12 +59,13 @@ internal fun CutNumber(number: ChapterNumber) {
             softWrap = false,
         )
         if (number.isHere && number.share > 0f) {
+            val share = rememberTurning(number.share, lookMotion.slide(), ::lerp)
             Spacer(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(5.dp)
-                    .splitBar(number.share, colors.ink, number.content.copy(alpha = 0.35f)),
+                    .splitBar(share, colors.ink, number.content.copy(alpha = 0.35f)),
             )
         }
     }

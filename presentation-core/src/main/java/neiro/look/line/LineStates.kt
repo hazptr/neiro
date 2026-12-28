@@ -45,6 +45,7 @@ import neiro.look.LoadingMark
 import neiro.look.LoadingSign
 import neiro.look.LookColors
 import neiro.look.LookEasing
+import neiro.look.LookMotion.Companion.RING_MS
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.lookMotion
@@ -165,7 +166,7 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp
             fun depth(fraction: Float) = (fraction * PULL.toPx() * 0.35f).coerceAtMost(DEEPEST.toPx())
             fun foot(fraction: Float) = behind.toPx() * (fraction * (PULL / DOWN)).coerceIn(0f, 1f)
             val depth = if (ringing) {
-                depth(released) * exp(-t / 110f) * cos(2 * PI * t / 170f).toFloat()
+                depth(released) * exp(-t / 110f) * (1 - t / RING_MS) * cos(2 * PI * t / 170f).toFloat()
             } else {
                 depth(state.distanceFraction)
             }
@@ -203,7 +204,6 @@ internal fun LinePull(state: PullToRefreshState, refreshing: Boolean, behind: Dp
 
 private val PULL = 80.dp * 1.6f
 private val DEEPEST = 44.dp
-private const val RING_MS = 450
 
 /** How far the finger goes until the line is at the clock's foot, and when it goes back up after it is let go. */
 private val DOWN = 24.dp

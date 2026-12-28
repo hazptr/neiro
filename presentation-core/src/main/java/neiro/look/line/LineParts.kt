@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
@@ -76,6 +77,7 @@ import neiro.look.LookIcon
 import neiro.look.LookMark
 import neiro.look.LookMotion
 import neiro.look.LookParts
+import neiro.look.PickMark
 import neiro.look.Reveal
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
@@ -84,6 +86,7 @@ import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
+import neiro.look.pickMark
 import tachiyomi.presentation.core.R
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 
@@ -308,6 +311,21 @@ internal object LineParts : LookParts() {
         return Modifier.drawBehind {
             drawRect(accent, alpha = 0.10f)
             fromStart { drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+        }
+    }
+
+    /** The bar grows both ways from the middle, over its ground. */
+    @Composable
+    override fun pickedRow(): PickMark {
+        val accent = lookColors.accent
+        return remember(accent) {
+            pickMark(LookMotion.UNCOVER_MS) { seen, drawn ->
+                drawRect(accent, alpha = 0.10f * seen)
+                val high = size.height * drawn
+                fromStart {
+                    drawRect(accent, Offset(0f, (size.height - high) / 2), Size(5.dp.toPx(), high), alpha = seen)
+                }
+            }
         }
     }
 

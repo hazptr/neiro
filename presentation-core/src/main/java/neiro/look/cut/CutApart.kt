@@ -1,5 +1,6 @@
 package neiro.look.cut
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -8,8 +9,12 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import neiro.look.LookMotion
+import neiro.look.PickMark
 import neiro.look.Reveal
 import neiro.look.doneOf
+import neiro.look.fromStart
+import neiro.look.pickMark
 
 /** Uncovers what opens between two leaning edges that part [from] 0, its left, to 1: at a side only one moves. */
 class CutApart(override val millis: Int, private val from: () -> Float) : Reveal {
@@ -67,3 +72,16 @@ internal fun ContentDrawScope.sunk(part: Float) {
         translate(top = (size.height + over * 2) * part) { content.drawContent() }
     }
 }
+
+/** The ground of a picked row: it leans into the margin only, or a tall row's text would run out of it. */
+internal fun cutPickedRow(tone: Color): PickMark {
+    val path = Path()
+    return pickMark(CUT_PICK_MS, isCutBack = true) { seen, drawn ->
+        val lean = leanPx(size.height).coerceAtMost(16.dp.toPx())
+        path.rewind()
+        path.panel(-lean, 0f, (size.width + lean) * drawn - lean, size.height, lean, start = false)
+        fromStart { clipRect { drawPath(path, tone, alpha = seen) } }
+    }
+}
+
+private const val CUT_PICK_MS = LookMotion.UNCOVER_MS

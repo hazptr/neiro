@@ -75,6 +75,7 @@ import eu.kanade.tachiyomi.ui.home.DownloadsRoute
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import neiro.home.HomeTabs
+import neiro.look.line.lineThings
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
 
@@ -95,6 +96,8 @@ internal class LookBar(
     val onClick: (TopLevelRoute) -> Unit,
     /** Null where holding does nothing. */
     val hold: (TopLevelRoute) -> Hold?,
+    /** How far the actions for what is picked have its place; read while drawing. */
+    val picking: () -> Float = { 0f },
 )
 
 /** The tab shown takes what its name needs, the others share the rest; the look draws what they stand on. */
@@ -155,7 +158,7 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                         if (index != shown) open(index)
                     },
                 )
-                .then(look.barTrack { motion.spots })
+                .then(look.barTrack({ motion.spots }) { look.sunk(bar.picking()) })
                 .selectableGroup(),
         ) {
             bar.tabs.forEachIndexed { index, tab ->
@@ -259,6 +262,7 @@ private fun Tab(
     isHeld: () -> Boolean,
     onClick: () -> Unit,
 ) {
+    val look = appLook
     val tab = bar.tabs[index]
     val isSelected = index == bar.selectedIndex
     val mark = bar.mark(tab)
@@ -293,6 +297,7 @@ private fun Tab(
         val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
         Row(
             modifier = Modifier.graphicsLayer {
+                alpha = lineThings(look.sunk(bar.picking()))
                 // Whole pixels, or the text blurs
                 translationX =
                     (spots().content(index).roundToInt() - rest().start(index).roundToInt()) * toEnd.toFloat()

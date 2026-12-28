@@ -32,11 +32,7 @@ class LineRound(
     override val millis = LookMotion.DRAW_MS
 
     private val cover = Path()
-    private val rim = Path()
-    private val piece = Path()
-    private val measure = PathMeasure()
-    private var rimSize = Size.Unspecified
-    private var rimStart = Float.NaN
+    private val rim = LineRim()
 
     override fun ContentDrawScope.draw(spent: Float) {
         val origin = from()
@@ -49,16 +45,40 @@ class LineRound(
         cover.addRoundRect(RoundRect(0f, top, size.width, top + open, CornerRadius(radius.coerceAtMost(open / 2))))
         clipPath(cover) { content.drawContent() }
 
-        val stroke = Stroke(LineThin.toPx())
-        layRim(origin.pivotFractionX * size.width, radius, stroke.width / 2)
+        with(rim) {
+            draw(color, LineThin.toPx(), radius, origin.pivotFractionX * size.width, isUpwards, doneOf(spent, millis))
+        }
+    }
+}
+
+/** The line round the inside of something, drawn from a place at its top or foot both ways round. */
+class LineRim {
+    private val rim = Path()
+    private val piece = Path()
+    private val measure = PathMeasure()
+    private var rimSize = Size.Unspecified
+    private var rimStart = Float.NaN
+
+    /** [wide], with corners of [radius], [part] of the way round from [at] on. */
+    fun DrawScope.draw(
+        color: Color,
+        wide: Float,
+        radius: Float,
+        at: Float,
+        isUpwards: Boolean,
+        part: Float,
+        alpha: Float = 1f,
+    ) {
+        val stroke = Stroke(wide)
+        layRim(at, radius, wide / 2)
         scale(1f, if (isUpwards) -1f else 1f) {
-            if (spent >= millis) return@scale drawPath(rim, color, style = stroke)
+            if (part >= 1f) return@scale drawPath(rim, color, alpha, stroke)
             val length = measure.length
-            val way = length / 2 * doneOf(spent, millis)
+            val way = length / 2 * part
             piece.rewind()
             measure.getSegment(0f, way, piece)
             measure.getSegment(length - way, length, piece)
-            drawPath(piece, color, style = stroke)
+            drawPath(piece, color, alpha, stroke)
         }
     }
 
