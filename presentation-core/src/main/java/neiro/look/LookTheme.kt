@@ -25,6 +25,7 @@ fun LookTheme(look: Look, defaultTheme: Boolean, dark: Boolean, black: Boolean, 
     ) {
         MaterialTheme(
             colorScheme = remember(style, theme, colors) { style.scheme(theme, colors) },
+            motionScheme = style.motion.scheme,
             shapes = remember(style, shapes) { style.shapes(shapes) },
             typography = remember(style, typography) { style.typography(typography) },
             content = content,

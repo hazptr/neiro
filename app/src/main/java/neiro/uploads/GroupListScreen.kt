@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +50,7 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.DragHandle
 import neiro.data.db.NeiroDb
 import neiro.library.HiddenSeries
+import neiro.look.AlertDialog
 import neiro.look.Checkbox
 import neiro.look.ElevatedCard
 import neiro.look.SmallExtendedFloatingActionButton

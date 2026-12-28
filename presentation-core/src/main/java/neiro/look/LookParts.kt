@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.annotation.StyleRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +98,18 @@ abstract class LookParts {
     /** The top of a bottom sheet, above its content. */
     @Composable
     open fun sheetTop(): Boolean = false
+
+    /** How a menu opens [from] a place in it, read while drawing; null for Material's way. */
+    @Composable
+    open fun menuOpening(from: () -> TransformOrigin): Reveal? = null
+
+    /** How a dialog opens, whose title ends at [titleFoot], NaN without one; null for Android's way. */
+    @Composable
+    open fun dialogOpening(titleFoot: () -> Float): Reveal? = null
+
+    /** What moves a dialog's window, null for Android's. */
+    @get:StyleRes
+    open val dialogWindow: Int? = null
 
     @Composable
     open fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean = false

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -99,8 +100,10 @@ import neiro.look.LoadingSign
 import neiro.look.LookField
 import neiro.look.LookIcon
 import neiro.look.LookMark
+import neiro.look.LookMotion
 import neiro.look.LookParts
 import neiro.look.MovingLine
+import neiro.look.Reveal
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
 import neiro.look.ToastStyle
@@ -109,6 +112,7 @@ import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.R
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -386,6 +390,15 @@ internal object CutParts : LookParts() {
         }
         return true
     }
+
+    @Composable
+    override fun menuOpening(from: () -> TransformOrigin): Reveal =
+        remember(from) { CutApart(LookMotion.UNCOVER_MS) { from().pivotFractionX } }
+
+    @Composable
+    override fun dialogOpening(titleFoot: () -> Float): Reveal = remember { CutApart(LookMotion.DRAW_MS) { 0.5f } }
+
+    override val dialogWindow = R.style.NeiroWindow
 
     @Composable
     override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {

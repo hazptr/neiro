@@ -25,6 +25,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
@@ -73,7 +75,9 @@ import neiro.look.LookEasing
 import neiro.look.LookField
 import neiro.look.LookIcon
 import neiro.look.LookMark
+import neiro.look.LookMotion
 import neiro.look.LookParts
+import neiro.look.Reveal
 import neiro.look.ScrollSpots
 import neiro.look.ScrollStyle
 import neiro.look.ToastStyle
@@ -81,6 +85,7 @@ import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
+import tachiyomi.presentation.core.R
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 
 internal object LineParts : LookParts() {
@@ -182,6 +187,25 @@ internal object LineParts : LookParts() {
         LineSheetTop()
         return true
     }
+
+    @Composable
+    override fun menuOpening(from: () -> TransformOrigin): Reveal {
+        val shape = MaterialTheme.shapes.large
+        val color = lookColors.mid
+        return remember(shape, color, from) { LineRound(shape, color, from) }
+    }
+
+    @Composable
+    override fun dialogOpening(titleFoot: () -> Float): Reveal {
+        val color = lookColors.rule
+        return remember(color, titleFoot) {
+            LineAcross(LookMotion.DRAW_MS, color, spread = 40.dp, peak = 5.dp, stays = false) {
+                titleFoot() + 8.dp.toPx()
+            }
+        }
+    }
+
+    override val dialogWindow = R.style.NeiroWindow_FadesIn
 
     @Composable
     override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {

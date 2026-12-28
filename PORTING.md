@@ -578,6 +578,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
     and `WebViewActivity`, `WindowMotion.close(this)` last in `finish`. Mihon's `shared_axis_x_*` stay and are never seen.
   - The status bar leaves once the reader is in (`neiro.reader.OpeningBars`): in `ReaderActivity` a field, a line in
     `onCreate` before `setMenuVisibility`, `onEnterAnimationComplete`, and `hides()` in `setMenuVisibility`'s second `if`.
+  - Sheets, menus and dialogs: Material's parts take `LookMotion.scheme`, which has no springs for what moves
+    (`LookTheme`). `AlertDialog` is imported from `neiro.look` instead of `androidx.compose.material3` in every file that
+    uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
+    has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
+    What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
+    presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
 - **The bar** (`neiro.look.BarMotion`): Mihon's icons for History, Browse and More ran on after its mark, so the
   durations in `animated_history`, `animated_browse_enter`, `animated_browse_exit` and `animated_more_enter` are shorter
   here, and nothing else in them is changed.

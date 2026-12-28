@@ -124,7 +124,7 @@ abstract class LookStyle {
 private object NoStyle : LookStyle() {
     override val parts = NoParts
 
-    override val motion = LookMotion(pages = PageMove.OVER)
+    override val motion = LookMotion(pages = PageMove.OVER, sheetMs = 300, sheetAwayMs = null)
 }
 
 private object NoParts : LookParts()

@@ -42,11 +42,14 @@ fun AdaptiveSheet(
             onDismissRequest = onDismissRequest,
             properties = dialogProperties,
         ) {
+            neiro.look.LookDialogWindow()
+            val comes = neiro.look.lookPaneFade(isIn = true, or = sheetAnimationSpec)
+            val goes = neiro.look.lookPaneFade(isIn = false, or = sheetAnimationSpec)
             val alpha = remember { Animatable(0f) }
             val internalOnDismissRequest: () -> Unit = {
                 if (alpha.targetValue > 0f) {
                     scope.launch {
-                        alpha.animateTo(0f, sheetAnimationSpec)
+                        alpha.animateTo(0f, goes)
                         onDismissRequest()
                     }
                 }
@@ -73,6 +76,7 @@ fun AdaptiveSheet(
                         )
                         .safeDrawingPadding()
                         .padding(vertical = 16.dp)
+                        .then(neiro.look.lookDialogOpening())
                         .then(modifier),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -87,7 +91,7 @@ fun AdaptiveSheet(
                 )
 
                 LaunchedEffect(Unit) {
-                    alpha.animateTo(1f, sheetAnimationSpec)
+                    alpha.animateTo(1f, comes)
                 }
             }
         }

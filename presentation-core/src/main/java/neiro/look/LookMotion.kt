@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.withFrameNanos
@@ -14,7 +15,15 @@ import kotlinx.coroutines.currentCoroutineContext
 
 /** How a look moves: the times and curves, which a screen picks from and never makes up. */
 @Immutable
-class LookMotion(private val slideMs: Int = 260, val pages: PageMove = PageMove.BESIDE) {
+class LookMotion(
+    private val slideMs: Int = 260,
+    val pages: PageMove = PageMove.BESIDE,
+    val sheetMs: Int = 280,
+    sheetAwayMs: Int? = 200,
+) {
+    /** What Material's own parts move with; a sheet rises by it in [sheetMs]. */
+    val scheme: MotionScheme = NoBounce(sheetMs, sheetAwayMs)
+
     /** A mark goes along its line to another place, and what changes place with it. */
     fun <T> slide(): FiniteAnimationSpec<T> = tween(slideMs, easing = LookEasing)
 
@@ -42,8 +51,43 @@ class LookMotion(private val slideMs: Int = 260, val pages: PageMove = PageMove.
     /** The status bar, once the reader has slid in under it. */
     val barsMs = 120L
 
+    companion object {
+        private const val GOES_MS = 60
+
+        /** A menu is uncovered. */
+        const val UNCOVER_MS = 160
+
+        /** A line is drawn round or under what opens; a dialog opens from its cut. */
+        const val DRAW_MS = 200
+
+        /** A menu or a dialog fades away. */
+        const val AWAY_MS = 120
+    }
+}
+
+/**
+ * Material's scheme with times in place of its springs, which go past their place. A sheet comes with [defaultSpatialSpec]
+ * and goes with [fastEffectsSpec]: Android's own without [awayMs].
+ */
+private class NoBounce(sheetMs: Int, awayMs: Int?) : MotionScheme by MotionScheme.standard() {
+    private val sheet = tween<Any>(sheetMs, easing = LookEasing)
+    private val small = tween<Any>(SMALL_MS, easing = LookEasing)
+    private val away = awayMs?.let { tween<Any>(it, easing = LeaveEasing) }
+        ?: MotionScheme.standard().fastEffectsSpec()
+
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = sheet.of()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = sheet.of()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = small.of()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = away.of()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> FiniteAnimationSpec<Any>.of() = this as FiniteAnimationSpec<T>
+
     private companion object {
-        const val GOES_MS = 60
+        const val SMALL_MS = 150
+
+        /** Off the screen, where nothing slows down. */
+        val LeaveEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.6f)
     }
 }
 
@@ -89,4 +133,4 @@ suspend fun eachFrame(step: (millis: Float) -> Boolean) {
     } while (goesOn)
 }
 
-private const val FRAME_MS = 1000 / 60f
+internal const val FRAME_MS = 1000 / 60f

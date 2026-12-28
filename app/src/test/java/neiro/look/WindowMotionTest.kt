@@ -41,6 +41,13 @@ class WindowMotionTest {
     }
 
     @Test
+    fun `a dialog's window fades`() {
+        val dir = "../../../../presentation-core/src/main/res/anim"
+        file("window_in", dir).alpha shouldBe Fade(0, 90, "0", "1")
+        file("window_out", dir).alpha shouldBe Fade(0, LookMotion.AWAY_MS, "1", "0")
+    }
+
+    @Test
     fun `their curves are the pages'`() {
         for (move in PageMove.entries) {
             val path = parse("interpolator/neiro_${move.name.lowercase()}.xml")

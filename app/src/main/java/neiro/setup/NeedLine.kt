@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import mihon.presentation.core.util.isTabletUi
 import neiro.browse.AddStoreDialog
 import neiro.browse.MigrateSourcesRoute
 import neiro.downloads.DownloadLocation
+import neiro.look.AlertDialog
 import neiro.look.LinearProgressIndicator
 import neiro.look.appLook
 import neiro.look.dotted

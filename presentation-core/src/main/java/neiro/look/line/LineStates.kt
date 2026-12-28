@@ -47,7 +47,9 @@ import neiro.look.LookColors
 import neiro.look.LookEasing
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.lookMotion
 import neiro.look.partOf
+import neiro.look.reveal
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import kotlin.math.PI
@@ -60,14 +62,11 @@ import kotlin.math.sin
 @Composable
 internal fun LineSheetTop() {
     val rule = lookColors.rule
-    Canvas(Modifier.fillMaxWidth().height(24.dp)) {
-        val path = Path().apply {
-            line(0f, size.width, 14.dp.toPx(), 3.dp.toPx()) {
-                swell(it, center.x, LineThin.toPx() / 2, 2.5.dp.toPx(), 22.dp.toPx())
-            }
-        }
-        drawPath(path, rule)
+    val millis = lookMotion.sheetMs
+    val line = remember(rule, millis) {
+        LineAcross(millis, rule, spread = 22.dp, peak = 5.dp, stays = true) { 14.dp.toPx() }
     }
+    Spacer(Modifier.fillMaxWidth().height(24.dp).reveal(line))
 }
 
 /** The line hanging slack, with what is missing under it. */

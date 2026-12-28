@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -65,6 +64,7 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
+import neiro.look.AlertDialog
 import neiro.look.FilterChip
 import neiro.look.dotted
 import neiro.match.MatchRequest

@@ -58,6 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import neiro.look.SheetWindow
 import neiro.look.lookSheetShape
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -85,12 +86,14 @@ internal fun StopsSheet(
 ) {
     val state = remember { AnchoredDraggableState(SheetStop.HIDDEN) }
     val scope = rememberCoroutineScope()
-    val hide: () -> Unit = { scope.launch { state.animateTo(SheetStop.HIDDEN) } }
+    val comes = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val goes = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val hide: () -> Unit = { scope.launch { state.animateTo(SheetStop.HIDDEN, goes) } }
     val dismiss by rememberUpdatedState(onDismissRequest)
     LaunchedEffect(state) {
         snapshotFlow { state.anchors.size }.first { it > 1 }
         val open = if (state.anchors.hasPositionFor(SheetStop.COLLAPSED)) SheetStop.COLLAPSED else SheetStop.EXPANDED
-        state.animateTo(open)
+        state.animateTo(open, comes)
         snapshotFlow { state.settledValue }.first { it == SheetStop.HIDDEN }
         dismiss()
     }
@@ -101,6 +104,7 @@ internal fun StopsSheet(
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
+        SheetWindow()
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val room = constraints.maxHeight
             val topInset = WindowInsets.statusBars.getTop(LocalDensity.current)
@@ -113,7 +117,7 @@ internal fun StopsSheet(
                 val shown = ((room - offset) / (room - state.restingOffset(room))).coerceIn(0f, 1f)
                 drawRect(scrimColor, alpha = SCRIM_ALPHA * shown)
             }
-            val fling = AnchoredDraggableDefaults.flingBehavior(state = state)
+            val fling = AnchoredDraggableDefaults.flingBehavior(state = state, animationSpec = comes)
             val connection = remember(state, fling) { SheetScrollConnection(state, fling) }
             Surface(
                 shape = lookSheetShape(or = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
@@ -222,6 +226,7 @@ private fun DraggableAnchors<SheetStop>.samePositions(other: DraggableAnchors<Sh
 @Composable
 private fun DragHandle(state: AnchoredDraggableState<SheetStop>, onHide: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val expand = stringResource(MR.strings.neiro_sheet_expand)
     val collapse = stringResource(MR.strings.neiro_sheet_collapse)
     val close = stringResource(MR.strings.action_close)
@@ -234,12 +239,12 @@ private fun DragHandle(state: AnchoredDraggableState<SheetStop>, onHide: () -> U
                 val canCollapse = state.anchors.hasPositionFor(SheetStop.COLLAPSED)
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(expand) {
-                        scope.launch { state.animateTo(SheetStop.EXPANDED) }
+                        scope.launch { state.animateTo(SheetStop.EXPANDED, motion) }
                         true
                     }
                         .takeIf { state.currentValue == SheetStop.COLLAPSED },
                     CustomAccessibilityAction(collapse) {
-                        scope.launch { state.animateTo(SheetStop.COLLAPSED) }
+                        scope.launch { state.animateTo(SheetStop.COLLAPSED, motion) }
                         true
                     }
                         .takeIf { canCollapse && state.currentValue == SheetStop.EXPANDED },

@@ -21,7 +21,7 @@ internal object CutStyle : LookStyle() {
 
     override fun loading(): LoadingMark = CutLoadingMark()
 
-    override val motion = LookMotion(slideMs = CUT_MS)
+    override val motion = LookMotion(slideMs = CUT_MS, sheetMs = 240, sheetAwayMs = 180)
 
     override fun colors(dark: Boolean, black: Boolean): LookColors = when {
         black -> Black
