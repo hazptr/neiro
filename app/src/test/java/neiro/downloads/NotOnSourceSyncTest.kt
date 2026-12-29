@@ -4,6 +4,8 @@ import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.library.SeriesKey
 import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
@@ -165,6 +168,50 @@ class NotOnSourceSyncTest {
             }
             fake.folderRenames.clear()
         }
+    }
+
+    /** Fetches the details alone from a source that gives [answer] for the chapters it is handed. */
+    private fun details(answer: suspend (List<SChapter>) -> List<SChapter>) = runBlocking {
+        every { source.language } returns "en"
+        coEvery { source.getMangaUpdate(any(), any(), any(), fetchChapters = false) } coAnswers {
+            SMangaUpdate(SManga.create(), answer(secondArg()))
+        }
+        UpdateMangaFromRemote(
+            sourceManager = mockk(),
+            chapterRepository = fake.repository,
+            mangaRepository = mockk(relaxed = true) { coEvery { getMangaById(any()) } returns manga },
+            syncChaptersWithSource = sync,
+            coverCache = mockk(relaxed = true),
+            libraryPreferences = mockk(relaxed = true),
+            downloadManager = downloadManager,
+            previewHooks = mockk(relaxed = true),
+        )(source, manga, updateDetails = true).getOrThrow().newChapters.map { it.url }
+    }
+
+    @Test
+    fun `details alone change no chapters when the source hands back those it was given`() {
+        start()
+        refresh(s("/c3", 3))
+        fake.removedIds.clear()
+        details { given ->
+            // Meanwhile a library update adds one
+            refresh(s("/c4", 4), s("/c3", 3))
+            given
+        }.shouldBeEmpty()
+        db.map { it.url } shouldContainExactlyInAnyOrder listOf("/c4", "/c3", "/c2")
+        marked shouldBe setOf("/c2")
+        fake.removedIds.flatten().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a list the source fetched with the details is stored, and one kept stays not on source`() {
+        start()
+        refresh(s("/c3", 3))
+        details { listOf(s("/c4", 4), s("/c3", 3)) } shouldBe listOf("/c4")
+        // Or its new ones on top of what it was given
+        details { given -> listOf(s("/c5", 5)) + given } shouldBe listOf("/c5")
+        db.map { it.url } shouldContainExactlyInAnyOrder listOf("/c5", "/c4", "/c3", "/c2")
+        marked shouldBe setOf("/c2")
     }
 
     @Test

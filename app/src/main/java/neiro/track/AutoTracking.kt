@@ -10,6 +10,7 @@ import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
@@ -111,8 +112,8 @@ class AutoTracking(
     )
 
     /**
-     * The trackers a run through the library lost the login of, by their ids, and what that was: with another one the
-     * run goes on.
+     * The trackers the library is tracked on that turned out to be logged out, by their ids, and what the login was: with
+     * another one it goes on.
      */
     private val loginsLost = Held(
         preferenceStore.getObjectFromString(
@@ -198,7 +199,7 @@ class AutoTracking(
     internal suspend fun lineUpLibrary(only: Set<Long>? = null) {
         val on = said.trackedOn()
         val series = finder.library(on).filter { only == null || it.manga.id in only }
-        val ids = on.filter { finder.loggedIn(it) != null }
+        val ids = loggedInOf(on)
         synchronized(waiting) {
             val now = waiting.get()
             val new = series.filter { now[it.manga.id]?.let { line -> line.isCounted && line.on == ids } != true }
@@ -341,7 +342,7 @@ class AutoTracking(
      */
     suspend fun trackByIds(manga: Manga, isEverywhere: Boolean = true, isPrivate: Boolean = false) {
         if (isEverywhere) finder.letIn(manga)
-        if (isPrivate) finder.leaveOutPublic(manga)
+        if (isPrivate) finder.keepPrivate(manga)
         val expected = namedOf(manga, finder.missing(manga, isByHand = true))
         val line = InLine(expected, isByHand = true, isInLibrary = manga.favorite, isPrivate = isPrivate)
         lineUp(manga.id, line)
@@ -361,7 +362,7 @@ class AutoTracking(
         val manga = getManga.await(mangaId) ?: return
         val missing = missing(manga)
         if (missing.isEmpty()) return
-        lineUp(mangaId, InLine(namedOf(manga, missing), isInLibrary = true))
+        lineUp(mangaId, InLine(namedOf(manga, missing), isInLibrary = true, on = loggedInOf(said.trackedOn())))
     }
 
     private fun lineUp(mangaId: Long, line: InLine) {
@@ -371,6 +372,8 @@ class AutoTracking(
         }
         AutoTrackingWorker.start(context)
     }
+
+    private fun loggedInOf(trackers: Set<Long>): List<Long> = trackers.filter { finder.loggedIn(it) != null }
 
     /** Those of [trackers] that the source of [manga] names an entry on. */
     private suspend fun namedOf(manga: Manga, trackers: Map<MangaTracker, Tracker>): List<Long> {
@@ -516,45 +519,75 @@ class AutoTracking(
         if (line.isCounted) count(of = 1, matched = if (isMatched) 1 else 0)
     }
 
-    /** Returns false when a tracker has to be tried again. */
+    /**
+     * Returns false when something has to be tried again. An entry that is on one of his lists is linked as it is. Whether
+     * the new ones are private is decided once for all, when each list that may have a private one was read.
+     */
     private suspend fun track(manga: Manga, line: InLine): Boolean {
         val missing = missing(manga, line.isByHand)
         val named = finder.sourceIds(manga)
         val isWanted = { manga.id in waiting.get() }
         var isDone = true
-        suspend fun link(tracker: Tracker, wanted: Pick): Boolean {
-            // Each of the library's would only be told the same
-            if (!line.isByHand && tracker.id in loggedOut) {
-                return false
-            }
-            // What is added to a private entry is private too; one just linked may be, as it is on the list
-            val isPrivate = line.isPrivate || finder.links(manga).any { it.private }
-            val isPicked = line.isByHand && !wanted.isMatched
-            if (isPrivate && !tracker.supportsPrivateTracking && !isPicked) return false
-            val pick = wanted.copy(isPrivate = isPrivate && tracker.supportsPrivateTracking)
-            val link = link(tracker, pick, manga.id, isWanted)
+        val lost = loginsLost.get().keys + loggedOut.keys + line.on
+        val unread = finder.mayBePrivateOn(manga, missing, lost).toMutableSet()
+        val new = ArrayList<New>()
+
+        suspend fun ask(tracker: Tracker, pick: Pick, block: suspend () -> Link): Link {
+            val link = answerOf(tracker, block)
             if (link == Link.Later) isDone = false
-            if (link is Link.Refused) {
-                tell(manga.id, pick, link.why, line.isByHand)
+            if (link is Link.Refused) tell(manga.id, pick, link.why, line.isByHand)
+            return link
+        }
+
+        suspend fun read(site: MangaTracker, tracker: Tracker, id: String, isMatched: Boolean) {
+            // Each of the library's would only be told the same
+            if (!line.isByHand && tracker.id in loggedOut) return
+            val pick = Pick(tracker.id, id, isPrivate = line.isPrivate, isMatched = isMatched)
+            val link = ask(tracker, pick) {
+                val entry = finder.entry(tracker, id) ?: return@ask Link.None
+                if (ListEntry.readList(tracker, entry)) {
+                    return@ask link(tracker, pick, entry, manga.id, isWanted, isListed = true)
+                }
+                new += New(tracker, pick, entry)
+                Link.None
             }
-            return link == Link.Made
+            if (link == Link.Made || link == Link.None) unread -= site
         }
-        // These need nobody else
+
+        suspend fun add() {
+            val isPrivate = line.isPrivate || finder.isPrivate(manga)
+            for (it in new.toList()) {
+                // Where he said so himself it goes in any case
+                val isPicked = line.isByHand && !line.isPrivate && !it.pick.isMatched
+                if (!isPicked && !isPrivate && unread.isNotEmpty()) continue
+                new -= it
+                if (!isPicked && isPrivate && !it.tracker.supportsPrivateTracking) continue
+                val pick = it.pick.copy(isPrivate = isPrivate && it.tracker.supportsPrivateTracking)
+                val _ = ask(it.tracker, pick) {
+                    link(it.tracker, pick, it.entry, manga.id, isWanted, isListed = false)
+                }
+            }
+        }
+
         for ((site, tracker) in missing) {
-            val id = named[site] ?: continue
-            val _ = link(tracker, Pick(tracker.id, id))
+            named[site]?.let { read(site, tracker, it, isMatched = false) }
         }
+        // What needs nobody else doesn't wait for the catalog
+        add()
         val others = missing - named.keys
-        if (others.isEmpty()) return isDone
+        val unnamed = others.keys + unread - named.keys
+        if (unnamed.isEmpty()) return isDone
         fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null
         try {
-            val ids = finder.ids(manga, others.keys, byLinked = line.isByHand)
-            val linked = others.filter { (site, tracker) ->
-                val id = ids[site] ?: return@filter false
-                link(tracker, Pick(tracker.id, id, isMatched = true))
+            val ids = finder.ids(manga, unnamed, byLinked = line.isByHand)
+            unread.retainAll(ids.keys)
+            for ((site, tracker) in others) {
+                ids[site]?.let { read(site, tracker, it, isMatched = true) }
             }
-            if (isDone) end = Fill(isAsking = false, linked.values.map { it.id })
+            add()
+            val linked = finder.links(manga).map { it.trackerId }
+            if (isDone) end = Fill(isAsking = false, others.values.map { it.id }.filter { it in linked })
         } finally {
             // What came of it matters only to an open page
             val said = end?.takeIf { isWanted() && manga.id in visits.value }
@@ -563,6 +596,9 @@ class AutoTracking(
         return isDone
     }
 
+    /** An [entry] a tracker has for [pick] and that isn't on the user's list there. */
+    private class New(val tracker: Tracker, val pick: Pick, val entry: TrackSearch)
+
     private suspend fun link(mangaId: Long, pick: Pick): Boolean {
         val tracker = finder.loggedIn(pick.trackerId)
         val manga = getManga.await(mangaId)?.takeIf { it.favorite || !pick.isInLibrary }
@@ -570,7 +606,10 @@ class AutoTracking(
             // Nothing to link any more
             manga == null -> Link.Made
             tracker == null -> Link.Refused(Refusal.LoggedOut)
-            else -> link(tracker, pick, mangaId) { pick in picked.get()[mangaId].orEmpty() }
+            else -> answerOf(tracker) {
+                val entry = finder.entry(tracker, pick.id) ?: return@answerOf Link.None
+                link(tracker, pick, entry, mangaId, { pick in picked.get()[mangaId].orEmpty() })
+            }
         }
         val failed = when (link) {
             Link.Later -> return false
@@ -596,7 +635,7 @@ class AutoTracking(
     private sealed interface Link {
         data object Made : Link
 
-        /** There is none, or it isn't wanted any more. */
+        /** There is none, on his list yet or at all, or it isn't wanted any more. */
         data object None : Link
 
         /** It has to be tried again. */
@@ -604,22 +643,31 @@ class AutoTracking(
         data class Refused(val why: Refusal) : Link
     }
 
-    /** Links the entry [tracker] has for [pick] if it still [isWanted]. */
-    private suspend fun link(tracker: Tracker, pick: Pick, mangaId: Long, isWanted: () -> Boolean): Link {
+    /** Links [entry], what [tracker] has for [pick], if it still [isWanted]. [isListed] as in [ListEntry.link]. */
+    private suspend fun link(
+        tracker: Tracker,
+        pick: Pick,
+        entry: TrackSearch,
+        mangaId: Long,
+        isWanted: () -> Boolean,
+        isListed: Boolean? = null,
+    ): Link = linking.withLock {
+        if (!isWanted()) return@withLock Link.None
+        withContext(NonCancellable) {
+            // One on the list stays as it is there
+            if (isListed != true) entry.private = pick.isPrivate
+            val isNew = listEntry.link(tracker, entry, mangaId, pick.isChange, isListed) ?: return@withContext
+            if (pick.isMatched) getManga.await(mangaId)?.let { matched.add(it, tracker.id, entry.remote_id) }
+            onVisit(mangaId) { it.copy(made = it.made?.plus(Made(tracker.id, entry.remote_id, isNew))) }
+        }
+        Link.Made
+    }
+
+    /** What came of [block], which asks [tracker]. */
+    private suspend fun answerOf(tracker: Tracker, block: suspend () -> Link): Link {
         val login = loginOf(tracker.id)
         return try {
-            val entry = finder.entry(tracker, pick.id)
-            entry?.private = pick.isPrivate
-            val isMade = entry != null && linking.withLock {
-                if (!isWanted()) return@withLock false
-                withContext(NonCancellable) {
-                    val isNew = listEntry.link(tracker, entry, mangaId, pick.isChange) ?: return@withContext
-                    if (pick.isMatched) getManga.await(mangaId)?.let { matched.add(it, tracker.id, entry.remote_id) }
-                    onVisit(mangaId) { it.copy(made = it.made?.plus(Made(tracker.id, entry.remote_id, isNew))) }
-                }
-                true
-            }
-            if (isMade) Link.Made else Link.None
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -756,8 +804,8 @@ class AutoTracking(
     /**
      * A series in line: [expected] are the trackers its source names an entry on, by their ids, [isByHand] that the
      * user had it tracked, [isCounted] that it is one of a [LibraryRun], [isInLibrary] that it is dropped if it leaves
-     * the library, [isPrivate] that its new entries are private. [on] are the trackers a run through the library puts it
-     * on, by their ids.
+     * the library, [isPrivate] that its new entries are private. [on] are the trackers it is put on because the library is,
+     * by their ids.
      */
     @Serializable
     private data class InLine(

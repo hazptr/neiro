@@ -310,6 +310,16 @@ object NotOnSource {
         store.of(SeriesKey.of(manga)).filterValues { it.hidden == null }
 
     /**
+     * Those of [chapters], [manga]'s, that its source listed the last time: one that is handed the others too could give
+     * them back as its own.
+     */
+    suspend fun listed(manga: Manga, chapters: List<Chapter>): List<Chapter> {
+        if (chapters.isEmpty()) return chapters
+        val kept = keptNow(manga)
+        return chapters.filter { it.url !in kept }
+    }
+
+    /**
      * Called by the chapter refresh before it changes anything (Mihon's rename loop, the database), with the rows before
      * the refresh ([dbChapters]) and every chapter the source lists ([listed]). Decides from the download index alone
      * (only [onIndexRebuilt] compares with the storage), does the refresh's file work while every download still has

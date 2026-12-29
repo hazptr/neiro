@@ -115,7 +115,10 @@ class MetadataRefresh(
 
     init {
         // Its work may never have been asked for, or have broken off
-        appScope.launch { if (!kept.get().isOver) MetadataRefreshWorker.goOn(context) }
+        appScope.launch {
+            if (!kept.get().isOver) MetadataRefreshWorker.goOn(context)
+            forgetAnswered()
+        }
     }
 
     /** How far it is, also while it waits for a connection; null when there is nothing to go on with. */
@@ -156,6 +159,14 @@ class MetadataRefresh(
         val isOnline = context.networkChanges().onStart { emit(Unit) }.map { context.isOnline() }
         combine(count, isOnline.distinctUntilChanged()) { count, isOnline -> if (isOnline) count else 0 }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** Those that failed and were answered since, whoever asked, are of no more use. */
+    private suspend fun forgetAnswered() {
+        val answered = failed.get().filter {
+            getManga.await(it)?.trackers?.isEmpty() != true || sourceAsked.isAsked(it)
+        }
+        synchronized(kept) { failed.set(failed.get() - answered.toSet()) }
+    }
 
     /** The series to fetch, by their sources. */
     private suspend fun series(): Map<Long, List<Long>> {
@@ -208,13 +219,16 @@ class MetadataRefresh(
     fun forget() = synchronized(kept) { if (kept.get().isOver) kept.set(RefreshRun()) }
 
     /** Fetches what is left: a series at a time from each source, from a few sources at once. */
-    internal suspend fun run(longest: Duration = LONGEST): AutoTracking.Outcome = running.withLock {
+    internal suspend fun run(
+        longest: Duration = LONGEST,
+        savedEvery: Duration = SAVED_EVERY,
+    ): AutoTracking.Outcome = running.withLock {
         val end = TimeSource.Monotonic.markNow() + longest
         val slots = Semaphore(SOURCES)
         try {
             coroutineScope {
                 kept.get().left.entries.sortedByDescending { it.value.size }.forEach { (source, series) ->
-                    launch { slots.withPermit { fetch(source, series, end) } }
+                    launch { slots.withPermit { fetch(source, series, end, savedEvery) } }
                 }
             }
         } finally {
@@ -234,7 +248,7 @@ class MetadataRefresh(
     }
 
     /** Fetches [series] of [source] until [end]. One that wants to be left alone is, with all that is left of it. */
-    private suspend fun fetch(source: Long, series: List<Long>, end: TimeMark) {
+    private suspend fun fetch(source: Long, series: List<Long>, end: TimeMark, savedEvery: Duration) {
         var failures = 0
         for ((at, id) in series.withIndex()) {
             if (end.hasPassedNow()) return
@@ -245,6 +259,12 @@ class MetadataRefresh(
             failures = if (hasFailed) failures + 1 else 0
             val isLeftAlone = answer == Answer.REFUSED || failures == MOST_FAILURES
             settle(source, if (isLeftAlone) series.drop(at) else listOf(id), answer)
+            if (saved.elapsedNow() > savedEvery) {
+                saved = TimeSource.Monotonic.markNow()
+                // One that is through with its id only here would be left out
+                autoTracking.lineUpNew()
+                synchronized(kept) { save() }
+            }
             if (isLeftAlone) return
         }
     }
@@ -257,11 +277,23 @@ class MetadataRefresh(
         val on = said.trackedOn()
         when {
             manga == null -> Answer.NOT_ASKED
-            manga.trackers.isNotEmpty() -> Answer.FOUND
+            manga.trackers.isNotEmpty() -> {
+                // The app may have been closed before that was in line
+                autoTracking.onNewId(id)
+                Answer.FOUND
+            }
             sourceAsked.isAsked(id) -> Answer.NONE
             finder.open(manga).values.none { it.id in on } -> Answer.NOT_ASKED
-            updateFromRemote(manga, updateDetails = true).getOrThrow().manga.trackers.isEmpty() -> Answer.NONE
-            else -> Answer.FOUND
+            else -> {
+                val fetched = updateFromRemote(manga, updateDetails = true)
+                // Its details may be here though its chapters failed
+                if (getManga.await(id)?.trackers.isNullOrEmpty()) {
+                    val _ = fetched.getOrThrow()
+                    Answer.NONE
+                } else {
+                    Answer.FOUND
+                }
+            }
         }
     } catch (e: Throwable) {
         // A cancelled one comes back as a failure, and extensions throw errors too
@@ -278,9 +310,8 @@ class MetadataRefresh(
         val now = kept.get()
         // Cancelled meanwhile
         if (now.isOver) return@synchronized
-        if (answer == Answer.FAILED || answer == Answer.REFUSED) {
-            failed.hold(failed.get() - series.first() + series.first())
-        }
+        val hasFailed = answer == Answer.FAILED || answer == Answer.REFUSED
+        failed.hold(failed.get() - series.first() + listOfNotNull(series.first().takeIf { hasFailed }))
         val rest = now.left[source].orEmpty() - series.toSet()
         val next = now.copy(
             total = now.total - (series.size - 1),
@@ -288,10 +319,6 @@ class MetadataRefresh(
             found = now.found + if (answer == Answer.FOUND) 1 else 0,
         )
         kept.hold(if (next.isOver && next.found == 0) RefreshRun() else next)
-        if (saved.elapsedNow() > SAVED_EVERY) {
-            save()
-            saved = TimeSource.Monotonic.markNow()
-        }
     }
 
     private companion object {

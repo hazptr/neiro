@@ -2,7 +2,6 @@ package neiro.preview
 
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
@@ -36,7 +35,7 @@ class NewTrackerIdTest {
             autoTracking = lazyOf(auto),
             sourceAsked = sourceAsked,
         )
-        runBlocking { hooks.onUpdate(manga, mockk { every { related } returns null }, chapters = true) }
+        runBlocking { hooks.onDetails(manga) }
     }
 
     private fun told(times: Int) = verify(exactly = times) { auto.onNewId(1) }

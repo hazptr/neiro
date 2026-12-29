@@ -21,13 +21,15 @@ class SourceAsked(private val db: NeiroDb) {
         } != null
 
     suspend fun add(mangaId: Long) {
-        val added = db.execute(
-            """
-            INSERT OR IGNORE INTO neiro_source_asked(manga_id) SELECT id FROM manga
-            WHERE id = ? AND source_id IN (SELECT source_id FROM manga WHERE remote_trackers != '{}')
-            """.trimIndent(),
-            mangaId,
-        )
-        if (added > 0) db.changed(NeiroTables.SourceAsked)
+        if (db.execute(ADD, mangaId) > 0) db.changed(NeiroTables.SourceAsked)
+    }
+
+    internal companion object {
+        /** After each fetch, so it looks only at the series of that source. */
+        const val ADD = """
+            INSERT OR IGNORE INTO neiro_source_asked(manga_id) SELECT id FROM manga WHERE id = ? AND EXISTS (
+                SELECT 1 FROM manga o WHERE o.source_id = manga.source_id AND o.remote_trackers != '{}'
+            )
+        """
     }
 }

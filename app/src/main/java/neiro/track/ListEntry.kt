@@ -27,17 +27,24 @@ class ListEntry(
 ) {
     /**
      * Links the series [mangaId] to [entry], what [tracker]'s search gave, in place of another one there only when that
-     * [isChange]: instead of a private one it is private too. Returns whether it is new on the user's list, null when nothing had to be done. Throws when anything
-     * stays unclear.
+     * [isChange]: instead of a private one it is private too. [isListed]: what [readList] said of it, if it was asked
+     * already. Returns whether it is new on the user's list, null when nothing had to be done. Throws when anything stays
+     * unclear.
      */
-    suspend fun link(tracker: Tracker, entry: Track, mangaId: Long, isChange: Boolean = false): Boolean? =
+    suspend fun link(
+        tracker: Tracker,
+        entry: Track,
+        mangaId: Long,
+        isChange: Boolean = false,
+        isListed: Boolean? = null,
+    ): Boolean? =
         // Once begun it's finished, or the list has an entry the app doesn't know of
         withContext(NonCancellable + FailedAnswers.throwing) {
             val now = tracks.getTracksByMangaId(mangaId).find { it.trackerId == tracker.id }
             if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext null
             entry.manga_id = mangaId
-            if (now?.private == true) entry.private = true
-            val isNew = !readList(tracker, entry)
+            val isNew = !(isListed ?: readList(tracker, entry))
+            if (isNew && now?.private == true) entry.private = true
             if (isNew) add(tracker, entry, mangaId)
             tracks.upsert(entry.toDomainTrack(idRequired = false)!!)
             isNew

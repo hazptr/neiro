@@ -67,7 +67,8 @@ class AutoTrackingTest {
     private val trackPreferences = TrackPreferences(store)
 
     private fun tracker(trackerId: Long) = mockk<BaseTracker> {
-        every { supportsPrivateTracking } returns true
+        every { supportsPrivateTracking } returns (trackerId == 2L)
+        coEvery { listed(any()) } returns null
         every { id } returns trackerId
         every { name } returns "$trackerId"
         every { isLoggedIn } returns true
@@ -118,7 +119,7 @@ class AutoTrackingTest {
         said = said,
         matched = mockk(relaxed = true),
         listEntry = mockk {
-            coEvery { link(any(), any(), any(), any()) } answers {
+            coEvery { link(any(), any(), any(), any(), any()) } answers {
                 linked += firstArg<Tracker>().id to secondArg<TrackSearch>().title
                 if (secondArg<TrackSearch>().private) hidden += firstArg<Tracker>().id
                 if (arg(3)) changed += firstArg<Tracker>().id

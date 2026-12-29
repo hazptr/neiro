@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.model.Manga
 
 class UpdateMangaFromRemoteTest {
@@ -71,32 +72,28 @@ class UpdateMangaFromRemoteTest {
     }
 
     @Test
-    fun `details alone leave the chapters as they are`() = runBlocking<Unit> {
+    fun `an id that came is told though the chapters fail`() = runBlocking<Unit> {
         val manga = Manga.create().copy(id = 1L, source = 1L)
-        val known = SChapter.create().apply { url = "/1" }
-        val update = SMangaUpdate(SManga.create(), listOf(known))
         val source = mockk<Source> {
             every { id } returns 1L
             every { language } returns "en"
-            // As sources do that are asked for no chapters
-            coEvery { getMangaUpdate(any(), any(), any(), fetchChapters = false) } returns update
+            coEvery { getMangaUpdate(any(), any(), any(), any()) } returns SMangaUpdate(SManga.create(), emptyList())
         }
-        val sync = mockk<SyncChaptersWithSource>()
         val hooks = mockk<PreviewSourceHooks>(relaxed = true)
         val interactor = UpdateMangaFromRemote(
             sourceManager = mockk(relaxed = true),
             chapterRepository = mockk { coEvery { getChapterByMangaId(any()) } returns emptyList() },
             mangaRepository = mockk(relaxed = true) { coEvery { getMangaById(any()) } returns manga },
-            syncChaptersWithSource = sync,
+            syncChaptersWithSource = mockk {
+                coEvery { await(any(), any(), any(), any(), any()) } throws NoChaptersException()
+            },
             coverCache = mockk(relaxed = true),
             libraryPreferences = mockk(relaxed = true),
             downloadManager = mockk(relaxed = true),
             previewHooks = hooks,
         )
-
-        interactor(source, manga, updateDetails = true).getOrThrow().newChapters shouldBe emptyList()
-        interactor(source, manga).isSuccess shouldBe true
-        coVerify(exactly = 0) { sync.await(any(), any(), any(), any(), any()) }
-        coVerify(exactly = 2) { hooks.onUpdate(manga, update, false) }
+        interactor(source, manga, updateChapters = true).isFailure shouldBe true
+        coVerify(exactly = 1) { hooks.onDetails(manga) }
+        coVerify(exactly = 0) { hooks.onUpdate(any(), any(), any()) }
     }
 }

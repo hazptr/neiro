@@ -69,6 +69,7 @@ class UpdateMangaFromRemote(
         try {
             val chapters = chapterRepository.getChapterByMangaId(manga.id)
                 .sortedBy { it.sourceOrder }
+                .let { neiro.downloads.NotOnSource.listed(manga, it) }
             val update = source.getMangaUpdate(
                 manga = manga.toSManga(),
                 chapters = chapters.map(Chapter::toSChapter),
@@ -86,7 +87,9 @@ class UpdateMangaFromRemote(
                 }
                 val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
                 awaitUpdateFromSource(manga, remoteManga, language, manualFetch)
-                if (!updateChapters) return@coroutineScope emptyList()
+                previewHooks.onDetails(manga)
+                val isAsGiven = !updateChapters && sourceChapters.await().map { it.url } == chapters.map { it.url }
+                if (isAsGiven) return@coroutineScope emptyList()
                 syncChaptersWithSource.await(
                     rawSourceChapters = sourceChapters.await(),
                     manga = manga.copy(language = language),

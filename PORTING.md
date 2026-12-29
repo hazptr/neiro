@@ -992,8 +992,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   or once an update brings an id their source didn't name before (`PreviewSourceHooks`)
   (`failed` has those it couldn't). `MatchedLinks` marks the links MangaBaka gave the id of. It never goes through
   `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
-  first and writes only a new entry; `ListChanges` changes an entry as `listed` gives it, never as the app has it: a
-  tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
+  first and writes only a new entry. `AutoTracking.track` reads the lists of all trackers the series is to go on, once
+  each, before it adds to any: a private entry on one makes all new ones private. While one with private entries can't
+  be read (no answer, a lost login, or none from MangaBaka, which would give the id) nothing is added but what he picked
+  by a tap. `ListChanges` changes an entry as `listed` gives it, never as the app has it: a tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
   and stored every ten seconds of a run. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
@@ -1019,7 +1021,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
-  Remove tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
+  Remove tracking or unlinking the last one; "public" after Track privately, for all without private entries, also those he
+  logs in to later), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Refresh metadata:** `neiro.track.MetadataRefresh`, run by `MetadataRefreshWorker`, only after the user's tap. It has
   Mihon's `UpdateMangaFromRemote` fetch the details of each series Track library would follow but for an id, once for each,
@@ -1027,7 +1030,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one rule for the line, the settings row and what is fetched: one query for the started series without ids whose source
   named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)
   has the series whose details came without an id from a source that named one for another; `PreviewSourceHooks` writes it
-  after each fetch, so a library update, the series' page (`TitleLookup.askSource`) and this never ask twice, and
+  after each fetch, so neither a library update, the series' page (`TitleLookup.askSource`) nor this has them asked again.
+  Those fetched before their source named its first id aren't in it, and are asked once more.
   `MigratorStore.move` takes out a series that gets another source. A page asks a source that never named an id once
   until the app is closed. How far it is, is a `RefreshRun` in a `Held`; one whose
   work is gone starts again once the app is opened. A source that answers 429 or fails three times in a row is dropped from
@@ -1053,8 +1057,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
   only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
   would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores
-  the source's tracker ids. One more before `syncChaptersWithSource`, `if (!updateChapters) return@coroutineScope emptyList()`:
-  sources give the app's own chapters back when asked for none, and Mihon would take them as what the source lists now.
+  the source's tracker ids. After `awaitUpdateFromSource` stands `previewHooks.onDetails(manga)`: a new id is told, or that
+  there is none, whatever becomes of the chapters. Before `syncChaptersWithSource`, `isAsGiven`: asked for details alone, many
+  sources give back the chapters they were handed, which Mihon would take as what the source lists now. Others fetch
+  the list anyway; that one is stored as in Mihon. The chapters handed over are `NotOnSource.listed`, without those kept
+  that aren't on the source, as a source may add new ones to them.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and

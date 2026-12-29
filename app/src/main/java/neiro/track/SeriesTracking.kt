@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -231,8 +230,8 @@ class SeriesTracking internal constructor(
         if (known != null) return@flow emit(resultOf(manga, basis, known))
         emit(Lookup.None)
         // It goes on, and if it names the series this starts over
-        val source = app.appScope.async { app.titles.askSource(mangaId) }
-        val _ = withTimeoutOrNull(SOURCE_WAIT) { source.await() }
+        val source = app.titles.askSource(mangaId)
+        val _ = withTimeoutOrNull(SOURCE_WAIT) { source.join() }
         if (!app.context.isOnline()) return@flow
         val asked = app.titles.find(manga)
         val isQuick = withTimeoutOrNull(QUICK) { asked.join() } != null
@@ -327,7 +326,7 @@ class SeriesTracking internal constructor(
         app.finder.letIn(manga, to)
         // Its source would have it there again
         app.finder.leaveOut(manga, bySource)
-        if (isPrivateElsewhere) app.finder.leaveOutPublic(manga)
+        app.finder.keepPrivate(manga, isPrivateElsewhere)
         setAsked(manga)
         app.auto.track(mangaId, picks)
         // One tracker's own entry leads to the others'
@@ -341,6 +340,7 @@ class SeriesTracking internal constructor(
         val id = TrackFinder.trackerOf(trackerId)?.let { match.ids[it] } ?: return@act
         val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
         app.finder.letIn(manga, setOf(trackerId))
+        if (isPrivate) app.finder.keepPrivate(manga)
         setAsked(manga)
         val pick = AutoTracking.Pick(
             trackerId = trackerId,

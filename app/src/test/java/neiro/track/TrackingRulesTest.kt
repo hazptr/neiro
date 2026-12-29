@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
+import io.mockk.coEvery
+import io.mockk.every
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -312,7 +314,7 @@ class TrackingRulesTest {
         // Nobody is there to be told
         read()
         world.linked() shouldBe mapOf(2L to 11L)
-        world.tries shouldBe listOf(2L, 1L)
+        world.tries shouldBe listOf(1L, 2L)
         auto.picks(1).first().shouldBeEmpty()
 
         auto.trackByIds(page())
@@ -669,13 +671,135 @@ class TrackingRulesTest {
     }
 
     @Test
-    fun `beside one that is private on the list already the source's other ids are left out`() = runBlocking<Unit> {
-        world.loggedIn.value = listOf(world.aniList, world.mal)
+    fun `beside one that is private on the list already the others are private or left out`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
+        every { world.shikimori.supportsPrivateTracking } returns true
+        yes(2, 1, 4)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6, shikimori = 8)) }
+        world.onList(2, 5) { private = true }
+        // The app reads this one first
+        world.trackerManager.loggedInTrackers().first() shouldBe world.mal
+        read()
+        world.linked() shouldBe mapOf(2L to 5L, 4L to 8L)
+        world.lists[1].orEmpty().shouldBeEmpty()
+        isPrivate(4).shouldBeTrue()
+    }
+
+    @Test
+    fun `nothing is added while a list that may have it private can't be read`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList, world.shikimori)
+        yes(2, 1, 4, mangaBaka = false)
+        world.has(
+            world.manga(1, AniList to "5", MyAnimeList to "6", Shikimori to "8"),
+            world.manga(2, AniList to "15", MyAnimeList to "16"),
+        )
+        world.onList(4, 8)
+        world.broken += 2
+        auto.lineUpLibrary()
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        // What is on a list already is no news to anyone
+        world.linked(1) shouldBe mapOf(4L to 8L)
+        world.linked(2).shouldBeEmpty()
+        world.tries.shouldBeEmpty()
+
+        world.broken.clear()
+        world.onList(2, 5) { private = true }
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked(1) shouldBe mapOf(4L to 8L, 2L to 5L)
+        world.linked(2) shouldBe mapOf(1L to 16L, 2L to 15L)
+    }
+
+    @Test
+    fun `nor while MangaBaka doesn't say what to look for there`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        yes(2, 1)
+        world.has(world.manga(1, MyAnimeList to "6"))
+        world.byId = { _, _ -> throw IOException() }
+        read()
+        world.linked().shouldBeEmpty()
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
+        world.onList(2, 5) { private = true }
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    @Test
+    fun `nor where the login of one with private entries is lost, until there is another`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.trackPreferences.setCredentials(world.aniList, "me", "one")
         yes(2, 1, mangaBaka = false)
         world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
-        world.onList(2, 5) { private = true }
+        auto.onRead(1)
+        world.loggedOut += 2
+        repeat(2) {
+            world.work() shouldBe AutoTracking.Outcome.DONE
+            world.linked().shouldBeEmpty()
+            auto.awaitsLogin.first() shouldBe setOf(2L)
+            auto.onRead(1)
+        }
+        world.loggedOut.clear()
+        world.trackPreferences.setCredentials(world.aniList, "me", "two")
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(1L to 6L, 2L to 5L)
+    }
+
+    @Test
+    fun `what the source names waits for no other list when he tapped Track himself`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.broken += 2
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        world.linked() shouldBe mapOf(1L to 6L)
+    }
+
+    @Test
+    fun `each list is read once for a series`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList, world.shikimori)
+        yes(2, 1, 4)
+        world.has(*(1L..40L).map { world.manga(it, AniList to "$it") }.toTypedArray())
+        world.byId = { _, id -> id.toInt().let { listOf(world.entry(aniList = it, mal = it, shikimori = it)) } }
+        (1L..20L).forEach { world.onList(2, it) }
+        auto.lineUpLibrary()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.size shouldBe 120
+        world.reads.groupingBy { it }.eachCount() shouldBe mapOf(1L to 40, 2L to 40, 4L to 40)
+    }
+
+    @Test
+    fun `tracked privately it is so on trackers he logs in to later too, or not there at all`() = runBlocking<Unit> {
+        every { world.shikimori.supportsPrivateTracking } returns true
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6", Shikimori to "8"))
+        world.broken += 2
+        auto.trackByIds(page(), isPrivate = true)
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        world.loggedIn.value += listOf(world.mal, world.shikimori)
+        world.broken.clear()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(2L to 5L, 4L to 8L)
+        listOf(2L, 4L).all(::isPrivate).shouldBeTrue()
+    }
+
+    @Test
+    fun `tracked privately in vain it doesn't become public with the library`() = runBlocking<Unit> {
+        every { world.shikimori.supportsPrivateTracking } returns true
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6", Shikimori to "8"))
+        coEvery { world.aniList.search(any()) } returns emptyList()
+        auto.trackByIds(page(), isPrivate = true)
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked().shouldBeEmpty()
+
+        world.loggedIn.value += listOf(world.mal, world.shikimori)
+        yes(1, 4, mangaBaka = false)
+        count(1) shouldBe 0
         read()
-        world.linked() shouldBe mapOf(2L to 5L)
+        world.linked() shouldBe mapOf(4L to 8L)
+        isPrivate(4).shouldBeTrue()
+        // Until he says otherwise
+        auto.trackByIds(page())
+        world.work()
+        world.linked().keys shouldBe setOf(1L, 4L)
     }
 
     @Test

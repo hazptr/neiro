@@ -302,7 +302,7 @@ class SeriesTrackingTest {
         adding() shouldBe Adding(isSearching = true)
         after(2000)
         adding() shouldBe Adding(isSearching = false, added = listOf(1))
-        page.state.value.shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(2L, 1L)
+        page.state.value.shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(1L, 2L)
     }
 
     @Test
@@ -312,7 +312,7 @@ class SeriesTrackingTest {
             delay(2000)
             listOf(world.entry(aniList = 5))
         }
-        open() shouldBe TrackState.Untracked(listOf(2, 1), named = listOf(2))
+        open() shouldBe TrackState.Untracked(listOf(1, 2), named = listOf(2))
         page.track()
         after(1)
         backgroundScope.launch { world.work() }
@@ -713,7 +713,7 @@ class SeriesTrackingTest {
         world.broken += 1
         var left = emptyList<String>()
         page.stop(isOffLists = true) { left = it }
-        after(1) shouldBe TrackState.Untracked(listOf(2, 1), named = listOf(2, 1))
+        after(1) shouldBe TrackState.Untracked(listOf(1, 2), named = listOf(1, 2))
         left shouldBe listOf("MyAnimeList")
     }
 }

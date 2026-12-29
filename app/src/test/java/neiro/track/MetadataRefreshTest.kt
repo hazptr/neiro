@@ -20,6 +20,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +28,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.db.TestDatabase
@@ -43,6 +47,7 @@ import neiro.series.SeriesSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -52,7 +57,9 @@ import tachiyomi.domain.track.repository.TrackRepository
 import java.io.IOException
 import java.util.Collections
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** Refresh metadata over the app's own tables; the sources answer what [answers] has for a series. */
@@ -312,7 +319,7 @@ class MetadataRefreshTest {
         count() shouldBe 0
 
         // Nor by its page
-        titles().askSource(3)
+        titles().askSource(3).await()
         asked shouldContainExactly listOf(2L, 3L, 4L)
 
         refresh.forget()
@@ -330,11 +337,11 @@ class MetadataRefreshTest {
         has(11, source = 2)
         var titles = titles()
         answers[1] = { throw IOException() }
-        listOf(1L, 2L, 1L, 11L, 11L).forEach { titles.askSource(it) }
+        listOf(1L, 2L, 1L, 11L, 11L).forEach { titles.askSource(it).await() }
         asked shouldContainExactly listOf(1L, 11L)
         titles = titles()
-        titles.askSource(2)
-        titles.askSource(3)
+        titles.askSource(2).await()
+        titles.askSource(3).await()
         asked shouldContainExactly listOf(1L, 11L, 2L)
     }
 
@@ -344,8 +351,87 @@ class MetadataRefreshTest {
         (1L..3L).forEach { has(it) }
         answers[1] = { throw IOException() }
         val titles = titles()
-        listOf(1L, 1L, 2L, 2L, 3L).forEach { titles.askSource(it) }
+        listOf(1L, 1L, 2L, 2L, 3L).forEach { titles.askSource(it).await() }
         asked shouldContainExactly listOf(1L, 1L, 2L, 3L)
+    }
+
+    @Test
+    fun `a page opened again waits for the same answer of the source`() = runBlocking<Unit> {
+        has(1)
+        val isAsked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Map<MangaTracker, String>>()
+        answers[1] = {
+            isAsked.complete(Unit)
+            answer.await()
+        }
+        val titles = titles()
+        val first = titles.askSource(1)
+        isAsked.await()
+        val second = titles.askSource(1)
+        withTimeoutOrNull(100.milliseconds) { second.join() } shouldBe null
+        answer.complete(emptyMap())
+        first.await()
+        second.await()
+        asked shouldContainExactly listOf(1L)
+    }
+
+    @Test
+    fun `whether to keep a series as asked doesn't take a look at all series`() = runBlocking<Unit> {
+        val plan = base.rows("EXPLAIN QUERY PLAN ${SourceAsked.ADD.replace("?", "1")}", 4).map { it[3]!! }
+        plan.none { it.startsWith("SCAN") } shouldBe true
+        plan.size shouldBe 3
+    }
+
+    @Test
+    fun `one that has its id already is told of, whatever became of it before`() = runBlocking<Unit> {
+        isKnown()
+        (1L..3L).forEach { has(it) }
+        // Its chapters failed after its details came
+        answers[1] = {
+            names(1)
+            throw IOException()
+        }
+        start()
+        // The app was closed after it was fetched
+        names(2)
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(1L, 3L)
+        news() shouldBe RefreshRun(total = 3, found = 2)
+        verify(exactly = 1) { autoTracking.onNewId(2) }
+    }
+
+    @Test
+    fun `new ids are in line before the run is stored without them`() = runBlocking<Unit> {
+        isKnown()
+        (1L..2L).forEach { has(it) }
+        start()
+        val stored = ArrayList<List<Long>>()
+        coEvery { autoTracking.lineUpNew() } answers {
+            val run = preferences.getString(Preference.appStateKey("neiro_metadata_refresh"), "")!!
+            stored += Json.decodeFromString<RefreshRun>(run).left.values.flatten()
+        }
+        refresh.run(savedEvery = Duration.ZERO) shouldBe AutoTracking.Outcome.DONE
+        stored.take(2) shouldBe listOf(listOf(1L, 2L), listOf(2L))
+    }
+
+    @Test
+    fun `one that failed is kept until it is answered, whoever asks`() = runBlocking<Unit> {
+        isKnown()
+        (1L..2L).forEach { has(it) }
+        (1L..2L).forEach { answers[it] = { throw IOException() } }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        fun failed() = preferences.getString(Preference.appStateKey("neiro_metadata_refresh_failed"), "")
+        failed() shouldBe "[1,2]"
+        answers -= 1
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        failed() shouldBe "[2]"
+        // A library update brings it, and the app is opened again
+        names(2)
+        refresh = refresh()
+        val _ = withTimeoutOrNull(5.seconds) { while (failed() != "[]") delay(1) }
+        failed() shouldBe "[]"
     }
 
     @Test

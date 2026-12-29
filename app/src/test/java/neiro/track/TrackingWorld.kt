@@ -74,6 +74,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         list[remoteId] = (list[remoteId] ?: DbTrack.create(tracker).apply { remote_id = remoteId }).apply(change)
     }
 
+    /** The trackers whose list was read, each time. */
+    val reads = ArrayList<Long>()
+
     /** The trackers that don't answer. */
     val broken = HashSet<Long>()
 
@@ -91,6 +94,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val mal = tracker(1, "MyAnimeList")
     val shikimori = tracker(4, "Shikimori")
     private val sites = listOf(aniList, mal, shikimori)
+
+    /** Those the user is logged in to, in any order: the app has its own ([ORDER]). */
     val loggedIn = MutableStateFlow<List<BaseTracker>>(listOf(aniList))
 
     /** What MangaBaka was asked, by id or by name. */
@@ -120,6 +125,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
                 if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
             }
             coEvery { listed(any()) } answers {
+                reads += trackerId
                 if (trackerId in broken) throw UnknownHostException()
                 lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
             }
@@ -211,7 +217,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         every { subscribe(any()) } returns incognito
     }
     val trackerManager = mockk<TrackerManager> {
-        every { loggedInTrackers() } answers { loggedIn.value.filter { it.id !in loggedOut } }
+        every { loggedInTrackers() } answers {
+            loggedIn.value.filter { it.id !in loggedOut }.sortedBy { ORDER.indexOf(it.id) }
+        }
         every { loggedInTrackersFlow() } returns loggedIn
         every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
     }
@@ -336,6 +344,23 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
 
     private companion object {
+        /** The trackers' ids in the order of the app's own list. */
+        val ORDER: List<Long> = TrackerManager(
+            myAnimeList = mockk { every { id } returns 1 },
+            aniList = mockk { every { id } returns 2 },
+            kitsu = mockk { every { id } returns 3 },
+            shikimori = mockk { every { id } returns 4 },
+            bangumi = mockk { every { id } returns 5 },
+            komga = mockk { every { id } returns 6 },
+            mangaUpdates = mockk { every { id } returns 7 },
+            kavita = mockk { every { id } returns 8 },
+            suwayomi = mockk { every { id } returns 9 },
+            hikka = mockk { every { id } returns 10 },
+            animePlanet = mockk { every { id } returns 1001 },
+            mangaBaka = mockk { every { id } returns 11 },
+            comick = mockk { every { id } returns 12 },
+        ).trackers.map { it.id }
+
         /** Those with private entries. */
         val PRIVATE = setOf(2L)
         val WORDS = mapOf(1L to MR.strings.reading, 2L to MR.strings.completed)

@@ -88,6 +88,9 @@ class TitleLookup(
     /** The lookups under way, by series id. */
     private val looking = HashMap<Long, Deferred<List<Match>?>>()
 
+    /** What is asked of sources now, by series id. */
+    private val asking = HashMap<Long, Deferred<Unit>>()
+
     /** The sources that never named an id and were asked for one since the app was opened: most never will. */
     private val tried = ConcurrentHashMap.newKeySet<Long>()
 
@@ -131,9 +134,22 @@ class TitleLookup(
     /**
      * Has the source name the ids of the series [mangaId], if it isn't known to have none ([SourceAsked]): one that was
      * added before the app kept them has none, until its details are fetched again. A source that never named any is
-     * asked for one series only, until the app is closed.
+     * asked for one series only, until the app is closed. It goes on when the page is left, and one opened again waits
+     * for the same answer.
      */
-    suspend fun askSource(mangaId: Long) {
+    fun askSource(mangaId: Long): Deferred<Unit> = synchronized(asking) {
+        asking.getOrPut(mangaId) {
+            appScope.async {
+                try {
+                    fetch(mangaId)
+                } finally {
+                    synchronized(asking) { asking -= mangaId }
+                }
+            }
+        }
+    }
+
+    private suspend fun fetch(mangaId: Long) {
         if (sourceAsked.isAsked(mangaId)) return
         // The page itself fetches one without details
         val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return
