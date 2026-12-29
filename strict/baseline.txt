@@ -57,7 +57,6 @@ app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$f
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
-app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.put(entry.copy(migration = null, local = null))
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.put(moved)
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(entry.id)
 app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(id)

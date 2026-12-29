@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
@@ -835,6 +836,34 @@ class DownloadMovesTest {
                 placed shouldBe world.downloads.count { world.contentOf(world.t, it.final) != null }
                 // Stopped before the move made it: the recovery did, and says so
                 recovered shouldBe (stopped && before == 0)
+                world.journals.entries.keys shouldBe emptySet()
+            }
+        }
+    }
+
+    @Test
+    fun `a migration whose journal can't be committed is ended once, whatever the index can't do then`() {
+        for (fails in listOf("remove", "put", "all")) {
+            val world = World().apply {
+                migration =
+                    MigrationEnd(current = 1, target = 2, replace = true, favoriteAt = 5)
+            }
+            if (fails == "all") world.journals.failPut = true
+            world.raw.beforeOp = { op, _, _, _ ->
+                if (op == "rename") {
+                    world.journals.failPut = fails == "put"
+                    world.journals.failRemove = fails == "remove"
+                    throw IOException("storage gone")
+                }
+            }
+            withClue("$fails fails") {
+                runBlocking { world.move() }
+                world.raw.beforeOp = { _, _, _, _ -> }
+                world.journals.failPut = false
+                world.journals.failRemove = false
+                runBlocking { world.recover() }
+                // Only where nothing could be written the recovery makes it
+                world.ends.made shouldBe listOf(Triple(0, world.downloads.size, fails == "put"))
                 world.journals.entries.keys shouldBe emptySet()
             }
         }

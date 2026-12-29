@@ -326,6 +326,7 @@ internal class FakeStorage : RawStorage {
 internal class FakeJournals : OpenJournals {
     val entries = LinkedHashMap<String, OpenJournal>()
     var failPut = false
+    var failRemove = false
 
     override suspend fun all(): List<OpenJournal> = entries.values.toList()
 
@@ -336,12 +337,14 @@ internal class FakeJournals : OpenJournals {
     }
 
     override suspend fun remove(id: String): Boolean {
+        if (failRemove) return false
         entries.remove(id)
         return true
     }
 
     // Not transactional: the rows' fake keeps what the block added
-    override suspend fun putAfter(entry: OpenJournal, block: suspend () -> Boolean): Boolean = block() && put(entry)
+    override suspend fun putAfter(entry: OpenJournal, block: suspend () -> Boolean): Boolean =
+        !failPut && block() && put(entry)
 }
 
 /** [RowSink] that records the rows added, by url, with how many times. */

@@ -155,7 +155,7 @@ internal class DownloadMoves(
         )
         val open = if (plan.entries.isEmpty()) null else start(plan, series, end, local)
         if (open == null) {
-            end?.let { end(it, placed = it.inPlace, failed = files.size - it.inPlace, recovered = false) }
+            if (plan.entries.isEmpty()) end?.let { endUnmoved(it) }
             return result
         }
         run(open) { onEach(it, plan.entries.size) }
@@ -283,7 +283,7 @@ internal class DownloadMoves(
 
     /**
      * Indexes [plan]'s journal, writes it synced, reads it back and commits it by a rename; null when any of that
-     * failed, with nothing moved.
+     * failed, with nothing moved and the [migration] ended, by the recovery when it couldn't be now.
      */
     suspend fun start(
         plan: Plan,
@@ -294,7 +294,10 @@ internal class DownloadMoves(
         val fs = plan.fs
         val id = newId()
         val entry = OpenJournal(id, plan.origin.ref, plan.target.ref, migration = migration, local = local)
-        if (!index.put(entry)) return null
+        if (!index.put(entry)) {
+            migration?.let { endUnmoved(it) }
+            return null
+        }
         val journal = MoveJournal(id, plan.mode.value, plan.origin.ref, plan.target.ref, series, plan.entries)
         val target = plan.target.uri
         val part = "$JOURNAL_PART_PREFIX$id"
@@ -313,12 +316,15 @@ internal class DownloadMoves(
         } catch (e: Exception) {
             false
         }
-        // The caller makes the library change: a recovery of what is left must not make it again
-        if (cleared) {
-            index.remove(id)
-        } else if (migration != null || local != null) {
-            index.put(entry.copy(migration = null, local = null))
+        // Together: a recovery of what is left must not make the library change again
+        val rest = entry.copy(migration = null, local = null)
+        val isEnded = when {
+            migration != null ->
+                endIndexed(rest, migration, migration.inPlace, migration.notPlaced, recovered = false)
+            local != null && !cleared -> index.put(rest)
+            else -> true
         }
+        if (cleared && isEnded) index.remove(id)
         logcat(LogPriority.WARN) { "Couldn't commit the journal $id in ${plan.target.ref}: nothing moved" }
         return null
     }
@@ -538,6 +544,13 @@ internal class DownloadMoves(
         false
     }
 
+    /** Makes the library change of a migration whose batch has no journal, nothing moved. */
+    private suspend fun endUnmoved(end: MigrationEnd) =
+        end(end, placed = end.inPlace, failed = end.notPlaced, recovered = false)
+
+    /** Its downloads that aren't in the target when nothing is moved. */
+    private val MigrationEnd.notPlaced: Int get() = notPlanned + planned
+
     /** Makes the library change of a migration whose batch has no journal. */
     private suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean) {
         try {
@@ -556,8 +569,7 @@ internal class DownloadMoves(
     private suspend fun drop(entry: OpenJournal) {
         val end = entry.migration
         if (end != null) {
-            val failed = end.notPlanned + end.planned
-            if (!endIndexed(entry.copy(migration = null), end, end.inPlace, failed, recovered = true)) return
+            if (!endIndexed(entry.copy(migration = null), end, end.inPlace, end.notPlaced, recovered = true)) return
         }
         index.remove(entry.id)
     }
