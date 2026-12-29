@@ -194,6 +194,17 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `new ids bring only their series`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        auto.lineUpLibrary(only = setOf(1))
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        // 6 was there before
+        world.links.value.map { it.mangaId } shouldContainExactlyInAnyOrder listOf(1L, 6L)
+        world.linked(1) shouldBe mapOf(2L to 11L)
+    }
+
+    @Test
     fun `without MangaBaka the library is linked with nothing to say`() = runBlocking<Unit> {
         library()
         auto.trackLibrary(listOf(2), true)

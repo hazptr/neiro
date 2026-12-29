@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -60,8 +61,8 @@ import kotlin.time.TimeSource
  * Links series to their entries on trackers without anyone waiting for it: what the user picked ([track]), series he
  * had tracked by the ids their source names ([trackByIds]), and, on the trackers he has the library tracked on
  * ([TrackingAnswers]), the started series of the library whose source names an id: all of them after his yes
- * ([LibraryRun]), later ones once read. An entry already on the user's list stays as it is ([ListEntry]). What he took
- * off isn't put back.
+ * ([LibraryRun]), later ones once read or once their source names another id. An entry already on the user's list
+ * stays as it is ([ListEntry]). What he took off isn't put back.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -141,6 +142,9 @@ class AutoTracking(
 
     private val fills = MutableStateFlow<Map<Long, Fill>>(emptyMap())
 
+    /** The series that got an id and are about to get in line. */
+    private val newIds = MutableStateFlow<Set<Long>>(emptySet())
+
     /** The series whose pages are open. */
     private val visits = MutableStateFlow<Map<Long, Visit>>(emptyMap())
 
@@ -192,9 +196,10 @@ class AutoTracking(
         if (isUsed) appScope.launch { lineUpLibrary() }
     }
 
-    internal suspend fun lineUpLibrary() {
+    /** Puts the library in line, or [only] those series of it. */
+    internal suspend fun lineUpLibrary(only: Set<Long>? = null) {
         val on = said.trackedOn()
-        val series = finder.library(on)
+        val series = finder.library(on).filter { only == null || it.manga.id in only }
         val ids = on.filter { finder.loggedIn(it) != null }
         synchronized(waiting) {
             val now = waiting.get()
@@ -237,6 +242,17 @@ class AutoTracking(
     /** The series [mangaId] was added to the library. */
     fun onAdded(mangaId: Long) {
         appScope.launch { consider(mangaId) }
+    }
+
+    /** The source of the series [mangaId] names an id it didn't before. Those of a library update go together. */
+    fun onNewId(mangaId: Long) {
+        if (said.trackedOn().isEmpty()) return
+        val isFirst = newIds.getAndUpdate { it + mangaId }.isEmpty()
+        if (!isFirst) return
+        appScope.launch {
+            delay(TOGETHER)
+            lineUpLibrary(only = newIds.getAndUpdate { emptySet() })
+        }
     }
 
     /** A chapter of the series [mangaId] was read, outside incognito mode. */
@@ -795,6 +811,7 @@ class AutoTracking(
         /** Android stops work after ten minutes. */
         private val LONGEST = 8.minutes
         private val BETWEEN_WORKS = 2.seconds
+        private val TOGETHER = 10.seconds
         private val SAVED_EVERY = 10.seconds
 
         /** Reads picks of before 0.21.3.48 too, which had more in them. */

@@ -12,6 +12,7 @@ import neiro.discover.DiscoverFetch
 import neiro.reader.toReaderMode
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
+import neiro.track.AutoTracking
 import neiro.updates.UpdateStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -20,8 +21,8 @@ import kotlin.time.Clock
 
 /**
  * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
- * the update's related titles callback, ends the series' failed or skipped library update, tells [DiscoverFetch], and gives the
- * series the source's reading mode the first time it names one.
+ * the update's related titles callback, ends the series' failed or skipped library update, tells [DiscoverFetch], and
+ * [AutoTracking] of a new tracker id, and gives the series the source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -31,6 +32,7 @@ class PreviewSourceHooks(
     private val relatedTitles: RelatedTitlesStore,
     private val updates: UpdateStore,
     private val discover: DiscoverFetch,
+    private val autoTracking: Lazy<AutoTracking>,
 ) {
 
     /**
@@ -50,14 +52,18 @@ class PreviewSourceHooks(
             if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Couldn't clear the series' failed update" }
         }
-        if (manga.preferredReadingMode != null) return
-        if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
         try {
-            val mode = mangaRepository.getMangaById(manga.id).preferredReadingMode?.toReaderMode() ?: return
+            val updated = mangaRepository.getMangaById(manga.id)
+            if (updated.favorite && (updated.trackers.entries - manga.trackers.entries).isNotEmpty()) {
+                autoTracking.value.onNewId(manga.id)
+            }
+            if (manga.preferredReadingMode != null) return
+            if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
+            val mode = updated.preferredReadingMode?.toReaderMode() ?: return
             setMangaViewerFlags.awaitSetReadingMode(manga.id, mode.flagValue.toLong())
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            logcat(LogPriority.WARN, e) { "Couldn't apply the source's reading mode" }
+            logcat(LogPriority.WARN, e) { "Couldn't apply the source's tracker ids or reading mode" }
         }
     }
 }

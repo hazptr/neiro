@@ -989,6 +989,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   by it (`SameSeries` turns down what speaks against the source). `TrackFinder` also drops the source's ids once the
   user linked another entry than one of them. `AutoTracking` links in `AutoTrackingWorker`: what was picked, what the
   user had tracked by its ids, after a yes the started series of the library (`LibraryRun`), and later ones once read
+  or once an update brings an id their source didn't name before (`PreviewSourceHooks`)
   (`failed` has those it couldn't). `MatchedLinks` marks the links MangaBaka gave the id of. It never goes through
   `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
   first and writes only a new entry; `ListChanges` changes an entry as `listed` gives it, never as the app has it: a
