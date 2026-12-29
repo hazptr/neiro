@@ -910,8 +910,9 @@ object NotOnSource {
     ): Boolean {
         manga ?: return false
         scope.launch {
-            val kept = guarded(emptyMap()) { keptNow(manga) }
-            if (chapters.any { it.url in kept }) ask(chapters) else delete(chapters)
+            val kept = guarded(null) { keptNow(manga) }
+            // Without an answer too: a kept one can't be downloaded again
+            if (kept == null || chapters.any { it.url in kept }) ask(chapters) else delete(chapters)
         }
         return true
     }

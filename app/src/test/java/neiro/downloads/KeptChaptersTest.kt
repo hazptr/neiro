@@ -172,6 +172,10 @@ class KeptChaptersTest {
         said.clear()
         delete(listed, kept)
         said.single() shouldBe "ask ${listOf(listed, kept)}"
+        said.clear()
+        NotOnSource.graph = { error("not readable") }
+        delete(listed)
+        said.single() shouldBe "ask ${listOf(listed)}"
         NotOnSource.asks(this, null, listOf(kept), { error("asked") }, { error("deleted") }) shouldBe false
     }
 
