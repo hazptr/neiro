@@ -405,7 +405,7 @@ private fun MangaScreenSmallImpl(
                 ) {
                     neiro.story.storyItems(this, story, isPane = false)
 
-                    sharedChapterItems(
+                    neiro.story.unfolding(this, story).sharedChapterItems(
                         story = story,
                         manga = state.manga,
                         chapters = story.rows,
@@ -607,7 +607,7 @@ fun MangaScreenLargeImpl(
                         ) {
                             neiro.story.storyItems(this, story, isPane = true)
 
-                            sharedChapterItems(
+                            neiro.story.unfolding(this, story).sharedChapterItems(
                                 story = story,
                                 manga = state.manga,
                                 chapters = story.rows,

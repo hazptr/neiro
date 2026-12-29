@@ -41,6 +41,7 @@ import neiro.home.movingCoverColors
 import neiro.look.Rail
 import neiro.look.appLook
 import neiro.look.grouped
+import neiro.look.uncovered
 import neiro.preview.ChapterRow
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
@@ -85,10 +86,17 @@ fun UnderRow(
     downloadProgress: (Long) -> Int,
 ) {
     val uploads = row.uploads
+    val part = uploads?.let(story.view::partOf)
     if (uploads != null && story.view.lists(uploads)) {
-        Column(story.view.placeOf(uploads).on) { Uploads(story, row, item, uploads, onDownload, downloadProgress) }
+        val opens = if (part == null) Modifier else Modifier.uncovered(0.dp) { part.share }
+        Column(story.view.placeOf(uploads).on.then(opens)) {
+            Uploads(story, row, item, uploads, onDownload, downloadProgress)
+        }
     }
-    story.list.after(item.id).forEach { StoryLineRow(story, it) }
+    val lines = story.list.after(item.id)
+    if (lines.isNotEmpty()) {
+        Column(story.view.unfolds.under(part)) { lines.forEach { StoryLineRow(story, it) } }
+    }
 }
 
 @Composable

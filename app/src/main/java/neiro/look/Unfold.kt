@@ -1,11 +1,12 @@
 package neiro.look
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -21,20 +22,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirstOrNull
-import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -96,9 +92,9 @@ internal fun Modifier.withRoom(
 private fun Constraints.higher(by: Int) =
     if (by == 0 || !hasBoundedHeight) this else copy(minHeight = minHeight + by, maxHeight = maxHeight + by)
 
-/** The parts of the page's [list] on their way open or shut. */
+/** The parts of the page's list on their way open or shut, among its rows that are [UnfoldingRows]. */
 @Stable
-internal class ListUnfolds(private val list: () -> LazyListState?) {
+internal class ListUnfolds(private val layout: () -> LazyListLayoutInfo?) {
 
     abstract class Part(share: Float) {
         /** How much of it is in sight, 0 to 1. */
@@ -107,29 +103,27 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
         /** How high it is, as far as that is known. */
         abstract fun height(list: ListUnfolds): Int
 
-        /** Where it begins, in pixels from the list's upper edge; null when it isn't there. */
-        abstract fun top(list: ListUnfolds): Float?
+        /** Whether it is over the row at [index]. */
+        abstract fun isOver(index: Int): Boolean
+
+        /** Where the row at [index] begins in it, in pixels; null for one that isn't in it. */
+        open fun startOf(index: Int, list: ListUnfolds): Int? = null
 
         var job: Job? = null
         var onEnd: () -> Unit = {}
-
-        /** How far the page has come down for it: without it the list ends over the screen's foot. */
-        var down = 0f
     }
 
     val parts = mutableStateListOf<Part>()
 
     val isMoving: Boolean get() = parts.isNotEmpty()
 
-    val info: LazyListLayoutInfo? get() = list()?.layoutInfo
+    val info: LazyListLayoutInfo? get() = layout()
 
     /** How much higher than its screen the list is laid out. */
     var room = 0
         private set
-    var place: LayoutCoordinates? = null
-        private set
 
-    private class Setting(val scope: CoroutineScope, val motion: LookMotion, val look: AppLookParts)
+    private class Setting(val scope: CoroutineScope, val motion: LookMotion)
 
     private var setting: Setting? = null
 
@@ -137,8 +131,11 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     var leastRow = 0f
         private set
 
-    /** What is seen of the list, from the first part's end on, is somewhere else in it. */
-    private var movedFrom = Float.POSITIVE_INFINITY
+    /** The page is there, and no row in it is lower than [leastRow]. */
+    fun begin(scope: CoroutineScope, motion: LookMotion, leastRow: Float) {
+        this.leastRow = leastRow
+        setting = Setting(scope, motion)
+    }
 
     /** Opens or shuts [part] from where it is, and says so [onEnd]; at once while there is no list. */
     fun move(part: Part, isOpening: Boolean, onEnd: () -> Unit = {}) {
@@ -147,18 +144,15 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
         val (scope, motion) = setting?.let { it.scope to it.motion } ?: return end(part)
         if (part !in parts) parts += part
         val from = part.share
-        val down = part.down
+        val to = if (isOpening) 1f else 0f
         part.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            motion.unfold(isOpening) { done ->
-                part.share = lerp(from, if (isOpening) 1f else 0f, done)
-                lower(part, lerp(down, if (isOpening) 0f else lack(part) ?: down, done))
-            }
+            motion.unfold(isOpening) { part.share = lerp(from, to, it) }
             end(part)
         }
     }
 
-    /** Has all of them where they go. */
-    fun settle() = parts.toList().forEach {
+    /** Has those [which] are on their way where they go. */
+    fun settle(which: (Part) -> Boolean = { true }) = parts.filter(which).forEach {
         it.job?.cancel()
         end(it)
     }
@@ -168,57 +162,30 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
         part.onEnd()
     }
 
-    /** How much the list is too short for its screen without [part]; null where its end is far away. */
-    private fun lack(part: Part): Float? {
-        val info = info ?: return null
-        val end = info.visibleItemsInfo.lastOrNull()?.takeIf { it.key == ROOM } ?: return null
-        val foot = info.viewportEndOffset - info.afterContentPadding - room
-        return (foot - (end.offset - part.down - part.height(this))).coerceAtLeast(0f)
+    /**
+     * Whether what comes after a part that begins at [top] still fills the screen without it: the rows at [after]. Else
+     * the list would come down as it shuts.
+     */
+    fun reaches(top: Int, after: IntRange): Boolean {
+        val info = info ?: return false
+        val seen = info.visibleItemsInfo.associateBy { it.index }
+        var foot = top.toFloat()
+        val end = info.viewportEndOffset - info.afterContentPadding - room
+        return foot >= end || after.any { index ->
+            foot += seen[index]?.size?.toFloat() ?: leastRow
+            foot >= end
+        }
     }
 
-    private fun lower(part: Part, to: Float) {
-        val list = list() ?: return
-        // From there it is the finger's
-        if (to == part.down || list.isScrollInProgress) return
-        part.down -= list.dispatchRawDelta(part.down - to)
-    }
+    /** How far up what follows [part] is drawn. */
+    fun up(part: Part): Float = (1 - part.share) * part.height(this)
 
     /** How far up what follows all of them is drawn. */
-    fun up(): Float = parts.sumOf { ((1 - it.share) * it.height(this)).toDouble() }.toFloat()
+    fun up(): Float = parts.sumOf { up(it).toDouble() }.toFloat()
 
     private val on: Modifier = Modifier
-        .onPlaced { place = it }
-        // What moves isn't pressed where it was, or what will be there; a drag from it still scrolls
-        .pointerInput(this) {
-            awaitPointerEventScope {
-                while (true) {
-                    val changes = awaitPointerEvent(PointerEventPass.Initial).changes
-                    if (isMoving) {
-                        changes.fastForEach {
-                            if (it.changedToDown() &&
-                                it.position.y > movedFrom
-                            ) {
-                                it.consume()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .drawWithContent {
-            val look = setting?.look
-            if (!isMoving || look == null) return@drawWithContent drawContent()
-            val gaps = parts.mapNotNull { part ->
-                part.top(this@ListUnfolds)?.let { Gap(it, part.height(this@ListUnfolds).toFloat(), part.share) }
-            }
-            val bands = bandsOf(gaps, size.height)
-            movedFrom = bands.first().foot
-            bands.fastForEach { band ->
-                between(band.top, band.foot, look.run { unfoldLean(band.share) }) {
-                    translate(top = -band.up) { this@drawWithContent.drawContent() }
-                }
-            }
-        }
+        // It is laid out higher than its screen
+        .drawWithContent { if (isMoving) clipRect { this@drawWithContent.drawContent() } else drawContent() }
         .withRoom({ roomNow() }) { room = it }
 
     private fun roomNow(): Int =
@@ -229,11 +196,9 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     fun modifier(): Modifier {
         val scope = rememberCoroutineScope()
         val motion = lookMotion
-        val look = appLook
         val least = with(LocalDensity.current) { 48.dp.toPx() }
-        DisposableEffect(this, scope, motion, look, least) {
-            leastRow = least
-            setting = Setting(scope, motion, look)
+        DisposableEffect(this, scope, motion, least) {
+            begin(scope, motion, least)
             onDispose {
                 setting = null
                 settle()
@@ -242,6 +207,33 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
         return on
     }
 
+    /** Goes on the row at [index]: it goes up over the parts it is under, and is uncovered in the one it is in. */
+    @Composable
+    fun row(index: Int): Modifier {
+        if (!isMoving) return Modifier
+        val look = appLook
+        return Modifier
+            .graphicsLayer {
+                translationY = -parts.sumOf { if (it.isOver(index)) up(it).toDouble() else 0.0 }.toFloat()
+            }
+            .drawWithContent {
+                val part = parts.firstOrNull { it.startOf(index, this@ListUnfolds) != null }
+                val start = part?.startOf(index, this@ListUnfolds)
+                if (part == null || start == null) return@drawWithContent drawContent()
+                val foot = part.height(this@ListUnfolds) * part.share - start
+                between(-size.height, foot, look.run { unfoldLean(part.share) }) {
+                    this@drawWithContent.drawContent()
+                }
+            }
+    }
+
+    /** Goes on what follows in the row that has [part]. */
+    fun under(part: Part?): Modifier =
+        if (part == null) Modifier else Modifier.graphicsLayer { translationY = -up(part) }
+
+    /** Goes on what is after the rows. */
+    val tail: Modifier get() = if (isMoving) Modifier.graphicsLayer { translationY = -up() } else Modifier
+
     /** Last in the list: what would come up over its end as it is laid out higher. */
     fun end(list: LazyListScope) {
         if (!isMoving) return
@@ -249,7 +241,7 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
             Spacer(
                 Modifier.fillMaxWidth().layout { measurable, constraints ->
                     // As high as anything that shuts can be
-                    val all = (place?.size?.height ?: 0) * 2
+                    val all = Snapshot.withoutReadObservation { info?.viewportSize?.height ?: 0 } * 2
                     val placeable = measurable.measure(constraints.copy(minHeight = all, maxHeight = all))
                     layout(placeable.width, all) { placeable.place(0, 0) }
                 },
@@ -262,45 +254,33 @@ internal class ListUnfolds(private val list: () -> LazyListState?) {
     }
 }
 
-/** Where something is in a list that may unfold there. */
+/**
+ * [list], whose rows from here on move while something [unfolds] among them. Each by a layer of its own: a list that is
+ * drawn a second time in one frame has no pictures the first time on Android 11.
+ */
+internal class UnfoldingRows(private val list: LazyListScope, private val unfolds: ListUnfolds) :
+    LazyListScope by list {
+    override fun items(
+        count: Int,
+        key: ((index: Int) -> Any)?,
+        contentType: (index: Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(index: Int) -> Unit,
+    ) {
+        val unfolds = unfolds
+        list.items(count, key, contentType) { index -> MovingRow(unfolds, index) { itemContent(index) } }
+    }
+}
+
+@Composable
+private fun MovingRow(unfolds: ListUnfolds, index: Int, content: @Composable () -> Unit) =
+    Column(unfolds.row(index)) { content() }
+
+/** How high something is in a list that may unfold there. */
 internal class UnfoldPlace {
     var height = 0
         private set
-    private var at: LayoutCoordinates? = null
 
-    fun topIn(list: LayoutCoordinates): Float? =
-        at?.takeIf { it.isAttached && list.isAttached }?.let { list.localPositionOf(it).y }
-
-    val on: Modifier = Modifier.layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        height = placeable.height
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }.onPlaced { at = it }
-}
-
-/** What unfolds in a list, from [top] on and [height] high there, open by [share]. */
-internal class Gap(val top: Float, val height: Float, val share: Float)
-
-/** What is seen between [top] and [foot] lies [up] further down in the list; it ends in what is open by [share]. */
-internal data class Band(val top: Float, val foot: Float, val up: Float, val share: Float)
-
-/** A list [height] high with [gaps] in it as it is drawn: each band down to where a gap is uncovered, then the rest. */
-internal fun bandsOf(gaps: List<Gap>, height: Float): List<Band> {
-    val bands = ArrayList<Band>(gaps.size + 1)
-    var top = 0f
-    var up = 0f
-    var end = Float.NEGATIVE_INFINITY
-    gaps.sortedBy { it.top }.forEach { gap ->
-        // One in another goes with that
-        if (gap.top < end) return@forEach
-        val foot = (gap.top - up + gap.height * gap.share).coerceAtLeast(top)
-        bands += Band(top, foot, up, gap.share)
-        top = foot
-        up += gap.height * (1 - gap.share)
-        end = gap.top + gap.height
-    }
-    bands += Band(top, height.coerceAtLeast(top), up, share = 1f)
-    return bands
+    val on: Modifier = Modifier.onSizeChanged { height = it.height }
 }
 
 internal fun LazyListLayoutInfo.itemOf(key: Any) = visibleItemsInfo.fastFirstOrNull { it.key == key }

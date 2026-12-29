@@ -81,6 +81,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
         }
     }
     story.view.chaptersAt = count
+    story.view.rows = story.rows.size
     story.view.lineAt = if (story.list.folded.isNotEmpty() || story.list.isLed) aboveLine else count
 }
 
@@ -96,7 +97,10 @@ fun storyTail(list: LazyListScope, story: Story) = with(list) {
             color = cover.container,
             isAtEnd = story.isAtEnd,
         )
-        Spacer(appLook.rail(rail, appLook.margin + RAIL).fillMaxWidth().height(appLook.railRoom))
+        Spacer(
+            story.view.unfolds.tail.then(appLook.rail(rail, appLook.margin + RAIL)).fillMaxWidth()
+                .height(appLook.railRoom),
+        )
     }
     story.view.unfolds.end(this)
 }
@@ -105,7 +109,11 @@ internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
-    if (!story.isRead) item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
+    if (!story.isRead) {
+        item(key = "story-like-this", contentType = "story-like-this") {
+            Box(story.view.unfolds.tail) { LikeThis(story) }
+        }
+    }
     story.view.unfolds.end(this)
 }
 
