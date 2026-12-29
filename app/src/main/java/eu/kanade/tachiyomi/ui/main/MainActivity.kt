@@ -185,6 +185,8 @@ class MainActivity : BaseActivity() {
 
     private val assistContentManager = AssistContentManager()
 
+    val neiroIntents = neiro.app.NewIntents(this)
+
     init {
         registerSecureActivity(this)
     }
@@ -435,6 +437,7 @@ class MainActivity : BaseActivity() {
                 val componentActivity = context as ComponentActivity
                 val consumer = Consumer<Intent> { trySend(it) }
                 componentActivity.addOnNewIntentListener(consumer)
+                neiroIntents.missed()?.let(consumer::accept)
                 awaitClose { componentActivity.removeOnNewIntentListener(consumer) }
             }
                 .collectLatest {

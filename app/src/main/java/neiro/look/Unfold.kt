@@ -318,6 +318,19 @@ internal class UnfoldingRows(private val list: LazyListScope, private val unfold
 private fun MovingRow(unfolds: ListUnfolds, index: Int, content: @Composable () -> Unit) =
     Column(unfolds.row(index)) { content() }
 
+/**
+ * Says how many of [rows] that open are to be built by now, a few more in each frame from the top down: a slow phone
+ * can't build a whole screen of them in one.
+ */
+internal suspend fun buildInPieces(rows: Int, onBuilt: (Int) -> Unit) {
+    var built = 0
+    eachFrame {
+        built += 2
+        onBuilt(built)
+        built < rows
+    }
+}
+
 /** Something over the page's rows that comes and goes while that is read; it [isThere] from the start, or not. */
 @Stable
 internal class UnfoldSlot(isThere: Boolean) {

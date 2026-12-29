@@ -22,7 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.DropdownMenuItem
@@ -59,6 +63,7 @@ import neiro.look.FoldPart
 import neiro.look.ListUnfolds
 import neiro.look.UnfoldingRows
 import neiro.look.appLook
+import neiro.look.buildInPieces
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookListHeading
@@ -85,9 +90,16 @@ class FailedChapters internal constructor(
     private var isMoving by mutableStateOf(false)
     private var cut by mutableStateOf<Int?>(null)
 
+    /** How many of them are more than the room they take, on their way in. */
+    private var built by mutableIntStateOf(Int.MAX_VALUE)
+
     /** Goes on the list. */
     @Composable
-    fun modifier(): Modifier = unfolds.modifier()
+    fun modifier(): Modifier {
+        val rows = cut
+        LaunchedEffect(rows) { if (rows != null && built < rows) buildInPieces(rows) { built = it } }
+        return unfolds.modifier()
+    }
 
     internal fun open() {
         unfolds.settle()
@@ -107,13 +119,17 @@ class FailedChapters internal constructor(
             rest = list.layoutInfo.totalItemsCount - all - 2,
             unfolds = unfolds,
             isOpening = isOpening,
-        )?.also { cut = it.rows }
+        )?.also {
+            cut = it.rows
+            if (isOpening) built = 0
+        }
         choice.value = isOpening
         if (part == null) return
         isMoving = true
         unfolds.move(part, isOpening) {
             isMoving = false
             cut = null
+            built = Int.MAX_VALUE
         }
     }
 
@@ -142,12 +158,15 @@ class FailedChapters internal constructor(
             if (left-- <= 0) return
             item(key = "$KEY-why-$at", contentType = "$KEY-why") { Reason(group) }
             val downloads = if (left < group.downloads.size) group.downloads.take(left) else group.downloads
+            val before = count - left
             items(
                 count = downloads.size,
                 key = { "$KEY-${downloads[it].chapter.id}" },
                 contentType = { "$KEY-row" },
             ) {
                 val download = downloads[it]
+                val isBuilt by remember(before + it) { derivedStateOf { before + it < built } }
+                if (!isBuilt) return@items Spacer(Modifier.fillMaxWidth().height(rowHeight()))
                 FailedRow(
                     download = download,
                     reason = group.reason,
@@ -181,13 +200,11 @@ fun rememberFailedChapters(
     val isHere = isCurrentTab(DownloadsRoute)
     LaunchedEffect(isHere) { if (!isHere) choice.value = null }
 
-    val asked = remember { context.metroGraph<QueueSightsGraph>().queueSights.failedAsked }
+    val sights = remember { context.metroGraph<QueueSightsGraph>().queueSights }
+    val asked = sights.failedAsked
     val hasFailed = page.failed.isNotEmpty()
     LaunchedEffect(asked, hasFailed) {
-        if (!hasFailed) {
-            asked.value = false
-            return@LaunchedEffect
-        }
+        if (!hasFailed) return@LaunchedEffect sights.dropFailedAsked()
         asked.collect {
             if (!it) return@collect
             asked.value = false
@@ -303,7 +320,7 @@ private fun FailedRow(download: Download, reason: String?, onRetry: () -> Unit, 
         stringResource(MR.strings.action_remove) to onRemove,
     ).map { (label, action) -> CustomAccessibilityAction(label) { action().let { true } } }
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = appLook.margin, end = 4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = ROW).padding(start = appLook.margin, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -370,3 +387,11 @@ internal fun FailedItems(site: ChapterSite?, onRetry: () -> Unit, onRemove: () -
 }
 
 private val WORD = 12.dp
+private val ROW = 56.dp
+
+/** As high as a [FailedRow], also with large text. */
+@Composable
+private fun rowHeight(): Dp = with(LocalDensity.current) {
+    val typography = MaterialTheme.typography
+    (typography.bodyMedium.lineHeight.toDp() + typography.bodySmall.lineHeight.toDp() + 16.dp).coerceAtLeast(ROW)
+}

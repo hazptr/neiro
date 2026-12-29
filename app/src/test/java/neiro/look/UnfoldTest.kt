@@ -3,8 +3,10 @@ package neiro.look
 import androidx.compose.runtime.BroadcastFrameClock
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -31,6 +33,18 @@ class UnfoldTest {
         clock.sendFrame(now)
         now += 16_000_000
         runCurrent()
+    }
+
+    @Test
+    fun `rows that open are built a few in each frame`() = runTest {
+        val built = ArrayList<Int>()
+        val building = launch(clock) { buildInPieces(5) { built += it } }
+        built shouldBe emptyList()
+        frames(1)
+        built.single() shouldBeLessThan 4
+        frames(5)
+        (built.last() >= 5) shouldBe true
+        building.isActive shouldBe false
     }
 
     @Test

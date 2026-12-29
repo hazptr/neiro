@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
 import com.hippo.unifile.UniFile
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -37,6 +38,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +109,9 @@ class DownloadQueueTest {
 
     /** On Wi-Fi, with downloads for Wi-Fi only, as is the default. */
     private var connection = WIFI
+
+    /** Those the phone has besides. */
+    private var others = emptyList<NetworkState>()
     private val connectionChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val said = CopyOnWriteArrayList<QueueWait?>()
     private val messages = CopyOnWriteArrayList<StringResource>()
@@ -126,10 +131,12 @@ class DownloadQueueTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
         val queue = DownloadQueue(mockk(relaxed = true), DownloadPreferences(store), store).also {
             it.connection = { connection }
+            it.connections = { others + connection }
             it.connectionChanges = { connectionChanges }
             it.activeNetwork = { network }
             it.checkConnection = { onCheck() }
             it.checkTime = 100.milliseconds
+            it.settleTime = 100.milliseconds
             it.freeSpace = { free }
             it.isMoveStuck = { isMoveStuck }
             it.notes = mockk(relaxed = true)
@@ -172,9 +179,10 @@ class DownloadQueueTest {
         )
 
         var isStopped = false
+        var stop = QueueWork.End.REPLACED
 
         fun work(isForWifi: Boolean = true) =
-            QueueWork(downloader, queue, { isStopped }, {}, { restarts++ }, isForWifi)
+            QueueWork(downloader, queue, { isStopped }, { stop }, {}, { restarts++ }, isForWifi)
 
         suspend fun run(isForWifi: Boolean = true) = withTimeout(20.seconds) { work(isForWifi).run() }
 
@@ -429,7 +437,9 @@ class DownloadQueueTest {
     fun `a pause or a move while the worker starts isn't missed`() = runBlocking<Unit> {
         val app = App()
         app.add(1, 9)
-        QueueWork(app.downloader, app.queue, { false }, {}, { restarts++ }, true).let { work ->
+        QueueWork(app.downloader, app.queue, {
+            false
+        }, { QueueWork.End.REPLACED }, {}, { restarts++ }, true).let { work ->
             // As the worker looks at the connection, after it saw no pause
             app.queue.connection = {
                 app.queue.paused.set(true)
@@ -525,7 +535,8 @@ class DownloadQueueTest {
             override val lifecycle = LifecycleRegistry.createUnsafe(this)
         }
         var goneOn = 0
-        val host = launch(Dispatchers.Main) { goOnInFront(owner.lifecycle, flowOf(true)) { goneOn++ } }
+        val isUpdating = MutableStateFlow(false)
+        val host = launch(Dispatchers.Main) { goOnInFront(owner.lifecycle, flowOf(true), isUpdating) { goneOn++ } }
         owner.lifecycle.currentState = Lifecycle.State.CREATED
         goneOn shouldBe 0
         repeat(2) {
@@ -533,6 +544,12 @@ class DownloadQueueTest {
             owner.lifecycle.currentState = Lifecycle.State.CREATED
         }
         until { goneOn == 2 }
+        // As the system says for a moment after an update that ended with the app
+        isUpdating.value = true
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        goneOn shouldBe 2
+        isUpdating.value = false
+        until { goneOn == 3 }
         host.cancel()
     }
 
@@ -610,6 +627,161 @@ class DownloadQueueTest {
         starts shouldBe 1
     }
 
+    /** The queue after the system ended its work. */
+    private suspend fun ended(stop: QueueWork.End): App = coroutineScope {
+        pages = { awaitCancellation() }
+        asked.clear()
+        said.clear()
+        val app = App()
+        app.add(9)
+        val work = async(Dispatchers.Default) { app.work().run() }
+        until { asked.size == 1 }
+        app.isStopped = true
+        app.stop = stop
+        work.cancelAndJoin()
+        app
+    }
+
+    @Test
+    fun `Android stopped the work only when it says so, not with its connection`() = runBlocking<Unit> {
+        ended(QueueWork.End.CONNECTION).queue.held shouldBe QueueWait.WIFI
+        said.last() shouldBe QueueWait.WIFI
+        DownloadPreferences(store).downloadOnlyOverWifi.set(false)
+        ended(QueueWork.End.CONNECTION).queue.held shouldBe QueueWait.NETWORK
+        // Made anew, or it would wait half a minute with the connection back
+        restarts shouldBe 2
+        ended(QueueWork.End.ANDROID).queue.held shouldBe QueueWait.SYSTEM
+        restarts shouldBe 2
+        val _ = ended(QueueWork.End.REPLACED)
+        restarts shouldBe 2
+        suspend fun stop(reason: Int, isCurrent: Boolean = true) = QueueWork.endOf(reason) { isCurrent }
+        stop(WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY) shouldBe QueueWork.End.CONNECTION
+        stop(WorkInfo.STOP_REASON_UNKNOWN) shouldBe QueueWork.End.CONNECTION
+        stop(WorkInfo.STOP_REASON_UNKNOWN, isCurrent = false) shouldBe QueueWork.End.REPLACED
+        stop(WorkInfo.STOP_REASON_CANCELLED_BY_APP, isCurrent = false) shouldBe QueueWork.End.REPLACED
+        stop(WorkInfo.STOP_REASON_TIMEOUT) shouldBe QueueWork.End.ANDROID
+        stop(WorkInfo.STOP_REASON_QUOTA) shouldBe QueueWork.End.ANDROID
+    }
+
+    @Test
+    fun `work ended with its connection is made anew, whoever saw that first`() = runBlocking<Unit> {
+        val app = App()
+        app.add(9)
+        // The chapter, which stops the downloader for it
+        pages = {
+            connection = NONE
+            app.stop = QueueWork.End.CONNECTION
+            app.isStopped = true
+            throw IOException("Unable to resolve host")
+        }
+        app.run() shouldBe Result.success()
+        app.queue.held shouldBe QueueWait.NETWORK
+        restarts shouldBe 1
+        // Before the work had begun
+        connection = WIFI
+        app.run()
+        restarts shouldBe 2
+        app.stop = QueueWork.End.REPLACED
+        app.run()
+        restarts shouldBe 2
+    }
+
+    @Test
+    fun `work started with a connection that is about to go is made anew, and one that comes is taken`() =
+        runBlocking<Unit> {
+            val app = App()
+            app.add(9)
+            app.queue.settleTime = 10.seconds
+            connection = NONE
+            app.stop = QueueWork.End.CONNECTION
+            val work = async(Dispatchers.Default) { app.work().run() }
+            delay(200.milliseconds)
+            app.isStopped = true
+            work.cancelAndJoin()
+            restarts shouldBe 1
+            app.isStopped = false
+            app.queue.settleTime = 1.seconds
+            val next = async(Dispatchers.Default) { app.run() }
+            delay(200.milliseconds)
+            connection = WIFI
+            next.await() shouldBe Result.success()
+            asked.size shouldBe 1
+        }
+
+    @Test
+    fun `work ended as it saw that the connection was lost is made anew`() = runBlocking<Unit> {
+        pages = { awaitCancellation() }
+        val app = App()
+        app.add(9)
+        app.stop = QueueWork.End.CONNECTION
+        val work = async(Dispatchers.Default) { app.work().run() }
+        until { asked.size == 1 }
+        // From within the hold, after which nothing of a cancelled worker runs
+        app.queue.say = {
+            if (it != null) {
+                app.isStopped = true
+                work.cancel()
+            }
+        }
+        connection = MOBILE
+        work.join()
+        app.queue.held shouldBe QueueWait.WIFI
+        restarts shouldBe 1
+    }
+
+    @Test
+    fun `it waits for Wi-Fi with only mobile data there, also while Android keeps that from the app`() =
+        runBlocking<Unit> {
+            val app = App()
+            app.add(1)
+            connection = NONE
+            app.status() shouldBe QueueStatus.Waiting(QueueWait.NETWORK)
+            others = listOf(MOBILE)
+            app.status() shouldBe QueueStatus.Waiting(QueueWait.WIFI)
+            app.manager.startDownloads()
+            said.last() shouldBe QueueWait.WIFI
+            DownloadPreferences(store).downloadOnlyOverWifi.set(false)
+            app.status() shouldBe QueueStatus.Waiting(QueueWait.NETWORK)
+        }
+
+    @Test
+    fun `work that was replaced before it began doesn't stop the one in its place`() = runBlocking<Unit> {
+        pages = { awaitCancellation() }
+        val app = App()
+        app.add(9)
+        val next = async(Dispatchers.Default) { app.work().run() }
+        until { asked.size == 1 }
+        val late = QueueWork(app.downloader, app.queue, { true }, { QueueWork.End.REPLACED }, {}, { restarts++ }, true)
+        withTimeout(5.seconds) { late.run() } shouldBe Result.success()
+        app.downloader.isRunning shouldBe true
+        next.isActive shouldBe true
+        app.manager.pauseDownloads()
+        withTimeout(5.seconds) { next.await() }
+    }
+
+    @Test
+    fun `what failed is still asked for once the queue is restored, unless nothing did`() = runBlocking<Unit> {
+        App().run {
+            add(9)
+            run()
+        }
+        for (left in listOf(listOf(download(9)), emptyList())) {
+            val restoring = CompletableDeferred<Unit>()
+            val app = App(left = left) { restoring.await() }
+            val manager = mockk<DownloadManager>(relaxed = true) {
+                every { queueState } returns app.downloader.queueState
+            }
+            val sights = QueueSights(manager, app.queue, app.scope)
+            sights.failedAsked.value = true
+            val dropped = async(Dispatchers.Default) { sights.dropFailedAsked() }
+            delay(50.milliseconds)
+            sights.failedAsked.value shouldBe true
+            restoring.complete(Unit)
+            dropped.await()
+            sights.failedAsked.value shouldBe left.isNotEmpty()
+        }
+    }
+
     @Test
     fun `ended by the system, the chapter stays queued`() = runBlocking<Unit> {
         pages = { awaitCancellation() }
@@ -618,6 +790,7 @@ class DownloadQueueTest {
         val work = async(Dispatchers.Default) { app.work().run() }
         until { asked.size == 1 }
         app.isStopped = true
+        app.stop = QueueWork.End.ANDROID
         work.cancelAndJoin()
         app.downloader.isRunning shouldBe false
         app.states shouldBe mapOf(9L to Download.State.QUEUE)
@@ -631,7 +804,9 @@ class DownloadQueueTest {
         app.add(9)
         var isReplaced = false
         val first = async(Dispatchers.Default) {
-            QueueWork(app.downloader, app.queue, { isReplaced }, {}, { restarts++ }, true).run()
+            QueueWork(app.downloader, app.queue, {
+                isReplaced
+            }, { QueueWork.End.REPLACED }, {}, { restarts++ }, true).run()
         }
         until { asked.size == 1 }
         val next = async(Dispatchers.Default) { app.work().run() }
@@ -808,7 +983,7 @@ class DownloadQueueTest {
         app.queue.settled(
             flow {
                 emit(QueueStatus.Waiting(QueueWait.SYSTEM))
-                delay(1.seconds)
+                delay(10.seconds)
                 emit(QueueStatus.Running)
                 delay(1.seconds)
                 emit(QueueStatus.Waiting(QueueWait.NETWORK))

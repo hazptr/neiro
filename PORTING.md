@@ -826,6 +826,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Resume in `DownloadQueueViewModel` and `NotificationReceiver` calls `resumeDownloads`; `MangaViewModel` and
     `UpdatesViewModel` call `retryDownloads` for failed chapters; `LibraryUpdateWorker.doWork`'s `finally` calls `goOn`,
     and so does `DownloadFolderHost` each time the app comes to the front.
+  - `MainActivity.neiroIntents` keeps the intent that comes before the pages do, when a notification is tapped after Android
+    ended the app: `HandleOnNewIntent` asks for it once it listens, and `neiro.app.OnIntent` is for Neiro's own hosts.
 - **What the download queue waits for, and what failed:** `neiro.downloads.QueueSights` has what the app shows of the queue,
   `QueueNotes` when its two notifications come and go, `QueueNotifications` how they look (with `QueueReceiver` in the
   manifest). Touch points:
@@ -836,7 +838,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     pictures.
   - `DownloadQueueList`: `failed?.over(this)` and `failed?.after(this)` round the sections, `isStill` on the progress
     line, and `animateItemModifier = failed?.moving ?: Modifier.animateItem()` on both `ReorderableItem`s, or what is under
-    the failed chapters moves twice as those unfold. Its keys stay strings.
+    the failed chapters moves twice as those unfold. Its keys stay strings. The heading's `DragHandle` is in a `Box` with
+    `besideHeading()`.
   - `Downloader`: no `notifier.onError` any more, `DownloadQueue.failed` notifies; `sayPaused` in place of
     `notifier.onPaused`; what leaves the queue is NOT_DOWNLOADED also when it had failed.
   - `DownloadManager.downloadChapters` has `isAsked`, false for downloads ahead in `ReaderViewModel` and for new chapters

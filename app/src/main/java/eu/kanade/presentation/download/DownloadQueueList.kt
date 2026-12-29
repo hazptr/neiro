@@ -307,7 +307,9 @@ private fun ReorderableCollectionItemScope.DownloadQueueHeader(
                 text = "${section.name} (${section.downloads.size})",
                 modifier = Modifier.weight(1f),
             )
-            DragHandle(onDragStarted = onDragStarted, onDragStopped = onDragStopped)
+            Box(neiro.downloads.besideHeading()) {
+                DragHandle(onDragStarted = onDragStarted, onDragStopped = onDragStopped)
+            }
         }
     }
 }
