@@ -1,5 +1,6 @@
 package neiro.look
 
+import android.view.View
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -39,9 +40,11 @@ class SeriesOpeningTest {
     @AfterEach
     fun reset() {
         SeriesOpening.screens.clear()
-        SeriesOpening.forget()
+        SeriesOpening.forget(window)
         listOf(first, second).forEach { route -> SeriesOpening.headerOf(route.mangaId)?.let(SeriesOpening::leavePage) }
     }
+
+    private val window = mockk<View>()
 
     private fun setting(part: OpeningPart, isStill: Boolean, isBeside: Boolean) = OpeningSetting(
         part = part,
@@ -53,7 +56,7 @@ class SeriesOpeningTest {
         color = Color.Black,
         isBeside = { isBeside },
         hasBanner = { true },
-        view = mockk(),
+        view = window,
         models = mockk(),
     )
 
@@ -100,6 +103,15 @@ class SeriesOpeningTest {
         SeriesOpening.screens -= screen
         screen.picture.isTaken = isTaken
         SeriesOpening.left(screen, mockk(), pictures)
+    }
+
+    @Test
+    fun `a window that is gone isn't kept, and one opened since stays`() = opening {
+        SeriesOpening.isIn(window) shouldBe true
+        SeriesOpening.forget(mockk())
+        SeriesOpening.isIn(window) shouldBe true
+        SeriesOpening.forget(window)
+        SeriesOpening.isIn(window) shouldBe false
     }
 
     @Test

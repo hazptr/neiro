@@ -50,8 +50,15 @@ internal object SeriesOpening {
     var move by mutableStateOf<Move?>(null)
         private set
 
+    /** Of the window there is: it would keep one that is gone. */
+    private var own: OpeningSetting? = null
+
     /** What the looks and the window say, before anything is drawn with it. */
-    lateinit var setting: OpeningSetting
+    var setting: OpeningSetting
+        get() = checkNotNull(own)
+        set(value) {
+            own = value
+        }
     lateinit var scope: CoroutineScope
 
     /** The screens there are, by what they show. */
@@ -253,10 +260,17 @@ internal object SeriesOpening {
         color = headerOf(move.page.mangaId)?.color?.takeIf { it.isSpecified } ?: setting.color,
     )
 
-    /** With the window: the next one starts anew, and still knows from where its pages were opened. */
-    fun forget() {
+    /** Whether series open in the window of [view]. */
+    fun isIn(view: View): Boolean = own?.view === view
+
+    /**
+     * With the window of [view]: the next one, which may be there already, starts anew, and still knows from where its
+     * pages were opened.
+     */
+    fun forget(view: View) {
         end()
         routes = null
+        if (isIn(view)) own = null
     }
 
     /** Everything is where it belongs. */

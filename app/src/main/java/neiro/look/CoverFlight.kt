@@ -255,7 +255,7 @@ internal class CoverNode(var mangaId: Long, var data: Any?, val isHeader: Boolea
         val whole = place()?.takeUnless { it.isEmpty } ?: return false
         val seen = coordinates?.boundsInRoot() ?: return false
         return seen.height >= whole.height * 0.6f && seen.width >= whole.width * 0.6f &&
-            currentValueOf(LocalCoversFly) && requireView() === SeriesOpening.setting.view
+            currentValueOf(LocalCoversFly) && SeriesOpening.isIn(requireView())
     }
 
     /** Whether its picture has been loaded, in any size. */
@@ -302,7 +302,7 @@ fun CoverFlightHost(navigator: Navigator) {
         SeriesOpening.scope = scope
         SeriesOpening.follow(routes, front)
     }
-    DisposableEffect(Unit) { onDispose { SeriesOpening.forget() } }
+    DisposableEffect(setting.view) { onDispose { SeriesOpening.forget(setting.view) } }
     val gestures = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher?.transitionState
     LaunchedEffect(gestures, navigator) { gestures?.collect { SeriesOpening.gesture(it, navigator) } }
 
