@@ -616,6 +616,7 @@
     <string name="neiro_tracking_stop_ask">Stop tracking?</string>
     <string name="neiro_tracking_stop_lists">Also remove from %1$s</string>
     <string name="neiro_tracking_left">Still on %1$s</string>
+    <string name="neiro_tracking_not_private">Not changed: no private entries on %1$s</string>
     <string name="neiro_tracking_failed">Not tracked on %s</string>
     <string name="neiro_track_progress">%1$d of %2$d</string>
     <string name="neiro_track_finished">Finished</string>

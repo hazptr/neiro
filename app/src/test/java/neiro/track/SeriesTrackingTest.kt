@@ -491,10 +491,12 @@ class SeriesTrackingTest {
         world.finder.missing(world.series.value.getValue(1), isByHand = true).shouldBeEmpty()
 
         // Nothing left to track it on: it stays where it was
-        page.track(Match.of(world.entry(mal = 10)))
+        val said = ArrayList<String>()
+        page.track(Match.of(world.entry(mal = 10))) { said += it }
         after(1)
         work()
         world.linked() shouldBe mapOf(2L to 7L, 4L to 9L)
+        said shouldBe listOf("MyAnimeList")
     }
 
     @Test

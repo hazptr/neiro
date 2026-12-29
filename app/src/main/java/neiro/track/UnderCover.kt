@@ -163,7 +163,7 @@ internal fun UnderCover(story: Story) {
 private fun popupActions(story: Story, popup: TrackPopup, context: Context) = PopupActions(
     onNo = story.tracking::openList,
     onTrack = { isPrivate ->
-        if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match, isPrivate)
+        if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match, isPrivate, context::sayNotPrivate)
         story.shutPopup()
     },
     onStatus = {
@@ -175,6 +175,8 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context) = Po
         story.shutPopup()
     },
 )
+
+private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_private, names)
 
 private fun Context.sayLeft(what: StringResource, names: List<String>) =
     toast(stringResource(what, names.joinToString()))
@@ -205,6 +207,7 @@ private fun Story.track(state: TrackState.Untracked) {
 @Composable
 internal fun TrackingOnPage(story: Story) {
     val page = story.tracking
+    val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val window = LocalWindowInfo.current
     val shown by rememberUpdatedState(story)
@@ -245,7 +248,7 @@ internal fun TrackingOnPage(story: Story) {
             nameOf = page::nameOf,
             trackersOf = page::trackersOf,
             onPick = { match, isPrivate ->
-                page.tracking.track(match, isPrivate)
+                page.tracking.track(match, isPrivate, context::sayNotPrivate)
                 page.closeList()
                 story.shutPopup()
             },

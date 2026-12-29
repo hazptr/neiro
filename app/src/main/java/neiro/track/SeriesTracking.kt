@@ -280,9 +280,10 @@ class SeriesTracking internal constructor(
      * Tracks it as [match], on all trackers that has it on. One that is tracked already is put on this entry instead,
      * and comes off the trackers that only the wrong match, or the source, had it on. The user's lists keep the entries
      * they had. A tracker it was on keeps it as private or public as it was; if it was private on any, a new one gets it
-     * private too or not at all.
+     * private too or not at all. Where that leaves none it stays as it is, and [onLeft] gets the names of those that have
+     * no private entries.
      */
-    fun track(match: Match, isPrivate: Boolean = false) = act { manga ->
+    fun track(match: Match, isPrivate: Boolean = false, onLeft: (List<String>) -> Unit = {}) = act { manga ->
         val links = app.finder.links(manga)
         val was = links.map { it.trackerId to it.private } +
             app.auto.pendingNow(mangaId).map { it.trackerId to it.isPrivate }
@@ -293,7 +294,7 @@ class SeriesTracking internal constructor(
         val matching = app.finder.own().filterKeys { it in match.ids }
         val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
         // Taking the old ones off would be all that is left to do
-        if (trackers.isEmpty() && matching.isNotEmpty()) return@act
+        if (trackers.isEmpty() && matching.isNotEmpty()) return@act onLeft(matching.values.map { it.name })
         val picks = trackers.map { (site, tracker) ->
             AutoTracking.Pick(
                 trackerId = tracker.id,
