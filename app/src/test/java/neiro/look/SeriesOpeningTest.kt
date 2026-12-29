@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mihon.core.navigation.MangaRoute
+import mihon.core.navigation.Navigator
 import neiro.look.cut.CutOpening
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -172,6 +173,14 @@ class SeriesOpeningTest {
         move.shouldNotBeNull().isLeaving shouldBe true
         wait(260)
         SeriesOpening.p shouldBe 0f
+    }
+
+    @Test
+    fun `the app's own motion back stays out while a series opens`() = opening {
+        val navigator = mockk<Navigator>(relaxed = true)
+        opensByGesture(navigator) shouldBe false
+        go(Shelf, first)
+        opensByGesture(navigator) shouldBe true
     }
 
     @Test

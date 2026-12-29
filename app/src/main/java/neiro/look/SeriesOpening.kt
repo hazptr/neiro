@@ -105,7 +105,7 @@ internal object SeriesOpening {
         val old = routes
         if (old == now) return
         routes = now.toList()
-        val isByApp = gesture?.isOwn == false
+        val isByApp = gesture?.isOwn == false && move == null
         gesture = null
         if (old == null) return
         val opened = now.last() as? MangaRoute
@@ -438,5 +438,9 @@ fun openingTransition(): ContentTransform? {
 /** No screen shows it, but a change to nothing else would be over at once, and the screen left gone with it. */
 private const val UNSEEN = 0.99999f
 
-/** Whether the look moves a series' page itself while a gesture goes back from it. */
-fun opensByGesture(navigator: Navigator): Boolean = SeriesOpening.movesByGesture(navigator)
+/**
+ * Whether the look moves a series' page itself while a gesture goes back from it. As long as one opens, it does: the list
+ * is still leaving, and the app's own motion would take it for the page and leave nothing to see.
+ */
+fun opensByGesture(navigator: Navigator): Boolean =
+    SeriesOpening.move != null || SeriesOpening.movesByGesture(navigator)

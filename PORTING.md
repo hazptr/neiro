@@ -658,7 +658,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     in `MainActivity.kt` `openingTransition() ?:` first in two transition specs of `NavigatorDisplay`,
     `rememberOpeningNavEntryDecorator` first in `entryDecorators`, `isMoving` for `rememberPredictiveBackNavEntryDecorator`
     and `CoverFlightHost` after the display; that parameter in `PredictiveBackNavEntryDecorator.kt`, false where the look
-    moves the page with the finger itself; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is
+    moves the page with the finger itself and while a series still opens; `coverFlies(data)` first on `MangaCover`'s modifier and in `NamedCover`, so every cover a series is
     opened from has it. `OpeningScreen` finds its screen by
     `NavEntry.contentKey` starting with the route's name, as Navigation makes it.
   - presentation-core: `AdaptiveSheet` (`lookSheetTop` above the phone sheet's content), `HeadingItem` and
