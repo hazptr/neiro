@@ -131,11 +131,11 @@ class SeriesTracking internal constructor(
         data object Nothing : Basis
         data class On(val tracks: List<StoryTrack>, val furthest: StoryTrack, val points: Int?) : Basis
 
-        /** Its ids lead to [trackerIds]. */
-        data class Named(val trackerIds: List<Long>) : Basis
+        /** Its ids lead to the trackers [byIds], those of its source to the ones [named]. */
+        data class Named(val byIds: List<Long>, val named: List<Long>) : Basis
 
-        /** MangaBaka has it on none of [trackerIds]. */
-        data class NotFound(val trackerIds: List<Long>) : Basis
+        /** MangaBaka knows it on none of his trackers. */
+        data object NotFound : Basis
 
         /** The user has to look for it himself. */
         data object Plain : Basis
@@ -185,10 +185,15 @@ class SeriesTracking internal constructor(
         if (!manga.favorite || trackers.isEmpty()) return Basis.Nothing
         val hasFailed = "$mangaId" in app.auto.failed.get()
         val byIds = app.finder.byIds(manga)
-        if (byIds.isNotEmpty()) return if (hasFailed) Basis.Plain else Basis.Named(byIds.map { it.id })
+        if (byIds.isNotEmpty()) {
+            if (hasFailed) return Basis.Plain
+            val bySource = app.finder.sourceIds(manga)
+            val named = byIds.filter { TrackFinder.trackerOf(it.id) in bySource }
+            return Basis.Named(byIds.map { it.id }, named.map { it.id })
+        }
         val ids = trackers.mapValues { it.value.id }
         val isAsked = app.finder.asksCatalog && app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
-        if (isAsked) return Basis.NotFound(ids.values.toList())
+        if (isAsked) return Basis.NotFound
         val isQuiet =
             !app.finder.asksCatalog || app.finder.open(manga).isEmpty() || NO_MATCH in asked(manga)
         return if (isQuiet) Basis.Plain else Basis.Unnamed(manga.title, ids)
@@ -198,9 +203,13 @@ class SeriesTracking internal constructor(
         when (basis) {
             Basis.Nothing -> emit(TrackState.Nothing)
             Basis.Plain -> emit(TrackState.Untracked())
-            is Basis.Named -> emitAll(adding.map { TrackState.Untracked(basis.trackerIds, adding = it) })
-            is Basis.NotFound ->
-                emit(TrackState.Untracked(adding = Adding(isSearching = false, basis.trackerIds)))
+            is Basis.Named -> emitAll(
+                adding.map {
+                    val lookup = if (it?.isSearching == true) Lookup.Searching else Lookup.None
+                    TrackState.Untracked(basis.byIds, basis.named, lookup)
+                },
+            )
+            Basis.NotFound -> emit(TrackState.Untracked(lookup = Lookup.NoMatch))
             is Basis.On -> emitAll(
                 combine(adding, app.auto.canUndo(mangaId)) { adding, canUndo ->
                     val status = ListStatus.of(basis.furthest.status)
@@ -258,14 +267,14 @@ class SeriesTracking internal constructor(
                     delay(QUICK)
                     since = clock.markNow()
                 }
-                emit(Adding(isSearching = true, fill.trackerIds))
+                emit(Adding(isSearching = true))
                 return@transformLatest
             }
             val shown = since
             since = null
             if (shown == null || fill == null) return@transformLatest emit(null)
             delay(SHOWN - shown.elapsedNow())
-            emit(Adding(isSearching = false, fill.trackerIds, fill.added))
+            emit(fill.added.takeIf { it.isNotEmpty() }?.let { Adding(isSearching = false, it) })
         }
     }
 
@@ -392,8 +401,7 @@ class SeriesTracking internal constructor(
 
     /** The list to pick its entry from, in [scope]; [only] that on one tracker. */
     fun list(scope: CoroutineScope, only: Long? = null): MatchList {
-        val now = state.value as? TrackState.Untracked
-        val isKnownEmpty = now?.lookup == Lookup.NoMatch || now?.adding?.let { !it.isSearching } == true
+        val isKnownEmpty = (state.value as? TrackState.Untracked)?.lookup == Lookup.NoMatch
         return MatchList(mangaId, scope, app, isKnownEmpty, dispatcher, only)
     }
 

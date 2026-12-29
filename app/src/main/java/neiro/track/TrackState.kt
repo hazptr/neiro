@@ -12,8 +12,8 @@ sealed interface TrackState {
 
     /**
      * The row: it is on the trackers [on], or about to be, and [furthest] is what it says. [status] and [points], of
-     * 10, are what is selected in the popups, null for none. [adding] stands under the row. [canUndo]: until the page
-     * is left.
+     * 10, are what is selected in the popups, null for none. [canUndo]: until the page is left, and as long [adding]
+     * stands in the row.
      */
     data class Tracked(
         val on: List<StoryTrack>,
@@ -26,18 +26,19 @@ sealed interface TrackState {
 
     /**
      * Track, which with [isOneTap] is all it takes ([SeriesTracking.track]), as the series' ids lead to the trackers
-     * [byIds], and else opens the list, or the popup with [Lookup.One]. Beside it stands [adding], or [lookup].
+     * [byIds], and else opens the list, or the popup with [Lookup.One]. Its source names it on those of them in [named],
+     * and [lookup] is what MangaBaka has.
      */
     data class Untracked(
         val byIds: List<Long> = emptyList(),
+        val named: List<Long> = emptyList(),
         val lookup: Lookup = Lookup.None,
-        val adding: Adding? = null,
     ) : TrackState {
         val isOneTap: Boolean get() = byIds.isNotEmpty()
     }
 }
 
-/** What MangaBaka has under the name of a series. */
+/** What MangaBaka has under the ids or the name of a series. */
 @Immutable
 sealed interface Lookup {
 
@@ -53,11 +54,6 @@ sealed interface Lookup {
     data object NoAnswer : Lookup
 }
 
-/**
- * MangaBaka looks for a series on other trackers by its ids, or did: of [trackerIds] it [added] some, and has it not on
- * the others ([notFound]).
- */
+/** MangaBaka looks for a tracked series on the other trackers by its ids, or did, and [added] some. */
 @Immutable
-data class Adding(val isSearching: Boolean, val trackerIds: List<Long>, val added: List<Long> = emptyList()) {
-    val notFound: List<Long> get() = if (isSearching) emptyList() else trackerIds - added.toSet()
-}
+data class Adding(val isSearching: Boolean, val added: List<Long> = emptyList())

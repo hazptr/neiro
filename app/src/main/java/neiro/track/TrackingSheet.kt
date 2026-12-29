@@ -134,8 +134,8 @@ fun TrackInfoDialogHome(
                             }
                         }
                         if (item.tracker.id in matched) {
-                            BakaWords(
-                                stringResource(MR.strings.neiro_tracking_matched_by),
+                            LogoWords(
+                                stringResource(MR.strings.neiro_tracking_via, MANGABAKA),
                                 Modifier.padding(bottom = 10.dp),
                             )
                         }

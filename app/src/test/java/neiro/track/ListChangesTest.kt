@@ -136,7 +136,7 @@ class ListChangesTest {
         silent += 1
         gone += 2
         val left = mapOf(
-            MR.strings.neiro_tracking_not_answered to listOf(1L),
+            MR.strings.exception_unknown_host to listOf(1L),
             MR.strings.neiro_tracking_failed to listOf(2L),
         )
         changes.setScore(manga, 8) shouldBe left
@@ -191,7 +191,7 @@ class ListChangesTest {
         set(Refused("Still releasing")) shouldBe emptyMap()
         said shouldBe listOf(1L to "Still releasing")
         set(Refused(null)) shouldBe mapOf(MR.strings.neiro_tracking_not_changed to listOf(1L))
-        set(IOException()) shouldBe mapOf(MR.strings.neiro_tracking_not_answered to listOf(1L))
+        set(IOException()) shouldBe mapOf(MR.strings.exception_unknown_host to listOf(1L))
         loggedOut += 1
         set(IOException()) shouldBe mapOf(MR.strings.login_title to listOf(1L))
         said.size shouldBe 1

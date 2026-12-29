@@ -2,7 +2,6 @@ package neiro.track
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -21,7 +20,7 @@ import kotlinx.coroutines.withContext
 import neiro.look.ListUnfolds
 import neiro.look.UnfoldSlot
 
-/** What the popup under the cover asks. */
+/** What the popup under the cover is for. */
 sealed interface TrackPopup {
 
     /** Whether [match] is the series, to be put on [trackerIds]. */
@@ -59,7 +58,7 @@ class PageTracking internal constructor(
     var matches: MatchList? by mutableStateOf(null)
         private set
 
-    /** Whether to stop tracking is asked. */
+    /** Whether to remove tracking is asked. */
     var isStopping by mutableStateOf(false)
     private var listing: CoroutineScope? = null
 
@@ -120,8 +119,6 @@ class PageTracking internal constructor(
     internal fun trackersOf(match: Match): List<Tracker> =
         trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) in match.ids }
 
-    internal fun nameOf(id: Long): String = tracker(id)?.name.orEmpty()
-
     internal fun namesOf(ids: List<Long>): List<String> = ids.mapNotNull { tracker(it)?.name }
 
     /** Whether the user picks its entry on any of [tracks]; else its source does. */
@@ -135,13 +132,9 @@ class PageTracking internal constructor(
 @Stable
 internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private val bar: () -> Int) {
 
-    /** The row, and what MangaBaka does where that has no room in it. */
     val row = UnfoldSlot(hasRow)
-    val line = UnfoldSlot(false)
 
-    var width by mutableIntStateOf(0)
-
-    /** How high the row and its line are, and the popup, in pixels. */
+    /** How high the row is, and the popup, in pixels. */
     var closed = 0
     var open = 0
 

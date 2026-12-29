@@ -277,9 +277,17 @@
         <item quantity="one">%1$d tracker logged out</item>
         <item quantity="other">%1$d trackers logged out</item>
     </plurals>
+    <plurals name="neiro_tracking_matches">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <plurals name="neiro_tracking_linked_count">
+        <item quantity="one">%1$d series with tracker links</item>
+        <item quantity="other">%1$d series with tracker links</item>
+    </plurals>
     <plurals name="neiro_matched_series">
-        <item quantity="one">Matched %1$d series</item>
-        <item quantity="other">Matched %1$d series</item>
+        <item quantity="one">Found %1$d series</item>
+        <item quantity="other">Found %1$d series</item>
     </plurals>
     <plurals name="neiro_browse_disabled_count">
         <item quantity="one">%1$d disabled</item>

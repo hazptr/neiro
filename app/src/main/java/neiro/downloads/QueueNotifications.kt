@@ -59,7 +59,7 @@ internal class QueueNotifications(
             setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
             when (wait) {
                 QueueWait.FOLDER -> action(MR.strings.neiro_setup_choose, open(DownloadLocation.EXTRA_PICK))
-                QueueWait.SPACE -> action(MR.strings.neiro_queue_free_up, open(EXTRA_FREE_UP, isQueue = false))
+                QueueWait.SPACE -> action(MR.strings.neiro_explorer_manage, open(EXTRA_FREE_UP, isQueue = false))
                 QueueWait.WIFI ->
                     action(MR.strings.neiro_queue_use_mobile_data, QueueReceiver.intent(context, QueueReceiver.MOBILE))
                 else -> Unit

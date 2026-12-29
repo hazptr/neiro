@@ -178,28 +178,6 @@ internal abstract class Parts {
             trayButton(button, modifier.weight(1f))
         }
 
-    /** Quiet, and only as wide as its [label]; it stands at the page's margin. */
-    @Composable
-    open fun quietButton(label: String, hold: Hold?, onClick: () -> Unit) = Box(
-        Modifier
-            .padding(start = margin)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(quietGround)
-            .combinedClickable(
-                role = Role.Button,
-                onLongClickLabel = hold?.label,
-                onLongClick = hold?.run,
-                onClick = onClick,
-            )
-            .heightIn(min = 44.dp)
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = lookColors.ink, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
-
-    protected open val quietGround: Color
-        @Composable get() = secondGround
-
     /** Goes on a list's row: the line that ties it to its neighbours, down its middle at [x] from its side. */
     @Composable
     open fun rail(rail: Rail, x: Dp): Modifier = Modifier

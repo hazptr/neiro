@@ -45,7 +45,6 @@ import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
 import neiro.look.LinearProgressIndicator
 import neiro.look.Switch
-import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.SettingsPage
@@ -156,15 +155,12 @@ private fun MatchMangaBakaRow() {
     MatchMangaBakaRow(matches == true, run?.takeUnless { it.isOver }, matched, graph.autoTracking::matchWithMangaBaka)
 }
 
-/** Whether MangaBaka may be asked, and under it what it does: the [run], else how many series it [matched], if known. */
+/** Whether MangaBaka may be asked, and under it what it does: the [run], else how many series it found ([matched]), if known. */
 @Composable
 internal fun MatchMangaBakaRow(isOn: Boolean, run: LibraryRun?, matched: Int?, onChange: (Boolean) -> Unit) {
     val does = when {
         !isOn || (matched == 0 && run == null) -> null
-        run != null -> listOf(
-            stringResource(MR.strings.neiro_matching),
-            stringResource(MR.strings.neiro_track_progress, run.done, run.total),
-        ).dotted()
+        run != null -> stringResource(MR.strings.neiro_track_progress, run.done, run.total)
         // Its room, for the moment until it is known
         matched == null -> " "
         else -> pluralStringResource(MR.plurals.neiro_matched_series, matched, matched)

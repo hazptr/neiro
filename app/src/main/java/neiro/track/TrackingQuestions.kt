@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,11 +15,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +50,7 @@ import neiro.setup.SecondButton
 import neiro.setup.SetupFrame
 import neiro.setup.StartButton
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** What there is to ask about tracking ([TrackingAnswers.open]), one question at a time. */
@@ -62,19 +60,10 @@ data object TrackingQuestionsRoute : NavKey
 /** One of the two questions, and what its words need. */
 internal sealed interface TrackingQuestion {
 
-    /** [names] are all the trackers the user is logged in to. */
-    data class MangaBaka(val names: List<String>) : TrackingQuestion
+    data object MangaBaka : TrackingQuestion
 
-    /**
-     * [names] are the new trackers, [isMore] that the library is on others already. [count] is how many series would
-     * follow, null until it is known; [isMatching] that MangaBaka helps to find them.
-     */
-    data class Library(
-        val names: List<String>,
-        val isMore: Boolean,
-        val isMatching: Boolean,
-        val count: Int?,
-    ) : TrackingQuestion
+    /** [names] are the new trackers, [count] how many series would follow, null until it is known. */
+    data class Library(val names: List<String>, val count: Int?) : TrackingQuestion
 }
 
 /** Goes through what is open when it is made. Closed with the app, the rest stays open. */
@@ -88,7 +77,7 @@ internal class TrackingQuestionsModel(
 
     private val mutableQuestion = MutableStateFlow(
         when {
-            asked.asksMangaBaka -> mangaBaka()
+            asked.asksMangaBaka -> TrackingQuestion.MangaBaka
             asked.trackers.isNotEmpty() -> library()
             else -> null
         },
@@ -105,7 +94,7 @@ internal class TrackingQuestionsModel(
     fun answer(isYes: Boolean): Boolean {
         if (isOver) return false
         when (question.value) {
-            is TrackingQuestion.MangaBaka -> {
+            TrackingQuestion.MangaBaka -> {
                 auto.matchWithMangaBaka(isYes)
                 if (asked.trackers.isEmpty()) {
                     isOver = true
@@ -128,7 +117,7 @@ internal class TrackingQuestionsModel(
         if (isOver) return false
         if (asked.asksMangaBaka && question.value is TrackingQuestion.Library) {
             counting?.cancel()
-            mutableQuestion.value = mangaBaka()
+            mutableQuestion.value = TrackingQuestion.MangaBaka
             return false
         }
         isOver = true
@@ -137,8 +126,6 @@ internal class TrackingQuestionsModel(
         if (left.trackers.isNotEmpty()) auto.trackLibrary(left.trackers, false)
         return true
     }
-
-    private fun mangaBaka() = TrackingQuestion.MangaBaka(answers.ownTrackers().map { it.name })
 
     /** For the question on show: before it is, the number would have nowhere to go. */
     private fun count() {
@@ -149,16 +136,8 @@ internal class TrackingQuestionsModel(
         }
     }
 
-    private fun library(): TrackingQuestion.Library {
-        val (new, others) = answers.ownTrackers().partition { it.id in asked.trackers }
-        val trackedOn = answers.trackedOn()
-        return TrackingQuestion.Library(
-            names = new.map { it.name },
-            isMore = others.any { it.id in trackedOn },
-            isMatching = answers.matchesWithMangaBaka(),
-            count = null,
-        )
-    }
+    private fun library() =
+        TrackingQuestion.Library(answers.ownTrackers().filter { it.id in asked.trackers }.map { it.name }, count = null)
 }
 
 @Composable
@@ -201,8 +180,8 @@ internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: 
         },
         foot = {
             val yes = when (question) {
-                is TrackingQuestion.MangaBaka -> MR.strings.neiro_tracking_yes
-                is TrackingQuestion.Library -> MR.strings.neiro_tracking_library_yes
+                TrackingQuestion.MangaBaka -> MR.strings.neiro_tracking_yes
+                is TrackingQuestion.Library -> MR.strings.action_track
             }
             StartButton(stringResource(yes)) { answer(true) }
             SecondButton(stringResource(MR.strings.action_not_now)) { answer(false) }
@@ -213,19 +192,20 @@ internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: 
 @Composable
 private fun Words(question: TrackingQuestion) = Column(Modifier.fillMaxWidth()) {
     val sides = Modifier.padding(horizontal = appLook.margin)
-    if (question is TrackingQuestion.MangaBaka) MangaBakaFace(56.dp, sides.padding(top = 20.dp))
+    if (question == TrackingQuestion.MangaBaka) MangaBakaFace(56.dp, sides.padding(top = 20.dp))
     Title(titleOf(question), sides.padding(top = 12.dp))
-    when (question) {
-        is TrackingQuestion.MangaBaka -> {
-            val where = question.names.singleOrNull() ?: stringResource(MR.strings.neiro_tracking_yours)
-            Line(stringResource(MR.strings.neiro_tracking_match_about, where), sides)
-        }
-        is TrackingQuestion.Library -> Box(sides) {
-            // The room for the number, so nothing moves when it comes
-            Line(libraryLine(question, ROOM), Modifier.alpha(0f).clearAndSetSemantics {})
-            Line(libraryLine(question, question.count?.takeIf { it > 0 }))
-        }
+    val line = when (question) {
+        TrackingQuestion.MangaBaka -> stringResource(MR.strings.neiro_tracking_match_about)
+        is TrackingQuestion.Library -> question.count?.takeIf { it > 0 }
+            ?.let { pluralStringResource(MR.plurals.neiro_tracking_linked_count, it, it) }
+            ?: stringResource(MR.strings.neiro_tracking_linked)
     }
+    Text(
+        text = line,
+        modifier = sides.padding(top = 4.dp),
+        color = lookColors.ink,
+        style = appLook.fitted(MaterialTheme.typography.bodyLarge, line).copy(lineBreak = LineBreak.Heading),
+    )
 }
 
 /** As the look writes a page's title, but in lines of a length, and whole in large letters too. */
@@ -243,46 +223,10 @@ private fun Title(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun Line(text: String, modifier: Modifier = Modifier) = Text(
-    text = text,
-    modifier = modifier.padding(top = 4.dp),
-    color = lookColors.ink,
-    style = appLook.fitted(MaterialTheme.typography.bodyLarge, text).copy(lineBreak = LineBreak.Heading),
-)
-
-@Composable
 private fun titleOf(question: TrackingQuestion): String = when (question) {
-    is TrackingQuestion.MangaBaka -> stringResource(MR.strings.neiro_tracking_match_ask)
-    is TrackingQuestion.Library -> stringResource(
-        if (question.isMore) MR.strings.neiro_tracking_library_ask_more else MR.strings.neiro_tracking_library_ask,
-        allOf(question.names),
-    )
-}
-
-/** "AniList and Kitsu", "all 3 trackers" */
-@Composable
-internal fun allOf(names: List<String>): String = when (names.size) {
-    1 -> names[0]
-    2 -> stringResource(MR.strings.neiro_tracking_two, names[0], names[1])
-    else -> stringResource(MR.strings.neiro_tracking_all, names.size)
-}
-
-/** Which series it is about, and with [count] how many. */
-@Composable
-private fun libraryLine(question: TrackingQuestion.Library, count: Int?): String {
-    if (question.isMatching) {
-        return if (count == null) {
-            stringResource(MR.strings.neiro_tracking_linked)
-        } else {
-            stringResource(MR.strings.neiro_tracking_linked_count, count)
-        }
-    }
-    val to = question.names.singleOrNull() ?: stringResource(MR.strings.neiro_tracking_one_of_these)
-    return if (count == null) {
-        stringResource(MR.strings.neiro_tracking_linked_to, to)
-    } else {
-        stringResource(MR.strings.neiro_tracking_linked_to_count, to, count)
-    }
+    TrackingQuestion.MangaBaka -> stringResource(MR.strings.neiro_tracking_match_ask)
+    is TrackingQuestion.Library ->
+        stringResource(MR.strings.neiro_tracking_library_ask, question.names.joinToString())
 }
 
 /** MangaBaka's picture. Words with its name are always beside it, and say it to TalkBack. */
@@ -290,4 +234,5 @@ private fun libraryLine(question: TrackingQuestion.Library, count: Int?): String
 internal fun MangaBakaFace(size: Dp, modifier: Modifier = Modifier) =
     Image(painterResource(R.drawable.brand_mangabaka), contentDescription = null, modifier.size(size))
 
-private const val ROOM = 888
+/** Its name, whatever the language. */
+internal const val MANGABAKA = "MangaBaka"

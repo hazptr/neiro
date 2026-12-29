@@ -109,7 +109,7 @@ internal fun Matches(results: MatchList.Results, on: Long? = null) {
     MatchContent(
         state = MatchList.State(Shelf.reading.title, on, firstTracker = 2, results),
         manga = Shelf.reading,
-        nameOf = { trackers.get(it)!!.name },
+        tracker = trackers::get,
         onSearch = {},
         onSearchOn = {},
         onRetry = {},

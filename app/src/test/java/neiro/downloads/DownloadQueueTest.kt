@@ -858,7 +858,7 @@ class DownloadQueueTest {
         messages shouldBe listOf(MR.strings.neiro_updates_wait_wifi)
         app.queue.paused.set(true)
         app.manager.downloadChapters(manga, listOf(chapter(9)))
-        messages.last() shouldBe MR.strings.neiro_queue_paused
+        messages.last() shouldBe MR.strings.download_notifier_download_paused
         app.queue.paused.set(false)
         connection = WIFI
         app.run()

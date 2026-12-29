@@ -76,11 +76,7 @@ class SeriesTrackingTest {
 
     private fun lookup() = (page.state.value as TrackState.Untracked).lookup
 
-    private fun adding() = when (val now = page.state.value) {
-        is TrackState.Untracked -> now.adding
-        is TrackState.Tracked -> now.adding
-        else -> null
-    }
+    private fun adding() = (page.state.value as TrackState.Tracked).adding
 
     private suspend fun TestScope.work(): TrackState? {
         val _ = world.work()
@@ -268,7 +264,7 @@ class SeriesTrackingTest {
 
     @Test
     fun `with an id Track is one tap, and nothing is looked up before it`() = test(AniList to "5") {
-        open() shouldBe TrackState.Untracked(listOf(2))
+        open() shouldBe TrackState.Untracked(listOf(2), named = listOf(2))
         world.asked.shouldBeEmpty()
         world.isWorkWaiting.shouldBeFalse()
         page.track()
@@ -276,7 +272,7 @@ class SeriesTrackingTest {
         work().shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
         world.linked() shouldBe mapOf(2L to 5L)
         page.undo()
-        after(1) shouldBe TrackState.Untracked(listOf(2))
+        after(1) shouldBe TrackState.Untracked(listOf(2), named = listOf(2))
         world.linked().shouldBeEmpty()
     }
 
@@ -289,7 +285,7 @@ class SeriesTrackingTest {
     }
 
     @Test
-    fun `under the row it says what MangaBaka looks for, and then what it did`() = test(AniList to "5") {
+    fun `the row says that MangaBaka looks for the others, and then which it added`() = test(AniList to "5") {
         world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
         world.byId = { _, _ ->
             delay(2000)
@@ -302,24 +298,53 @@ class SeriesTrackingTest {
         after(400)
         adding() shouldBe null
         after(200)
-        adding() shouldBe Adding(isSearching = true, listOf(1, 4))
+        adding() shouldBe Adding(isSearching = true)
         after(2000)
-        adding() shouldBe Adding(isSearching = false, listOf(1, 4), added = listOf(1))
-        adding()!!.notFound shouldBe listOf(4L)
+        adding() shouldBe Adding(isSearching = false, added = listOf(1))
         page.state.value.shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(2L, 1L)
     }
 
     @Test
-    fun `ids that lead nowhere say so, and the list starts on the tracker`() = test(Kitsu to "3") {
+    fun `where MangaBaka adds none the row goes back to what it was`() = test(AniList to "5") {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.byId = { _, _ ->
+            delay(2000)
+            listOf(world.entry(aniList = 5))
+        }
+        open() shouldBe TrackState.Untracked(listOf(2, 1), named = listOf(2))
+        page.track()
+        after(1)
+        backgroundScope.launch { world.work() }
+        after(600)
+        adding() shouldBe Adding(isSearching = true)
+        after(2000)
+        adding() shouldBe null
+    }
+
+    @Test
+    fun `an id of a tracker he isn't on is looked up once he tracks it`() = test(Kitsu to "3") {
+        world.byId = { _, _ ->
+            delay(2000)
+            listOf(world.entry(aniList = 5))
+        }
+        open() shouldBe TrackState.Untracked(listOf(2))
+        page.track()
+        after(1)
+        backgroundScope.launch { world.work() }
+        after(600) shouldBe TrackState.Untracked(listOf(2), lookup = Lookup.Searching)
+        after(2000).shouldBeInstanceOf<TrackState.Tracked>().adding shouldBe Adding(isSearching = false, listOf(2))
+    }
+
+    @Test
+    fun `ids that lead nowhere leave only Track, and the list starts on the tracker`() = test(Kitsu to "3") {
         open() shouldBe TrackState.Untracked(listOf(2))
         page.track()
         after(1)
         work()
-        page.state.value shouldBe
-            TrackState.Untracked(adding = Adding(isSearching = false, listOf(2)))
+        page.state.value shouldBe TrackState.Untracked(lookup = Lookup.NoMatch)
         page.close()
         newPage()
-        open() shouldBe TrackState.Untracked(adding = Adding(isSearching = false, listOf(2)))
+        open() shouldBe TrackState.Untracked(lookup = Lookup.NoMatch)
 
         world.searches[2] = listOf(world.found(2, 5))
         val list = page.list(backgroundScope)
@@ -446,7 +471,7 @@ class SeriesTrackingTest {
         after(1)
         entry.status shouldBe 2
         world.links.value.single().status shouldBe 2
-        said shouldBe listOf(MR.strings.neiro_tracking_not_answered to listOf("AniList"))
+        said shouldBe listOf(MR.strings.exception_unknown_host to listOf("AniList"))
     }
 
     @Test
@@ -683,7 +708,7 @@ class SeriesTrackingTest {
         world.broken += 1
         var left = emptyList<String>()
         page.stop(isOffLists = true) { left = it }
-        after(1) shouldBe TrackState.Untracked(listOf(2, 1))
+        after(1) shouldBe TrackState.Untracked(listOf(2, 1), named = listOf(2, 1))
         left shouldBe listOf("MyAnimeList")
     }
 }

@@ -242,9 +242,6 @@ internal object MaterialParts : AppLookParts() {
 
     override val trayReach: Dp = 6.dp
 
-    override val quietGround: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
-
     @Composable
     override fun trayButton(button: MainButton, modifier: Modifier) = MaterialButton(button, modifier.fillMaxWidth())
 

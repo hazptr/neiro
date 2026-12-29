@@ -524,17 +524,14 @@ class AutoTracking(
         val named = finder.sourceIds(manga)
         val isWanted = { manga.id in waiting.get() }
         var isDone = true
-        val refused = HashSet<Long>()
         suspend fun link(tracker: Tracker, pick: Pick): Boolean {
             // Each of the library's would only be told the same
             if (!line.isByHand && tracker.id in loggedOut) {
-                refused += tracker.id
                 return false
             }
             val link = link(tracker, pick, manga.id, isWanted)
             if (link == Link.Later) isDone = false
             if (link is Link.Refused) {
-                refused += tracker.id
                 tell(manga.id, pick, link.why, line.isByHand)
             }
             return link == Link.Made
@@ -551,7 +548,7 @@ class AutoTracking(
             site !in named && (!isPrivate || tracker.supportsPrivateTracking)
         }
         if (others.isEmpty()) return isDone
-        fills.update { it + (manga.id to Fill(isAsking = true, others.values.map { it.id })) }
+        fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null
         try {
             val ids = finder.ids(manga, others.keys, byLinked = line.isByHand)
@@ -559,8 +556,7 @@ class AutoTracking(
                 val id = ids[site] ?: return@filter false
                 link(tracker, Pick(tracker.id, id, isMatched = true, isPrivate = isPrivate))
             }
-            // Not found isn't what a tracker is that refused
-            if (isDone) end = Fill(isAsking = false, others.values.map { it.id } - refused, linked.values.map { it.id })
+            if (isDone) end = Fill(isAsking = false, linked.values.map { it.id })
         } finally {
             // What came of it matters only to an open page
             val said = end?.takeIf { isWanted() && manga.id in visits.value }
@@ -790,10 +786,10 @@ class AutoTracking(
     }
 
     /**
-     * What the catalog is asked for: the entries of a series on [trackerIds], of which it had those on [added] once it
-     * no longer [isAsking].
+     * The catalog is asked for the entries of a series on other trackers; it had those on [added] once it no longer
+     * [isAsking].
      */
-    data class Fill(val isAsking: Boolean, val trackerIds: List<Long>, val added: List<Long> = emptyList())
+    data class Fill(val isAsking: Boolean, val added: List<Long> = emptyList())
 
     /** A link, and whether its entry [isNew] on the user's list. */
     private class Made(val trackerId: Long, val remoteId: Long, val isNew: Boolean) {

@@ -44,17 +44,15 @@ class TrackingQuestionsTest {
     fun `MangaBaka comes first and decides what the library's number counts`() {
         world.has(world.manga(1, AniList to "1"), world.manga(2, MyAnimeList to "2"))
         val model = model()
-        model.question.value shouldBe TrackingQuestion.MangaBaka(listOf("AniList"))
+        model.question.value shouldBe TrackingQuestion.MangaBaka
         model.answer(true).shouldBeFalse()
         model.count() shouldBe 2
-        model.library().isMatching.shouldBeTrue()
 
         // Back, and the other answer
         model.back().shouldBeFalse()
-        model.question.value shouldBe TrackingQuestion.MangaBaka(listOf("AniList"))
+        model.question.value shouldBe TrackingQuestion.MangaBaka
         model.answer(false).shouldBeFalse()
         model.count() shouldBe 1
-        model.library().isMatching.shouldBeFalse()
 
         world.isWorkWaiting.shouldBeFalse()
         model.answer(true).shouldBeTrue()
@@ -99,7 +97,6 @@ class TrackingQuestionsTest {
         world.loggedIn.value = listOf(world.aniList, world.mal)
         val model = model()
         model.library().names shouldBe listOf("MyAnimeList")
-        model.library().isMore.shouldBeTrue()
         model.back().shouldBeTrue()
         said.trackedOn() shouldBe setOf(2L)
         said.openNow().isAny.shouldBeFalse()

@@ -146,7 +146,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "${tracker.name}: not changed" }
         when (val refusal = Refusal.of(tracker, e)) {
-            null -> MR.strings.neiro_tracking_not_answered
+            null -> MR.strings.exception_unknown_host
             Refusal.LoggedOut -> MR.strings.login_title
             is Refusal.No -> {
                 refusal.words?.let(onRefused)

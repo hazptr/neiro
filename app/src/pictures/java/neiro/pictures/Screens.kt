@@ -220,10 +220,15 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-several" to { Tracks(TrackState.Untracked(lookup = Lookup.Several(3))) },
     "track-none" to { Tracks(TrackState.Untracked(lookup = Lookup.NoMatch)) },
     "track-silent" to { Tracks(TrackState.Untracked(lookup = Lookup.NoAnswer)) },
-    "track-none-for" to { Tracks(TrackState.Untracked(listOf(1), adding = Adding(false, listOf(1, 7)))) },
-    "track-row-searching" to { Tracks(tracked(2, adding = Adding(true, listOf(1, 3)), canUndo = true)) },
+    "track-named" to { Tracks(TrackState.Untracked(listOf(2, 1), named = listOf(2))) },
+    "track-named-many" to { Tracks(TrackState.Untracked(listOf(2, 1), named = listOf(1, 2, 3, 4, 5, 6, 7, 10))) },
+    "track-row-searching" to { Tracks(tracked(2, adding = Adding(isSearching = true), canUndo = true)) },
     "track-row-added" to
-        { Tracks(tracked(2, 1, 3, adding = Adding(false, listOf(1, 3), listOf(1, 3)), canUndo = true)) },
+        { Tracks(tracked(2, 1, 3, adding = Adding(isSearching = false, listOf(1, 3)), canUndo = true)) },
+    "track-row-narrow" to {
+        val adding = Adding(isSearching = true)
+        Tracks(tracked(2, 1, 3, 4, 7, status = ListStatus.PLAN_TO_READ, adding = adding, canUndo = true))
+    },
     "track-row" to { Tracks(tracked(2, 1)) },
     "track-row-score" to { Tracks(tracked(2, 1, 3, 4, 7, 5, points = 8, status = ListStatus.PLAN_TO_READ)) },
     "track-same" to { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(oneFound.match, listOf(2))) },
@@ -338,14 +343,12 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings-tracking" to { Answered { SettingsTrackingScreen.Content() } },
     "settings-tracking-new" to { LoggedIn(listOf(1, 2)) { SettingsTrackingScreen.Content() } },
     "settings-tracking-rows" to { TrackingRows() },
-    "question-mangabaka" to { Question(TrackingQuestion.MangaBaka(listOf("AniList"))) },
-    "question-mangabaka-more" to { Question(TrackingQuestion.MangaBaka(listOf("AniList", "Kitsu"))) },
-    "question-library" to { Question(library(listOf("AniList"), count = 52)) },
-    "question-library-alone" to { Question(library(listOf("AniList"), count = 38, isMatching = false)) },
+    "question-mangabaka" to { Question(TrackingQuestion.MangaBaka) },
+    "question-library" to { Question(TrackingQuestion.Library(listOf("AniList"), count = 52)) },
     "question-library-more" to {
-        Question(library(listOf("MyAnimeList", "Anime-Planet"), count = 1238, isMatching = false, isMore = true))
+        Question(TrackingQuestion.Library(listOf("MyAnimeList", "Anime-Planet"), count = 1238))
     },
-    "question-library-uncounted" to { Question(library(listOf("AniList"), count = null)) },
+    "question-library-uncounted" to { Question(TrackingQuestion.Library(listOf("AniList"), count = null)) },
     "reader" to { Reader() },
 )
 
@@ -464,9 +467,6 @@ private fun Tab(tab: TopLevelRoute, need: Need? = null, content: Screen) {
 
 @Composable
 private fun Question(question: TrackingQuestion) = TrackingQuestionPage(question) {}
-
-private fun library(names: List<String>, count: Int?, isMatching: Boolean = true, isMore: Boolean = false) =
-    TrackingQuestion.Library(names, isMore, isMatching, count)
 
 /** Logged in to two trackers, with a yes to both questions. */
 @Composable

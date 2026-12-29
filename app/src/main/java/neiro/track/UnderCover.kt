@@ -3,11 +3,15 @@ package neiro.track
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,11 +32,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -42,7 +54,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -51,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -65,6 +78,7 @@ import neiro.home.HomeMenuBox
 import neiro.home.HomeMenuItem
 import neiro.look.SeriesOpening
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookMotion
@@ -75,12 +89,13 @@ import neiro.story.Word
 import neiro.tray.WorkLine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * What stands right under the cover: Track or the trackers a series is on, what MangaBaka does for it, and the popup that
- * opens over both. Only their room is there until the page is.
+ * What stands right under the cover: one row, with Track or the trackers a series is on, and the popup that opens over it.
+ * Only their room is there until the page is.
  */
 @Composable
 internal fun UnderCover(story: Story) {
@@ -97,13 +112,6 @@ internal fun UnderCover(story: Story) {
             slot.row.show(if (state == null) hasRoom else state != TrackState.Nothing, view::moveHeader)
         }
     }
-    val said = state?.let { saidOf(it, page) }
-    val isUnder = said != null && (state is TrackState.Tracked || !fitsBeside(said, slot.width))
-    LaunchedEffect(isUnder, isFree) {
-        if (!isFree) return@LaunchedEffect
-        view.untilStill()
-        slot.line.show(isUnder, view::moveHeader)
-    }
     if (!slot.row.isListed && page.popup == null) return
 
     val margin = appLook.margin
@@ -114,24 +122,15 @@ internal fun UnderCover(story: Story) {
             {
                 val isCovered = popup != null && page.isOpen
                 val covered = if (isCovered) Modifier.clearAndSetSemantics {} else Modifier
-                // Gone before the popup's ground reaches its foot
-                Column(covered.graphicsLayer { alpha = if (popup == null) 1f else 1 - slot.share(page) }) {
-                    if (slot.row.isListed) {
-                        Box(slot.row.modifier().padding(top = ROW_TOP).heightIn(min = ROW).fillMaxWidth()) {
-                            TrackRow(story, state, said.takeUnless { isUnder })
-                        }
-                    }
-                    if (slot.line.isListed) {
-                        Box(
-                            view.across.under(slot.row.part)
-                                .then(slot.line.modifier())
-                                .padding(horizontal = margin, vertical = 4.dp)
-                                .heightIn(min = LINE)
-                                .fillMaxWidth(),
-                        ) {
-                            SaidWords(said.takeIf { isUnder }, story, maxLines = 4)
-                        }
-                    }
+                if (slot.row.isListed) {
+                    Box(
+                        // Gone before the popup's ground reaches its foot
+                        covered.graphicsLayer { alpha = if (popup == null) 1f else 1 - slot.share(page) }
+                            .then(slot.row.modifier())
+                            .padding(top = ROW_TOP)
+                            .heightIn(min = ROW)
+                            .fillMaxWidth(),
+                    ) { TrackRow(story, state) }
                 }
             },
             {
@@ -152,20 +151,19 @@ internal fun UnderCover(story: Story) {
         modifier = Modifier.fillMaxWidth().onPlaced { slot.at = it },
     ) { (rows, popups), constraints ->
         val wide = Constraints(maxWidth = constraints.maxWidth)
-        val row = rows.first().measure(wide)
+        val row = rows.firstOrNull()?.measure(wide)
         val panel = popups.firstOrNull()?.measure(wide)
-        slot.width = constraints.maxWidth
-        slot.closed = row.height
+        slot.closed = row?.height ?: 0
         slot.open = if (panel == null) 0 else (POPUP_TOP + POPUP_AFTER).roundToPx() + panel.height
         layout(constraints.maxWidth, maxOf(slot.closed, slot.open)) {
-            row.placeRelative(0, 0)
+            row?.placeRelative(0, 0)
             panel?.placeRelative(0, POPUP_TOP.roundToPx())
         }
     }
 }
 
 private fun popupActions(story: Story, popup: TrackPopup, context: Context) = PopupActions(
-    onNo = story.tracking::openList,
+    onSearch = story.tracking::openList,
     onTrack = { isPrivate ->
         if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match, isPrivate, context::sayNotPrivate)
         story.shutPopup()
@@ -262,7 +260,7 @@ internal fun TrackingOnPage(story: Story) {
         MatchSheet(
             list = list,
             manga = story.manga,
-            nameOf = page::nameOf,
+            tracker = page::tracker,
             trackersOf = page::trackersOf,
             onPick = { match, isPrivate ->
                 page.tracking.track(match, isPrivate, context::sayNotPrivate)
@@ -278,57 +276,44 @@ internal fun TrackingOnPage(story: Story) {
     if (page.isStopping) StopTracking(page)
 }
 
-/** What MangaBaka does or did for a series; [opens]: a tap does what Track does. */
-private class Said(val words: String, val isWorking: Boolean = false, val opens: Boolean = false)
+/** The row before a series is tracked: what knows it, the [trackers] its source names or MangaBaka, and [words]. */
+private data class TrackLine(
+    val words: String,
+    val trackers: List<Tracker> = emptyList(),
+    val isByBaka: Boolean = false,
+    val isWorking: Boolean = false,
+    /** What TalkBack says. */
+    val said: String = words,
+)
 
 @Composable
-private fun saidOf(state: TrackState, page: PageTracking): Said? {
-    val adding = when (state) {
-        TrackState.Nothing -> return null
-        is TrackState.Tracked -> state.adding
-        is TrackState.Untracked -> {
-            val lookup = state.lookup
-            when (lookup) {
-                Lookup.None -> state.adding
-                Lookup.Searching ->
-                    return Said(stringResource(MR.strings.neiro_tracking_searching), isWorking = true)
-                is Lookup.One -> return Said(stringResource(MR.strings.neiro_tracking_match), opens = true)
-                is Lookup.Several ->
-                    return Said(stringResource(MR.strings.neiro_tracking_matches, lookup.count), opens = true)
-                Lookup.NoMatch -> return Said(stringResource(MR.strings.neiro_tracking_no_match))
-                Lookup.NoAnswer -> return Said(stringResource(MR.strings.neiro_tracking_silent))
-            }
-        }
-    } ?: return null
-    val (words, on) = when {
-        adding.isSearching -> MR.strings.neiro_tracking_searching_for to adding.trackerIds
-        adding.added.isNotEmpty() -> MR.strings.neiro_tracking_added to adding.added
-        else -> MR.strings.neiro_tracking_no_match_for to adding.notFound
-    }
-    val names = page.namesOf(on)
-    return if (names.isEmpty()) null else Said(stringResource(words, allOf(names)), adding.isSearching)
-}
-
-/** Whether what is [said] has room beside Track, [width] pixels being there, without making the row higher. */
-@Composable
-private fun fitsBeside(said: Said, width: Int): Boolean {
-    val measurer = rememberTextMeasurer(cacheSize = 2)
-    val style = MaterialTheme.typography
+private fun lineOf(state: TrackState.Untracked, page: PageTracking): TrackLine {
     val track = stringResource(MR.strings.action_track)
-    val sides = appLook.margin * 2
-    return with(LocalDensity.current) {
-        val button = measurer.measure(track, style.titleMedium, maxLines = 1).size.width + BUTTON_SIDES.roundToPx()
-        val room = width - button - (sides + BESIDE + FACE + FACE_GAP).roundToPx()
-        room > 0 &&
-            with(measurer.measure(said.words + OPENS, style.bodyMedium, constraints = Constraints(maxWidth = room))) {
-                size.height <= ROW.roundToPx() && lineCount <= 2 && !hasVisualOverflow
-            }
+    val trackers = state.named.mapNotNull(page::tracker)
+    if (trackers.isNotEmpty()) {
+        return TrackLine(track, trackers, said = (listOf(track) + trackers.map { it.name }).joinToString())
     }
+    val count = when (val lookup = state.lookup) {
+        Lookup.Searching -> return TrackLine(
+            stringResource(MR.strings.neiro_tracking_searching, MANGABAKA),
+            isByBaka = true,
+            isWorking = true,
+        )
+        is Lookup.One -> 1
+        is Lookup.Several -> lookup.count
+        Lookup.None, Lookup.NoMatch, Lookup.NoAnswer -> return TrackLine(track)
+    }
+    val matches = pluralStringResource(MR.plurals.neiro_tracking_matches, count, count)
+    return TrackLine(
+        listOf(track, matches).dotted(),
+        isByBaka = true,
+        said = listOf(track, matches, MANGABAKA).joinToString(),
+    )
 }
 
-/** Track with what is [said] beside it, or the trackers and how it stands there. */
+/** Track, or the trackers and how it stands there. */
 @Composable
-private fun TrackRow(story: Story, state: TrackState?, said: Said?) {
+private fun TrackRow(story: Story, state: TrackState?) {
     updateTransition(state, label = "tracking").Crossfade(
         animationSpec = lookMotion.swap,
         contentKey = { it?.javaClass },
@@ -336,85 +321,88 @@ private fun TrackRow(story: Story, state: TrackState?, said: Said?) {
         when (shown) {
             null, TrackState.Nothing -> Spacer(Modifier.fillMaxWidth().height(ROW))
             is TrackState.Tracked -> TrackedRow(story, shown)
-            is TrackState.Untracked -> Row(
-                Modifier.fillMaxWidth().heightIn(min = ROW).padding(end = appLook.margin),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val on = shown.byIds.mapNotNull(story.tracking::tracker)
-                HoldToTrack(on, onTrack = { story.tracking.tracking.track(isPrivate = true) }) { hold ->
-                    appLook.quietButton(stringResource(MR.strings.action_track), hold) { story.track(shown) }
-                }
-                Box(Modifier.weight(1f).padding(start = BESIDE), contentAlignment = Alignment.CenterEnd) {
-                    SaidWords(said, story, maxLines = 2)
-                }
+            is TrackState.Untracked -> UntrackedRow(story, shown)
+        }
+    }
+}
+
+/** All of it is one button, and only its words change. */
+@Composable
+private fun UntrackedRow(story: Story, state: TrackState.Untracked) {
+    val line = lineOf(state, story.tracking)
+    val on = state.byIds.mapNotNull(story.tracking::tracker)
+    HoldToTrack(on, onTrack = { story.tracking.tracking.track(isPrivate = true) }) { hold ->
+        Box(
+            Modifier
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(MR.strings.action_track),
+                    onLongClickLabel = hold?.label,
+                    onLongClick = hold?.run,
+                    onClick = { story.track(state) },
+                )
+                .semantics {
+                    contentDescription = line.said
+                    if (line.isByBaka) liveRegion = LiveRegionMode.Polite
+                },
+        ) {
+            Crossfade(line, Modifier.clearAndSetSemantics {}, lookMotion.swap, label = "line") { shown ->
+                val isPlain = shown.trackers.isEmpty() && !shown.isByBaka
+                RowParts(
+                    logos = {
+                        shown.trackers.forEach { TrackerLogo(it, LOGO) }
+                        if (shown.isByBaka) MangaBakaFace(LOGO)
+                    },
+                    status = {
+                        WorkingWords(
+                            if (shown.isWorking) shown.words else "${shown.words} ›",
+                            shown.isWorking,
+                            Modifier.padding(start = if (isPlain) 0.dp else 12.dp),
+                            if (isPlain || shown.isWorking) lookColors.mid else lookColors.accent,
+                            MaterialTheme.typography.run { if (isPlain || shown.isWorking) bodyMedium else labelLarge },
+                            maxLines = 1,
+                        )
+                    },
+                )
             }
         }
     }
 }
 
-/** One takes the place of the other; TalkBack hears each once. */
+/** The picture of [tracker], or without one MangaBaka's, and [words], which a line runs under while it [works][isWorking]. */
 @Composable
-private fun SaidWords(said: Said?, story: Story, maxLines: Int) {
-    val open = {
-        val _ = (story.tracking.state.value as? TrackState.Untracked)?.let(story::track)
-    }
-    Box(
-        // Apart from the header it is in
-        Modifier.semantics(mergeDescendants = true) {
-            if (said == null) return@semantics
-            contentDescription = said.words
-            liveRegion = LiveRegionMode.Polite
-            if (!said.opens) return@semantics
-            role = Role.Button
-            onClick {
-                open()
-                true
-            }
-        },
-    ) {
-        Crossfade(said, Modifier.clearAndSetSemantics {}, lookMotion.swap, label = "said") { shown ->
-            if (shown == null) return@Crossfade
-            val touch = if (shown.opens) {
-                Modifier.clickable(onClick = open).heightIn(min = 48.dp)
-            } else {
-                Modifier
-            }
-            BakaWords(shown.words + if (shown.opens) OPENS else "", touch, shown.isWorking, maxLines)
-        }
-    }
-}
-
-/** MangaBaka's picture and [words] with its name, which a line runs under while it [works][isWorking]. */
-@Composable
-internal fun BakaWords(
+internal fun LogoWords(
     words: String,
     modifier: Modifier = Modifier,
+    tracker: Tracker? = null,
     isWorking: Boolean = false,
-    maxLines: Int = 2,
-) = Row(
-    modifier,
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    MangaBakaFace(FACE)
-    WorkingWords(words, isWorking, Modifier.padding(start = FACE_GAP), maxLines)
+) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    if (tracker == null) MangaBakaFace(FACE) else TrackerLogo(tracker, FACE, Modifier.clearAndSetSemantics {})
+    WorkingWords(words, isWorking, Modifier.padding(start = FACE_GAP))
 }
 
 @Composable
-internal fun WorkingWords(words: String, isWorking: Boolean, modifier: Modifier = Modifier, maxLines: Int = 2) =
-    Box(modifier) {
-        Text(
-            text = words,
-            color = lookColors.ink,
-            style = appLook.fitted(MaterialTheme.typography.bodyMedium, words),
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (isWorking) {
-            Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
-                WorkLine(Modifier.offset(y = 6.dp).fillMaxWidth())
-            }
+private fun WorkingWords(
+    words: String,
+    isWorking: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = lookColors.ink,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    maxLines: Int = 2,
+) = Box(modifier) {
+    Text(
+        text = words,
+        color = color,
+        style = appLook.fitted(style, words),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (isWorking) {
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+            WorkLine(Modifier.offset(y = LINE_UNDER).fillMaxWidth())
         }
     }
+}
 
 /** The trackers it is on, how it stands there, and Undo until the page is left, then the score and what else there is. */
 @Composable
@@ -433,7 +421,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     val said = (listOf(stringResource(MR.strings.manga_tracking_tab)) + names + status).joinToString()
     val score = stringResource(MR.strings.score)
     val each = story.actions.onTracking
-    TrackedParts(
+    RowParts(
         logos = { trackers.forEach { TrackerLogo(it, LOGO, Modifier.clearAndSetSemantics {}) } },
         status = {
             Word(
@@ -446,7 +434,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
             )
         },
         score = {
-            if (state.canUndo || !page.hasScore(ids)) return@TrackedParts
+            if (state.canUndo || !page.hasScore(ids)) return@RowParts
             val points = state.points
             Word(
                 if (points == null) "$score ›" else "★ ${"$points".localDigits()} ›",
@@ -454,6 +442,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
                 Modifier.semantics { contentDescription = if (points == null) score else "$score $points" },
             )
         },
+        baka = { if (state.canUndo) AddedByBaka(state.adding, page, each) },
         end = {
             if (state.canUndo) {
                 Word(
@@ -474,57 +463,146 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth().height(ROW).padding(horizontal = appLook.margin),
     )
 }
 
 private fun menuOf(page: PageTracking, on: List<Long>, each: () -> Unit) = listOfNotNull(
     HomeMenuItem(MR.strings.neiro_tracking_change, MaterialSymbols.Rounded.Search, page::openList)
         .takeIf { page.isPicked(on) },
-    HomeMenuItem(MR.strings.neiro_tracking_each, MaterialSymbols.Rounded.FormatListNumbered, each),
+    HomeMenuItem(MR.strings.manga_tracking_tab, MaterialSymbols.Rounded.FormatListNumbered, each),
     HomeMenuItem(MR.strings.neiro_tracking_stop, MaterialSymbols.Rounded.PlaylistRemove) { page.isStopping = true }
         .takeIf { page.isPicked(on) },
 )
 
-/** All on one line: the logos lie over each other as far as the words need the room, then the status is cut short. */
+/** What MangaBaka does for the other trackers, or how many it added; a tap has them [each]. */
 @Composable
-private fun TrackedParts(
-    logos: @Composable () -> Unit,
-    status: @Composable () -> Unit,
-    score: @Composable () -> Unit,
-    end: @Composable () -> Unit,
-    modifier: Modifier,
-) = Layout(contents = listOf(logos, status, score, end), modifier) {
-        (logoBoxes, statusBox, scoreBox, endBox),
-        constraints,
-    ->
-    val width = constraints.maxWidth
-    val free = Constraints(maxWidth = width)
-    val images = logoBoxes.map { it.measure(Constraints()) }
-    val wide = images.firstOrNull()?.width ?: 0
-    val gaps = images.size - 1
-    val last = endBox.first().measure(free)
-    val points = scoreBox.firstOrNull()?.measure(free)
-    val least = wide + gaps * LEAST_STEP.roundToPx()
-    val rest = width - last.width - (points?.width ?: 0)
-    val name = statusBox.first().measure(Constraints(maxWidth = (rest - least).coerceAtLeast(0)))
-    val step = if (gaps > 0) minOf(wide + 6.dp.roundToPx(), (rest - name.width - wide).coerceAtLeast(0) / gaps) else 0
-    layout(width, constraints.minHeight) {
-        fun middle(height: Int) = (constraints.minHeight - height) / 2
-        images.forEachIndexed { at, image -> image.placeRelative(at * step, middle(image.height)) }
-        var x = wide + gaps.coerceAtLeast(0) * step
-        name.placeRelative(x, middle(name.height))
-        x += name.width
-        points?.placeRelative(x, middle(points.height))
-        last.placeRelative(width - last.width, middle(last.height))
+private fun AddedByBaka(adding: Adding?, page: PageTracking, each: () -> Unit) {
+    val said = when {
+        adding == null -> null
+        adding.isSearching -> stringResource(MR.strings.neiro_tracking_searching, MANGABAKA)
+        else -> (page.namesOf(adding.added) + stringResource(MR.strings.neiro_tracking_via, MANGABAKA)).joinToString()
+    }
+    val touch = if (said == null) {
+        Modifier
+    } else {
+        Modifier.clip(MaterialTheme.shapes.extraLarge).clickable(role = Role.Button, onClick = each).semantics {
+            contentDescription = said
+            liveRegion = LiveRegionMode.Polite
+        }
+    }
+    val motion = lookMotion.swap
+    AnimatedContent(
+        targetState = adding,
+        modifier = touch.heightIn(min = 48.dp),
+        transitionSpec = { fadeIn(motion) togetherWith fadeOut(motion) using null },
+        contentAlignment = Alignment.CenterEnd,
+        label = "added",
+    ) { shown ->
+        if (shown == null) return@AnimatedContent
+        Box(
+            Modifier.clearAndSetSemantics {}.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (shown.isSearching) {
+                BakaAtWork()
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MangaBakaFace(BESIDE)
+                    Text(
+                        text = "+${shown.added.size}".localDigits(),
+                        modifier = Modifier.padding(start = 6.dp),
+                        color = lookColors.ink,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
-private const val OPENS = " ›"
+/** MangaBaka's picture and name with the line that runs, which without room for the name is under the picture. */
+@Composable
+private fun BakaAtWork() = Layout(
+    content = {
+        MangaBakaFace(BESIDE)
+        Text(MANGABAKA, color = lookColors.mid, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        WorkLine(Modifier.fillMaxWidth())
+    },
+    measurePolicy = object : MeasurePolicy {
+        override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+            val face = measurables[0].measure(Constraints())
+            val name = measurables[1].measure(Constraints())
+            val nameAt = face.width + 6.dp.roundToPx()
+            val hasName = constraints.maxWidth >= nameAt + name.width
+            val over = if (hasName) name else face
+            val line = measurables[2].measure(Constraints.fixedWidth(over.width))
+            val high = maxOf(face.height, name.height)
+            return layout(if (hasName) nameAt + name.width else face.width, high) {
+                face.placeRelative(0, (high - face.height) / 2)
+                if (hasName) name.placeRelative(nameAt, (high - name.height) / 2)
+                val foot = (high + over.height) / 2 + LINE_UNDER.roundToPx()
+                line.placeRelative(if (hasName) nameAt else 0, foot - line.height)
+            }
+        }
+
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+            measurables[0].minIntrinsicWidth(height)
+
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+            measurables[0].maxIntrinsicWidth(height) + 6.dp.roundToPx() + measurables[1].maxIntrinsicWidth(height)
+    },
+)
+
+/**
+ * All on one line. Without the room [baka] gets as small as it can, then the logos lie over each other, and then the status
+ * is cut short.
+ */
+@Composable
+private fun RowParts(
+    logos: @Composable () -> Unit,
+    status: @Composable () -> Unit,
+    score: @Composable () -> Unit = {},
+    baka: @Composable () -> Unit = {},
+    end: @Composable () -> Unit = {},
+) = Layout(
+    contents = listOf(logos, status, score, baka, end),
+    modifier = Modifier.fillMaxWidth().height(ROW).padding(horizontal = appLook.margin),
+) { (logoBoxes, statusBox, scoreBox, bakaBox, endBox), constraints ->
+    val width = constraints.maxWidth
+    val high = constraints.maxHeight
+    val free = Constraints(maxWidth = width)
+    val images = logoBoxes.map { it.measure(Constraints()) }
+    val wide = images.firstOrNull()?.width ?: 0
+    val gaps = (images.size - 1).coerceAtLeast(0)
+    val apart = wide + 6.dp.roundToPx()
+    val last = endBox.firstOrNull()?.measure(free)
+    val points = scoreBox.firstOrNull()?.measure(free)
+    val beside = width - (last?.width ?: 0) - (points?.width ?: 0)
+    val by = bakaBox.firstOrNull()?.let {
+        val room = beside - wide - gaps * apart - statusBox.first().maxIntrinsicWidth(high)
+        val whole = it.maxIntrinsicWidth(high)
+        it.measure(Constraints(maxWidth = if (whole <= room) whole else it.minIntrinsicWidth(high)))
+    }
+    val rest = beside - (by?.width ?: 0)
+    val least = wide + gaps * LEAST_STEP.roundToPx()
+    val name = statusBox.first().measure(Constraints(maxWidth = (rest - least).coerceAtLeast(0)))
+    val step = if (gaps > 0) minOf(apart, (rest - name.width - wide).coerceAtLeast(0) / gaps) else 0
+    layout(width, constraints.minHeight) {
+        fun Placeable.placeAt(x: Int) = placeRelative(x, (constraints.minHeight - height) / 2)
+        images.forEachIndexed { at, image -> image.placeAt(at * step) }
+        val nameAt = wide + gaps * step
+        name.placeAt(nameAt)
+        points?.placeAt(nameAt + name.width)
+        val lastAt = width - (last?.width ?: 0)
+        by?.let { it.placeAt(lastAt - it.width) }
+        last?.placeAt(lastAt)
+    }
+}
+
 private const val STILL_FRAMES = 3
 private val ROW_TOP = 12.dp
 private val ROW = 48.dp
-private val LINE = 28.dp
 private val LOGO = 28.dp
 
 /** How much of a logo is in sight under the next one at least. */
@@ -532,10 +610,10 @@ private val LEAST_STEP = 10.dp
 
 private val FACE = 20.dp
 private val FACE_GAP = 8.dp
-private val BESIDE = 20.dp
 
-/** Of the widest look's Track. */
-private val BUTTON_SIDES = 64.dp
+/** MangaBaka's picture beside the trackers, and how far under words the line runs. */
+private val BESIDE = 24.dp
+private val LINE_UNDER = 6.dp
 
 /** Where the popup starts under the cover, and what is after it. */
 private val POPUP_TOP = 14.dp

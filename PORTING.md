@@ -1019,7 +1019,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
-  Stop tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
+  Remove tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and
@@ -1027,11 +1027,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   The questions are `TrackingQuestions.kt`, on setup's page. The library's run and "Tracking, Set up" are `Need`s
   (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the
-  page shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by
+  page shows (`TrackState`) and does (Track, Undo, Remove tracking, one status or score for all trackers by
   `ListChanges`). `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to
   pick from. A new tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open,
-  `UnderCover` the row under the cover, `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack`
-  the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
+  `UnderCover` the row under the cover, one line in every state (`RowParts` says what goes first when it is narrow),
+  `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack` the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
   page has opened, the only place that may: until then the page keeps the row's room and reads nothing. What unfolds
   goes through `ListUnfolds` (`neiro.look`), of which a tablet's pane has its own (`StoryView.across`): it has its room from the
   first frame, and each part of the page under it moves by its own layer until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one

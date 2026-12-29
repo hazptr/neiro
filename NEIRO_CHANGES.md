@@ -7,31 +7,31 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 18
 ### Added
-- After you log in to a tracker, Neiro asks once whether to track your library there. Later under Settings > Tracking.
-- Series whose source adds a tracker link later are tracked too, with a library update.
-- A source that links to one tracker is enough: with MangaBaka on, the others are filled in too.
-- Series whose source has no links: MangaBaka looks for them and asks "Same series?" first.
-- Track privately, on trackers that have private entries.
+- Track library: after you log in to a tracker, Neiro asks once if it should track your library there. Also in Settings > Tracking.
+- Track library also gets series whose source adds tracker links later.
+- Look up series on MangaBaka, for series whose source has no tracker links. It shows you the match before anything is tracked.
+- One tracker link from the source is enough, MangaBaka fills in the others.
+- Hold Track to track privately, on trackers that have private entries.
 - Locked filter in the chapter list.
-- Download queue: "Use mobile data" for what is queued now, when it waits for Wi-Fi.
+- Download queue: "Use mobile data" when it waits for Wi-Fi.
 
 ### Changed
-- Tracking: a line under the cover in place of the row of trackers. It asks one thing at a time and says when MangaBaka is searching or found something.
-- "Match other trackers" is now "Match series with MangaBaka" under Settings > Tracking.
+- Series page: tracking is one row under the cover again, with your trackers, status and score.
+- "Match other trackers" is now "Look up series on MangaBaka", in Settings > Tracking.
 - Each look has its own animations for pages, sheets, menus, tabs and lists.
-- Messages at the bottom in the app's own look, in place of Android's.
-- Download queue: says what it waits for, and goes on by itself after a lost connection or a full disk.
-- Failed chapters have their own group with the reason. Only Retry tries them again, Resume doesn't.
-- A queue you paused stays paused, also after a library update or a restart.
+- Messages at the bottom are in the app's own look.
+- Download queue: shows what it waits for, and continues after a lost connection or a full disk.
+- Failed downloads are in their own group with the reason. Retry all or Remove all, Resume leaves them alone.
+- A paused download queue stays paused after a library update or a restart.
 
 ### Fixed
-- Tracking: reading a chapter set your list back when you were further along there.
+- Reading a chapter set your tracker back when you were further along there.
 - MangaUpdates: progress on the wish list was lost.
-- AniList and MyAnimeList: start and finish dates changed on the site were overwritten.
+- AniList and MyAnimeList: start and finish dates you changed on the site were overwritten.
 - MyAnimeList: series you removed from your list came back.
-- Anime-Planet: Plan to read and then Reading again keeps your chapters.
-- Anime-Planet: closing the app right after logging in doesn't log you out.
-- A tap on a download notification opened the wrong page.
+- Anime-Planet: switching to Plan to read and back to Reading lost your chapters.
+- Anime-Planet: closing the app right after logging in logged you out.
+- Tapping a download notification opened the wrong page.
 - Empty library after going back while a series was still opening.
 - "Next chapter around" on series that are on hiatus, cancelled or finished.
 

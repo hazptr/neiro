@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -97,14 +98,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal fun MatchSheet(
     list: MatchList,
     manga: Manga,
-    nameOf: (Long) -> String,
+    tracker: (Long) -> Tracker?,
     trackersOf: (Match) -> List<Tracker>,
     onPick: (Match, isPrivate: Boolean) -> Unit,
     onNone: () -> Unit,
     onDismissRequest: () -> Unit,
 ) = AdaptiveSheet(onDismissRequest = onDismissRequest) {
     val state by list.state.collectAsStateWithLifecycle()
-    MatchContent(state, manga, nameOf, list::search, list::searchOn, list::retry, trackersOf, onPick, onNone)
+    MatchContent(state, manga, tracker, list::search, list::searchOn, list::retry, trackersOf, onPick, onNone)
 }
 
 /** The search of one tracker from the tracking sheet, in place of Mihon's. */
@@ -119,7 +120,7 @@ fun MatchScreen(route: TrackerSearchRoute, onDone: () -> Unit) {
     MatchContent(
         state = state,
         manga = manga,
-        nameOf = { context.appGraph.trackerManager.get(it)?.name.orEmpty() },
+        tracker = context.appGraph.trackerManager::get,
         onSearch = list::search,
         onSearchOn = null,
         onRetry = list::retry,
@@ -134,15 +135,14 @@ fun MatchScreen(route: TrackerSearchRoute, onDone: () -> Unit) {
 
 /**
  * Which entry [manga] is: what was found for its name, which can be changed, and a tap on one tracks it, on
- * [trackersOf] it. Without
- * [onSearchOn] and [onNone] there is only the one tracker.
+ * [trackersOf] it. Without [onSearchOn] and [onNone] there is only the one tracker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MatchContent(
     state: MatchList.State?,
     manga: Manga?,
-    nameOf: (Long) -> String,
+    tracker: (Long) -> Tracker?,
     onSearch: (String) -> Unit,
     onSearchOn: ((Long?) -> Unit)?,
     onRetry: () -> Unit,
@@ -150,7 +150,7 @@ internal fun MatchContent(
     onPick: (Match, isPrivate: Boolean) -> Unit,
     onNone: (() -> Unit)?,
 ) {
-    val title = stringResource(MR.strings.neiro_tracking_which)
+    val title = stringResource(MR.strings.action_track)
     val isTablet = isTabletUi()
     val results = state?.results ?: MatchList.Results.Searching
     Column(
@@ -176,14 +176,14 @@ internal fun MatchContent(
             animationSpec = lookMotion.swap,
             contentKey = { (state, results) -> Triple(state?.trackerId, results::class, state?.words) },
         ) { (state, results) ->
-            val tracker = state?.trackerId?.let(nameOf)
+            val on = state?.trackerId?.let(tracker)
             when (results) {
-                MatchList.Results.Searching -> Searching(tracker)
-                is MatchList.Results.Found -> Found(results.matches, tracker, trackersOf, onPick)
+                MatchList.Results.Searching -> Searching(on)
+                is MatchList.Results.Found -> Found(results.matches, on, trackersOf, onPick)
                 MatchList.Results.NoMatch, MatchList.Results.NoAnswer -> Nothing(
                     state = state!!,
-                    tracker = tracker,
-                    firstTracker = nameOf(state.firstTracker),
+                    tracker = on,
+                    firstTracker = tracker(state.firstTracker)?.name.orEmpty(),
                     onRetry = onRetry.takeIf { results == MatchList.Results.NoAnswer },
                     onSearchOn = onSearchOn,
                 )
@@ -267,27 +267,24 @@ private fun TitleField(words: String, onSearch: (String) -> Unit) {
     )
 }
 
-/** [baka] where MangaBaka did it, else [other]; said when it changes. */
+/** Whose results are under it, the [tracker]'s or MangaBaka's; said when it changes. */
 @Composable
-private fun Source(baka: String, other: String?, modifier: Modifier = Modifier, isWorking: Boolean = false) =
-    Box(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-        if (other == null) {
-            BakaWords(baka, isWorking = isWorking)
-        } else {
-            WorkingWords(other, isWorking)
-        }
-    }
+private fun Source(tracker: Tracker?, modifier: Modifier = Modifier, isWorking: Boolean = false) {
+    val name = tracker?.name ?: MANGABAKA
+    LogoWords(
+        words = if (isWorking) stringResource(MR.strings.neiro_tracking_searching, name) else name,
+        modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        tracker = tracker,
+        isWorking = isWorking,
+    )
+}
 
 @Composable
-private fun Searching(tracker: String?) = Column(
+private fun Searching(tracker: Tracker?) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = false)
         .padding(horizontal = appLook.margin, vertical = 12.dp),
 ) {
-    Source(
-        stringResource(MR.strings.neiro_tracking_searching),
-        tracker?.let { stringResource(MR.strings.neiro_tracking_searching_on, it) },
-        isWorking = true,
-    )
+    Source(tracker, isWorking = true)
     val ground = lookColors.ink.copy(alpha = 0.09f)
     val shape = lookCoverShape(MaterialTheme.shapes.small)
     val bar = lookCoverShape(MaterialTheme.shapes.extraSmall)
@@ -310,17 +307,11 @@ private fun Searching(tracker: String?) = Column(
 @Composable
 private fun Found(
     matches: List<Match>,
-    tracker: String?,
+    tracker: Tracker?,
     trackersOf: (Match) -> List<Tracker>,
     onPick: (Match, isPrivate: Boolean) -> Unit,
 ) = ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
-    item {
-        Source(
-            stringResource(MR.strings.neiro_tracking_found_by),
-            tracker?.let { stringResource(MR.strings.neiro_tracking_found_on, it) },
-            Modifier.padding(horizontal = appLook.margin).padding(bottom = 9.dp),
-        )
-    }
+    item { Source(tracker, Modifier.padding(horizontal = appLook.margin).padding(bottom = 9.dp)) }
     itemsIndexed(matches) { _, match ->
         HoldToTrack(remember(match) { trackersOf(match) }, onTrack = { onPick(match, true) }) { hold ->
             FoundRow(match, hold) { onPick(match, false) }
@@ -361,37 +352,43 @@ private fun FoundRow(match: Match, hold: Hold?, onClick: () -> Unit) = Row(
 @Composable
 private fun Nothing(
     state: MatchList.State,
-    tracker: String?,
+    tracker: Tracker?,
     firstTracker: String,
     onRetry: (() -> Unit)?,
     onSearchOn: ((Long?) -> Unit)?,
 ) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = appLook.margin, vertical = 72.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = appLook.margin, vertical = 12.dp),
 ) {
-    val isSilent = onRetry != null
-    Source(
-        stringResource(if (isSilent) MR.strings.neiro_tracking_silent else MR.strings.neiro_tracking_no_match),
-        tracker?.let {
-            val words = if (isSilent) MR.strings.neiro_tracking_not_answered else MR.strings.neiro_tracking_not_found_on
-            stringResource(words, it)
-        },
-        Modifier.padding(bottom = 8.dp),
-    )
-    onRetry?.let { Word(stringResource(MR.strings.action_retry), it, color = lookColors.accent) }
-    if (onSearchOn == null) return@Column
-    val other = state.firstTracker.takeIf { tracker == null }
-    val name = if (other == null) MANGABAKA else firstTracker
-    Word(
-        stringResource(MR.strings.neiro_tracking_search_on, name),
-        onClick = { onSearchOn(other) },
-        color = lookColors.accent,
-    )
+    Source(tracker)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 72.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val words = if (onRetry == null) {
+            stringResource(MR.strings.no_results_found)
+        } else {
+            stringResource(MR.strings.exception_unknown_host, tracker?.name ?: MANGABAKA)
+        }
+        Text(
+            text = words,
+            modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = lookColors.ink,
+            style = appLook.fitted(MaterialTheme.typography.bodyMedium, words),
+            textAlign = TextAlign.Center,
+        )
+        onRetry?.let { Word(stringResource(MR.strings.action_retry), it, color = lookColors.accent) }
+        if (onSearchOn == null) return@Column
+        val other = state.firstTracker.takeIf { tracker == null }
+        Word(
+            stringResource(MR.strings.neiro_tracking_search_on, if (other == null) MANGABAKA else firstTracker),
+            onClick = { onSearchOn(other) },
+            color = lookColors.accent,
+        )
+    }
 }
 
-/** Its name, whatever the language. */
-private const val MANGABAKA = "MangaBaka"
 private const val BLANK = 4
 
 /** Room for the top edge some looks give a sheet. */

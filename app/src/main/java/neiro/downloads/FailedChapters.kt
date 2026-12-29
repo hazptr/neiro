@@ -257,14 +257,12 @@ private fun Head(count: Int, isOpen: Boolean, onToggle: () -> Unit, onRemove: ()
         // Under the title where there is no room beside it
         Row(Modifier.padding(start = look.margin - WORD)) {
             HeadWord(
-                text = stringResource(MR.strings.action_remove),
-                said = stringResource(MR.strings.neiro_queue_remove_all),
+                text = stringResource(MR.strings.neiro_queue_remove_all),
                 color = lookColors.mid,
                 onClick = onRemove,
             )
             HeadWord(
-                text = stringResource(MR.strings.action_retry),
-                said = stringResource(MR.strings.neiro_queue_retry_all),
+                text = stringResource(MR.strings.neiro_updates_retry_all),
                 color = lookColors.accent,
                 onClick = onRetry,
             )
@@ -273,7 +271,7 @@ private fun Head(count: Int, isOpen: Boolean, onToggle: () -> Unit, onRemove: ()
 }
 
 @Composable
-private fun HeadWord(text: String, said: String, color: Color, onClick: () -> Unit) {
+private fun HeadWord(text: String, color: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clickable(role = Role.Button, onClick = onClick)
@@ -281,7 +279,7 @@ private fun HeadWord(text: String, said: String, color: Color, onClick: () -> Un
             .padding(horizontal = WORD),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.clearAndSetSemantics { contentDescription = said }) { Answer(text, color) }
+        Answer(text, color)
     }
 }
 

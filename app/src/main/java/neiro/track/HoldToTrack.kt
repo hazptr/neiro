@@ -86,10 +86,7 @@ private fun privateLabel(trackers: List<Tracker>): String? {
     val on = trackers.filter { it.supportsPrivateTracking }.map { it.name }
     return when (on.size) {
         0 -> null
-        trackers.size -> stringResource(MR.strings.neiro_tracking_privately)
-        else -> stringResource(
-            MR.strings.neiro_tracking_privately_on,
-            if (on.size == 2) allOf(on) else on.joinToString(),
-        )
+        trackers.size -> stringResource(MR.strings.action_toggle_private_on)
+        else -> stringResource(MR.strings.neiro_tracking_privately_on, on.joinToString())
     }
 }

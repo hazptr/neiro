@@ -71,6 +71,7 @@ import neiro.oldmusic.action
 import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
 import neiro.track.AutoTracking
+import neiro.track.MANGABAKA
 import neiro.track.MangaBakaFace
 import neiro.track.TrackingQuestionsRoute
 import neiro.updates.LibraryUpdatesRoute
@@ -184,7 +185,7 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         // TalkBack says that it began, not each number
         running = when {
             oldMusic != null -> stringResource(MR.strings.neiro_old_music_running)
-            need is Need.Matching -> stringResource(MR.strings.neiro_matching_mangabaka)
+            need is Need.Matching -> stringResource(MR.strings.neiro_tracking_searching, MANGABAKA)
             need is Need.Matched -> needText(need)
             else -> null
         },
@@ -414,7 +415,7 @@ internal fun needText(need: Need): String = when (need) {
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
     is Need.Matching -> listOf(
-        stringResource(MR.strings.neiro_matching_mangabaka),
+        stringResource(MR.strings.neiro_tracking_searching, MANGABAKA),
         stringResource(MR.strings.neiro_track_progress, need.done, need.total),
     ).dotted()
     is Need.Matched -> stringResource(MR.strings.neiro_matched_mangabaka, need.count, need.total)
@@ -436,7 +437,7 @@ private val Need.action: StringResource
         is Need.Matching, is Need.Matched,
         -> MR.strings.neiro_setup_show
         Need.FolderGone -> MR.strings.neiro_setup_choose
-        Need.NoSpace -> MR.strings.neiro_queue_free_up
+        Need.NoSpace -> MR.strings.neiro_explorer_manage
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
         Need.Tracking -> MR.strings.neiro_tracking_set_up

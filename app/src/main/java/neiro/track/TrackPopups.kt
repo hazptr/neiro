@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,7 +73,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** What a tap in a [TrackPopup] does. */
 internal class PopupActions(
-    val onNo: () -> Unit,
+    val onSearch: () -> Unit,
     val onTrack: (isPrivate: Boolean) -> Unit,
     val onStatus: (ListStatus) -> Unit,
     /** Of 10, 0 for none. */
@@ -80,8 +81,8 @@ internal class PopupActions(
 )
 
 /**
- * The [popup] under the cover of [manga], whose middle is at [cover], in pixels from the start: one question and its
- * answers. It is open by [share]; [tracker] has a tracker's id.
+ * The [popup] under the cover of [manga], whose middle is at [cover], in pixels from the start: the entry found, or what
+ * there is to pick from. It is open by [share]; [tracker] has a tracker's id.
  */
 @Composable
 internal fun TrackPopupPanel(
@@ -98,9 +99,9 @@ internal fun TrackPopupPanel(
     var buttonAt by remember { mutableFloatStateOf(0f) }
     val title = stringResource(
         when (popup) {
-            is TrackPopup.Same -> MR.strings.neiro_tracking_same
-            is TrackPopup.Status -> MR.strings.neiro_tracking_what_status
-            TrackPopup.Score -> MR.strings.neiro_tracking_what_score
+            is TrackPopup.Same -> MR.strings.manga_tracking_tab
+            is TrackPopup.Status -> MR.strings.track_status
+            TrackPopup.Score -> MR.strings.score
         },
     )
     val hasButton = popup is TrackPopup.Same
@@ -114,7 +115,7 @@ internal fun TrackPopupPanel(
             .onPlaced { root = it }
             // What it lies on isn't pressed through it
             .pointerInput(Unit) { detectTapGestures {} }
-            // Apart from the header it is in: the question is read as one
+            // Apart from the header it is in: it is read as one
             .semantics(mergeDescendants = true) {
                 paneTitle = title
                 isTraversalGroup = true
@@ -123,7 +124,7 @@ internal fun TrackPopupPanel(
     ) {
         val tracked = state as? TrackState.Tracked
         when (popup) {
-            is TrackPopup.Same -> Same(popup, title, manga, popup.trackerIds.mapNotNull(tracker), actions) {
+            is TrackPopup.Same -> Same(popup, manga, popup.trackerIds.mapNotNull(tracker), actions) {
                 val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it) ?: return@Same
                 buttonAt = at.y + it.size.height / 2f
             }
@@ -134,18 +135,19 @@ internal fun TrackPopupPanel(
 }
 
 @Composable
-private fun PopupTitle(text: String, modifier: Modifier = Modifier) = Text(
+private fun PopupTitle(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) = Text(
     text = text,
     modifier = modifier,
     color = lookColors.ink,
     style = appLook.fitted(MaterialTheme.typography.titleLarge, text),
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis,
 )
 
-/** Whether an entry is the series, shown so that this can be told. */
+/** An entry that may be the series, shown so that this can be told, and the [trackers] it would go to. */
 @Composable
 private fun Same(
     popup: TrackPopup.Same,
-    title: String,
     manga: Manga,
     trackers: List<Tracker>,
     actions: PopupActions,
@@ -153,37 +155,33 @@ private fun Same(
 ) = Column(Modifier.padding(horizontal = appLook.margin, vertical = TRAY_PAD)) {
     val match = popup.match
     Row(horizontalArrangement = Arrangement.spacedBy(TRAY_PAD)) {
-        Column(Modifier.weight(1f)) {
-            PopupTitle(title)
-            Text(
-                text = match.title,
-                modifier = Modifier.padding(top = 8.dp),
-                color = lookColors.ink,
-                style = appLook.fitted(MaterialTheme.typography.titleMedium, match.title),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val facts = factsOf(match)
-            if (facts.isNotEmpty()) Quiet(facts, Modifier.padding(top = 2.dp), lookColors.ink)
-            BakaWords(
-                stringResource(MR.strings.neiro_tracking_found_by),
-                Modifier.padding(top = 10.dp),
-            )
+        // The logos stand level with the cover's foot
+        Column(Modifier.weight(1f).heightIn(min = 132.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                PopupTitle(match.title, maxLines = 2)
+                val facts = factsOf(match)
+                if (facts.isNotEmpty()) Quiet(facts, Modifier.padding(top = 2.dp))
+                LogoWords(
+                    stringResource(MR.strings.neiro_tracking_via, MANGABAKA),
+                    Modifier.padding(top = 10.dp),
+                )
+            }
+            FlowRow(
+                Modifier.padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) { trackers.forEach { TrackerLogo(it, 28.dp) } }
         }
         EntryCover(match, 88.dp)
     }
     Spacer(Modifier.height(TRAY_PAD))
-    val label = if (trackers.size == 1) {
-        stringResource(MR.strings.neiro_tracking_track_on, trackers[0].name)
-    } else {
-        stringResource(MR.strings.neiro_tracking_track_on_all, trackers.size)
-    }
+    val label = stringResource(MR.strings.action_track)
     val colors = movingCoverColors(manga.asMangaCover())
     HoldToTrack(trackers, onTrack = { actions.onTrack(true) }) { hold ->
         val track = { actions.onTrack(false) }
         appLook.trayButtons(
-            no = stringResource(MR.strings.neiro_tracking_no),
-            onNo = actions.onNo,
+            no = stringResource(MR.strings.action_search),
+            onNo = actions.onSearch,
             button = MainButton(label, null, label, colors.container, colors.content, track, hold = hold),
             modifier = Modifier.onPlaced(onButton),
         )
@@ -315,7 +313,7 @@ private fun StopTrackingDialog(
         } else {
             {
                 LabeledCheckbox(
-                    label = stringResource(MR.strings.neiro_tracking_stop_lists, allOf(names)),
+                    label = stringResource(MR.strings.track_delete_remote_text, names.joinToString()),
                     checked = isOffLists,
                     onCheckedChange = { isOffLists = it },
                 )

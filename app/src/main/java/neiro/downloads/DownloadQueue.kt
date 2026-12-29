@@ -88,7 +88,7 @@ sealed interface QueueStatus {
     /** Said wherever the queue isn't simply running. */
     val text: StringResource?
         get() = when (this) {
-            Paused -> MR.strings.neiro_queue_paused
+            Paused -> MR.strings.download_notifier_download_paused
             Queued -> MR.strings.neiro_queue_queued
             is Waiting -> wait.text
             MobileData -> MR.strings.neiro_queue_mobile_data
