@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -123,6 +124,7 @@ internal fun Toast(
 ) {
     val colors = lookColors
     val style = lookToast(hasAction = action != null)
+    val ink = style.ink.takeOrElse { colors.ink }
     Row(
         modifier.fillMaxWidth().reveal(style.opening).then(style.whole).heightIn(min = 48.dp).height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,7 +135,7 @@ internal fun Toast(
             Text(
                 text = message,
                 modifier = Modifier.padding(start = 16.dp, top = over, end = 16.dp, bottom = over),
-                color = colors.ink,
+                color = ink,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = if (action == null) {
                     4
@@ -156,12 +158,20 @@ internal fun Toast(
                     contentAlignment = Alignment.Center,
                 ) {
                     val label = MaterialTheme.typography.labelLarge
-                    Text(action, color = colors.accent, style = label, maxLines = 2, autoSize = wholeWords(label))
+                    Text(
+                        action,
+                        color = style.accent.takeOrElse {
+                            colors.accent
+                        },
+                        style = label,
+                        maxLines = 2,
+                        autoSize = wholeWords(label),
+                    )
                 }
             }
             if (onClose != null) {
                 IconButton(onClick = onClose) {
-                    Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_close), tint = colors.ink)
+                    Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_close), tint = ink)
                 }
             }
         }

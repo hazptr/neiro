@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -203,7 +202,6 @@ private fun RowScope.Button(
             .weight(animatedWeight)
             .combinedClickable(
                 interactionSource = null,
-                enabled = onClick !== neiro.updates.Unusable,
                 indication = ripple(bounded = false),
                 onLongClick = onLongClick,
                 onClick = onClick,
@@ -217,7 +215,6 @@ private fun RowScope.Button(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = LocalContentColor.current.copy(alpha = if (onClick === neiro.updates.Unusable) 0.38f else 1f),
             )
             AnimatedVisibility(
                 visible = toConfirm,

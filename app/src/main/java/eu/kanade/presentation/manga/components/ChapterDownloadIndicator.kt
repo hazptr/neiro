@@ -222,7 +222,7 @@ private fun DownloadedIndicator(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = neiro.look.lookIcon(neiro.look.LookIcon.CHECK, MaterialSymbols.RoundedFilled.CheckCircle),
+            imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
             contentDescription = stringResource(MR.strings.label_downloaded),
             modifier = Modifier.size(IndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

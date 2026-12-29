@@ -10,8 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 
 /** How a look moves: the times and curves, which a screen picks from and never makes up. */
 @Immutable
@@ -72,14 +76,14 @@ class LookMotion(
     /** One thing is there in place of another. */
     val swap: FiniteAnimationSpec<Float> = tween(SWAP_MS, easing = LinearEasing)
 
-    /** A tab's page, off the next one. */
-    val pageMs = 60f
-
-    /** The status bar, once the reader has slid in under it. */
-    val barsMs = 120L
-
     companion object {
         const val GOES_MS = 60
+
+        /** A tab's page, off the next one. */
+        const val PAGE_MS = 60f
+
+        /** The status bar, once the reader has slid in under it. */
+        const val BARS_MS = 120L
         private const val FOLD_MS = 160
 
         /** A menu is uncovered. */
@@ -87,6 +91,9 @@ class LookMotion(
 
         /** A line is drawn round or under what opens; a dialog opens from its cut. */
         const val DRAW_MS = 200
+
+        /** A page is cut apart. */
+        const val CUT_MS = 200
 
         /** A menu or a dialog fades away. */
         const val AWAY_MS = 120
@@ -99,6 +106,9 @@ class LookMotion(
 
         /** A tick is drawn at the end of a download. */
         const val TICK_MS = 180
+
+        /** A new tick is in the accent. */
+        const val TICK_STAYS_MS = 420L
 
         /** The line rings out, once it is plucked. */
         const val RING_MS = 360
@@ -125,22 +135,22 @@ private class NoBounce(sheetMs: Int, awayMs: Int?) : MotionScheme by MotionSchem
 
     private companion object {
         const val SMALL_MS = 150
-
-        /** Off the screen, where nothing slows down. */
-        val LeaveEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.6f)
     }
 }
+
+/** Off the screen, where nothing slows down. */
+private val LeaveEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.6f)
 
 /**
  * How a page takes the place of the one before, and goes again: [PageMotion] on the app's pages, and the files in
  * `res/anim` on the reader's window and the WebView's, which say the same.
  */
-enum class PageMove(val easing: Easing) {
+enum class PageMove(val easing: Easing, val closing: Easing = easing) {
     /** The two lie side by side and move their whole width. */
     BESIDE(CubicBezierEasing(0.35f, 0f, 0.25f, 1f)),
 
     /** From near its place, over the one before, which stays. */
-    OVER(LookEasing),
+    OVER(LookEasing, closing = LeaveEasing),
     ;
 
     companion object {
@@ -171,6 +181,22 @@ suspend fun eachFrame(step: (millis: Float) -> Boolean) {
             step(millis / (scale?.scaleFactor ?: 1f))
         }
     } while (goesOn)
+}
+
+/**
+ * Calls [step] as [eachFrame] does and draws this again each time, then [atEnd]. Null where animations are off: nothing
+ * runs then, and what is drawn has to be as it is in the end.
+ */
+fun DrawModifierNode.eachDraw(atEnd: suspend () -> Unit = {}, step: (millis: Float) -> Boolean): Job? {
+    val scope = node.coroutineScope
+    if (scope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return null
+    return scope.launch {
+        eachFrame {
+            invalidateDraw()
+            step(it)
+        }
+        atEnd()
+    }
 }
 
 internal const val FRAME_MS = 1000 / 60f

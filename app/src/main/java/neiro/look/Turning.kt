@@ -7,8 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 
 /**
  * [value], on its way there from the one before by [spec] and [mix]. For lists, where next to nothing ever changes: until
@@ -29,10 +27,6 @@ internal fun <T> rememberTurning(value: T, spec: FiniteAnimationSpec<Float>, mix
     return turning.now
 }
 
-/** [color], which fades into another. */
-@Composable
-internal fun turningColor(color: Color): Color = rememberTurning(color, lookMotion.swap, ::lerp)()
-
 /** The ms since [isOn] last changed, up to [millis], infinite at rest. Read it while drawing. */
 @Composable
 internal fun rememberSince(isOn: Boolean, millis: Int): () -> Float {
@@ -40,6 +34,7 @@ internal fun rememberSince(isOn: Boolean, millis: Int): () -> Float {
     if (since.isOn != isOn) {
         since.isOn = isOn
         since.count++
+        since.spent.floatValue = 0f
     }
     if (since.count > 0) {
         LaunchedEffect(since.count) {

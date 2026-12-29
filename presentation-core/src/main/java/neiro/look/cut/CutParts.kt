@@ -86,7 +86,6 @@ import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.cut.Back
 import mihon.icons.custommaterialsymbols.cut.Bookmark
 import mihon.icons.custommaterialsymbols.cut.Browse
-import mihon.icons.custommaterialsymbols.cut.Check
 import mihon.icons.custommaterialsymbols.cut.Download
 import mihon.icons.custommaterialsymbols.cut.FavouriteOff
 import mihon.icons.custommaterialsymbols.cut.Filter
@@ -766,7 +765,6 @@ internal object CutParts : LookParts() {
             LookIcon.BOOKMARK -> Bookmark
             LookIcon.FAVOURITE -> FavouriteOff
             LookIcon.BACK -> MirroredBack
-            LookIcon.CHECK -> Check
         }
     }
 }

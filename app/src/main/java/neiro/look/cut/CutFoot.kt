@@ -14,6 +14,7 @@ import neiro.look.FOOT_SIDE
 import neiro.look.Foot
 import neiro.look.FootAction
 import neiro.look.FootText
+import neiro.look.LookMotion
 import neiro.look.doneOf
 import neiro.look.lookColors
 import neiro.look.rememberSince
@@ -36,7 +37,9 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
             FOOT_SIDE + lean,
             colors.accent,
             CutType.small,
-            Modifier.parts(rememberSince(foot.start.active, CUT_MS)).panel(colors.tone, start = foot.isStartInside),
+            Modifier.parts(
+                rememberSince(foot.start.active, LookMotion.CUT_MS),
+            ).panel(colors.tone, start = foot.isStartInside),
             isLow = true,
         )
         val button = foot.button
@@ -74,8 +77,8 @@ private fun Modifier.parts(since: () -> Float): Modifier {
     val side = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -1 else 1
     return graphicsLayer {
         val spent = since()
-        if (spent >= CUT_MS) return@graphicsLayer
-        val out = 7.dp.toPx() * sin(PI.toFloat() * doneOf(spent, CUT_MS))
+        if (spent >= LookMotion.CUT_MS) return@graphicsLayer
+        val out = 7.dp.toPx() * sin(PI.toFloat() * doneOf(spent, LookMotion.CUT_MS))
         translationX = out * side
     }
 }

@@ -64,7 +64,7 @@ internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, side
             }
         }
     }
-    val read by animateFloatAsState(share, tween(LINE_MOVE_MS, easing = LookEasing), label = "read")
+    val read by animateFloatAsState(share, lookMotion.slide(), label = "read")
     return Modifier.drawWithContent {
         drawContent()
         fromStart { way(read, size.height, color, rule, 6.dp) }

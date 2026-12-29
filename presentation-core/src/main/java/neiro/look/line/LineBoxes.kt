@@ -47,6 +47,7 @@ import neiro.look.LookEasing
 import neiro.look.LookField
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.lookMotion
 
 // What the app puts in boxes, without them
 
@@ -205,7 +206,7 @@ internal fun LineFloatingButton(
 @Composable
 internal fun lineField(focused: Boolean): LookField {
     val colors = lookColors
-    val lift by animateFloatAsState(if (focused) 1f else 0f, tween(LINE_MOVE_MS, easing = LookEasing), label = "field")
+    val lift by animateFloatAsState(if (focused) 1f else 0f, lookMotion.slide(), label = "field")
     return LookField(
         container = Color.Transparent,
         shape = RectangleShape,

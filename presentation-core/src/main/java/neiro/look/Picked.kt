@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -17,7 +16,6 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 /** How something shows that it is picked. */
 abstract class PickMark(
@@ -98,13 +96,8 @@ private class PickedNode(isPicked: Boolean, private var mark: PickMark) :
         if (isPicked == part.isPicked) return
         part.turn(isPicked, isTouched(), mark)
         job?.cancel()
-        if (coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return part.end()
-        job = coroutineScope.launch {
-            eachFrame { millis ->
-                invalidateDraw()
-                part.goOn(millis)
-            }
-        }
+        job = eachDraw(step = part::goOn)
+        if (job == null) part.end()
     }
 
     override fun ContentDrawScope.draw() {

@@ -1,6 +1,7 @@
 package neiro.look
 
 import androidx.annotation.StyleRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +47,10 @@ fun DropdownMenuPopup(
     properties: PopupProperties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // A closed menu costs next to nothing: there is one in each row
+    var isThere by remember { mutableStateOf(expanded) }
+    if (expanded) isThere = true
+    if (!isThere) return
     val opening = LocalLookParts.current.menuOpening { popupPositionProvider.transformOrigin }
     if (opening == null) {
         MaterialDropdownMenuPopup(
@@ -57,18 +63,10 @@ fun DropdownMenuPopup(
         return
     }
     val alpha = remember { Animatable(1f) }
-    var isThere by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
-        if (expanded) {
-            isThere = true
-            alpha.animateTo(1f, fadesAway)
-        } else if (isThere) {
-            alpha.animateTo(0f, fadesAway)
-            isThere = false
-            alpha.snapTo(1f)
-        }
+        alpha.animateTo(if (expanded) 1f else 0f, fadesAway)
+        if (!expanded) isThere = false
     }
-    if (!expanded && !isThere) return
     Popup(popupPositionProvider, onDismissRequest, properties) {
         Column(
             modifier = Modifier
@@ -155,3 +153,14 @@ fun lookPaneFade(isIn: Boolean, or: FiniteAnimationSpec<Float>): FiniteAnimation
 }
 
 private val fadesAway: FiniteAnimationSpec<Float> = tween(LookMotion.AWAY_MS, easing = LinearEasing)
+
+/**
+ * Goes on the pages of a sheet with tabs: it grows and shrinks from one to the next. Until then it is as high as its
+ * page at once, for a sheet begins to rise anew with every change of its height.
+ */
+@Composable
+fun sizeOfTab(pager: PagerState): Modifier {
+    val hasTurned = remember(pager) { booleanArrayOf(false) }
+    if (pager.isScrollInProgress) hasTurned[0] = true
+    return if (hasTurned[0]) Modifier.animateContentSize(lookMotion.scheme.fastSpatialSpec()) else Modifier
+}

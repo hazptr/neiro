@@ -18,7 +18,6 @@ import neiro.look.ChapterNumber
 import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.rememberTurning
-import neiro.look.turningColor
 
 /** The number is the row's picture: large, on the series' colour where reading goes on, with how far along the foot. */
 @Composable
@@ -45,12 +44,10 @@ internal fun CutNumber(number: ChapterNumber) {
         Text(
             text = text,
             modifier = Modifier.clearAndSetSemantics {},
-            color = if (number.isHere) {
-                number.content
-            } else {
-                turningColor(
-                    if (number.isQuiet) colors.done else colors.ink,
-                )
+            color = when {
+                number.isHere -> number.content
+                number.isQuiet -> colors.done
+                else -> colors.ink
             },
             style = CutType.number.sized(
                 size.sp,

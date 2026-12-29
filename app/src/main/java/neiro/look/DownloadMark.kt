@@ -1,7 +1,6 @@
 package neiro.look
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -21,10 +20,10 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import neiro.look.LookMotion.Companion.FILL_MS
 import neiro.look.LookMotion.Companion.SWAP_MS
 import neiro.look.LookMotion.Companion.TICK_MS
+import neiro.look.LookMotion.Companion.TICK_STAYS_MS
 
 /** Where a chapter's download is. */
 internal enum class DownloadStep { NONE, WAITS, RUNS, DONE }
@@ -99,8 +98,7 @@ private class DownloadNode(
         if (!isNew) return
         job?.cancel()
         settle()
-        val isStill = coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-        if (isReused || isStill) return
+        if (isReused) return
         when {
             step == DownloadStep.DONE && was != DownloadStep.NONE -> tick()
             step == DownloadStep.RUNS -> fill(if (was == DownloadStep.RUNS) from else 0f)
@@ -114,44 +112,31 @@ private class DownloadNode(
     }
 
     private fun fill(from: Float) {
-        share = from
-        move { spent ->
+        var spent = 0f
+        job = eachDraw { millis ->
+            spent += millis
             share = from + (goal - from) * doneOf(spent, FILL_MS)
             spent < FILL_MS
-        }
+        } ?: return
+        share = from
     }
 
     private fun tick() {
-        risen = 0f
-        fresh = 1f
-        move(
-            then = {
-                delay(TICK_STAYS_MS)
-                goOn { spent ->
-                    fresh = 1 - (spent / SWAP_MS).coerceAtMost(1f)
-                    spent < SWAP_MS
-                }
-            },
-        ) { spent ->
+        var spent = 0f
+        val fade = suspend {
+            delay(TICK_STAYS_MS)
+            job = eachDraw { millis ->
+                fresh = (fresh - millis / SWAP_MS).coerceAtLeast(0f)
+                fresh > 0f
+            }
+        }
+        job = eachDraw(atEnd = fade) { millis ->
+            spent += millis
             risen = doneOf(spent, TICK_MS)
             spent < TICK_MS
-        }
-    }
-
-    private fun move(then: suspend () -> Unit = {}, step: (spent: Float) -> Boolean) {
-        job = coroutineScope.launch {
-            goOn(step)
-            then()
-        }
-    }
-
-    private suspend fun goOn(step: (spent: Float) -> Boolean) {
-        var spent = 0f
-        eachFrame { millis ->
-            spent += millis
-            invalidateDraw()
-            step(spent)
-        }
+        } ?: return
+        risen = 0f
+        fresh = 1f
     }
 
     override fun ContentDrawScope.draw() {
@@ -192,6 +177,3 @@ internal fun DrawScope.shape(shape: Path, color: Color, alpha: Float = 1f, side:
     scale(size.width / side, pivot = Offset.Zero) {
         translate(top = down) { drawPath(shape, color, alpha) }
     }
-
-/** How long a new tick is in the accent. */
-private const val TICK_STAYS_MS = 420L
