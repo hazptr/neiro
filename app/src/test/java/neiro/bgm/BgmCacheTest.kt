@@ -167,6 +167,20 @@ class BgmCacheTest {
     }
 
     @Test
+    fun `the player gets what the server says of a track`() {
+        val source = RangeSource(ByteArray(10)).apply { release.countDown() }
+        val cache = BgmCache(lazyOf(simpleCache))
+        val track = BgmTrack.online(Page(musicKey = "theme"), source.id)!!
+        val dataSource = cache.dataSourceFactory(track, source).createDataSource()
+        try {
+            dataSource.open(DataSpec.Builder().setUri(cache.streamUri(track)).setKey(cache.keyOf(track.id)).build())
+            dataSource.responseHeaders["Content-Type"] shouldBe listOf("audio/mpeg; charset=binary")
+        } finally {
+            dataSource.close()
+        }
+    }
+
+    @Test
     fun `a page's preload hands its track to the loader scope instead of holding the page`() = runBlocking<Unit> {
         val bytes = ByteArray(1_455_174) { it.toByte() }
         val source = RangeSource(bytes)

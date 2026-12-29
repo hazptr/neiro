@@ -142,6 +142,9 @@ class BgmCache internal constructor(cache: Lazy<Cache>) {
     private inner class StreamingDataSource(private val inner: CacheDataSource) : DataSource by inner {
         private var key: String? = null
 
+        /** Not delegated by itself, as Java gives it a default. */
+        override fun getResponseHeaders(): Map<String, List<String>> = inner.responseHeaders
+
         override fun open(dataSpec: DataSpec): Long {
             val key = dataSpec.key
             this.key = key

@@ -3,7 +3,6 @@ app/src/main/java/neiro/app/LauncherIcon.kt UnsafeCallOnNullableType LauncherIco
 app/src/main/java/neiro/app/NewIntents.kt LambdaParameterInRestartableEffect take: (Intent) -> Unit
 app/src/main/java/neiro/backup/DocumentsBackups.kt SuspendFunSwallowedCancellation DocumentsBackups$catch (e: Throwable) { shelf.delete(file) throw e }
 app/src/main/java/neiro/bgm/ArchiveTrackDataSource.kt UnsafeCallOnNullableType ArchiveTrackDataSource$reader!!
-app/src/main/java/neiro/bgm/BgmCache.kt IgnoredJavaDefaultMethod BgmCache.StreamingDataSource$DataSource by inner
 app/src/main/java/neiro/bgm/BgmCache.kt SuspendFunSwallowedCancellation BgmCache$catch (e: Throwable) { if (e is CancellationException) throw e markFailed(track.id) logcat(LogPriority.WARN, e) { "[BGM] failed to warm track ${track.i
 app/src/main/java/neiro/bgm/ChapterAudioSupport.kt SuspendFunSwallowedCancellation ChapterAudioSupport$catch (e: Throwable) { file.delete() throw e }
 app/src/main/java/neiro/bgm/ChapterAudioSupport.kt UnsafeCallOnNullableType ChapterAudioSupport$BgmTrack.online(pageList[pages.first()], download.source.id)!!
