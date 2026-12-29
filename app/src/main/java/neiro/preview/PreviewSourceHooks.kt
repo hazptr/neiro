@@ -48,6 +48,8 @@ class PreviewSourceHooks(
                 autoTracking.value.onNewId(manga.id)
             }
             if (updated.trackers.isEmpty()) sourceAsked.add(manga.id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "Couldn't apply the source's tracker ids" }
         }
@@ -66,8 +68,9 @@ class PreviewSourceHooks(
         discover.onUpdated(manga)
         try {
             if (chapters) updates.succeeded(manga.id, Clock.System.now().toEpochMilliseconds())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Couldn't clear the series' failed update" }
         }
         try {
@@ -75,8 +78,9 @@ class PreviewSourceHooks(
             if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
             val mode = mangaRepository.getMangaById(manga.id).preferredReadingMode?.toReaderMode() ?: return
             setMangaViewerFlags.awaitSetReadingMode(manga.id, mode.flagValue.toLong())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Couldn't apply the source's reading mode" }
         }
     }

@@ -321,8 +321,6 @@ app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.corouti
 app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.coroutines.flow.first
 app/src/main/java/neiro/preview/LegacyPreviewBackup.kt UnusedPrivateFunction LegacyPreviewBackup$private fun BackupChapter.fill
 app/src/main/java/neiro/preview/PreviewChapterRow.kt UnusedImport import androidx.compose.foundation.background
-app/src/main/java/neiro/preview/PreviewSourceHooks.kt SuspendFunSwallowedCancellation PreviewSourceHooks$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "Couldn't clear the series' failed update" } }
-app/src/main/java/neiro/preview/PreviewSourceHooks.kt SuspendFunSwallowedCancellation PreviewSourceHooks$catch (e: Throwable) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "Couldn't apply the source's tracker ids or read
 app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute( "CREATE TABLE IF NOT EXISTS $TRIES_TABLE(manga_id INTEGER NOT NULL PRIMARY KEY, tries INTEGER NOT NULL)", )
 app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute( "INSERT INTO $TRIES_TABLE(manga_id, tries) VALUES (?, 1) " + "ON CONFLICT(manga_id) DO UPDATE SET tries = tries + 1", mangaId, )
 app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute("DELETE FROM $it WHERE manga_id = ?", mangaId)
