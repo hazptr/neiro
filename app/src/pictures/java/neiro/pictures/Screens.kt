@@ -226,6 +226,11 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-row-searching" to { Tracks(tracked(2, adding = Adding(isSearching = true), canUndo = true)) },
     "track-row-added" to
         { Tracks(tracked(2, 1, 3, adding = Adding(isSearching = false, listOf(1, 3)), canUndo = true)) },
+    "track-row-tracking" to { Tracks(waiting(2, 1, isWorking = true)) },
+    "track-row-queued" to { Tracks(waiting(2, 1)) },
+    "track-row-first" to { Tracks(waiting(2, 1, 3, 7, isListed = true)) },
+    "track-row-tracking-narrow" to { Tracks(waiting(2, 1, 3, 4, 5, 7, 10, isWorking = true)) },
+    "track-row-first-narrow" to { Tracks(waiting(2, 1, 3, 4, 5, 7, 10, isListed = true)) },
     "track-row-narrow" to {
         val adding = Adding(isSearching = true)
         Tracks(tracked(2, 1, 3, 4, 7, status = ListStatus.PLAN_TO_READ, adding = adding, canUndo = true))

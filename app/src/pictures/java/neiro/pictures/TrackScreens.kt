@@ -86,6 +86,24 @@ internal fun tracked(
     return TrackState.Tracked(tracks, tracks.first(), status, points, adding, canUndo)
 }
 
+/** On none of the lists of [on] yet; or on that of its first, where [isListed]. */
+internal fun waiting(vararg on: Long, isWorking: Boolean = false, isListed: Boolean = false): TrackState.Tracked {
+    val tracks = on.map { StoryTrack(it, MangaTracker.AniList, status = null, place = null, score = null) }
+    if (!isListed) {
+        return TrackState.Tracked(
+            on = tracks,
+            furthest = tracks.first(),
+            status = null,
+            points = null,
+            canUndo = true,
+            isWaiting = true,
+            isWorking = isWorking,
+        )
+    }
+    val first = tracks.first().copy(status = ListStatus.READING.label, place = 14.0)
+    return TrackState.Tracked(listOf(first) + tracks.drop(1), first, ListStatus.READING, points = null, canUndo = true)
+}
+
 /** The series' page with its tracking in [state], and [popup] open. */
 @Composable
 internal fun Tracks(state: TrackState, popup: TrackPopup? = null) = LoggedIn(listOf(1, 2)) {

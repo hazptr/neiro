@@ -25,8 +25,10 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.AppCoroutineScope
@@ -219,7 +221,11 @@ class SeriesTracking internal constructor(
             )
             Basis.NotFound -> emit(TrackState.Untracked(lookup = Lookup.NoMatch))
             is Basis.On -> emitAll(
-                combine(adding, app.auto.canUndo(mangaId)) { adding, canUndo ->
+                combine(
+                    adding,
+                    app.auto.canUndo(mangaId),
+                    if (basis.isWaiting) isWorking() else flowOf(false),
+                ) { adding, canUndo, isWorking ->
                     val status = ListStatus.of(basis.furthest.status)
                     TrackState.Tracked(
                         basis.tracks,
@@ -229,6 +235,7 @@ class SeriesTracking internal constructor(
                         adding,
                         canUndo,
                         basis.isWaiting,
+                        isWorking,
                     )
                 },
             )
@@ -240,6 +247,17 @@ class SeriesTracking internal constructor(
             )
         }
     }
+
+    /** Whether a series that waits is being put on the lists: a while from now and from each start, as it may take long. */
+    private fun isWorking(): Flow<Boolean> = AutoTrackingWorker.isRunning(app.context).withoutGaps().withIndex()
+        .transformLatest { (at, isRunning) ->
+            val isAboutToRun = at == 0 && app.context.isOnline()
+            if (isRunning || isAboutToRun) {
+                emit(true)
+                delay(if (isRunning) WORKING else STARTING)
+            }
+            emit(false)
+        }.distinctUntilChanged()
 
     private fun lookup(basis: Basis.Unnamed): Flow<Lookup> = flow {
         val manga = app.getManga.await(mangaId) ?: return@flow
@@ -455,5 +473,9 @@ class SeriesTracking internal constructor(
         val QUICK = 500.milliseconds
         val SHOWN = 600.milliseconds
         val SOURCE_WAIT = 5.seconds
+
+        /** How long a series that waits is said to be worked on, and before the work has started. */
+        val WORKING = 10.seconds
+        val STARTING = 2.seconds
     }
 }

@@ -8,7 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 19
 ### Fixed
 - Refresh metadata was recommended for series it couldn't help with your trackers.
-- Series page: a series that isn't on your lists yet says Queued, not Reading.
+- Series page: while a series isn't on your lists yet it says Tracking or Queued, not Reading, and those trackers are dimmed.
 - Home: Try next went back to its start when you came back.
 - Browse: opening the filters of a search says when some couldn't be applied.
 - Series page: could stall for a moment when you deleted downloads.

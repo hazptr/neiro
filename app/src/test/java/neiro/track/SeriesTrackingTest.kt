@@ -359,7 +359,90 @@ class SeriesTrackingTest {
         val now = after(1).shouldBeInstanceOf<TrackState.Tracked>()
         now.isWaiting.shouldBeFalse()
         now.on.map { it.trackerId } shouldBe listOf(1L, 2L)
+        now.isWorking.shouldBeFalse()
         now.furthest.trackerId shouldBe 2
+        // Those that aren't there yet are dimmed
+        now.on.map { it.place } shouldBe listOf(null, 0.0)
+    }
+
+    /** Whether the row says Tracking, and not Queued. */
+    private fun isWorking(): Boolean {
+        val state = page.state.value.shouldBeInstanceOf<TrackState.Tracked>()
+        state.isWaiting.shouldBeTrue()
+        return state.isWorking
+    }
+
+    @Test
+    fun `it is Tracking for a while from the tap, then for longer from each start of the work`() = test(
+        AniList to "5",
+    ) {
+        open()
+        page.track()
+        after(1)
+        isWorking() shouldBe true
+        after(1_990)
+        isWorking() shouldBe true
+        after(20)
+        isWorking() shouldBe false
+
+        world.isRunning.value = true
+        after(9_990)
+        isWorking() shouldBe true
+        after(20)
+        isWorking() shouldBe false
+
+        // It stops, and is started again
+        world.isRunning.value = false
+        after(60_000)
+        isWorking() shouldBe false
+        world.isRunning.value = true
+        after(1)
+        isWorking() shouldBe true
+        // One start after another is no stop
+        world.isRunning.value = false
+        after(1_000)
+        world.isRunning.value = true
+        after(3_000)
+        isWorking() shouldBe true
+        world.isRunning.value = false
+        after(2_010)
+        isWorking() shouldBe false
+    }
+
+    @Test
+    fun `work that runs already counts from when the series waits, or its page opens`() = test(AniList to "5") {
+        world.isRunning.value = true
+        open()
+        after(60_000)
+        page.track()
+        after(9_990)
+        isWorking() shouldBe true
+        after(20)
+        isWorking() shouldBe false
+        page.close()
+        newPage()
+        open()
+        after(9_980)
+        isWorking() shouldBe true
+        after(30)
+        isWorking() shouldBe false
+    }
+
+    @Test
+    fun `offline it is Queued at once, and can be undone, also on a later visit`() = test(AniList to "5") {
+        world.isOnline = false
+        open()
+        page.track()
+        after(1)
+        isWorking() shouldBe false
+        page.close()
+        newPage()
+        open().shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
+        isWorking() shouldBe false
+        page.undo()
+        after(1) shouldBe TrackState.Untracked(listOf(2), named = listOf(2))
+        work()
+        world.linked().shouldBeEmpty()
     }
 
     @Test

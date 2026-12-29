@@ -5,10 +5,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -26,8 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -81,6 +87,7 @@ import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.localDigits
 import neiro.look.lookColors
+import neiro.look.lookCoverShape
 import neiro.look.lookMotion
 import neiro.look.uncovered
 import neiro.story.HEADER_COVER
@@ -406,14 +413,17 @@ private fun WorkingWords(
     }
 }
 
-/** The trackers it is on, how it stands there, and Undo until the page is left, then the score and what else there is. */
+/**
+ * The trackers it is on or about to be, how it stands there, and Undo until the page is left, then the score and what
+ * else there is.
+ */
 @Composable
 private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     val page = story.tracking
     val ids = state.on.map { it.trackerId }
-    val trackers = ids.mapNotNull(page::tracker)
-    val names = trackers.map { it.name }
+    val (listed, waiting) = state.on.partition { it.place != null }
     val label = when {
+        state.isWorking -> MR.strings.manga_tracking_tab
         state.isWaiting -> MR.strings.neiro_queue_queued
         else ->
             state.status?.label ?: state.furthest.status
@@ -423,22 +433,20 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
                     MR.strings.plan_to_read
                 }
     }
-    val status = stringResource(label)
-    val said = (listOf(stringResource(MR.strings.manga_tracking_tab)) + names + status).joinToString()
+    val status = TrackedWord(stringResource(label), state.isWaiting, state.isWorking)
     val score = stringResource(MR.strings.score)
     val each = story.actions.onTracking
     RowParts(
-        logos = { trackers.forEach { TrackerLogo(it, LOGO, Modifier.clearAndSetSemantics {}) } },
+        logos = { state.on.forEach { on -> page.tracker(on.trackerId)?.let { ListLogo(it, on.place != null) } } },
         status = {
-            val isSaid = Modifier.semantics {
-                contentDescription = said
-                liveRegion = LiveRegionMode.Polite
-            }
-            if (state.isWaiting) {
-                WorkingWords(status, isWorking = false, isSaid.padding(start = 12.dp), lookColors.mid, maxLines = 1)
-                return@RowParts
-            }
-            Word("$status ›", onClick = { page.askStatus(opens = { story.openPopup(it) }, orElse = each) }, isSaid)
+            val said = buildList {
+                add(stringResource(MR.strings.manga_tracking_tab))
+                addAll(page.namesOf(listed.map { it.trackerId }))
+                if (!state.isWaiting) add(status.word)
+                addAll(page.namesOf(waiting.map { it.trackerId }))
+                if (waiting.isNotEmpty() && !state.isWorking) add(stringResource(MR.strings.neiro_queue_queued))
+            }.joinToString()
+            StatusWord(status, said) { page.askStatus(opens = { story.openPopup(it) }, orElse = each) }
         },
         score = {
             if (state.canUndo || state.isWaiting || !page.hasScore(ids)) return@RowParts
@@ -449,7 +457,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
                 Modifier.semantics { contentDescription = if (points == null) score else "$score $points" },
             )
         },
-        baka = { if (state.canUndo) AddedByBaka(state.adding, page, each) },
+        baka = { if (state.canUndo && !state.isWaiting) AddedByBaka(state.adding, page, each) },
         end = {
             if (state.canUndo) {
                 Word(
@@ -471,6 +479,56 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
             }
         },
     )
+}
+
+/** What [TrackedRow] says: a status, or that it waits for the lists. */
+private data class TrackedWord(val word: String, val isWaiting: Boolean, val isWorking: Boolean)
+
+/** [status], which opens the statuses by [onAsk] once there is one, and fades where that changes. TalkBack says [said]. */
+@Composable
+private fun StatusWord(status: TrackedWord, said: String, onAsk: () -> Unit) {
+    var hasQueued by remember { mutableStateOf(false) }
+    if (status.isWaiting && !status.isWorking) SideEffect { hasQueued = true }
+    Box(
+        Modifier.semantics {
+            contentDescription = said
+            // Another try is no news
+            if (!status.isWorking || !hasQueued) liveRegion = LiveRegionMode.Polite
+            if (!status.isWaiting) {
+                role = Role.Button
+                onClick {
+                    onAsk()
+                    true
+                }
+            }
+        },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        updateTransition(status, label = "status").Crossfade(
+            modifier = Modifier.clearAndSetSemantics {},
+            animationSpec = lookMotion.swap,
+            contentKey = { it.isWaiting to it.isWorking },
+        ) { shown ->
+            if (shown.isWaiting) {
+                Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), Alignment.CenterStart) {
+                    WorkingWords(shown.word, shown.isWorking, color = lookColors.mid, maxLines = 1)
+                }
+            } else {
+                Word("${shown.word} ›", onClick = onAsk)
+            }
+        }
+    }
+}
+
+/** The logo of [tracker], dimmed until the series is on the list there. */
+@Composable
+private fun ListLogo(tracker: Tracker, isListed: Boolean) {
+    val shown by animateFloatAsState(if (isListed) 1f else DIMMED, lookMotion.swap, label = "logo")
+    val shape = lookCoverShape(or = MaterialTheme.shapes.small)
+    // It lies on the one before it, which isn't to be seen through it
+    Box(Modifier.clearAndSetSemantics {}.background(if (shown < 1f) lookColors.bg else Color.Transparent, shape)) {
+        TrackerLogo(tracker, LOGO, Modifier.graphicsLayer { alpha = shown })
+    }
 }
 
 private fun menuOf(page: PageTracking, on: List<Long>, each: () -> Unit) = listOfNotNull(
@@ -611,6 +669,7 @@ private const val STILL_FRAMES = 3
 private val ROW_TOP = 12.dp
 private val ROW = 48.dp
 private val LOGO = 28.dp
+private const val DIMMED = 0.4f
 
 /** How much of a logo is in sight under the next one at least. */
 private val LEAST_STEP = 10.dp
