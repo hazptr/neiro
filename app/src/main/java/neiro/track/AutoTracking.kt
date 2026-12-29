@@ -254,7 +254,12 @@ class AutoTracking(
     /** Links the series [mangaId] to [picks], as soon as there is a connection. */
     fun track(mangaId: Long, picks: List<Pick>) {
         if (picks.any { it.isChange }) onVisit(mangaId) { it.copy(made = null) }
-        change(mangaId) { all -> all.filter { old -> picks.none { it.trackerId == old.trackerId } } + picks }
+        change(mangaId) { all ->
+            val (replaced, others) = all.partition { old -> picks.any { it.trackerId == old.trackerId } }
+            // One not linked yet stays as private as one that is
+            val private = replaced.filter { it.isPrivate && !it.hasFailed }.map { it.trackerId }
+            others + picks.map { if (it.trackerId in private) it.copy(isPrivate = true) else it }
+        }
         AutoTrackingWorker.start(context)
     }
 

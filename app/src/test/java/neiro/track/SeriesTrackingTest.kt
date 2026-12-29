@@ -4,10 +4,13 @@ import dev.icerock.moko.resources.StringResource
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,9 +32,11 @@ import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.Kitsu
 import tachiyomi.domain.manga.model.MangaTracker.MangaBaka
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
+import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
 import java.io.IOException
+import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /** What the page of a series shows, when, and what comes of the taps on it. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -441,6 +446,45 @@ class SeriesTrackingTest {
         after(1)
         work()
         world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+    }
+
+    @Test
+    fun `another match is private where the one before was, and public where that was`() = test {
+        val shikimori = world.shikimori
+        every { shikimori.supportsPrivateTracking } returns true
+        world.loggedIn.value = listOf(world.aniList, shikimori)
+        world.links.value = listOf(world.link(1, 2, 5, isPrivate = true), world.link(1, 4, 6))
+        val sent = ArrayList<Pair<Long, Boolean>>()
+        for (tracker in listOf(world.aniList, shikimori)) {
+            coEvery { tracker.bind(any(), any()) } answers {
+                firstArg<DbTrack>().also { sent += it.tracker_id to it.private }
+            }
+        }
+        open()
+        page.track(Match.of(world.entry(aniList = 7, shikimori = 8)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L, 4L to 8L)
+        sent shouldContainExactlyInAnyOrder listOf(2L to true, 4L to false)
+
+        sent.clear()
+        page.trackOn(2, Match.of(AniList, world.found(2, 9)))
+        page.trackOn(4, Match.of(Shikimori, world.found(4, 9)))
+        after(1)
+        work()
+        sent shouldContainExactlyInAnyOrder listOf(2L to true, 4L to false)
+    }
+
+    @Test
+    fun `another match before the private one is linked is private too`() = test {
+        open()
+        page.track(Match.of(world.entry(aniList = 5)), isPrivate = true)
+        after(1)
+        page.track(Match.of(world.entry(aniList = 7)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L)
+        world.links.value.single().private.shouldBeTrue()
     }
 
     @Test
