@@ -1,0 +1,505 @@
+app/src/main/java/neiro/app/EdgeToEdge.kt KotlinWarning EdgeToEdge$setDecorFitsSystemWindows
+app/src/main/java/neiro/app/LauncherIcon.kt UnsafeCallOnNullableType LauncherIconSwitch$context.getSystemService<ActivityManager>()!!
+app/src/main/java/neiro/app/NewIntents.kt LambdaParameterInRestartableEffect take: (Intent) -> Unit
+app/src/main/java/neiro/backup/DocumentsBackups.kt SuspendFunSwallowedCancellation DocumentsBackups$catch (e: Throwable) { shelf.delete(file) throw e }
+app/src/main/java/neiro/bgm/ArchiveTrackDataSource.kt UnsafeCallOnNullableType ArchiveTrackDataSource$reader!!
+app/src/main/java/neiro/bgm/BgmCache.kt IgnoredJavaDefaultMethod BgmCache.StreamingDataSource$DataSource by inner
+app/src/main/java/neiro/bgm/BgmCache.kt SuspendFunSwallowedCancellation BgmCache$catch (e: Throwable) { if (e is CancellationException) throw e markFailed(track.id) logcat(LogPriority.WARN, e) { "[BGM] failed to warm track ${track.i
+app/src/main/java/neiro/bgm/ChapterAudioSupport.kt SuspendFunSwallowedCancellation ChapterAudioSupport$catch (e: Throwable) { file.delete() throw e }
+app/src/main/java/neiro/bgm/ChapterAudioSupport.kt UnsafeCallOnNullableType ChapterAudioSupport$BgmTrack.online(pageList[pages.first()], download.source.id)!!
+app/src/main/java/neiro/bgm/ChapterAudioSupport.kt UnsafeCallOnNullableType ChapterAudioSupport$tmpDir.createFile("$name.tmp")!!
+app/src/main/java/neiro/bgm/MusicDataSource.kt ForbiddenMethodCall MusicDataSource$runBlocking { request() }
+app/src/main/java/neiro/bgm/ReaderBgmMuteButton.kt UnusedPrivateFunction @PreviewLightDark @Composable private fun ReaderBgmMuteButtonPreview
+app/src/main/java/neiro/browse/BrowseFound.kt LambdaParameterInRestartableEffect work: () -> T
+app/src/main/java/neiro/browse/BrowseHome.kt UnusedImport import tachiyomi.presentation.core.components.material.padding
+app/src/main/java/neiro/browse/BrowseHomeContent.kt UnsafeCallOnNullableType pkgName!!
+app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedImport import kotlinx.coroutines.flow.map
+app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedPrivateProperty BrowseHomeViewModel$val
+app/src/main/java/neiro/browse/BrowseModel.kt KotlinWarning add(MULTI, SourceEntry.Multi(pkgName, extensionOf.getValue(ordered.first().id).second, ordered))
+app/src/main/java/neiro/browse/BrowseModel.kt KotlinWarning add(OTHER, it)
+app/src/main/java/neiro/browse/BrowseModel.kt KotlinWarning add(group, SourceEntry.Single(source, pkgName))
+app/src/main/java/neiro/browse/BrowseModel.kt KotlinWarning sources.find { it.isLocal() }?.let { add(OTHER, SourceEntry.Single(it, null)) }
+app/src/main/java/neiro/browse/BrowseModel.kt UnsafeCallOnNullableType entry!!
+app/src/main/java/neiro/browse/BrowseModel.kt UnsafeCallOnNullableType extension!!
+app/src/main/java/neiro/browse/BrowseSearchContent.kt KotlinWarning lang
+app/src/main/java/neiro/browse/BrowseSearchContent.kt UnsafeCallOnNullableType storeLanguage!!
+app/src/main/java/neiro/browse/BrowseSearchContent.kt UnsafeCallOnNullableType storeLanguage!!
+app/src/main/java/neiro/browse/BrowseSheets.kt LambdaParameterInRestartableEffect onDismissRequest: () -> Unit
+app/src/main/java/neiro/browse/SourceSheet.kt LambdaParameterInRestartableEffect onDismissRequest: () -> Unit
+app/src/main/java/neiro/browse/SourceSheet.kt UnsafeCallOnNullableType extension!!
+app/src/main/java/neiro/browse/TitleSearchViewModel.kt KotlinWarning TitleSearchViewModel$lang
+app/src/main/java/neiro/category/CategoryParents.kt UnsafeCallOnNullableType CategoryParents$getLong(0)!!
+app/src/main/java/neiro/category/CategoryParents.kt UnsafeCallOnNullableType CategoryParents$getLong(0)!!
+app/src/main/java/neiro/category/CategoryParents.kt UnsafeCallOnNullableType CategoryParents$getLong(0)!!
+app/src/main/java/neiro/category/CategoryParents.kt UnsafeCallOnNullableType CategoryParents$getLong(1)!!
+app/src/main/java/neiro/category/CategoryParents.kt UnsafeCallOnNullableType CategoryParents$getString(1)!!
+app/src/main/java/neiro/covers/CopyCover.kt UnsafeCallOnNullableType getSystemService<ClipboardManager>()!!
+app/src/main/java/neiro/covers/CoverLoading.kt SuspendFunSwallowedCancellation CoverLoading$catch (e: Throwable) { currentCoroutineContext().ensureActive() logcat(LogPriority.WARN, e) { "No cover for ${series.id}" } false }
+app/src/main/java/neiro/covers/LibraryCoversWorker.kt UnsafeCallOnNullableType LibraryCoversWorker$loader.components.newFetcher(manga.asMangaCover(), Options(context), loader)!!
+app/src/main/java/neiro/discover/DiscoverFetch.kt SuspendFunSwallowedCancellation DiscoverFetch$catch (e: Throwable) { currentCoroutineContext().ensureActive() logcat(LogPriority.WARN, e) { "Discover: $failure" } }
+app/src/main/java/neiro/discover/DiscoverFill.kt SuspendFunSwallowedCancellation DiscoverFill$catch (e: Throwable) { currentCoroutineContext().ensureActive() logcat(LogPriority.WARN, e) { "Discover: no related titles for ${manga.id}" } }
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getLong(0)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getLong(0)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getLong(CHAPTERS_COLUMN)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getString(0)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getString(1)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery$getString(2)!!
+app/src/main/java/neiro/discover/Discovery.kt UnsafeCallOnNullableType Discovery.Companion$turns.merge(it.reasons.size to it.reasons.first().id, 1, Int::plus)!!
+app/src/main/java/neiro/discover/KeptRow.kt UnsafeCallOnNullableType KeptRow$db.queryOne("SELECT COUNT(user_favorite_at), MAX(user_favorite_at) FROM manga") { Library(getLong(0)!!, getLong(1)) }!!
+app/src/main/java/neiro/discover/KeptRow.kt UnsafeCallOnNullableType KeptRow$getLong(0)!!
+app/src/main/java/neiro/discover/KeptRow.kt UnusedImport import kotlinx.serialization.encodeToString
+app/src/main/java/neiro/downloads/CheckedMoveFs.kt KotlinWarning CheckedMoveFs$raw.delete(folder, got)
+app/src/main/java/neiro/downloads/CheckedMoveFs.kt KotlinWarning CheckedMoveFs$raw.rename(folder, got, name)
+app/src/main/java/neiro/downloads/DownloadLocation.kt UnsafeCallOnNullableType DownloadLocation$Uri.parse(it).path!!
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$addRows(open, renamed.toList())
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$ends.end(end, placed, failed, recovered)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$finish(open) { resync(journal) }
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(origin, entry.original, hidden)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$fs.rename(target, hidden, entry.final)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.put(entry.copy(migration = null, local = null))
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.put(moved)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(entry.id)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(id)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(id)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$index.remove(open.journal.id)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves$open.fs.rename(open.target, entry.original, inFlightName(open.journal.id, k))
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves.Pass$rename(om, origin, variant, hidden)
+app/src/main/java/neiro/downloads/DownloadMoves.kt KotlinWarning DownloadMoves.Pass$rename(tm, t, variant, hidden)
+app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMoves$e: Exception
+app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMoves$e: Exception
+app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMoves$e: Exception
+app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMoves.Pass$e: Exception
+app/src/main/java/neiro/downloads/DownloadMoves.kt UnusedParameter DownloadMoves.Pass$tm: MutableMap<String, Node>
+app/src/main/java/neiro/downloads/FailedChapters.kt UnusedImport import androidx.compose.ui.semantics.semantics
+app/src/main/java/neiro/downloads/FolderLocks.kt SuspendFunSwallowedCancellation FolderLocks$catch (e: CancellationException) { synchronized(this) { if (!waiting.remove(holder)) held.remove(holder) grant() } throw e }
+app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import androidx.compose.runtime.remember
+app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.ChapterList
+app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+app/src/main/java/neiro/downloads/KeptChapterBackup.kt KotlinWarning KeptChapterBackup$mangas.zip(backups) { manga, backup -> backup.neiroKeptChapters = records[SeriesKey.of(manga)].orEmpty() .map { (url, row) -> BackupKeptChapte
+app/src/main/java/neiro/downloads/KeptChapters.kt ForbiddenMethodCall KeptChapters$runBlocking { read() }
+app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange("manga") { reloads.trySend(Unit) }
+app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange(TABLE) { commits.incrementAndGet() reloads.trySend(Unit) }
+app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$read()
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getLong(0)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getLong(2)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getLong(4)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getString(0)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getString(0)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getString(1)!!
+app/src/main/java/neiro/downloads/KeptChapters.kt UnsafeCallOnNullableType KeptChapters$getString(2)!!
+app/src/main/java/neiro/downloads/MatchedRows.kt KotlinWarning MatchedRows$graph.chapterRepository.updateFromRemote(rows.map { it.id }, emptyList(), emptyList())
+app/src/main/java/neiro/downloads/MatchedRows.kt KotlinWarning MatchedRows$store.update(key) { stored -> (stored - urls).mapValues { (url, record) -> owning[url]?.let { record.copy(file = it) } ?: record } }
+app/src/main/java/neiro/downloads/MigratedRows.kt KotlinWarning MigratedRows$graph.chapterRepository.updateFromRemote(emptyList(), newRows, emptyList())
+app/src/main/java/neiro/downloads/MigratedRows.kt KotlinWarning MigratedRows$store.update(SeriesKey.of(manga)) { stored -> stored + due.filter { it.url !in stored }.associate { it.url to KeptRow(origin = it.origin) } }
+app/src/main/java/neiro/downloads/MoveJournal.kt SwallowedException MoveJournal.Companion$e: Exception
+app/src/main/java/neiro/downloads/MoveJournal.kt SwallowedException OpenJournal.Companion$e: Exception
+app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$fs.delete(own, source)
+app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$fs.delete(parent, name)
+app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$raw.delete(parent, it)
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh$NotOnSource.graph().keptChapters.update(SeriesKey.of(manga), change)
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh.<no name provided>$store.update(SeriesKey.of(manga), change)
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph().chapterRepository.updateFromRemote( removedIds = gone.keys.map { it.id }, added = emptyList(), updated = emptyList(), )
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph.chapterRepository.updateFromRemote(ids, emptyList(), emptyList())
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(SeriesKey.of(manga)) { stored -> stored.filter { (url, row) -> url !in urls && !(seriesGone && row.hidden != null) } }
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(key) { stored -> ids.clear() stored + gone.mapNotNull { chapter -> stored[chapter.url]?.takeIf { it.hidden == null }?.let { ids += chap
+app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(key) { stored -> stored.mapValues { (url, row) -> if (url in added) row.copy(hidden = null) else row } }
+app/src/main/java/neiro/downloads/OwnDownloads.kt KotlinWarning OwnDownloads$ended(DownloadsMove.CLEARING)
+app/src/main/java/neiro/downloads/OwnDownloads.kt KotlinWarning OwnDownloads$files.place(ref)?.let { files.recover(it) }
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExplorer$files.recover(origin, local)
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExplorer$files.recover(origin, targetPlace)
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt SuspendFunSwallowedCancellation DownloadsExplorer$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.ERROR, e) { "Downloads explorer verb failed" } }
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt SuspendFunSwallowedCancellation DownloadsExplorer$catch (e: Exception) { logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref to Local" } failed += selection.items.size }
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt SuspendFunSwallowedCancellation DownloadsExplorer$catch (e: Exception) { logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref" } batch.failed = maxOf(batch.failed, selection.it
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$getLong(0)!!
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$getLong(1)!!
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$getString(2)!!
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$it.chapter!!
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$source!!
+app/src/main/java/neiro/explorer/DownloadsExplorer.kt UnsafeCallOnNullableType DownloadsExplorer$source!!
+app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
+app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
+app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning list.orEmpty()
+app/src/main/java/neiro/extension/ExtensionAutoUpdates.kt SuspendFunSwallowedCancellation ExtensionAutoUpdates$catch (e: Exception) { logcat(LogPriority.WARN, e) { "Automatic update of ${extension.pkgName} failed" } InstallStep.Error }
+app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$filterSheet.tree?.let { tree.restore(it.saved()) }
+app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$tree.restore(current.applied?.filters.orEmpty())
+app/src/main/java/neiro/filters/BrowseFilters.kt UnsafeCallOnNullableType BrowseFilters$default!!
+app/src/main/java/neiro/filters/BrowseFilters.kt UnsafeCallOnNullableType BrowseFilters$name!!
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.pluralStringResource( MR.plurals.neiro_filters_not_found, event.count, event.count, event.savedSearch.name, ), )
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.stringResource(MR.strings.neiro_filters_duplicated, event.name), )
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.stringResource(MR.strings.neiro_filters_sheet_not_loaded), )
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar(context.stringResource(MR.strings.neiro_filters_save_failed))
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar(context.stringResource(MR.strings.neiro_filters_saved, event.name))
+app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar(context.stringResource(MR.strings.neiro_filters_update_failed))
+app/src/main/java/neiro/filters/DefaultFilters.kt UnsafeCallOnNullableType DefaultFilters$default!!
+app/src/main/java/neiro/filters/FilterRow.kt UnsafeCallOnNullableType FilterRowsBuilder$query!!
+app/src/main/java/neiro/filters/FilterSheet.kt UnusedImport import kotlinx.coroutines.flow.filter
+app/src/main/java/neiro/filters/FilterTree.kt KotlinWarning FilterTree$baselines
+app/src/main/java/neiro/filters/FilterTree.kt KotlinWarning FilterTree$baselines
+app/src/main/java/neiro/filters/FilterTree.kt UnsafeCallOnNullableType FilterTree$index.keyOf(filter)!!
+app/src/main/java/neiro/filters/FilterTree.kt UnsafeCallOnNullableType FilterTree$index.keyOf(filter)!!
+app/src/main/java/neiro/filters/FilterTree.kt UnsafeCallOnNullableType FilterTree$index.keyOf(filter)!!
+app/src/main/java/neiro/filters/FilterTree.kt UnsafeCallOnNullableType FilterTree$index.keyOf(filter)!!
+app/src/main/java/neiro/filters/FilterTree.kt UnsafeCallOnNullableType FilterTree$index.keyOf(filter)!!
+app/src/main/java/neiro/filters/SavedFilters.kt KotlinWarning SavedFilters$slot.setTo(saved[i])
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/filters/SavedFilters.kt UnsafeCallOnNullableType SavedFilters.Slot$labels!!
+app/src/main/java/neiro/home/AdultSources.kt UnsafeCallOnNullableType AdultSources$getLong(0)!!
+app/src/main/java/neiro/home/AdultSources.kt UnusedPrivateProperty AdultSources$val
+app/src/main/java/neiro/home/AdultSources.kt UnusedPrivateProperty AdultSources$val
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$candidate.place.anchor!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(0)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(1)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(1)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(1)!!
+app/src/main/java/neiro/home/HomeData.kt UnsafeCallOnNullableType HomeData.Reading$getLong(1)!!
+app/src/main/java/neiro/home/HomeHero.kt KotlinWarning parts.fold(0) { y, it -> it.placeRelative(0, y) y + it.height }
+app/src/main/java/neiro/home/HomeHero.kt UnusedImport import androidx.compose.foundation.layout.size
+app/src/main/java/neiro/home/HomeHero.kt UnusedImport import androidx.compose.runtime.remember
+app/src/main/java/neiro/home/HomeHero.kt UnusedImport import mihon.icons.materialsymbols.rounded.Book
+app/src/main/java/neiro/home/HomeHero.kt UnusedImport import tachiyomi.core.common.i18n.stringResource
+app/src/main/java/neiro/home/HomeReader.kt UnsafeCallOnNullableType HomeReader.Session$rendered!!
+app/src/main/java/neiro/home/HomeTab.kt LambdaParameterInRestartableEffect onAdded: () -> Unit
+app/src/main/java/neiro/home/HomeTab.kt UnusedImport import androidx.compose.foundation.layout.size
+app/src/main/java/neiro/home/HomeTab.kt UnusedImport import tachiyomi.presentation.core.i18n.stringResource
+app/src/main/java/neiro/home/HomeTabs.kt KotlinWarning HomeTabs$else -> error("Not a home tab: $tab")
+app/src/main/java/neiro/home/HomeTabs.kt KotlinWarning HomeTabs$else -> null
+app/src/main/java/neiro/home/HomeText.kt UnusedImport import androidx.compose.foundation.layout.height
+app/src/main/java/neiro/home/HomeText.kt UnusedImport import androidx.compose.foundation.layout.width
+app/src/main/java/neiro/home/HomeText.kt UnusedImport import androidx.compose.ui.layout.layout
+app/src/main/java/neiro/home/HomeText.kt UnusedImport import tachiyomi.core.common.i18n.stringResource
+app/src/main/java/neiro/home/LoadAhead.kt SuspendFunSwallowedCancellation ChapterStart$catch (e: Throwable) { // Also when cancelling failed a request with an exception of its own currentCoroutineContext().ensureActive() logcat(LogPri
+app/src/main/java/neiro/home/NeiroHome.kt ContentSlotReused content: @Composable (TopLevelRoute) -> Unit = { TabContent(it) }
+app/src/main/java/neiro/home/NeiroHome.kt SuspendFunSwallowedCancellation catch (e: CancellationException) { ensureActive() turn.end() snapshotFlow { pagerState.isScrollInProgress }.first { !it } }
+app/src/main/java/neiro/home/NeiroHome.kt SwallowedException e: CancellationException
+app/src/main/java/neiro/home/PageShot.kt KotlinWarning PageShot.Companion$(view as TextureView).getBitmap(bitmap) != null
+app/src/main/java/neiro/home/PageShot.kt UnsafeCallOnNullableType PageShot.Companion$page(bottom)!!
+app/src/main/java/neiro/home/PageShot.kt UnsafeCallOnNullableType PageShot.Companion$page(first)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getDouble(2)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(0)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(0)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(1)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(1)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(3)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getLong(8)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getString(0)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getString(6)!!
+app/src/main/java/neiro/home/SavedPages.kt UnsafeCallOnNullableType SavedPages$getString(7)!!
+app/src/main/java/neiro/home/SeriesPicture.kt UnusedImport import androidx.compose.foundation.layout.height
+app/src/main/java/neiro/home/SeriesPicture.kt UnusedImport import androidx.compose.foundation.layout.size
+app/src/main/java/neiro/home/SeriesPicture.kt UnusedImport import androidx.compose.foundation.layout.width
+app/src/main/java/neiro/home/SeriesPicture.kt UnusedImport import tachiyomi.core.common.i18n.stringResource
+app/src/main/java/neiro/home/TabTurn.kt UnusedParameter TabTurn$motion: LookMotion
+app/src/main/java/neiro/home/TabsDialog.kt UnsafeCallOnNullableType HomeTabs.id(tab)!!
+app/src/main/java/neiro/home/TabsDialog.kt UnsafeCallOnNullableType HomeTabs.id(tab)!!
+app/src/main/java/neiro/library/DetailFilter.kt UnsafeCallOnNullableType DetailFilter$getLong(0)!!
+app/src/main/java/neiro/library/HiddenStats.kt UnsafeCallOnNullableType HiddenStats$getLong(0)!!
+app/src/main/java/neiro/library/HiddenStats.kt UnsafeCallOnNullableType HiddenStats$getLong(1)!!
+app/src/main/java/neiro/library/LibraryCell.kt UnusedImport import androidx.compose.foundation.border
+app/src/main/java/neiro/library/LibraryCell.kt UnusedImport import androidx.compose.ui.graphics.graphicsLayer
+app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.compose.runtime.mutableIntStateOf
+app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.compose.ui.geometry.Offset
+app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+app/src/main/java/neiro/library/LibraryUpdateProgress.kt UnsafeCallOnNullableType LibraryUpdateProgress.Run$finished.merge(view, 1, Int::plus)!!
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.foundation.layout.height
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.foundation.layout.offset
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.runtime.LaunchedEffect
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.runtime.snapshotFlow
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.draw.clipToBounds
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.graphics.Brush
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.graphics.Color
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.input.nestedscroll.nestedScroll
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.unit.Dp
+app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.unit.IntOffset
+app/src/main/java/neiro/library/LibraryViewList.kt ContentSlotReused empty: @Composable () -> Unit
+app/src/main/java/neiro/library/LibraryViews.kt UnsafeCallOnNullableType LibraryViews.Companion$it!!
+app/src/main/java/neiro/library/LibraryViews.kt UnusedPrivateProperty LibraryViews$val
+app/src/main/java/neiro/library/LockedSeries.kt KotlinWarning LockedSeries$locks.unlockSeries(activity, mangaId, context.stringResource(MR.strings.neiro_series_unlock))
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(0)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(0)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(0)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(0)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(0)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(1)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getLong(2)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getString(1)!!
+app/src/main/java/neiro/library/ViewLocks.kt UnsafeCallOnNullableType ViewLocks$getString(3)!!
+app/src/main/java/neiro/library/ViewMenu.kt KotlinWarning graph.deleteCategory.await(dialog.view.id)
+app/src/main/java/neiro/library/ViewMenu.kt KotlinWarning graph.renameCategory.await(dialog.view, name)
+app/src/main/java/neiro/live/LiveSeries.kt SuspendFunSwallowedCancellation LiveSeries$catch (e: Exception) { currentCoroutineContext().ensureActive() logcat(LogPriority.WARN, e) { "Newer details of series $mangaId failed" } }
+app/src/main/java/neiro/live/LiveSeries.kt SuspendFunSwallowedCancellation LiveSeries$catch (e: Throwable) { currentCoroutineContext().ensureActive() Result.failure(e) }
+app/src/main/java/neiro/live/LiveSeries.kt UnsafeCallOnNullableType LiveSeries$target.pageLoader!!
+app/src/main/java/neiro/live/PlacePage.kt SwallowedException PlacePages$e: NoChaptersException
+app/src/main/java/neiro/live/PlacePage.kt UnsafeCallOnNullableType PlacePages$page.stream!!
+app/src/main/java/neiro/look/CoverFlight.kt UnusedImport import androidx.compose.ui.unit.dp
+app/src/main/java/neiro/look/MaterialParts.kt UnusedImport import androidx.compose.material3.Button
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.foundation.background
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.foundation.combinedClickable
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.foundation.layout.Box
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.material3.Text
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.material3.minimumInteractiveComponentSize
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.ui.draw.clip
+app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.ui.semantics.Role
+app/src/main/java/neiro/look/TabBar.kt StaleRememberUpdatedStateInRemember goal
+app/src/main/java/neiro/look/ThemeChoices.kt UnsafeCallOnNullableType it.titleRes!!
+app/src/main/java/neiro/look/Tick.kt UnsafeCallOnNullableType Tick$base!!
+app/src/main/java/neiro/look/Turning.kt UnusedPrivateProperty Turning$val
+app/src/main/java/neiro/look/cut/AppCutParts.kt UnusedImport import androidx.compose.foundation.combinedClickable
+app/src/main/java/neiro/look/cut/AppCutParts.kt UnusedImport import androidx.compose.material3.minimumInteractiveComponentSize
+app/src/main/java/neiro/look/cut/AppCutParts.kt UnusedImport import neiro.look.Hold
+app/src/main/java/neiro/look/cut/CutCommon.kt UnusedImport import androidx.compose.foundation.layout.height
+app/src/main/java/neiro/look/cut/CutCommon.kt UnusedImport import androidx.compose.foundation.layout.width
+app/src/main/java/neiro/look/cut/CutCommon.kt UnusedImport import eu.kanade.tachiyomi.data.coil.toPx
+app/src/main/java/neiro/look/cut/CutReader.kt UnusedImport import eu.kanade.tachiyomi.data.coil.toPx
+app/src/main/java/neiro/look/line/LineButton.kt UnusedImport import androidx.compose.foundation.clickable
+app/src/main/java/neiro/look/line/LineChip.kt UnusedImport import androidx.compose.ui.semantics.selected
+app/src/main/java/neiro/look/line/LineDrawing.kt UnusedImport import androidx.compose.animation.core.tween
+app/src/main/java/neiro/look/line/LineDrawing.kt UnusedImport import neiro.look.LookEasing
+app/src/main/java/neiro/look/line/LineReader.kt UnusedImport import mihon.icons.materialsymbols.rounded.Settings
+app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$MatchedRows.match(series, place.uri, here.map { MatchedFile(it.match!!, it.original) }, restored = false)
+app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$files.moves.move( origin = place, target = place, files = moving, keep = false, reserved = emptyList(), series = series, onEach = { done, total -
+app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$files.recover(place)
+app/src/main/java/neiro/match/MatchDownloads.kt SuspendFunSwallowedCancellation MatchDownloads$catch (e: Exception) { logcat(LogPriority.ERROR, e) { "Failed to match the rows of ${manga.title}" } failed = maxOf(pairs.size - matched, 1) }
+app/src/main/java/neiro/match/MatchDownloads.kt UnsafeCallOnNullableType MatchDownloads$it.match!!
+app/src/main/java/neiro/match/MatchDownloads.kt UnsafeCallOnNullableType MatchDownloads$it.match!!
+app/src/main/java/neiro/match/MatchEntryPoints.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+app/src/main/java/neiro/match/MatchEntryPoints.kt UnusedImport import neiro.downloads.rememberNotOnSource
+app/src/main/java/neiro/match/MatchSheet.kt LambdaParameterInRestartableEffect preview: suspend (Chapter) -> FirstPage?
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(all, refs) { touched = true }
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$place(from)?.let { recover(it) }
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(it)
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$removeIfEmptyFolder(uri)
+app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$sourceFolder(from)?.let { uri -> walkLeftovers(fs, uri, { FolderRef(from, it) }) { recover(it) } }
+app/src/main/java/neiro/migration/DownloadFiles.kt SuspendFunSwallowedCancellation DownloadFiles$catch (e: Exception) { logcat(LogPriority.ERROR, e) { "Failed to recover interrupted download moves" } }
+app/src/main/java/neiro/migration/DownloadFiles.kt SwallowedException DbOpenJournals$e: NotAdded
+app/src/main/java/neiro/migration/DownloadFiles.kt UnsafeCallOnNullableType DbOpenJournals$getString(0)!!
+app/src/main/java/neiro/migration/DownloadFiles.kt UnusedPrivateProperty DownloadFiles$val
+app/src/main/java/neiro/migration/LegacyLeftovers.kt KotlinWarning LegacyLeftovers$fs.delete(dir, noteName)
+app/src/main/java/neiro/migration/LegacyLeftovers.kt KotlinWarning LegacyLeftovers$fs.delete(holder, NOTE)
+app/src/main/java/neiro/migration/LegacyLeftovers.kt SwallowedException BatchNote.Companion$e: Exception
+app/src/main/java/neiro/migration/LegacyLeftovers.kt SwallowedException MovedNote.Companion$e: Exception
+app/src/main/java/neiro/migration/LegacyLeftovers.kt SwallowedException MovingNote.Companion$e: Exception
+app/src/main/java/neiro/migration/MigrationHost.kt KotlinWarning PillTiming.await( timeout = PillTiming.timeout(message.action != null) { accessibility?.calculateRecommendedTimeoutMillis(it, containsText = true) ?: it }, resu
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt KotlinWarning MoveDownloadsToTarget$files.recover(oldPlace, targetPlace)
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt KotlinWarning MoveDownloadsToTarget$moveDownloads( origin = origin, target = target, targetSource = targetSource, targetPlace = targetPlace, copy = copy, chapterState = plann
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt SuspendFunSwallowedCancellation MoveDownloadsToTarget$catch (e: Exception) { // Only the hand-back into a cancelled caller throws once the work ran; what must follow it still runs if (e is Can
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt SuspendFunSwallowedCancellation MoveDownloadsToTarget$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.ERROR, e) { "Failed to seed the group order of ${target.
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt SuspendFunSwallowedCancellation MoveDownloadsToTarget$catch (e: Exception) { logcat(LogPriority.ERROR, e) { "Failed to put ${target.title} in the library" } }
+app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt SuspendFunSwallowedCancellation MoveDownloadsToTarget$runCatching
+app/src/main/java/neiro/migration/SafStorage.kt UnsafeCallOnNullableType SafStorage$uri.path!!
+app/src/main/java/neiro/migration/SafStorage.kt UnsafeCallOnNullableType SafStorage$uri.path!!
+app/src/main/java/neiro/migration/SafStorage.kt UnsafeCallOnNullableType SafStorage$uri.path!!
+app/src/main/java/neiro/migrators/MigratorPlan.kt KotlinWarning resolve(it, emptySet())
+app/src/main/java/neiro/migrators/MigratorStore.kt UnsafeCallOnNullableType MigratorStore$getLong(0)!!
+app/src/main/java/neiro/migrators/MigratorStore.kt UnsafeCallOnNullableType MigratorStore$getLong(0)!!
+app/src/main/java/neiro/migrators/MigratorStore.kt UnsafeCallOnNullableType MigratorStore$getLong(1)!!
+app/src/main/java/neiro/migrators/MigratorStore.kt UnsafeCallOnNullableType MigratorStore$getLong(1)!!
+app/src/main/java/neiro/migrators/SourceMigratorRunner.kt SuspendFunSwallowedCancellation SourceMigratorRunner$catch (e: Throwable) { if (e is CancellationException) throw e // LinkageError too: an extension built against API this app lacks logcat(Lo
+app/src/main/java/neiro/oldmusic/LegacyStoredMusic.kt UnsafeCallOnNullableType LegacyStoredMusic$pageNames[it]!!
+app/src/main/java/neiro/oldmusic/MusicConverter.kt SuspendFunSwallowedCancellation MusicConverter$catch (e: Throwable) { val _ = fs.delete(series, name + NEW) if (e is Unconverted && isGone(series, name)) return Outcome.Gone throw e }
+app/src/main/java/neiro/oldmusic/OldMusicFiles.kt UnsafeCallOnNullableType SafMusicFiles$UniFile.fromUri(context, uri(folder, name))!!
+app/src/main/java/neiro/oldmusic/OldMusicUi.kt KotlinWarning val context = LocalContext.current
+app/src/main/java/neiro/place/PlaceReader.kt UnsafeCallOnNullableType PlaceReader$getLong(0)!!
+app/src/main/java/neiro/place/PlaceReader.kt UnsafeCallOnNullableType PlaceReader$getLong(1)!!
+app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.coroutines.flow.drop
+app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.coroutines.flow.first
+app/src/main/java/neiro/preview/LegacyPreviewBackup.kt UnusedPrivateFunction LegacyPreviewBackup$private fun BackupChapter.fill
+app/src/main/java/neiro/preview/PreviewChapterRow.kt UnusedImport import androidx.compose.foundation.background
+app/src/main/java/neiro/preview/PreviewSourceHooks.kt SuspendFunSwallowedCancellation PreviewSourceHooks$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "Couldn't clear the series' failed update" } }
+app/src/main/java/neiro/preview/PreviewSourceHooks.kt SuspendFunSwallowedCancellation PreviewSourceHooks$catch (e: Throwable) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "Couldn't apply the source's tracker ids or read
+app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute( "CREATE TABLE IF NOT EXISTS $TRIES_TABLE(manga_id INTEGER NOT NULL PRIMARY KEY, tries INTEGER NOT NULL)", )
+app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute( "INSERT INTO $TRIES_TABLE(manga_id, tries) VALUES (?, 1) " + "ON CONFLICT(manga_id) DO UPDATE SET tries = tries + 1", mangaId, )
+app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute("DELETE FROM $it WHERE manga_id = ?", mangaId)
+app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute("DROP TABLE IF EXISTS $it")
+app/src/main/java/neiro/preview/PreviewStoreMove.kt SuspendFunSwallowedCancellation PreviewStoreMove$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.ERROR, e) { "Couldn't move the stored details, trying again a
+app/src/main/java/neiro/preview/PreviewStoreMove.kt SuspendFunSwallowedCancellation PreviewStoreMove$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "Couldn't move the stored details of series $manga
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getLong(0)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getLong(0)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getLong(0)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getLong(0)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getLong(1)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getString(0)!!
+app/src/main/java/neiro/preview/PreviewStoreMove.kt UnsafeCallOnNullableType PreviewStoreMove$getString(1)!!
+app/src/main/java/neiro/preview/SeriesFacts.kt UnusedImport import androidx.compose.foundation.layout.size
+app/src/main/java/neiro/reader/AutomaticMode.kt UnusedPrivateProperty AutomaticMode$val
+app/src/main/java/neiro/reader/FirstOpening.kt SuspendFunSwallowedCancellation FirstOpening.Companion$catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.WARN, e) { "A page wasn't measured" } null }
+app/src/main/java/neiro/reader/HighQualityFailure.kt LambdaParameterInRestartableEffect block: suspend CoroutineScope.() -> Unit
+app/src/main/java/neiro/reader/HighQualityFailure.kt LambdaParameterInRestartableEffect onFailed: () -> Unit
+app/src/main/java/neiro/reader/ReaderLoading.kt KotlinWarning PageLoadingView$obtain
+app/src/main/java/neiro/readinglog/SittingRecorder.kt KotlinWarning SittingRecorder$log.record(chapterId, whole)
+app/src/main/java/neiro/related/RelatedTitlesSheet.kt UnusedImport import androidx.compose.foundation.lazy.items
+app/src/main/java/neiro/related/RelatedTitlesSheetViewModel.kt SuspendFunSwallowedCancellation RelatedTitlesSheetViewModel$catch (e: Throwable) { currentCoroutineContext().ensureActive() logcat(LogPriority.WARN, e) { "Couldn't $what" } null }
+app/src/main/java/neiro/related/RelatedTitlesSheetViewModel.kt UnsafeCallOnNullableType RelatedTitlesSheetViewModel$mutableState.value.selected!!
+app/src/main/java/neiro/related/RelatedTitlesStore.kt KotlinWarning RelatedTitlesStore$db.onMihonChange("manga") { mihonChanges.trySend(Unit) }
+app/src/main/java/neiro/related/RelatedTitlesStore.kt SuspendFunSwallowedCancellation RelatedTitlesStore$catch (_: CancellationException) { // The one asking first went away: ask again, unless this one went too currentCoroutineContext().ensureAct
+app/src/main/java/neiro/related/RelatedTitlesStore.kt SuspendFunSwallowedCancellation RelatedTitlesStore$catch (e: Throwable) { synchronized(inFlight) { inFlight.remove(key, answer) } answer.completeExceptionally(e) throw e }
+app/src/main/java/neiro/related/SeriesRelatedRow.kt KotlinWarning SeriesRelatedViewModel$store.fetchIfMissing(source, manga, keyword = null)
+app/src/main/java/neiro/related/SeriesRelatedRow.kt KotlinWarning SeriesRelatedViewModel$store.refresh(source, manga, keyword = null, afterUpdate = true)
+app/src/main/java/neiro/related/SeriesRelatedRow.kt SuspendFunSwallowedCancellation SeriesRelatedViewModel$catch (e: Throwable) { // Only the screen closing stops it; a cancellation from inside the extension is a failure currentCoroutineContext
+app/src/main/java/neiro/series/SeriesDefaults.kt SuspendFunSwallowedCancellation catch (_: Exception) { // The transaction rolled back; a failed commit still changed the value in memory if (defaultSet) restoreDefault() }
+app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { if (withTimeoutOrNull(timeout) { flush() } == null) { logcat(LogPriority.WARN) { "Series settings: writes still queued after $timeo
+app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { load() }
+app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { queue(importQueued, Op.Import) withTimeoutOrNull(flushTimeout) { flush() } ?: throw IllegalStateException("Series settings: queued
+app/src/main/java/neiro/series/SeriesSettings.kt KotlinWarning SeriesSettings$db.onMihonChange("manga") { queue(reloadQueued, Op.Reload) }
+app/src/main/java/neiro/series/SeriesSettings.kt SuspendFunSwallowedCancellation SeriesSettings$catch (e: CancellationException) { currentCoroutineContext().ensureActive() logcat(LogPriority.ERROR, e) { "Series settings: ${op::class.simpleNa
+app/src/main/java/neiro/series/SeriesSettings.kt SuspendFunSwallowedCancellation SeriesSettings$catch (e: Exception) { op.done.completeExceptionally(e) throw e }
+app/src/main/java/neiro/series/SeriesSettings.kt SuspendFunSwallowedCancellation SeriesSettings$catch (e: Exception) { op.done?.completeExceptionally(e) // Logged by the caller: the setting reads as before the write throw e }
+app/src/main/java/neiro/series/SeriesSettings.kt UnsafeCallOnNullableType SeriesSettings$getLong(0)!!
+app/src/main/java/neiro/series/SeriesSettings.kt UnsafeCallOnNullableType SeriesSettings$getString(1)!!
+app/src/main/java/neiro/series/SeriesSettings.kt UnsafeCallOnNullableType SeriesSettings$getString(2)!!
+app/src/main/java/neiro/series/SeriesSettings.kt UnsafeCallOnNullableType SeriesSettings$getString(3)!!
+app/src/main/java/neiro/series/SeriesSettingsBackup.kt ImplicitDefaultLocale SeriesSettingsBackup$json.decodeFromString(Format.serializer(), text).format
+app/src/main/java/neiro/setup/Installing.kt SuspendFunSwallowedCancellation catch (e: CancellationException) { cancel() throw e }
+app/src/main/java/neiro/setup/MissingSources.kt UnsafeCallOnNullableType MissingSources$getLong(0)!!
+app/src/main/java/neiro/setup/MissingSources.kt UnsafeCallOnNullableType MissingSources$getLong(1)!!
+app/src/main/java/neiro/setup/Needs.kt UnsafeCallOnNullableType Needs$getLong(0)!!
+app/src/main/java/neiro/setup/Restore.kt UnsafeCallOnNullableType Restore$context.contentResolver.openInputStream(uri)!!
+app/src/main/java/neiro/setup/Restore.kt UnusedPrivateProperty Restore$val
+app/src/main/java/neiro/setup/SetupFrame.kt UnusedImport import androidx.compose.ui.unit.coerceAtLeast
+app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(false, newSort)
+app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(true, oldSort)
+app/src/main/java/neiro/story/SeriesAhead.kt SuspendFunSwallowedCancellation SeriesAhead$runCatching
+app/src/main/java/neiro/story/Story.kt UnsafeCallOnNullableType Story$model.tracking!!
+app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.calculateEndPadding
+app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.calculateStartPadding
+app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.consumeWindowInsets
+app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.ui.platform.LocalLayoutDirection
+app/src/main/java/neiro/story/StoryTop.kt UnusedImport import androidx.compose.material3.Button
+app/src/main/java/neiro/track/AutoTracking.kt UnsafeCallOnNullableType AutoTracking$line!!
+app/src/main/java/neiro/track/ListEntry.kt UnsafeCallOnNullableType ListEntry$entry.toDomainTrack(idRequired = false)!!
+app/src/main/java/neiro/track/MatchList.kt UnsafeCallOnNullableType MatchList$TrackFinder.trackerOf(trackerId)!!
+app/src/main/java/neiro/track/MatchSheet.kt UnsafeCallOnNullableType state!!
+app/src/main/java/neiro/track/MatchedLinks.kt UnsafeCallOnNullableType MatchedLinks$getLong(1)!!
+app/src/main/java/neiro/track/MatchedLinks.kt UnsafeCallOnNullableType MatchedLinks$getLong(2)!!
+app/src/main/java/neiro/track/MatchedLinks.kt UnsafeCallOnNullableType MatchedLinks$getLong(3)!!
+app/src/main/java/neiro/track/MatchedLinks.kt UnsafeCallOnNullableType MatchedLinks$getString(0)!!
+app/src/main/java/neiro/track/MetadataRefresh.kt SuspendFunSwallowedCancellation MetadataRefresh$catch (e: Throwable) { // A cancelled one comes back as a failure, and extensions throw errors too currentCoroutineContext().ensureActive() logc
+app/src/main/java/neiro/track/MetadataRefresh.kt UnsafeCallOnNullableType MetadataRefresh$getLong(0)!!
+app/src/main/java/neiro/track/MetadataRefresh.kt UnsafeCallOnNullableType MetadataRefresh$getLong(1)!!
+app/src/main/java/neiro/track/MetadataRefresh.kt UnsafeCallOnNullableType MetadataRefresh$getString(2)!!
+app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
+app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
+app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
+app/src/main/java/neiro/track/SeriesTracking.kt UnsafeCallOnNullableType SeriesTracking$furthest(own, ListEntry.placeOf(app.getChapters.await(mangaId)))!!
+app/src/main/java/neiro/track/TrackFinder.kt UnsafeCallOnNullableType TrackFinder$trackerOf(tracker.id)!!
+app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = withFrameNanos {}
+app/src/main/java/neiro/updates/UpdateRuns.kt SuspendFunSwallowedCancellation UpdateRuns$catch (e: CancellationException) { val byApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && worker.stopReason == WorkInfo.STOP_REASON_CANCELLED_
+app/src/main/java/neiro/updates/UpdateSchedule.kt KotlinWarning item.subtitle?.toString()
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$db.queryOne("SELECT MAX(COALESCE(MAX(run_id), 0) + 1, ?) FROM $RUN", now) { getLong(0)!! }!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(0)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(1)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(1)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(1)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(2)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(2)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(2)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(3)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(4)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(5)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(6)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(8)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getLong(9)!!
+app/src/main/java/neiro/updates/UpdateStore.kt UnsafeCallOnNullableType UpdateStore$getString(1)!!
+app/src/main/java/neiro/updates/UpdatesFeed.kt DoubleMutabilityForCollection var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+app/src/main/java/neiro/uploads/ChapterUploadsPreferences.kt UnusedPrivateProperty ChapterUploadsPreferences$val
+app/src/main/java/neiro/uploads/GroupListScreen.kt SuspendFunSwallowedCancellation catch (e: Exception) { if (e is CancellationException) throw e logcat(LogPriority.ERROR, e) { "Couldn't read the library's groups" } emptyList() }
+app/src/main/java/neiro/uploads/GroupListScreen.kt UnsafeCallOnNullableType LibraryGroups$getLong(0)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(0)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(0)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(0)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(1)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(1)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(13)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(8)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getLong(9)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getString(2)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getString(2)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getString(3)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getString(3)!!
+app/src/main/java/neiro/uploads/ShownUploads.kt UnsafeCallOnNullableType ShownUploads$getString(4)!!
+app/src/main/java/neiro/uploads/UploadChoice.kt UnusedPrivateProperty UploadChoice$val
+app/src/main/java/neiro/uploads/UploadPicks.kt KotlinWarning UploadPickBackup$mangas.zip(backups) { manga, backup -> backup.neiroUploadPicks = preferences.picks(manga).get() }
+app/src/test/java/neiro/backup/DocumentsBackupsTest.kt ImplicitDefaultLocale DocumentsBackupsTest$"%02d".format(day)
+app/src/test/java/neiro/bgm/BgmCacheTest.kt KotlinWarning/tests BgmCacheTest.RangeSource$override val lang = "en"
+app/src/test/java/neiro/bgm/BgmCacheTest.kt SleepInsteadOfDelay BgmCacheTest$sleep(10)
+app/src/test/java/neiro/bgm/BgmCacheTest.kt UnusedPrivateProperty BgmCacheTest.RangeSource$val
+app/src/test/java/neiro/bgm/MusicKeyTest.kt KotlinWarning/tests MusicKeyTest.TestSource$override val lang = "en"
+app/src/test/java/neiro/browse/TitleSearchTest.kt KotlinWarning/tests TitleSearchTest$lang
+app/src/test/java/neiro/db/TestDatabase.kt KotlinWarning/tests TestDatabase.Companion$var statement = StringBuilder()
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt KotlinWarning/tests DownloadQueueTest$Page
+app/src/test/java/neiro/downloads/OwnDownloadsTest.kt KotlinWarning/tests OwnDownloadsTest$this@mockk
+app/src/test/java/neiro/explorer/ExplorerVerbsTest.kt KotlinWarning/tests ExplorerVerbsTest$lang
+app/src/test/java/neiro/explorer/ExplorerVerbsTest.kt KotlinWarning/tests ExplorerVerbsTest$this@mockk
+app/src/test/java/neiro/home/AdultSourcesTest.kt KotlinWarning/tests AdultSourcesTest$this@mockk
+app/src/test/java/neiro/home/AdultSourcesTest.kt KotlinWarning/tests AdultSourcesTest$this@mockk
+app/src/test/java/neiro/look/BarMotionTest.kt UnusedImport import io.kotest.matchers.floats.shouldBeGreaterThan
+app/src/test/java/neiro/look/SeriesOpeningTest.kt UnusedImport import kotlinx.coroutines.launch
+app/src/test/java/neiro/look/UnfoldTest.kt InvalidRange UnfoldTest$3..<3
+app/src/test/java/neiro/oldmusic/OldMusicFixture.kt KotlinWarning/tests OldMusicFixture.Companion$KtXmlReader(text.reader())
+app/src/test/java/neiro/preview/PreviewMetaTest.kt KotlinWarning/tests PreviewMetaTest$@Test fun `a row of "all" or "und" names no language`
+app/src/test/java/neiro/related/RelatedTitlesStoreTest.kt SleepInsteadOfDelay RelatedTitlesStoreTest$sleep(5)
+app/src/test/java/neiro/story/SeriesAheadTest.kt KotlinWarning/tests SeriesAheadTest$Unit
+app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
+app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
+app/src/test/java/neiro/track/TrackingWorld.kt UnusedImport import io.mockk.just
+app/src/test/java/neiro/track/TrackingWorld.kt UnusedImport import io.mockk.runs
+data/src/main/java/neiro/data/db/NeiroDb.kt KotlinWarning NeiroDb$sql.queryOne("SELECT 1") { }
+data/src/main/java/neiro/data/db/NeiroDb.kt UnsafeCallOnNullableType NeiroDb$getLong(0)!!
+data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$query("EXPLAIN $statement") { }
+data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVersion(VERSIONS, mihon)
+data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVersion(table.name, table.version.toLong())
+data/src/main/java/neiro/data/db/NeiroSchema.kt UnsafeCallOnNullableType NeiroSchema$getLong(0)!!
+data/src/main/java/neiro/data/db/NeiroSchema.kt UnsafeCallOnNullableType NeiroSchema$getLong(0)!!
+data/src/main/java/neiro/data/db/NeiroSchema.kt UnsafeCallOnNullableType NeiroSchema$getString(0)!!
+data/src/main/java/neiro/data/db/NeiroSchema.kt UnsafeCallOnNullableType NeiroSchema$getString(0)!!
+data/src/main/java/neiro/data/db/NeiroSchema.kt UnsafeCallOnNullableType NeiroSchema$queryOne("PRAGMA user_version") { getLong(0)!! }!!
+data/src/main/java/neiro/data/db/NeiroSql.kt UnsafeCallOnNullableType DriverSql$arg!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$dropEmptySeries()
+data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$logged("move sittings") { db.transaction { // Out of the way first: two series may swap urls moves.keys.forEach { db.execute("UPDATE $SERIES SET url
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(0)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(1)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(1)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(2)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(3)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(3)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(4)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(4)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(5)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getLong(6)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getString(1)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getString(2)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getString(2)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getString(3)!!
+data/src/main/java/neiro/readinglog/ReadingLog.kt UnsafeCallOnNullableType ReadingLog$getString(6)!!
+presentation-core/src/main/java/neiro/look/cut/CutParts.kt UnusedImport import androidx.compose.material3.MaterialTheme
+presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import androidx.compose.animation.core.tween
+presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import neiro.look.LookEasing
+presentation-core/src/main/java/neiro/scroll/Scroller.kt LambdaParameterInRestartableEffect thumbAllowed: () -> Boolean

@@ -1,0 +1,59 @@
+name: Strict checks
+# Holds Neiro's own code to strict/detekt.yml. Mihon's build.yml doesn't know of it.
+on:
+  pull_request:
+    paths:
+      - '**.kt'
+      - '**.kts'
+      - 'gradle/**'
+      - 'strict/**'
+      - '.github/workflows/neiro-strict.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - '**.kt'
+      - '**.kts'
+      - 'gradle/**'
+      - 'strict/**'
+      - '.github/workflows/neiro-strict.yml'
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  strict:
+    if: github.repository == 'hazptr/neiro'
+    runs-on: 'ubuntu-26.04'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Check
+        run: ./gradlew strict
+
+      - name: The baseline has no fixed hits left
+        run: git diff --exit-code -- strict/baseline.txt
+
+      - name: The baseline didn't grow
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Nothing to compare with on a tag, a new branch or before the baseline was there
+          git cat-file -e "$BEFORE:strict/baseline.txt" 2>/dev/null || exit 0
+          before=$(git show "$BEFORE:strict/baseline.txt" | wc -l)
+          now=$(wc -l < strict/baseline.txt)
+          echo "$before before, $now now"
+          [ "$now" -le "$before" ]

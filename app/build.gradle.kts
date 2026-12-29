@@ -587,3 +587,46 @@ if (providers.gradleProperty("neiro.pictures").isPresent) {
         }
     }
 }
+
+// Neiro's own code is held to more than Mihon's: strict/detekt.yml, and strict/baseline.txt for what was there before
+val neiroStrict = configurations.create("neiroStrict") { isCanBeConsumed = false }
+dependencies.add(neiroStrict.name, projects.strict)
+tasks.register<JavaExec>("strict") {
+    group = "verification"
+    description = "Checks Neiro's own code"
+    val root = layout.settingsDirectory
+    val folders = listOf("app", "core/common", "data", "domain", "presentation-core").flatMap { module ->
+        listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }
+    }
+    val sources = files(folders).asFileTree.matching { include("**/*.kt") }
+    val config = root.file("strict/detekt.yml").asFile
+    val baseline = root.file("strict/baseline.txt").asFile
+    val report = layout.buildDirectory.file("reports/strict.xml").get().asFile
+    val compile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugKotlin")
+    // Without compiling the tests: only what they use
+    val testCompile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugUnitTestKotlin").get()
+    val analyzed = files(testCompile.libraries, compile.map { it.libraries })
+    val options = compile.flatMap { it.compilerOptions.optIn }
+    val freeOptions = compile.flatMap { it.compilerOptions.freeCompilerArgs }
+    val jvmTarget = compile.flatMap { it.compilerOptions.jvmTarget }
+    inputs.files(sources, config, baseline, analyzed)
+    outputs.file(report)
+    classpath = neiroStrict
+    mainClass = "dev.detekt.cli.Main"
+    maxHeapSize = "4g"
+    systemProperty("neiro.baseline", baseline.path)
+    argumentProviders.add {
+        listOf(
+            "--input=${folders.filter { it.exists() }.joinToString(File.pathSeparator)}",
+            "--base-path=${root.asFile}",
+            "--config=$config",
+            "--classpath=${analyzed.files.filter { it.exists() }.joinToString(File.pathSeparator)}",
+            "--report=checkstyle:$report",
+            "--analysis-mode=full",
+            "--parallel",
+            "--jvm-target=${jvmTarget.get().target}",
+            "--",
+            "-Xreturn-value-checker=full",
+        ) + options.get().map { "-opt-in=$it" } + freeOptions.get()
+    }
+}
