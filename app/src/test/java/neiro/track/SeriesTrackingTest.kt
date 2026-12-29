@@ -476,6 +476,40 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `where the series wasn't, another match is as private as any before, or left out`() = test {
+        val shikimori = world.shikimori
+        every { shikimori.supportsPrivateTracking } returns true
+        world.loggedIn.value = listOf(world.aniList, world.mal, shikimori)
+        world.links.value = listOf(world.link(1, 2, 5, isPrivate = true))
+        open()
+        page.track(Match.of(world.entry(aniList = 7, mal = 8, shikimori = 9)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L, 4L to 9L)
+        world.links.value.all { it.private }.shouldBeTrue()
+        world.lists[1].orEmpty().shouldBeEmpty()
+        world.finder.missing(world.series.value.getValue(1), isByHand = true).shouldBeEmpty()
+
+        // Nothing left to track it on: it stays where it was
+        page.track(Match.of(world.entry(mal = 10)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L, 4L to 9L)
+    }
+
+    @Test
+    fun `where the series wasn't, another match is public if all before were`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.links.value = listOf(world.link(1, 1, 5))
+        open()
+        page.track(Match.of(world.entry(aniList = 7, mal = 8)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L, 1L to 8L)
+        world.links.value.none { it.private }.shouldBeTrue()
+    }
+
+    @Test
     fun `another match before the private one is linked is private too`() = test {
         open()
         page.track(Match.of(world.entry(aniList = 5)), isPrivate = true)

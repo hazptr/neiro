@@ -238,7 +238,10 @@ class AutoTracking(
     /** What the series [mangaId] is about to be linked to: what was picked, and the entries its source names. */
     fun pending(mangaId: Long): Flow<List<Pick>> = combine(picks(mangaId), inLine(mangaId)) { picks, line ->
         val open = picks.filterNot { it.hasFailed }
-        open + line?.expected.orEmpty().filter { id -> open.none { it.trackerId == id } }.map { Pick(it, "") }
+        open +
+            line?.expected.orEmpty().filter { id ->
+                open.none { it.trackerId == id }
+            }.map { Pick(it, "", isPrivate = line!!.isPrivate) }
     }.distinctUntilChanged()
 
     internal suspend fun pendingNow(mangaId: Long): List<Pick> = pending(mangaId).first()

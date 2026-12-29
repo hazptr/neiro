@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CoroutineDispatcher
@@ -278,17 +279,26 @@ class SeriesTracking internal constructor(
     /**
      * Tracks it as [match], on all trackers that has it on. One that is tracked already is put on this entry instead,
      * and comes off the trackers that only the wrong match, or the source, had it on. The user's lists keep the entries
-     * they had.
+     * they had. A tracker it was on keeps it as private or public as it was; if it was private on any, a new one gets it
+     * private too or not at all.
      */
     fun track(match: Match, isPrivate: Boolean = false) = act { manga ->
         val links = app.finder.links(manga)
-        val trackers = app.finder.own()
-            .filter { (site, tracker) -> site in match.ids && (!isPrivate || tracker.supportsPrivateTracking) }
+        val was = links.map { it.trackerId to it.private } +
+            app.auto.pendingNow(mangaId).map { it.trackerId to it.isPrivate }
+        val private = was.filter { it.second }.map { it.first }
+        val public = was.map { it.first } - private
+        val isPrivateElsewhere = isPrivate || private.isNotEmpty()
+        val isPrivateOn = { tracker: Tracker -> if (tracker.id in public) isPrivate else isPrivateElsewhere }
+        val matching = app.finder.own().filterKeys { it in match.ids }
+        val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
+        // Taking the old ones off would be all that is left to do
+        if (trackers.isEmpty() && matching.isNotEmpty()) return@act
         val picks = trackers.map { (site, tracker) ->
             AutoTracking.Pick(
                 trackerId = tracker.id,
                 id = match.ids.getValue(site),
-                isPrivate = isPrivate,
+                isPrivate = isPrivateOn(tracker),
                 isChange = links.isNotEmpty(),
                 isMatched = match.isFromCatalog,
                 isInLibrary = manga.favorite,
@@ -300,12 +310,12 @@ class SeriesTracking internal constructor(
         app.finder.letIn(manga, to)
         // Its source would have it there again
         app.finder.leaveOut(manga, bySource)
-        if (isPrivate) app.finder.leaveOutPublic(manga)
+        if (isPrivateElsewhere) app.finder.leaveOutPublic(manga)
         setAsked(manga)
         app.auto.track(mangaId, picks)
         // One tracker's own entry leads to the others'
         if (!match.isFromCatalog && app.finder.asksCatalog) {
-            app.auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivate)
+            app.auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivateElsewhere)
         }
     }
 
