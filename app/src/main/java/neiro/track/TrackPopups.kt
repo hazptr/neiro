@@ -46,6 +46,7 @@ import androidx.compose.ui.text.toLowerCase
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -72,7 +73,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 /** What a tap in a [TrackPopup] does. */
 internal class PopupActions(
     val onNo: () -> Unit,
-    val onTrack: () -> Unit,
+    val onTrack: (isPrivate: Boolean) -> Unit,
     val onStatus: (ListStatus) -> Unit,
     /** Of 10, 0 for none. */
     val onScore: (Int) -> Unit,
@@ -80,14 +81,14 @@ internal class PopupActions(
 
 /**
  * The [popup] under the cover of [manga], whose middle is at [cover], in pixels from the start: one question and its
- * answers. It is open by [share]; [nameOf] a tracker's id.
+ * answers. It is open by [share]; [tracker] has a tracker's id.
  */
 @Composable
 internal fun TrackPopupPanel(
     popup: TrackPopup,
     state: TrackState?,
     manga: Manga,
-    nameOf: (Long) -> String,
+    tracker: (Long) -> Tracker?,
     cover: Density.() -> Float,
     share: () -> Float,
     actions: PopupActions,
@@ -122,7 +123,7 @@ internal fun TrackPopupPanel(
     ) {
         val tracked = state as? TrackState.Tracked
         when (popup) {
-            is TrackPopup.Same -> Same(popup, title, manga, nameOf, actions) {
+            is TrackPopup.Same -> Same(popup, title, manga, popup.trackerIds.mapNotNull(tracker), actions) {
                 val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it) ?: return@Same
                 buttonAt = at.y + it.size.height / 2f
             }
@@ -146,7 +147,7 @@ private fun Same(
     popup: TrackPopup.Same,
     title: String,
     manga: Manga,
-    nameOf: (Long) -> String,
+    trackers: List<Tracker>,
     actions: PopupActions,
     onButton: (LayoutCoordinates) -> Unit,
 ) = Column(Modifier.padding(horizontal = appLook.margin, vertical = TRAY_PAD)) {
@@ -172,19 +173,21 @@ private fun Same(
         EntryCover(match, 88.dp)
     }
     Spacer(Modifier.height(TRAY_PAD))
-    val trackers = popup.trackerIds
     val label = if (trackers.size == 1) {
-        stringResource(MR.strings.neiro_tracking_track_on, nameOf(trackers[0]))
+        stringResource(MR.strings.neiro_tracking_track_on, trackers[0].name)
     } else {
         stringResource(MR.strings.neiro_tracking_track_on_all, trackers.size)
     }
     val colors = movingCoverColors(manga.asMangaCover())
-    appLook.trayButtons(
-        no = stringResource(MR.strings.neiro_tracking_no),
-        onNo = actions.onNo,
-        button = MainButton(label, null, label, colors.container, colors.content, actions.onTrack),
-        modifier = Modifier.onPlaced(onButton),
-    )
+    HoldToTrack(trackers, onTrack = { actions.onTrack(true) }) { hold ->
+        val track = { actions.onTrack(false) }
+        appLook.trayButtons(
+            no = stringResource(MR.strings.neiro_tracking_no),
+            onNo = actions.onNo,
+            button = MainButton(label, null, label, colors.container, colors.content, track, hold = hold),
+            modifier = Modifier.onPlaced(onButton),
+        )
+    }
 }
 
 /** "Manhwa · 2023" */

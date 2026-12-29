@@ -2,6 +2,7 @@ package neiro.look.cut
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,7 @@ import neiro.look.CutArrival
 import neiro.look.DownloadMark
 import neiro.look.Foot
 import neiro.look.HeaderTitle
+import neiro.look.Hold
 import neiro.look.LookChip
 import neiro.look.LookReaderBars
 import neiro.look.MainButton
@@ -297,6 +299,8 @@ internal object AppCutParts : AppLookParts() {
         onClick = button.onClick,
         modifier = modifier.fillMaxWidth(),
         enabled = button.enabled,
+        onLongClick = button.hold?.run,
+        onLongClickLabel = button.hold?.label,
     )
 
     @Composable
@@ -320,16 +324,23 @@ internal object AppCutParts : AppLookParts() {
                 modifier = modifier.weight(1f),
                 height = TRAY_BUTTON,
                 between = true,
+                onLongClick = button.hold?.run,
+                onLongClickLabel = button.hold?.label,
             )
         }
 
     /** From the screen's edge. */
     @Composable
-    override fun quietButton(label: String, onClick: () -> Unit) = Box(
+    override fun quietButton(label: String, hold: Hold?, onClick: () -> Unit) = Box(
         Modifier
             .minimumInteractiveComponentSize()
             .panel(lookColors.tone, start = false)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.run,
+                onClick = onClick,
+            )
             .heightIn(min = 44.dp)
             .padding(start = 30.dp, end = 34.dp),
         contentAlignment = Alignment.Center,

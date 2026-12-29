@@ -95,6 +95,7 @@ object NeiroStartup {
         if (TrackingAnswers.hasOld(preferenceStore)) {
             app.metroGraph<AutoTrackingGraph>().trackingAnswers.carryOld()
         }
+        TrackingAnswers.deleteOld(preferenceStore)
         // The pictures of categories, until 0.21.3.42
         scope.launch(Dispatchers.IO) { val _ = File(app.filesDir, "neiro_view_images").deleteRecursively() }
         Setup.onAppStart(preferenceStore, app.appGraph.basePreferences)

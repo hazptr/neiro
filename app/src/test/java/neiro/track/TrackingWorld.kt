@@ -2,10 +2,10 @@ package neiro.track
 
 import android.content.Context
 import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
-import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.isOnline
@@ -41,8 +41,11 @@ import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
+import tachiyomi.i18n.MR
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Instant
+import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /**
  * Everything around tracking, in memory: the library, the links, three trackers with the user's lists, and MangaBaka.
@@ -58,8 +61,17 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val incognito = MutableStateFlow(false)
     var isOnline = true
 
-    /** The user's lists: the entries by tracker. */
-    val lists = HashMap<Long, MutableSet<Long>>()
+    /** The user's lists: how each entry stands there, by tracker and id. */
+    val lists = HashMap<Long, MutableMap<Long, DbTrack>>()
+
+    /** The ids of the entries on each list. */
+    val listed: Map<Long, Set<Long>> get() = lists.mapValues { it.value.keys.toSet() }
+
+    /** Puts the entry [remoteId] on the list of [tracker] or changes it there, as on the site. */
+    fun onList(tracker: Long, remoteId: Long, change: DbTrack.() -> Unit = {}) {
+        val list = lists.getOrPut(tracker) { HashMap() }
+        list[remoteId] = (list[remoteId] ?: DbTrack.create(tracker).apply { remote_id = remoteId }).apply(change)
+    }
 
     /** The trackers that don't answer. */
     val broken = HashSet<Long>()
@@ -78,7 +90,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     var byId: suspend (MangaTracker, String) -> List<MangaBakaCatalog.Entry> = { _, _ -> emptyList() }
     var byName: suspend (String) -> List<MangaBakaCatalog.Entry> = { emptyList() }
 
-    val store = AndroidPreferenceStore(FakeSharedPreferences(tellsAtOnce = true))
+    val preferences = FakeSharedPreferences(tellsAtOnce = true)
+    val store = AndroidPreferenceStore(preferences)
     private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
 
     private fun tracker(trackerId: Long, called: String) =
@@ -86,7 +99,11 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
             every { id } returns trackerId
             every { name } returns called
             every { isLoggedIn } returns true
-            every { getStatus(any()) } returns null
+            every { supportsPrivateTracking } returns (trackerId in PRIVATE)
+            every { getStatusList() } returns WORDS.keys.toList()
+            every { getStatus(any()) } answers { WORDS[firstArg()] }
+            every { getScoreList() } returns (0..10).map { "$it" }
+            every { indexToScore(any()) } answers { firstArg<Int>().toDouble() }
             every { displayScore(any()) } answers { "${firstArg<Track>().score}" }
             every { get10PointScore(any()) } answers { firstArg<Track>().score }
             coEvery { search(any()) } coAnswers {
@@ -94,11 +111,36 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
                 val id = firstArg<String>().removePrefix("id:").toLongOrNull()
                 if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
             }
+            coEvery { listed(any()) } answers {
+                if (trackerId in broken) throw IOException()
+                lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
+            }
+            coEvery { bind(any(), any()) } answers { put(firstArg()) }
+            coEvery { update(any(), any()) } answers { put(firstArg()) }
+            coEvery { setRemoteStatus(any(), any()) } answers {
+                keep(put(firstArg<DbTrack>().apply { status = secondArg() }))
+            }
+            coEvery { setRemoteScore(any(), any()) } answers {
+                keep(put(firstArg<DbTrack>().apply { score = secondArg<String>().toDouble() }))
+            }
             coEvery { (this@mockk as DeletableTracker).delete(any()) } answers {
                 if (trackerId in broken) throw IOException()
                 lists[trackerId]?.remove(firstArg<Track>().remoteId)
             }
         }
+
+    /** All of an entry is sent at once. */
+    private fun put(entry: DbTrack): DbTrack {
+        onList(entry.tracker_id, entry.remote_id) {
+            copyPersonalFrom(entry)
+        }
+        return entry
+    }
+
+    private fun keep(entry: DbTrack) {
+        links.value = links.value.filterNot { it.mangaId == entry.manga_id && it.trackerId == entry.tracker_id } +
+            entry.toDomainTrack(idRequired = false)!!
+    }
 
     fun found(tracker: Long, id: Long, called: String = "Harbour") = TrackSearch.create(tracker).apply {
         title = called
@@ -135,6 +177,10 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
             val id = firstArg<Long>()
             links.map { all -> all.filter { it.mangaId == id } }
         }
+        coEvery { upsert(any()) } answers {
+            val new = firstArg<Track>()
+            links.value = links.value.filterNot { it.mangaId == new.mangaId && it.trackerId == new.trackerId } + new
+        }
         coEvery { delete(any(), any()) } answers {
             links.value = links.value.filterNot { it.mangaId == firstArg<Long>() && it.trackerId == secondArg<Long>() }
         }
@@ -157,7 +203,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         every { loggedInTrackersFlow() } returns loggedIn
         every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
     }
+    var restsFor = Duration.ZERO
     private val catalog = mockk<MangaBakaCatalog> {
+        every { restsFor } answers { this@TrackingWorld.restsFor }
         coEvery { byId(any(), any()) } coAnswers {
             asked += "${firstArg<MangaTracker>().name} ${secondArg<String>()}"
             this@TrackingWorld.byId(firstArg(), secondArg())
@@ -169,24 +217,11 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
     private val context = mockk<Context>()
 
-    /** As the app's: the user's list keeps what is there, and another entry only gives way to a change. */
-    private val listEntry = mockk<ListEntry> {
-        coEvery { link(any(), any(), any(), any()) } answers {
-            val tracker = firstArg<Tracker>().id
-            val entry = secondArg<TrackSearch>()
-            val old = links.value.find { it.mangaId == thirdArg<Long>() && it.trackerId == tracker }
-            if (old != null && (!arg<Boolean>(3) || old.remoteId == entry.remote_id)) {
-                null
-            } else {
-                links.value = links.value - listOfNotNull(old).toSet() + link(thirdArg(), tracker, entry.remote_id)
-                lists.getOrPut(tracker) { HashSet() }.add(entry.remote_id)
-            }
-        }
-    }
     private val updateFromRemote = mockk<UpdateMangaFromRemote> {
         coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } returns Result.failure(IOException())
     }
 
+    private val listEntry = ListEntry(repository, getChapters, mockk { coEvery { await(any()) } returns emptyList() })
     val said = TrackingAnswers(store, trackerManager)
     val finder = TrackFinder(repository, trackerManager, settings, getIncognito, catalog, said, getLibrary, store)
     val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
@@ -242,8 +277,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
     }
 
-    fun link(mangaId: Long, tracker: Long, remoteId: Long) =
-        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0, 1, 0.0, "", null, null, false)
+    fun link(mangaId: Long, tracker: Long, remoteId: Long, isPrivate: Boolean = false) =
+        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0, 1, 0.0, "", null, null, isPrivate)
 
     fun manga(id: Long, vararg ids: Pair<MangaTracker, String>, called: String = "Harbour") = Manga.create().copy(
         id = id,
@@ -281,5 +316,11 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     suspend fun work(): AutoTracking.Outcome {
         isWorkWaiting = false
         return auto.run()
+    }
+
+    private companion object {
+        /** Those with private entries. */
+        val PRIVATE = setOf(2L)
+        val WORDS = mapOf(1L to MR.strings.reading, 2L to MR.strings.completed)
     }
 }

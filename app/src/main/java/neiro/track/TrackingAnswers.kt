@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 /**
@@ -89,6 +90,13 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
         /** Whether [carryOld] has anything to do. */
         fun hasOld(preferences: PreferenceStore): Boolean =
             preferences.oldStart().isSet() || preferences.oldMatch().isSet()
+
+        /** Deletes what 0.21.3.47 found for the page and had in line, both kept differently now. */
+        fun deleteOld(preferences: PreferenceStore) =
+            listOf("neiro_tracking_found", "neiro_auto_tracking_waiting").forEach {
+                val old = preferences.getString(Preference.appStateKey(it), "")
+                if (old.isSet()) old.delete()
+            }
 
         private fun PreferenceStore.oldStart() = getString("pref_neiro_start_tracking", "")
         private fun PreferenceStore.oldMatch() = getBoolean("pref_neiro_match_trackers", false)

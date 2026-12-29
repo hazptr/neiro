@@ -1,5 +1,6 @@
 package neiro.track
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.updateTransition
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,6 +49,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -68,6 +72,7 @@ import neiro.story.HEADER_COVER
 import neiro.story.Story
 import neiro.story.Word
 import neiro.tray.WorkLine
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.milliseconds
@@ -94,6 +99,7 @@ internal fun UnderCover(story: Story) {
     if (!slot.row.isListed && page.popup == null) return
 
     val margin = appLook.margin
+    val context = LocalContext.current.applicationContext
     val popup = page.popup
     Layout(
         contents = listOf(
@@ -125,10 +131,10 @@ internal fun UnderCover(story: Story) {
                         popup = popup,
                         state = state,
                         manga = story.manga,
-                        nameOf = page::nameOf,
+                        tracker = page::tracker,
                         cover = { (margin + HEADER_COVER / 2).toPx() },
                         share = { slot.share(page) },
-                        actions = popupActions(story, popup),
+                        actions = popupActions(story, popup, context),
                         modifier = Modifier.uncovered(0.dp) { slot.share(page) },
                     )
                 }
@@ -149,21 +155,24 @@ internal fun UnderCover(story: Story) {
     }
 }
 
-private fun popupActions(story: Story, popup: TrackPopup) = PopupActions(
+private fun popupActions(story: Story, popup: TrackPopup, context: Context) = PopupActions(
     onNo = story.tracking::openList,
-    onTrack = {
-        if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match)
+    onTrack = { isPrivate ->
+        if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match, isPrivate)
         story.shutPopup()
     },
     onStatus = {
-        story.tracking.tracking.setStatus(it)
+        story.tracking.tracking.setStatus(it) { what, names -> context.sayLeft(what, names) }
         story.shutPopup()
     },
     onScore = {
-        story.tracking.tracking.setScore(it)
+        story.tracking.tracking.setScore(it) { what, names -> context.sayLeft(what, names) }
         story.shutPopup()
     },
 )
+
+private fun Context.sayLeft(what: StringResource, names: List<String>) =
+    toast(stringResource(what, names.joinToString()))
 
 private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
     if (tracking.popup != null) return
@@ -212,7 +221,7 @@ internal fun TrackingOnPage(story: Story) {
                 // The dialog it was added from may still be closing
                 val _ = withTimeoutOrNull(CLOSING) { snapshotFlow { window.isWindowFocused }.first { it } }
                 val isAlone = window.isWindowFocused && !shown.state.isAnySelected && page.matches == null
-                val isUntouched = view.touches.count == touched && !view.touches.isDown && view.scrolled() == 0f
+                val isUntouched = view.touches.isUntouched(touched, view.scrolled())
                 if (!isAlone || !isUntouched) return@collectLatest
                 launch {
                     view.touches.moves {
@@ -229,8 +238,9 @@ internal fun TrackingOnPage(story: Story) {
             list = list,
             manga = story.manga,
             nameOf = page::nameOf,
-            onPick = {
-                page.tracking.track(it)
+            trackersOf = page::trackersOf,
+            onPick = { match, isPrivate ->
+                page.tracking.track(match, isPrivate)
                 page.closeList()
                 story.shutPopup()
             },
@@ -307,7 +317,10 @@ private fun TrackRow(story: Story, state: TrackState?, said: Said?) {
                 Modifier.fillMaxWidth().heightIn(min = ROW).padding(end = appLook.margin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                appLook.quietButton(stringResource(MR.strings.action_track)) { story.track(shown) }
+                val on = shown.byIds.mapNotNull(story.tracking::tracker)
+                HoldToTrack(on, onTrack = { story.tracking.tracking.track(isPrivate = true) }) { hold ->
+                    appLook.quietButton(stringResource(MR.strings.action_track), hold) { story.track(shown) }
+                }
                 Box(Modifier.weight(1f).padding(start = BESIDE), contentAlignment = Alignment.CenterEnd) {
                     SaidWords(said, story, maxLines = 2)
                 }

@@ -137,7 +137,7 @@ class TitleLookup(
         if ("$mangaId" in sourceAsked.get()) return
         // The page itself fetches one without details
         val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return
-        if (finder.named(manga).isNotEmpty() || finder.isTracked(manga) || finder.isIncognito(manga)) return
+        if (finder.named(manga).isNotEmpty() || finder.isTracked(manga)) return
         if (finder.open(manga).isEmpty() || !context.isOnline()) return
         val isAnswered = try {
             updateFromRemote(manga).isSuccess

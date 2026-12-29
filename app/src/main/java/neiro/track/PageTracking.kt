@@ -115,6 +115,10 @@ class PageTracking internal constructor(
 
     fun tracker(id: Long): Tracker? = trackerManager.get(id)
 
+    /** Those of the user's that [match] has the series on. */
+    internal fun trackersOf(match: Match): List<Tracker> =
+        trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) in match.ids }
+
     internal fun nameOf(id: Long): String = tracker(id)?.name.orEmpty()
 
     internal fun namesOf(ids: List<Long>): List<String> = ids.mapNotNull { tracker(it)?.name }

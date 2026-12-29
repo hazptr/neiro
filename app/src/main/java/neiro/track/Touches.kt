@@ -24,13 +24,21 @@ class Touches {
         awaitPointerEventScope {
             while (true) {
                 val changes = awaitPointerEvent(PointerEventPass.Initial).changes
-                isDown = changes.any { it.pressed }
-                val down = changes.firstOrNull { it.changedToDownIgnoreConsumed() } ?: continue
-                count++
+                val down = changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+                heard(isDown = changes.any { it.pressed }, isNew = down != null)
+                if (down == null) continue
                 if (isMoving || SystemClock.uptimeMillis() - movedAt < SETTLE_MS) down.consume()
             }
         }
     }
+
+    internal fun heard(isDown: Boolean, isNew: Boolean) {
+        this.isDown = isDown
+        if (isNew) count++
+    }
+
+    /** Whether the page is at its top and nobody touched it since [count] was [since]. */
+    fun isUntouched(since: Int, scrolled: Float) = count == since && !isDown && scrolled == 0f
 
     /** Runs [block], which moves what is on the screen. */
     suspend fun moves(block: suspend () -> Unit) {

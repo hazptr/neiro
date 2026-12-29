@@ -1,11 +1,13 @@
 package neiro.track
 
+import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.mockk.clearAllMocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -18,6 +20,8 @@ import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import java.io.IOException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.measureTime
 
 /** Which series go on which trackers by themselves, how the library follows, and what takes it back. */
 class TrackingRulesTest {
@@ -39,6 +43,11 @@ class TrackingRulesTest {
     }
 
     private fun page(id: Long = 1) = world.series.value.getValue(id)
+
+    private fun pick(id: Long, vararg picks: AutoTracking.Pick) = runBlocking {
+        auto.track(id, picks.toList())
+        world.work()
+    }
 
     // Any id counts
 
@@ -97,6 +106,29 @@ class TrackingRulesTest {
         world.asked.shouldBeEmpty()
         read(2)
         world.linked(2) shouldBe mapOf(2L to 5L, 4L to 8L)
+    }
+
+    @Test
+    fun `a name where a tracker has numbers links nothing`() {
+        yes(2)
+        world.has(world.manga(1, AniList to "harbour"))
+        world.searches[2] = listOf(world.found(2, 77))
+        read()
+        world.linked().shouldBeEmpty()
+        count(2) shouldBe 0
+    }
+
+    @Test
+    fun `once the user picked another entry than the source names, its others stay off`() {
+        yes(2, 1)
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.links.value = listOf(world.link(1, 2, 7))
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
+        read()
+        count(1) shouldBe 0
+        world.linked() shouldBe mapOf(2L to 7L)
+        world.asked.shouldBeEmpty()
     }
 
     // The library
@@ -186,6 +218,7 @@ class TrackingRulesTest {
         auto.trackLibrary(listOf(2), true)
         world.isRunning.value = true
         auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.MORE
+        world.linked(1) shouldBe mapOf(2L to 11L)
 
         val answers = world.byId
         world.byId = { _, _ -> throw IOException() }
@@ -212,6 +245,69 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `a long run MangaBaka never answers comes to an end too`() = runBlocking<Unit> {
+        world.has(world.manga(1, MyAnimeList to "12"), world.manga(2, MyAnimeList to "13"))
+        world.byId = { _, _ -> throw IOException() }
+        yes(2)
+        auto.lineUpLibrary()
+        repeat(4) { auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.LATER }
+        auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.FAILED
+    }
+
+    @Test
+    fun `when MangaBaka wants to be left alone the run waits and isn't given up`() = runBlocking<Unit> {
+        world.has(world.manga(1, MyAnimeList to "12"))
+        world.byId = { _, _ -> throw HttpException(429) }
+        world.restsFor = 1.hours
+        yes(2)
+        auto.lineUpLibrary()
+        repeat(9) { world.work() shouldBe AutoTracking.Outcome.LATER }
+        auto.restsFor shouldBe 1.hours
+        world.byId = { _, _ -> listOf(world.entry(aniList = 22, mal = 12)) }
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(2L to 22L)
+    }
+
+    @Test
+    fun `incognito turned on later stops what is in line`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        auto.lineUpLibrary()
+        world.incognito.value = true
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.asked.shouldBeEmpty()
+        world.links.value.map { it.mangaId } shouldBe listOf(6L)
+        // Nor has it failed
+        auto.failed.get().shouldBeEmpty()
+    }
+
+    @Test
+    fun `thousands of series are written now and then, and those MangaBaka lacks aren't asked about again`() =
+        runBlocking<Unit> {
+            val all = (1L..3000L).map { world.manga(it, MyAnimeList to "$it") }
+            world.has(*all.toTypedArray())
+            world.byId = { _, id ->
+                // Mocks keep every call with its stack, more than the heap holds
+                if (id.toInt() % 100 == 0) clearAllMocks(answers = false, childMocks = false)
+                if (id.toInt() % 2 == 0) emptyList() else listOf(world.entry(aniList = id.toInt() + 9000, id.toInt()))
+            }
+            yes(2)
+            auto.lineUpLibrary()
+            val edits = world.preferences.edits
+            val written = world.preferences.written
+            val took = measureTime { world.work() shouldBe AutoTracking.Outcome.DONE }
+            println(
+                "Tracking 3000 series: $took, ${world.preferences.edits - edits} writes, " +
+                    "${(world.preferences.written - written) / 1000} kB",
+            )
+            world.links.value.size shouldBe 1500
+            // Every ten seconds, and at the end
+            (world.preferences.edits - edits < 100).shouldBeTrue()
+            count(2) shouldBe 0
+            world.asked.size shouldBe 3000
+        }
+
+    @Test
     fun `what the user took off stays off the library run`() = runBlocking<Unit> {
         library()
         yes(2)
@@ -228,13 +324,13 @@ class TrackingRulesTest {
         yes(2, 1)
         world.loggedIn.value = listOf(world.aniList, world.mal)
         world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
-        world.lists[2] = hashSetOf(5)
+        world.onList(2, 5)
         auto.open(1)
         read()
         auto.canUndo(1).first().shouldBeTrue()
         auto.undo(page())
         world.linked().shouldBeEmpty()
-        world.lists.toMap<Long, Set<Long>>() shouldBe mapOf(2L to setOf(5L), 1L to emptySet<Long>())
+        world.listed shouldBe mapOf(2L to setOf(5L), 1L to emptySet<Long>())
         auto.canUndo(1).first().shouldBeFalse()
         read()
         world.linked().shouldBeEmpty()
@@ -271,6 +367,162 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `undo leaves an entry alone that was on the list and picked since`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        world.onList(2, 9)
+        auto.open(1)
+        pick(1, AutoTracking.Pick(2, "5"))
+        auto.unlink(page(), setOf(2))
+        pick(1, AutoTracking.Pick(2, "9"))
+        auto.undo(page())
+        world.linked().shouldBeEmpty()
+        world.listed shouldBe mapOf(2L to setOf(5L, 9L))
+    }
+
+    @Test
+    fun `what was put on another entry can't be undone`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        world.onList(2, 9)
+        auto.open(1)
+        pick(1, AutoTracking.Pick(2, "5"))
+        auto.canUndo(1).first().shouldBeTrue()
+        auto.track(1, listOf(AutoTracking.Pick(2, "9", isChange = true)))
+        auto.canUndo(1).first().shouldBeFalse()
+        world.work()
+        auto.canUndo(1).first().shouldBeFalse()
+        auto.undo(page())
+        world.linked() shouldBe mapOf(2L to 9L)
+        world.listed shouldBe mapOf(2L to setOf(5L, 9L))
+
+        // Nor on the next visit, while it waits
+        auto.close(1)
+        auto.open(1)
+        auto.track(1, listOf(AutoTracking.Pick(2, "5", isChange = true)))
+        auto.close(1)
+        auto.open(1)
+        auto.canUndo(1).first().shouldBeFalse()
+    }
+
+    @Test
+    fun `undo also keeps it off a tracker MangaBaka is still asked for`() = runBlocking<Unit> {
+        yes(2, 1, 4)
+        world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.links.value = listOf(world.link(1, 2, 5))
+        world.byId = { _, _ -> throw IOException() }
+        auto.open(1)
+        read()
+        world.linked().keys shouldBe setOf(2L, 1L)
+        auto.undo(page())
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6, shikimori = 8)) }
+        read()
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    @Test
+    fun `a page open twice keeps its undo until both are left`() = runBlocking<Unit> {
+        yes(2)
+        world.has(world.manga(1, AniList to "5"))
+        auto.open(1)
+        read()
+        auto.open(1)
+        auto.canUndo(1).first().shouldBeTrue()
+        auto.close(1)
+        auto.canUndo(1).first().shouldBeTrue()
+        auto.close(1)
+        auto.canUndo(1).first().shouldBeFalse()
+    }
+
+    @Test
+    fun `a tracker that links by itself says nothing of the others when it's unlinked`() {
+        yes(2)
+        world.has(world.manga(1, AniList to "5"))
+        auto.onUnlinked(1, 6)
+        read()
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    // What waits for a connection
+
+    private fun remove(id: Long) = world.has(page(id).copy(favoriteAt = null))
+
+    @Test
+    fun `what waits goes along when the series is migrated`() = runBlocking<Unit> {
+        world.said.setMangaBaka(false)
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1), world.manga(2), world.manga(3, AniList to "5"), world.manga(4, MyAnimeList to "6"))
+        auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
+        auto.trackByIds(page(3))
+        auto.onMigrated(page(1), page(2))
+        auto.onMigrated(page(3), page(4))
+        remove(1)
+        remove(3)
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        (1L..4L).map { world.linked(it) } shouldBe
+            listOf(emptyMap(), mapOf(2L to 9L), emptyMap(), mapOf(1L to 6L))
+    }
+
+    @Test
+    fun `what waits is dropped when the series leaves the library`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2, AniList to "5"))
+        auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
+        auto.trackByIds(page(2))
+        remove(1)
+        remove(2)
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.shouldBeEmpty()
+        world.lists.shouldBeEmpty()
+    }
+
+    // Privately
+
+    private fun isPrivate(tracker: Long = 2) = world.lists[tracker]!!.values.single().private
+
+    @Test
+    fun `tracked privately it goes only where entries are private, and stays off the others`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        auto.trackByIds(page(), isPrivate = true)
+        auto.pendingNow(1).map { it.trackerId } shouldBe listOf(2L)
+        world.work()
+        world.linked() shouldBe mapOf(2L to 5L)
+        isPrivate().shouldBeTrue()
+        yes(2, 1)
+        read()
+        world.linked() shouldBe mapOf(2L to 5L)
+
+        // Public, once the user says so
+        auto.stop(page(), isOffLists = true).shouldBeEmpty()
+        auto.trackByIds(page())
+        world.work()
+        world.linked().keys shouldBe setOf(1L, 2L)
+        isPrivate().shouldBeFalse()
+    }
+
+    @Test
+    fun `what MangaBaka adds to a private one is private too`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.has(world.manga(1, Kitsu to "3"), world.manga(2, AniList to "15"))
+        world.byId = { site, _ ->
+            listOf(if (site == Kitsu) world.entry(aniList = 5, mal = 6) else world.entry(aniList = 15, mal = 16))
+        }
+        world.said.setMangaBaka(true)
+        auto.trackByIds(page(), isPrivate = true)
+        world.work()
+        world.linked() shouldBe mapOf(2L to 5L)
+        isPrivate().shouldBeTrue()
+
+        // One that is private on the list already
+        yes(2, 1)
+        world.lists.clear()
+        world.onList(2, 15) { private = true }
+        read(2)
+        world.linked(2) shouldBe mapOf(2L to 15L)
+        read(2)
+        world.linked(2) shouldBe mapOf(2L to 15L)
+    }
+
+    @Test
     fun `stop takes it off for good, off the lists where that works, and Track brings it back`() = runBlocking<Unit> {
         yes(2, 1)
         world.loggedIn.value = listOf(world.aniList, world.mal)
@@ -279,7 +531,7 @@ class TrackingRulesTest {
         world.broken += 1
         auto.stop(page(), isOffLists = true) shouldBe listOf(1L)
         world.linked().shouldBeEmpty()
-        world.lists.toMap<Long, Set<Long>>() shouldBe mapOf(2L to emptySet<Long>(), 1L to setOf(6L))
+        world.listed shouldBe mapOf(2L to emptySet<Long>(), 1L to setOf(6L))
         world.broken.clear()
 
         // Not on one the user logs in to later either

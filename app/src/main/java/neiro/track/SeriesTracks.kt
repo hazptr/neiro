@@ -12,21 +12,16 @@ class SeriesTracks(private val trackerManager: TrackerManager) {
     /** Those of the links [tracks] and of [picks], in their order in the settings. */
     fun of(tracks: List<Track>, picks: List<AutoTracking.Pick>): List<StoryTrack> {
         val linked = tracks.associateBy { it.trackerId }
-        val picked = picks.filterNot { it.hasFailed }.associateBy { it.trackerId }
+        val picked = picks.filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
         return trackerManager.loggedInTrackers().mapNotNull { tracker ->
             val track = linked[tracker.id]
-            val pick = picked[tracker.id]
-            if (track == null && pick == null) return@mapNotNull null
+            if (track == null && tracker.id !in picked) return@mapNotNull null
             StoryTrack(
                 trackerId = tracker.id,
                 site = TrackFinder.trackerOf(tracker.id),
-                status = (if (track != null) track.status else pick?.listed?.status)?.let(tracker::getStatus),
-                place = if (track != null) track.lastChapterRead else pick?.listed?.place,
-                score = if (track != null) {
-                    tracker.displayScore(track).takeIf { track.score > 0 }
-                } else {
-                    pick?.listed?.score
-                },
+                status = track?.let { tracker.getStatus(it.status) },
+                place = track?.lastChapterRead,
+                score = track?.takeIf { it.score > 0 }?.let(tracker::displayScore),
             )
         }
     }

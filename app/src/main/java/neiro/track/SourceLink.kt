@@ -19,7 +19,6 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -28,14 +27,16 @@ import uy.kohesive.injekt.api.get
 @Inject
 class SourceLink(
     private val getManga: GetManga,
+    private val finder: TrackFinder,
     private val listEntry: ListEntry,
 ) {
     /** Whether [tracker] has the entry the source of the series [mangaId] names, which is then linked ([ListEntry]). */
     suspend fun link(tracker: Tracker, mangaId: Long): Boolean {
-        val id = getManga.await(mangaId)?.let { idOn(tracker.id, it) } ?: return false
+        val site = trackerOf(tracker.id) ?: return false
+        val id = getManga.await(mangaId)?.let { finder.sourceIds(it)[site] } ?: return false
         return try {
             withContext(Dispatchers.IO) {
-                val entry = tracker.search("id:$id").firstOrNull()
+                val entry = finder.entry(tracker, id)
                 val _ = entry?.let { listEntry.link(tracker, it, mangaId) }
                 entry != null
             }
@@ -68,9 +69,6 @@ class SourceLink(
         fun keepIds(fetched: SManga, to: SManga) {
             if (fetched.trackers.isNotEmpty()) to.trackers = fetched.trackers
         }
-
-        private fun idOn(trackerId: Long, manga: Manga): String? =
-            manga.trackers[trackerOf(trackerId)]?.trim()?.ifEmpty { null }
     }
 }
 

@@ -25,14 +25,16 @@ sealed interface TrackState {
     ) : TrackState
 
     /**
-     * Track, which with [isOneTap] is all it takes ([SeriesTracking.track]) and else opens the list, or the popup with
-     * [Lookup.One]. Beside it stands [adding], or [lookup].
+     * Track, which with [isOneTap] is all it takes ([SeriesTracking.track]), as the series' ids lead to the trackers
+     * [byIds], and else opens the list, or the popup with [Lookup.One]. Beside it stands [adding], or [lookup].
      */
     data class Untracked(
-        val isOneTap: Boolean,
+        val byIds: List<Long> = emptyList(),
         val lookup: Lookup = Lookup.None,
         val adding: Adding? = null,
-    ) : TrackState
+    ) : TrackState {
+        val isOneTap: Boolean get() = byIds.isNotEmpty()
+    }
 }
 
 /** What MangaBaka has under the name of a series. */

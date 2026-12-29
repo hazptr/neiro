@@ -24,6 +24,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import tachiyomi.domain.manga.model.MangaTracker
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -46,6 +47,9 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     /** Until when it wants to be left alone. */
     @Volatile
     private var restsUntil = TimeSource.Monotonic.markNow()
+
+    /** How long it wants to be left alone. */
+    val restsFor: Duration get() = (-restsUntil.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
     /** The entries it finds for [words]. */
     suspend fun search(words: String): List<Entry> {
@@ -104,7 +108,7 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     }
 
     private suspend fun rest() {
-        val left = -restsUntil.elapsedNow()
+        val left = restsFor
         if (left > LONGEST_REST) throw HttpException(TOO_MANY_REQUESTS)
         delay(left)
     }

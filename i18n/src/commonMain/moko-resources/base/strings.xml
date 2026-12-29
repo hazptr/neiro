@@ -598,6 +598,8 @@
     <string name="neiro_tracking_no">No</string>
     <string name="neiro_tracking_track_on">Track on %1$s</string>
     <string name="neiro_tracking_track_on_all">Track on %1$d trackers</string>
+    <string name="neiro_tracking_privately">Track privately</string>
+    <string name="neiro_tracking_privately_on">Track privately on %1$s</string>
     <string name="neiro_tracking_what_status">What status?</string>
     <string name="neiro_tracking_what_score">What score?</string>
     <string name="neiro_tracking_no_score">No score</string>

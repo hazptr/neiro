@@ -1,5 +1,6 @@
 package neiro.track
 
+import dev.icerock.moko.resources.StringResource
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -28,6 +29,7 @@ import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.Kitsu
 import tachiyomi.domain.manga.model.MangaTracker.MangaBaka
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
 import java.io.IOException
 
@@ -202,12 +204,12 @@ class SeriesTrackingTest {
         world.byName = { listOf(world.entry(aniList = 5)) }
         open()
         page.noneOfThese()
-        after(1) shouldBe TrackState.Untracked(isOneTap = false)
+        after(1) shouldBe TrackState.Untracked()
     }
 
     @Test
     fun `in incognito, for a locked view, Local, without MangaBaka or a connection there is only Track`() = test {
-        val plain = TrackState.Untracked(isOneTap = false)
+        val plain = TrackState.Untracked()
         world.incognito.value = true
         open() shouldBe plain
         world.incognito.value = false
@@ -242,7 +244,7 @@ class SeriesTrackingTest {
 
     @Test
     fun `with an id Track is one tap, and nothing is looked up before it`() = test(AniList to "5") {
-        open() shouldBe TrackState.Untracked(isOneTap = true)
+        open() shouldBe TrackState.Untracked(listOf(2))
         world.asked.shouldBeEmpty()
         world.isWorkWaiting.shouldBeFalse()
         page.track()
@@ -250,7 +252,7 @@ class SeriesTrackingTest {
         work().shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
         world.linked() shouldBe mapOf(2L to 5L)
         page.undo()
-        after(1) shouldBe TrackState.Untracked(isOneTap = true)
+        after(1) shouldBe TrackState.Untracked(listOf(2))
         world.linked().shouldBeEmpty()
     }
 
@@ -285,15 +287,15 @@ class SeriesTrackingTest {
 
     @Test
     fun `ids that lead nowhere say so, and the list starts on the tracker`() = test(Kitsu to "3") {
-        open() shouldBe TrackState.Untracked(isOneTap = true)
+        open() shouldBe TrackState.Untracked(listOf(2))
         page.track()
         after(1)
         work()
         page.state.value shouldBe
-            TrackState.Untracked(isOneTap = false, adding = Adding(isSearching = false, listOf(2)))
+            TrackState.Untracked(adding = Adding(isSearching = false, listOf(2)))
         page.close()
         newPage()
-        open() shouldBe TrackState.Untracked(isOneTap = false, adding = Adding(isSearching = false, listOf(2)))
+        open() shouldBe TrackState.Untracked(adding = Adding(isSearching = false, listOf(2)))
 
         world.searches[2] = listOf(world.found(2, 5))
         val list = page.list(backgroundScope)
@@ -366,7 +368,112 @@ class SeriesTrackingTest {
         work()
         // The other tracker had only the wrong one
         world.linked() shouldBe mapOf(2L to 7L)
-        world.lists shouldBe mapOf(2L to setOf(5L, 7L), 1L to setOf(6L))
+        world.listed shouldBe mapOf(2L to setOf(5L, 7L), 1L to setOf(6L))
+    }
+
+    @Test
+    fun `another match takes it off where the source had it too, and it stays off there`() = test(MyAnimeList to "6") {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.byId = { _, id -> listOf(if (id == "6") world.entry(5, 6) else world.entry(7, 8)) }
+        open()
+        page.track()
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+        page.track(Match.of(AniList, world.found(2, 7)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L)
+        world.said.setLibrary(listOf(2, 1), true)
+        world.auto.consider(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L)
+    }
+
+    @Test
+    fun `a match against the source's ids leads to its own others`() = test(AniList to "5", MyAnimeList to "6") {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.byId = { _, id -> listOf(if (id == "7") world.entry(7, 8) else world.entry(5, 6)) }
+        open()
+        page.track(Match.of(AniList, world.found(2, 7)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 7L, 1L to 8L)
+    }
+
+    @Test
+    fun `a status or score goes to the entry as it is on the list now`() = test {
+        world.links.value = listOf(world.link(1, 2, 5))
+        world.onList(2, 5) {
+            last_chapter_read = 80.0
+            status = 2
+        }
+        open()
+        val said = ArrayList<Pair<StringResource, List<String>>>()
+        page.setScore(8) { what, names -> said += what to names }
+        after(1)
+        val entry = world.lists[2]!!.getValue(5)
+        listOf(entry.score, entry.last_chapter_read, entry.status) shouldBe listOf(8.0, 80.0, 2L)
+        world.links.value.single().lastChapterRead shouldBe 80.0
+        said.shouldBeEmpty()
+
+        world.broken += 2
+        page.setStatus(ListStatus.READING) { what, names -> said += what to names }
+        after(1)
+        entry.status shouldBe 2
+        world.links.value.single().status shouldBe 2
+        said shouldBe listOf(MR.strings.neiro_tracking_not_answered to listOf("AniList"))
+    }
+
+    @Test
+    fun `held, a match is tracked privately where that is possible`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        open()
+        page.track(Match.of(world.entry(aniList = 5, mal = 6)), isPrivate = true)
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L)
+        world.lists[2]!!.getValue(5).private.shouldBeTrue()
+        world.finder.missing(world.series.value.getValue(1), isByHand = true).shouldBeEmpty()
+
+        // Add in Each tracker is a tap like any other
+        page.trackOn(1, Match.of(MyAnimeList, world.found(1, 6)))
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
+    }
+
+    @Test
+    fun `picked for one tracker it can be private too`() = test {
+        page.trackOn(2, Match.of(AniList, world.found(2, 5)), isPrivate = true)
+        after(1)
+        work()
+        world.links.value.single().private.shouldBeTrue()
+    }
+
+    @Test
+    fun `leaving a page that never started leaves the same one's undo alone`() = test(AniList to "5") {
+        open()
+        page.track()
+        after(1)
+        work()
+        SeriesTracking(1, backgroundScope, world.app).close()
+        after(1).shouldBeInstanceOf<TrackState.Tracked>().canUndo.shouldBeTrue()
+    }
+
+    @Test
+    fun `the popup comes by itself only over a page at its top that nobody touched`() {
+        val touches = Touches()
+        fun isUntouched(scrolled: Float = 0f) = touches.isUntouched(since = 0, scrolled)
+        isUntouched().shouldBeTrue()
+        isUntouched(scrolled = 1f).shouldBeFalse()
+        touches.heard(isDown = true, isNew = true)
+        isUntouched().shouldBeFalse()
+        touches.isUntouched(touches.count, 0f).shouldBeFalse()
+        touches.heard(isDown = false, isNew = false)
+        isUntouched().shouldBeFalse()
+        // From here on, as after Undo
+        touches.isUntouched(touches.count, 0f).shouldBeTrue()
     }
 
     @Test
@@ -449,7 +556,7 @@ class SeriesTrackingTest {
         world.broken += 1
         var left = emptyList<String>()
         page.stop(isOffLists = true) { left = it }
-        after(1) shouldBe TrackState.Untracked(isOneTap = true)
+        after(1) shouldBe TrackState.Untracked(listOf(2, 1))
         left shouldBe listOf("MyAnimeList")
     }
 }

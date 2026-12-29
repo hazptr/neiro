@@ -67,10 +67,19 @@ class AutoTrackingTest {
     private val trackPreferences = TrackPreferences(store)
 
     private fun tracker(trackerId: Long) = mockk<BaseTracker> {
+        every { supportsPrivateTracking } returns true
         every { id } returns trackerId
         every { name } returns "$trackerId"
         every { isLoggedIn } returns true
-        coEvery { search(any()) } answers { listOf(TrackSearch().apply { title = firstArg() }) }
+        coEvery { search(any()) } answers {
+            val query = firstArg<String>()
+            listOf(
+                TrackSearch().apply {
+                    title = query
+                    remote_id = query.removePrefix("id:").toLong()
+                },
+            )
+        }
     }
 
     private val trackerManager = mockk<TrackerManager> {
@@ -149,6 +158,7 @@ class AutoTrackingTest {
         every { trackerId } returns tracker
         every { remoteId } returns id
         every { remoteUrl } returns ""
+        every { private } returns false
     }
 
     private fun asked(count: Int) = coVerify(exactly = count) { catalog.byId(any(), any()) }
@@ -316,7 +326,12 @@ class AutoTrackingTest {
         auto.run() shouldBe AutoTracking.Outcome.LATER
         linked shouldBe listOf(2L to "id:5")
 
-        coEvery { mal.search("id:6") } returns listOf(TrackSearch().apply { title = "back" })
+        coEvery { mal.search("id:6") } returns listOf(
+            TrackSearch().apply {
+                title = "back"
+                remote_id = 6
+            },
+        )
         auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(2L to "id:5", 1L to "back")
         auto.run() shouldBe AutoTracking.Outcome.DONE

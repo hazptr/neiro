@@ -1,6 +1,7 @@
 package neiro.track
 
 import android.content.Context
+import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -39,7 +40,6 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.source.local.isLocal
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -102,8 +102,8 @@ class SeriesTracking internal constructor(
     /** The page is drawn, and not moving any more. */
     fun start() {
         if (job != null) return
+        app.auto.open(mangaId)
         job = scope.launch(dispatcher) {
-            app.auto.open(mangaId)
             val adding = MutableStateFlow<Adding?>(null)
             launch { app.auto.fill(mangaId).toAdding().collect { adding.value = it } }
             launch {
@@ -117,7 +117,9 @@ class SeriesTracking internal constructor(
 
     /** The page is left: what was linked can't be undone from there any more. */
     fun close() {
-        job?.cancel()
+        val job = job ?: return
+        this.job = null
+        job.cancel()
         app.auto.close(mangaId)
     }
 
@@ -128,8 +130,8 @@ class SeriesTracking internal constructor(
         data object Nothing : Basis
         data class On(val tracks: List<StoryTrack>, val furthest: StoryTrack, val points: Int?) : Basis
 
-        /** Its ids lead to trackers. */
-        data object Named : Basis
+        /** Its ids lead to [trackerIds]. */
+        data class Named(val trackerIds: List<Long>) : Basis
 
         /** MangaBaka has it on none of [trackerIds]. */
         data class NotFound(val trackerIds: List<Long>) : Basis
@@ -177,22 +179,23 @@ class SeriesTracking internal constructor(
         val trackers = app.finder.unlinked(manga)
         if (!manga.favorite || trackers.isEmpty()) return Basis.Nothing
         val hasFailed = "$mangaId" in app.auto.failed.get()
-        if (app.finder.hasIds(manga)) return if (hasFailed) Basis.Plain else Basis.Named
+        val byIds = app.finder.byIds(manga)
+        if (byIds.isNotEmpty()) return if (hasFailed) Basis.Plain else Basis.Named(byIds.map { it.id })
         val ids = trackers.mapValues { it.value.id }
         val isAsked = app.finder.asksCatalog && app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
         if (isAsked) return Basis.NotFound(ids.values.toList())
-        val isQuiet = !app.finder.asksCatalog || manga.isLocal() || app.finder.isIncognito(manga) ||
-            app.finder.open(manga).isEmpty() || NO_MATCH in asked(manga)
+        val isQuiet =
+            !app.finder.asksCatalog || app.finder.open(manga).isEmpty() || NO_MATCH in asked(manga)
         return if (isQuiet) Basis.Plain else Basis.Unnamed(manga.title, ids)
     }
 
     private suspend fun FlowCollector<TrackState>.show(basis: Basis, adding: Flow<Adding?>) {
         when (basis) {
             Basis.Nothing -> emit(TrackState.Nothing)
-            Basis.Plain -> emit(TrackState.Untracked(isOneTap = false))
-            Basis.Named -> emitAll(adding.map { TrackState.Untracked(isOneTap = true, adding = it) })
+            Basis.Plain -> emit(TrackState.Untracked())
+            is Basis.Named -> emitAll(adding.map { TrackState.Untracked(basis.trackerIds, adding = it) })
             is Basis.NotFound ->
-                emit(TrackState.Untracked(false, adding = Adding(isSearching = false, basis.trackerIds)))
+                emit(TrackState.Untracked(adding = Adding(isSearching = false, basis.trackerIds)))
             is Basis.On -> emitAll(
                 combine(adding, app.auto.canUndo(mangaId)) { adding, canUndo ->
                     val status = ListStatus.of(basis.furthest.status)
@@ -202,7 +205,7 @@ class SeriesTracking internal constructor(
             is Basis.Unnamed -> emitAll(
                 combine(lookup(basis), isShown) { lookup, isShown ->
                     val now = if (lookup is Lookup.One && isShown) lookup.copy(opens = false) else lookup
-                    TrackState.Untracked(isOneTap = false, now)
+                    TrackState.Untracked(lookup = now)
                 },
             )
         }
@@ -266,40 +269,60 @@ class SeriesTracking internal constructor(
         act { setAsked(it) }
     }
 
-    /** Track, where that is all it takes ([TrackState.Untracked.isOneTap]). */
-    fun track() = act { app.auto.trackByIds(it) }
+    /**
+     * Track, where that is all it takes ([TrackState.Untracked.isOneTap]); with [isPrivate] only where entries can be
+     * private, as in [track] and [trackOn] too.
+     */
+    fun track(isPrivate: Boolean = false) = act { app.auto.trackByIds(it, isPrivate = isPrivate) }
 
     /**
      * Tracks it as [match], on all trackers that has it on. One that is tracked already is put on this entry instead,
-     * and comes off the trackers that only the wrong match had it on. The user's lists keep the entries they had.
+     * and comes off the trackers that only the wrong match, or the source, had it on. The user's lists keep the entries
+     * they had.
      */
-    fun track(match: Match) = act { manga ->
+    fun track(match: Match, isPrivate: Boolean = false) = act { manga ->
         val links = app.finder.links(manga)
-        val trackers = app.finder.own().filterKeys { it in match.ids }
+        val trackers = app.finder.own()
+            .filter { (site, tracker) -> site in match.ids && (!isPrivate || tracker.supportsPrivateTracking) }
         val picks = trackers.map { (site, tracker) ->
             AutoTracking.Pick(
                 trackerId = tracker.id,
                 id = match.ids.getValue(site),
-                isChange = links.any { it.trackerId == tracker.id },
+                isPrivate = isPrivate,
+                isChange = links.isNotEmpty(),
                 isMatched = match.isFromCatalog,
+                isInLibrary = manga.favorite,
             )
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
-        app.auto.unlink(manga, app.matched.among(manga, links) - to)
+        val bySource = app.finder.bySource(manga, links) - to
+        app.auto.unlink(manga, app.matched.among(manga, links) + bySource - to)
         app.finder.letIn(manga, to)
+        // Its source would have it there again
+        app.finder.leaveOut(manga, bySource)
+        if (isPrivate) app.finder.leaveOutPublic(manga)
         setAsked(manga)
         app.auto.track(mangaId, picks)
         // One tracker's own entry leads to the others'
-        if (!match.isFromCatalog && app.finder.asksCatalog) app.auto.trackByIds(manga, isEverywhere = false)
+        if (!match.isFromCatalog && app.finder.asksCatalog) {
+            app.auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivate)
+        }
     }
 
     /** Puts it on [match] on the tracker [trackerId], whose own search gave it, and leaves the others as they are. */
-    fun trackOn(trackerId: Long, match: Match) = act { manga ->
+    fun trackOn(trackerId: Long, match: Match, isPrivate: Boolean = false) = act { manga ->
         val id = TrackFinder.trackerOf(trackerId)?.let { match.ids[it] } ?: return@act
         val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
         app.finder.letIn(manga, setOf(trackerId))
         setAsked(manga)
-        app.auto.track(mangaId, listOf(AutoTracking.Pick(trackerId, id, isChange = isChange)))
+        val pick = AutoTracking.Pick(
+            trackerId = trackerId,
+            id = id,
+            isPrivate = isPrivate,
+            isChange = isChange,
+            isInLibrary = manga.favorite,
+        )
+        app.auto.track(mangaId, listOf(pick))
     }
 
     /** None of these: it is neither asked about nor looked for by itself again. */
@@ -318,10 +341,16 @@ class SeriesTracking internal constructor(
     /** The statuses to choose from on the trackers it is on. */
     suspend fun statuses(): List<ListStatus> = app.getManga.await(mangaId)?.let { app.changes.statuses(it) }.orEmpty()
 
-    fun setStatus(status: ListStatus) = act { app.changes.setStatus(it, status) }
+    /** [onLeft] gets what there is to say of the trackers that were left as they are, and their names. */
+    fun setStatus(status: ListStatus, onLeft: (StringResource, List<String>) -> Unit) =
+        act { say(app.changes.setStatus(it, status), onLeft) }
 
-    /** [points] of 10, 0 for none. */
-    fun setScore(points: Int) = act { app.changes.setScore(it, points) }
+    /** [points] of 10, 0 for none; [onLeft] as in [setStatus]. */
+    fun setScore(points: Int, onLeft: (StringResource, List<String>) -> Unit) =
+        act { say(app.changes.setScore(it, points), onLeft) }
+
+    private fun say(left: Map<StringResource, List<Long>>, onLeft: (StringResource, List<String>) -> Unit) =
+        left.forEach { (what, ids) -> onLeft(what, ids.map(app.finder::nameOf)) }
 
     internal suspend fun manga(): Manga? = app.getManga.await(mangaId)
 

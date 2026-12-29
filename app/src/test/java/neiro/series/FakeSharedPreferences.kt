@@ -29,6 +29,12 @@ class FakeSharedPreferences(
     var commits = 0
         private set
 
+    /** How often something was written, and how many characters of text in all. */
+    var edits = 0
+        private set
+    var written = 0L
+        private set
+
     /** Runs [action] once, right after the [calls]-th [getAll] from now has read the preferences. */
     @Synchronized
     fun afterGetAll(calls: Int, action: () -> Unit) {
@@ -107,6 +113,8 @@ class FakeSharedPreferences(
         override fun apply() {
             val notify = synchronized(this@FakeSharedPreferences) {
                 if (clear) values.clear()
+                edits++
+                written += changes.values.sumOf { (it as? String)?.length ?: 0 }
                 changes.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
                 listeners.toList()
             }

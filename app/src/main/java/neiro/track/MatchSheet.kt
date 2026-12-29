@@ -3,7 +3,7 @@ package neiro.track
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,12 +65,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.ui.manga.track.TrackerSearchRoute
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.presentation.core.util.isTabletUi
+import neiro.look.Hold
 import neiro.look.LocalCoversFly
 import neiro.look.LocalLook
 import neiro.look.Look
@@ -93,12 +95,13 @@ internal fun MatchSheet(
     list: MatchList,
     manga: Manga,
     nameOf: (Long) -> String,
-    onPick: (Match) -> Unit,
+    trackersOf: (Match) -> List<Tracker>,
+    onPick: (Match, isPrivate: Boolean) -> Unit,
     onNone: () -> Unit,
     onDismissRequest: () -> Unit,
 ) = AdaptiveSheet(onDismissRequest = onDismissRequest) {
     val state by list.state.collectAsStateWithLifecycle()
-    MatchContent(state, manga, nameOf, list::search, list::searchOn, list::retry, onPick, onNone)
+    MatchContent(state, manga, nameOf, list::search, list::searchOn, list::retry, trackersOf, onPick, onNone)
 }
 
 /** The search of one tracker from the tracking sheet, in place of Mihon's. */
@@ -117,8 +120,9 @@ fun MatchScreen(route: TrackerSearchRoute, onDone: () -> Unit) {
         onSearch = list::search,
         onSearchOn = null,
         onRetry = list::retry,
-        onPick = {
-            tracking.trackOn(route.serviceId, it)
+        trackersOf = { listOfNotNull(context.appGraph.trackerManager.get(route.serviceId)) },
+        onPick = { match, isPrivate ->
+            tracking.trackOn(route.serviceId, match, isPrivate)
             onDone()
         },
         onNone = null,
@@ -126,7 +130,8 @@ fun MatchScreen(route: TrackerSearchRoute, onDone: () -> Unit) {
 }
 
 /**
- * Which entry [manga] is: what was found for its name, which can be changed, and a tap on one tracks it. Without
+ * Which entry [manga] is: what was found for its name, which can be changed, and a tap on one tracks it, on
+ * [trackersOf] it. Without
  * [onSearchOn] and [onNone] there is only the one tracker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,7 +143,8 @@ internal fun MatchContent(
     onSearch: (String) -> Unit,
     onSearchOn: ((Long?) -> Unit)?,
     onRetry: () -> Unit,
-    onPick: (Match) -> Unit,
+    trackersOf: (Match) -> List<Tracker>,
+    onPick: (Match, isPrivate: Boolean) -> Unit,
     onNone: (() -> Unit)?,
 ) {
     val title = stringResource(MR.strings.neiro_tracking_which)
@@ -168,7 +174,7 @@ internal fun MatchContent(
             val tracker = state?.trackerId?.let(nameOf)
             when (results) {
                 MatchList.Results.Searching -> Searching(tracker)
-                is MatchList.Results.Found -> Found(results.matches, tracker, onPick)
+                is MatchList.Results.Found -> Found(results.matches, tracker, trackersOf, onPick)
                 MatchList.Results.NoMatch, MatchList.Results.NoAnswer -> Nothing(
                     state = state!!,
                     tracker = tracker,
@@ -290,41 +296,54 @@ private fun Searching(tracker: String?) = Column(
 }
 
 @Composable
-private fun Found(matches: List<Match>, tracker: String?, onPick: (Match) -> Unit) =
-    ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
-        item {
-            Source(
-                stringResource(MR.strings.neiro_tracking_found_by),
-                tracker?.let { stringResource(MR.strings.neiro_tracking_found_on, it) },
-                Modifier.padding(horizontal = appLook.margin).padding(bottom = 9.dp),
-            )
-        }
-        itemsIndexed(matches) { _, match ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = stringResource(MR.strings.action_track)) {
-                        onPick(match)
-                    }
-                    .padding(horizontal = appLook.margin, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EntryCover(match, 60.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = match.title,
-                        color = lookColors.ink,
-                        style = appLook.fitted(MaterialTheme.typography.titleMedium, match.title),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val facts = factsOf(match)
-                    if (facts.isNotEmpty()) Quiet(facts, Modifier.padding(top = 2.dp))
-                }
-            }
+private fun Found(
+    matches: List<Match>,
+    tracker: String?,
+    trackersOf: (Match) -> List<Tracker>,
+    onPick: (Match, isPrivate: Boolean) -> Unit,
+) = ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+    item {
+        Source(
+            stringResource(MR.strings.neiro_tracking_found_by),
+            tracker?.let { stringResource(MR.strings.neiro_tracking_found_on, it) },
+            Modifier.padding(horizontal = appLook.margin).padding(bottom = 9.dp),
+        )
+    }
+    itemsIndexed(matches) { _, match ->
+        HoldToTrack(remember(match) { trackersOf(match) }, onTrack = { onPick(match, true) }) { hold ->
+            FoundRow(match, hold) { onPick(match, false) }
         }
     }
+}
+
+@Composable
+private fun FoundRow(match: Match, hold: Hold?, onClick: () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .combinedClickable(
+            role = Role.Button,
+            onClickLabel = stringResource(MR.strings.action_track),
+            onLongClickLabel = hold?.label,
+            onLongClick = hold?.run,
+            onClick = onClick,
+        )
+        .padding(horizontal = appLook.margin, vertical = 9.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    EntryCover(match, 60.dp)
+    Column(Modifier.weight(1f)) {
+        Text(
+            text = match.title,
+            color = lookColors.ink,
+            style = appLook.fitted(MaterialTheme.typography.titleMedium, match.title),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val facts = factsOf(match)
+        if (facts.isNotEmpty()) Quiet(facts, Modifier.padding(top = 2.dp))
+    }
+}
 
 /** Nothing there, or with [onRetry] no answer, and where else to look. */
 @Composable

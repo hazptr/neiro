@@ -8,21 +8,35 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.domain.track.model.Track
 import java.io.IOException
 
 class SourceLinkTest {
 
-    private val entry = TrackSearch()
+    private val entry = TrackSearch().apply { remote_id = 12 }
+    private var ids = mapOf(MangaTracker.AniList to " 12 ", MangaTracker.NovelUpdates to "x")
+    private var links = emptyList<Track>()
     private val getManga = mockk<GetManga> {
-        coEvery { await(1) } returns
-            Manga.create().copy(trackers = mapOf(MangaTracker.AniList to " 12 ", MangaTracker.NovelUpdates to "x"))
+        coEvery { await(1) } answers { Manga.create().copy(id = 1, trackers = ids) }
     }
     private val listEntry = mockk<ListEntry>(relaxed = true)
-    private val link = SourceLink(getManga, listEntry)
+    private val finder = TrackFinder(
+        tracks = mockk { coEvery { getTracksByMangaId(1) } answers { links } },
+        trackerManager = mockk(),
+        seriesSettings = mockk(),
+        incognito = mockk(),
+        catalog = mockk(),
+        said = mockk(),
+        getLibrary = mockk(),
+        preferenceStore = AndroidPreferenceStore(FakeSharedPreferences()),
+    )
+    private val link = SourceLink(getManga, finder, listEntry)
 
     private fun tracker(trackerId: Long, find: () -> List<TrackSearch>) = mockk<Tracker> {
         every { id } returns trackerId
@@ -45,6 +59,28 @@ class SourceLinkTest {
             coVerify(exactly = 0) { listEntry.link(any(), any(), any()) }
         }
     }
+
+    @Test
+    fun `what a tracker finds for an id that can't be one of its own isn't the entry`() = runBlocking<Unit> {
+        ids = mapOf(MangaTracker.AniList to "harbour")
+        val words = tracker(2) { listOf(entry) }
+        link.link(words, 1) shouldBe false
+        coVerify(exactly = 0) { words.search(any()) }
+
+        ids = mapOf(MangaTracker.AniList to "13")
+        link.link(tracker(2) { listOf(entry) }, 1) shouldBe false
+        coVerify(exactly = 0) { listEntry.link(any(), any(), any()) }
+    }
+
+    @Test
+    fun `once the user linked another entry than the source names, its others aren't linked either`() =
+        runBlocking<Unit> {
+            ids = mapOf(MangaTracker.AniList to "1", MangaTracker.MyAnimeList to "12")
+            links = listOf(Track(0, 1, 2, 7, null, "", 0.0, 0, 1, 0.0, "", null, null, false))
+            link.link(tracker(1) { listOf(entry) }, 1) shouldBe false
+            links = emptyList()
+            link.link(tracker(1) { listOf(entry) }, 1) shouldBe true
+        }
 
     @Test
     fun `an entry that couldn't be linked isn't said to be`() = runBlocking<Unit> {

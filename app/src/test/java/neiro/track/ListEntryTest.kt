@@ -25,7 +25,9 @@ import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -278,6 +280,42 @@ class ListEntryTest {
                 track.remoteId shouldBe 7
                 // Read on from there it stays private
                 track.private shouldBe case.tracker.supportsPrivateTracking
+            }
+        }
+    }
+
+    @Test
+    fun `an entry on the list isn't made private`() = runBlocking<Unit> {
+        cases().filter { it.tracker.supportsPrivateTracking }.forEach { case ->
+            withClue(case.tracker.name) {
+                stored.clear()
+                requests.clear()
+                answer = { url ->
+                    val (code, body) = case.listed(url)
+                    code to body.replace(Regex("""private":\s*true"""), """private":false""")
+                }
+                listEntry.link(case.tracker, entry(case.tracker).apply { private = true }, 1) shouldBe false
+                writes().shouldBeEmpty()
+                stored.single().private shouldBe false
+            }
+        }
+    }
+
+    @Test
+    fun `a private entry is private from the first request on`() = runBlocking<Unit> {
+        val able = cases().filter { it.tracker.supportsPrivateTracking }
+        able.map { it.tracker.id }.toSet() shouldBe setOf(2L, 3L, 5L, 11L)
+        able.forEach { case ->
+            withClue(case.tracker.name) {
+                requests.clear()
+                // Writing fails, or not: only what was sent counts
+                answer = { case.none }
+                try {
+                    val _ = listEntry.link(case.tracker, entry(case.tracker).apply { private = true }, 1)
+                } catch (_: Exception) {
+                }
+                writes().shouldNotBeEmpty()
+                writes().forEach { (_, body) -> body.replace(" ", "") shouldContain """private":true""" }
             }
         }
     }

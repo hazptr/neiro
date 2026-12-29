@@ -113,7 +113,8 @@ internal fun Matches(results: MatchList.Results, on: Long? = null) {
         onSearch = {},
         onSearchOn = {},
         onRetry = {},
-        onPick = {},
+        trackersOf = { emptyList() },
+        onPick = { _, _ -> },
         onNone = {},
     )
 }

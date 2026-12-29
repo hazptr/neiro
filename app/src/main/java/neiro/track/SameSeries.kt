@@ -10,7 +10,7 @@ object SameSeries {
 
     /** The one of [found] with an id of the series, when it has none that speaks against [known], the series' ids. */
     fun byId(known: Map<MangaTracker, String>, found: List<MangaBakaCatalog.Entry>): MangaBakaCatalog.Entry? =
-        found.singleOrNull()?.takeIf { it.type in COMICS && fits(it, known) }
+        found.singleOrNull()?.takeIf { it.type in COMICS && !differ(it.ids, known) }
 
     /**
      * The comics of [found] called [title], by any of their names. Only one is a match to offer: of 270 series 232 had
@@ -43,10 +43,9 @@ object SameSeries {
         fun hasAuthor(entry: TrackSearch) = people(entry.authors + entry.artists).any { it in people }
     }
 
-    private fun fits(entry: MangaBakaCatalog.Entry, known: Map<MangaTracker, String>): Boolean {
-        val ids = entry.ids
-        return known.none { (tracker, id) -> ids[tracker]?.let { it != id && isSameKind(tracker, it, id) } == true }
-    }
+    /** Whether [one] and [other], ids on trackers, have different entries on any: they are of two series. */
+    fun differ(one: Map<MangaTracker, String>, other: Map<MangaTracker, String>): Boolean =
+        other.any { (tracker, id) -> one[tracker]?.let { it != id && isSameKind(tracker, it, id) } == true }
 
     /**
      * Whether both ids are written the same way: some sources have a name where the catalog has a number, or old ids.

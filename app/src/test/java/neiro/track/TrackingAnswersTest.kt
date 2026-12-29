@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.common.preference.Preference
 
 class TrackingAnswersTest {
 
@@ -80,6 +81,15 @@ class TrackingAnswersTest {
         carry("OFF", match = true)
         matches() shouldBe false
         open().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `what the last version found and had in line is deleted, and nothing else`() {
+        fun kept(name: String) = store.getString(Preference.appStateKey(name), "")
+        val names = listOf("neiro_tracking_found", "neiro_auto_tracking_waiting", "neiro_tracking_waiting")
+        names.forEach { kept(it).set("{}") }
+        TrackingAnswers.deleteOld(store)
+        names.filter { kept(it).isSet() } shouldBe listOf("neiro_tracking_waiting")
     }
 
     @Test

@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -106,5 +107,6 @@ class MangaBakaCatalogTest {
         delay(1.seconds)
         repeat(2) { shouldThrow<HttpException> { catalog.byId(MangaTracker.AniList, "5") }.code shouldBe 429 }
         requests shouldBe 3
+        (catalog.restsFor > 59.minutes) shouldBe true
     }
 }

@@ -203,7 +203,15 @@ internal fun LineTrayButton(button: MainButton, modifier: Modifier) {
     val ink = lookColors.ink
     Box(
         modifier = modifier
-            .clickable(remember { MutableInteractionSource() }, null, button.enabled, null, Role.Button, button.onClick)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = button.enabled,
+                role = Role.Button,
+                onLongClickLabel = button.hold?.label,
+                onLongClick = button.hold?.run,
+                onClick = button.onClick,
+            )
             .drawBehind {
                 fromStart {
                     val run = TrayRun.toPx()

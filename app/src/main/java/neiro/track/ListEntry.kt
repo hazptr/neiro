@@ -7,7 +7,6 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import logcat.LogPriority
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
@@ -37,15 +36,10 @@ class ListEntry(
             val now = tracks.getTracksByMangaId(mangaId).find { it.trackerId == tracker.id }
             if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext null
             entry.manga_id = mangaId
-            val listed = tracker.listed(entry)
-            if (listed != null) {
-                entry.copyPersonalFrom(listed)
-                entry.library_id = listed.library_id ?: entry.library_id
-            } else {
-                add(tracker, entry, mangaId)
-            }
+            val isNew = !readList(tracker, entry)
+            if (isNew) add(tracker, entry, mangaId)
             tracks.upsert(entry.toDomainTrack(idRequired = false)!!)
-            listed == null
+            isNew
         }
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
@@ -70,6 +64,25 @@ class ListEntry(
     }
 
     companion object {
+        /**
+         * Brings [entry] to what the user's list on [tracker] has now, or returns false when it isn't on it. Writes
+         * nothing, and throws when the list can't be read.
+         */
+        suspend fun readList(tracker: Tracker, entry: Track): Boolean = withContext(FailedAnswers.throwing) {
+            val isPrivate = entry.private
+            // Some leave it as it is given
+            entry.private = false
+            val listed = tracker.listed(entry)
+            if (listed == null) {
+                entry.private = isPrivate
+                return@withContext false
+            }
+            entry.copyPersonalFrom(listed)
+            entry.library_id = listed.library_id ?: entry.library_id
+            if (listed.total_chapters > 0) entry.total_chapters = listed.total_chapters
+            true
+        }
+
         /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
         fun placeOf(chapters: List<Chapter>): Double = chapters
             .filter { it.isRecognizedNumber }
@@ -80,7 +93,3 @@ class ListEntry(
             .lastOrNull()?.key ?: 0.0
     }
 }
-
-/** An entry on the user's list, in the tracker's own numbers; [score] as it writes it, null without one. */
-@Serializable
-data class Listed(val status: Long, val place: Double, val score: String? = null)

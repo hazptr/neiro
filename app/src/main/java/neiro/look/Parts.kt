@@ -1,7 +1,7 @@
 package neiro.look
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -180,13 +180,18 @@ internal abstract class Parts {
 
     /** Quiet, and only as wide as its [label]; it stands at the page's margin. */
     @Composable
-    open fun quietButton(label: String, onClick: () -> Unit) = Box(
+    open fun quietButton(label: String, hold: Hold?, onClick: () -> Unit) = Box(
         Modifier
             .padding(start = margin)
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .background(quietGround)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = hold?.label,
+                onLongClick = hold?.run,
+                onClick = onClick,
+            )
             .heightIn(min = 44.dp)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
@@ -336,7 +341,7 @@ internal class MainButton(
     val content: Color,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
-    /** Null where holding does nothing; the tray's is never held. */
+    /** Null where holding does nothing. */
     val hold: Hold? = null,
     /** Before the words of a [Parts.secondButton]. */
     val leading: (@Composable () -> Unit)? = null,
