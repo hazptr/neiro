@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.util.system.isOnline
@@ -51,6 +52,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.LocalSource
 import kotlin.time.Duration
@@ -61,8 +63,8 @@ import kotlin.time.TimeSource
 
 /**
  * Fetches the details of the library's series again that Track library would follow if their source had named a tracker
- * id, because the user said so. Only those of sources that gave one for another series, and that weren't asked since
- * the app keeps the ids ([SourceAsked]). [AutoTracking] tracks what it finds.
+ * id, because the user said so. Only those of sources that gave one of use for another series, and that weren't asked
+ * since the app keeps the ids ([SourceAsked]). [AutoTracking] tracks what it finds.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -141,6 +143,7 @@ class MetadataRefresh(
         db.changes(NeiroTables.SourceAsked),
         seriesSettings.changes(),
         said.trackedOn,
+        said.matches,
         trackerManager.loggedInTrackersFlow(),
         HiddenSeries.locked,
         incognito.subscribe(null),
@@ -177,11 +180,20 @@ class MetadataRefresh(
             val linked = getString(3)?.split(',')?.mapTo(HashSet()) { it.toLong() }.orEmpty()
             Unnamed(getLong(0)!!, SeriesKey(getLong(1)!!, getString(2)!!), linked, isPrivate = getLong(4) == 1L)
         }
+        val sites = db.query(NAMED) { getLong(0) to getString(1)?.let(MangaTracker::fromKey) }
+            .groupBy({ it.first }, { it.second })
+        val useful = sites.mapValues { (_, named) -> trackers.ledToBy(named.filterNotNull().toSet()) }
         val open = unnamed.groupBy { it.key.source }
             .filterKeys { sourceManager.get(it) != null && !incognito.await(it) }.values.flatten()
         return HiddenSeries.awaitNotifiable(open) { it.id }
-            .filter { finder.isOpen(it.key, trackers, it.linked, it.isPrivate) }
+            .filter { finder.isOpen(it.key, useful[it.key.source].orEmpty(), it.linked, it.isPrivate) }
             .groupBy({ it.key.source }, { it.id })
+    }
+
+    /** Those that ids on the sites [named] lead to, by themselves or as MangaBaka may be asked by them. */
+    private fun Map<MangaTracker, Tracker>.ledToBy(named: Set<MangaTracker>): Map<MangaTracker, Tracker> {
+        val isAsked = finder.asksCatalog && named.any { it in MangaBakaCatalog.ASKED_BY }
+        return filterKeys { it in named || (isAsked && it in MangaBakaCatalog.TRACKERS) }
     }
 
     /**
@@ -333,6 +345,12 @@ class MetadataRefresh(
         val LONGEST = 8.minutes
         val SAVED_EVERY = 10.seconds
         val BETWEEN_COUNTS = 1.seconds
+
+        /** The sites each source named an id on, for any series. */
+        const val NAMED = """
+            SELECT DISTINCT m.source_id, j.key FROM manga m JOIN json_each(m.remote_trackers) j
+            WHERE m.remote_trackers != '{}'
+        """
 
         /** Started series of the library, of sources that named an id for any series. */
         const val UNNAMED = """

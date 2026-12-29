@@ -194,8 +194,8 @@ class MetadataRefreshTest {
         names(1000 + source)
     }
 
-    private suspend fun names(id: Long) {
-        val _ = base.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = ?", id)
+    private suspend fun names(id: Long, ids: String = """{"anilist":"5","myanimelist":"6"}""") {
+        val _ = base.exec("UPDATE manga SET remote_trackers = ? WHERE id = ?", ids, id)
     }
 
     private suspend fun link(id: Long, tracker: Long, isPrivate: Boolean = false) {
@@ -275,6 +275,30 @@ class MetadataRefreshTest {
 
         said.setLibrary(listOf(1, 2), false)
         count() shouldBe 0
+    }
+
+    @Test
+    fun `one counts only where the ids of its source can lead to a tracker`() = runBlocking<Unit> {
+        val kitsu = tracker(3)
+        loggedIn.value = listOf(kitsu)
+        said.setLibrary(listOf(3), true)
+        isKnown()
+        has(1)
+        has(2, source = 2)
+        base.manga(1002, source = 2)
+        names(1002, """{"kitsu":"7"}""")
+        // MangaBaka, which has the one for the other, may not be asked
+        said.setMangaBaka(false)
+        count() shouldBe 1
+        start()
+        refresh.run.first()!!.left shouldBe mapOf(2L to listOf(2L))
+        refresh.cancel()
+
+        said.setMangaBaka(true)
+        count() shouldBe 2
+        // It isn't asked by the ids of these
+        names(1001, """{"shikimori":"8"}""")
+        count() shouldBe 1
     }
 
     @Test
