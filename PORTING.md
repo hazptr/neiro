@@ -84,6 +84,8 @@ After the merge:
   fixed hits out and never adds one; `neiro.trackers` can't have any. A hit that is wrong gets a `@Suppress` with the reason. Don't
   delete the file to have it written anew, unless a merge or a new detekt version makes the old lines useless. detekt is
   built for one Kotlin version: when Mihon raises Kotlin, raise `detekt` in `gradle/neiro.versions.toml` too. `:strict` is a line in `settings.gradle.kts`.
+- **Android lint:** `./gradlew neiroLint` fails on calls in Neiro's own code that older Androids don't have (`neiroLintChecks` at the end of
+  `app/build.gradle.kts`). It runs over the whole app and takes minutes, so it is a step of its own in **Strict checks**.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 

@@ -630,3 +630,32 @@ tasks.register<JavaExec>("strict") {
         ) + options.get().map { "-opt-in=$it" } + freeOptions.get()
     }
 }
+
+// What older Androids don't have, in Neiro's own code. Lint always runs over the whole app, so Mihon's hits are left out
+// of its report here. Nothing else runs lint
+val neiroLintChecks = setOf("NewApi", "Override")
+android {
+    lint {
+        checkOnly += neiroLintChecks
+        checkDependencies = true
+    }
+}
+tasks.register("neiroLint") {
+    group = "verification"
+    description = "Checks Neiro's own code for what older Androids don't have"
+    dependsOn("lintDebug")
+    val root = layout.settingsDirectory.asFile
+    val report = layout.buildDirectory.file("reports/lint-results-debug.xml")
+    inputs.file(report)
+    doLast {
+        val issues = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(report.get().asFile).getElementsByTagName("issue")
+        val own = (0..<issues.length).map { issues.item(it) as org.w3c.dom.Element }.mapNotNull { issue ->
+            val at = issue.getElementsByTagName("location").item(0) as org.w3c.dom.Element
+            val file = root.resolve(at.getAttribute("file")).relativeTo(root).path
+            "$file:${at.getAttribute("line")} ${issue.getAttribute("id")}: ${issue.getAttribute("message")}"
+                .takeIf { "neiro" in file }
+        }
+        if (own.isNotEmpty()) throw GradleException(own.joinToString("\n", prefix = "Not on older Androids:\n"))
+    }
+}

@@ -1,5 +1,6 @@
 name: Strict checks
-# Holds Neiro's own code to strict/detekt.yml. Mihon's build.yml doesn't know of it.
+# Holds Neiro's own code to strict/detekt.yml and to what older Androids have. Mihon's build.yml doesn't know of it, and
+# neiro-release.yml runs all of it first.
 on:
   pull_request:
     paths:
@@ -57,3 +58,6 @@ jobs:
           now=$(wc -l < strict/baseline.txt)
           echo "$before before, $now now"
           [ "$now" -le "$before" ]
+
+      - name: Android lint
+        run: ./gradlew neiroLint
