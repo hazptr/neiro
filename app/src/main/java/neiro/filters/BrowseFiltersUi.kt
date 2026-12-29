@@ -153,6 +153,9 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                         event.savedSearch.name,
                     ),
                 )
+                Event.SearchNotRestored -> {
+                    val _ = showSnackbar(context.stringResource(MR.strings.neiro_filters_partly_applied))
+                }
                 is Event.Saved -> showSnackbar(context.stringResource(MR.strings.neiro_filters_saved, event.name))
                 is Event.Duplicated -> showSnackbar(
                     context.stringResource(MR.strings.neiro_filters_duplicated, event.name),

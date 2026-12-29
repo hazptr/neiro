@@ -351,9 +351,10 @@ class BrowseFilters(
         // The sheet still holds the saved filters it last edited
         launchFilters {
             val tree = loadFilters() ?: return@launchFilters
-            tree.restore(current.applied?.filters.orEmpty())
+            val unmatched = tree.restore(current.applied?.filters.orEmpty())
             showFilters(tree)
             setDialog(BrowseSourceViewModel.Dialog.Filter)
+            if (unmatched > 0) events.send(Event.SearchNotRestored)
         }
     }
 
@@ -652,6 +653,9 @@ class BrowseFilters(
          */
         data class DefaultNotApplied(val savedSearch: SavedSearch, val retry: DefaultRetry) : Event
         data class FiltersNotFound(val savedSearch: SavedSearch, val count: Int) : Event
+
+        /** The sheet couldn't take over all filters of the current search. */
+        data object SearchNotRestored : Event
         data class Saved(val name: String) : Event
         data class Duplicated(val name: String) : Event
 

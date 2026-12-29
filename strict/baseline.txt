@@ -122,7 +122,6 @@ app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
 app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning list.orEmpty()
 app/src/main/java/neiro/extension/ExtensionAutoUpdates.kt SuspendFunSwallowedCancellation ExtensionAutoUpdates$catch (e: Exception) { logcat(LogPriority.WARN, e) { "Automatic update of ${extension.pkgName} failed" } InstallStep.Error }
 app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$filterSheet.tree?.let { tree.restore(it.saved()) }
-app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$tree.restore(current.applied?.filters.orEmpty())
 app/src/main/java/neiro/filters/BrowseFilters.kt UnsafeCallOnNullableType BrowseFilters$default!!
 app/src/main/java/neiro/filters/BrowseFilters.kt UnsafeCallOnNullableType BrowseFilters$name!!
 app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.pluralStringResource( MR.plurals.neiro_filters_not_found, event.count, event.count, event.savedSearch.name, ), )
