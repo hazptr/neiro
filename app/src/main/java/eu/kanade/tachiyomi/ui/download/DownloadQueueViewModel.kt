@@ -27,7 +27,7 @@ class DownloadQueueViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), neiro.downloads.QueuePage())
 
     fun startDownloads() {
-        downloadManager.resumeDownloads()
+        viewModelScope.launch { downloadManager.resumeDownloads() }
     }
 
     fun pauseDownloads() {

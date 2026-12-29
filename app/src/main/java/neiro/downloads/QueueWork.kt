@@ -16,6 +16,7 @@ import kotlin.time.Duration.Companion.seconds
  * @param isStopped whether the system ended the worker, or another one replaced it.
  * @param toForeground shows the worker's notification.
  * @param restart puts new work in place of this one.
+ * @param isForWifi whether the system starts this work with Wi-Fi only, or never can.
  */
 class QueueWork(
     private val downloader: Downloader,
@@ -23,6 +24,7 @@ class QueueWork(
     private val isStopped: () -> Boolean,
     private val toForeground: suspend () -> Unit,
     private val restart: () -> Unit,
+    private val isForWifi: Boolean,
 ) {
     suspend fun run(): Result {
         queue.awaitRestored()
@@ -30,7 +32,15 @@ class QueueWork(
         queue.obstacle()?.let { wait ->
             // Said when the downloads stopped for it, not at each look whether the folder is back
             if (wait != QueueWait.FOLDER) downloader.hold(wait)
-            return if (wait == QueueWait.MOVE || wait == QueueWait.MOVE_STUCK) Result.success() else Result.retry()
+            return when {
+                wait == QueueWait.MOVE || wait == QueueWait.MOVE_STUCK -> Result.success()
+                // Made when mobile data would do: tried again it would look for Wi-Fi now and then, not wait for it
+                wait == QueueWait.WIFI && !isForWifi -> {
+                    restart()
+                    Result.success()
+                }
+                else -> Result.retry()
+            }
         }
 
         var wait: QueueWait? = null
@@ -53,10 +63,12 @@ class QueueWork(
         if (!isMine) return Result.success()
 
         if (!queue.hasLeft(downloader.queueState.value) || queue.paused.get()) return Result.success()
-        return when (val stop = wait ?: queue.held) {
-            // New work, as each try of this one would wait longer. Also for those left that aren't for mobile data
-            null, QueueWait.NETWORK, QueueWait.WIFI -> {
-                if (queue.held == null) downloader.hold(stop ?: queue.network() ?: QueueWait.SYSTEM)
+        // None said: those left aren't for mobile data, or the downloads are being moved
+        val stop = wait ?: queue.held ?: queue.obstacle() ?: QueueWait.SYSTEM
+        if (queue.held == null) downloader.hold(stop)
+        return when (stop) {
+            // New work, as each try of this one would wait longer
+            QueueWait.NETWORK, QueueWait.WIFI, QueueWait.SYSTEM -> {
                 restart()
                 Result.success()
             }

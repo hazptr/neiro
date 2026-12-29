@@ -150,10 +150,20 @@ class QueueNotes(
         val _ = failures.trySend(Unit)
     }
 
+    /** A chapter was downloaded: what stopped the queue before is over, and is said if it comes again. */
+    @Synchronized
+    fun finished() {
+        if (said.get() != QueueWait.SPACE.name) return
+        forget()
+        last = ""
+    }
+
     /** Only [chapterIds] are still failed. */
     fun keep(chapterIds: Set<Long>) {
         val isLess = synchronized(this) {
-            failed.keys.retainAll(chapterIds) && (failed.isEmpty() || system.isFailedShown())
+            val isChanged = failed.keys.retainAll(chapterIds)
+            // With none left also one from an earlier process goes
+            chapterIds.isEmpty() || (isChanged && (failed.isEmpty() || system.isFailedShown()))
         }
         if (isLess) {
             val _ = failures.trySend(Unit)

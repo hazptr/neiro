@@ -1,5 +1,10 @@
 package neiro.downloads
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.ListenableWorker.Result
 import com.hippo.unifile.UniFile
 import dev.icerock.moko.resources.StringResource
@@ -10,9 +15,11 @@ import eu.kanade.tachiyomi.data.download.DownloadStore
 import eu.kanade.tachiyomi.data.download.DownloadWorker
 import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.NetworkState
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -20,6 +27,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.spyk
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +44,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -54,7 +63,11 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import java.io.EOFException
 import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -101,11 +114,23 @@ class DownloadQueueTest {
 
     private var isMoveStuck = false
 
+    /** Which connection it is, and what the system finds when it looks at it again. */
+    @Volatile
+    private var network = "Wi-Fi"
+    private var onCheck: () -> Unit = {}
+
+    @Volatile
+    private var free: Long? = null
+
     private inner class App(left: List<Download> = emptyList(), restoring: suspend () -> Unit = {}) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
         val queue = DownloadQueue(mockk(relaxed = true), DownloadPreferences(store), store).also {
             it.connection = { connection }
             it.connectionChanges = { connectionChanges }
+            it.activeNetwork = { network }
+            it.checkConnection = { onCheck() }
+            it.checkTime = 100.milliseconds
+            it.freeSpace = { free }
             it.isMoveStuck = { isMoveStuck }
             it.notes = mockk(relaxed = true)
             it.say = { wait -> said += wait }
@@ -117,7 +142,7 @@ class DownloadQueueTest {
             provider = provider,
             cache = mockk(relaxed = true),
             sourceManager = sources,
-            chapterCache = mockk(relaxed = true),
+            chapterCache = mockk(relaxed = true) { coEvery { openImage(any()) } returns null },
             downloadPreferences = DownloadPreferences(store),
             xml = mockk(relaxed = true),
             getCategories = mockk(relaxed = true),
@@ -148,9 +173,10 @@ class DownloadQueueTest {
 
         var isStopped = false
 
-        fun work() = QueueWork(downloader, queue, { isStopped }, {}, { restarts++ })
+        fun work(isForWifi: Boolean = true) =
+            QueueWork(downloader, queue, { isStopped }, {}, { restarts++ }, isForWifi)
 
-        suspend fun run() = withTimeout(20.seconds) { work().run() }
+        suspend fun run(isForWifi: Boolean = true) = withTimeout(20.seconds) { work(isForWifi).run() }
 
         suspend fun add(vararg ids: Long, autoStart: Boolean = true) =
             downloader.queueChapters(manga, ids.map(::chapter), autoStart)
@@ -310,6 +336,239 @@ class DownloadQueueTest {
     }
 
     @Test
+    fun `an error the system hasn't seen the cause of yet isn't the chapter's`() = runBlocking<Unit> {
+        pages = { throw IOException("Failed", UnknownHostException("host")) }
+        // The router lost the internet: the system finds out once it looks
+        onCheck = { connection = NONE }
+        val app = App()
+        app.add(8, 9)
+        app.queue.checkTime = 5.seconds
+        app.run() shouldBe Result.success()
+        app.states shouldBe mapOf(8L to Download.State.QUEUE, 9L to Download.State.QUEUE)
+        app.queue.failures.value shouldBe emptyMap()
+        asked.size shouldBe 1
+        restarts shouldBe 1
+    }
+
+    @Test
+    fun `a chapter is tried again when the connection broke or changed, however often`() = runBlocking<Unit> {
+        connection = MOBILE
+        DownloadPreferences(store).downloadOnlyOverWifi.set(false)
+        val app = App()
+        app.add(9)
+        pages = {
+            when (asked.size) {
+                1 -> throw SocketException("Software caused connection abort")
+                2 -> {
+                    network = "Mobile"
+                    throw IOException("stream", EOFException())
+                }
+                // Not said to be of the connection
+                3 -> {
+                    network = "Wi-Fi again"
+                    throw IllegalStateException("Couldn't read it")
+                }
+                else -> throw IOException("Sold here")
+            }
+        }
+        app.run()
+        asked.size shouldBe 4
+        app.queue.failures.value shouldBe mapOf(9L to "Sold here")
+    }
+
+    @Test
+    fun `a site that is down fails its chapter with the second try`() = runBlocking<Unit> {
+        pages = { throw SocketTimeoutException("timeout") }
+        val app = App()
+        app.add(9, 1)
+        app.run()
+        asked.size shouldBe 2
+        app.states shouldBe mapOf(9L to Download.State.ERROR)
+        app.queue.failures.value shouldBe mapOf(9L to "timeout")
+    }
+
+    @Test
+    fun `after a wait the pages are asked for again, as their addresses may be old`() = runBlocking<Unit> {
+        val chapter = download(9)
+        val app = App(left = listOf(chapter))
+        app.queue.awaitRestored()
+        chapter.pages = listOf(Page(0, "", "old"))
+        coEvery { source.getImage(any(), any()) } throws IOException("Forbidden")
+        pages = { throw IOException("Sold here") }
+        app.run()
+        asked.size shouldBe 1
+    }
+
+    @Test
+    fun `work is tried again at even intervals, and says whether it is for Wi-Fi`() {
+        unmockkObject(DownloadWorker.Companion)
+        val queue = mockk<DownloadQueue> { every { constraints(any()) } returns Constraints.NONE }
+        every { queue.needsWifi } returns true
+        val forWifi = DownloadWorker.request(queue)
+        // Doubled, ten lost connections in ten minutes are a wait of over four hours
+        forWifi.workSpec.backoffPolicy shouldBe BackoffPolicy.LINEAR
+        forWifi.workSpec.backoffDelayDuration shouldBe 30_000
+        every { queue.needsWifi } returns false
+        (forWifi.tags - DownloadWorker.request(queue).tags).size shouldBe 1
+    }
+
+    @Test
+    fun `work made for mobile data is made anew once that is over, to start with Wi-Fi`() = runBlocking<Unit> {
+        connection = MOBILE
+        // The process and the permission are gone, the work isn't
+        val app = App(left = listOf(download(1)))
+        app.run(isForWifi = false) shouldBe Result.success()
+        restarts shouldBe 1
+        app.states shouldBe mapOf(1L to Download.State.QUEUE)
+        // The new work tries again by itself, less and less often, should the system see Wi-Fi where there is none
+        app.run(isForWifi = true) shouldBe Result.retry()
+        restarts shouldBe 1
+    }
+
+    @Test
+    fun `a pause or a move while the worker starts isn't missed`() = runBlocking<Unit> {
+        val app = App()
+        app.add(1, 9)
+        QueueWork(app.downloader, app.queue, { false }, {}, { restarts++ }, true).let { work ->
+            // As the worker looks at the connection, after it saw no pause
+            app.queue.connection = {
+                app.queue.paused.set(true)
+                connection
+            }
+            withTimeout(5.seconds) { work.run() } shouldBe Result.success()
+        }
+        app.states shouldBe mapOf(1L to Download.State.QUEUE, 9L to Download.State.QUEUE)
+        app.queue.connection = { connection }
+        app.queue.paused.set(false)
+
+        app.queue.connection = {
+            DownloadLocation.isMoving = { true }
+            connection
+        }
+        app.run() shouldBe Result.success()
+        app.states.size shouldBe 2
+        app.status() shouldBe QueueStatus.Waiting(QueueWait.MOVE)
+        restarts shouldBe 0
+        asked.size shouldBe 0
+    }
+
+    @Test
+    fun `cancel, pause and resume from a notification wait for the queue to be restored`() = runBlocking<Unit> {
+        suspend fun started(action: suspend (DownloadManager) -> Unit): App {
+            val restoring = CompletableDeferred<Unit>()
+            val app = App(left = listOf(download(1))) { restoring.await() }
+            val tapped = async(Dispatchers.Default) { action(app.manager) }
+            delay(100.milliseconds)
+            restoring.complete(Unit)
+            withTimeout(5.seconds) { tapped.await() }
+            return app
+        }
+        started { it.clearQueue() }.states shouldBe emptyMap()
+        started { it.pauseDownloads() }.status() shouldBe QueueStatus.Paused
+        connection = MOBILE
+        said.clear()
+        started { it.resumeDownloads() }.status() shouldBe QueueStatus.Waiting(QueueWait.WIFI)
+        // Takes the place of what said that it is paused
+        said.toList() shouldBe listOf(QueueWait.WIFI)
+    }
+
+    @Test
+    fun `a chapter that is read stays in the queue when it is paused or it failed`() = runBlocking<Unit> {
+        val app = App()
+        app.add(1, 9)
+        fun stays(id: Long) = app.manager.staysQueued(app.manager.getQueuedDownloadOrNull(id)!!)
+        stays(1) shouldBe false
+        app.manager.pauseDownloads()
+        stays(1) shouldBe true
+        app.manager.resumeDownloads()
+        app.run()
+        stays(9) shouldBe true
+    }
+
+    @Test
+    fun `a chapter added as the last one finishes is started`() = runBlocking<Unit> {
+        pages = { awaitCancellation() }
+        val app = App()
+        app.add(9)
+        val work = async(Dispatchers.Default) { app.run() }
+        until { asked.size == 1 }
+        // The last one goes while the folder is searched for the next
+        coEvery { provider.findDownloadedChapterIds(any(), any(), any()) } coAnswers {
+            app.manager.cancelQueuedDownloads(app.downloader.queueState.value)
+            work.await()
+            emptySet()
+        }
+        app.add(1) shouldBe true
+    }
+
+    @Test
+    fun `space that runs out in the middle of a chapter holds the queue`() = runBlocking<Unit> {
+        pages = {
+            free = 1_000
+            throw IOException("No space left on device")
+        }
+        val app = App()
+        app.add(8, 9)
+        app.run() shouldBe Result.success()
+        app.states.values.toSet() shouldBe setOf(Download.State.QUEUE)
+        app.queue.failures.value shouldBe emptyMap()
+        app.status() shouldBe QueueStatus.Waiting(QueueWait.SPACE)
+        asked.size shouldBe 1
+        // Seen before the next try, also in a folder where Mihon can't look
+        app.run()
+        asked.size shouldBe 1
+    }
+
+    @Test
+    fun `the queue goes on each time the app comes to the front`() = runBlocking<Unit> {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        var goneOn = 0
+        val host = launch(Dispatchers.Main) { goOnInFront(owner.lifecycle, flowOf(true)) { goneOn++ } }
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        goneOn shouldBe 0
+        repeat(2) {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+        }
+        until { goneOn == 2 }
+        host.cancel()
+    }
+
+    @Test
+    fun `a chapter removed as it fails leaves no reason behind`() = runBlocking<Unit> {
+        val app = App()
+        app.queue.awaitRestored()
+        shouldThrow<CancellationException> { app.queue.failed(download(9), IOException("Sold here")) }
+        app.queue.failures.value shouldBe emptyMap()
+    }
+
+    @Test
+    fun `the downloader ends with a series whose downloads are deleted`() = runBlocking<Unit> {
+        pages = { awaitCancellation() }
+        val app = App()
+        app.add(9)
+        val work = async(Dispatchers.Default) { app.run() }
+        until { asked.size == 1 }
+        app.downloader.removeFromQueue(manga)
+        withTimeout(5.seconds) { work.await() } shouldBe Result.success()
+        app.downloader.isRunning shouldBe false
+    }
+
+    @Test
+    fun `a chapter stopped while it is downloaded is queued, not failed without a reason`() = runBlocking<Unit> {
+        pages = { awaitCancellation() }
+        val app = App()
+        app.add(9)
+        app.downloader.start()
+        until { asked.size == 1 }
+        app.downloader.queueState.value.single().status = Download.State.DOWNLOADING
+        app.downloader.stop()
+        app.states shouldBe mapOf(9L to Download.State.QUEUE)
+    }
+
+    @Test
     fun `the user's pause holds until resumed, also after a restart, whatever is queued`() = runBlocking<Unit> {
         val app = App()
         app.add(1, autoStart = false)
@@ -372,7 +631,7 @@ class DownloadQueueTest {
         app.add(9)
         var isReplaced = false
         val first = async(Dispatchers.Default) {
-            QueueWork(app.downloader, app.queue, { isReplaced }, {}, { restarts++ }).run()
+            QueueWork(app.downloader, app.queue, { isReplaced }, {}, { restarts++ }, true).run()
         }
         until { asked.size == 1 }
         val next = async(Dispatchers.Default) { app.work().run() }

@@ -196,7 +196,7 @@ class Downloader(
         cancelDownloaderJob()
         queueState.value
             .filter { it.status == Download.State.DOWNLOADING }
-            .forEach { it.status = Download.State.ERROR }
+            .forEach { it.status = Download.State.QUEUE }
 
         if (reason != null) {
             notifier.onWarning(reason)
@@ -333,7 +333,7 @@ class Downloader(
             // Removed from the queue between being picked and starting
             if (download !in queueState.value) return@launch
 
-            downloadChapter(download, slots, pagesStarted)
+            neiroQueue.trying(download) { downloadChapter(download, slots, pagesStarted) }
 
             // Remove successful download from queue
             if (download.status == Download.State.DOWNLOADED) {
@@ -382,7 +382,6 @@ class Downloader(
 
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
         neiroQueue.awaitRestored()
-        val wasEmpty = areAllDownloadsFinished()
         val chaptersToQueue = withContext(Dispatchers.IO) {
             val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
@@ -402,7 +401,8 @@ class Downloader(
         }
 
         if (chaptersToQueue.isNotEmpty()) {
-            addAllToQueue(chaptersToQueue)
+            // Under the lock, as the last download may be finishing, after which nothing starts these
+            val wasEmpty = lock.withLock { areAllDownloadsFinished().also { addAllToQueue(chaptersToQueue) } }
 
             // Start downloader if needed
             if (autoStart && wasEmpty) {
@@ -820,7 +820,7 @@ class Downloader(
         removeFromQueueIf { it.chapter.id in chapterIds }
     }
 
-    suspend fun removeFromQueue(manga: Manga) = lock.withLock {
+    suspend fun removeFromQueue(manga: Manga) = editQueue {
         removeFromQueueIf { it.manga.id == manga.id }
     }
 

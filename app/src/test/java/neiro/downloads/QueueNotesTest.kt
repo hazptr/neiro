@@ -110,6 +110,29 @@ class QueueNotesTest {
     }
 
     @Test
+    fun `space that runs out again after a download is said again, aloud`() = runTest {
+        val notes = notes()
+        notes.say(QueueWait.SPACE)
+        runCurrent()
+        system.isUp = false
+        notes.say(null)
+        notes.finished()
+        notes.say(QueueWait.SPACE)
+        runCurrent()
+        system.shown.size shouldBe 2
+        system.quiet shouldBe listOf(false, false)
+    }
+
+    @Test
+    fun `what an earlier process said of failures goes with the last of them`() = runTest {
+        val notes = notes()
+        system.failed = listOf(1L, 2L)
+        notes.keep(emptySet())
+        runCurrent()
+        system.failed shouldBe null
+    }
+
+    @Test
     fun `it says how many are left, and goes with the last`() = runTest {
         val notes = notes()
         notes.say(QueueWait.SPACE)

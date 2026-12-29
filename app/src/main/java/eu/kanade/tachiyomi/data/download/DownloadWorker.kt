@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.lifecycle.asFlow
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.i18n.R
+import java.util.concurrent.TimeUnit
 
 /**
  * This worker owns the lifecycle of the downloader: it starts the downloader and stops it when the
@@ -59,18 +62,28 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         isStopped = ::isStopped,
         toForeground = { setForegroundSafely() },
         restart = { start(applicationContext, neiroQueue) },
+        // Up to Android 8 the system can't wait for Wi-Fi
+        isForWifi = WIFI in tags || Build.VERSION.SDK_INT < Build.VERSION_CODES.P,
     ).run()
 
     companion object {
         private const val TAG = "Downloader"
+        private const val WIFI = "DownloaderWifi"
 
         fun start(context: Context, neiroQueue: neiro.downloads.DownloadQueue) {
-            val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-                .addTag(TAG)
-                .setConstraints(neiroQueue.constraints())
-                .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
+                .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request(neiroQueue))
+        }
+
+        internal fun request(neiroQueue: neiro.downloads.DownloadQueue): OneTimeWorkRequest {
+            val isForWifi = neiroQueue.needsWifi
+            return OneTimeWorkRequestBuilder<DownloadWorker>()
+                .addTag(TAG)
+                .apply { if (isForWifi) addTag(WIFI) }
+                .setConstraints(neiroQueue.constraints(isForWifi))
+                // Counted from the start of the work, for each time the system stopped it: doubled, that is soon hours
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build()
         }
 
         fun isRunningFlow(context: Context): Flow<Boolean> {
