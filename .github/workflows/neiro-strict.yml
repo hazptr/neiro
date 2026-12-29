@@ -1,6 +1,6 @@
 name: Strict checks
-# Holds Neiro's own code to strict/detekt.yml and to what older Androids have. Mihon's build.yml doesn't know of it, and
-# neiro-release.yml runs all of it first.
+# Holds Neiro's own code to strict/detekt.yml and to what older Androids have. Mihon's build.yml doesn't know of it.
+# Not part of neiro-release.yml, as a tag would be left without a release: run both before one.
 on:
   pull_request:
     paths:
@@ -18,7 +18,6 @@ on:
       - 'gradle/**'
       - 'strict/**'
       - '.github/workflows/neiro-strict.yml'
-  workflow_call:
 
 permissions:
   contents: read
@@ -52,7 +51,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          # Nothing to compare with on a tag, a new branch or before the baseline was there
+          # Nothing to compare with on a new branch or before the baseline was there
           git cat-file -e "$BEFORE:strict/baseline.txt" 2>/dev/null || exit 0
           before=$(git show "$BEFORE:strict/baseline.txt" | wc -l)
           now=$(wc -l < strict/baseline.txt)

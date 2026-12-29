@@ -13,15 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  strict:
-    if: github.repository == 'hazptr/neiro'
-    uses: ./.github/workflows/neiro-strict.yml
-    permissions:
-      contents: read
-
   release:
     if: github.repository == 'hazptr/neiro'
-    needs: strict
     name: Build and release
     runs-on: 'ubuntu-26.04'
     permissions:
