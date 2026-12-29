@@ -13,6 +13,7 @@ import neiro.reader.toReaderMode
 import neiro.related.RelatedTitlesStore
 import neiro.related.RelatedTitlesSupport
 import neiro.track.AutoTracking
+import neiro.track.SourceAsked
 import neiro.updates.UpdateStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -22,7 +23,7 @@ import kotlin.time.Clock
 /**
  * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
  * the update's related titles callback, ends the series' failed or skipped library update, tells [DiscoverFetch], and
- * [AutoTracking] of a new tracker id, and gives the series the source's reading mode the first time it names one.
+ * [AutoTracking] of a new tracker id, keeps that the source names none ([SourceAsked]), and gives the series the source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -33,6 +34,7 @@ class PreviewSourceHooks(
     private val updates: UpdateStore,
     private val discover: DiscoverFetch,
     private val autoTracking: Lazy<AutoTracking>,
+    private val sourceAsked: SourceAsked,
 ) {
 
     /**
@@ -57,6 +59,7 @@ class PreviewSourceHooks(
             if (updated.favorite && (updated.trackers.entries - manga.trackers.entries).isNotEmpty()) {
                 autoTracking.value.onNewId(manga.id)
             }
+            if (updated.trackers.isEmpty()) sourceAsked.add(manga.id)
             if (manga.preferredReadingMode != null) return
             if (manga.viewerFlags.toInt() and ReadingMode.MASK != ReadingMode.DEFAULT.flagValue) return
             val mode = updated.preferredReadingMode?.toReaderMode() ?: return

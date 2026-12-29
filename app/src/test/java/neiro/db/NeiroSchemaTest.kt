@@ -98,6 +98,7 @@ class NeiroSchemaTest {
             "neiro_update_run",
             "neiro_update_result",
             "neiro_update_last",
+            "neiro_source_asked",
             "neiro_home_page",
             "neiro_read_series",
             "neiro_read_sitting",
@@ -211,7 +212,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 42
+        bodies.size shouldBe 44
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -298,6 +299,7 @@ class NeiroSchemaTest {
                 "neiro_related_section",
                 "neiro_related_title",
                 "neiro_series_setting",
+                "neiro_source_asked",
                 "neiro_source_migrator",
                 "neiro_t_child",
                 "neiro_t_keyed",
@@ -740,6 +742,7 @@ class NeiroSchemaTest {
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",
+            "neiro_source_asked__ref0",
             "neiro_source_migrator__ref0",
             "neiro_t_chapter__ref0",
             "neiro_t_child__ref0",

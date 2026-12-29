@@ -241,6 +241,7 @@ private fun SetUpHome(
                     is Need.Updating -> current != TopLevelRoute.Updates
                     // Asked on Home, or wherever they are without one
                     Need.Tracking -> place == HomeRoute || HomeRoute !in bar
+                    is Need.Unlinked -> place == HomeRoute || place == TopLevelRoute.Library
                     else -> it.isNow
                 }
             },

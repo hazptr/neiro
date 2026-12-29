@@ -70,7 +70,7 @@ import neiro.oldmusic.OldMusicLine
 import neiro.oldmusic.action
 import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
-import neiro.track.AutoTracking
+import neiro.track.AutoTrackingGraph
 import neiro.track.MANGABAKA
 import neiro.track.MangaBakaFace
 import neiro.track.TrackingQuestionsRoute
@@ -96,6 +96,7 @@ private fun settling(need: Need?): () -> Unit {
     val navigator = LocalNavigator.current
     val isTabletUi = isTabletUi()
     val graph = remember { context.metroGraph<SetupGraph>() }
+    val tracking = remember { context.metroGraph<AutoTrackingGraph>() }
     var addStore by remember { mutableStateOf(false) }
     var notMoved by remember { mutableStateOf<Need.NotMoved?>(null) }
     var details by remember { mutableStateOf<FileProblem?>(null) }
@@ -135,9 +136,15 @@ private fun settling(need: Need?): () -> Unit {
             is Need.LoggedOut, is Need.Matching -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
             is Need.Matched -> {
                 navigator.openSettings(SettingsTrackingScreen, isTabletUi)
-                AutoTracking.instance.forgetLibraryRun()
+                tracking.autoTracking.forgetLibraryRun()
             }
             Need.Tracking -> navigator.push(TrackingQuestionsRoute)
+            is Need.Unlinked -> tracking.metadataRefresh.start()
+            is Need.Refreshing -> tracking.metadataRefresh.cancel()
+            is Need.Refreshed -> {
+                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+                tracking.metadataRefresh.forget()
+            }
         }
     }
 }
@@ -162,20 +169,29 @@ fun NeedRow(title: String, icon: ImageVector, onPreferenceClick: () -> Unit, abo
 @Composable
 internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean = false) {
     val settle = settling(need)
+    val context = LocalContext.current
     val oldMusic = (need as? Need.OldMusic)?.line
-    if (oldMusic is OldMusicLine.Ask) {
-        val context = LocalContext.current
+    val notNow: (() -> Unit)? = when {
+        oldMusic is OldMusicLine.Ask -> {
+            { context.metroGraph<OldMusicGraph>().oldMusic.notNow() }
+        }
+        need is Need.Unlinked -> {
+            { context.metroGraph<AutoTrackingGraph>().metadataRefresh.notNow() }
+        }
+        else -> null
+    }
+    if (notNow != null) {
         QuestionLine(
             question = needText(need),
             no = stringResource(MR.strings.action_not_now),
-            onNo = { context.metroGraph<OldMusicGraph>().oldMusic.notNow() },
+            onNo = notNow,
             yes = stringResource(need.action),
             onYes = settle,
             modifier = modifier,
         )
         return
     }
-    if (need is Need.Matched) ForgetsOnceSeen(need)
+    if (need is Need.Matched || need is Need.Refreshed) ForgetsOnceSeen(need)
     val isMatching = need is Need.Matching || need is Need.Matched
     ActionLine(
         text = needText(need),
@@ -186,7 +202,8 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         running = when {
             oldMusic != null -> stringResource(MR.strings.neiro_old_music_running)
             need is Need.Matching -> stringResource(MR.strings.neiro_tracking_searching, MANGABAKA)
-            need is Need.Matched -> needText(need)
+            need is Need.Refreshing -> stringResource(MR.strings.neiro_refreshing_metadata)
+            need is Need.Matched || need is Need.Refreshed -> needText(need)
             else -> null
         },
         share = need.share,
@@ -201,7 +218,8 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
 
 /** The line about [need] was on screen long enough to be read: it goes. Else it is there again another time. */
 @Composable
-private fun ForgetsOnceSeen(need: Need.Matched) {
+private fun ForgetsOnceSeen(need: Need) {
+    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(need, lifecycle) {
@@ -210,7 +228,8 @@ private fun ForgetsOnceSeen(need: Need.Matched) {
                 accessibility?.calculateRecommendedTimeoutMillis(SEEN_MS, containsText = true, containsControls = true)
                     ?: SEEN_MS,
             )
-            AutoTracking.instance.forgetLibraryRun()
+            val tracking = context.metroGraph<AutoTrackingGraph>()
+            if (need is Need.Refreshed) tracking.metadataRefresh.forget() else tracking.autoTracking.forgetLibraryRun()
         }
     }
 }
@@ -420,6 +439,12 @@ internal fun needText(need: Need): String = when (need) {
     ).dotted()
     is Need.Matched -> stringResource(MR.strings.neiro_matched_mangabaka, need.count, need.total)
     Need.Tracking -> stringResource(MR.strings.pref_category_tracking)
+    is Need.Unlinked -> pluralStringResource(MR.plurals.neiro_tracking_unlinked, need.count, need.count)
+    is Need.Refreshing -> listOf(
+        stringResource(MR.strings.neiro_refreshing_metadata),
+        stringResource(MR.strings.neiro_track_progress, need.done, need.total),
+    ).dotted()
+    is Need.Refreshed -> stringResource(MR.strings.neiro_tracking_refreshed, need.found, need.total)
 }
 
 @Composable
@@ -428,19 +453,20 @@ private fun missing(sources: List<Long>): String =
 
 private val Need.action: StringResource
     get() = when (this) {
-        is Need.Getting, is Need.Moving -> MR.strings.action_cancel
+        is Need.Getting, is Need.Moving, is Need.Refreshing -> MR.strings.action_cancel
         is Need.BadFile -> MR.strings.neiro_browse_details
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
         is Need.Missing -> MR.strings.neiro_sources_get
         is Need.NoStore -> MR.strings.neiro_browse_add_store
         is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved,
-        is Need.Matching, is Need.Matched,
+        is Need.Matching, is Need.Matched, is Need.Refreshed,
         -> MR.strings.neiro_setup_show
         Need.FolderGone -> MR.strings.neiro_setup_choose
         Need.NoSpace -> MR.strings.neiro_explorer_manage
         is Need.OldMusic -> line.action
         is Need.LoggedOut -> MR.strings.login
         Need.Tracking -> MR.strings.neiro_tracking_set_up
+        is Need.Unlinked -> MR.strings.action_webview_refresh
     }
 
 private val Need.share: Float?
@@ -449,6 +475,7 @@ private val Need.share: Float?
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
         is Need.Updating -> done / total.coerceAtLeast(1).toFloat()
         is Need.Matching -> done / total.coerceAtLeast(1).toFloat()
+        is Need.Refreshing -> done / total.coerceAtLeast(1).toFloat()
         is Need.OldMusic -> (line as? OldMusicLine.Running)?.share
         else -> null
     }

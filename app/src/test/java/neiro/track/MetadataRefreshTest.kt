@@ -1,0 +1,408 @@
+package neiro.track
+
+import android.content.Context
+import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.util.system.isOnline
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.domain.source.models.RemoteMangaUpdate
+import neiro.db.TestDatabase
+import neiro.library.HiddenSeries
+import neiro.network.networkChanges
+import neiro.series.FakeSharedPreferences
+import neiro.series.SeriesSettings
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
+import java.io.IOException
+import java.util.Collections
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** Refresh metadata over the app's own tables; the sources answer what [answers] has for a series. */
+class MetadataRefreshTest {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val base = TestDatabase()
+    private val preferences = FakeSharedPreferences()
+    private val store = AndroidPreferenceStore(preferences)
+    private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
+    private val sourceAsked = SourceAsked(base.db)
+
+    private val aniList = tracker(2)
+    private val mal = tracker(1)
+    private val loggedIn = MutableStateFlow(listOf(aniList))
+    private var incognitoSource = 0L
+    private var isOnline = true
+    private var isWaiting = false
+    private var cancels = 0
+
+    /** What the source says to a series, by its id: ids, an empty map or an error. */
+    private val answers = HashMap<Long, suspend () -> Map<MangaTracker, String>>()
+    private val asked = Collections.synchronizedList(ArrayList<Long>())
+
+    private val context = mockk<Context>()
+
+    private fun tracker(trackerId: Long) = mockk<BaseTracker> {
+        every { id } returns trackerId
+        every { isLoggedIn } returns true
+    }
+
+    private val trackerManager = mockk<TrackerManager> {
+        every { loggedInTrackers() } answers { loggedIn.value }
+        every { loggedInTrackersFlow() } returns loggedIn
+        every { get(any<Long>()) } answers { loggedIn.value.find { it.id == firstArg<Long>() } }
+    }
+    private val incognito = mockk<GetIncognitoState> {
+        coEvery { await(any()) } answers { firstArg<Long?>() == incognitoSource }
+        every { subscribe(any()) } returns flowOf(false)
+    }
+    private val source = mockk<Source>()
+    private val sourceManager = mockk<SourceManager> {
+        coEvery { this@mockk.get(any()) } answers { source.takeIf { firstArg<Long>() != GONE } }
+        every { sources } returns flowOf(emptyList())
+    }
+    private val getManga = mockk<GetManga> { coEvery { await(any<Long>()) } coAnswers { manga(firstArg()) } }
+    private val tracks = mockk<TrackRepository> {
+        coEvery { getTracksByMangaId(any()) } coAnswers {
+            val id = firstArg<Long>()
+            base.column("SELECT tracker_id FROM manga_track WHERE manga_id = $id")
+                .map { Track(0, id, it!!.toLong(), 1, null, "", 0.0, 0, 1, 0.0, "", null, null, false) }
+        }
+    }
+    private val updateFromRemote = mockk<UpdateMangaFromRemote> {
+        coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } coAnswers {
+            val id = firstArg<Manga>().id
+            asked += id
+            try {
+                // As the app stores it, PreviewSourceHooks included
+                val ids = answers[id]?.invoke().orEmpty()
+                if (ids.isEmpty()) sourceAsked.add(id) else names(id)
+                Result.success(RemoteMangaUpdate(manga(id)!!, emptyList()))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    private val said = TrackingAnswers(store, trackerManager)
+    private val finder = TrackFinder(tracks, trackerManager, settings, incognito, mockk(), said, mockk(), store)
+    private var refresh = refresh()
+
+    /** A new one, as after the app was closed. */
+    private fun refresh() = MetadataRefresh(
+        context = context,
+        appScope = scope,
+        db = base.db,
+        sourceManager = sourceManager,
+        sourcePreferences = mockk<SourcePreferences> {
+            every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
+        },
+        trackerManager = trackerManager,
+        seriesSettings = settings,
+        incognito = incognito,
+        getManga = getManga,
+        said = said,
+        finder = finder,
+        sourceAsked = sourceAsked,
+        updateFromRemote = updateFromRemote,
+        preferenceStore = store,
+    )
+
+    init {
+        HiddenSeries.publish(emptySet(), emptySet())
+        mockkObject(MetadataRefreshWorker.Companion)
+        every { MetadataRefreshWorker.start(any()) } answers { isWaiting = true }
+        every { MetadataRefreshWorker.cancel(any()) } answers { cancels++ }
+        every { MetadataRefreshWorker.isRunning(any()) } returns flowOf(true)
+        mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt", "neiro.network.NetworkChangesKt")
+        every { context.isOnline() } answers { isOnline }
+        every { context.networkChanges() } returns emptyFlow()
+        said.setLibrary(listOf(2), true)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        scope.cancel()
+        base.close()
+        HiddenSeries.reset()
+        unmockkObject(MetadataRefreshWorker.Companion)
+        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt", "neiro.network.NetworkChangesKt")
+    }
+
+    /** A started series of the library in [source]. */
+    private suspend fun has(id: Long, source: Long = 1, isRead: Boolean = true) {
+        base.manga(id, source = source, favorite = true)
+        base.chapter(id, id)
+        val _ = base.exec("UPDATE chapter SET user_read = ? WHERE id = ?", if (isRead) 1 else 0, id)
+    }
+
+    /** [source] named an id for a series, here one that isn't in the library. */
+    private suspend fun isKnown(source: Long = 1) {
+        base.manga(1000 + source, source = source)
+        names(1000 + source)
+    }
+
+    private suspend fun names(id: Long) {
+        val _ = base.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = ?", id)
+    }
+
+    private suspend fun link(id: Long, tracker: Long) {
+        val _ = base.exec(
+            """
+            INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
+                total_chapters, status, score)
+            VALUES (?, ?, 1, '', '', 0, 0, 0, 0)
+            """.trimIndent(),
+            id,
+            tracker,
+        )
+    }
+
+    private suspend fun manga(id: Long): Manga? =
+        base.rows(
+            "SELECT source_id, remote_trackers FROM manga WHERE id = $id",
+            2,
+        ).singleOrNull()?.let { (source, ids) ->
+            Manga.create().copy(
+                id = id,
+                source = source!!.toLong(),
+                url = "/m/$id",
+                favoriteAt = Instant.fromEpochSeconds(1),
+                trackers = if (ids == "{}") emptyMap() else mapOf(MangaTracker.AniList to "5"),
+            )
+        }
+
+    private suspend fun count() = refresh.count.first()
+
+    /** The user taps Refresh. */
+    private suspend fun start() {
+        isWaiting = false
+        refresh.start()
+        refresh.run.first { it != null }
+        while (!isWaiting) Thread.sleep(1)
+    }
+
+    private suspend fun news() = refresh.news.first()
+
+    @Test
+    fun `what Track library would follow counts, of sources that named an id before`() = runBlocking<Unit> {
+        (1L..9L).forEach { has(it, isRead = it != 2L) }
+        has(20, source = GONE)
+        has(21, source = 0)
+        has(22, source = 5)
+        listOf(GONE, 0, 5).forEach { isKnown(it) }
+        // Nobody knows yet that its source names any
+        count() shouldBe 1
+        incognitoSource = 5
+        count() shouldBe 0
+        isKnown()
+        count() shouldBe 8
+
+        names(3)
+        link(4, 2)
+        finder.leaveOutEverywhere(manga(5)!!)
+        finder.leaveOut(manga(6)!!, setOf(2))
+        HiddenSeries.publish(emptySet(), locked = setOf(7))
+        val _ = base.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = 8")
+        count() shouldBe 2
+
+        // One he tracks elsewhere may still be put on this one, and this one on another
+        link(9, 1)
+        count() shouldBe 2
+        loggedIn.value = listOf(aniList, mal)
+        said.setLibrary(listOf(1), true)
+        count() shouldBe 4
+
+        start()
+        refresh.run.first()!!.left.values.flatten() shouldContainExactlyInAnyOrder listOf(1, 4, 6, 9)
+
+        said.setLibrary(listOf(1, 2), false)
+        count() shouldBe 0
+    }
+
+    @Test
+    fun `one that was asked is never asked again, whoever asked`() = runBlocking<Unit> {
+        isKnown()
+        (1L..4L).forEach { has(it) }
+        // A library update got its details
+        sourceAsked.add(1)
+        count() shouldBe 3
+        answers[2] = { mapOf(MangaTracker.AniList to "5") }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(2L, 3L, 4L)
+        news() shouldBe RefreshRun(total = 3, found = 1, hasAnswers = true)
+        count() shouldBe 0
+
+        // Nor by its page
+        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, scope, store).askSource(3)
+        asked shouldContainExactly listOf(2L, 3L, 4L)
+
+        refresh.forget()
+        news() shouldBe null
+
+        // Another series can get the id of one that is gone
+        val _ = base.exec("DELETE FROM manga WHERE id = 4")
+        has(4)
+        count() shouldBe 1
+    }
+
+    @Test
+    fun `one that failed stays counted, and nothing is said when no source answered`() = runBlocking<Unit> {
+        isKnown()
+        has(1)
+        has(2)
+        answers[1] = { throw IOException() }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        news() shouldBe RefreshRun(total = 2, found = 0, hasAnswers = true)
+        count() shouldBe 1
+
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        news() shouldBe null
+        count() shouldBe 1
+    }
+
+    @Test
+    fun `a source that fails again and again or has too many requests is left alone, the others go on`() =
+        runBlocking<Unit> {
+            listOf(1L, 2L, 3L).forEach { isKnown(it) }
+            (1L..6L).forEach { has(it, source = 1) }
+            (11L..14L).forEach { has(it, source = 2) }
+            (21L..22L).forEach { has(it, source = 3) }
+            listOf(1L, 3L, 4L, 5L).forEach { answers[it] = { throw IOException() } }
+            answers[12] = { throw HttpException(429) }
+            start()
+            refresh.run() shouldBe AutoTracking.Outcome.DONE
+            asked.sorted() shouldContainExactly listOf(1L, 2L, 3L, 4L, 5L, 11L, 12L, 21L, 22L)
+            count() shouldBe 8
+        }
+
+    @Test
+    fun `cancelling stops it, and what isn't fetched stays counted`() = runBlocking<Unit> {
+        isKnown()
+        (1L..3L).forEach { has(it) }
+        val isAsked = CompletableDeferred<Unit>()
+        answers[2] = {
+            isAsked.complete(Unit)
+            awaitCancellation()
+        }
+        start()
+        val work = scope.launch { val _ = refresh.run() }
+        isAsked.await()
+        refresh.cancel()
+        work.cancelAndJoin()
+        cancels shouldBe 1
+        refresh.run.first() shouldBe null
+        news() shouldBe null
+        asked shouldContainExactly listOf(1L, 2L)
+        count() shouldBe 2
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(1L, 2L)
+    }
+
+    @Test
+    fun `it goes on where it was, after a lost connection, a time limit and a closed app`() = runBlocking<Unit> {
+        isKnown()
+        (1L..5L).forEach { has(it) }
+        answers[1] = { mapOf(MangaTracker.AniList to "5") }
+        answers[2] = {
+            isOnline = false
+            throw IOException()
+        }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.LATER
+        refresh.run.first() shouldBe RefreshRun(5, mapOf(1L to listOf(2, 3, 4, 5)), found = 1, hasAnswers = true)
+
+        isOnline = true
+        answers -= 2
+        refresh = refresh()
+        refresh.run(longest = Duration.ZERO) shouldBe AutoTracking.Outcome.MORE
+        // Meanwhile a library update had one, and he took one off tracking
+        sourceAsked.add(3)
+        finder.leaveOutEverywhere(manga(4)!!)
+        refresh.run(longest = 1.minutes) shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(1L, 2L, 2L, 5L)
+        news() shouldBe RefreshRun(total = 5, found = 1, hasAnswers = true)
+    }
+
+    @Test
+    fun `thousands of series are a few writes`() = runBlocking<Unit> {
+        isKnown()
+        (1L..300L).forEach { has(it) }
+        start()
+        val before = preferences.edits
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked.size shouldBe 300
+        (preferences.edits - before <= 3) shouldBe true
+    }
+
+    @Test
+    fun `it is recommended until he answers once, and only with a connection`() = runBlocking<Unit> {
+        isKnown()
+        has(1)
+        refresh.recommended.first() shouldBe 1
+        isOnline = false
+        refresh.recommended.first() shouldBe 0
+        isOnline = true
+        refresh.notNow()
+        refresh.recommended.first() shouldBe 0
+        refresh().recommended.first() shouldBe 0
+        asked.shouldBeEmpty()
+        // The settings still have it
+        count() shouldBe 1
+    }
+
+    @Test
+    fun `starting it is an answer too`() = runBlocking<Unit> {
+        isKnown()
+        has(1)
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        has(2)
+        refresh.recommended.first() shouldBe 0
+        count() shouldBe 1
+    }
+
+    private companion object {
+        /** Its extension isn't here. */
+        const val GONE = 99L
+    }
+}

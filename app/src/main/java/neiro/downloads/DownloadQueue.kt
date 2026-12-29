@@ -1,8 +1,6 @@
 package neiro.downloads
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import androidx.work.Constraints
@@ -22,8 +20,6 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -31,10 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -48,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import neiro.library.LibraryUpdateProgress
+import neiro.network.networkChanges
 import neiro.oldmusic.SafMusicFiles
 import okhttp3.internal.http2.ConnectionShutdownException
 import okhttp3.internal.http2.StreamResetException
@@ -169,7 +164,7 @@ class DownloadQueue(
     /** All there are. In the background Android can keep the one in use from the app, as if there were none. */
     internal var connections: () -> List<NetworkState> = ::allConnections
 
-    internal var connectionChanges: () -> Flow<Unit> = ::networkChanges
+    internal var connectionChanges: () -> Flow<Unit> = context::networkChanges
 
     /** What tells one connection from the next. */
     internal var activeNetwork: () -> Any? = { context.connectivityManager.activeNetwork }
@@ -532,22 +527,6 @@ class DownloadQueue(
                 )
             }
     }
-
-    /** Emits soon after the connection changed: at once the system still gives the old state. */
-    @OptIn(FlowPreview::class)
-    private fun networkChanges(): Flow<Unit> = callbackFlow {
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                trySend(Unit)
-            }
-
-            override fun onLost(network: Network) {
-                trySend(Unit)
-            }
-        }
-        context.connectivityManager.registerDefaultNetworkCallback(callback)
-        awaitClose { context.connectivityManager.unregisterNetworkCallback(callback) }
-    }.debounce(300.milliseconds)
 
     private companion object {
         /** As much as Mihon's downloader wants to start a chapter. */

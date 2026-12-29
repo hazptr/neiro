@@ -1021,9 +1021,20 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
   Remove tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
+- **Refresh metadata:** `neiro.track.MetadataRefresh`, run by `MetadataRefreshWorker`, only after the user's tap. It has
+  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track library would follow but for an id, one request a
+  series, with `updateDetails` as Mihon's own refresh, so titles and custom covers stay by Mihon's rules. `series()` is the
+  one rule for the line, the settings row and what is fetched: one query for the started series without ids whose source
+  named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)
+  has every series whose details came without an id; `PreviewSourceHooks` writes it after each fetch, so a library update, the
+  series' page (`TitleLookup.askSource`) and this never ask twice. How far it is, is a `RefreshRun` in a `Held`. A source
+  that answers 429 or fails three times in a row is dropped from the run; its series stay in the settings row. The line is
+  `Need.Unlinked` (Home and Library, `NeiroHome`), then `Refreshing` and `Refreshed`. The query names `manga`, `chapter`
+  and `manga_track` columns: check it when a Mihon migration renames any.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and
-  its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two answers.
+  its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two
+  answers and Refresh metadata.
   The questions are `TrackingQuestions.kt`, on setup's page. The library's run and "Tracking, Set up" are `Need`s
   (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the

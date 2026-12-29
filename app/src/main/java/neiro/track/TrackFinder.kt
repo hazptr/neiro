@@ -77,11 +77,15 @@ class TrackFinder(
         if (!manga.favorite || manga.isLocal() || incognito.await(manga.source)) return emptyMap()
         // Lists are often public
         if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
-        return unlinked(manga).notLeftOut(manga)
+        return unlinked(manga).notLeftOut(SeriesKey.of(manga))
     }
 
-    private fun Map<MangaTracker, Tracker>.notLeftOut(manga: Manga): Map<MangaTracker, Tracker> {
-        val leftOut = leftOut(manga)
+    /** Whether the series [key] may be put on one of [trackers] it isn't [linked] to yet, by their ids. */
+    fun isOpen(key: SeriesKey, trackers: Map<MangaTracker, Tracker>, linked: Set<Long>): Boolean =
+        trackers.filterValues { it.id !in linked }.notLeftOut(key).isNotEmpty()
+
+    private fun Map<MangaTracker, Tracker>.notLeftOut(key: SeriesKey): Map<MangaTracker, Tracker> {
+        val leftOut = leftOut(key)
         return if (EVERYWHERE in leftOut) emptyMap() else filterValues { "${it.id}" !in leftOut }
     }
 
@@ -91,7 +95,7 @@ class TrackFinder(
      * What the catalog adds to one with a private entry has to be private too.
      */
     suspend fun missing(manga: Manga, isByHand: Boolean = false): Map<MangaTracker, Tracker> {
-        if (isByHand) return reachable(manga, unlinked(manga).notLeftOut(manga), isByHand = true)
+        if (isByHand) return reachable(manga, unlinked(manga).notLeftOut(SeriesKey.of(manga)), isByHand = true)
         val trackedOn = said.trackedOn()
         if (trackedOn.isEmpty()) return emptyMap()
         return reachable(manga, open(manga).filterValues { it.id in trackedOn })
@@ -147,7 +151,8 @@ class TrackFinder(
         return HiddenSeries.awaitNotifiable(started) { it.id }.mapNotNull { (manga) ->
             if (isIncognito.getOrPut(manga.source) { incognito.await(manga.source) }) return@mapNotNull null
             val own = links[manga.id].orEmpty()
-            val missing = reachable(manga, trackers.without(own).notLeftOut(manga), own, isByHand = false)
+            val open = trackers.without(own).notLeftOut(SeriesKey.of(manga))
+            val missing = reachable(manga, open, own, isByHand = false)
             if (missing.isEmpty()) return@mapNotNull null
             val named = missing.filterKeys { it in named(manga, idsOf(own)) }.map { it.value.id }
             InLibrary(manga, named, isAsked = named.size < missing.size)
@@ -267,12 +272,9 @@ class TrackFinder(
 
     private fun aboutOf(known: Map<MangaTracker, String>): Int = known.mapKeys { it.key.key }.hashCode()
 
-    /** The trackers [manga] is kept off, by their ids. */
-    private fun leftOut(manga: Manga): Set<String> =
-        seriesSettings.get(
-            SeriesKey.of(manga),
-            SeriesSettings.TRACKERS_UNLINKED,
-        )?.let(SeriesSettingsImport::decodeSet).orEmpty()
+    /** The trackers the series [key] is kept off, by their ids. */
+    private fun leftOut(key: SeriesKey): Set<String> =
+        seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
 
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })
@@ -286,7 +288,7 @@ class TrackFinder(
 
     /** The user put [manga] on the trackers with [ids] himself, null for wherever it can be. */
     fun letIn(manga: Manga, ids: Set<Long>? = null) {
-        val leftOut = leftOut(manga)
+        val leftOut = leftOut(SeriesKey.of(manga))
         if (leftOut.isEmpty()) return
         val left = if (ids == null) emptySet() else leftOut - ids.mapTo(HashSet()) { "$it" } - EVERYWHERE
         seriesSettings.set(
@@ -296,14 +298,14 @@ class TrackFinder(
         )
     }
 
-    fun onMigrated(current: Manga, target: Manga) = setLeftOut(target, leftOut(current))
+    fun onMigrated(current: Manga, target: Manga) = setLeftOut(target, leftOut(SeriesKey.of(current)))
 
     private fun setLeftOut(manga: Manga, trackers: Set<String>) {
         if (trackers.isEmpty()) return
         seriesSettings.set(
             SeriesKey.of(manga),
             SeriesSettings.TRACKERS_UNLINKED,
-            SeriesSettingsImport.encodeSet(leftOut(manga) + trackers),
+            SeriesSettingsImport.encodeSet(leftOut(SeriesKey.of(manga)) + trackers),
         )
     }
 

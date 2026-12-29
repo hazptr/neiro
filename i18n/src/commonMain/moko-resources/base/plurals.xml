@@ -285,6 +285,10 @@
         <item quantity="one">%1$d series with tracker links</item>
         <item quantity="other">%1$d series with tracker links</item>
     </plurals>
+    <plurals name="neiro_tracking_unlinked">
+        <item quantity="one">%1$d series without tracker links</item>
+        <item quantity="other">%1$d series without tracker links</item>
+    </plurals>
     <plurals name="neiro_matched_series">
         <item quantity="one">Found %1$d series</item>
         <item quantity="other">Found %1$d series</item>

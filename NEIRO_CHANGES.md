@@ -9,6 +9,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ### Added
 - Track library: after you log in to a tracker, Neiro asks once if it should track your library there. Also in Settings > Tracking.
 - Track library also gets series whose source adds tracker links later.
+- Refresh metadata, for series added before their source had tracker links. Neiro recommends it once, also in Settings > Tracking.
 - Look up series on MangaBaka, for series whose source has no tracker links. It shows you the match before anything is tracked.
 - One tracker link from the source is enough, MangaBaka fills in the others.
 - Hold Track to track privately, on trackers that have private entries.

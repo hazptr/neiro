@@ -12,6 +12,7 @@ import neiro.look.Look
 import neiro.look.LookPreferences
 import neiro.series.FakeSharedPreferences
 import neiro.track.LibraryRun
+import neiro.track.RefreshRun
 import neiro.updates.RunningUpdate
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -208,6 +209,22 @@ class SetupTest {
         val over = needs(NeedFacts(matching = LibraryRun(total = 38, done = 38, matched = 24)))
         over shouldBe listOf(Need.Matched(24, 38))
         over.single().isNow shouldBe true
+    }
+
+    @Test
+    fun `a refresh is recommended after all else, and what came of one is said before the library run`() {
+        val facts = NeedFacts(unlinked = 87, matching = LibraryRun(total = 38, done = 12))
+        needs(facts) shouldBe listOf(Need.Matching(12, 38), Need.Unlinked(87))
+        needs(facts).last().isNow shouldBe false
+        // One question at a time
+        needs(NeedFacts(unlinked = 87, asksTracking = true)) shouldBe listOf(Need.Tracking)
+
+        val run = RefreshRun(total = 87, left = mapOf(1L to List(75) { it.toLong() }), found = 5)
+        needs(facts.copy(refreshing = run, unlinked = 0)) shouldBe
+            listOf(Need.Refreshing(12, 87), Need.Matching(12, 38))
+        val over = RefreshRun(total = 87, found = 31, hasAnswers = true)
+        needs(facts.copy(refreshing = over, unlinked = 0)) shouldBe
+            listOf(Need.Refreshed(31, 87), Need.Matching(12, 38))
     }
 
     @Test

@@ -73,6 +73,7 @@ class TitleLookup(
     private val finder: TrackFinder,
     private val catalog: MangaBakaCatalog,
     private val updateFromRemote: UpdateMangaFromRemote,
+    private val sourceAsked: SourceAsked,
     @AppCoroutineScope private val appScope: CoroutineScope,
     preferenceStore: PreferenceStore,
 ) {
@@ -81,12 +82,6 @@ class TitleLookup(
         defaultValue = emptyMap(),
         serializer = { Json.encodeToString(it) },
         deserializer = { Json.decodeFromString<Map<Long, Kept>>(it) },
-    )
-
-    /** The series, by id, whose source was asked for tracker ids. */
-    private val sourceAsked = preferenceStore.getStringSet(
-        Preference.appStateKey("neiro_tracking_source_asked"),
-        emptySet(),
     )
 
     /** The lookups under way, by series id. */
@@ -134,21 +129,19 @@ class TitleLookup(
      * until its details are fetched again.
      */
     suspend fun askSource(mangaId: Long) {
-        if ("$mangaId" in sourceAsked.get()) return
+        if (sourceAsked.isAsked(mangaId)) return
         // The page itself fetches one without details
         val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return
-        if (finder.named(manga).isNotEmpty() || finder.isTracked(manga)) return
+        if (manga.trackers.isNotEmpty() || finder.isTracked(manga)) return
         if (finder.open(manga).isEmpty() || !context.isOnline()) return
-        val isAnswered = try {
-            updateFromRemote(manga).isSuccess
+        try {
+            val _ = updateFromRemote(manga)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             // Extensions throw errors too
             logcat(LogPriority.WARN, e) { "Tracking: no answer from the source" }
-            false
         }
-        if (isAnswered) synchronized(sourceAsked) { sourceAsked.set(sourceAsked.get() + "$mangaId") }
     }
 
     /** The comics called [name] [at] a time. */

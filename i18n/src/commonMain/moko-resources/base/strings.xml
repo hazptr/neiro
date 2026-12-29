@@ -573,6 +573,9 @@
     <string name="neiro_tracking_linked">Only series with tracker links</string>
     <string name="neiro_tracking_set_up">Set up</string>
     <string name="neiro_matched_mangabaka">Found %1$d of %2$d on MangaBaka</string>
+    <string name="neiro_refresh_metadata">Refresh metadata</string>
+    <string name="neiro_refreshing_metadata">Refreshing metadata</string>
+    <string name="neiro_tracking_refreshed">Found tracker links for %1$d of %2$d</string>
     <string name="neiro_tracking_searching">Searching %1$s</string>
     <string name="neiro_tracking_via">via %1$s</string>
     <string name="neiro_tracking_privately_on">Track privately on %1$s</string>

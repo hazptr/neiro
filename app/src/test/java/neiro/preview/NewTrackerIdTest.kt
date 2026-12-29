@@ -1,11 +1,13 @@
 package neiro.preview
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import neiro.track.AutoTracking
+import neiro.track.SourceAsked
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -13,6 +15,7 @@ import kotlin.time.Instant
 
 class NewTrackerIdTest {
     private val auto = mockk<AutoTracking>(relaxed = true)
+    private val sourceAsked = mockk<SourceAsked>(relaxed = true)
 
     private fun update(
         before: Map<MangaTracker, String>,
@@ -31,6 +34,7 @@ class NewTrackerIdTest {
             updates = mockk(relaxed = true),
             discover = mockk(relaxed = true),
             autoTracking = lazyOf(auto),
+            sourceAsked = sourceAsked,
         )
         runBlocking { hooks.onUpdate(manga, mockk { every { related } returns null }, chapters = true) }
     }
@@ -50,5 +54,15 @@ class NewTrackerIdTest {
         told(2)
         update(aniList, mapOf(MangaTracker.AniList to "7"))
         told(3)
+    }
+
+    @Test
+    fun `a series whose details came without an id is kept as asked, in the library or not`() {
+        val aniList = mapOf(MangaTracker.AniList to "5")
+        update(emptyMap(), aniList)
+        coVerify(exactly = 0) { sourceAsked.add(any()) }
+        update(emptyMap(), emptyMap())
+        update(emptyMap(), emptyMap(), isInLibrary = false)
+        coVerify(exactly = 2) { sourceAsked.add(1) }
     }
 }

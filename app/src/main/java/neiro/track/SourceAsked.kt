@@ -1,0 +1,21 @@
+package neiro.track
+
+import dev.zacsweers.metro.Inject
+import neiro.data.db.NeiroDb
+import neiro.data.db.NeiroTables
+
+/** The series whose source gave its details and named no tracker id, whoever asked for them: it isn't asked again. */
+@Inject
+class SourceAsked(private val db: NeiroDb) {
+
+    suspend fun isAsked(mangaId: Long): Boolean =
+        db.queryOne("SELECT manga_id FROM neiro_source_asked WHERE manga_id = ?", mangaId) { getLong(0) } != null
+
+    suspend fun add(mangaId: Long) {
+        val added = db.execute(
+            "INSERT OR IGNORE INTO neiro_source_asked(manga_id) SELECT id FROM manga WHERE id = ?",
+            mangaId,
+        )
+        if (added > 0) db.changed(NeiroTables.SourceAsked)
+    }
+}

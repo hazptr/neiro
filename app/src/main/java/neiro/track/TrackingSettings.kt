@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,6 +52,7 @@ import neiro.settings.SettingsPage
 import neiro.setup.Centred
 import neiro.setup.StartButton
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -83,7 +85,7 @@ fun TrackingSettings(screen: SearchableSettings) {
     }
 }
 
-/** The two answers, first on the page once both are there. */
+/** The two answers, first on the page once both are there, and what is to be fetched for the first. */
 @Composable
 fun trackingPreferences(): Array<Preference> {
     val tracking = rememberTracking()
@@ -91,6 +93,9 @@ fun trackingPreferences(): Array<Preference> {
     return arrayOf(
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_track_library)) {
             TrackLibraryRow(tracking.own)
+        },
+        Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_refresh_metadata)) {
+            RefreshMetadataRow()
         },
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_match_mangabaka)) {
             MatchMangaBakaRow()
@@ -145,6 +150,40 @@ internal fun TrackLibraryRow(names: Map<Long, String>, ticked: Set<Long>, onTick
 }
 
 @Composable
+private fun RefreshMetadataRow() {
+    val context = LocalContext.current
+    val refresh = remember { context.metroGraph<AutoTrackingGraph>().metadataRefresh }
+    val run by refresh.run.collectAsState(null)
+    val count by refresh.count.collectAsState(0)
+    RefreshMetadataRow(count, run, refresh::start, refresh::cancel)
+}
+
+/** Has the details of [count] series fetched, or says how far that is: the [run]. Nothing while there are none. */
+@Composable
+internal fun RefreshMetadataRow(count: Int, run: RefreshRun?, onStart: () -> Unit, onCancel: () -> Unit) {
+    if (run == null && count == 0) return
+    BasePreferenceWidget(
+        title = stringResource(MR.strings.neiro_refresh_metadata),
+        subcomponent = {
+            if (run != null) {
+                Does(stringResource(MR.strings.neiro_track_progress, run.done, run.total), run.done, run.total)
+            } else {
+                Does(pluralStringResource(MR.plurals.neiro_tracking_unlinked, count, count))
+            }
+        },
+        onClick = onStart.takeIf { run == null },
+        widget = run?.let {
+            {
+                // Its words end where the other rows do
+                TextButton(onClick = onCancel, modifier = Modifier.offset(x = 12.dp)) {
+                    Text(stringResource(MR.strings.action_cancel))
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun MatchMangaBakaRow() {
     val context = LocalContext.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
@@ -171,20 +210,21 @@ internal fun MatchMangaBakaRow(isOn: Boolean, run: LibraryRun?, matched: Int?, o
             toggleableState = ToggleableState(isOn)
         },
         title = stringResource(MR.strings.neiro_match_mangabaka),
-        subcomponent = does?.let {
-            {
-                val sides = Modifier.padding(horizontal = PrefsHorizontalPadding)
-                Text(it, sides.secondaryItemAlpha(), style = MaterialTheme.typography.bodySmall)
-                if (run != null) {
-                    LinearProgressIndicator(
-                        { run.done / run.total.toFloat() },
-                        sides.padding(top = 8.dp).fillMaxWidth().clearAndSetSemantics {},
-                    )
-                }
-            }
-        },
+        subcomponent = does?.let { { Does(it, run?.done, run?.total ?: 0) } },
         icon = { MangaBakaFace(40.dp) },
         onClick = { onChange(!isOn) },
         widget = { Switch(isOn, onCheckedChange = null, Modifier.padding(start = TrailingWidgetBuffer)) },
+    )
+}
+
+/** What a row does, under its title, with a line for how much is [done] of [total]. */
+@Composable
+private fun Does(text: String, done: Int? = null, total: Int = 0) {
+    val sides = Modifier.padding(horizontal = PrefsHorizontalPadding)
+    Text(text, sides.secondaryItemAlpha(), style = MaterialTheme.typography.bodySmall)
+    if (done == null) return
+    LinearProgressIndicator(
+        { done / total.toFloat() },
+        sides.padding(top = 8.dp).fillMaxWidth().clearAndSetSemantics {},
     )
 }

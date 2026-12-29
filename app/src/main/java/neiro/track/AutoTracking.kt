@@ -27,10 +27,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -223,13 +221,7 @@ class AutoTracking(
      * for a connection. Once over it stays until [forgetLibraryRun].
      */
     val libraryRun: Flow<LibraryRun?> by lazy {
-        val isRunning = AutoTrackingWorker.isRunning(context).distinctUntilChanged().withIndex()
-            .transformLatest { (at, isRunning) ->
-                // It starts anew whenever something is added
-                if (!isRunning && at > 0) delay(BETWEEN_WORKS)
-                emit(isRunning)
-            }
-        combine(library.changes(), isRunning) { run, isRunning ->
+        combine(library.changes(), AutoTrackingWorker.isRunning(context).withoutGaps()) { run, isRunning ->
             run.takeIf { it.total > 0 && (it.isOver || isRunning) }
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }
@@ -806,7 +798,6 @@ class AutoTracking(
 
         /** Android stops work after ten minutes. */
         private val LONGEST = 8.minutes
-        private val BETWEEN_WORKS = 2.seconds
         private val TOGETHER = 10.seconds
         private val SAVED_EVERY = 10.seconds
 
@@ -826,6 +817,7 @@ data class LibraryRun(val total: Int = 0, val done: Int = 0, val matched: Int = 
 @ContributesTo(AppScope::class)
 interface AutoTrackingGraph {
     val autoTracking: AutoTracking
+    val metadataRefresh: MetadataRefresh
     val trackingAnswers: TrackingAnswers
     val matchedLinks: MatchedLinks
     val seriesTrackings: SeriesTrackings

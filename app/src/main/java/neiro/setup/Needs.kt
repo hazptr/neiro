@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import mihon.domain.extension.interactor.GetExtensionStores
 import neiro.data.db.NeiroDb
@@ -25,6 +26,8 @@ import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
 import neiro.track.AutoTracking
 import neiro.track.LibraryRun
+import neiro.track.MetadataRefresh
+import neiro.track.RefreshRun
 import neiro.track.TrackingAnswers
 import neiro.updates.RunningUpdate
 import neiro.updates.UpdateRuns
@@ -68,15 +71,24 @@ sealed interface Need {
     /** The user is logged in to a tracker and wasn't asked about it. */
     data object Tracking : Need
 
+    /** The sources of [count] series may have tracker links by now. */
+    data class Unlinked(val count: Int) : Need
+
+    /** Their details are fetched, and what came of it, which goes by itself. */
+    data class Refreshing(val done: Int, val total: Int) : Need
+    data class Refreshed(val found: Int, val total: Int) : Need
+
     /** It is under way, or answers what the user just did: said wherever they are. */
     val isNow: Boolean get() = this is Getting || this is BadFile ||
-        this is Updating || this is Moving || (this is OldMusic && line.isNow) || this is Matching || this is Matched
+        this is Updating || this is Moving || (this is OldMusic && line.isNow) || this is Matching || this is Matched ||
+        this is Refreshing || this is Refreshed
 
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
             is BadFile, is Updating, is NotRestored, FolderGone, NoSpace, is Moving, is NotMoved,
             is OldMusic, is LoggedOut, is Matching, is Matched, Tracking,
+            is Unlinked, is Refreshing, is Refreshed,
             -> false
         }
 
@@ -104,8 +116,11 @@ internal data class NeedFacts(
     val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
     val loggedOut: Int = 0,
+    val refreshing: RefreshRun? = null,
     val matching: LibraryRun? = null,
     val asksTracking: Boolean = false,
+    /** The series a refresh is recommended for. */
+    val unlinked: Int = 0,
 )
 
 /** What there is to do, the most pressing first. */
@@ -143,10 +158,18 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
     }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
     if (facts.loggedOut > 0) add(Need.LoggedOut(facts.loggedOut))
+    // What it finds goes through the library run, whose end is said after this one's
+    facts.refreshing?.let {
+        add(if (it.isOver) Need.Refreshed(it.found, it.total) else Need.Refreshing(it.done, it.total))
+    }
     facts.matching?.let {
         add(if (it.isOver) Need.Matched(it.matched, it.total) else Need.Matching(it.done, it.total))
     }
-    if (facts.asksTracking) add(Need.Tracking)
+    if (facts.asksTracking) {
+        add(Need.Tracking)
+    } else if (facts.unlinked > 0) {
+        add(Need.Unlinked(facts.unlinked))
+    }
 }
 
 /** What there is to do now ([needs]), worked out from the library and the settings. */
@@ -166,6 +189,7 @@ class Needs(
     updates: UpdateRuns,
     autoTracking: AutoTracking,
     trackingAnswers: TrackingAnswers,
+    refresh: MetadataRefresh,
     queue: QueueSights,
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
@@ -217,6 +241,16 @@ class Needs(
         (awaited + out).size
     }
 
+    private val tracking = combine(
+        autoTracking.libraryRun,
+        trackingAnswers.open,
+        refresh.news,
+        // The others don't wait for the count
+        refresh.recommended.onStart { emit(0) },
+    ) { matching, questions, refreshing, unlinked ->
+        NeedFacts(refreshing = refreshing, matching = matching, asksTracking = questions.isAny, unlinked = unlinked)
+    }
+
     val current: StateFlow<List<Need>> =
         combine(
             restoreFacts,
@@ -228,16 +262,10 @@ class Needs(
                 oldMusic.line,
                 setup.stage,
                 updates.running,
-                autoTracking.libraryRun,
-                trackingAnswers.open,
-            ) { line, stage, updating, matching, questions ->
+                tracking,
+            ) { line, stage, updating, tracking ->
                 val isSetUp = stage == SetupStage.DONE
-                NeedFacts(
-                    oldMusic = line.takeIf { isSetUp },
-                    updating = updating,
-                    matching = matching.takeIf { isSetUp },
-                    asksTracking = isSetUp && questions.isAny,
-                )
+                (if (isSetUp) tracking else NeedFacts()).copy(oldMusic = line.takeIf { isSetUp }, updating = updating)
             },
         ) { restore, sources, storage, loggedOut, atWork ->
             needs(
@@ -249,8 +277,10 @@ class Needs(
                     move = storage.move,
                     oldMusic = atWork.oldMusic,
                     updating = atWork.updating,
+                    refreshing = atWork.refreshing,
                     matching = atWork.matching,
                     asksTracking = atWork.asksTracking,
+                    unlinked = atWork.unlinked,
                     loggedOut = loggedOut,
                 ),
             )

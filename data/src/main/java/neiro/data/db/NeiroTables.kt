@@ -225,6 +225,18 @@ object NeiroTables {
         refs = listOf(Ref.Manga("manga_id")),
     )
 
+    /** The series whose source gave its details and no tracker id with them, `neiro.track.SourceAsked`. */
+    val SourceAsked = NeiroTable(
+        name = "neiro_source_asked",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_source_asked(
+                manga_id INTEGER NOT NULL PRIMARY KEY
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
     /**
      * The page a series was left on, for Home (`neiro.home.SavedPages`): the picture (`file`, empty for a long strip) in
      * the cache and its size (`bytes`), the chapter, how much of it was read (`share`, 0 to 1), the part of the picture
@@ -315,6 +327,7 @@ object NeiroTables {
         UpdateRun,
         UpdateResult,
         UpdateLast,
+        SourceAsked,
         HomePage,
         ReadSeries,
         ReadSitting,
