@@ -61,6 +61,9 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
         MIDDLE3(393, 852, bar = 48, isPage = true),
         SHORT(360, 800, isPage = true),
         SHORT3(360, 800, bar = 48, isPage = true),
+
+        /** A phone on its side, only for the popups under the cover. */
+        TURNED(914, 411),
     }
 
     val name = listOf(size, if (isRtl) "rtl" else "ltr", look, if (isDark) "dark" else "light", font)
@@ -76,7 +79,11 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
     ).joinToString("-")
 
     /** Whether [screen] is drawn so. */
-    fun isOf(screen: String): Boolean = !size.isPage || (screen in pages && !isDark && font < 2f)
+    fun isOf(screen: String): Boolean = when {
+        size == Size.TURNED -> screen in popups
+        size.isPage -> screen in pages && !isDark && font < 2f
+        else -> true
+    }
 
     companion object {
         val all = buildList {

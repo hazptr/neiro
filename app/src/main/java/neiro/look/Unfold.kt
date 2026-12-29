@@ -171,6 +171,9 @@ internal class ListUnfolds(
         }
     }
 
+    /** Has the page go up at once for what is [over][Part.over] of [part], open from the start. */
+    fun raise(part: Part) = raise(part, done = 1f)
+
     private fun raise(part: Part, done: Float) {
         val page = scrolls() ?: return
         val to = (part.over() + part.raised) * done

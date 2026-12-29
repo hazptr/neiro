@@ -732,6 +732,9 @@ private fun FactLineOf(
 /** Those made to fit a phone without scrolling. */
 internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.toSet()
 
+/** Those that open over a page, which on its side has little room for them. */
+internal val popups = setOf("track-same", "track-same-long", "track-status", "track-score")
+
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
 private val homeReading =
     (0..7).map { at ->

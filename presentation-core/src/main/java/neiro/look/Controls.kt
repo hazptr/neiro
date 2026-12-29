@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -8,12 +9,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Constraints
 
 // Material's controls under their own names, drawn by the look when it has one: a file takes part
 // by importing them from here
@@ -130,5 +134,15 @@ fun SmallExtendedFloatingActionButton(
     expanded: Boolean = true,
 ) {
     if (LocalLookParts.current.floatingButton(text, icon, onClick, modifier, expanded)) return
-    androidx.compose.material3.SmallExtendedFloatingActionButton(text, icon, onClick, modifier, expanded)
+    val named = @Composable {
+        icon()
+        // Material clears what its text says, and leaves the button without a name
+        Box(
+            Modifier.layout { measurable, _ ->
+                val unseen = measurable.measure(Constraints())
+                layout(0, 0) { unseen.place(0, 0) }
+            }.drawWithContent {},
+        ) { text() }
+    }
+    androidx.compose.material3.SmallExtendedFloatingActionButton(text, named, onClick, modifier, expanded)
 }

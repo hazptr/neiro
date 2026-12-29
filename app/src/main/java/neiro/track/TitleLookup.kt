@@ -11,6 +11,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -107,8 +110,8 @@ class TitleLookup(
             appScope.async {
                 try {
                     known(manga) ?: withTimeoutOrNull(PATIENCE) {
-                        SameSeries.named(manga.title, catalog.search(manga.title)).map(Match::of)
-                    }?.also { keep(manga, it) }
+                        keep(manga, catalog.search(manga.title))
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -121,9 +124,21 @@ class TitleLookup(
         }
     }
 
-    private fun keep(manga: Manga, matches: List<Match>) = synchronized(kept) {
+    /** What is known of the name of [manga], now and whenever that changes. */
+    fun answers(manga: Manga): Flow<List<Match>> =
+        kept.changes().mapNotNull { known(manga) }.distinctUntilChanged()
+
+    /** The user searched for the name of [manga] himself, and MangaBaka gave [found]: its page has that too. */
+    suspend fun searched(manga: Manga, found: List<MangaBakaCatalog.Entry>) {
+        if (finder.isQuiet(manga)) return
+        val _ = keep(manga, found)
+    }
+
+    private fun keep(manga: Manga, found: List<MangaBakaCatalog.Entry>): List<Match> = synchronized(kept) {
+        val matches = SameSeries.named(manga.title, found).map(Match::of)
         val all = fresh() + (manga.id to Kept(Clock.System.now(), SeriesName.key(manga.title), matches))
         kept.set(all.entries.sortedByDescending { it.value.at }.take(MOST_KEPT).associate { it.toPair() })
+        matches
     }
 
     private fun fresh(): Map<Long, Kept> {

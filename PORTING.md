@@ -1048,12 +1048,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the
   page shows (`TrackState`) and does (Track, Undo, Remove tracking, one status or score for all trackers by
   `ListChanges`). `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to
-  pick from. A new tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open,
+  pick from, whose answer to the series' title the row takes over. A new tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open,
   `UnderCover` the row under the cover, one line in every state (`RowParts` says what goes first when it is narrow),
   `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack` the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
   page has opened, the only place that may: until then the page keeps the row's room and reads nothing. What unfolds
   goes through `ListUnfolds` (`neiro.look`), of which a tablet's pane has its own (`StoryView.across`): it has its room from the
-  first frame, and each part of the page under it moves by its own layer until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one
+  first frame, and each part of the page under it moves by its own layer until it is open. A page made anew with the popup
+  open, as on a turned phone, goes up for it by `TrackSlot.raise`. Hooks: `presentation/manga/MangaScreen.kt` has one
   `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
   only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
   would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores

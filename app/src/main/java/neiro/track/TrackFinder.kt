@@ -72,11 +72,16 @@ class TrackFinder(
         return filterValues { it.id !in taken }
     }
 
+    /** Whether nothing is looked up for [manga] by itself. */
+    suspend fun isQuiet(manga: Manga): Boolean = !asksCatalog || isHidden(manga)
+
+    // Lists are often public
+    private suspend fun isHidden(manga: Manga): Boolean = manga.isLocal() || incognito.await(manga.source) ||
+        HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()
+
     /** Those of [unlinked] that [manga] may be put on without the user having picked them, none in incognito. */
     suspend fun open(manga: Manga): Map<MangaTracker, Tracker> {
-        if (!manga.favorite || manga.isLocal() || incognito.await(manga.source)) return emptyMap()
-        // Lists are often public
-        if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
+        if (!manga.favorite || isHidden(manga)) return emptyMap()
         val links = tracks.getTracksByMangaId(manga.id)
         return own().without(links).openTo(SeriesKey.of(manga), links.any { it.private })
     }

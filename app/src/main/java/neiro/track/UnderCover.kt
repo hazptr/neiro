@@ -103,6 +103,7 @@ internal fun UnderCover(story: Story) {
     val view = story.view
     val hasRoom = (story.manga.favorite && story.model.canTrack) || story.model.tracks.isNotEmpty()
     val slot = view.trackSlot(hasRoom)
+    LaunchedEffect(slot, page) { slot.raise(page) { view.across } }
     val state = if (page.isIn) page.state.collectAsStateWithLifecycle().value else null
     // What is behind the popup comes when that is gone
     val isFree = page.popup == null
@@ -154,6 +155,7 @@ internal fun UnderCover(story: Story) {
         val row = rows.firstOrNull()?.measure(wide)
         val panel = popups.firstOrNull()?.measure(wide)
         slot.closed = row?.height ?: 0
+        slot.openAt = POPUP_TOP.roundToPx()
         slot.open = if (panel == null) 0 else (POPUP_TOP + POPUP_AFTER).roundToPx() + panel.height
         layout(constraints.maxWidth, maxOf(slot.closed, slot.open)) {
             row?.placeRelative(0, 0)

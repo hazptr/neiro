@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -13,7 +14,7 @@ import kotlin.math.abs
 
 /**
  * What a program can tell of what [view] shows: words of the app that are cut off, text that leaves the screen at its
- * sides or lies over other text of the same row, and what is smaller than a finger. Names from [Shelf] may be cut.
+ * sides or lies over other text of the same row, buttons without a name, and what is smaller than a finger. Names from [Shelf] may be cut.
  * [isPage]: also how far it scrolls, which it isn't to.
  */
 internal fun findings(view: View, isPage: Boolean): List<String> {
@@ -92,12 +93,15 @@ private fun targets(root: SemanticsNode, dp: Float): List<String> = root.all()
     // Partly scrolled away
     .filter { it.boundsInRoot.width >= it.size.width - 1 && it.boundsInRoot.height >= it.size.height - 1 }
     .mapNotNull { node ->
-        val (width, height) = with(node.touchBoundsInRoot) { width / dp to height / dp }
-        if (width >= 47.5f && height >= 47.5f) return@mapNotNull null
         val name = (
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty()
             ).joinToString(" ")
+        if (name.isEmpty() && node.config.getOrNull(SemanticsProperties.Role) == Role.Button) {
+            return@mapNotNull "nameless\t${node.boundsInRoot}"
+        }
+        val (width, height) = with(node.touchBoundsInRoot) { width / dp to height / dp }
+        if (width >= 47.5f && height >= 47.5f) return@mapNotNull null
         "small\t${name.ifEmpty { "(no name)" }} ${width.toInt()}x${height.toInt()}"
     }
     .toList()

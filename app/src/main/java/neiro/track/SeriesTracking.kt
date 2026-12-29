@@ -226,13 +226,19 @@ class SeriesTracking internal constructor(
 
     private fun lookup(basis: Basis.Unnamed): Flow<Lookup> = flow {
         val manga = app.getManga.await(mangaId) ?: return@flow
+        lookUp(manga, basis)
+        // The list may get an answer after there was none
+        emitAll(app.titles.answers(manga).map { resultOf(manga, basis, it) })
+    }
+
+    private suspend fun FlowCollector<Lookup>.lookUp(manga: Manga, basis: Basis.Unnamed) {
         val known = app.titles.known(manga)
-        if (known != null) return@flow emit(resultOf(manga, basis, known))
+        if (known != null) return emit(resultOf(manga, basis, known))
         emit(Lookup.None)
         // It goes on, and if it names the series this starts over
         val source = app.titles.askSource(mangaId)
         val _ = withTimeoutOrNull(SOURCE_WAIT) { source.join() }
-        if (!app.context.isOnline()) return@flow
+        if (!app.context.isOnline()) return
         val asked = app.titles.find(manga)
         val isQuick = withTimeoutOrNull(QUICK) { asked.join() } != null
         if (!isQuick) {

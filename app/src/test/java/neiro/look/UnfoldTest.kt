@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.BroadcastFrameClock
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
@@ -93,6 +94,20 @@ class UnfoldTest {
         unfolds.parts.single() shouldBe other
         frames(30)
         ends shouldBe 1
+    }
+
+    @Test
+    fun `the page goes up once for one that is open from the start`() {
+        var scrolled = 0f
+        val page = ScrollableState { delta -> delta.also { scrolled += it } }
+        val tray = object : ListUnfolds.Part(share = 1f) {
+            override fun height(list: ListUnfolds) = 400
+            override fun isOver(index: Int) = true
+            override fun over() = 150f - scrolled
+        }
+        val unfolds = ListUnfolds({ page }) { null }
+        repeat(3) { unfolds.raise(tray) }
+        scrolled shouldBe 150f
     }
 
     @Test

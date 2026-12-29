@@ -103,7 +103,7 @@ class MatchList internal constructor(
         when {
             manga == null || !app.context.isOnline() -> Results.NoAnswer(isUnreached = true)
             else -> withTimeoutOrNull(PATIENCE) {
-                val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(asked.words)
+                val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
                 if (found.isEmpty()) Results.NoMatch else Results.Found(found)
             } ?: Results.NoAnswer(isUnreached = true)
         }
@@ -116,9 +116,11 @@ class MatchList internal constructor(
     }
 
     /** What can be tracked, the comics of that name first and novels last. */
-    private suspend fun inCatalog(words: String): List<Match> {
+    private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
         val own = app.finder.own().keys
-        val found = app.catalog.search(words)
+        val all = app.catalog.search(words)
+        if (words == manga.title) app.titles.searched(manga, all)
+        val found = all
             .filter { entry -> entry.mergedWith == null && entry.ids.keys.any { it in own } }
         val named = SameSeries.named(words, found).toSet()
         return found.sortedWith(compareBy({ it !in named }, { "novel" in it.type })).map(Match::of)

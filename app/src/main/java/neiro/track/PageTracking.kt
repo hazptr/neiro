@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
@@ -131,12 +132,15 @@ class PageTracking internal constructor(
 /** Where things stand under the cover, and how they come and go there. [hasRow]: there is room for the row from the start. */
 @Stable
 internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private val bar: () -> Int) {
+    /** Nothing has opened yet, unless the popup was open before the page was made anew. */
+    private var isNew = true
 
     val row = UnfoldSlot(hasRow)
 
-    /** How high the row is, and the popup, in pixels. */
+    /** How high the row is, and the popup, which starts at [openAt], in pixels. */
     var closed = 0
     var open = 0
+    var openAt = 0
 
     /** Where the slot is on the screen. */
     var at: LayoutCoordinates? = null
@@ -152,7 +156,7 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
             val at = at?.takeIf { it.isAttached } ?: return 0f
             val top = at.positionInRoot().y
             val screen = at.findRootCoordinates().size.height
-            return minOf(top + open - (screen - foot()), top - bar()).coerceAtLeast(0f)
+            return minOf(top + open - (screen - foot()), top + openAt - bar()).coerceAtLeast(0f)
         }
     }
 
@@ -160,11 +164,29 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
 
     /** The popup, by [move], as [page] has it open or not. */
     fun move(page: PageTracking, move: (ListUnfolds.Part, Boolean, () -> Unit) -> Unit) {
+        isNew = false
         val part = part ?: PopupPart(if (page.isOpen) 0f else 1f).also { part = it }
         move(part, page.isOpen, page::gone)
     }
 
     /** How much of the popup is in sight; all of one that was open before the page was made anew. */
-    fun share(page: PageTracking): Float =
-        (part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }).share
+    fun share(page: PageTracking): Float = partOf(page).share
+
+    private fun partOf(page: PageTracking) =
+        part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }
+
+    /** Has a page made anew with the popup open go up in [unfolds] as if it had opened there, once it is laid out. */
+    suspend fun raise(page: PageTracking, unfolds: () -> ListUnfolds) {
+        if (!isNew || !page.isOpen) return
+        isNew = false
+        // The bars may come a frame later
+        repeat(RAISING_FRAMES) {
+            withFrameNanos {}
+            if (page.isOpen) unfolds().raise(partOf(page))
+        }
+    }
+
+    private companion object {
+        const val RAISING_FRAMES = 4
+    }
 }

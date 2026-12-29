@@ -106,7 +106,6 @@ fun StoryFoot(story: Story) {
         val buttons = WindowInsets.tappableElement
         val bg = lookColors.bg.copy(alpha = 0.8f)
         Modifier
-            .onSizeChanged { story.view.footHeight = it.height }
             .drawBehind {
                 val high = buttons.getBottom(this).toFloat()
                 drawRect(bg, Offset(0f, size.height - high), Size(size.width, high))
@@ -115,7 +114,7 @@ fun StoryFoot(story: Story) {
     } else {
         Modifier
     }
-    Box(sides.untouched(isSelecting)) {
+    Box(Modifier.onSizeChanged { story.view.footHeight = it.height }.then(sides).untouched(isSelecting)) {
         appLook.foot(
             foot,
             // What is behind it takes no taps through it

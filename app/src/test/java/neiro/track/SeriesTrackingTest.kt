@@ -202,6 +202,39 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `what the list finds under its name after there was no answer stands in the row too`() = test {
+        world.byName = { throw IOException() }
+        open()
+        lookup() shouldBe Lookup.None
+        val list = page.list(backgroundScope)
+        after(1)
+        list.state.value!!.results.shouldBeInstanceOf<MatchList.Results.NoAnswer>()
+        lookup() shouldBe Lookup.None
+
+        world.byName = { listOf(world.entry(aniList = 5), world.entry(aniList = 7, id = 8)) }
+        list.search("Pier")
+        after(1)
+        lookup() shouldBe Lookup.None
+        list.search("Harbour")
+        after(1)
+        lookup() shouldBe Lookup.Several(2)
+        page.close()
+        newPage()
+        open()
+        lookup() shouldBe Lookup.Several(2)
+    }
+
+    @Test
+    fun `what he looks for in incognito isn't kept`() = test {
+        world.incognito.value = true
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        page.list(backgroundScope)
+        after(1)
+        world.asked shouldBe listOf("Harbour")
+        world.app.titles.known(world.series.value.getValue(1)) shouldBe null
+    }
+
+    @Test
     fun `only matches the list has are counted, and one of several isn't asked about by itself`() = test {
         val elsewhere = world.entry(mal = 6, id = 7)
         world.byName = { listOf(elsewhere, world.entry(aniList = 5), world.entry(aniList = 7, id = 8)) }
