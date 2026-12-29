@@ -9,16 +9,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -69,10 +69,9 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
     SectionTitle(stringResource(MR.strings.neiro_try_next), top = if (cover == null) 12.dp else 4.dp)
     val state = rememberLazyListState()
     val shown = tray.listed(row)
-    remember(shown) {
-        // At its start it stays there, whatever comes in front
-        val isAtStart = Snapshot.withoutReadObservation { !state.canScrollBackward }
-        if (isAtStart) state.requestScrollToItem(0)
+    DisposableEffect(shown) {
+        state.staysAtStart()
+        onDispose {}
     }
     LazyRow(
         modifier = Modifier
@@ -90,6 +89,11 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
     val openId = tray.shown?.series?.mangaId ?: return
     val middle: Density.() -> Float = { state.middleOf(openId, tray.index, look.margin.toPx()) }
     TryNextTrayPanel(tray, middle, actions, saysWhy = cover != null)
+}
+
+/** At its start it stays there, whatever comes in front. It may be somewhere else before it is laid out. */
+internal fun LazyListState.staysAtStart() {
+    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) requestScrollToItem(0)
 }
 
 /** What a phone's [TryNextRow] takes besides its covers. */
