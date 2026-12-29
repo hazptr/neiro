@@ -19,9 +19,10 @@ coroutines:
     active: true
   SleepInsteadOfDelay:
     active: true
+  # New code only, like the !! below: it takes some right ways to pass a cancellation on for wrong
   SuspendFunSwallowedCancellation:
     active: true
-    excludes: ['**/src/test/**']
+    includes: ['**/main/**/neiro/trackers/**', '**/main/**/neiro/sources/**']
 
 empty-blocks:
   EmptyCatchBlock:
@@ -57,7 +58,7 @@ potential-bugs:
     active: true
   UnsafeCallOnNullableType:
     active: true
-    excludes: ['**/src/test/**']
+    includes: ['**/main/**/neiro/trackers/**', '**/main/**/neiro/sources/**']
   UnsafeCast:
     active: true
   WrongEqualsTypeParameter:
