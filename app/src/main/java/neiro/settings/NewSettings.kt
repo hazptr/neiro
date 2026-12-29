@@ -121,7 +121,9 @@ internal fun endOf(title: TextLayoutResult): Offset {
 }
 
 /**
- * [end] is [endOf] it, for one that may take several lines. A dot after a settings row's [title] when it is a new setting's, or Settings' or its page's on the way to one. */
+ * A dot after a settings row's [title] when it is a new setting's, or Settings' or its page's on the way to one.
+ * [end] is where the title ends ([endOf]), for one that may take several lines.
+ */
 @Composable
 fun newSettingDot(title: String, end: () -> Offset? = { null }): Modifier {
     val unseen = unseen()
