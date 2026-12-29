@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.bgm.ChapterAudioSupport
@@ -301,7 +303,7 @@ object NotOnSource {
 
     /**
      * [manga]'s kept rows in its chapter list (hidden ones left out) by chapter URL, from the store's copy, for the
-     * synchronous readers; none when they can't be read.
+     * synchronous readers; none when they can't be read. Not for the main thread, as it may wait for the database.
      */
     fun kept(manga: Manga): Map<String, KeptRow> = guarded(emptyMap()) { store.shown(manga) }
 
@@ -895,16 +897,26 @@ object NotOnSource {
         return "$question ${context.pluralStringResource(MR.plurals.neiro_not_on_source_leave, count, count)}"
     }
 
-    /** Whether deleting [chapters]' downloads must ask first ([ask] is then called): some are marked. */
-    fun asks(manga: Manga?, chapters: List<Chapter>, ask: (List<Chapter>) -> Unit): Boolean {
+    /**
+     * Deletes the downloads of [chapters], [manga]'s, by [delete], or calls [ask] first when some are marked: in [scope],
+     * as that is read from the table. Whether it does, so without a series.
+     */
+    fun asks(
+        scope: CoroutineScope,
+        manga: Manga?,
+        chapters: List<Chapter>,
+        ask: (List<Chapter>) -> Unit,
+        delete: (List<Chapter>) -> Unit,
+    ): Boolean {
         manga ?: return false
-        val kept = kept(manga)
-        if (chapters.none { it.url in kept }) return false
-        ask(chapters)
+        scope.launch {
+            val kept = guarded(emptyMap()) { keptNow(manga) }
+            if (chapters.any { it.url in kept }) ask(chapters) else delete(chapters)
+        }
         return true
     }
 
-    /** As [asks], for the Updates screen's items. */
+    /** Whether deleting the Updates screen's [items] must ask first ([ask] is then called): some are marked. */
     suspend fun asks(items: List<UpdatesItem>, ask: (List<UpdatesItem>) -> Unit): Boolean {
         if (deleting(items).none { (_, marked) -> marked }) return false
         ask(items)

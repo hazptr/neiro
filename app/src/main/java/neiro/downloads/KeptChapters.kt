@@ -112,7 +112,7 @@ data class HiddenRow(
  * chapter rows written in the same [transaction] commit together or not at all. Code that decides from the records
  * reads the table ([of], [all]). The synchronous readers (chapter lists, the download queue, delete prompts) read
  * [shown], a copy of the table read again after each commit that changed it and after a series was deleted or moved;
- * the first read before it is loaded waits for it.
+ * a read before it is loaded again waits for it. The main thread reads [shownSoFar] and [shownChanges], which don't.
  */
 @SingleIn(AppScope::class)
 class KeptChapters internal constructor(
@@ -267,17 +267,21 @@ class KeptChapters internal constructor(
         )
     }
 
-    /** [manga]'s records in its chapter list (hidden ones left out), from the copy. */
-    fun shown(manga: Manga): Map<String, KeptRow> = loaded()[SeriesKey.of(manga)].orEmpty().filterValues {
-        it.hidden == null
-    }
+    /** [manga]'s records in its chapter list (hidden ones left out), from the copy. It may wait for the database. */
+    fun shown(manga: Manga): Map<String, KeptRow> = loaded().shown(SeriesKey.of(manga))
+
+    /** As [shown], without waiting: from before a commit just made, and null until the table was read once. */
+    fun shownSoFar(manga: Manga): Map<String, KeptRow>? = copy.value?.rows?.shown(SeriesKey.of(manga))
+
+    private fun Map<SeriesKey, Map<String, KeptRow>>.shown(key: SeriesKey): Map<String, KeptRow> =
+        this[key].orEmpty().filterValues { it.hidden == null }
 
     /** [shown] of [manga], now and after each change. */
     fun shownChanges(manga: Manga): Flow<Map<String, KeptRow>> {
         val key = SeriesKey.of(manga)
         if (copy.value == null) preload()
         return copy.filterNotNull()
-            .map { loaded -> loaded.rows[key].orEmpty().filterValues { it.hidden == null } }
+            .map { loaded -> loaded.rows.shown(key) }
             .distinctUntilChanged()
     }
 

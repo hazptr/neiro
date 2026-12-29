@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import neiro.look.AlertDialog
 import neiro.preview.ChapterRow
 import tachiyomi.domain.chapter.model.Chapter
@@ -29,11 +31,13 @@ import eu.kanade.presentation.library.DeleteLibraryMangaDialog as MihonDeleteLib
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog as MihonDeleteChaptersDialog
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog as MihonUpdatesDeleteConfirmationDialog
 
-/** [manga]'s kept rows in its chapter list by URL, updated as they change. */
+/** [manga]'s kept rows in its chapter list by URL, updated as they change; null until they are read. */
 @Composable
-fun rememberNotOnSource(manga: Manga): Map<String, KeptRow> {
+fun rememberNotOnSource(manga: Manga): Map<String, KeptRow>? {
     val changes = remember(manga.source, manga.url) { NotOnSource.store.shownChanges(manga) }
-    val rows by changes.collectAsState(initial = remember(manga.source, manga.url) { NotOnSource.kept(manga) })
+    val rows by changes.collectAsState(
+        initial = remember(manga.source, manga.url) { NotOnSource.store.shownSoFar(manga) },
+    )
     return rows
 }
 
@@ -48,7 +52,7 @@ fun DeleteChaptersDialog(
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val marked = rememberNotOnSource(manga)
+    val marked = rememberNotOnSource(manga) ?: return
     val deleting = remember(chapters, marked) { NotOnSource.deleting(manga, chapters, marked.keys) }
     val markedCount = deleting.count { (_, isMarked) -> isMarked }
     if (markedCount == 0) {
@@ -101,7 +105,9 @@ fun DeleteLibraryMangaDialog(
     onConfirm: (Boolean, Boolean) -> Unit,
 ) {
     val markedCount = produceState<Int?>(null, manga) {
-        value = manga.filter { NotOnSource.kept(it).isNotEmpty() }.sumOf { NotOnSource.markedCount(it) }
+        value = withContext(Dispatchers.IO) {
+            manga.filter { NotOnSource.kept(it).isNotEmpty() }.sumOf { NotOnSource.markedCount(it) }
+        }
     }.value ?: return
     if (markedCount == 0 || containsLocalManga) {
         MihonDeleteLibraryMangaDialog(containsLocalManga, onDismissRequest, onConfirm)

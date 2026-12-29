@@ -269,9 +269,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `ChapterLoader.getPageLoader`: a first `when` branch, a kept chapter reads through `NotOnSource.pageLoader`.
   - `ChapterSort`: the source branch's two lines call `compareSourceOrder` (end of the file), which breaks
     source-order ties by chapter number, then fetch date.
-  - `MangaViewModel`: `runChapterDownloadActions`' delete asks first through `NotOnSource.asks` (one line);
+  - `MangaViewModel`: `runChapterDownloadActions`' delete goes through `NotOnSource.asks`, which reads the records away from
+    the main thread and then asks or deletes (Mihon's own delete stays for a page without a series);
     `toggleFavorite`'s snackbar message is `NotOnSource.deleteDownloadsMessage`. `UpdatesViewModel.downloadChapters`:
-    the same `asks` line.
+    `NotOnSource.asks` (one line).
   - `ui/manga/MangaScreen`, `UpdatesTab`, `LibraryTab` draw `neiro.downloads.DeleteChaptersDialog`,
     `UpdatesDeleteConfirmationDialog` and `DeleteLibraryMangaDialog` (same arguments plus `manga`/`chapters`,
     `items`, `manga`; Mihon's imports go).

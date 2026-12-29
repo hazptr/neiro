@@ -36,7 +36,6 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Link
 import neiro.chapters.ChapterPicker
 import neiro.downloads.KeptRow
-import neiro.downloads.rememberNotOnSource
 import neiro.story.ChapterWork
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource

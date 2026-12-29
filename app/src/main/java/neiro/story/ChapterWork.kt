@@ -179,18 +179,20 @@ fun rememberChapterWork(state: MangaViewModel.State): ChapterWork? {
     if (state !is MangaViewModel.State.Success) return null
     val model = storyOf(state.manga.id)
     val settings = rememberChapterSettings(state.manga)
-    val input = ChapterInput(
-        state = state,
-        stand = model.stand,
-        kept = rememberNotOnSource(state.manga),
-        fromPlace = rememberFromPlace(state.manga),
-        hiddenLanguages = settings.hidden,
-        mode = settings.mode,
-        ranking = settings.ranking,
-        locale = appLocale(),
-    )
+    val input = rememberNotOnSource(state.manga)?.let { kept ->
+        ChapterInput(
+            state = state,
+            stand = model.stand,
+            kept = kept,
+            fromPlace = rememberFromPlace(state.manga),
+            hiddenLanguages = settings.hidden,
+            mode = settings.mode,
+            ranking = settings.ranking,
+            locale = appLocale(),
+        )
+    }
     // Without knowing where the series stands the chapters would be in another order at first
     val isKnown = model.isKnown
-    SideEffect { if (isKnown) model.workOn(input) }
+    SideEffect { if (isKnown && input != null) model.workOn(input) }
     return model.work
 }

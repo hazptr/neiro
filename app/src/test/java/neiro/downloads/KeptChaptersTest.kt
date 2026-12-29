@@ -7,7 +7,9 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.ListSerializer
@@ -136,6 +138,41 @@ class KeptChaptersTest {
         withTimeout(5_000) {
             while (w.store.shown(manga).isNotEmpty()) delay(10)
         }
+    }
+
+    @Test
+    fun `the main thread reads what is loaded so far and waits for nothing`() = runBlocking<Unit> {
+        val w = World(open())
+        val manga = w.series(1)
+        w.store.shownSoFar(manga) shouldBe null
+        w.store.update(SeriesKey.of(manga)) { mapOf("/a" to KeptRow(), "/h" to KeptRow(hidden = HiddenRow("H"))) }
+        withTimeout(5_000) {
+            while (w.store.shownSoFar(manga) == null) delay(10)
+        }
+        w.store.shownSoFar(manga) shouldBe mapOf("/a" to KeptRow())
+    }
+
+    @Test
+    fun `a delete asks first where some are kept, and reads that away from its caller`() = runTest {
+        val w = World(open())
+        NotOnSource.graph = { mockk { every { keptChapters } returns w.store } }
+        val manga = w.series(1)
+        w.store.update(SeriesKey.of(manga)) { mapOf("/kept" to KeptRow()) }
+        val kept = Chapter.create().copy(url = "/kept")
+        val listed = Chapter.create().copy(url = "/listed")
+        val said = mutableListOf<String>()
+        suspend fun delete(vararg chapters: Chapter) {
+            val all = chapters.toList()
+            NotOnSource.asks(this, manga, all, { said += "ask $it" }, { said += "delete $it" }) shouldBe true
+            said shouldBe emptyList()
+            coroutineContext.job.children.forEach { it.join() }
+        }
+        delete(listed)
+        said.single() shouldBe "delete ${listOf(listed)}"
+        said.clear()
+        delete(listed, kept)
+        said.single() shouldBe "ask ${listOf(listed, kept)}"
+        NotOnSource.asks(this, null, listOf(kept), { error("asked") }, { error("deleted") }) shouldBe false
     }
 
     @OptIn(ExperimentalSerializationApi::class)

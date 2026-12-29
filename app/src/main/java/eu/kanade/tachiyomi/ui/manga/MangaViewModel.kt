@@ -748,7 +748,14 @@ class MangaViewModel(
                 cancelDownload(chapterId)
             }
             ChapterDownloadAction.DELETE -> {
-                if (neiro.downloads.NotOnSource.asks(manga, items.map { it.chapter }, ::showDeleteChapterDialog)) return
+                val asks = neiro.downloads.NotOnSource.asks(
+                    appScope,
+                    manga,
+                    items.map { it.chapter },
+                    ::showDeleteChapterDialog,
+                    ::deleteChapters,
+                )
+                if (asks) return
                 deleteChapters(items.map { it.chapter })
             }
         }
