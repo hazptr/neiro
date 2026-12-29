@@ -725,23 +725,81 @@ class TrackingRulesTest {
     }
 
     @Test
-    fun `nor where the login of one with private entries is lost, until there is another`() = runBlocking<Unit> {
+    fun `a lost login holds nothing back, and what was missed follows with a new one`() = runBlocking<Unit> {
         world.loggedIn.value = listOf(world.mal, world.aniList)
         world.trackPreferences.setCredentials(world.aniList, "me", "one")
-        yes(2, 1, mangaBaka = false)
-        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        yes(2, 1)
+        world.byId = { _, _ -> listOf(world.entry(aniList = 15, mal = 16)) }
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"), world.manga(2, AniList to "15"))
         auto.onRead(1)
+        // In line already
         world.loggedOut += 2
-        repeat(2) {
-            world.work() shouldBe AutoTracking.Outcome.DONE
-            world.linked().shouldBeEmpty()
-            auto.awaitsLogin.first() shouldBe setOf(2L)
-            auto.onRead(1)
-        }
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(1L to 6L)
+        auto.awaitsLogin.first() shouldBe setOf(2L)
+        // And one that comes later
+        read(2)
+        world.linked(2) shouldBe mapOf(1L to 16L)
         world.loggedOut.clear()
         world.trackPreferences.setCredentials(world.aniList, "me", "two")
         world.work() shouldBe AutoTracking.Outcome.DONE
         world.linked() shouldBe mapOf(1L to 6L, 2L to 5L)
+        world.linked(2) shouldBe mapOf(1L to 16L, 2L to 15L)
+    }
+
+    @Test
+    fun `nor does a login that is refused, while the app takes him for logged in`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        yes(2, 1, mangaBaka = false)
+        world.has(
+            world.manga(1, AniList to "5", MyAnimeList to "6"),
+            world.manga(2, AniList to "15", MyAnimeList to "16"),
+        )
+        coEvery { world.aniList.listed(any()) } answers {
+            world.reads += 2
+            throw HttpException(401)
+        }
+        auto.lineUpLibrary()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.map { it.trackerId to it.remoteId } shouldContainExactlyInAnyOrder listOf(1L to 6L, 1L to 16L)
+        // Asked once for all
+        world.reads.count { it == 2L } shouldBe 1
+    }
+
+    @Test
+    fun `an entry known to be private keeps the others private while its tracker is logged out`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList, world.shikimori)
+        every { world.shikimori.supportsPrivateTracking } returns true
+        yes(1, 4, mangaBaka = false)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6", Shikimori to "8"))
+        world.links.value = listOf(world.link(1, 2, 5, isPrivate = true))
+        world.loggedOut += 2
+        read()
+        world.linked() shouldBe mapOf(2L to 5L, 4L to 8L)
+        isPrivate(4).shouldBeTrue()
+    }
+
+    @Test
+    fun `a tap on Track tracks what MangaBaka gave while a login is lost, or says why not`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.said.setMangaBaka(true)
+        world.has(world.manga(1, AniList to "5"))
+        world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
+        coEvery { world.aniList.listed(any()) } throws HttpException(401)
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(1L to 6L)
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
+
+        // Logged out, there is no word to say of it
+        world.links.value = emptyList()
+        world.lists.clear()
+        auto.forgetFailed(1)
+        world.loggedOut += 2
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(1L to 6L)
+        auto.picks(1).first().shouldBeEmpty()
     }
 
     @Test

@@ -188,20 +188,6 @@ class TrackFinder(
     suspend fun isPrivate(manga: Manga): Boolean =
         PUBLIC in leftOut(SeriesKey.of(manga)) || links(manga).any { it.private }
 
-    /**
-     * Those with private entries among the trackers [manga] is [missing] on and those he is logged out of ([lost], by
-     * their ids): an entry on his list there may be a private one.
-     */
-    suspend fun mayBePrivateOn(
-        manga: Manga,
-        missing: Map<MangaTracker, Tracker>,
-        lost: Collection<Long>,
-    ): Set<MangaTracker> {
-        val linked = links(manga).map { it.trackerId }
-        val out = (lost - linked).mapNotNull(::tracker).filter { !it.isLoggedIn }
-        return (missing.values + out).filter { it.supportsPrivateTracking }.mapNotNullTo(HashSet()) { trackerOf(it.id) }
-    }
-
     /** The trackers of those of [links] that lead to the entry the source of [manga] names there. */
     fun bySource(manga: Manga, links: List<Track>): Set<Long> {
         val named = named(manga)

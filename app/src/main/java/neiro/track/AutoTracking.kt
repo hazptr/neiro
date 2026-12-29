@@ -521,15 +521,15 @@ class AutoTracking(
 
     /**
      * Returns false when something has to be tried again. An entry that is on one of his lists is linked as it is. Whether
-     * the new ones are private is decided once for all, when each list that may have a private one was read.
+     * the new ones are private is decided once for all, when each list that may have a private one was read. Nothing waits
+     * for a tracker that he is logged out of.
      */
     private suspend fun track(manga: Manga, line: InLine): Boolean {
         val missing = missing(manga, line.isByHand)
         val named = finder.sourceIds(manga)
         val isWanted = { manga.id in waiting.get() }
         var isDone = true
-        val lost = loginsLost.get().keys + loggedOut.keys + line.on
-        val unread = finder.mayBePrivateOn(manga, missing, lost).toMutableSet()
+        val unread = missing.filterValues { it.supportsPrivateTracking }.keys.toMutableSet()
         val new = ArrayList<New>()
 
         suspend fun ask(tracker: Tracker, pick: Pick, block: suspend () -> Link): Link {
@@ -541,7 +541,10 @@ class AutoTracking(
 
         suspend fun read(site: MangaTracker, tracker: Tracker, id: String, isMatched: Boolean) {
             // Each of the library's would only be told the same
-            if (!line.isByHand && tracker.id in loggedOut) return
+            if (!line.isByHand && tracker.id in loggedOut) {
+                unread -= site
+                return
+            }
             val pick = Pick(tracker.id, id, isPrivate = line.isPrivate, isMatched = isMatched)
             val link = ask(tracker, pick) {
                 val entry = finder.entry(tracker, id) ?: return@ask Link.None
@@ -551,7 +554,8 @@ class AutoTracking(
                 new += New(tracker, pick, entry)
                 Link.None
             }
-            if (link == Link.Made || link == Link.None) unread -= site
+            // The next login may be long in coming, or never
+            if (link == Link.Made || link == Link.None || link == Link.Refused(Refusal.LoggedOut)) unread -= site
         }
 
         suspend fun add() {

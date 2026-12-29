@@ -994,8 +994,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
   first and writes only a new entry. `AutoTracking.track` reads the lists of all trackers the series is to go on, once
   each, before it adds to any: a private entry on one makes all new ones private. While one with private entries can't
-  be read (no answer, a lost login, or none from MangaBaka, which would give the id) nothing is added but what he picked
-  by a tap. `ListChanges` changes an entry as `listed` gives it, never as the app has it: a tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
+  be read (no answer, or none from MangaBaka, which would give the id) nothing is added but what he picked
+  by a tap. One he is logged out of, or that refuses the login, holds nothing back; an entry known to be private there still counts. `ListChanges` changes an entry as `listed` gives it, never as the app has it: a tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
   and stored every ten seconds of a run. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
