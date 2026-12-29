@@ -30,6 +30,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - MangaUpdates: progress on the wish list was lost.
 - AniList and MyAnimeList: start and finish dates you changed on the site were overwritten.
 - MyAnimeList: series you removed from your list came back.
+- Hikka: every chapter you read deleted your note and volumes there.
 - Anime-Planet: switching to Plan to read and back to Reading lost your chapters.
 - Anime-Planet: closing the app right after logging in logged you out.
 - Tapping a download notification opened the wrong page.

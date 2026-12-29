@@ -39,6 +39,9 @@ import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import neiro.network.FailedAnswers
 import neiro.network.Refused
 import neiro.series.FakeSharedPreferences
@@ -330,6 +333,67 @@ class ListEntryTest {
                 sent { score = 90.0 } shouldNotContain field
             }
         }
+    }
+
+    private fun hikkaRead(note: String?, volumes: Int, rereads: Int, start: Long?, end: Long?) =
+        200 to
+            """{"reference":"r","note":${note?.let {
+                "\"$it\""
+            }},"updated":0,"created":0,"status":"reading","chapters":12,
+            "volumes":$volumes,"rereads":$rereads,"score":8,"start_date":$start,"end_date":$end}"""
+
+    @Test
+    fun `Hikka keeps what the user has there beside the progress`() = runBlocking<Unit> {
+        val case = cases().first { it.tracker is Hikka }
+        var there = hikkaRead("Lent to Ann", volumes = 3, rereads = 2, start = 86_400, end = null)
+        answer = { url -> if ("read" in url.encodedPath) there else case.listed(url) }
+        val entry = entry(case.tracker)
+        suspend fun sent(change: DbTrack.() -> Unit): Map<String, JsonElement> {
+            requests.clear()
+            case.tracker.update(entry.apply(change), didReadChapter = true)
+            return Json.parseToJsonElement(writes().single().second).jsonObject
+        }
+        ListEntry.readList(case.tracker, entry) shouldBe true
+        sent { last_chapter_read = 13.0 } shouldBe Json.parseToJsonElement(
+            """{"note":"Lent to Ann","chapters":13,"volumes":3,"rereads":2,"score":8,"status":"reading",
+                "start_date":86400,"end_date":null}""",
+        ).jsonObject
+
+        // Changed on the site since the app last saw it
+        there = hikkaRead(note = null, volumes = 4, rereads = 3, start = 172_800, end = 259_200)
+        sent { last_chapter_read = 14.0 }.filterKeys { it != "chapters" } shouldBe Json.parseToJsonElement(
+            """{"note":null,"volumes":4,"rereads":3,"score":8,"status":"reading","start_date":172800,"end_date":259200}""",
+        ).jsonObject
+
+        // Changed or taken away here
+        val dates = sent {
+            started_reading_date = 2 * DAY
+            finished_reading_date = 0
+        }
+        dates["start_date"].toString() shouldBe "${2 * DAY / 1000}"
+        dates["end_date"] shouldBe JsonNull
+        // Read once, just before
+        requests.map { it.first.method } shouldBe listOf("GET", "PUT")
+    }
+
+    @Test
+    fun `Hikka isn't written to when the entry there can't be read`() = runBlocking<Unit> {
+        val case = cases().first { it.tracker is Hikka }
+        listOf(500 to "", 429 to "", 401 to "{}", 200 to "<html>").forEach { failure ->
+            withClue(failure) {
+                requests.clear()
+                answer = { failure }
+                shouldThrow<Exception> { case.tracker.update(entry(case.tracker), didReadChapter = true) }
+                writes().shouldBeEmpty()
+            }
+        }
+        // Not on the list, it is made there
+        requests.clear()
+        answer = { if (requests.last().first.method == "GET") 404 to "{}" else hikkaRead(null, 0, 0, null, null) }
+        case.tracker.update(entry(case.tracker).apply { started_reading_date = DAY }, didReadChapter = true)
+        val sent = Json.parseToJsonElement(writes().single().second).jsonObject
+        listOf("note", "volumes", "rereads", "start_date").map { sent[it].toString() } shouldBe
+            listOf("null", "0", "0", "${DAY / 1000}")
     }
 
     private fun malStatus(start: String?) =

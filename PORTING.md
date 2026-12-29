@@ -1013,6 +1013,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
       aren't required, and `parseMangaItem` has 0 for a date the site has none for.
     - `MyAnimeList.refresh` throws instead of adding an entry that was taken off the list on the site.
     - `MUListItem.copyTo`: a wish-list entry has chapter 0 only where the site says 1, which it gives each new one; more is kept.
+    - `HikkaApi.addUserManga`: its PUT replaces the whole entry, so note, volumes and dates (`SiteDates`) not changed here go
+      back as `getRead` gives them just before.
     - `ApolloExtensions.dataOrElse` by `checkRefused`: AniList's 400 "Invalid token" is a 401, a login to be made again.
   - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
     (the next update would delete it).

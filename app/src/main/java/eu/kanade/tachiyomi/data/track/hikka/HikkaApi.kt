@@ -129,6 +129,7 @@ class HikkaApi(
                     authClient.newCall(GET(url.toString()))
                         .awaitSuccess()
                         .parseAs<HKRead>()
+                        .also { dates.know(track.remote_id, it.toTrack(trackerId)) }
                 } catch (e: HttpException) {
                     if (e.code == 404) {
                         null
@@ -174,15 +175,21 @@ class HikkaApi(
             val url = "$BASE_API_URL/read/manga/$slug".toUri().buildUpon()
                 .build()
 
-            var rereads = getRead(track)?.rereads ?: 0
+            // Neiro: the request replaces the whole entry, so what isn't changed here goes back as it is there
+            val isNewStart = dates.isNewStart(track)
+            val isNewEnd = dates.isNewEnd(track)
+            val listed = getRead(track)
+            if (listed != null && !isNewStart) track.started_reading_date = (listed.startDate ?: 0L) * 1000
+            if (listed != null && !isNewEnd) track.finished_reading_date = (listed.endDate ?: 0L) * 1000
+            var rereads = listed?.rereads ?: 0
             if (track.status == Hikka.REREADING && rereads == 0) {
                 rereads = 1
             }
 
             val payload = buildJsonObject {
-                put("note", "")
+                put("note", listed?.note)
                 put("chapters", track.last_chapter_read.toInt())
-                put("volumes", 0)
+                put("volumes", listed?.volumes ?: 0)
                 put("rereads", rereads)
                 put("score", track.score.toInt())
                 put("status", track.toApiStatus())
@@ -195,11 +202,15 @@ class HikkaApi(
                     .awaitSuccess()
                     .parseAs<HKRead>()
                     .toTrack(trackerId)
+                    .also { dates.know(track.remote_id, it) }
             }
         }
     }
 
     suspend fun updateUserManga(track: Track): Track = addUserManga(track)
+
+    // Neiro: dates that weren't changed here are sent as the site has them
+    private val dates = neiro.track.SiteDates()
 
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
 
