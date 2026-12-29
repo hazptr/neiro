@@ -119,16 +119,16 @@ class MessageTurnsTest {
     }
 
     @Test
-    fun `leaving the app leaves what wasn't read to Android`() = runTest {
+    fun `leaving the app leaves what wasn't seen to Android`() = runTest {
         val turns = onLibrary()
         turns.say("One")
         turns.say("Two")
         turns.left()
         turns.gone()
-        byAndroid shouldContainExactly listOf("One", "Two")
+        byAndroid shouldContainExactly listOf("Two")
         seen shouldBe null
         after(5_000)
-        byAndroid shouldContainExactly listOf("One", "Two")
+        byAndroid shouldContainExactly listOf("Two")
     }
 
     @Test
@@ -168,6 +168,6 @@ class MessageTurnsTest {
         turns.left()
         turns.cancel(first)
         after(1_000)
-        byAndroid shouldContainExactly listOf("Saved")
+        byAndroid.shouldBeEmpty()
     }
 }
