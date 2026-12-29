@@ -128,7 +128,12 @@ class SeriesTracking internal constructor(
     /** What the state goes by, besides what is being looked for. */
     private sealed interface Basis {
         data object Nothing : Basis
-        data class On(val tracks: List<StoryTrack>, val furthest: StoryTrack, val points: Int?) : Basis
+        data class On(
+            val tracks: List<StoryTrack>,
+            val furthest: StoryTrack,
+            val points: Int?,
+            val isWaiting: Boolean,
+        ) : Basis
 
         /** Its ids lead to the trackers [byIds], those of its source to the ones [named]. */
         data class Named(val byIds: List<Long>, val named: List<Long>) : Basis
@@ -172,7 +177,9 @@ class SeriesTracking internal constructor(
         val own = shown.filter { it.site != null }.ifEmpty { shown }
         if (own.isNotEmpty()) {
             val mine = ListEntry.placeOf(app.getChapters.await(mangaId))
-            val furthest = furthest(own, mine)!!
+            // What isn't on a list yet has no status
+            val linked = own.filter { track -> tracks.any { it.trackerId == track.trackerId } }
+            val furthest = furthest(linked, mine) ?: own.first()
             val scored = furthest(own.filter { it.score != null }, mine)
             val points = tracks.find { it.trackerId == scored?.trackerId }?.let { link ->
                 val tracker = app.finder.loggedIn(link.trackerId) ?: return@let null
@@ -180,7 +187,7 @@ class SeriesTracking internal constructor(
                 pickedScore(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
                     ?: tracker.get10PointScore(link).roundToInt()
             }
-            return Basis.On(own, furthest, points)
+            return Basis.On(own, furthest, points, isWaiting = linked.isEmpty())
         }
         val trackers = app.finder.unlinked(manga)
         if (!manga.favorite || trackers.isEmpty()) return Basis.Nothing
@@ -214,7 +221,15 @@ class SeriesTracking internal constructor(
             is Basis.On -> emitAll(
                 combine(adding, app.auto.canUndo(mangaId)) { adding, canUndo ->
                     val status = ListStatus.of(basis.furthest.status)
-                    TrackState.Tracked(basis.tracks, basis.furthest, status, basis.points, adding, canUndo)
+                    TrackState.Tracked(
+                        basis.tracks,
+                        basis.furthest,
+                        status,
+                        basis.points,
+                        adding,
+                        canUndo,
+                        basis.isWaiting,
+                    )
                 },
             )
             is Basis.Unnamed -> emitAll(

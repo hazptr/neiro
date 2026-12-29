@@ -390,7 +390,6 @@ app/src/main/java/neiro/track/MetadataRefresh.kt UnsafeCallOnNullableType Metada
 app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
 app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
 app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
-app/src/main/java/neiro/track/SeriesTracking.kt UnsafeCallOnNullableType SeriesTracking$furthest(own, ListEntry.placeOf(app.getChapters.await(mangaId)))!!
 app/src/main/java/neiro/track/TrackFinder.kt UnsafeCallOnNullableType TrackFinder$trackerOf(tracker.id)!!
 app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = withFrameNanos {}
 app/src/main/java/neiro/updates/UpdateRuns.kt SuspendFunSwallowedCancellation UpdateRuns$catch (e: CancellationException) { val byApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && worker.stopReason == WorkInfo.STOP_REASON_CANCELLED_

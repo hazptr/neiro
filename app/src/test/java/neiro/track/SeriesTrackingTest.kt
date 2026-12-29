@@ -348,6 +348,21 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `it has no status before it is on a list, and then only that of one it is on`() = test(
+        AniList to "5",
+        MyAnimeList to "6",
+    ) {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.said.setLibrary(listOf(1, 2), true)
+        open().shouldBeInstanceOf<TrackState.Tracked>().isWaiting.shouldBeTrue()
+        world.links.value = listOf(world.link(1, 2, 5))
+        val now = after(1).shouldBeInstanceOf<TrackState.Tracked>()
+        now.isWaiting.shouldBeFalse()
+        now.on.map { it.trackerId } shouldBe listOf(1L, 2L)
+        now.furthest.trackerId shouldBe 2
+    }
+
+    @Test
     fun `where the library is tracked a started series follows by itself`() = test(AniList to "5") {
         world.said.setLibrary(listOf(2), true)
         open().shouldBeInstanceOf<TrackState.Tracked>()

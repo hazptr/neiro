@@ -13,7 +13,7 @@ sealed interface TrackState {
     /**
      * The row: it is on the trackers [on], or about to be, and [furthest] is what it says. [status] and [points], of
      * 10 and from the furthest with a score, are what is selected in the popups, null for none. [canUndo]: until the page is left, and as long [adding]
-     * stands in the row.
+     * stands in the row. [isWaiting]: it is on none of them yet, so there is no status to say.
      */
     data class Tracked(
         val on: List<StoryTrack>,
@@ -22,6 +22,7 @@ sealed interface TrackState {
         val points: Int?,
         val adding: Adding? = null,
         val canUndo: Boolean = false,
+        val isWaiting: Boolean = false,
     ) : TrackState
 
     /**

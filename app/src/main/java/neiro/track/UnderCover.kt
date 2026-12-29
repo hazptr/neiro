@@ -413,12 +413,16 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     val ids = state.on.map { it.trackerId }
     val trackers = ids.mapNotNull(page::tracker)
     val names = trackers.map { it.name }
-    val label = state.status?.label ?: state.furthest.status
-        ?: if (story.work.place > 0 || story.work.last?.let { it > 0 } == true) {
-            MR.strings.reading
-        } else {
-            MR.strings.plan_to_read
-        }
+    val label = when {
+        state.isWaiting -> MR.strings.neiro_queue_queued
+        else ->
+            state.status?.label ?: state.furthest.status
+                ?: if (story.work.place > 0 || story.work.last?.let { it > 0 } == true) {
+                    MR.strings.reading
+                } else {
+                    MR.strings.plan_to_read
+                }
+    }
     val status = stringResource(label)
     val said = (listOf(stringResource(MR.strings.manga_tracking_tab)) + names + status).joinToString()
     val score = stringResource(MR.strings.score)
@@ -426,17 +430,18 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     RowParts(
         logos = { trackers.forEach { TrackerLogo(it, LOGO, Modifier.clearAndSetSemantics {}) } },
         status = {
-            Word(
-                "$status ›",
-                onClick = { page.askStatus(opens = { story.openPopup(it) }, orElse = each) },
-                Modifier.semantics {
-                    contentDescription = said
-                    liveRegion = LiveRegionMode.Polite
-                },
-            )
+            val isSaid = Modifier.semantics {
+                contentDescription = said
+                liveRegion = LiveRegionMode.Polite
+            }
+            if (state.isWaiting) {
+                WorkingWords(status, isWorking = false, isSaid.padding(start = 12.dp), lookColors.mid, maxLines = 1)
+                return@RowParts
+            }
+            Word("$status ›", onClick = { page.askStatus(opens = { story.openPopup(it) }, orElse = each) }, isSaid)
         },
         score = {
-            if (state.canUndo || !page.hasScore(ids)) return@RowParts
+            if (state.canUndo || state.isWaiting || !page.hasScore(ids)) return@RowParts
             val points = state.points
             Word(
                 if (points == null) "$score ›" else "★ ${"$points".localDigits()} ›",
