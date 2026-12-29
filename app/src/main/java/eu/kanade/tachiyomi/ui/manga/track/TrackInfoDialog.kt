@@ -375,6 +375,11 @@ class TrackStatusSelectorViewModel(
 
     fun setStatus() {
         appScope.launch {
+            val track = neiro.track.withReadHere(
+                tracker,
+                this@TrackStatusSelectorViewModel.track,
+                state.value.selection,
+            )
             tracker.setRemoteStatus(track.toDbTrack(), state.value.selection)
         }
     }

@@ -173,6 +173,8 @@ class TrackFinder(
 
     fun loggedIn(trackerId: Long): Tracker? = trackerManager.get(trackerId)?.takeIf { it.isLoggedIn }
 
+    fun tracker(trackerId: Long): Tracker? = trackerManager.get(trackerId)
+
     /** The trackers the user is logged in to, by their ids. */
     fun loggedIn(): Set<Long> = trackerManager.loggedInTrackers().mapTo(HashSet()) { it.id }
 

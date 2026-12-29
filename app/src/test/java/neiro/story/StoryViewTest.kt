@@ -1,7 +1,9 @@
 package neiro.story
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.ui.geometry.Rect
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.runTest
@@ -30,6 +32,26 @@ class StoryViewTest {
         turned.groupsAt shouldBe "Alpha"
         turned.isOpen(uploads) shouldBe true
         turned.isOpen(SeriesUploads(Manga.create(), ChapterCopies(third, emptyList()))) shouldBe false
+    }
+
+    @Test
+    fun `what arrives under the cover waits while it would move what is under the finger`() {
+        fun at(first: Int, offset: Int) = StoryView(foldOpen = true).apply {
+            list = LazyListState(first, offset)
+            frame = Rect(0f, 100f, 100f, 500f)
+            topBarHeight = 150
+        }
+        at(0, 0).isStill() shouldBe true
+        at(0, 300).isStill() shouldBe true
+        // Under the bar, with the header's foot still in sight
+        at(0, 400).isStill() shouldBe false
+        at(1, 0).isStill() shouldBe true
+
+        val touched = at(0, 0)
+        touched.touches.heard(isDown = true, isNew = true)
+        touched.isStill() shouldBe false
+        touched.touches.heard(isDown = false, isNew = false)
+        touched.isStill() shouldBe true
     }
 
     @Test

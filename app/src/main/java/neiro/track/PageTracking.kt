@@ -98,10 +98,12 @@ class PageTracking internal constructor(
         matches = tracking.list(scope)
     }
 
+    /** The list goes, and with it the popup it was opened from. */
     fun closeList() {
         listing?.cancel()
         listing = null
         matches = null
+        shut()
     }
 
     /** Asks for the status, and [opens] with what there is to pick from; without any it's up to [orElse]. */

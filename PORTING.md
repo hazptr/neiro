@@ -994,7 +994,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
   - `ApolloExtensions.dataOrElse`: `neiro.network.FailedAnswers.check` before its last line, or a GraphQL request that failed
-    reads as "not on the list".
+    reads as "not on the list". Above it `checkRefused`, before `onException`: what a tracker turned down (`Refused`) isn't
+    tried again, and is shown in its words.
+  - `BaseTracker.updateRemote`: `FailedAnswers.pass` first in its `catch`, so `ListChanges` can say which tracker it was.
+  - `TrackStatusSelectorViewModel.setStatus`: one line before `setRemoteStatus`, `withReadHere`. As from the row under the
+    cover, a status that keeps the chapters sends those read here where the list is behind.
   - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
     (the next update would delete it).
   - Triggers: `onRead` last in `ReaderViewModel.writeChapterProgress` (`autoTracking` in its constructor), `onAdded` in
@@ -1002,7 +1006,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
     `MigrateMangaUseCase`. Marks come through `ReadMarks`.
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
-  Stop tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`) and the matched links
+  Stop tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and

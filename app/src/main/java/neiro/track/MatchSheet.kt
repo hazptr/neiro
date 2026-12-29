@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -153,9 +156,11 @@ internal fun MatchContent(
     Column(
         Modifier
             // As high whatever it finds
-            .heightIn(max = if (isTablet) 620.dp else Dp.Unspecified)
+            .heightIn(max = if (isTablet) 620.dp else underClock())
             .fillMaxHeight()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(if (isTablet) WindowInsetsSides.Vertical else WindowInsetsSides.Bottom),
+            )
             .semantics { paneTitle = title },
     ) {
         // The other looks have theirs on every sheet
@@ -193,6 +198,13 @@ internal fun MatchContent(
             )
         }
     }
+}
+
+/** How high a sheet can be without going up under the clock, some of the page over it. */
+@Composable
+private fun underClock(): Dp {
+    val clock = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    return with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } - clock - SHEET_OVER
 }
 
 @Composable
@@ -381,3 +393,6 @@ private fun Nothing(
 /** Its name, whatever the language. */
 private const val MANGABAKA = "MangaBaka"
 private const val BLANK = 4
+
+/** Room for the top edge some looks give a sheet. */
+private val SHEET_OVER = 40.dp

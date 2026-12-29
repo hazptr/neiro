@@ -1,6 +1,7 @@
 package neiro.track
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.updateTransition
@@ -91,15 +92,18 @@ internal fun UnderCover(story: Story) {
     // What is behind the popup comes when that is gone
     val isFree = page.popup == null
     LaunchedEffect(state, hasRoom, isFree) {
-        if (page.isIn &&
-            isFree
-        ) {
+        if (page.isIn && isFree) {
+            view.untilStill()
             slot.row.show(if (state == null) hasRoom else state != TrackState.Nothing, view::moveHeader)
         }
     }
     val said = state?.let { saidOf(it, page) }
     val isUnder = said != null && (state is TrackState.Tracked || !fitsBeside(said, slot.width))
-    LaunchedEffect(isUnder, isFree) { if (isFree) slot.line.show(isUnder, view::moveHeader) }
+    LaunchedEffect(isUnder, isFree) {
+        if (!isFree) return@LaunchedEffect
+        view.untilStill()
+        slot.line.show(isUnder, view::moveHeader)
+    }
     if (!slot.row.isListed && page.popup == null) return
 
     val margin = appLook.margin
@@ -167,19 +171,24 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context) = Po
         story.shutPopup()
     },
     onStatus = {
-        story.tracking.tracking.setStatus(it) { what, names -> context.sayLeft(what, names) }
+        story.tracking.tracking.setStatus(it, context::sayLeft, context::sayRefused)
         story.shutPopup()
     },
     onScore = {
-        story.tracking.tracking.setScore(it) { what, names -> context.sayLeft(what, names) }
+        story.tracking.tracking.setScore(it, context::sayLeft, context::sayRefused)
         story.shutPopup()
     },
 )
 
 private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_private, names)
 
-private fun Context.sayLeft(what: StringResource, names: List<String>) =
-    toast(stringResource(what, names.joinToString()))
+private fun Context.sayLeft(what: StringResource, names: List<String>) {
+    val _ = toast(stringResource(what, names.joinToString()), Toast.LENGTH_LONG)
+}
+
+private fun Context.sayRefused(name: String, said: String) {
+    val _ = toast("$name: $said", Toast.LENGTH_LONG)
+}
 
 private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
     if (tracking.popup != null) return
@@ -190,7 +199,15 @@ private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
 private fun Story.shutPopup() {
     if (!tracking.isOpen) return
     tracking.shut()
-    view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
+    foldPopup()
+}
+
+private fun Story.foldPopup() = view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
+
+private fun Story.closeList() {
+    val hasPopup = tracking.isOpen
+    tracking.closeList()
+    if (hasPopup) foldPopup()
 }
 
 /** Track: with an id in one tap, with one match by the popup, else from the list. */
@@ -249,15 +266,13 @@ internal fun TrackingOnPage(story: Story) {
             trackersOf = page::trackersOf,
             onPick = { match, isPrivate ->
                 page.tracking.track(match, isPrivate, context::sayNotPrivate)
-                page.closeList()
-                story.shutPopup()
+                story.closeList()
             },
             onNone = {
                 page.tracking.noneOfThese()
-                page.closeList()
-                story.shutPopup()
+                story.closeList()
             },
-            onDismissRequest = page::closeList,
+            onDismissRequest = story::closeList,
         )
     }
     if (page.isStopping) StopTracking(page)

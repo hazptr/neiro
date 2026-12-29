@@ -62,6 +62,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.TRACKERS_UNLINKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
         SeriesSettings.TRACKERS_MATCHED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
         SeriesSettings.TRACKING_ASKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
+        SeriesSettings.TRACKING_SCORE to { value -> value.toIntOrNull()?.takeIf { it in 1..10 }?.toString() },
     )
 
     /**

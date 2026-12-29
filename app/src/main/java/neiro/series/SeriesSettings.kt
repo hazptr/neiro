@@ -435,6 +435,7 @@ class SeriesSettings internal constructor(
         const val TRACKERS_UNLINKED = "trackers_unlinked"
         const val TRACKERS_MATCHED = "trackers_matched"
         const val TRACKING_ASKED = "tracking_asked"
+        const val TRACKING_SCORE = "tracking_score"
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

@@ -168,6 +168,7 @@ abstract class BaseTracker(
                 upsertTrack.await(it)
             }
         } catch (e: Exception) {
+            neiro.network.FailedAnswers.pass(e)
             logcat(LogPriority.ERROR, e) { "Failed to update remote track data id=$id" }
             withContext(Dispatchers.Main) {
                 context.toast(e.message)

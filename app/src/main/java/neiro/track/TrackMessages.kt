@@ -11,11 +11,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+
+/** What there is to say of a pick that failed. */
+internal sealed class Failure(val message: StringResource) {
+    data object NotTracked : Failure(MR.strings.neiro_tracking_failed)
+    data object LoggedOut : Failure(MR.strings.login_title)
+
+    /** The tracker's own [words]. */
+    data class Said(val words: String) : Failure(MR.strings.neiro_tracking_failed)
+}
+
+/** Why those of [picks] failed that did, each with the trackers it is said of, by their ids. */
+internal fun failuresOf(picks: List<AutoTracking.Pick>): Map<Failure, List<Long>> = picks.filter { it.hasFailed }
+    .groupBy({ pick ->
+        if (pick.needsLogin) Failure.LoggedOut else pick.said?.let(Failure::Said) ?: Failure.NotTracked
+    }) {
+        it.trackerId
+    }
 
 /**
  * Says in [snackbars] what of the series [mangaId] couldn't be linked; [onTracking] opens its trackers.
@@ -34,12 +52,15 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () ->
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             graph.autoTracking.picks(mangaId).collect { picks ->
-                val names = picks.filter { it.hasFailed }.map { trackers.get(it.trackerId)?.name.orEmpty() }
-                if (names.isEmpty()) return@collect
+                val lines = failuresOf(picks).map { (what, ids) ->
+                    val names = ids.joinToString { trackers.get(it)?.name.orEmpty() }
+                    if (what is Failure.Said) "$names: ${what.words}" else context.stringResource(what.message, names)
+                }
+                if (lines.isEmpty()) return@collect
                 graph.autoTracking.forgetFailed(mangaId)
                 launch {
                     say(
-                        context.stringResource(MR.strings.neiro_tracking_failed, names.joinToString()),
+                        lines.joinToString("\n"),
                         context.stringResource(MR.strings.manga_tracking_tab),
                     ) { openTracking() }
                 }

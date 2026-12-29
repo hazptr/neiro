@@ -16,6 +16,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import neiro.network.Refused
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -140,9 +141,8 @@ class AnimePlanetApi(
         val body = withToken { api("/api/list/$op/manga/$id/$value/$it") }
         val result = json.parseToJsonElement(body).jsonObject
         if (result["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            throw IOException(
-                result["error"]?.jsonPrimitive?.contentOrNull ?: context.stringResource(MR.strings.unknown_error),
-            )
+            throw result["error"]?.jsonPrimitive?.contentOrNull?.let(::Refused)
+                ?: IOException(context.stringResource(MR.strings.unknown_error))
         }
         return result
     }

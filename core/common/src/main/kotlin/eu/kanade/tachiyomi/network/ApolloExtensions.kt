@@ -35,6 +35,7 @@ fun <D : Operation.Data, R> ApolloResponse<D>.dataOrElse(
         if (e is ApolloHttpException) {
             val body = e.body?.use { it.readUtf8() }
             logcat(LogPriority.ERROR, throwable = e) { "$errorLog: $body" }
+            neiro.network.FailedAnswers.checkRefused(e.statusCode, body)
             if (onException != null) {
                 onException(e)
             } else {

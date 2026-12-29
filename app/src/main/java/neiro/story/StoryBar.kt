@@ -84,7 +84,10 @@ fun StoryBar(story: Story, isPane: Boolean, modifier: Modifier = Modifier): Bool
     val density = LocalDensity.current
     val high = barHeight()
     val isSelecting = story.state.isAnySelected
-    SideEffect { view.barHeight = if (isPane) 0 else with(density) { (top + high).roundToPx() } }
+    SideEffect {
+        view.topBarHeight = with(density) { (top + high).roundToPx() }
+        view.barHeight = if (isPane) 0 else view.topBarHeight
+    }
     // Over the chapters it goes and comes with them, by its fade
     val bars = view.bars
     SideEffect { bars.height = with(density) { high.roundToPx() } }

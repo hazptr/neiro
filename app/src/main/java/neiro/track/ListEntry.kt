@@ -45,7 +45,8 @@ class ListEntry(
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
         val chapters = getChapters.await(mangaId)
-        val place = placeOf(chapters)
+        val here = placeOf(chapters)
+        val place = atMost(here, entry)
         entry.last_chapter_read = place
         val isStarted = chapters.any { it.read }
         val _ = tracker.bind(entry, hasReadChapters = isStarted)
@@ -55,7 +56,8 @@ class ListEntry(
             entry.last_chapter_read = place
             entry.started_reading_date =
                 getHistory.await(mangaId).mapNotNull { it.readAt }.minOrNull()?.toEpochMilliseconds() ?: 0
-            val _ = tracker.update(entry, didReadChapter = true)
+            // Read further than it goes says nothing about being through with it
+            val _ = tracker.update(entry, didReadChapter = here.toLong() <= place.toLong())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -83,6 +85,10 @@ class ListEntry(
             if (listed.total_chapters > 0) entry.total_chapters = listed.total_chapters
             true
         }
+
+        /** What of [place] can be sent for [entry]: some trackers refuse more chapters than they know of. */
+        fun atMost(place: Double, entry: Track): Double =
+            if (entry.total_chapters > 0) minOf(place, entry.total_chapters.toDouble()) else place
 
         /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
         fun placeOf(chapters: List<Chapter>): Double = chapters

@@ -1,6 +1,7 @@
 package neiro.track
 
 import android.net.Uri
+import android.webkit.CookieManager
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
@@ -33,8 +34,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import neiro.network.FailedAnswers
+import neiro.network.Refused
 import neiro.series.FakeSharedPreferences
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -131,7 +136,10 @@ class ListEntryTest {
             200 to """{"data":{"Page":{"mediaList":[]}}}""",
         ),
         Case(
-            Kitsu(dependencies, json).apply { saveToken(KitsuOAuth("token", later, 0, "again")) },
+            Kitsu(dependencies, json).apply {
+                saveCredentials("me", "3")
+                saveToken(KitsuOAuth("token", later, 0, "again"))
+            },
             Kitsu.ON_HOLD,
             {
                 200 to
@@ -372,6 +380,81 @@ class ListEntryTest {
         listEntry.link(tracker, entry(tracker), 1)
         stored.size shouldBe 1
         sent.size shouldBe 1
+    }
+
+    @Test
+    fun `a new entry gets no more chapters than it has, and isn't completed by that`() = runBlocking<Unit> {
+        val sent = ArrayList<Pair<Double, Boolean>>()
+        val tracker = mockk<Tracker> {
+            every { id } returns 2
+            coEvery { listed(any()) } returns null
+            coEvery { bind(any(), true) } answers {
+                sent += firstArg<eu.kanade.tachiyomi.data.database.models.Track>().last_chapter_read to false
+                firstArg()
+            }
+            coEvery { update(any(), any()) } answers {
+                sent += firstArg<eu.kanade.tachiyomi.data.database.models.Track>().last_chapter_read to secondArg()
+                firstArg()
+            }
+        }
+        listEntry.link(tracker, entry(tracker).apply { total_chapters = 1 }, 1)
+        sent shouldBe listOf(1.0 to false, 1.0 to false)
+        stored.clear()
+        sent.clear()
+        listEntry.link(tracker, entry(tracker).apply { total_chapters = 3 }, 1)
+        sent shouldBe listOf(3.0 to false, 3.0 to true)
+    }
+
+    @Test
+    fun `what a tracker refuses is told from what went wrong on the way`() = runBlocking<Unit> {
+        val said = mapOf(
+            // It trips over its own words
+            3L to (500 to """{"error":{"message":"that value `{code: \"ValidationError\"}`"},"data":{}}"""),
+            2L to (400 to """{"errors":[{"message":"No \"such\" thing","status":400}],"data":null}"""),
+            AnimePlanet.ID to (200 to """{"success":false,"error":"Not finished yet"}"""),
+        )
+        val words = mapOf(3L to null, 2L to "No \"such\" thing", AnimePlanet.ID to "Not finished yet")
+        cases().filter { it.tracker.id in said }.forEach { case ->
+            withClue(case.tracker.name) {
+                fun answerWrites(with: Pair<Int, String>) {
+                    requests.clear()
+                    answer = { url ->
+                        val body = requests.last().second
+                        val path = url.encodedPath
+                        val isWrite = "mutation" in body || ("/list/" in path && "/get/" !in path)
+                        if (isWrite) with else case.none
+                    }
+                }
+                answerWrites(said.getValue(case.tracker.id))
+                shouldThrow<Refused> {
+                    listEntry.link(case.tracker, entry(case.tracker), 1)
+                }.words shouldBe words[case.tracker.id]
+                // Nor is it only shown for a moment when it's asked to change one
+                shouldThrow<Refused> {
+                    withContext(FailedAnswers.throwing) {
+                        case.tracker.setRemoteStatus(entry(case.tracker).apply { library_id = 70 }, case.onHold)
+                    }
+                }
+                answerWrites(500 to "{}")
+                val e = shouldThrow<Exception> { listEntry.link(case.tracker, entry(case.tracker), 1) }
+                Refusal.of(case.tracker, e) shouldBe null
+                stored.shouldBeEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `the login's cookies are written out at once`() = runBlocking<Unit> {
+        val cookies = mockk<CookieManager>(relaxed = true)
+        mockkStatic(CookieManager::class)
+        try {
+            every { CookieManager.getInstance() } returns cookies
+            answer = { 200 to """<script>"USER_NAME":"me","IS_USER_LOGGED_IN":true;var TOKEN = 'abc1'</script>""" }
+            AnimePlanet(dependencies, json).signIn() shouldBe "me"
+            verify(exactly = 1) { cookies.flush() }
+        } finally {
+            unmockkStatic(CookieManager::class)
+        }
     }
 
     @Test

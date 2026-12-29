@@ -76,6 +76,13 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     /** The trackers that don't answer. */
     val broken = HashSet<Long>()
 
+    /** The trackers that turn a new entry down, by what they throw, and each time one was asked to make one. */
+    val refusing = HashMap<Long, () -> Exception?>()
+    val tries = ArrayList<Long>()
+
+    /** The trackers whose login is gone. */
+    val loggedOut = HashSet<Long>()
+
     /** What a tracker finds for words. */
     val searches = HashMap<Long, List<TrackSearch>>()
 
@@ -98,7 +105,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         mockk<BaseTracker>(moreInterfaces = arrayOf(DeletableTracker::class)) {
             every { id } returns trackerId
             every { name } returns called
-            every { isLoggedIn } returns true
+            every { isLoggedIn } answers { trackerId !in loggedOut }
             every { supportsPrivateTracking } returns (trackerId in PRIVATE)
             every { getStatusList() } returns WORDS.keys.toList()
             every { getStatus(any()) } answers { WORDS[firstArg()] }
@@ -115,7 +122,11 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
                 if (trackerId in broken) throw IOException()
                 lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
             }
-            coEvery { bind(any(), any()) } answers { put(firstArg()) }
+            coEvery { bind(any(), any()) } answers {
+                tries += trackerId
+                refusing[trackerId]?.invoke()?.let { throw it }
+                put(firstArg())
+            }
             coEvery { update(any(), any()) } answers { put(firstArg()) }
             coEvery { setRemoteStatus(any(), any()) } answers {
                 keep(put(firstArg<DbTrack>().apply { status = secondArg() }))
@@ -199,7 +210,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         every { subscribe(any()) } returns incognito
     }
     val trackerManager = mockk<TrackerManager> {
-        every { loggedInTrackers() } answers { loggedIn.value }
+        every { loggedInTrackers() } answers { loggedIn.value.filter { it.id !in loggedOut } }
         every { loggedInTrackersFlow() } returns loggedIn
         every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
     }
@@ -225,12 +236,13 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val said = TrackingAnswers(store, trackerManager)
     val finder = TrackFinder(repository, trackerManager, settings, getIncognito, catalog, said, getLibrary, store)
     val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
+    val trackPreferences = TrackPreferences(store)
     val auto = AutoTracking(
         context = context,
         appScope = appScope,
         getManga = getManga,
         getChapters = getChapters,
-        trackPreferences = TrackPreferences(store),
+        trackPreferences = trackPreferences,
         seriesSettings = settings,
         finder = finder,
         said = said,
@@ -252,7 +264,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         titles = titles,
         auto = auto,
         matched = matched,
-        changes = ListChanges(finder),
+        changes = ListChanges(finder, getChapters),
         catalog = catalog,
         shown = SeriesTracks(trackerManager),
         appScope = appScope,

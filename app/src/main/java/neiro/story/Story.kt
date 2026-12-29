@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -314,7 +315,7 @@ internal class StoryView(
 
     /** [hasRow]: with room for the trackers from the start. */
     fun trackSlot(hasRow: Boolean): TrackSlot =
-        track ?: TrackSlot(hasRow, foot = { footHeight.toFloat() }, bar = { barHeight }).also { track = it }
+        track ?: TrackSlot(hasRow, foot = { footHeight.toFloat() }, bar = { topBarHeight }).also { track = it }
 
     val paneUnfolds = ListUnfolds({ pane }) { null }
 
@@ -325,6 +326,22 @@ internal class StoryView(
     fun moveHeader(part: ListUnfolds.Part, isOpening: Boolean, onEnd: () -> Unit) {
         val isSeen = scrolled() != Float.MAX_VALUE && (isOpening || fillsWithout(part.height(across)))
         across.move(part, isOpening, isAtOnce = !isSeen, onEnd)
+    }
+
+    /**
+     * Whether what comes or goes under the cover by itself moves nothing under the finger: that place is in sight and the
+     * page at rest, or all of the header has left.
+     */
+    fun isStill(): Boolean {
+        val scrolled = scrolled()
+        if (scrolled == Float.MAX_VALUE) return true
+        val isScrolling = (pane ?: list)?.isScrollInProgress == true
+        return !isScrolling && !touches.isDown && scrolled <= (frame.bottom - topBarHeight).coerceAtLeast(0f)
+    }
+
+    /** Waits for [isStill]. */
+    suspend fun untilStill() {
+        val _ = snapshotFlow { isStill() }.first { it }
     }
 
     /** Whether the page stays where it is when it gets lower by [height] pixels over the chapters. */
@@ -340,6 +357,9 @@ internal class StoryView(
 
     /** What the bar covers of the list, in pixels. */
     var barHeight = 0
+
+    /** How far down the bar goes over the series, in pixels. */
+    var topBarHeight = 0
 
     /** Back to the top, where reading goes on, when [chapters] no longer has what the page was scrolled to. */
     fun keepPlace(chapters: StoryList) {

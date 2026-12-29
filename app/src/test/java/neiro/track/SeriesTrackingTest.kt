@@ -205,6 +205,25 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `only matches the list has are counted, and one of several isn't asked about by itself`() = test {
+        val elsewhere = world.entry(mal = 6, id = 7)
+        world.byName = { listOf(elsewhere, world.entry(aniList = 5), world.entry(aniList = 7, id = 8)) }
+        open()
+        lookup() shouldBe Lookup.Several(2)
+        page.close()
+
+        change { copy(title = "Minato") }
+        world.byName = {
+            listOf(world.entry(mal = 6, id = 7, called = "Minato"), world.entry(aniList = 5, called = "Minato"))
+        }
+        newPage()
+        open()
+        val one = lookup().shouldBeInstanceOf<Lookup.One>()
+        one.trackerIds shouldBe listOf(2L)
+        one.opens.shouldBeFalse()
+    }
+
+    @Test
     fun `none of these ends the asking`() = test {
         world.byName = { listOf(world.entry(aniList = 5)) }
         open()
@@ -415,7 +434,7 @@ class SeriesTrackingTest {
         }
         open()
         val said = ArrayList<Pair<StringResource, List<String>>>()
-        page.setScore(8) { what, names -> said += what to names }
+        page.setScore(8, { what, names -> said += what to names })
         after(1)
         val entry = world.lists[2]!!.getValue(5)
         listOf(entry.score, entry.last_chapter_read, entry.status) shouldBe listOf(8.0, 80.0, 2L)
@@ -423,11 +442,37 @@ class SeriesTrackingTest {
         said.shouldBeEmpty()
 
         world.broken += 2
-        page.setStatus(ListStatus.READING) { what, names -> said += what to names }
+        page.setStatus(ListStatus.READING, { what, names -> said += what to names })
         after(1)
         entry.status shouldBe 2
         world.links.value.single().status shouldBe 2
         said shouldBe listOf(MR.strings.neiro_tracking_not_answered to listOf("AniList"))
+    }
+
+    @Test
+    fun `the score that was picked shows while the tracker has its nearest`() = test {
+        val steps = listOf(0.0, 1.0, 4.0, 7.0, 10.0)
+        every { world.aniList.getScoreList() } returns steps.map { "$it" }
+        every { world.aniList.indexToScore(any()) } answers { steps[firstArg()] }
+        world.links.value = listOf(world.link(1, 2, 5))
+        world.onList(2, 5)
+        open()
+        fun points() = (page.state.value as TrackState.Tracked).points
+        suspend fun set(points: Int) {
+            page.setScore(points, { _, _ -> })
+            after(1)
+        }
+        set(8)
+        world.lists[2]!!.getValue(5).score shouldBe 7.0
+        points() shouldBe 8
+        set(9)
+        points() shouldBe 9
+        // Changed on the site since
+        world.links.value = world.links.value.map { it.copy(score = 4.0) }
+        after(1)
+        points() shouldBe 4
+        set(0)
+        points() shouldBe null
     }
 
     @Test
@@ -607,9 +652,11 @@ class SeriesTrackingTest {
         on.openList()
         on.matches!!.only shouldBe null
         on.isUnasked.shouldBeFalse()
+        on.isOpen.shouldBeTrue()
+        // Back from the list, after No
         on.closeList()
         on.matches shouldBe null
-        on.shut()
+        on.isOpen.shouldBeFalse()
         on.popup.shouldBeInstanceOf<TrackPopup.Same>()
         on.gone()
         on.popup shouldBe null

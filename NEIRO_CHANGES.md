@@ -7,6 +7,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 18
 ### Fixed
+- Anime-Planet: Plan to read and then Reading again keeps your chapters.
+- Anime-Planet: closing the app right after logging in doesn't log you out.
 - Match other trackers: one search is enough. The others were often given up on too early, and a series on one tracker never got the rest.
 
 ## 0.21.3.47

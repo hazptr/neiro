@@ -12,6 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
+import neiro.network.Refused
+import neiro.series.SeriesSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker.AniList
@@ -268,6 +271,109 @@ class TrackingRulesTest {
         world.linked() shouldBe mapOf(2L to 22L)
     }
 
+    // Refused, and logged out
+
+    @Test
+    fun `a pick that is refused is tried once and told of in the tracker's words`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        world.refusing[2] = { Refused("Too many chapters") }
+        pick(1, AutoTracking.Pick(2, "5"))
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.Said("Too many chapters") to listOf(2L))
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.tries shouldBe listOf(2L)
+
+        // Without words, and where it only couldn't be reached
+        world.refusing[2] = { Refused(null) }
+        pick(1, AutoTracking.Pick(2, "5"))
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.NotTracked to listOf(2L))
+        world.refusing[2] = { IOException() }
+        auto.track(1, listOf(AutoTracking.Pick(2, "5")))
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        failuresOf(auto.picks(1).first()) shouldBe emptyMap()
+    }
+
+    @Test
+    fun `an entry the source names that is refused holds up nothing and is told of once`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        world.refusing[1] = { HttpException(400) }
+        yes(2, 1)
+        // Nobody is there to be told
+        read()
+        world.linked() shouldBe mapOf(2L to 11L)
+        world.tries shouldBe listOf(2L, 1L)
+        auto.picks(1).first().shouldBeEmpty()
+
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.Said("HTTP error 400") to listOf(1L))
+        auto.forgetFailed(1)
+        auto.open(1)
+        read()
+        auto.picks(1).first().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a run through the library goes on after a new login`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11"), world.manga(2, AniList to "12"), world.manga(3, AniList to "13"))
+        world.trackPreferences.setCredentials(world.aniList, "me", "one")
+        world.refusing[2] = {
+            if (world.tries.size == 1) {
+                null
+            } else {
+                world.loggedOut += 2
+                IOException("Log in")
+            }
+        }
+        auto.trackLibrary(listOf(2), true)
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.size shouldBe 1
+        auto.awaitsLogin.first() shouldBe setOf(2L)
+
+        world.refusing.clear()
+        world.isWorkWaiting.shouldBeFalse()
+        world.loggedOut.clear()
+        world.trackPreferences.setCredentials(world.aniList, "me", "two")
+        world.isWorkWaiting.shouldBeTrue()
+        auto.awaitsLogin.first().shouldBeEmpty()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.map { it.remoteId } shouldContainExactlyInAnyOrder listOf(11L, 12L, 13L)
+    }
+
+    @Test
+    fun `a login the site doesn't take any more ends the run for that tracker at the first series`() =
+        runBlocking<Unit> {
+            world.has(world.manga(1, AniList to "11"), world.manga(2, AniList to "12"))
+            world.trackPreferences.setCredentials(world.aniList, "me", "one")
+            world.refusing[2] = { HttpException(401) }
+            auto.trackLibrary(listOf(2), true)
+            world.work() shouldBe AutoTracking.Outcome.DONE
+            world.tries shouldBe listOf(2L)
+            auto.awaitsLogin.first() shouldBe setOf(2L)
+            // The same one again is no reason to
+            world.trackPreferences.setCredentials(world.aniList, "me", "one")
+            world.isWorkWaiting.shouldBeFalse()
+            world.refusing.clear()
+            world.trackPreferences.trackToken(world.aniList).set("new")
+            world.work()
+            world.links.value.size shouldBe 2
+        }
+
+    @Test
+    fun `a pick for a tracker that is logged out asks for the login`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        world.refusing[2] = {
+            world.loggedOut += 2
+            IOException()
+        }
+        pick(1, AutoTracking.Pick(2, "5"))
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
+        pick(1, AutoTracking.Pick(2, "6"))
+        failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
+        world.tries shouldBe listOf(2L)
+        auto.awaitsLogin.first().shouldBeEmpty()
+    }
+
     @Test
     fun `incognito turned on later stops what is in line`() = runBlocking<Unit> {
         library()
@@ -453,7 +559,9 @@ class TrackingRulesTest {
         world.has(world.manga(1), world.manga(2), world.manga(3, AniList to "5"), world.manga(4, MyAnimeList to "6"))
         auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
         auto.trackByIds(page(3))
+        world.settings.set(SeriesKey.of(page(1)), SeriesSettings.TRACKING_SCORE, "8")
         auto.onMigrated(page(1), page(2))
+        world.settings.get(SeriesKey.of(page(2)), SeriesSettings.TRACKING_SCORE) shouldBe "8"
         auto.onMigrated(page(3), page(4))
         remove(1)
         remove(3)

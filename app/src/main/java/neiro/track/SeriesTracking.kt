@@ -173,8 +173,12 @@ class SeriesTracking internal constructor(
         val own = shown.filter { it.site != null }.ifEmpty { shown }
         if (own.isNotEmpty()) {
             val furthest = furthest(own, ListEntry.placeOf(app.getChapters.await(mangaId)))!!
-            val points = tracks.find { it.trackerId == furthest.trackerId && it.score > 0 }
-                ?.let { app.finder.loggedIn(it.trackerId)?.get10PointScore(it)?.roundToInt() }
+            val points = tracks.find { it.trackerId == furthest.trackerId && it.score > 0 }?.let { link ->
+                val tracker = app.finder.loggedIn(link.trackerId) ?: return@let null
+                // As he picked it, as long as the tracker has the nearest to that
+                pickedScore(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
+                    ?: tracker.get10PointScore(link).roundToInt()
+            }
             return Basis.On(own, furthest, points)
         }
         val trackers = app.finder.unlinked(manga)
@@ -233,11 +237,14 @@ class SeriesTracking internal constructor(
     }
 
     private fun resultOf(manga: Manga, basis: Basis.Unnamed, found: List<Match>): Lookup {
-        val on = found.map { match -> basis.trackers.filterKeys { it in match.ids }.values.toList() }
-        return when {
-            on.all { it.isEmpty() } -> Lookup.NoMatch
-            found.size == 1 -> Lookup.One(found.single(), on.single(), opens = asked(manga).isEmpty())
-            else -> Lookup.Several(found.size)
+        // The list has only those that can be tracked
+        val on = found.associateWith { match -> basis.trackers.filterKeys { it in match.ids }.values.toList() }
+            .filterValues { it.isNotEmpty() }
+        return when (on.size) {
+            0 -> Lookup.NoMatch
+            // With another of its name it may not be this one
+            1 -> Lookup.One(on.keys.single(), on.values.single(), opens = found.size == 1 && asked(manga).isEmpty())
+            else -> Lookup.Several(on.size)
         }
     }
 
@@ -352,13 +359,31 @@ class SeriesTracking internal constructor(
     /** The statuses to choose from on the trackers it is on. */
     suspend fun statuses(): List<ListStatus> = app.getManga.await(mangaId)?.let { app.changes.statuses(it) }.orEmpty()
 
-    /** [onLeft] gets what there is to say of the trackers that were left as they are, and their names. */
-    fun setStatus(status: ListStatus, onLeft: (StringResource, List<String>) -> Unit) =
-        act { say(app.changes.setStatus(it, status), onLeft) }
+    /**
+     * [onLeft] gets what there is to say of the trackers that were left as they are, and their names, and [onRefused] the
+     * name of one that said why itself, and its words.
+     */
+    fun setStatus(
+        status: ListStatus,
+        onLeft: (StringResource, List<String>) -> Unit,
+        onRefused: (String, String) -> Unit = { _, _ -> },
+    ) = act { manga ->
+        say(app.changes.setStatus(manga, status) { id, said -> onRefused(app.finder.nameOf(id), said) }, onLeft)
+    }
 
-    /** [points] of 10, 0 for none; [onLeft] as in [setStatus]. */
-    fun setScore(points: Int, onLeft: (StringResource, List<String>) -> Unit) =
-        act { say(app.changes.setScore(it, points), onLeft) }
+    /** [points] of 10, 0 for none; the others as in [setStatus]. */
+    fun setScore(
+        points: Int,
+        onLeft: (StringResource, List<String>) -> Unit,
+        onRefused: (String, String) -> Unit = { _, _ -> },
+    ) = act { manga ->
+        val picked = points.takeIf { it > 0 }?.toString()
+        app.settings.set(SeriesKey.of(manga), SeriesSettings.TRACKING_SCORE, picked)
+        say(app.changes.setScore(manga, points) { id, said -> onRefused(app.finder.nameOf(id), said) }, onLeft)
+    }
+
+    private fun pickedScore(manga: Manga): Int? =
+        app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_SCORE)?.toIntOrNull()
 
     private fun say(left: Map<StringResource, List<Long>>, onLeft: (StringResource, List<String>) -> Unit) =
         left.forEach { (what, ids) -> onLeft(what, ids.map(app.finder::nameOf)) }

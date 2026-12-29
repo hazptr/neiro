@@ -208,11 +208,13 @@ class Needs(
             ) { getLong(0)!! }
         },
         trackers.loggedInTrackersFlow(),
-    ) { used, loggedIn ->
-        used.count { id ->
+        autoTracking.awaitsLogin,
+    ) { used, loggedIn, awaited ->
+        val out = used.filter { id ->
             val tracker = trackers.get(id)
             tracker != null && tracker !is EnhancedTracker && loggedIn.none { it.id == id }
         }
+        (awaited + out).size
     }
 
     val current: StateFlow<List<Need>> =

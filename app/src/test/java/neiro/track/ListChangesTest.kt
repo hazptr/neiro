@@ -7,7 +7,9 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import neiro.network.Refused
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -27,6 +29,11 @@ class ListChangesTest {
     private val there = DbTrack.create(0)
     private val silent = HashSet<Long>()
     private val gone = HashSet<Long>()
+    private val loggedOut = HashSet<Long>()
+    private val refusing = HashMap<Long, Exception>()
+
+    /** How many chapters are read here. */
+    private var here = 0
 
     private fun tracker(id: Long, words: List<StringResource>, points: List<Double>) =
         mockk<BaseTracker> {
@@ -35,6 +42,7 @@ class ListChangesTest {
             // Kept in tenths, as some keep them in hundredths
             every { this@mockk.id } returns id
             every { name } returns "$id"
+            every { isLoggedIn } answers { id !in loggedOut }
             coEvery { listed(any()) } answers {
                 if (id in silent) throw IOException()
                 there.takeIf { id !in gone }
@@ -43,6 +51,7 @@ class ListChangesTest {
             every { indexToScore(any()) } answers { points[firstArg()] * 10 }
             every { get10PointScore(any()) } answers { firstArg<Track>().score / 10 }
             coEvery { setRemoteStatus(any(), any()) } answers {
+                refusing[id]?.let { throw it }
                 sent += firstArg<DbTrack>()
                 statuses[id] = secondArg()
             }
@@ -68,6 +77,11 @@ class ListChangesTest {
                     2L -> lists
                     else -> null
                 }
+            }
+        },
+        mockk {
+            coEvery { await(any(), any()) } answers {
+                (1..here).map { Chapter.create().copy(number = "$it", read = true) }
             }
         },
     )
@@ -128,5 +142,60 @@ class ListChangesTest {
         changes.setScore(manga, 8) shouldBe left
         changes.setStatus(manga, ListStatus.READING) shouldBe left
         sent.size shouldBe 0
+    }
+
+    @Test
+    fun `a status that keeps the place brings a list that is behind to what is read here`() = runBlocking<Unit> {
+        fun sentWith(status: ListStatus, listed: Int, total: Int = 0): List<Double> = runBlocking {
+            sent.clear()
+            there.last_chapter_read = listed.toDouble()
+            there.total_chapters = total.toLong()
+            changes.setStatus(manga, status) shouldBe emptyMap()
+            sent.map { it.last_chapter_read }
+        }
+        here = 24
+        sentWith(ListStatus.READING, listed = 0) shouldBe listOf(24.0, 24.0)
+        sentWith(ListStatus.COMPLETED, listed = 0) shouldBe listOf(24.0)
+        // Further than here
+        sentWith(ListStatus.READING, listed = 80) shouldBe listOf(80.0, 80.0)
+        // These clear it, or count from the start
+        sentWith(ListStatus.PLAN_TO_READ, listed = 0) shouldBe listOf(0.0)
+        sentWith(ListStatus.REREADING, listed = 3) shouldBe listOf(3.0)
+        // It wouldn't take more
+        sentWith(ListStatus.READING, listed = 0, total = 20) shouldBe listOf(20.0, 20.0)
+        sentWith(ListStatus.READING, listed = 22, total = 20) shouldBe listOf(22.0, 22.0)
+    }
+
+    @Test
+    fun `a status set on one tracker does the same`() = runBlocking<Unit> {
+        here = 24
+        suspend fun place(status: Long) = changes.withReadHere(full, link(1), status).lastChapterRead
+        place(10) shouldBe 24.0
+        // One only it has
+        place(99) shouldBe 0.0
+        there.last_chapter_read = 80.0
+        place(10) shouldBe 80.0
+        place(99) shouldBe 80.0
+        // Not known, so as the app has it
+        silent += 1
+        place(10) shouldBe 50.0
+    }
+
+    @Test
+    fun `a tracker that refuses is named with what it said`() = runBlocking<Unit> {
+        val said = ArrayList<Pair<Long, String>>()
+        suspend fun set(e: Exception): Map<StringResource, List<Long>> {
+            refusing[1] = e
+            return changes.setStatus(manga, ListStatus.READING) { id, words -> said += id to words }
+        }
+        set(Refused("Still releasing")) shouldBe emptyMap()
+        said shouldBe listOf(1L to "Still releasing")
+        set(Refused(null)) shouldBe mapOf(MR.strings.neiro_tracking_not_changed to listOf(1L))
+        set(IOException()) shouldBe mapOf(MR.strings.neiro_tracking_not_answered to listOf(1L))
+        loggedOut += 1
+        set(IOException()) shouldBe mapOf(MR.strings.login_title to listOf(1L))
+        said.size shouldBe 1
+        // The other got it each time
+        sent.size shouldBe 4
     }
 }

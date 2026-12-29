@@ -2,6 +2,9 @@ package neiro.track
 
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -13,7 +16,7 @@ class Touches {
     /** How often one came down. */
     var count = 0
         private set
-    var isDown = false
+    var isDown by mutableStateOf(false)
         private set
 
     private var isMoving = false

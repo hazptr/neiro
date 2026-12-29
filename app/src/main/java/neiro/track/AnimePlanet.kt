@@ -1,5 +1,6 @@
 package neiro.track
 
+import android.webkit.CookieManager
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -10,6 +11,8 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -116,7 +119,12 @@ class AnimePlanet(
 
     /** Takes the session the site's pages hold, or throws [AnimePlanetApi.SignedOut]. */
     @IgnorableReturnValue
-    suspend fun signIn(): String = api.refreshSession()
+    suspend fun signIn(): String {
+        val username = api.refreshSession()
+        // They are written out by themselves only some time later, and the app may be gone by then
+        withContext(Dispatchers.IO) { CookieManager.getInstance().flush() }
+        return username
+    }
 
     override suspend fun updateUserConfig() {
         api.refreshSession()
