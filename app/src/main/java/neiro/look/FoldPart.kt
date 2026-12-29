@@ -1,5 +1,6 @@
 package neiro.look
 
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import kotlin.math.ceil
 
 /**
@@ -10,6 +11,7 @@ internal class FoldPart private constructor(
     val rows: Int,
     private val first: Any,
     private val after: Any,
+    private val firstIndex: Int,
     private val guess: Int,
     private var known: Int,
     share: Float,
@@ -28,15 +30,32 @@ internal class FoldPart private constructor(
         return if (known > 0) known else guess
     }
 
-    override fun top(list: ListUnfolds): Float? {
-        val info = list.info ?: return null
-        val top = info.itemOf(first)?.offset ?: info.itemOf(after)?.let { it.offset - known } ?: return null
-        return (top - info.viewportStartOffset).toFloat()
+    override fun isOver(index: Int) = index >= rows
+
+    override fun startOf(index: Int, list: ListUnfolds): Int? {
+        if (index >= rows) return null
+        val info = list.info ?: return 0
+        val at = info.visibleItemsInfo.firstOrNull { it.index == firstIndex + index } ?: return 0
+        return top(info)?.let { at.offset - it } ?: 0
     }
 
+    private fun top(info: LazyListLayoutInfo): Int? =
+        info.itemOf(first)?.offset ?: info.itemOf(after)?.let { it.offset - known }
+
     companion object {
-        /** For [all] the rows there are, on their way in [unfolds]; null when there is nothing to see of it. */
-        fun of(all: Int, first: Any, after: Any, unfolds: ListUnfolds, isOpening: Boolean): FoldPart? {
+        /**
+         * For [all] the rows there are, on their way in [unfolds]: the first of them is or would be the item [at], and
+         * [rest] more follow at least. Null when there is nothing to see of it, or the list is too short without them.
+         */
+        fun of(
+            all: Int,
+            first: Any,
+            after: Any,
+            at: Int,
+            rest: Int,
+            unfolds: ListUnfolds,
+            isOpening: Boolean,
+        ): FoldPart? {
             val info = unfolds.info ?: return null
             val least = unfolds.leastRow
             if (least <= 0f) return null
@@ -45,16 +64,14 @@ internal class FoldPart private constructor(
                 val foot = info.viewportEndOffset - unfolds.room
                 val room = info.itemOf(after)?.let { foot - it.offset } ?: 0
                 val rows = ceil(room / least).toInt().coerceIn(1, all)
-                return FoldPart(rows, first, after, (rows * least).toInt(), known = 0, share = 0f)
+                return FoldPart(rows, first, after, at, (rows * least).toInt(), known = 0, share = 0f)
             }
-            val from = info.itemOf(first)
-            val seen = info.visibleItemsInfo.filter {
-                from != null &&
-                    it.index in from.index..<from.index + all
-            }
-            val rows = seen.size.coerceAtLeast(1)
-            val known = if (from == null) 0 else seen.last().run { offset + size } - from.offset
-            return FoldPart(rows, first, after, least.toInt(), known, share = 1f)
+            val from = info.itemOf(first) ?: return null
+            val next = from.index + all
+            if (!unfolds.reaches(from.offset, next..<next + rest)) return null
+            val seen = info.visibleItemsInfo.filter { it.index in from.index..<next }
+            val known = seen.last().run { offset + size } - from.offset
+            return FoldPart(seen.size, first, after, at, least.toInt(), known, share = 1f)
         }
     }
 }

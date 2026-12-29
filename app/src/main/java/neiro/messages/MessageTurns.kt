@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 
 /** Something said, [of] what was asked to be shown, for [left] ms more. */
 internal class Said(val of: Any, val text: String, var left: Long, val byAndroid: () -> Unit) {
-    /** Read out already, on a page before. */
+    /** Shown and read out already, on a page before. */
     var isReadOut = false
 }
 
@@ -22,7 +22,7 @@ internal interface MessageScreen<P> {
 
 /**
  * Whose turn it is: messages show one after another on the page in front. One that hasn't been there long enough when
- * that goes away waits for the next, and is Android's if none comes. Everything here is on one thread.
+ * that goes away waits for the next; what hasn't been seen at all is Android's if none comes. Everything here is on one thread.
  */
 internal class MessageTurns<P : Any>(
     private val scope: CoroutineScope,
@@ -134,7 +134,7 @@ internal class MessageTurns<P : Any>(
         val left = listOfNotNull(current) + waiting
         current = null
         waiting.clear()
-        left.forEach { it.byAndroid() }
+        left.filterNot { it.isReadOut }.forEach { it.byAndroid() }
     }
 
     private companion object {

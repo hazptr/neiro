@@ -240,6 +240,7 @@ fun libraryViewContent(
                 count = count,
                 pages = pages,
                 selecting = selecting,
+                searchHeight = searchHeight,
                 onSearchHeight = { searchHeight = it },
                 modifier = Modifier
                     .onSizeChanged { headerHeight = it.height }

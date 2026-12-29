@@ -67,7 +67,6 @@ import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookListHeading
 import neiro.look.pickedRow
-import neiro.look.turningColor
 import neiro.preview.ChapterCounts
 import neiro.preview.ChapterRow
 import neiro.preview.GroupCredit
@@ -152,16 +151,8 @@ fun ChapterLine(
     val colors = lookColors
     val isQuiet = read || row.locked
     // Told from the unread at a glance, also where the look's quiet text is nearly as light
-    val quiet = turningColor(if (read) colors.done else colors.mid)
-    val ink = turningColor(
-        if (!isQuiet) {
-            colors.ink
-        } else if (read) {
-            colors.done
-        } else {
-            colors.mid
-        },
-    )
+    val quiet = if (read) colors.done else colors.mid
+    val ink = if (isQuiet) quiet else colors.ink
     val name = remember(title, row.number) { titleWithout(title, row.number) }
     val shownDate = date.takeIf { row.isDated && it != stringResource(MR.strings.not_applicable) }
     // Without a name of its own its number is the title, and the rest one line beside it

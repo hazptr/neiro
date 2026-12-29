@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neiro.look.ListUnfolds
-import neiro.look.UnfoldPlace
 import neiro.look.UnfoldSlot
 
 /** What the popup under the cover asks. */
@@ -137,7 +136,6 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
     /** The row, and what MangaBaka does where that has no room in it. */
     val row = UnfoldSlot(hasRow)
     val line = UnfoldSlot(false)
-    val place = UnfoldPlace()
 
     var width by mutableIntStateOf(0)
 
@@ -152,7 +150,7 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
     inner class PopupPart(share: Float) : ListUnfolds.Part(share) {
         override fun height(list: ListUnfolds) = (open - closed).coerceAtLeast(0)
 
-        override fun top(list: ListUnfolds) = list.place?.let(place::topIn)?.plus(closed)
+        override fun isOver(index: Int) = true
 
         // Its start stays in sight
         override fun over(): Float {
@@ -163,16 +161,15 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
         }
     }
 
-    /** How much of the popup is in sight. */
-    var part: PopupPart? = null
-        private set
+    private var part: PopupPart? = null
 
-    fun move(page: PageTracking, unfolds: ListUnfolds) {
+    /** The popup, by [move], as [page] has it open or not. */
+    fun move(page: PageTracking, move: (ListUnfolds.Part, Boolean, () -> Unit) -> Unit) {
         val part = part ?: PopupPart(if (page.isOpen) 0f else 1f).also { part = it }
-        unfolds.move(part, page.isOpen) { page.gone() }
+        move(part, page.isOpen, page::gone)
     }
 
-    /** For a popup that was open before the page was made anew. */
+    /** How much of the popup is in sight; all of one that was open before the page was made anew. */
     fun share(page: PageTracking): Float =
         (part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }).share
 }

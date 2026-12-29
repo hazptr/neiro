@@ -46,7 +46,11 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) {
     var count = 0
     fun part(key: String, content: @Composable () -> Unit) {
-        item(key = key, contentType = key) { content() }
+        val isFirst = count == 0
+        item(key = key, contentType = key) {
+            // Under what unfolds in the header
+            if (isPane || isFirst) content() else Column(story.view.unfolds.lead) { content() }
+        }
         count++
     }
     if (isPane) {
@@ -81,6 +85,7 @@ fun storyItems(list: LazyListScope, story: Story, isPane: Boolean) = with(list) 
         }
     }
     story.view.chaptersAt = count
+    story.view.rows = story.rows.size
     story.view.lineAt = if (story.list.folded.isNotEmpty() || story.list.isLed) aboveLine else count
 }
 
@@ -96,7 +101,10 @@ fun storyTail(list: LazyListScope, story: Story) = with(list) {
             color = cover.container,
             isAtEnd = story.isAtEnd,
         )
-        Spacer(appLook.rail(rail, appLook.margin + RAIL).fillMaxWidth().height(appLook.railRoom))
+        Spacer(
+            story.view.unfolds.tail.then(appLook.rail(rail, appLook.margin + RAIL)).fillMaxWidth()
+                .height(appLook.railRoom),
+        )
     }
     story.view.unfolds.end(this)
 }
@@ -105,7 +113,11 @@ internal const val LINE_END = "story-line-end"
 
 /** What follows the last chapter. */
 fun storyEnd(list: LazyListScope, story: Story) = with(list) {
-    if (!story.isRead) item(key = "story-like-this", contentType = "story-like-this") { LikeThis(story) }
+    if (!story.isRead) {
+        item(key = "story-like-this", contentType = "story-like-this") {
+            Box(story.view.unfolds.tail) { LikeThis(story) }
+        }
+    }
     story.view.unfolds.end(this)
 }
 
@@ -114,8 +126,10 @@ fun storyEnd(list: LazyListScope, story: Story) = with(list) {
 fun StoryPane(story: Story) {
     Column(story.paneArrives()) {
         StoryHeader(story, isPane = true)
-        SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
-        LikeThis(story)
+        Column(story.view.paneUnfolds.lead) {
+            SeriesUpdateNotice(story.manga, story.state.isRefreshingData, story.actions.onRefresh)
+            LikeThis(story)
+        }
     }
 }
 

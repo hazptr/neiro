@@ -545,8 +545,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   in place of `Toast.makeText`, one line, so a new call needs nothing. `Messages` shows it in a window of its own over the
   `BaseActivity` in front, its sheets and dialogs, and moves it to the next one when that goes. It stays Android's toast
   while no window of the app is seen, and when none is in front for a second (a share sheet, a file picker). Material's
-  reader menu has `modifier = neiro.messages.messagesOverBar()` on its bottom column (`ReaderAppBars`), so messages stand
-  over it. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
+  reader menu has `modifier = neiro.messages.messagesOverThis()` on its bottom column (`ReaderAppBars`) and the page number
+  has it last, so messages stand over them. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
 - **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
   symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
@@ -584,22 +584,27 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - The reader and the WebView: `WindowMotion.open(this)` after Mihon's own transition in `onCreate` of `ReaderActivity`
     and `WebViewActivity`, `WindowMotion.close(this)` last in `finish`. Mihon's `shared_axis_x_*` stay and are never seen.
   - The status bar leaves once the reader is in (`neiro.reader.OpeningBars`): in `ReaderActivity` a field, a line in
-    `onCreate` before `setMenuVisibility`, `onEnterAnimationComplete`, and `hides()` in `setMenuVisibility`'s second `if`.
+    `onCreate` before `setMenuVisibility`, `onEnterAnimationComplete`, `hides()` in `setMenuVisibility`'s second `if`, and
+    `dispatchTouchEvent`, or a tap while the window slides is told from where the window is then.
+  - `PredictiveBackNavEntryDecorator`: `isClosing()` in place of its two conditions, and `before`. A Back during a push
+    left the page it goes back to faded out for good, as that one was leaving when the gesture began. Mihon has it too.
   - Sheets, menus and dialogs: Material's parts take `LookMotion.scheme`, which has no springs for what moves
     (`LookTheme`). `AlertDialog` is imported from `neiro.look` instead of `androidx.compose.material3` in every file that
     uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
     has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
-  - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads (`ListUnfolds`) and trays
-    (`TrayState`). No hook of its own: it comes with `story.listArrives`, `story.rows`, `storyEnd` and `storyTail`, so both
-    lists in `MangaScreen` have to keep them. `LibraryViewList` has its own copy of the two calls in Mihon's
+  - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads, what is under the cover and the queue's failed
+    chapters (`ListUnfolds`), and trays (`TrayState`). It comes with `story.listArrives`, `story.rows`, `storyEnd`, `storyTail` and `neiro.story.unfolding(this,
+    story)` before `sharedChapterItems`, so both lists in `MangaScreen` have to keep them. `TabbedDialog`'s pager has
+    `sizeOfTab(pagerState)` in place of `animateContentSize()`, or a sheet waits for that before it rises. `LibraryViewList` has its own copy of the two calls in Mihon's
     `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
   - Selecting (`neiro.selection`): `MangaBottomActionMenu` and `LibraryBottomActionMenu` begin with `chapterActions(...)` and
     `seriesActions(...)` and return, so Mihon's bars after them go unused; a new action there goes into these too. They lie
     in the place of the tabs, whose `HomeLayout` hears of it by `ShowBottomNavEvent`, or over `StoryFoot`, which stays.
     One header fades into the other: `HeaderColumn(modifier, isActionMode)` in place of `AppBar`'s `Column`, and
     `TurningScaffold` in place of Material's in presentation-core's `Scaffold.kt` (its parameters so far).
+    `LibrarySelectionToolbar`'s `AppBar` has `modifier = neiro.library.overSearch()`: the page doesn't make way for it.
     `Modifier.pickedRow` is what a picked row has, in `MigrateMangaScreen` and `ClearDatabaseScreen` in place of
     `selectedBackground`.
   - Downloads: `ChapterDownloadIndicator` begins with `neiro.downloads.downloadIndicator(...)` and returns, so Mihon's
@@ -829,8 +834,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `DownloadQueueScreen`: `topBar = withQueueLine(...)`, the button goes by `goesOn`, the menu by `isBlank`, Sort by
     whether there are sections, and `rememberFailedChapters` goes with the list. The view model is a parameter for the
     pictures.
-  - `DownloadQueueList`: `failed?.over(this)` and `failed?.after(this)` round the sections, and `isStill` on the progress
-    line. Its keys stay strings.
+  - `DownloadQueueList`: `failed?.over(this)` and `failed?.after(this)` round the sections, `isStill` on the progress
+    line, and `animateItemModifier = failed?.moving ?: Modifier.animateItem()` on both `ReorderableItem`s, or what is under
+    the failed chapters moves twice as those unfold. Its keys stay strings.
   - `Downloader`: no `notifier.onError` any more, `DownloadQueue.failed` notifies; `sayPaused` in place of
     `notifier.onPaused`; what leaves the queue is NOT_DOWNLOADED also when it had failed.
   - `DownloadManager.downloadChapters` has `isAsked`, false for downloads ahead in `ReaderViewModel` and for new chapters
@@ -1010,8 +1016,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `UnderCover` the row under the cover, `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack`
   the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
   page has opened, the only place that may: until then the page keeps the row's room and reads nothing. What unfolds
-  goes through `ListUnfolds` (`neiro.look`), on a tablet's pane through `PaneUnfolds`: the list has its room from the
-  first frame, and is drawn further up until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one
+  goes through `ListUnfolds` (`neiro.look`), of which a tablet's pane has its own (`StoryView.across`): it has its room from the
+  first frame, and each part of the page under it moves by its own layer until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one
   `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
   only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
   would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores
@@ -1091,7 +1097,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **One loading sign from the tap to the page:** each look's is a `LoadingMark` (`neiro.look.Loading.kt`, `LineLoadingMark`,
   `CutLoadingMark`; Material's is `LoadingRing`), drawn by the uptime clock, so one goes on where another stopped. The
   hooks, all in `neiro.reader.ReaderLoading.kt`: `ChapterLoading` for `LoadingScreen` (before the
-  `if`, as it stays until a page's own sign is drawn) and `SmallLoading` for the dialog's
+  `if`, as it stays until a page's own sign is drawn or replaced: `ProgressPage.cleanup`) and `SmallLoading` for the dialog's
   `CircularProgressIndicator` in `ReaderActivity`, `SmallLoading` in `ReaderTransitionPage`, `PageLoading` for both
   `CombinedCircularProgressIndicator`s of `ReaderChromePages`' `ProgressPage`, `PageLoadingView` above, which `PagerPageHolder.setImage`
   also makes for a page that is there already. It is in the middle

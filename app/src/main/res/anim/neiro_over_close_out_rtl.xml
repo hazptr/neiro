@@ -3,7 +3,7 @@
     <translate
         android:duration="200"
         android:fromXDelta="0"
-        android:interpolator="@interpolator/neiro_over"
+        android:interpolator="@interpolator/neiro_over_close"
         android:toXDelta="-12%p" />
     <alpha
         android:duration="50"

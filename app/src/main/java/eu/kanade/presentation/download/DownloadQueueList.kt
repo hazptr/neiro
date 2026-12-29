@@ -156,7 +156,12 @@ fun DownloadQueueList(
         failed?.over(this)
         sectionsState.forEach { section ->
             item(key = section.key) {
-                ReorderableItem(reorderableState, section.key, enabled = draggingSectionId == null) { isDragging ->
+                ReorderableItem(
+                    state = reorderableState,
+                    key = section.key,
+                    enabled = draggingSectionId == null,
+                    animateItemModifier = failed?.moving ?: Modifier.animateItem(),
+                ) { isDragging ->
                     DownloadQueueHeader(
                         section = section,
                         isDragging = isDragging,
@@ -174,6 +179,7 @@ fun DownloadQueueList(
                         state = reorderableState,
                         key = download.key,
                         enabled = draggingSectionId == null || draggingSectionId == section.id,
+                        animateItemModifier = failed?.moving ?: Modifier.animateItem(),
                     ) { isDragging ->
                         DownloadQueueItem(
                             download = download,

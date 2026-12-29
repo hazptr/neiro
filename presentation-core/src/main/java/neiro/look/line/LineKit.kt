@@ -29,8 +29,6 @@ val LineThin = 1.5.dp
 /** The space at the sides of a screen. */
 val LineMargin = 20.dp
 
-const val LINE_MOVE_MS = 260
-
 /** A swell's way along the line while something is worked on. */
 internal const val LINE_WORK_MS = 900
 

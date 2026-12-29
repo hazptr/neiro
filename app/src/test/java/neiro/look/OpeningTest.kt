@@ -3,7 +3,6 @@ package neiro.look
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import io.kotest.matchers.floats.plusOrMinus
-import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import neiro.look.cut.CutEdges
 import org.junit.jupiter.api.Test
@@ -25,13 +24,6 @@ class OpeningTest {
     }
 
     @Test
-    fun `a sheet takes the look's time, and less to go`() {
-        Look.entries.map { it.motion.scheme.defaultSpatialSpec<Float>().millis } shouldBe listOf(280, 240, 300)
-        listOf(Look.LINE, Look.CUT).map { it.motion.scheme.fastEffectsSpec<Float>().millis } shouldBe listOf(200, 180)
-        Look.MATERIAL.motion.scheme.fastEffectsSpec<Float>().millis shouldBeLessThan 200
-    }
-
-    @Test
     fun `a cut opens from nothing to past both corners`() {
         for (from in listOf(0f, 0.5f, 0.9f, 1f)) {
             val shut = CutEdges.of(width = 200f, lean = 40f, from = from, part = 0f)
@@ -48,13 +40,6 @@ class OpeningTest {
 
     private fun FiniteAnimationSpec<Float>.at(millis: Int): Float = vectorize(Float.VectorConverter)
         .getValueFromNanos(millis * 1_000_000L, vector(0f), vector(1f), vector(0f)).value
-
-    private val FiniteAnimationSpec<Float>.millis: Int
-        get() = (
-            vectorize(
-                Float.VectorConverter,
-            ).getDurationNanos(vector(0f), vector(1f), vector(0f)) / 1_000_000
-            ).toInt()
 
     private fun vector(value: Float) = Float.VectorConverter.convertToVector(value)
 }

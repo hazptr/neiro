@@ -179,7 +179,7 @@ internal fun hasClock(): Boolean = LocalPaneWidth.current == null
 fun overPane(story: Story): Modifier = Modifier.underClock(clockHeight()).besideChapters(story.isAtEnd)
 
 /** The page knows it only as high as the [clock], so what is under it stays where it is when it comes. */
-private fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->
     val bar = measurable.measure(constraints)
     layout(bar.width, minOf(bar.height, clock.roundToPx())) { bar.place(0, 0) }
 }

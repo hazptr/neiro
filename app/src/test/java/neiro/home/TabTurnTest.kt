@@ -98,9 +98,11 @@ class TabTurnTest {
         turn.start(Browse, HomeRoute, words)
         turn.left shouldBe Library
         turn.seen shouldBe 1f
+        turn.isGoing(Library) shouldBe false
         turn.start(HomeRoute, Library, words)
         turn.left shouldBe HomeRoute
         turn.seen shouldBe 0f
+        turn.isGoing(HomeRoute) shouldBe true
         pinned shouldBe setOf(HomeRoute)
     }
 

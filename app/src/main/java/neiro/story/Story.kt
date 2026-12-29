@@ -34,7 +34,6 @@ import neiro.home.HomePreferences
 import neiro.look.BarScroll
 import neiro.look.FoldPart
 import neiro.look.ListUnfolds
-import neiro.look.PaneUnfolds
 import neiro.look.SeriesOpening
 import neiro.look.UnfoldPlace
 import neiro.look.hasColumns
@@ -220,7 +219,7 @@ internal class StoryView(
         private set
 
     /** What is on its way open or shut among the chapters. */
-    val unfolds = ListUnfolds { list }
+    val unfolds = ListUnfolds({ list }) { list?.layoutInfo }
 
     fun openFold() {
         foldOpen = true
@@ -229,15 +228,27 @@ internal class StoryView(
 
     fun toggleFold(chapters: StoryList) {
         val isOpening = !foldOpen
+        unfolds.settle { it !is FoldPart }
         val part = unfolds.parts.firstNotNullOfOrNull { it as? FoldPart }
-            ?: chapters.foldPart(unfolds, isOpening)?.also { cut = it.rows }
+            ?: chapters.foldPart(unfolds, chaptersAt, isOpening)?.also { cut = it.rows }
         foldOpen = isOpening
         isFoldListed = true
         val onEnd = {
             isFoldListed = foldOpen
+            if (foldOpen) keepPlaceUncut(chapters)
             cut = null
         }
-        if (part == null) onEnd() else unfolds.move(part, isOpening, onEnd)
+        if (part == null) onEnd() else unfolds.move(part, isOpening, onEnd = onEnd)
+    }
+
+    /** All of [chapters] come back in the fold: a list flung past it meanwhile finds its row only near where that was. */
+    private fun keepPlaceUncut(chapters: StoryList) {
+        val list = list ?: return
+        val more = chapters.rows - (cut ?: return)
+        val first = list.layoutInfo.visibleItemsInfo.firstOrNull() ?: return
+        if (more > 0 && first.index >= chaptersAt + chapters.rows - more) {
+            list.requestScrollToItem(first.index + more, -first.offset)
+        }
     }
 
     /** Whether the Groups sheet is open, and the group it opens at. */
@@ -263,28 +274,34 @@ internal class StoryView(
     /** Whether they are listed: until they are shut. */
     fun lists(uploads: SeriesUploads): Boolean = isOpen(uploads) || partOf(uploads) != null
 
-    private fun partOf(uploads: SeriesUploads) = unfolds.parts.firstNotNullOfOrNull { part ->
+    fun partOf(uploads: SeriesUploads): UploadsPart? = unfolds.parts.firstNotNullOfOrNull { part ->
         (part as? UploadsPart)?.takeIf { uploads.all.any { it.id in part.ids } }
     }
 
     private val places = HashMap<Long, UnfoldPlace>()
 
-    /** Where they are in the list. */
+    /** How high they are in the list. */
     fun placeOf(uploads: SeriesUploads): UnfoldPlace = places.getOrPut(uploads.all.minOf { it.id }, ::UnfoldPlace)
 
     fun toggle(uploads: SeriesUploads) {
         val ids = uploads.all.mapTo(HashSet()) { it.id }
         val isOpening = !isOpen(uploads)
-        val part = partOf(uploads) ?: UploadsPart(ids, placeOf(uploads), if (isOpening) 0f else 1f)
+        // The rows are about to be others then
+        val isFolding = unfolds.parts.any { it is FoldPart }
+        unfolds.settle { it is FoldPart }
+        val part = partOf(uploads)
+            ?: UploadsPart.of(ids, placeOf(uploads), unfolds, chapterItems, isOpening).takeUnless { isFolding }
         val _ = if (isOpening) opened.addAll(ids) else opened.removeAll(ids)
-        unfolds.move(part, isOpening)
+        if (part != null) unfolds.move(part, isOpening)
     }
 
     /** Where the cover is with the list at its top, in root pixels. */
     var frame by mutableStateOf(Rect.Zero)
 
-    /** Where the first chapter is in the list. */
+    /** Where the first chapter is in the list, and how many rows there are. */
     var chaptersAt = 0
+    var rows = 0
+    private val chapterItems get() = chaptersAt..<chaptersAt + rows
 
     /** Where the chapters' line starts in the list. */
     var lineAt = 0
@@ -299,10 +316,24 @@ internal class StoryView(
     fun trackSlot(hasRow: Boolean): TrackSlot =
         track ?: TrackSlot(hasRow, foot = { footHeight.toFloat() }, bar = { barHeight }).also { track = it }
 
-    val paneUnfolds = PaneUnfolds { pane }
+    val paneUnfolds = ListUnfolds({ pane }) { null }
 
     /** [unfolds] of the side the series is on. */
     val across: ListUnfolds get() = if (pane != null) paneUnfolds else unfolds
+
+    /** Opens or shuts [part] of the series, over the chapters: at once where that isn't seen, or would pull the page down. */
+    fun moveHeader(part: ListUnfolds.Part, isOpening: Boolean, onEnd: () -> Unit) {
+        val isSeen = scrolled() != Float.MAX_VALUE && (isOpening || fillsWithout(part.height(across)))
+        across.move(part, isOpening, isAtOnce = !isSeen, onEnd)
+    }
+
+    /** Whether the page stays where it is when it gets lower by [height] pixels over the chapters. */
+    private fun fillsWithout(height: Int): Boolean {
+        pane?.let { return it.value == 0 || it.value <= it.maxValue - height }
+        val last = chapterItems.last
+        val seen = unfolds.info?.visibleItemsInfo?.lastOrNull { it.index <= last } ?: return false
+        return unfolds.reaches(seen.offset + seen.size - height, maxOf(seen.index + 1, chaptersAt)..last)
+    }
 
     /** How high [StoryFoot] is, in pixels. */
     var footHeight by mutableIntStateOf(0)
@@ -342,7 +373,8 @@ internal class StoryView(
         return when {
             layout.totalItemsCount <= chaptersAt -> null
             seen.index > lineAt -> Float.NEGATIVE_INFINITY
-            else -> rows.firstOrNull { it.index == lineAt }?.let { it.offset + it.size / 2f - foot }
+            else -> rows.firstOrNull { it.index == lineAt }
+                ?.let { it.offset + it.size / 2f - foot - unfolds.up(ListUnfolds.LEAD) }
                 ?: Float.POSITIVE_INFINITY
         }?.let { start ->
             val last = if (end.key == LINE_END) end.offset + end.size - foot - unfolds.up() else Float.POSITIVE_INFINITY

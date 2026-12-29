@@ -91,6 +91,7 @@ import neiro.gestures.Gesture
 import neiro.home.HomeMenu
 import neiro.home.HomeMenuItem
 import neiro.look.HeaderTitle
+import neiro.look.ListUnfolds
 import neiro.look.LocalCoversFly
 import neiro.look.appLook
 import neiro.look.coverLands
@@ -175,7 +176,7 @@ internal fun StoryHeader(story: Story, isPane: Boolean) {
         ) { shown ->
             Column(Modifier.padding(top = clock + COVER_TOP)) {
                 HeaderText(story, shown, isPane, isIn = transition.targetState == EnterExitState.Visible)
-                Links(shown.links)
+                Box(story.view.across.lead) { Links(shown.links) }
             }
         }
         HeaderCover(story, Modifier.padding(start = appLook.margin, top = clock + COVER_TOP))
@@ -395,8 +396,13 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
             }
             tracking.forEach { it.placeRelative(0, foot) }
             y = belowTop
+            val unfolds = story.view.across
             below.forEach {
-                it.placeRelative(0, y)
+                if (unfolds.isMoving) {
+                    it.placeRelativeWithLayer(0, y) { translationY = -unfolds.up(ListUnfolds.LEAD) }
+                } else {
+                    it.placeRelative(0, y)
+                }
                 y += it.height + gap
             }
             menu.placeRelative(start, foot)

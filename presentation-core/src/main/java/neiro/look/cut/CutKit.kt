@@ -35,6 +35,7 @@ import neiro.look.LoadingFill
 import neiro.look.LoadingMark
 import neiro.look.LookColors
 import neiro.look.LookEasing
+import neiro.look.LookMotion
 import neiro.look.fromStart
 import neiro.look.partOf
 import kotlin.math.min
@@ -47,9 +48,7 @@ val Gutter = 4.dp
 /** The page's side margin. */
 val PageMargin = 16.dp
 
-const val CUT_MS = 200
-
-fun <T> cutSpec(millis: Int = CUT_MS): TweenSpec<T> = tween(millis, easing = LookEasing)
+fun <T> cutSpec(millis: Int = LookMotion.CUT_MS): TweenSpec<T> = tween(millis, easing = LookEasing)
 
 /** A panel's fill where nothing is picked; lets what it lies on through, so it shows on the page and on a sheet. */
 val LookColors.tone: Color get() = ink.copy(alpha = 0.1f)

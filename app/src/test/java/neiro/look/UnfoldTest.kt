@@ -1,54 +1,131 @@
 package neiro.look
 
-import io.kotest.matchers.collections.shouldContainExactly
+import androidx.compose.runtime.BroadcastFrameClock
+import io.kotest.matchers.floats.shouldBeGreaterThan
+import io.kotest.matchers.floats.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 class UnfoldTest {
+    private val clock = BroadcastFrameClock()
+    private var now = 0L
+    private var ends = 0
 
-    @Test
-    fun `what follows is drawn right under what is open`() {
-        bandsOf(listOf(Gap(top = 300f, height = 400f, share = 0.25f)), height = 1000f) shouldContainExactly listOf(
-            Band(top = 0f, foot = 400f, up = 0f, share = 0.25f),
-            Band(top = 400f, foot = 1000f, up = 300f, share = 1f),
-        )
+    /** 400 high, over the rows from the third on. */
+    private class Tray(share: Float) : ListUnfolds.Part(share) {
+        override fun height(list: ListUnfolds) = 400
+        override fun isOver(index: Int) = index > 2
+    }
+
+    private fun TestScope.unfolds(items: List<Item> = emptyList(), foot: Int = 1000) =
+        ListUnfolds { Layout(items, foot) }.apply {
+            begin(CoroutineScope(backgroundScope.coroutineContext + clock), LookMotion(), leastRow = 50f)
+        }
+
+    private fun TestScope.frames(count: Int) = repeat(count) {
+        runCurrent()
+        clock.sendFrame(now)
+        now += 16_000_000
+        runCurrent()
     }
 
     @Test
-    fun `it is where it was at first and in its place at last`() {
-        bandsOf(listOf(Gap(300f, 400f, 0f)), 1000f).last() shouldBeBand Band(300f, 1000f, up = 400f, share = 1f)
-        bandsOf(listOf(Gap(300f, 400f, 1f)), 1000f).last() shouldBeBand Band(700f, 1000f, up = 0f, share = 1f)
+    fun `it opens to its place and is on its way until then`() = runTest {
+        val unfolds = unfolds()
+        val tray = Tray(share = 0f)
+        unfolds.move(tray, isOpening = true) { ends++ }
+        unfolds.up() shouldBe 400f
+        frames(5)
+        unfolds.isMoving shouldBe true
+        unfolds.up() shouldBeLessThan 400f
+        frames(30)
+        unfolds.isMoving shouldBe false
+        tray.share shouldBe 1f
+        ends shouldBe 1
     }
 
     @Test
-    fun `two on their way add up`() {
-        val gaps = listOf(Gap(600f, 100f, 0f), Gap(100f, 200f, 0.5f))
-        bandsOf(gaps, 1000f) shouldContainExactly listOf(
-            Band(0f, 200f, 0f, 0.5f),
-            Band(200f, 500f, 100f, 0f),
-            Band(500f, 1000f, 200f, 1f),
-        )
-    }
-
-    @Test
-    fun `one that began over the screen or is in another keeps the rest in order`() {
-        val gaps = listOf(Gap(-500f, 400f, 0.5f), Gap(-400f, 100f, 0f))
-        bandsOf(gaps, 1000f) shouldContainExactly listOf(
-            Band(0f, 0f, 0f, 0.5f),
-            Band(0f, 1000f, 200f, 1f),
-        )
-    }
-
-    @Test
-    fun `something is there until it is shut, at once where no page is shown`() {
-        val unfolds = PaneUnfolds { null }
-        val slot = UnfoldSlot(isThere = false)
-        slot.show(true, unfolds)
-        slot.isListed shouldBe true
-        slot.show(false, unfolds)
-        slot.isListed shouldBe false
+    fun `turned round it goes back from where it is`() = runTest {
+        val unfolds = unfolds()
+        val tray = Tray(share = 0f)
+        var hasOpened = false
+        unfolds.move(tray, isOpening = true) { hasOpened = true }
+        frames(5)
+        val half = tray.share
+        unfolds.move(tray, isOpening = false) { ends++ }
+        tray.share shouldBe half
+        frames(2)
+        tray.share shouldBeLessThan half
+        tray.share shouldBeGreaterThan 0f
+        frames(30)
+        hasOpened shouldBe false
+        ends shouldBe 1
         unfolds.isMoving shouldBe false
     }
 
-    private infix fun Band.shouldBeBand(other: Band) = listOf(this) shouldContainExactly listOf(other)
+    @Test
+    fun `settled it is at its end at once, and only once`() = runTest {
+        val unfolds = unfolds()
+        val (one, other) = List(2) { Tray(share = 0f) }
+        unfolds.move(one, isOpening = true) { ends++ }
+        unfolds.move(other, isOpening = true)
+        frames(3)
+        unfolds.settle { it === one }
+        ends shouldBe 1
+        unfolds.parts.single() shouldBe other
+        frames(30)
+        ends shouldBe 1
+    }
+
+    @Test
+    fun `without a page there is no way to go`() {
+        ListUnfolds { null }.move(Tray(share = 0f), isOpening = true) { ends++ }
+        ends shouldBe 1
+    }
+
+    @Test
+    fun `it knows whether the rest still fills the screen`() = runTest {
+        // What isn't seen is as low as a row can be
+        val unfolds = unfolds(listOf(Item(3, 700, 100), Item(4, 800, 200)))
+        unfolds.reaches(top = 700, after = 3..4) shouldBe true
+        unfolds.reaches(top = 600, after = 3..4) shouldBe false
+        unfolds.reaches(top = 600, after = 3..5) shouldBe false
+        unfolds.reaches(top = 600, after = 3..6) shouldBe true
+        unfolds.reaches(top = 1000, after = 3..<3) shouldBe true
+    }
+
+    @Test
+    fun `at its top the list stays however little is left`() = runTest {
+        unfolds(listOf(Item(0, 0, 500))).reaches(top = 100, after = 1..1) shouldBe true
+        unfolds(listOf(Item(0, -20, 500))).reaches(top = 100, after = 1..1) shouldBe false
+    }
+
+    @Test
+    fun `one that goes at once is at its end`() = runTest {
+        val unfolds = unfolds()
+        val tray = Tray(share = 1f)
+        unfolds.move(tray, isOpening = false, isAtOnce = true) { ends++ }
+        tray.share shouldBe 0f
+        unfolds.isMoving shouldBe false
+        ends shouldBe 1
+    }
+
+    @Test
+    fun `a slot over the rows moves all of them and is there until it is shut`() = runTest {
+        val unfolds = unfolds()
+        val slot = UnfoldSlot(isThere = false)
+        slot.show(true) { part, isOpening, onEnd -> unfolds.move(part, isOpening, onEnd = onEnd) }
+        slot.isListed shouldBe true
+        slot.part!!.isOver(ListUnfolds.LEAD) shouldBe true
+        frames(30)
+        slot.part shouldBe null
+        slot.show(false) { part, isOpening, onEnd -> unfolds.move(part, isOpening, onEnd = onEnd) }
+        slot.isListed shouldBe true
+        frames(30)
+        slot.isListed shouldBe false
+    }
 }

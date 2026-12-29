@@ -60,7 +60,7 @@ internal fun FootAction(
 ) {
     if (side == null) return
     val corner = if (isEnd) foot.endCorner else foot.startCorner
-    val color = turningColor(if (side.active) active else MaterialTheme.colorScheme.onBackground)
+    val color = if (side.active) active else MaterialTheme.colorScheme.onBackground
     Box(modifier.width(width + corner)) {
         Column(
             modifier = Modifier

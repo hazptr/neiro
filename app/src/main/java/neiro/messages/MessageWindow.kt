@@ -9,7 +9,8 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -21,12 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -40,23 +42,49 @@ import tachiyomi.core.common.util.system.logcat
 
 /**
  * A window for messages at the foot of [activity], over its sheets and dialogs. As Android's toasts it lets touches
- * through and takes no focus. [onGone] is called when a message has gone and none has come.
+ * through and takes no focus. It is as high as the page's, so a message moves inside it: Android would have the window
+ * itself glide after its place. [onGone] is called when a message has gone and none has come.
  */
 internal class MessageWindow(val activity: BaseActivity, private val onGone: (MessageWindow) -> Unit) {
     private val decor = activity.window.decorView
     private var text by mutableStateOf<String?>(null)
     private var view: View? = null
 
-    // Up from the foot, over whatever comes; never down again under someone's eyes
+    /** What it stands on: over whatever comes, and never down again under someone's eyes, but for the keyboard. */
+    private var foot by mutableIntStateOf(0)
+    private var bars = 0
+
+    /** How high the keyboard is now, on its way up or down. */
+    private var keyboard = 0
+    private var isKeyboardMoving = false
+
     private val follows = ViewTreeObserver.OnPreDrawListener {
-        val view = view
-        val foot = foot()
-        val place = view?.layoutParams as? LayoutParams
-        if (place != null && view.isAttachedToWindow && foot > place.y) {
-            place.y = foot
-            activity.windowManager.updateViewLayout(view, place)
-        }
+        follow()
         true
+    }
+    private val withKeyboard = object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+        override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+            if (animation.isKeyboards()) isKeyboardMoving = true
+        }
+
+        override fun onProgress(
+            insets: WindowInsetsCompat,
+            runningAnimations: List<WindowInsetsAnimationCompat>,
+        ): WindowInsetsCompat {
+            if (runningAnimations.any { it.isKeyboards() }) {
+                keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                follow()
+            }
+            return insets
+        }
+
+        override fun onEnd(animation: WindowInsetsAnimationCompat) {
+            if (!animation.isKeyboards()) return
+            isKeyboardMoving = false
+            follow()
+        }
+
+        private fun WindowInsetsAnimationCompat.isKeyboards() = typeMask and WindowInsetsCompat.Type.ime() != 0
     }
     private val staysOnTop = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
         if (!hasFocus && text != null && isCovered()) {
@@ -85,11 +113,24 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
             setViewTreeViewModelStoreOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
             setComposeContent {
-                ComesAndGoes(text, Modifier.fillMaxWidth(), Alignment.BottomCenter, { onGone(this@MessageWindow) }) {
+                ComesAndGoes(
+                    text,
+                    Modifier.fillMaxSize().offset { IntOffset(0, -foot) },
+                    Alignment.BottomCenter,
+                    { onGone(this@MessageWindow) },
+                ) {
                     Toast(AnnotatedString(it), Modifier.toastPlace(), action = null, onAction = {}, onClose = null)
                 }
             }
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // Else it would end over Android's bar
+            @Suppress("DEPRECATION")
+            new.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        }
+        bars = 0
+        follow()
         try {
             activity.windowManager.addView(new, params())
         } catch (e: WindowManager.BadTokenException) {
@@ -100,6 +141,7 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
         view = new
         decor.viewTreeObserver.addOnPreDrawListener(follows)
         decor.viewTreeObserver.addOnWindowFocusChangeListener(staysOnTop)
+        ViewCompat.setWindowInsetsAnimationCallback(decor, withKeyboard)
         return true
     }
 
@@ -108,13 +150,16 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
         view = null
         decor.viewTreeObserver.removeOnPreDrawListener(follows)
         decor.viewTreeObserver.removeOnWindowFocusChangeListener(staysOnTop)
+        ViewCompat.setWindowInsetsAnimationCallback(decor, null)
+        isKeyboardMoving = false
         activity.windowManager.removeViewImmediate(old)
         old.disposeComposition()
     }
 
     private fun params() = LayoutParams(
         LayoutParams.MATCH_PARENT,
-        LayoutParams.WRAP_CONTENT,
+        // Not all of the screen by name: such a window would have a say in the colours of Android's bars
+        decor.height,
         // A window of its own, as a dialog's: one that belongs to the page's would be under those
         LayoutParams.TYPE_APPLICATION,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -125,7 +170,6 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
     ).apply {
         title = "Message"
         gravity = Gravity.BOTTOM
-        y = foot()
         softInputMode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -134,13 +178,14 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
         }
     }
 
-    /** What it stands on: the keyboard, the page's bar or Android's, also while that is hidden. */
-    private fun foot(): Int {
+    /** The keyboard, the page's bar or Android's, also while that is hidden. */
+    private fun follow() {
         val insets = ViewCompat.getRootWindowInsets(decor)
-        val bars = insets?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        val keyboard = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+        val android = insets?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
         val under = feet.filter { it.activity === activity }.maxOfOrNull { it.height() } ?: 0
-        return maxOf(bars, keyboard, under)
+        bars = maxOf(bars, android, under)
+        if (!isKeyboardMoving) keyboard = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+        foot = maxOf(bars, keyboard)
     }
 
     /** Whether a dialog or a sheet has opened since. */
@@ -166,20 +211,12 @@ internal fun MessagesOver(height: () -> Int) {
     }
 }
 
-/** Goes on a bar at the foot of a page: messages are over it. */
+/** Goes on what lies over a page's foot while it [isThere]: messages are over it, also on its way in. */
 @Composable
-internal fun messagesOverBar(): Modifier {
-    val height = remember { mutableIntStateOf(0) }
-    MessagesOver { height.intValue }
-    return Modifier.onSizeChanged { height.intValue = it.height }
-}
-
-/** Goes on what floats over a page while it [isThere]: messages are over it. */
-@Composable
-internal fun messagesOverThis(isThere: Boolean): Modifier {
+internal fun messagesOverThis(isThere: Boolean = true): Modifier {
     val height = remember { mutableIntStateOf(0) }
     MessagesOver { if (isThere) height.intValue else 0 }
-    return Modifier.onPlaced {
+    return Modifier.onGloballyPositioned {
         height.intValue = it.findRootCoordinates().size.height - it.positionInRoot().y.toInt()
     }
 }

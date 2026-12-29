@@ -12,7 +12,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
@@ -29,7 +28,6 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import neiro.look.LookMotion.Companion.SWAP_MS
 
 // While something is picked a page has another header. It is seen better and better over the one it stands in for, and
@@ -159,19 +157,16 @@ private class HeaderNode(private val turn: HeaderTurn, private val whilePicking:
     }
 
     private fun begin() {
-        val isStill = coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f
         // From where the one before had got to
         val from = turn.leaving?.left() ?: 0f
         turn.leaving?.stop()
-        seen = if (isStill || turn.plain == null) 1f else from
+        seen = if (turn.plain == null) 1f else from
         if (seen == 1f) return
-        coroutineScope.launch {
-            eachFrame { millis ->
-                seen = (seen + millis / SWAP_MS).coerceAtMost(1f)
-                invalidateDraw()
-                seen < 1f
-            }
+        val job = eachDraw { millis ->
+            seen = (seen + millis / SWAP_MS).coerceAtMost(1f)
+            seen < 1f
         }
+        if (job == null) seen = 1f
     }
 
     override fun onDetach() {
@@ -219,19 +214,17 @@ private class LeavingNode(private val turn: HeaderTurn) : Modifier.Node(), DrawM
 
     fun start(picture: Picture, from: Float) {
         stop()
-        if (coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return
-        this.picture = picture
         seen = from
-        invalidateDraw()
-        job = coroutineScope.launch {
-            eachFrame { millis ->
-                seen -= millis / SWAP_MS
-                invalidateDraw()
-                seen > 0f
-            }
+        val atEnd = suspend {
             job = null
             stop()
         }
+        job = eachDraw(atEnd) { millis ->
+            seen -= millis / SWAP_MS
+            seen > 0f
+        } ?: return
+        this.picture = picture
+        invalidateDraw()
     }
 
     /** How much of it is still seen. */

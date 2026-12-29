@@ -57,6 +57,7 @@ import mihon.icons.materialsymbols.rounded.Refresh
 import neiro.home.isCurrentTab
 import neiro.look.FoldPart
 import neiro.look.ListUnfolds
+import neiro.look.UnfoldingRows
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
@@ -78,7 +79,7 @@ class FailedChapters internal constructor(
 
     private val isOpen get() = choice.value ?: page.sections.isEmpty()
 
-    private val unfolds = ListUnfolds { list }
+    private val unfolds = ListUnfolds { list.layoutInfo }
 
     /** Whether its rows are listed, which they are until they are shut, and how many while it moves. */
     private var isMoving by mutableStateOf(false)
@@ -96,10 +97,14 @@ class FailedChapters internal constructor(
 
     private fun toggle() {
         val isOpening = !isOpen
+        val all = page.failed.sumOf { it.downloads.size + 1 }
         val part = unfolds.parts.firstOrNull() ?: FoldPart.of(
-            all = page.failed.sumOf { it.downloads.size + 1 },
+            all = all,
             first = "$KEY-why-0",
             after = END,
+            at = 1,
+            // Without the head and what is after them, which is lower than a row
+            rest = list.layoutInfo.totalItemsCount - all - 2,
             unfolds = unfolds,
             isOpening = isOpening,
         )?.also { cut = it.rows }
@@ -118,9 +123,12 @@ class FailedChapters internal constructor(
         item(key = KEY, contentType = KEY) {
             Head(page.failedCount, isOpen, ::toggle, onRemove = { onRemove(all()) }, onRetry = { onRetry(all()) })
         }
-        if (isOpen || isMoving) rows(cut ?: Int.MAX_VALUE)
+        if (isOpen || isMoving) UnfoldingRows(this, unfolds).rows(cut ?: Int.MAX_VALUE)
         item(key = END, contentType = END) { Spacer(Modifier.height(8.dp)) }
     }
+
+    /** Goes on what follows in place of its own motion while they unfold, as that would run after them; else null. */
+    val moving: Modifier? get() = if (unfolds.isMoving) unfolds.tail else null
 
     /** After everything in the [scope]. */
     fun after(scope: LazyListScope) = unfolds.end(scope)

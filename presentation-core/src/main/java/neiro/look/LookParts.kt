@@ -207,8 +207,14 @@ abstract class LookParts {
     open fun toast(hasAction: Boolean): ToastStyle {
         val shape = RoundedCornerShape(16.dp)
         return ToastStyle(
-            whole = Modifier.shadow(3.dp, shape).background(lookColors.panel, shape).clip(shape),
+            // A sheet it lies over has the panel's colour
+            whole = Modifier.shadow(
+                3.dp,
+                shape,
+            ).background(MaterialTheme.colorScheme.inverseSurface, shape).clip(shape),
             opening = remember { FadeIn(LookMotion.UNCOVER_MS) },
+            ink = MaterialTheme.colorScheme.inverseOnSurface,
+            accent = MaterialTheme.colorScheme.inversePrimary,
         )
     }
 
@@ -266,7 +272,7 @@ abstract class LookParts {
 
 /**
  * [whole] goes round a message and its action, [message] and [action] on each; the action is [actionWidth] wide at least.
- * It comes by [opening].
+ * It comes by [opening]. Its text is [ink] and its action [accent], unspecified for the look's.
  */
 class ToastStyle(
     val whole: Modifier,
@@ -274,6 +280,8 @@ class ToastStyle(
     val message: Modifier = Modifier,
     val action: Modifier = Modifier,
     val actionWidth: Dp = 48.dp,
+    val ink: Color = Color.Unspecified,
+    val accent: Color = Color.Unspecified,
 )
 
 /** [modifier] goes on the field, which is [margin] from the sides. */
@@ -304,7 +312,6 @@ enum class LookIcon {
     BOOKMARK,
     FAVOURITE,
     BACK,
-    CHECK,
 }
 
 internal val LocalLookParts = staticCompositionLocalOf { Look.MATERIAL.style.parts }

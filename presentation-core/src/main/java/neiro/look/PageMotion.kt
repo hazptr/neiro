@@ -3,6 +3,7 @@ package neiro.look
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -36,11 +37,11 @@ class PageMotion internal constructor(private val move: PageMove, private val to
 
     fun close(): ContentTransform = when (move) {
         PageMove.BESIDE ->
-            slideInHorizontally(slides(PageMove.CLOSE_MS)) { -it * toEnd } togetherWith
-                slideOutHorizontally(slides(PageMove.CLOSE_MS)) { it * toEnd }
+            slideInHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { -it * toEnd } togetherWith
+                slideOutHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { it * toEnd }
         PageMove.OVER ->
             EnterTransition.None togetherWith
-                slideOutHorizontally(slides(PageMove.CLOSE_MS)) { near } +
+                slideOutHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { near } +
                 fadeOut(clears(after = PageMove.CLOSE_MS - PageMove.CLEAR_MS))
     }
 
@@ -59,7 +60,8 @@ class PageMotion internal constructor(private val move: PageMove, private val to
     fun within(from: Int, to: Int): ContentTransform =
         (if (to >= from) open() else close()).apply { targetContentZIndex = to.toFloat() }
 
-    private fun slides(millis: Int): FiniteAnimationSpec<IntOffset> = tween(millis, easing = move.easing)
+    private fun slides(millis: Int, easing: Easing = move.easing): FiniteAnimationSpec<IntOffset> =
+        tween(millis, easing = easing)
 
     private fun clears(after: Int = 0): FiniteAnimationSpec<Float> =
         tween(PageMove.CLEAR_MS, delayMillis = after, easing = LinearEasing)

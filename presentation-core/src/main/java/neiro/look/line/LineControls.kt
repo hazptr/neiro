@@ -42,6 +42,7 @@ import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.line.CheckSelected
 import neiro.look.LookEasing
 import neiro.look.LookMark
+import neiro.look.LookMotion
 import neiro.look.fromStart
 import neiro.look.lookColors
 import kotlin.math.roundToInt
@@ -55,7 +56,11 @@ internal fun LineSwitch(
     enabled: Boolean,
 ) {
     val colors = lookColors
-    val on by animateFloatAsState(if (checked) 1f else 0f, tween(180, easing = LookEasing), label = "switch")
+    val on by animateFloatAsState(
+        if (checked) 1f else 0f,
+        tween(LookMotion.TICK_MS, easing = LookEasing),
+        label = "switch",
+    )
     val touch = if (onCheckedChange == null) {
         Modifier
     } else {
@@ -108,7 +113,11 @@ internal fun LineSwitch(
 @Composable
 internal fun LineMark(mark: LookMark, onClick: (() -> Unit)?, modifier: Modifier, enabled: Boolean) {
     val colors = lookColors
-    val on by animateFloatAsState(if (mark.isOn) 1f else 0f, tween(180, easing = LookEasing), label = "mark")
+    val on by animateFloatAsState(
+        if (mark.isOn) 1f else 0f,
+        tween(LookMotion.TICK_MS, easing = LookEasing),
+        label = "mark",
+    )
     val fill by animateColorAsState(if (mark == LookMark.NOT) colors.ink else colors.accent, label = "markFill")
     val check = rememberVectorPainter(CustomMaterialSymbols.Line.CheckSelected)
     val touch = when {

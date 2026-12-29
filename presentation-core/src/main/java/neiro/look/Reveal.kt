@@ -1,7 +1,6 @@
 package neiro.look
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -12,7 +11,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /** How a look opens something, in [millis]: what is uncovered of it, and the line that is drawn. */
 interface Reveal {
@@ -61,19 +59,13 @@ private class RevealNode(var how: Reveal) : Modifier.Node(), DrawModifierNode {
     }
 
     private fun begin() {
-        if (coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f) {
-            spent = Float.POSITIVE_INFINITY
-            return
-        }
         // Never an empty first frame
         spent = FRAME_MS
-        coroutineScope.launch {
-            eachFrame { millis ->
-                spent += millis
-                invalidateDraw()
-                spent < how.millis
-            }
+        val job = eachDraw { millis ->
+            spent += millis
+            spent < how.millis
         }
+        if (job == null) spent = Float.POSITIVE_INFINITY
     }
 
     private companion object {

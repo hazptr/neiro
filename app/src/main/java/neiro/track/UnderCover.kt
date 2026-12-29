@@ -91,11 +91,15 @@ internal fun UnderCover(story: Story) {
     // What is behind the popup comes when that is gone
     val isFree = page.popup == null
     LaunchedEffect(state, hasRoom, isFree) {
-        if (page.isIn && isFree) slot.row.show(if (state == null) hasRoom else state != TrackState.Nothing, view.across)
+        if (page.isIn &&
+            isFree
+        ) {
+            slot.row.show(if (state == null) hasRoom else state != TrackState.Nothing, view::moveHeader)
+        }
     }
     val said = state?.let { saidOf(it, page) }
     val isUnder = said != null && (state is TrackState.Tracked || !fitsBeside(said, slot.width))
-    LaunchedEffect(isUnder, isFree) { if (isFree) slot.line.show(isUnder, view.across) }
+    LaunchedEffect(isUnder, isFree) { if (isFree) slot.line.show(isUnder, view::moveHeader) }
     if (!slot.row.isListed && page.popup == null) return
 
     val margin = appLook.margin
@@ -109,16 +113,17 @@ internal fun UnderCover(story: Story) {
                 // Gone before the popup's ground reaches its foot
                 Column(covered.graphicsLayer { alpha = if (popup == null) 1f else 1 - slot.share(page) }) {
                     if (slot.row.isListed) {
-                        Box(slot.row.place.on.padding(top = ROW_TOP).heightIn(min = ROW).fillMaxWidth()) {
+                        Box(slot.row.modifier().padding(top = ROW_TOP).heightIn(min = ROW).fillMaxWidth()) {
                             TrackRow(story, state, said.takeUnless { isUnder })
                         }
                     }
                     if (slot.line.isListed) {
                         Box(
-                            slot.line.place.on.padding(
-                                horizontal = margin,
-                                vertical = 4.dp,
-                            ).heightIn(min = LINE).fillMaxWidth(),
+                            view.across.under(slot.row.part)
+                                .then(slot.line.modifier())
+                                .padding(horizontal = margin, vertical = 4.dp)
+                                .heightIn(min = LINE)
+                                .fillMaxWidth(),
                         ) {
                             SaidWords(said.takeIf { isUnder }, story, maxLines = 4)
                         }
@@ -140,7 +145,7 @@ internal fun UnderCover(story: Story) {
                 }
             },
         ),
-        modifier = slot.place.on.fillMaxWidth().onPlaced { slot.at = it },
+        modifier = Modifier.fillMaxWidth().onPlaced { slot.at = it },
     ) { (rows, popups), constraints ->
         val wide = Constraints(maxWidth = constraints.maxWidth)
         val row = rows.first().measure(wide)
@@ -177,13 +182,13 @@ private fun Context.sayLeft(what: StringResource, names: List<String>) =
 private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
     if (tracking.popup != null) return
     tracking.open(popup, isUnasked)
-    view.track?.move(tracking, view.across)
+    view.track?.move(tracking, view::moveHeader)
 }
 
 private fun Story.shutPopup() {
     if (!tracking.isOpen) return
     tracking.shut()
-    view.track?.move(tracking, view.across) ?: tracking.gone()
+    view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
 }
 
 /** Track: with an id in one tap, with one match by the popup, else from the list. */

@@ -53,8 +53,6 @@ import mihon.icons.custommaterialsymbols.line.Back
 import mihon.icons.custommaterialsymbols.line.BookmarkSelected
 import mihon.icons.custommaterialsymbols.line.Browse
 import mihon.icons.custommaterialsymbols.line.BrowseSelected
-import mihon.icons.custommaterialsymbols.line.Check
-import mihon.icons.custommaterialsymbols.line.CheckSelected
 import mihon.icons.custommaterialsymbols.line.Download
 import mihon.icons.custommaterialsymbols.line.DownloadSelected
 import mihon.icons.custommaterialsymbols.line.Favourite
@@ -85,6 +83,7 @@ import neiro.look.ToastStyle
 import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
+import neiro.look.lookMotion
 import neiro.look.mirrored
 import neiro.look.pickMark
 import tachiyomi.presentation.core.R
@@ -351,7 +350,7 @@ internal object LineParts : LookParts() {
     ): Boolean {
         val place by animateFloatAsState(
             targetValue = selected.coerceAtLeast(0).toFloat(),
-            animationSpec = tween(LINE_MOVE_MS, easing = LookEasing),
+            animationSpec = lookMotion.slide(),
             label = "segment",
         )
         LineTabRow(
@@ -469,7 +468,6 @@ internal object LineParts : LookParts() {
             LookIcon.BOOKMARK -> BookmarkSelected
             LookIcon.FAVOURITE -> Favourite
             LookIcon.BACK -> MirroredBack
-            LookIcon.CHECK -> if (selected) CheckSelected else Check
         }
     }
 }
