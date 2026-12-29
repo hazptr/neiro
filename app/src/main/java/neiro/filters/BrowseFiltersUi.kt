@@ -116,7 +116,7 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
             actionLabel: String? = null,
             duration: SnackbarDuration = SnackbarDuration.Short,
         ): SnackbarResult {
-            val sheetHost = filters.sheetSnackbarHost.value
+            val sheetHost = filters.openSheetHost()
                 ?: return snackbarHostState.showSnackbar(message, actionLabel, duration = duration)
             val result = sheetHost.showSnackbar(message, actionLabel, duration = duration)
             return if (result == SnackbarResult.Dismissed && filters.sheetSnackbarHost.value !== sheetHost) {

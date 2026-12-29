@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
@@ -16,15 +17,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
+import kotlin.time.Duration.Companion.seconds
 import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
 
 /**
@@ -57,6 +62,14 @@ class BrowseFilters(
      * The open sheet's snackbar host, as the screen's own are behind it.
      */
     internal val sheetSnackbarHost = mutableStateOf<SnackbarHostState?>(null)
+
+    /**
+     * [sheetSnackbarHost]'s, which is waited for while the filter sheet is only asked for: the screen's is behind it.
+     */
+    internal suspend fun openSheetHost(): SnackbarHostState? {
+        if (browse.value.dialog != BrowseSourceViewModel.Dialog.Filter) return sheetSnackbarHost.value
+        return withTimeoutOrNull(SHEET_WAIT) { snapshotFlow { sheetSnackbarHost.value }.filterNotNull().first() }
+    }
 
     /**
      * Opens the saved filters sheet from the top bar's menu, null while the source has no filters.
@@ -746,5 +759,10 @@ class BrowseFilters(
                         it.savedSearch.id == active?.id
                 }
             }
+    }
+
+    private companion object {
+        /** By then the sheet is there, or closed again. */
+        val SHEET_WAIT = 1.seconds
     }
 }
