@@ -1,0 +1,110 @@
+# What Neiro's own code is held to, see "Strict checks" in PORTING.md. Only what is named here runs.
+config:
+  # detekt doesn't know the rules in strict/src
+  excludes: ['neiro']
+
+neiro:
+  KotlinWarning:
+    active: true
+    excludes: ['**/src/test/**']
+    # Wrong without the compiler's plugins, which detekt can't load: what serializer() gives counts as unknown
+    ignored: ['UNREACHABLE_CODE', 'CAN_BE_VAL']
+  KotlinWarning/tests:
+    active: true
+    includes: ['**/src/test/**']
+    ignored: ['UNREACHABLE_CODE', 'CAN_BE_VAL', 'RETURN_VALUE_NOT_USED', 'RETURN_VALUE_NOT_USED_COERCION']
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+  SleepInsteadOfDelay:
+    active: true
+  SuspendFunSwallowedCancellation:
+    active: true
+    excludes: ['**/src/test/**']
+
+empty-blocks:
+  EmptyCatchBlock:
+    active: true
+
+exceptions:
+  PrintStackTrace:
+    active: true
+  ReturnFromFinally:
+    active: true
+  SwallowedException:
+    active: true
+    excludes: ['**/src/test/**']
+  ThrowingExceptionFromFinally:
+    active: true
+  # New code only: what goes wrong at a site is told apart in one place there
+  TooGenericExceptionCaught:
+    active: true
+    includes: ['**/main/**/neiro/trackers/**']
+
+potential-bugs:
+  AvoidReferentialEquality:
+    active: true
+  EqualsWithHashCodeExist:
+    active: true
+  IgnoredJavaDefaultMethod:
+    active: true
+  ImplicitDefaultLocale:
+    active: true
+  InvalidRange:
+    active: true
+  UnreachableCatchBlock:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
+    excludes: ['**/src/test/**']
+  UnsafeCast:
+    active: true
+  WrongEqualsTypeParameter:
+    active: true
+
+standard-library:
+  CharArrayToStringCall:
+    active: true
+  DoubleMutabilityForCollection:
+    active: true
+
+style:
+  ForbiddenMethodCall:
+    active: true
+    excludes: ['**/src/test/**']
+    methods:
+      - value: 'kotlinx.coroutines.runBlocking'
+        reason: 'It holds up its thread, often the main one. Make the caller suspend.'
+      - value: 'java.lang.Thread.sleep'
+        reason: 'It holds up its thread. Use delay.'
+  UnusedImport:
+    active: true
+  UnusedParameter:
+    active: true
+  UnusedPrivateClass:
+    active: true
+  UnusedPrivateFunction:
+    active: true
+  UnusedPrivateProperty:
+    active: true
+
+Compose:
+  ComputedStateNeverEqualPolicy:
+    active: true
+  ComputedStateWrite:
+    active: true
+  ContentSlotReused:
+    active: true
+  InvalidReadOnlyComposable:
+    active: true
+  LambdaParameterInRestartableEffect:
+    active: true
+  RememberContentMissing:
+    active: true
+  RememberMissing:
+    active: true
+  StaleRememberUpdatedStateInRemember:
+    active: true
+  VarsWithoutStateBacking:
+    active: true

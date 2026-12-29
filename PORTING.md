@@ -79,6 +79,11 @@ After the merge:
   move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
   table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
   Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+- **Strict checks:** `./gradlew strict` holds every `neiro` package, not Mihon's files, to `strict/detekt.yml` (CI: **Strict checks**,
+  also before a release). What was there before is in `strict/baseline.txt`, one line for each hit. A run takes the lines of
+  fixed hits out and never adds one; `neiro.trackers` can't have any. A hit that is wrong gets a `@Suppress` with the reason. Don't
+  delete the file to have it written anew, unless a merge or a new detekt version makes the old lines useless. detekt is
+  built for one Kotlin version: when Mihon raises Kotlin, raise `detekt` in `gradle/neiro.versions.toml` too. `:strict` is a line in `settings.gradle.kts`.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 

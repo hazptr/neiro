@@ -70,6 +70,7 @@ class NeiroDb(
         }
     }
 
+    @IgnorableReturnValue
     override suspend fun execute(sql: String, vararg args: Any?): Long {
         NeiroSchema.app.requireNoReplace(sql)
         ready()

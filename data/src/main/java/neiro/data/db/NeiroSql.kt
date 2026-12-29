@@ -11,6 +11,7 @@ import app.cash.sqldelight.db.SqlPreparedStatement
  */
 interface NeiroSql {
     /** Runs [sql]; returns the number of rows it changed. */
+    @IgnorableReturnValue
     suspend fun execute(sql: String, vararg args: Any?): Long
 
     /** Runs [sql]; returns [row] of each result row, in order. */

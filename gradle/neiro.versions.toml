@@ -4,6 +4,8 @@ media3 = "1.11.1"
 webgpuviewer = "60.10" # from gradle/neiro-maven
 robolectric = "4.18.1"
 robolectric-android = "17-robolectric-16653203-i7" # what this robolectric draws with, see its DefaultSdkProvider
+detekt = "2.0.0-alpha.8" # built for one Kotlin version: goes up with it
+detekt-compose = "0.7.0"
 
 [libraries]
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
@@ -13,6 +15,9 @@ webgpuviewer = { module = "ca.mpreg:webgpuviewer", version.ref = "webgpuviewer" 
 junit4 = { module = "junit:junit", version = "4.13.2" } # what robolectric runs in
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android" }
+detekt-api = { module = "dev.detekt:detekt-api", version.ref = "detekt" }
+detekt-cli = { module = "dev.detekt:detekt-cli", version.ref = "detekt" }
+detekt-compose = { module = "io.nlopez.compose.rules:detekt", version.ref = "detekt-compose" }
 
 [bundles]
 media3 = ["media3-exoplayer", "media3-datasourceOkhttp", "media3-database"]
