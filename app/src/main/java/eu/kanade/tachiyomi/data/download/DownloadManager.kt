@@ -80,7 +80,8 @@ class DownloadManager(
     val downloadFailures get() = neiroQueue.failures
 
     /** Ends the user's pause, and starts what waits for the user. Failed chapters stay as they are. */
-    fun resumeDownloads() {
+    suspend fun resumeDownloads() {
+        neiroQueue.awaitRestored()
         neiroQueue.paused.set(false)
         startDownloads()
     }
@@ -115,6 +116,9 @@ class DownloadManager(
         if (queueState.value.any(neiroQueue::isPending) && !neiro.downloads.DownloadLocation.isGone()) startDownloads()
     }
 
+    /** Whether [download] stays in the queue while it is read: nothing downloads it, and put back it would start. */
+    fun staysQueued(download: Download) = neiroQueue.paused.get() || download.status == Download.State.ERROR
+
     /** Stops the downloads for the move of their folder, whose end starts them again. */
     suspend fun holdForMove() = downloader.hold(neiro.downloads.QueueWait.MOVE)
 
@@ -122,6 +126,7 @@ class DownloadManager(
      * Tells the downloader to pause downloads.
      */
     suspend fun pauseDownloads() {
+        neiroQueue.awaitRestored()
         neiroQueue.paused.set(queueState.value.isNotEmpty())
         downloader.pause()
     }
@@ -130,6 +135,7 @@ class DownloadManager(
      * Empties the download queue.
      */
     suspend fun clearQueue() {
+        neiroQueue.awaitRestored()
         downloader.clearQueue()
         downloader.stop()
     }

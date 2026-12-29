@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.lifecycle.SavedStateHandle
 import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -12,6 +14,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
@@ -136,7 +139,10 @@ class SittingRecorderTest {
 
     /** Opens chapter 1 in Mihon's reader, shows its last page and leaves after a minute. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun readerLeft(incognito: Boolean) = runBlocking {
+    private fun readerLeft(
+        incognito: Boolean,
+        downloads: DownloadManager = mockk(relaxed = true) { every { getQueuedDownloadOrNull(any()) } returns null },
+    ) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
         mockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
@@ -158,7 +164,7 @@ class SittingRecorderTest {
                     every { getSystemService(any<String>()) } returns mockk<AudioManager>(relaxed = true)
                 },
                 sourceManager = mockk(relaxed = true),
-                downloadManager = mockk(relaxed = true) { coEvery { getQueuedDownloadOrNull(any()) } returns null },
+                downloadManager = downloads,
                 downloadProvider = mockk(relaxed = true),
                 imageSaver = mockk(relaxed = true),
                 readerPreferences = ReaderPreferences(InMemoryPreferenceStore()),
@@ -213,6 +219,19 @@ class SittingRecorderTest {
     @Test
     fun `the reader writes a sitting where it writes history`() {
         readerLeft(incognito = false) shouldBe listOf(listOf("/c/1", "60", "1", "1"))
+    }
+
+    @Test
+    fun `a queued chapter is taken out while it is read, unless it is to stay`() {
+        val queued = mockk<Download>()
+        listOf(false, true).forEach { isStaying ->
+            val downloads = mockk<DownloadManager>(relaxed = true) {
+                every { getQueuedDownloadOrNull(1) } returns queued
+                every { staysQueued(queued) } returns isStaying
+            }
+            val _ = readerLeft(incognito = true, downloads)
+            coVerify(exactly = if (isStaying) 0 else 1) { downloads.cancelQueuedDownloads(listOf(queued)) }
+        }
     }
 
     @Test

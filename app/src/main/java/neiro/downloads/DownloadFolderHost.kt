@@ -18,12 +18,14 @@ import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
@@ -100,11 +102,10 @@ fun DownloadFolderHost() {
 
     LaunchedEffect(Unit) { DownloadLocation.graph().ownDownloads.freeQueue() }
 
-    // What was left when the app was closed, and a queue waiting for Wi-Fi once it may do without. A library update
-    // starts it itself
-    LaunchedEffect(Unit) {
+    // A library update starts it itself
+    LaunchedEffect(lifecycle) {
         val graph = DownloadLocation.graph()
-        graph.downloadPreferences.downloadOnlyOverWifi.changes().collect {
+        goOnInFront(lifecycle, graph.downloadPreferences.downloadOnlyOverWifi.changes()) {
             if (!context.workManager.isRunning(LibraryUpdateWorker.TAG)) graph.downloadManager.goOn()
         }
     }
@@ -167,3 +168,10 @@ fun DownloadFolderHost() {
         },
     )
 }
+
+/**
+ * Calls [goOn] each time the app comes to the front, for what was left when it was closed or a folder that is back, and
+ * on [changes] of whether downloads are for Wi-Fi only, for a queue that waits for it.
+ */
+internal suspend fun goOnInFront(lifecycle: Lifecycle, changes: Flow<Boolean>, goOn: suspend () -> Unit) =
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { changes.collect { goOn() } }

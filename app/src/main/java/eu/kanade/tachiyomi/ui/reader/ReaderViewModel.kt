@@ -705,7 +705,8 @@ class ReaderViewModel(
      * if setting is enabled and [currentChapter] is queued for download
      */
     private suspend fun cancelQueuedDownloads(currentChapter: ReaderChapter): Download? {
-        return downloadManager.getQueuedDownloadOrNull(currentChapter.chapter.id)?.also {
+        val queued = downloadManager.getQueuedDownloadOrNull(currentChapter.chapter.id)
+        return queued?.takeUnless(downloadManager::staysQueued)?.also {
             downloadManager.cancelQueuedDownloads(listOf(it))
         }
     }

@@ -14,10 +14,12 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.NetworkState
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -46,10 +48,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import neiro.library.LibraryUpdateProgress
+import neiro.oldmusic.SafMusicFiles
+import okhttp3.internal.http2.ConnectionShutdownException
+import okhttp3.internal.http2.StreamResetException
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.MR
+import java.io.EOFException
+import java.io.InterruptedIOException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.SSLException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -156,7 +168,32 @@ class DownloadQueue(
 
     internal var connectionChanges: () -> Flow<Unit> = ::networkChanges
 
+    /** What tells one connection from the next. */
+    internal var activeNetwork: () -> Any? = { context.connectivityManager.activeNetwork }
+
+    /** Has the system look whether its connection still leads anywhere, which it otherwise finds out much later. */
+    internal var checkConnection: () -> Unit = {
+        val manager = context.connectivityManager
+        manager.activeNetwork?.let { manager.reportNetworkConnectivity(it, false) }
+    }
+
+    /** How long that look can take. */
+    internal var checkTime = 15.seconds
+
+    /** The free bytes where downloads go; null when that can't be told. Mihon's look can't for a folder picked. */
+    internal var freeSpace: () -> Long? = {
+        DownloadLocation.graph().storageManager.getDownloadsDirectory()?.let { folder ->
+            DiskUtil.getAvailableStorageSpace(folder).takeIf { it >= 0 }
+                ?: SafMusicFiles(context).freeSpace(folder.uri.toString(), ".nomedia")
+        }
+    }
+
     internal var isMoveStuck: () -> Boolean = { DownloadLocation.graph().ownDownloads.state.value is MoveState.Stuck }
+
+    private fun isFull() = freeSpace()?.let { it < MIN_DISK_SPACE } == true
+
+    /** Whether the work is to wait for Wi-Fi. */
+    internal val needsWifi get() = downloadPreferences.downloadOnlyOverWifi.get() && mobileData.value.isEmpty()
 
     private fun lacksWifi() = downloadPreferences.downloadOnlyOverWifi.get() && !connection().isWifi
 
@@ -203,12 +240,12 @@ class DownloadQueue(
     }
 
     /** With these the system starts the work once [network] has nothing against it. */
-    fun constraints(): Constraints {
+    fun constraints(isForWifi: Boolean): Constraints {
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-        if (downloadPreferences.downloadOnlyOverWifi.get() && mobileData.value.isEmpty()) {
+        if (isForWifi) {
             request.addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
         }
         // Up to Android 8 only the type counts, and there is none for Wi-Fi: the worker looks for itself
@@ -222,14 +259,18 @@ class DownloadQueue(
         if (wait == null) {
             told = null
             notes.started()
+            // The wait may have been hours, after which the addresses of the pages are no longer good
+            queued?.value?.forEach { it.pages = null }
         }
         // For that one the app asks
         val isAsked = wait == QueueWait.FOLDER && DownloadLocation.holdsBack()
         if (!isAsked) say(wait)
     }
 
-    /** The user paused it. */
-    fun sayPaused() = notes.say(QueueStatus.Paused)
+    /** From Mihon's stop of a paused downloader, which is also how it stops with none left for this run. */
+    fun sayPaused() {
+        if (paused.get()) notes.say(QueueStatus.Paused)
+    }
 
     /** From Mihon's start of downloads: the work for [queue] starts later when there is no connection for it. */
     fun starting(queue: List<Download>) {
@@ -285,20 +326,63 @@ class DownloadQueue(
         }
     }
 
+    /** One try of a chapter, begun on the connection [network]. */
+    private class Try(val network: Any?, val isAgain: Boolean)
+
+    private val tries = ConcurrentHashMap<Long, Try>()
+
+    private class TryAgainException : Exception()
+
+    /** Runs [block], which downloads [download] or has it [failed]; again when the connection is what went wrong. */
+    internal suspend fun trying(download: Download, block: suspend () -> Unit) {
+        val id = download.chapter.id
+        try {
+            while (true) {
+                if (isFull()) throw QueueWaitException(QueueWait.SPACE)
+                tries[id] = Try(activeNetwork(), isAgain = tries.containsKey(id))
+                try {
+                    block()
+                    break
+                } catch (_: TryAgainException) {
+                    // It has waited
+                }
+            }
+        } finally {
+            tries -= id
+        }
+        if (download.status == Download.State.DOWNLOADED) notes.finished()
+    }
+
     /**
      * Notes that [download] failed with [error]. Throws a [QueueWaitException] instead when that is no fault of the
-     * chapter's, and the cancellation when it was only stopped.
+     * chapter's, a [TryAgainException] when it may not be, and the cancellation when it was only stopped.
      */
     suspend fun failed(download: Download, error: Throwable?) {
         currentCoroutineContext().ensureActive()
-        if (error is QueueWaitException) throw error
-        obstacle()?.let { throw QueueWaitException(it) }
+        if (error is QueueWaitException || error is TryAgainException) throw error
         val id = download.chapter.id
+        throwObstacle()
+        val current = tries[id]
+        if (current != null && (error.isOfConnection || activeNetwork() != current.network)) {
+            checkConnection()
+            // The worker stops the downloads meanwhile when there is no connection
+            delay(checkTime)
+            throwObstacle()
+            // To blame is the chapter whose second try fails too, on one connection from start to end
+            if (!current.isAgain || activeNetwork() != current.network) throw TryAgainException()
+        }
+        // Removed meanwhile, which is about to cancel this
+        if (queued?.value?.contains(download) == false) throw CancellationException()
         change { it + (id to error?.message) }
         notes.failed(download, error?.message)
         _mobileData.update { it - id }
         // The next try may be hours later, when these addresses are no longer good
         download.pages = null
+    }
+
+    private fun throwObstacle() {
+        val wait = obstacle() ?: QueueWait.SPACE.takeIf { isFull() } ?: return
+        throw QueueWaitException(wait)
     }
 
     /** What went wrong with the first page of [download] that did. */
@@ -318,8 +402,12 @@ class DownloadQueue(
     fun isPending(download: Download): Boolean =
         download.status != Download.State.ERROR && download.status != Download.State.DOWNLOADED
 
-    /** The downloads of [queue] for the run that starts. Without Wi-Fi, when it takes that, only [mobileData]. */
+    /**
+     * The downloads of [queue] for the run that starts. Without Wi-Fi, when it takes that, only [mobileData]. None when
+     * the user or the move paused it since the worker looked: both do so before they stop what runs.
+     */
     internal fun toRun(queue: List<Download>): List<Download> {
+        if (paused.get() || DownloadLocation.isMoving()) return emptyList()
         limit = if (lacksWifi()) mobileData.value else null
         return queue.filter { isPending(it) && mayRun(it) }
     }
@@ -426,4 +514,17 @@ class DownloadQueue(
         context.connectivityManager.registerDefaultNetworkCallback(callback)
         awaitClose { context.connectivityManager.unregisterNetworkCallback(callback) }
     }.debounce(300.milliseconds)
+
+    private companion object {
+        /** As much as Mihon's downloader wants to start a chapter. */
+        const val MIN_DISK_SPACE = 200L * 1024 * 1024
+
+        /** Whether it is a connection that broke or wasn't made, not an answer nor a file. */
+        val Throwable?.isOfConnection: Boolean
+            get() = generateSequence(this) { it.cause }.take(10).any {
+                it is UnknownHostException || it is SocketException || it is InterruptedIOException ||
+                    it is SSLException || it is EOFException || it is ProtocolException ||
+                    it is StreamResetException || it is ConnectionShutdownException
+            }
+    }
 }
