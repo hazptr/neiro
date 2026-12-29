@@ -53,7 +53,6 @@ import neiro.track.TrackingOnPage
 import neiro.uploads.SeriesUploads
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.util.collectAsState
-import kotlin.time.Instant
 
 /** What the series page can do besides reading, from Mihon's screen; null where the series has no such thing. */
 class StoryActions(
@@ -80,7 +79,6 @@ class StoryActions(
 @Stable
 class Story internal constructor(
     internal val work: ChapterWork,
-    internal val nextUpdate: Instant?,
     internal val actions: StoryActions,
     internal val sheet: ChapterSheetModel,
     internal val list: StoryList,
@@ -433,7 +431,6 @@ fun storyOf(mangaId: Long): StoryViewModel {
 @Composable
 fun rememberStory(
     state: MangaViewModel.State.Success,
-    nextUpdate: Instant?,
     actions: StoryActions,
     sheet: ChapterSheetModel,
 ): Story {
@@ -451,7 +448,7 @@ fun rememberStory(
     val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
-    val story = Story(work, nextUpdate, actions, sheet, list, model, related, view, banner, isAtEnd)
+    val story = Story(work, actions, sheet, list, model, related, view, banner, isAtEnd)
     TrackingOnPage(story)
     return story
 }

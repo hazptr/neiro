@@ -32,6 +32,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Anime-Planet: closing the app right after logging in doesn't log you out.
 - A tap on a download notification opened the wrong page.
 - Empty library after going back while a series was still opening.
+- "Next chapter around" on series that are on hiatus, cancelled or finished.
 
 ## 0.21.3.47
 Needs Android 10 or newer.

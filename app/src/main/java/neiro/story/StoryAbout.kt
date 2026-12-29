@@ -26,6 +26,7 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.manga.components.MangaNotesDisplay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Warning
+import neiro.home.nextChapter
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.SeriesAboutSheet
@@ -59,7 +60,7 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
     ) {
         actions.onInterval?.let { onInterval ->
             val locale = appLocale()
-            val next = story.nextUpdate?.let { nextDay(it.toEpochMilliseconds(), locale) }
+            val next = story.manga.nextChapter?.let { nextDay(it.toEpochMilliseconds(), locale) }
             Fact(MR.strings.neiro_story_interval, next ?: "–", away(onInterval))
         }
         val notes = story.manga.notes.trim()

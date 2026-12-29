@@ -294,7 +294,7 @@ class HomeChoiceTest {
         waits(due = 2, read = 4) shouldBe false
         waits(due = 2, lastRead = 46) shouldBe false
         waits(due = 2, favorite = false) shouldBe false
-        HomeChoice.ENDED.forEach { waits(due = 2, status = it) shouldBe false }
+        (MangaStatus.entries - HomeChoice.GOING_ON).forEach { waits(due = 2, status = it) shouldBe false }
     }
 
     @Test

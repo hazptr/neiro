@@ -30,6 +30,10 @@ data class Away(val count: Int, val unit: Unit) {
     enum class Unit { WEEKS, MONTHS, YEARS }
 }
 
+/** When its next chapter is expected, of a series that goes on. */
+val Manga.nextChapter: Instant?
+    get() = nextUpdate?.takeIf { status in HomeChoice.GOING_ON }
+
 /** Which series Home shows, and where. Times are in epoch milliseconds. */
 object HomeChoice {
 
@@ -54,14 +58,8 @@ object HomeChoice {
     /** Days from today on that a chapter is expected soon in. */
     private const val SOON = 7
 
-    /** The states no next chapter is waited for in. */
-    val ENDED = setOf(
-        MangaStatus.Completed,
-        MangaStatus.PublishingFinished,
-        MangaStatus.Cancelled,
-        MangaStatus.OnHiatus,
-        MangaStatus.Dropped,
-    )
+    /** The states a next chapter is waited for in. Many sources don't name one. */
+    val GOING_ON = setOf(MangaStatus.Ongoing, MangaStatus.Unknown)
 
     /** Read chapters that make a series one the user started, not one they tried. */
     const val STARTED = 3
@@ -105,11 +103,10 @@ object HomeChoice {
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
     fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean =
         candidate.manga.favorite &&
-            candidate.manga.status !in ENDED &&
             candidate.place.next == null &&
             candidate.place.anchor != null &&
             (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
-            candidate.manga.expectedNextUpdate?.toEpochMilliseconds()?.let { it in soon } == true
+            candidate.manga.nextChapter?.toEpochMilliseconds()?.let { it in soon } == true
 
     /**
      * The minutes the chapter to go on with still takes at the [Place.pace], [share] of it read. Null when that can't be

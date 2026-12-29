@@ -368,7 +368,7 @@ class HomeData internal constructor(
                 """
                 SELECT id, state_chapter_next_update FROM manga WHERE user_favorite_at IS NOT NULL
                 AND state_chapter_next_update BETWEEN ? AND ?
-                AND remote_status NOT IN (${HomeChoice.ENDED.joinToString { it.code.toString() }})
+                AND remote_status IN (${HomeChoice.GOING_ON.joinToString { it.code.toString() }})
                 AND id IN (SELECT manga_id FROM history WHERE read_at > ?)
                 """,
                 soon.first,
@@ -465,8 +465,7 @@ class HomeData internal constructor(
                     lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,
                     newCount = HomeChoice.newChapters(candidate, time).size,
                     isUpToDate = isUpToDate,
-                    expected = manga.takeIf { isUpToDate && it.status !in HomeChoice.FINISHED }
-                        ?.expectedNextUpdate?.toEpochMilliseconds(),
+                    expected = manga.nextChapter?.takeIf { isUpToDate }?.toEpochMilliseconds(),
                 )
                 if (isUpToDate) return@map home
                 val away = HomeChoice.away(candidate.lastRead, time)

@@ -131,7 +131,6 @@ fun MangaScreen(
 
     val story = neiro.story.rememberStory(
         state = state,
-        nextUpdate = nextUpdate,
         actions = neiro.story.StoryActions(
             onBack = navigateUp,
             onLibrary = onAddToLibraryClicked,
