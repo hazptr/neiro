@@ -49,6 +49,12 @@ class AnilistApi(
             .build()
     }
 
+    // Neiro: dates that weren't changed here aren't sent
+    private val dates = neiro.track.SiteDates()
+
+    private fun sentDate(date: Long, isNew: Boolean) =
+        Optional.presentIfNotNull(if (isNew) createFuzzyDate(date) else null)
+
     suspend fun addLibManga(track: Track): Track {
         return graphQlClient
             .mutation(
@@ -84,8 +90,8 @@ class AnilistApi(
                     status = track.toApiStatus(),
                     private = track.private,
                     score = track.score.toInt(),
-                    startedAt = createFuzzyDate(track.started_reading_date),
-                    completedAt = createFuzzyDate(track.finished_reading_date),
+                    startedAt = sentDate(track.started_reading_date, dates.isNewStart(track)),
+                    completedAt = sentDate(track.finished_reading_date, dates.isNewEnd(track)),
                 ),
             )
             .execute()
@@ -95,6 +101,7 @@ class AnilistApi(
             ) {
                 it.SaveMediaListEntry?.id?.let { remoteLibraryId ->
                     track.library_id = remoteLibraryId.toLong()
+                    dates.know(track.remote_id, track)
                     track
                 }
             }
@@ -155,6 +162,7 @@ class AnilistApi(
                 it.Page?.mediaList
                     ?.firstOrNull()
                     ?.toTrack(trackerId)
+                    .also { entry -> dates.know(track.remote_id, entry) }
             }
     }
 

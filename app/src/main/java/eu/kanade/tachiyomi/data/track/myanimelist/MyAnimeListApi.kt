@@ -39,6 +39,9 @@ class MyAnimeListApi(
 
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
 
+    // Neiro: dates that weren't changed here aren't sent
+    private val dates = neiro.track.SiteDates()
+
     suspend fun getAccessToken(authCode: String): MALOAuth {
         return withContext(Dispatchers.IO) {
             val formBody: RequestBody = FormBody.Builder()
@@ -111,10 +114,10 @@ class MyAnimeListApi(
                 .add("is_rereading", (track.status == MyAnimeList.REREADING).toString())
                 .add("score", track.score.toString())
                 .add("num_chapters_read", track.last_chapter_read.toInt().toString())
-            convertToIsoDate(track.started_reading_date)?.let {
+            convertToIsoDate(track.started_reading_date)?.takeIf { dates.isNewStart(track) }?.let {
                 formBodyBuilder.add("start_date", it)
             }
-            convertToIsoDate(track.finished_reading_date)?.let {
+            convertToIsoDate(track.finished_reading_date)?.takeIf { dates.isNewEnd(track) }?.let {
                 formBodyBuilder.add("finish_date", it)
             }
 
@@ -142,6 +145,7 @@ class MyAnimeListApi(
                 response
                     .parseAs<MALListItemStatus>()
                     .let { parseMangaItem(it, track) }
+                    .also { dates.know(track.remote_id, it) }
             }
         }
     }
@@ -166,7 +170,7 @@ class MyAnimeListApi(
                     .parseAs<MALListItem>()
                     .let { item ->
                         track.total_chapters = item.numChapters
-                        item.myListStatus?.let { parseMangaItem(it, track) }
+                        item.myListStatus?.let { parseMangaItem(it, track) }.also { dates.know(track.remote_id, it) }
                     }
             }
         }
@@ -216,8 +220,8 @@ class MyAnimeListApi(
             status = if (isRereading) MyAnimeList.REREADING else getStatus(listStatus.status)
             last_chapter_read = listStatus.numChaptersRead
             score = listStatus.score.toDouble()
-            listStatus.startDate?.let { started_reading_date = parseDate(it) }
-            listStatus.finishDate?.let { finished_reading_date = parseDate(it) }
+            started_reading_date = listStatus.startDate?.let { parseDate(it) } ?: 0L
+            finished_reading_date = listStatus.finishDate?.let { parseDate(it) } ?: 0L
         }
     }
 

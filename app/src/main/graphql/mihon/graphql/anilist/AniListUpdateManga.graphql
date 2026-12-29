@@ -4,8 +4,8 @@ mutation AniListUpdateManga(
   $status: MediaListStatus!,
   $private: Boolean!,
   $score: Int!,
-  $startedAt: FuzzyDateInput!,
-  $completedAt: FuzzyDateInput!,
+  $startedAt: FuzzyDateInput,
+  $completedAt: FuzzyDateInput,
 ) {
   SaveMediaListEntry(
     id: $library_id,

@@ -1,5 +1,6 @@
 package neiro.network
 
+import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.asContextElement
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -19,14 +20,16 @@ object FailedAnswers {
         if (isThrowing.get() == true) throw IOException(message)
     }
 
-    /** Throws [Refused] when the answer [body], which came with [code], turns down what was sent. */
+    /**
+     * Throws [Refused] when the answer [body], which came with [code], turns down what was sent. A login that AniList
+     * doesn't take any more is a 401 as everywhere, also without [throwing].
+     */
     internal fun checkRefused(code: Int, body: String?) {
-        if (isThrowing.get() != true || body == null) return
-        if (code in
-            Refused.FINAL
-        ) {
-            throw Refused(SAID.find(body)?.let { Json.decodeFromString<String>(it.groupValues[1]) })
-        }
+        if (body == null) return
+        val said = SAID.find(body)?.let { Json.decodeFromString<String>(it.groupValues[1]) }
+        if (code == 400 && said == "Invalid token") throw HttpException(401)
+        if (isThrowing.get() != true) return
+        if (code in Refused.FINAL) throw Refused(said)
         // A site that trips over its own words for a value it doesn't take
         if (code == 500 && UNSAYABLE in body) throw Refused(null)
     }

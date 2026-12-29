@@ -136,7 +136,8 @@ class MyAnimeList(
     override suspend fun listed(track: Track): Track? = api.findListItem(track)
 
     override suspend fun refresh(track: Track): Track {
-        return api.findListItem(track) ?: add(track)
+        // Neiro: what was taken off the list on the site isn't put back
+        return api.findListItem(track) ?: throw Exception("Could not find manga")
     }
 
     override suspend fun login(username: String, password: String) = login(password)

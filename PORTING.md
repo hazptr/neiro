@@ -999,6 +999,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `BaseTracker.updateRemote`: `FailedAnswers.pass` first in its `catch`, so `ListChanges` can say which tracker it was.
   - `TrackStatusSelectorViewModel.setStatus`: one line before `setRemoteStatus`, `withReadHere`. As from the row under the
     cover, a status that keeps the chapters sends those read here where the list is behind.
+  - What Mihon writes wrongly to a list, put right in its own files (tests: `ListEntryTest`, `ReadChapterTest`); keep these in a merge:
+    - `TrackChapter.await`: no check against the stored chapter before the request, which may be behind or ahead of the list;
+      after `refresh`, a list that is at the chapter or further is only taken over (progress went back, On hold became Reading).
+    - `AnilistApi` and `MyAnimeListApi`: `neiro.track.SiteDates` knows the dates the site gave, and only one changed here is
+      sent (a year alone was lost or became 1 January). So `$startedAt` and `$completedAt` in `AniListUpdateManga.graphql`
+      aren't required, and `parseMangaItem` has 0 for a date the site has none for.
+    - `MyAnimeList.refresh` throws instead of adding an entry that was taken off the list on the site.
+    - `MUListItem.copyTo`: a wish-list entry has chapter 0 only where the site says 1, which it gives each new one; more is kept.
+    - `ApolloExtensions.dataOrElse` by `checkRefused`: AniList's 400 "Invalid token" is a 401, a login to be made again.
   - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
     (the next update would delete it).
   - Triggers: `onRead` last in `ReaderViewModel.writeChapterProgress` (`autoTracking` in its constructor), `onAdded` in

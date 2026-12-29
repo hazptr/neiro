@@ -30,16 +30,22 @@ class TrackChapter(
 
             tracks.mapNotNull { track ->
                 val service = trackerManager.get(track.trackerId)
-                if (service == null || !service.isLoggedIn || chapterNumber <= track.lastChapterRead) {
+                if (service == null || !service.isLoggedIn) {
                     return@mapNotNull null
                 }
 
                 async {
                     runCatching {
                         try {
-                            val updatedTrack = service.refresh(track.toDbTrack())
-                                .toDomainTrack(idRequired = true)!!
-                                .copy(lastChapterRead = chapterNumber)
+                            val listed = service.refresh(track.toDbTrack()).toDomainTrack(idRequired = true)!!
+                            // Neiro: progress never goes back. What is stored here says nothing about where the list is
+                            if (chapterNumber <= listed.lastChapterRead) {
+                                upsertTrack.await(listed)
+                                // From the queue: that is done. Read just now, a later one may be waiting there
+                                if (!setupJobOnFailure) delayedTrackingStore.remove(track.id)
+                                return@runCatching
+                            }
+                            val updatedTrack = listed.copy(lastChapterRead = chapterNumber)
                                 .toDbTrack()
                             // Trackers apply changes such as the status to this track; some return a search result
                             val _ = service.update(updatedTrack, true)

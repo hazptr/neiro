@@ -29,6 +29,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -60,6 +61,7 @@ import tachiyomi.domain.track.model.Track
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /** Every tracker's own code against answers of its site: what is on the user's list isn't written to. */
 class ListEntryTest {
@@ -293,6 +295,77 @@ class ListEntryTest {
     }
 
     @Test
+    fun `dates that weren't changed here aren't sent`() = runBlocking<Unit> {
+        val aniList = cases().first { it.tracker is Anilist }
+        val mal = cases().first { it.tracker is MyAnimeList }
+        fun answerWith(case: Case, start: String?) {
+            answer = { url ->
+                when {
+                    case.tracker is MyAnimeList && url.encodedPath.endsWith("my_list_status") -> 200 to malStatus(null)
+                    case.tracker is MyAnimeList -> 200 to """{"num_chapters":0,"my_list_status":${malStatus(start)}}"""
+                    "mutation" in requests.last().second -> 200 to """{"data":{"SaveMediaListEntry":{"id":70}}}"""
+                    else ->
+                        200 to
+                            case.listed(url).second.replace("\"startedAt\":null", "\"startedAt\":${start ?: "null"}")
+                }
+            }
+        }
+        listOf(
+            Triple(aniList, """{"year":2020,"month":null,"day":null}""", "startedAt\":"),
+            Triple(mal, "2020", "start_date="),
+        ).forEach { (case, year, field) ->
+            withClue(case.tracker.name) {
+                suspend fun sent(change: DbTrack.() -> Unit): String {
+                    requests.clear()
+                    val entry = entry(case.tracker).apply { started_reading_date = DAY }
+                    ListEntry.readList(case.tracker, entry) shouldBe true
+                    case.tracker.update(entry.apply(change))
+                    return writes().single().second
+                }
+                answerWith(case, year)
+                sent { score = 90.0 } shouldNotContain field
+                sent { started_reading_date = 5 * DAY } shouldContain field
+                // Taken away there, it isn't put back
+                answerWith(case, null)
+                sent { score = 90.0 } shouldNotContain field
+            }
+        }
+    }
+
+    private fun malStatus(start: String?) =
+        """{"is_rereading":false,"status":"reading","num_chapters_read":12,"score":8
+            ${if (start == null) "" else ""","start_date":"$start""""}}"""
+
+    @Test
+    fun `chapters read on the wish list count, unless it's the one every entry there has`() = runBlocking<Unit> {
+        val case = cases().first { it.tracker is MangaUpdates }
+        listOf(40 to 40.0, 1 to 0.0).forEach { (there, place) ->
+            answer = { url ->
+                val isRating = url.encodedPath.endsWith("rating")
+                if (isRating) 404 to "{}" else 200 to """{"list_id":1,"status":{"chapter":$there}}"""
+            }
+            val entry = entry(case.tracker)
+            ListEntry.readList(case.tracker, entry) shouldBe true
+            entry.last_chapter_read shouldBe place
+        }
+    }
+
+    @Test
+    fun `what was taken off the list isn't put back by looking`() = runBlocking<Unit> {
+        cases().filter { it.tracker !is AnimePlanet }.forEach { case ->
+            withClue(case.tracker.name) {
+                requests.clear()
+                answer = { case.none }
+                try {
+                    val _ = case.tracker.refresh(entry(case.tracker))
+                } catch (_: Exception) {
+                }
+                writes().shouldBeEmpty()
+            }
+        }
+    }
+
+    @Test
     fun `an entry on the list isn't made private`() = runBlocking<Unit> {
         cases().filter { it.tracker.supportsPrivateTracking }.forEach { case ->
             withClue(case.tracker.name) {
@@ -441,6 +514,17 @@ class ListEntryTest {
                 stored.shouldBeEmpty()
             }
         }
+    }
+
+    @Test
+    fun `a login that isn't taken any more is told from an entry that isn't`() = runBlocking<Unit> {
+        val case = cases().single { it.tracker is Anilist }
+        answer = { 400 to """{"data":null,"errors":[{"message":"Invalid token","status":400}]}""" }
+        val byList = shouldThrow<Exception> { listEntry.link(case.tracker, entry(case.tracker), 1) }
+        Refusal.of(case.tracker, byList) shouldBe Refusal.LoggedOut
+        val bySearch = shouldThrow<Exception> { case.tracker.search("id:1") }
+        Refusal.of(case.tracker, bySearch) shouldBe Refusal.LoggedOut
+        writes().shouldBeEmpty()
     }
 
     @Test
