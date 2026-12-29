@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +175,13 @@ object DownloadLocation {
     /** The prompt was opened from the notification, or by a screen that needs a folder. */
     internal fun ask() {
         _asking.value = true
+    }
+
+    /** Ends the request for a folder that is gone once it is back, with which the queue goes on. */
+    internal suspend fun awaitBack() {
+        while (isGone()) delay(2.seconds)
+        graph().downloadManager.goOn()
+        cancelled()
     }
 
     /** Opens the picker, at the folder [start] when there is one. */

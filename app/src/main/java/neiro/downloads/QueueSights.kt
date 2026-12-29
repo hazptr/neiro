@@ -115,6 +115,13 @@ class QueueSights(
 
     /** The queue is to open with what failed listed. */
     val failedAsked = MutableStateFlow(false)
+
+    /** Drops that when nothing failed, which isn't known before the queue is restored. */
+    suspend fun dropFailedAsked() {
+        queue.awaitRestored()
+        val failures = queue.failures.value
+        if (manager.queueState.value.none { it.chapter.id in failures }) failedAsked.value = false
+    }
 }
 
 @ContributesTo(AppScope::class)

@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
@@ -60,6 +61,13 @@ class DownloadWorker(context: Context, workerParams: WorkerParameters) : Corouti
         downloader = downloader,
         queue = neiroQueue,
         isStopped = ::isStopped,
+        whyStopped = {
+            val isTold = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            neiro.downloads.QueueWork.endOf(if (isTold) stopReason else WorkInfo.STOP_REASON_UNKNOWN) {
+                WorkManager.getInstance(applicationContext).getWorkInfosForUniqueWorkFlow(TAG).first()
+                    .any { it.id == id && !it.state.isFinished }
+            }
+        },
         toForeground = { setForegroundSafely() },
         restart = { start(applicationContext, neiroQueue) },
         // Up to Android 8 the system can't wait for Wi-Fi

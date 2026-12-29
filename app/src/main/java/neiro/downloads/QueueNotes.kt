@@ -44,6 +44,7 @@ class QueueNotes(
     private val system: QueueNotices,
     /** What the queue's notification was last for, also swiped away; empty for none. */
     private val said: Preference<String>,
+    /** What the phone has no connection for. */
     private val network: () -> QueueWait?,
     private val networkChanges: () -> Flow<Unit>,
     private val pending: () -> List<Download>,
@@ -78,7 +79,10 @@ class QueueNotes(
         val isLate = stop.isBrief
         job = scope.launch {
             if (isLate) delay(BRIEF)
-            val now = if (isLate) network()?.let(QueueStatus::Waiting) ?: stop else stop
+            val lacking = if (isLate) network() else null
+            // Back by now, and the system is about to start the work
+            if (lacking == null && stop.isOfConnection) return@launch follow(null)
+            val now = lacking?.let(QueueStatus::Waiting) ?: stop
             show(now, currentCoroutineContext().job)
             follow(now)
         }
@@ -87,12 +91,13 @@ class QueueNotes(
     /** The queue changed: so does how much is left of it. */
     @Synchronized
     fun changed() {
-        val stop = statusOf(said.get()) ?: return
         val pending = pending()
         if (pending.isEmpty()) {
             job?.cancel()
-            forget()
-        } else if (pending.size != left && system.isShown()) {
+            return forget()
+        }
+        val stop = statusOf(said.get()) ?: return
+        if (pending.size != left && system.isShown()) {
             left = pending.size
             system.show(stop, pending, isQuiet = true)
         }
@@ -109,16 +114,17 @@ class QueueNotes(
         last = key
     }
 
+    /** Also one that [said] knows nothing of: Android can end the app before that is written. */
     private fun forget() {
-        if (said.get().isEmpty()) return
+        if (said.get().isEmpty() && !system.isShown()) return
         system.cancel()
         said.set("")
     }
 
-    /** One connection may come where another is needed, for which nothing starts. */
-    private suspend fun follow(stop: QueueStatus) {
+    /** One connection may come where another is needed, for which nothing starts; null for [stop]: it is back. */
+    private suspend fun follow(stop: QueueStatus?) {
+        if (stop?.isOfConnection == false) return
         val wait = (stop as? QueueStatus.Waiting)?.wait
-        if (wait != QueueWait.NETWORK && wait != QueueWait.WIFI) return
         networkChanges().collect {
             val now = network()
             if (now != null && now != wait && currentCoroutineContext().isActive) say(QueueStatus.Waiting(now))
@@ -213,8 +219,10 @@ class QueueNotes(
             else -> QueueWait.entries.find { it.name == key }?.let(QueueStatus::Waiting)
         }
 
+        val QueueStatus.isOfConnection: Boolean
+            get() = this is QueueStatus.Waiting && (wait == QueueWait.NETWORK || wait == QueueWait.WIFI)
+
         val QueueStatus.isBrief: Boolean
-            get() = this is QueueStatus.Waiting &&
-                (wait == QueueWait.NETWORK || wait == QueueWait.WIFI || wait == QueueWait.SYSTEM)
+            get() = isOfConnection || (this is QueueStatus.Waiting && wait == QueueWait.SYSTEM)
     }
 }

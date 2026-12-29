@@ -1,8 +1,6 @@
 package neiro.downloads
 
 import android.content.ActivityNotFoundException
-import android.content.Intent
-import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,21 +12,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.work.WorkInfo
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
-import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
+import neiro.app.OnIntent
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.AlertDialog
 import neiro.setup.Restore
@@ -76,21 +78,13 @@ fun DownloadFolderHost() {
     }
 
     // A notification's tap, on a cold start or into the open app
-    val activity = context as? ComponentActivity
-    DisposableEffect(activity) {
-        fun take(intent: Intent?) {
-            intent ?: return
-            fun has(extra: String) = intent.getBooleanExtra(extra, false).also { intent.removeExtra(extra) }
-            if (has(DownloadLocation.EXTRA_PICK) && DownloadLocation.isGone()) DownloadLocation.ask()
-            if (has(QueueNotifications.EXTRA_FAILED)) {
-                context.metroGraph<QueueSightsGraph>().queueSights.failedAsked.value = true
-            }
-            if (has(QueueNotifications.EXTRA_FREE_UP)) navigator.push(DownloadsExplorerRoute())
+    OnIntent { intent ->
+        fun has(extra: String) = intent.getBooleanExtra(extra, false).also { intent.removeExtra(extra) }
+        if (has(DownloadLocation.EXTRA_PICK) && DownloadLocation.isGone()) DownloadLocation.ask()
+        if (has(QueueNotifications.EXTRA_FAILED)) {
+            context.metroGraph<QueueSightsGraph>().queueSights.failedAsked.value = true
         }
-        take(activity?.intent)
-        val listener = Consumer<Intent> { take(it) }
-        activity?.addOnNewIntentListener(listener)
-        onDispose { activity?.removeOnNewIntentListener(listener) }
+        if (has(QueueNotifications.EXTRA_FREE_UP)) navigator.push(DownloadsExplorerRoute())
     }
 
     fun cancel() {
@@ -102,11 +96,20 @@ fun DownloadFolderHost() {
 
     LaunchedEffect(Unit) { DownloadLocation.graph().ownDownloads.freeQueue() }
 
-    // A library update starts it itself
     LaunchedEffect(lifecycle) {
         val graph = DownloadLocation.graph()
-        goOnInFront(lifecycle, graph.downloadPreferences.downloadOnlyOverWifi.changes()) {
-            if (!context.workManager.isRunning(LibraryUpdateWorker.TAG)) graph.downloadManager.goOn()
+        val isUpdating = context.workManager.getWorkInfosByTagFlow(LibraryUpdateWorker.TAG)
+            .map { works -> works.any { it.state == WorkInfo.State.RUNNING } }
+        goOnInFront(lifecycle, graph.downloadPreferences.downloadOnlyOverWifi.changes(), isUpdating) {
+            graph.downloadManager.goOn()
+        }
+    }
+
+    // A card that was only out for a while
+    LaunchedEffect(asking, lifecycle) {
+        if (!asking || !withContext(Dispatchers.IO) { DownloadLocation.isGone() }) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            withContext(Dispatchers.IO) { DownloadLocation.awaitBack() }
         }
     }
 
@@ -171,7 +174,18 @@ fun DownloadFolderHost() {
 
 /**
  * Calls [goOn] each time the app comes to the front, for what was left when it was closed or a folder that is back, and
- * on [changes] of whether downloads are for Wi-Fi only, for a queue that waits for it.
+ * on [changes] of whether downloads are for Wi-Fi only, for a queue that waits for it. Not while the library
+ * [is updated][isUpdating], at whose end the queue starts; the system can say so of an update that ended with the app,
+ * for a moment after a start.
  */
-internal suspend fun goOnInFront(lifecycle: Lifecycle, changes: Flow<Boolean>, goOn: suspend () -> Unit) =
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { changes.collect { goOn() } }
+internal suspend fun goOnInFront(
+    lifecycle: Lifecycle,
+    changes: Flow<Boolean>,
+    isUpdating: Flow<Boolean>,
+    goOn: suspend () -> Unit,
+) = lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    changes.collectLatest {
+        val _ = isUpdating.first { !it }
+        goOn()
+    }
+}

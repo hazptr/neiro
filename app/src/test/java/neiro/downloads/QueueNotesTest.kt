@@ -88,6 +88,28 @@ class QueueNotesTest {
     }
 
     @Test
+    fun `a connection that came back while it wasn't said stays unsaid, until it is lost again`() = runTest {
+        val notes = notes()
+        // The system hasn't started the work yet, which would take this back
+        notes.say(QueueWait.WIFI)
+        advanceTimeBy(20.seconds)
+        system.shown shouldBe emptyList()
+        network = QueueWait.WIFI
+        networkChanges.emit(Unit)
+        advanceTimeBy(11.seconds)
+        system.shown shouldBe listOf(QueueStatus.Waiting(QueueWait.WIFI) to 2)
+    }
+
+    @Test
+    fun `an empty queue takes away one it doesn't know of any more`() = runTest {
+        val notes = notes()
+        system.isUp = true
+        pending = emptyList()
+        notes.changed()
+        system.isUp shouldBe false
+    }
+
+    @Test
     fun `one that was swiped away comes back for another reason only`() = runTest {
         val notes = notes()
         notes.say(QueueStatus.Paused)

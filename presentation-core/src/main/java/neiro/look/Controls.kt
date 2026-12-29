@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -114,7 +115,9 @@ fun OutlinedCard(
 fun LinearProgressIndicator(progress: () -> Float, modifier: Modifier = Modifier, isStill: Boolean = false) {
     if (LocalLookParts.current.progress(progress, modifier, isStill)) return
     val color = if (isStill) lookColors.mid else ProgressIndicatorDefaults.linearColor
-    androidx.compose.material3.LinearProgressIndicator(progress, modifier, color)
+    // The theme's own can be the page's colour
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    androidx.compose.material3.LinearProgressIndicator(progress, modifier, color, track)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

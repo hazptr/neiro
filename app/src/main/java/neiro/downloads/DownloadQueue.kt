@@ -166,6 +166,9 @@ class DownloadQueue(
     /** Replaced by tests, as those below. */
     internal var connection: () -> NetworkState = { context.activeNetworkState() }
 
+    /** All there are. In the background Android can keep the one in use from the app, as if there were none. */
+    internal var connections: () -> List<NetworkState> = ::allConnections
+
     internal var connectionChanges: () -> Flow<Unit> = ::networkChanges
 
     /** What tells one connection from the next. */
@@ -179,6 +182,9 @@ class DownloadQueue(
 
     /** How long that look can take. */
     internal var checkTime = 15.seconds
+
+    /** How long it can take until the system and the app agree on a lost connection. */
+    internal var settleTime = 3.seconds
 
     /** The free bytes where downloads go; null when that can't be told. Mihon's look can't for a folder picked. */
     internal var freeSpace: () -> Long? = {
@@ -197,17 +203,30 @@ class DownloadQueue(
 
     private fun lacksWifi() = downloadPreferences.downloadOnlyOverWifi.get() && !connection().isWifi
 
-    /** What is wrong with the connection. */
-    internal fun network(): QueueWait? = when {
-        !connection().isOnline -> QueueWait.NETWORK
-        lacksWifi() && mobileData.value.isEmpty() -> QueueWait.WIFI
-        else -> null
+    /** What is wrong with the connection the app has. */
+    internal fun network(): QueueWait? {
+        val connection = connection()
+        return when {
+            !connection.isOnline -> missing() ?: QueueWait.NETWORK
+            needsWifi && !connection.isWifi -> QueueWait.WIFI
+            else -> null
+        }
+    }
+
+    /** What the phone has no connection for, though the app may not have it now. */
+    private fun missing(): QueueWait? {
+        val online = connections().filter { it.isOnline }
+        return when {
+            online.isEmpty() -> QueueWait.NETWORK
+            needsWifi && online.none { it.isWifi } -> QueueWait.WIFI
+            else -> null
+        }
     }
 
     internal var notes = QueueNotes(
         system = QueueNotifications(context, SecurityPreferences(preferenceStore)),
         said = preferenceStore.getString(Preference.appStateKey("neiro_queue_said"), ""),
-        network = ::network,
+        network = { if (connection().isOnline) network() else missing() },
         networkChanges = { connectionChanges() },
         pending = ::pending,
     )
@@ -465,7 +484,7 @@ class DownloadQueue(
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
-    /** [statuses] without a connection that is lost for a moment, and without the time the work takes to start. */
+    /** [statuses] without a connection that is lost for a moment, and without the time Android takes to start the work. */
     internal fun settled(statuses: Flow<QueueStatus>): Flow<QueueStatus> = flow {
         var isFirst = true
         emitAll(
@@ -474,7 +493,7 @@ class DownloadQueue(
                     QueueWait.NETWORK, QueueWait.WIFI -> if (!isFirst) delay(500.milliseconds)
                     QueueWait.SYSTEM -> {
                         emit(QueueStatus.Running)
-                        delay(3.seconds)
+                        delay(START_TIME)
                     }
                     else -> Unit
                 }
@@ -492,11 +511,26 @@ class DownloadQueue(
         return when {
             obstacle != QueueWait.FOLDER && isOutOfSpace.get() -> QueueStatus.Waiting(QueueWait.SPACE)
             obstacle != null -> QueueStatus.Waiting(obstacle)
-            !isRunning && held == null && LibraryUpdateProgress.progress.value.isNotEmpty() -> QueueStatus.Queued
+            !isRunning && held != QueueWait.SYSTEM && LibraryUpdateProgress.progress.value.isNotEmpty() ->
+                QueueStatus.Queued
             !isRunning -> QueueStatus.Waiting(QueueWait.SYSTEM)
             mobileData.value.isNotEmpty() && lacksWifi() -> QueueStatus.MobileData
             else -> QueueStatus.Running
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun allConnections(): List<NetworkState> {
+        val manager = context.connectivityManager
+        return manager.allNetworks.mapNotNull(manager::getNetworkCapabilities)
+            .filter { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+            .map {
+                NetworkState(
+                    isConnected = true,
+                    isValidated = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    isWifi = it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                )
+            }
     }
 
     /** Emits soon after the connection changed: at once the system still gives the old state. */
@@ -518,6 +552,9 @@ class DownloadQueue(
     private companion object {
         /** As much as Mihon's downloader wants to start a chapter. */
         const val MIN_DISK_SPACE = 200L * 1024 * 1024
+
+        /** After a lost connection too, once it is back. Work that hasn't started by then is kept from it. */
+        val START_TIME = 15.seconds
 
         /** Whether it is a connection that broke or wasn't made, not an answer nor a file. */
         val Throwable?.isOfConnection: Boolean

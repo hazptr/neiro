@@ -1,8 +1,6 @@
 package neiro.oldmusic
 
-import android.content.Intent
 import android.text.format.Formatter
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,12 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icerock.moko.resources.StringResource
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import neiro.app.OnIntent
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.SectionHeader
 import neiro.look.dotted
@@ -53,17 +50,10 @@ fun OldMusicHost() {
     val oldMusic = rememberOldMusic()
     LaunchedEffect(Unit) { oldMusic.watch() }
 
-    val activity = context as? ComponentActivity
-    DisposableEffect(activity) {
-        fun take(intent: Intent?) {
-            if (intent?.getBooleanExtra(OldMusicWorker.EXTRA_SHOW, false) != true) return
-            intent.removeExtra(OldMusicWorker.EXTRA_SHOW)
-            oldMusic.sheet.value = true
-        }
-        take(activity?.intent)
-        val listener = Consumer<Intent> { take(it) }
-        activity?.addOnNewIntentListener(listener)
-        onDispose { activity?.removeOnNewIntentListener(listener) }
+    OnIntent { intent ->
+        if (!intent.getBooleanExtra(OldMusicWorker.EXTRA_SHOW, false)) return@OnIntent
+        intent.removeExtra(OldMusicWorker.EXTRA_SHOW)
+        oldMusic.sheet.value = true
     }
 
     val isOpen by oldMusic.sheet.collectAsStateWithLifecycle()

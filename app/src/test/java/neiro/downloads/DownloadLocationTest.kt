@@ -3,20 +3,28 @@ package neiro.downloads
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import io.kotest.matchers.shouldBe
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
+import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DownloadLocationTest {
 
     private var notified = 0
@@ -130,6 +138,28 @@ class DownloadLocationTest {
             notified shouldBe 1
         } finally {
             DownloadLocation.shown(false)
+        }
+    }
+
+    @Test
+    fun `the request ends once the folder is back, and the queue goes on`() = runTest {
+        val graph = DownloadLocation.graph
+        val manager = mockk<DownloadManager>(relaxed = true)
+        DownloadLocation.graph = { mockk { every { downloadManager } returns manager } }
+        try {
+            DownloadLocation.isGone = { true }
+            DownloadLocation.ask()
+            val waiting = launch { DownloadLocation.awaitBack() }
+            advanceTimeBy(30.seconds)
+            DownloadLocation.asking.value shouldBe true
+            coVerify(exactly = 0) { manager.goOn() }
+            DownloadLocation.isGone = { false }
+            advanceTimeBy(3.seconds)
+            waiting.isActive shouldBe false
+            DownloadLocation.asking.value shouldBe false
+            coVerify(exactly = 1) { manager.goOn() }
+        } finally {
+            DownloadLocation.graph = graph
         }
     }
 

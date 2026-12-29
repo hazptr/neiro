@@ -3,6 +3,7 @@ package neiro.downloads
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
@@ -27,6 +28,7 @@ import neiro.home.isCurrentTab
 import neiro.look.LocalLook
 import neiro.look.Look
 import neiro.look.dotted
+import neiro.look.line.LineThin
 import neiro.look.lookColors
 import neiro.setup.ActionLine
 import neiro.setup.Need
@@ -56,7 +58,7 @@ fun withQueueLine(
             Modifier.drawBehind {
                 if (size.height == 0f) return@drawBehind
                 // The bar's own line under it moves down with this
-                val over = 1.dp.toPx()
+                val over = LineThin.toPx()
                 drawRect(ground, Offset(0f, -over), size.copy(height = size.height + over))
                 if (rule != null && isOver) {
                     drawRect(rule, Offset(0f, size.height - over), size.copy(height = over))
@@ -65,6 +67,14 @@ fun withQueueLine(
         ) { QueueLine(page.status) }
     }
     QueueInSight()
+}
+
+/** Goes on what is level with a source's heading, which has more room over it than under it. */
+@Composable
+fun besideHeading(): Modifier = when (LocalLook.current) {
+    Look.LINE -> Modifier.offset(y = 6.dp)
+    Look.CUT -> Modifier.offset(y = 8.dp)
+    Look.MATERIAL -> Modifier
 }
 
 /** What the queue waits for and what helps; nothing while it runs. */
