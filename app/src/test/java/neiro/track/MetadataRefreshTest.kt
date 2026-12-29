@@ -213,10 +213,14 @@ class MetadataRefreshTest {
                 id = id,
                 source = source!!.toLong(),
                 url = "/m/$id",
+                initialized = true,
                 favoriteAt = Instant.fromEpochSeconds(1),
                 trackers = if (ids == "{}") emptyMap() else mapOf(MangaTracker.AniList to "5"),
             )
         }
+
+    private fun titles() =
+        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, scope, store)
 
     private suspend fun count() = refresh.count.first()
 
@@ -308,7 +312,7 @@ class MetadataRefreshTest {
         count() shouldBe 0
 
         // Nor by its page
-        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, scope, store).askSource(3)
+        titles().askSource(3)
         asked shouldContainExactly listOf(2L, 3L, 4L)
 
         refresh.forget()
@@ -318,6 +322,30 @@ class MetadataRefreshTest {
         val _ = base.exec("DELETE FROM manga WHERE id = 4")
         has(4)
         count() shouldBe 1
+    }
+
+    @Test
+    fun `a page asks a source that never named an id once until the app is closed`() = runBlocking<Unit> {
+        (1L..3L).forEach { has(it) }
+        has(11, source = 2)
+        var titles = titles()
+        answers[1] = { throw IOException() }
+        listOf(1L, 2L, 1L, 11L, 11L).forEach { titles.askSource(it) }
+        asked shouldContainExactly listOf(1L, 11L)
+        titles = titles()
+        titles.askSource(2)
+        titles.askSource(3)
+        asked shouldContainExactly listOf(1L, 11L, 2L)
+    }
+
+    @Test
+    fun `a page asks a source that names ids for each series, until it had none`() = runBlocking<Unit> {
+        isKnown()
+        (1L..3L).forEach { has(it) }
+        answers[1] = { throw IOException() }
+        val titles = titles()
+        listOf(1L, 1L, 2L, 2L, 3L).forEach { titles.askSource(it) }
+        asked shouldContainExactly listOf(1L, 1L, 2L, 3L)
     }
 
     @Test

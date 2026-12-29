@@ -1028,7 +1028,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)
   has the series whose details came without an id from a source that named one for another; `PreviewSourceHooks` writes it
   after each fetch, so a library update, the series' page (`TitleLookup.askSource`) and this never ask twice, and
-  `MigratorStore.move` takes out a series that gets another source. How far it is, is a `RefreshRun` in a `Held`; one whose
+  `MigratorStore.move` takes out a series that gets another source. A page asks a source that never named an id once
+  until the app is closed. How far it is, is a `RefreshRun` in a `Held`; one whose
   work is gone starts again once the app is opened. A source that answers 429 or fails three times in a row is dropped from
   the run; its series stay in the settings row, and those that failed are asked last the next time. What was found goes to
   `AutoTracking.lineUpNew` before the work ends, as at the end of `UpdateRuns.track`. The line is

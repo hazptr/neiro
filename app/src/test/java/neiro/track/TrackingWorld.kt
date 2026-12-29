@@ -251,7 +251,10 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         listEntry = listEntry,
         preferenceStore = store,
     )
-    private val sourceAsked = mockk<SourceAsked> { coEvery { isAsked(any()) } returns false }
+    private val sourceAsked = mockk<SourceAsked> {
+        coEvery { isAsked(any()) } returns false
+        coEvery { isKnown(any()) } returns true
+    }
     val titles = TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, appScope, store)
     val app = SeriesTrackings(
         context = context,

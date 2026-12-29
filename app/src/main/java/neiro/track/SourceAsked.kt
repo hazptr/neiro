@@ -14,6 +14,12 @@ class SourceAsked(private val db: NeiroDb) {
     suspend fun isAsked(mangaId: Long): Boolean =
         db.queryOne("SELECT manga_id FROM neiro_source_asked WHERE manga_id = ?", mangaId) { getLong(0) } != null
 
+    /** Whether [source] named an id for any series. */
+    suspend fun isKnown(source: Long): Boolean =
+        db.queryOne("SELECT id FROM manga WHERE source_id = ? AND remote_trackers != '{}' LIMIT 1", source) {
+            getLong(0)
+        } != null
+
     suspend fun add(mangaId: Long) {
         val added = db.execute(
             """

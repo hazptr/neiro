@@ -24,6 +24,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -87,6 +88,9 @@ class TitleLookup(
     /** The lookups under way, by series id. */
     private val looking = HashMap<Long, Deferred<List<Match>?>>()
 
+    /** The sources that never named an id and were asked for one since the app was opened: most never will. */
+    private val tried = ConcurrentHashMap.newKeySet<Long>()
+
     /** What was found before for the name of [manga], null when that is nothing or too long ago. */
     fun known(manga: Manga): List<Match>? =
         fresh()[manga.id]?.takeIf { it.name == SeriesName.key(manga.title) }?.matches
@@ -126,7 +130,8 @@ class TitleLookup(
 
     /**
      * Has the source name the ids of the series [mangaId], if it isn't known to have none ([SourceAsked]): one that was
-     * added before the app kept them has none, until its details are fetched again.
+     * added before the app kept them has none, until its details are fetched again. A source that never named any is
+     * asked for one series only, until the app is closed.
      */
     suspend fun askSource(mangaId: Long) {
         if (sourceAsked.isAsked(mangaId)) return
@@ -134,6 +139,7 @@ class TitleLookup(
         val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return
         if (manga.trackers.isNotEmpty() || finder.isTracked(manga)) return
         if (finder.open(manga).isEmpty() || !context.isOnline()) return
+        if (!sourceAsked.isKnown(manga.source) && !tried.add(manga.source)) return
         try {
             val _ = updateFromRemote(manga)
         } catch (e: CancellationException) {
