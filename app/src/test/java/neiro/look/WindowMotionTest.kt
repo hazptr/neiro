@@ -1,6 +1,7 @@
 package neiro.look
 
 import androidx.compose.animation.core.CubicBezierEasing
+import eu.kanade.tachiyomi.R
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
@@ -25,15 +26,15 @@ class WindowMotionTest {
     @Test
     fun `over the last page a window is clear at its side only`() {
         for ((end, sign) in listOf("" to "", "_rtl" to "-")) {
-            for ((dir, near) in listOf("anim" to "12%p", "anim-v33" to "${PageMove.NEAR}dp")) {
-                file("over_open_in$end", dir).apply {
-                    translate shouldBe Move(PageMove.OPEN_MS, sign + near, "0")
-                    alpha shouldBe Fade(0, PageMove.CLEAR_MS, "0", "1")
-                }
-                file("over_close_out$end", dir).apply {
-                    translate shouldBe Move(PageMove.CLOSE_MS, "0", sign + near)
-                    alpha shouldBe Fade(PageMove.CLOSE_MS - PageMove.CLEAR_MS, PageMove.CLEAR_MS, "1", "0")
-                }
+            // PageMove.NEAR on a phone: dp would need Android 13
+            val near = "${sign}12%p"
+            file("over_open_in$end").apply {
+                translate shouldBe Move(PageMove.OPEN_MS, near, "0")
+                alpha shouldBe Fade(0, PageMove.CLEAR_MS, "0", "1")
+            }
+            file("over_close_out$end").apply {
+                translate shouldBe Move(PageMove.CLOSE_MS, "0", near)
+                alpha shouldBe Fade(PageMove.CLOSE_MS - PageMove.CLEAR_MS, PageMove.CLEAR_MS, "1", "0")
             }
         }
         file("over_open_out").alpha shouldBe Fade(0, PageMove.OPEN_MS, "1", "1")
@@ -49,17 +50,44 @@ class WindowMotionTest {
 
     @Test
     fun `their curves are the pages'`() {
-        for (move in PageMove.entries) {
-            val path = parse("interpolator/neiro_${move.name.lowercase()}.xml")
+        fun curve(name: String): CubicBezierEasing {
+            val path = parse("interpolator/neiro_$name.xml")
             fun at(name: String) = path.getAttribute("android:control$name").toFloat()
-            CubicBezierEasing(at("X1"), at("Y1"), at("X2"), at("Y2")) shouldBe move.easing
+            return CubicBezierEasing(at("X1"), at("Y1"), at("X2"), at("Y2"))
         }
+        curve("beside") shouldBe PageMove.BESIDE.easing
+        curve("beside") shouldBe PageMove.BESIDE.closing
+        curve("over") shouldBe PageMove.OVER.easing
+        curve("over_close") shouldBe PageMove.OVER.closing
+        for (side in listOf("", "_rtl")) {
+            file("over_open_in$side").curve shouldBe "@interpolator/neiro_over"
+            file("over_close_out$side").curve shouldBe "@interpolator/neiro_over_close"
+        }
+    }
+
+    @Test
+    fun `each way has its own files, mirrored from right to left`() {
+        for (move in PageMove.entries) {
+            for (opens in listOf(true, false)) {
+                val files = listOf(false, true).map { WindowFiles.of(move, opens, it).names() }
+                val name = "neiro_${move.name.lowercase()}_${if (opens) "open" else "close"}"
+                files.first() shouldBe listOf("${name}_in", "${name}_out")
+                // What only stays has no side
+                files.last() shouldBe
+                    files.first().map { if (File("$ANIM/${it}_rtl.xml").exists()) "${it}_rtl" else it }
+            }
+        }
+    }
+
+    private fun WindowFiles.names() = listOf(comes, goes).map { id ->
+        R.anim::class.java.fields.single { it.getInt(null) == id }.name
     }
 
     private data class Move(val millis: Int, val from: String, val to: String)
     private data class Fade(val after: Int, val millis: Int, val from: String, val to: String)
 
     private class Anim(root: Element) {
+        val curve = root.part("translate")?.getAttribute("android:interpolator")
         val translate = root.part("translate")?.run {
             Move(at("duration").toInt(), at("fromXDelta"), at("toXDelta"))
         }
@@ -77,4 +105,8 @@ class WindowMotionTest {
 
     private fun parse(path: String): Element = DocumentBuilderFactory.newInstance().newDocumentBuilder()
         .parse(File("src/main/res/$path")).documentElement
+
+    private companion object {
+        const val ANIM = "src/main/res/anim"
+    }
 }

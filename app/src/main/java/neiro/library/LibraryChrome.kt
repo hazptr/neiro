@@ -6,6 +6,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import neiro.story.clockHeight
+import neiro.story.underClock
 
 /**
  * The library's top bar outside selection mode: it draws nothing and hands its search and filters to
@@ -32,6 +35,10 @@ fun libraryChrome(
     }
     return true
 }
+
+/** Goes on the bar that has the search field's place while selecting: nothing under it moves, so the page doesn't know it. */
+@Composable
+fun overSearch(): Modifier = Modifier.underClock(clockHeight())
 
 /** The library's search and filters, for its controls outside the top bar. A null [query] is search closed. */
 @Immutable

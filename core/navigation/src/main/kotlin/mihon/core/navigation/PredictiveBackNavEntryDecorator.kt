@@ -130,6 +130,13 @@ fun <T : Any> rememberPredictiveBackNavEntryDecorator(
     }
 }
 
+/** What a screen does in the transition under way: true for leaving, false for coming, null for neither. */
+private fun Transition<EnterExitState>.isClosing(): Boolean? = when {
+    targetState == EnterExitState.PostExit -> true
+    currentState == EnterExitState.PreEnter && targetState == EnterExitState.Visible -> false
+    else -> null
+}
+
 private class GestureMotion {
     var closing by mutableStateOf(false)
     var startY = Float.NaN
@@ -173,18 +180,26 @@ private fun PredictiveBack(
     LaunchedEffect(motion) {
         // Runs apart from the collector so the next gesture takes over right away instead of waiting for it
         var ending: Job? = null
+        // What a transition the gesture broke off had it do, which says nothing about the gesture
+        var before: Boolean? = null
+        var isGoing = false
         gestures.collect { gesture ->
+            val started = !isGoing
+            isGoing = gesture is NavigationEventTransitionState.InProgress
             if (gesture is NavigationEventTransitionState.InProgress) {
+                val closing = transition.isClosing()
+                if (started) {
+                    before = closing
+                } else if (closing != before) {
+                    before = null
+                }
                 ending?.takeIf { it.isActive }?.let {
                     it.cancel()
                     motion.reset()
                 }
                 if (motion.event == null) {
-                    val closing = transition.targetState == EnterExitState.PostExit
-                    val entering = transition.currentState == EnterExitState.PreEnter &&
-                        transition.targetState == EnterExitState.Visible
                     // Only the screens the gesture seeks between take part, once the seek has started
-                    if ((!closing && !entering) || !isMoving()) return@collect
+                    if (closing == null || closing == before || !isMoving()) return@collect
                     motion.closing = closing
                     motion.startY = gesture.latestEvent.touchY
                     motion.startRoute = navigator.current

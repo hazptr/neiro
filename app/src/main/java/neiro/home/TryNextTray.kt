@@ -402,13 +402,10 @@ internal fun TryNextTrayPanel(
 private fun AskTray(tray: TryNextTray, offer: AskOffer, cover: Density.() -> Float) {
     val context = LocalContext.current
     val ask = remember { context.metroGraph<AutoTrackingGraph>() }.askTracking
-    var height by remember { mutableIntStateOf(0) }
-    val room = with(LocalDensity.current) { height.toDp() }
     Box(
         Modifier
             .padding(top = appLook.trayReach + 4.dp)
-            .heightIn(min = room)
-            .onGloballyPositioned { if (height > 0) tray.foot = tray.footOf(it) },
+            .onGloballyPositioned { tray.foot = tray.footOf(it) },
     ) {
         AskPanel(
             offer = offer,
@@ -429,7 +426,7 @@ private fun AskTray(tray: TryNextTray, offer: AskOffer, cover: Density.() -> Flo
                 },
                 onSeen = { ask.seen(offer.manga, offer.by) },
             ),
-            modifier = Modifier.opening(null, GAP, { height = it }) { tray.share.value },
+            modifier = Modifier.uncovered(GAP) { tray.share.value },
         )
     }
 }

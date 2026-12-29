@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -203,7 +204,8 @@ internal fun TrayPanel(
         horizontalArrangement = Arrangement.spacedBy(TRAY_PAD),
     ) {
         if (series.hasPage) {
-            TrayPicture(place, onRead, Modifier.width(sizes.picture).fillMaxHeight())
+            // Never the page of the series before in the same tray
+            key(place) { TrayPicture(place, onRead, Modifier.width(sizes.picture).fillMaxHeight()) }
         }
         val isAsking = details?.state == TrayDetails.State.Asking
         Column(Modifier.weight(1f).fillMaxHeight()) {

@@ -83,7 +83,8 @@ internal class ViewMark(at: Int) {
 
 /**
  * The library's top: the search field with the filters, the views of [tree] as words and the subviews of the [shown]
- * one under them, and the filters that are on. While [selecting] Mihon's bar has the field's place; [count] is how many
+ * one under them, and the filters that are on. While [selecting] Mihon's bar lies over the field's place, [searchHeight]
+ * pixels high; [count] is how many
  * series a view lists, null when that isn't to be shown.
  */
 @Composable
@@ -94,13 +95,19 @@ internal fun LibraryHeader(
     count: (Category) -> Int?,
     pages: SwipePages,
     selecting: Boolean,
+    searchHeight: Int = 0,
     onSearchHeight: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val node = tree.firstOrNull { node -> node.holds(shown.id) } ?: tree.firstOrNull()
     val switcher = ViewSwitcher(rememberViewLooks(), rememberViewMenu(), rememberViewUnlocker())
     Column(modifier) {
-        if (selecting) Spacer(Modifier.height(SELECTING_GAP)) else LibrarySearch(listed, onSearchHeight)
+        if (selecting) {
+            val high = with(LocalDensity.current) { searchHeight.toDp() }
+            Spacer(Modifier.height(high.takeIf { it > 0.dp } ?: USUAL_SEARCH))
+        } else {
+            LibrarySearch(listed, onSearchHeight)
+        }
         val hasSheet = tree.size > MANY
         if (!LocalViewsAtSide.current && tree.isNotEmpty()) {
             Box(contentAlignment = Alignment.CenterEnd) {
@@ -277,8 +284,8 @@ private fun ActiveFiltersChip(enabled: Boolean) {
 internal fun viewName(view: Category): String =
     if (view.id == LibraryViews.ALL_ID) stringResource(MR.strings.all) else view.visualName
 
-/** What the search field is higher than the bar that has its place while selecting. */
-private val SELECTING_GAP = 8.dp
+/** The field's height before it has been measured. */
+private val USUAL_SEARCH = 72.dp
 
 /** More views than this are hard to find as words. */
 private const val MANY = 8

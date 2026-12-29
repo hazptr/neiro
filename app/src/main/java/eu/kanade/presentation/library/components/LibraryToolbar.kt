@@ -135,6 +135,7 @@ private fun LibrarySelectionToolbar(
     onClickInvertSelection: () -> Unit,
 ) {
     AppBar(
+        modifier = neiro.library.overSearch(),
         titleContent = { Text(text = "$selectedCount") },
         actions = {
             AppBarActions(

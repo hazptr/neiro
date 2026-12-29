@@ -37,6 +37,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -580,7 +581,7 @@ private fun TabPager(
     }
     HorizontalPager(
         state = state,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(turn.on),
         userScrollEnabled = userScrollEnabled,
         key = { pages[it].toString() },
     ) { page ->
@@ -590,7 +591,8 @@ private fun TabPager(
         LaunchedEffect(fill) { fill.run() }
         stateHolder.SaveableStateProvider(tab.toString()) {
             CompositionLocalProvider(LocalTabFill provides fill) {
-                Box(turn.page(tab, page).fillMaxSize()) { if (fill.isBuilt) content(tab) }
+                val isGoing by remember(turn, tab) { derivedStateOf { turn.isGoing(tab) } }
+                Box(turn.page(tab).untouched(isGoing).fillMaxSize()) { if (fill.isBuilt) content(tab) }
             }
         }
     }
