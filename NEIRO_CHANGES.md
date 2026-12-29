@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 19
+### Fixed
+- Refresh metadata was recommended for series it couldn't help with your trackers.
+- Series page: a series that isn't on your lists yet says Queued, not Reading.
+- Home: Try next went back to its start when you came back.
+- Browse: opening the filters of a search says when some couldn't be applied.
+- Series page: could stall for a moment when you deleted downloads.
+
 ## Next 18
 ### Added
 - Track library: after you log in to a tracker, Neiro asks once if it should track your library there. Also in Settings > Tracking.
