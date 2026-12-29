@@ -43,6 +43,7 @@ import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
 import tachiyomi.i18n.MR
 import java.io.IOException
+import java.net.UnknownHostException
 import kotlin.time.Duration
 import kotlin.time.Instant
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
@@ -114,12 +115,12 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
             every { displayScore(any()) } answers { "${firstArg<Track>().score}" }
             every { get10PointScore(any()) } answers { firstArg<Track>().score }
             coEvery { search(any()) } coAnswers {
-                if (trackerId in broken) throw IOException()
+                if (trackerId in broken) throw UnknownHostException()
                 val id = firstArg<String>().removePrefix("id:").toLongOrNull()
                 if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
             }
             coEvery { listed(any()) } answers {
-                if (trackerId in broken) throw IOException()
+                if (trackerId in broken) throw UnknownHostException()
                 lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
             }
             coEvery { bind(any(), any()) } answers {
@@ -135,7 +136,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
                 keep(put(firstArg<DbTrack>().apply { score = secondArg<String>().toDouble() }))
             }
             coEvery { (this@mockk as DeletableTracker).delete(any()) } answers {
-                if (trackerId in broken) throw IOException()
+                if (trackerId in broken) throw UnknownHostException()
                 lists[trackerId]?.remove(firstArg<Track>().remoteId)
             }
         }

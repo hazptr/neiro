@@ -221,7 +221,6 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-one" to { Tracks(TrackState.Untracked(lookup = oneFound)) },
     "track-several" to { Tracks(TrackState.Untracked(lookup = Lookup.Several(3))) },
     "track-none" to { Tracks(TrackState.Untracked(lookup = Lookup.NoMatch)) },
-    "track-silent" to { Tracks(TrackState.Untracked(lookup = Lookup.NoAnswer)) },
     "track-named" to { Tracks(TrackState.Untracked(listOf(2, 1), named = listOf(2))) },
     "track-named-many" to { Tracks(TrackState.Untracked(listOf(2, 1), named = listOf(1, 2, 3, 4, 5, 6, 7, 10))) },
     "track-row-searching" to { Tracks(tracked(2, adding = Adding(isSearching = true), canUndo = true)) },
@@ -244,7 +243,8 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "match-searching" to { Sheet { Matches(MatchList.Results.Searching) } },
     "match-none" to { Sheet { Matches(MatchList.Results.NoMatch) } },
     "match-none-tracker" to { Sheet { Matches(MatchList.Results.NoMatch, on = 2) } },
-    "match-silent" to { Sheet { Matches(MatchList.Results.NoAnswer) } },
+    "match-silent" to { Sheet { Matches(MatchList.Results.NoAnswer(isUnreached = true)) } },
+    "match-failed" to { Sheet { Matches(MatchList.Results.NoAnswer(isUnreached = false)) } },
     "tracking" to { Sheet { Tracking(isFull = true) } },
     "tracking-few" to { Sheet { Tracking(isFull = false) } },
     "tracking-status" to {

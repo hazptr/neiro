@@ -30,14 +30,16 @@ object OfflineErrors {
     fun message(error: Throwable): String? = message(LocalContext.current, error)
 
     /** Whether [error] or what caused it may be a request without an answer. Not one of a file. */
-    internal fun isFromNetwork(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.take(MAX_CAUSES).any { cause ->
-            when (cause) {
-                is UnknownHostException, is SocketException, is InterruptedIOException, is SSLException -> true
-                // Extensions pass a failed request on as a plain one
-                else -> cause.javaClass == IOException::class.java && cause.cause !is ErrnoException
-            }
-        }
+    internal fun isFromNetwork(error: Throwable): Boolean = isUnreached(error) ||
+        // Extensions pass a failed request on as a plain one
+        causes(error).any { it.javaClass == IOException::class.java && it.cause !is ErrnoException }
+
+    /** Whether [error] or what caused it says that a site can't be reached. */
+    fun isUnreached(error: Throwable): Boolean = causes(error).any {
+        it is UnknownHostException || it is SocketException || it is InterruptedIOException || it is SSLException
+    }
+
+    private fun causes(error: Throwable) = generateSequence(error) { it.cause }.take(MAX_CAUSES)
 
     private const val MAX_CAUSES = 10
 }

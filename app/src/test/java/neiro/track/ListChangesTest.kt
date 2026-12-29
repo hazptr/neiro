@@ -2,11 +2,13 @@ package neiro.track
 
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import neiro.network.Refused
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -14,6 +16,8 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /** One status and one score for trackers that each have their own. */
@@ -44,7 +48,7 @@ class ListChangesTest {
             every { name } returns "$id"
             every { isLoggedIn } answers { id !in loggedOut }
             coEvery { listed(any()) } answers {
-                if (id in silent) throw IOException()
+                if (id in silent) throw IOException(UnknownHostException())
                 there.takeIf { id !in gone }
             }
             every { getScoreList() } returns points.map { "$it" }
@@ -191,11 +195,15 @@ class ListChangesTest {
         set(Refused("Still releasing")) shouldBe emptyMap()
         said shouldBe listOf(1L to "Still releasing")
         set(Refused(null)) shouldBe mapOf(MR.strings.neiro_tracking_not_changed to listOf(1L))
-        set(IOException()) shouldBe mapOf(MR.strings.exception_unknown_host to listOf(1L))
+        // It answered, but not with anything of use
+        listOf(HttpException(500), IOException("No data"), SerializationException()).forEach {
+            set(it) shouldBe mapOf(MR.strings.neiro_tracking_not_changed to listOf(1L))
+        }
+        set(IOException(SocketTimeoutException())) shouldBe mapOf(MR.strings.exception_unknown_host to listOf(1L))
         loggedOut += 1
         set(IOException()) shouldBe mapOf(MR.strings.login_title to listOf(1L))
         said.size shouldBe 1
         // The other got it each time
-        sent.size shouldBe 4
+        sent.size shouldBe 7
     }
 }

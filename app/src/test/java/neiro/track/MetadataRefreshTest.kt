@@ -13,6 +13,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -70,6 +71,9 @@ class MetadataRefreshTest {
     private var incognitoSource = 0L
     private var isOnline = true
     private var isWaiting = false
+
+    @Volatile
+    private var isGoingOn = false
     private var cancels = 0
 
     /** What the source says to a series, by its id: ids, an empty map or an error. */
@@ -81,6 +85,7 @@ class MetadataRefreshTest {
     private fun tracker(trackerId: Long) = mockk<BaseTracker> {
         every { id } returns trackerId
         every { isLoggedIn } returns true
+        every { supportsPrivateTracking } returns (trackerId == 2L)
     }
 
     private val trackerManager = mockk<TrackerManager> {
@@ -101,8 +106,9 @@ class MetadataRefreshTest {
     private val tracks = mockk<TrackRepository> {
         coEvery { getTracksByMangaId(any()) } coAnswers {
             val id = firstArg<Long>()
-            base.column("SELECT tracker_id FROM manga_track WHERE manga_id = $id")
-                .map { Track(0, id, it!!.toLong(), 1, null, "", 0.0, 0, 1, 0.0, "", null, null, false) }
+            base.rows("SELECT tracker_id, private FROM manga_track WHERE manga_id = $id", 2).map { (on, isPrivate) ->
+                Track(0, id, on!!.toLong(), 1, null, "", 0.0, 0, 1, 0.0, "", null, null, isPrivate == "1")
+            }
         }
     }
     private val updateFromRemote = mockk<UpdateMangaFromRemote> {
@@ -120,6 +126,7 @@ class MetadataRefreshTest {
         }
     }
 
+    private val autoTracking = mockk<AutoTracking>(relaxed = true)
     private val said = TrackingAnswers(store, trackerManager)
     private val finder = TrackFinder(tracks, trackerManager, settings, incognito, mockk(), said, mockk(), store)
     private var refresh = refresh()
@@ -141,6 +148,7 @@ class MetadataRefreshTest {
         finder = finder,
         sourceAsked = sourceAsked,
         updateFromRemote = updateFromRemote,
+        autoTracking = autoTracking,
         preferenceStore = store,
     )
 
@@ -148,6 +156,7 @@ class MetadataRefreshTest {
         HiddenSeries.publish(emptySet(), emptySet())
         mockkObject(MetadataRefreshWorker.Companion)
         every { MetadataRefreshWorker.start(any()) } answers { isWaiting = true }
+        every { MetadataRefreshWorker.goOn(any()) } answers { isGoingOn = true }
         every { MetadataRefreshWorker.cancel(any()) } answers { cancels++ }
         every { MetadataRefreshWorker.isRunning(any()) } returns flowOf(true)
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt", "neiro.network.NetworkChangesKt")
@@ -182,15 +191,16 @@ class MetadataRefreshTest {
         val _ = base.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = ?", id)
     }
 
-    private suspend fun link(id: Long, tracker: Long) {
+    private suspend fun link(id: Long, tracker: Long, isPrivate: Boolean = false) {
         val _ = base.exec(
             """
             INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-                total_chapters, status, score)
-            VALUES (?, ?, 1, '', '', 0, 0, 0, 0)
+                total_chapters, status, score, private)
+            VALUES (?, ?, 1, '', '', 0, 0, 0, 0, ?)
             """.trimIndent(),
             id,
             tracker,
+            if (isPrivate) 1 else 0,
         )
     }
 
@@ -257,6 +267,33 @@ class MetadataRefreshTest {
     }
 
     @Test
+    fun `one with a private entry counts only for trackers that have those`() = runBlocking<Unit> {
+        isKnown()
+        loggedIn.value = listOf(aniList, mal)
+        said.setLibrary(listOf(1), true)
+        has(1)
+        link(1, 2, isPrivate = true)
+        has(2)
+        link(2, 1, isPrivate = true)
+        count() shouldBe 1
+        start()
+        refresh.run.first()!!.left.values.flatten() shouldContainExactly listOf(2L)
+    }
+
+    @Test
+    fun `one of a source that names no ids yet is asked once it does`() = runBlocking<Unit> {
+        (1L..3L).forEach { has(it) }
+        sourceAsked.add(1)
+        sourceAsked.isAsked(1) shouldBe false
+        count() shouldBe 0
+        // Its extension was updated
+        names(3)
+        count() shouldBe 2
+        sourceAsked.add(1)
+        count() shouldBe 1
+    }
+
+    @Test
     fun `one that was asked is never asked again, whoever asked`() = runBlocking<Unit> {
         isKnown()
         (1L..4L).forEach { has(it) }
@@ -267,7 +304,7 @@ class MetadataRefreshTest {
         start()
         refresh.run() shouldBe AutoTracking.Outcome.DONE
         asked shouldContainExactly listOf(2L, 3L, 4L)
-        news() shouldBe RefreshRun(total = 3, found = 1, hasAnswers = true)
+        news() shouldBe RefreshRun(total = 3, found = 1)
         count() shouldBe 0
 
         // Nor by its page
@@ -291,13 +328,60 @@ class MetadataRefreshTest {
         answers[1] = { throw IOException() }
         start()
         refresh.run() shouldBe AutoTracking.Outcome.DONE
-        news() shouldBe RefreshRun(total = 2, found = 0, hasAnswers = true)
-        count() shouldBe 1
-
-        start()
-        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        // Nothing was found, so there is nothing to say
         news() shouldBe null
         count() shouldBe 1
+
+        answers[1] = { mapOf(MangaTracker.AniList to "5") }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        news() shouldBe RefreshRun(total = 1, found = 1)
+        coVerify(exactly = 2) { autoTracking.lineUpNew() }
+    }
+
+    @Test
+    fun `those that failed are asked last the next time, so a source gets done`() = runBlocking<Unit> {
+        isKnown()
+        (1L..8L).forEach { has(it) }
+        (1L..5L).forEach { answers[it] = { throw IOException() } }
+        answers[6] = { mapOf(MangaTracker.AniList to "5") }
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(1L, 2L, 3L)
+
+        refresh = refresh()
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked.drop(3) shouldContainExactly listOf(4L, 5L, 6L, 7L, 8L, 1L, 2L, 3L)
+        // Of those that were asked
+        news() shouldBe RefreshRun(total = 8, found = 1)
+        refresh.forget()
+
+        // The one that failed longest ago first
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked.drop(11) shouldContainExactly listOf(4L, 5L, 1L)
+    }
+
+    @Test
+    fun `one whose work is gone goes on once the app is opened`() = runBlocking<Unit> {
+        isKnown()
+        has(1)
+        start()
+        refresh = refresh()
+        while (!isGoingOn) Thread.sleep(1)
+        refresh.run.first() shouldBe RefreshRun(1, mapOf(1L to listOf(1L)))
+    }
+
+    @Test
+    fun `an error of the app's own is one series that failed`() = runBlocking<Unit> {
+        isKnown()
+        has(1)
+        has(2)
+        coEvery { getManga.await(1L) } throws IllegalStateException()
+        start()
+        refresh.run() shouldBe AutoTracking.Outcome.DONE
+        asked shouldContainExactly listOf(2L)
     }
 
     @Test
@@ -309,8 +393,11 @@ class MetadataRefreshTest {
             (21L..22L).forEach { has(it, source = 3) }
             listOf(1L, 3L, 4L, 5L).forEach { answers[it] = { throw IOException() } }
             answers[12] = { throw HttpException(429) }
+            answers[2] = { mapOf(MangaTracker.AniList to "5") }
             start()
             refresh.run() shouldBe AutoTracking.Outcome.DONE
+            // Without those that were left
+            news() shouldBe RefreshRun(total = 9, found = 1)
             asked.sorted() shouldContainExactly listOf(1L, 2L, 3L, 4L, 5L, 11L, 12L, 21L, 22L)
             count() shouldBe 8
         }
@@ -349,7 +436,7 @@ class MetadataRefreshTest {
         }
         start()
         refresh.run() shouldBe AutoTracking.Outcome.LATER
-        refresh.run.first() shouldBe RefreshRun(5, mapOf(1L to listOf(2, 3, 4, 5)), found = 1, hasAnswers = true)
+        refresh.run.first() shouldBe RefreshRun(5, mapOf(1L to listOf(2, 3, 4, 5)), found = 1)
 
         isOnline = true
         answers -= 2
@@ -360,7 +447,7 @@ class MetadataRefreshTest {
         finder.leaveOutEverywhere(manga(4)!!)
         refresh.run(longest = 1.minutes) shouldBe AutoTracking.Outcome.DONE
         asked shouldContainExactly listOf(1L, 2L, 2L, 5L)
-        news() shouldBe RefreshRun(total = 5, found = 1, hasAnswers = true)
+        news() shouldBe RefreshRun(total = 5, found = 1)
     }
 
     @Test

@@ -125,8 +125,8 @@ class TitleLookup(
     }
 
     /**
-     * Has the source name the ids of the series [mangaId], once: one that was added before the app kept them has none,
-     * until its details are fetched again.
+     * Has the source name the ids of the series [mangaId], if it isn't known to have none ([SourceAsked]): one that was
+     * added before the app kept them has none, until its details are fetched again.
      */
     suspend fun askSource(mangaId: Long) {
         if (sourceAsked.isAsked(mangaId)) return

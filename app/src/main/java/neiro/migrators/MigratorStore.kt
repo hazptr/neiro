@@ -49,7 +49,8 @@ class MigratorStore(private val db: NeiroDb, private val readingLog: ReadingLog)
 
     /**
      * Moves entry rows to their url in [sourceId], as one transaction. Each goes through a placeholder url first, so
-     * entries swapping urls don't clash on Mihon's unique (source, url) key. Their sittings follow ([ReadingLog]).
+     * entries swapping urls don't clash on Mihon's unique (source, url) key. Their sittings follow ([ReadingLog]). What
+     * another source had no tracker id for ([NeiroTables.SourceAsked]) is asked about again.
      */
     suspend fun move(sourceId: Long, urls: Map<Long, String>) {
         if (urls.isEmpty()) return
@@ -59,6 +60,14 @@ class MigratorStore(private val db: NeiroDb, private val readingLog: ReadingLog)
                     db.execute("UPDATE manga SET remote_url = ? WHERE id = ?", "neiro-migrating:$id", id)
                 }
                 urls.forEach { (id, url) ->
+                    db.execute(
+                        """
+                        DELETE FROM neiro_source_asked
+                        WHERE manga_id IN (SELECT id FROM manga WHERE id = ? AND source_id != ?)
+                        """.trimIndent(),
+                        id,
+                        sourceId,
+                    )
                     db.execute("UPDATE manga SET source_id = ?, remote_url = ? WHERE id = ?", sourceId, url, id)
                 }
                 db.mihonChanged("manga")

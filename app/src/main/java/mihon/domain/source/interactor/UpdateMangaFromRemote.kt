@@ -86,6 +86,7 @@ class UpdateMangaFromRemote(
                 }
                 val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
                 awaitUpdateFromSource(manga, remoteManga, language, manualFetch)
+                if (!updateChapters) return@coroutineScope emptyList()
                 syncChaptersWithSource.await(
                     rawSourceChapters = sourceChapters.await(),
                     manga = manga.copy(language = language),

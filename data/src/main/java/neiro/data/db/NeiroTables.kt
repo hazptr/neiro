@@ -225,7 +225,7 @@ object NeiroTables {
         refs = listOf(Ref.Manga("manga_id")),
     )
 
-    /** The series whose source gave its details and no tracker id with them, `neiro.track.SourceAsked`. */
+    /** The series whose source names tracker ids and has none for them, `neiro.track.SourceAsked`. */
     val SourceAsked = NeiroTable(
         name = "neiro_source_asked",
         version = 1,

@@ -642,6 +642,58 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `what the source names later for a private one is private too, or left out`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        yes(2, 1, mangaBaka = false)
+        world.has(world.manga(1, AniList to "5"), world.manga(2, MyAnimeList to "16"), world.manga(3, AniList to "7"))
+        world.links.value = listOf(
+            // On one without private entries, as if it had them
+            world.link(1, 1, 6, isPrivate = true),
+            world.link(2, 2, 15, isPrivate = true),
+            world.link(3, 1, 8),
+        )
+        count(2, 1) shouldBe 2
+        (1L..3L).forEach(auto::onNewId)
+        auto.lineUpNew()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked(1) shouldBe mapOf(1L to 6L, 2L to 5L)
+        world.linked(2) shouldBe mapOf(2L to 15L)
+        world.lists[2]!!.mapValues { it.value.private } shouldBe mapOf(5L to true, 7L to false)
+
+        // Nor once a chapter is read
+        read(2)
+        world.linked(2) shouldBe mapOf(2L to 15L)
+        auto.trackByIds(page(2))
+        world.work()
+        world.linked(2).keys shouldBe setOf(1L, 2L)
+    }
+
+    @Test
+    fun `beside one that is private on the list already the source's other ids are left out`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        yes(2, 1, mangaBaka = false)
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.onList(2, 5) { private = true }
+        read()
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    @Test
+    fun `new ids are in line as soon as whoever found them is done`() = runBlocking<Unit> {
+        yes(2)
+        world.has(world.manga(1, AniList to "5"), world.manga(2, AniList to "6"))
+        auto.onNewId(1)
+        world.isWorkWaiting.shouldBeFalse()
+        auto.lineUpNew()
+        world.isWorkWaiting.shouldBeTrue()
+        world.work()
+        world.linked(1) shouldBe mapOf(2L to 5L)
+        world.linked(2).shouldBeEmpty()
+        auto.lineUpNew()
+        world.isWorkWaiting.shouldBeFalse()
+    }
+
+    @Test
     fun `stop takes it off for good, off the lists where that works, and Track brings it back`() = runBlocking<Unit> {
         yes(2, 1)
         world.loggedIn.value = listOf(world.aniList, world.mal)

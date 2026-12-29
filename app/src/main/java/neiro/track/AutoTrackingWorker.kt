@@ -80,6 +80,9 @@ class MetadataRefreshWorker(private val context: Context, params: WorkerParamete
 
         fun start(context: Context) = WORK.start(context, ExistingWorkPolicy.REPLACE)
 
+        /** Starts it unless it runs or waits already. */
+        fun goOn(context: Context) = WORK.start(context, ExistingWorkPolicy.KEEP)
+
         fun cancel(context: Context) = WORK.cancel(context)
 
         fun isRunning(context: Context): Flow<Boolean> = WORK.isRunning(context)

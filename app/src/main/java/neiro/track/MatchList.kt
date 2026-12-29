@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import neiro.app.OfflineErrors
 import neiro.names.SearchByName
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -45,7 +46,9 @@ class MatchList internal constructor(
         data object Searching : Results
         data class Found(val matches: List<Match>) : Results
         data object NoMatch : Results
-        data object NoAnswer : Results
+
+        /** [isUnreached]: it couldn't be reached, else something else went wrong. */
+        data class NoAnswer(val isUnreached: Boolean) : Results
     }
 
     private val mutableState = MutableStateFlow<State?>(null)
@@ -98,18 +101,18 @@ class MatchList internal constructor(
     private suspend fun find(asked: State): Results = try {
         val manga = app.getManga.await(mangaId)
         when {
-            manga == null || !app.context.isOnline() -> Results.NoAnswer
+            manga == null || !app.context.isOnline() -> Results.NoAnswer(isUnreached = true)
             else -> withTimeoutOrNull(PATIENCE) {
                 val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(asked.words)
                 if (found.isEmpty()) Results.NoMatch else Results.Found(found)
-            } ?: Results.NoAnswer
+            } ?: Results.NoAnswer(isUnreached = true)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
-        Results.NoAnswer
+        Results.NoAnswer(OfflineErrors.isUnreached(e))
     }
 
     /** What can be tracked, the comics of that name first and novels last. */

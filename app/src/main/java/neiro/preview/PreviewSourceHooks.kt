@@ -23,7 +23,8 @@ import kotlin.time.Clock
 /**
  * What Neiro does after a source update, called from Mihon's `UpdateMangaFromRemote` once Mihon has stored it: keeps
  * the update's related titles callback, ends the series' failed or skipped library update, tells [DiscoverFetch], and
- * [AutoTracking] of a new tracker id, keeps that the source names none ([SourceAsked]), and gives the series the source's reading mode the first time it names one.
+ * [AutoTracking] of a new tracker id, keeps that the source names none ([SourceAsked]), and gives the series the
+ * source's reading mode the first time it names one.
  */
 @Inject
 @SingleIn(AppScope::class)

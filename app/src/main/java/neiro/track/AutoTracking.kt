@@ -243,8 +243,14 @@ class AutoTracking(
         if (!isFirst) return
         appScope.launch {
             delay(TOGETHER)
-            lineUpLibrary(only = newIds.getAndUpdate { emptySet() })
+            lineUpNew()
         }
+    }
+
+    /** Puts those of [onNewId] in line now: whoever found them is done, and the app may be closed. */
+    suspend fun lineUpNew() {
+        val new = newIds.getAndUpdate { emptySet() }
+        if (new.isNotEmpty()) lineUpLibrary(only = new)
     }
 
     /** A chapter of the series [mangaId] was read, outside incognito mode. */
@@ -516,11 +522,16 @@ class AutoTracking(
         val named = finder.sourceIds(manga)
         val isWanted = { manga.id in waiting.get() }
         var isDone = true
-        suspend fun link(tracker: Tracker, pick: Pick): Boolean {
+        suspend fun link(tracker: Tracker, wanted: Pick): Boolean {
             // Each of the library's would only be told the same
             if (!line.isByHand && tracker.id in loggedOut) {
                 return false
             }
+            // What is added to a private entry is private too; one just linked may be, as it is on the list
+            val isPrivate = line.isPrivate || finder.links(manga).any { it.private }
+            val isPicked = line.isByHand && !wanted.isMatched
+            if (isPrivate && !tracker.supportsPrivateTracking && !isPicked) return false
+            val pick = wanted.copy(isPrivate = isPrivate && tracker.supportsPrivateTracking)
             val link = link(tracker, pick, manga.id, isWanted)
             if (link == Link.Later) isDone = false
             if (link is Link.Refused) {
@@ -531,14 +542,9 @@ class AutoTracking(
         // These need nobody else
         for ((site, tracker) in missing) {
             val id = named[site] ?: continue
-            val pick = Pick(tracker.id, id, isPrivate = line.isPrivate && tracker.supportsPrivateTracking)
-            val _ = link(tracker, pick)
+            val _ = link(tracker, Pick(tracker.id, id))
         }
-        // What is added to a private entry is private too
-        val isPrivate = line.isPrivate || finder.links(manga).any { it.private }
-        val others = missing.filter { (site, tracker) ->
-            site !in named && (!isPrivate || tracker.supportsPrivateTracking)
-        }
+        val others = missing - named.keys
         if (others.isEmpty()) return isDone
         fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null
@@ -546,7 +552,7 @@ class AutoTracking(
             val ids = finder.ids(manga, others.keys, byLinked = line.isByHand)
             val linked = others.filter { (site, tracker) ->
                 val id = ids[site] ?: return@filter false
-                link(tracker, Pick(tracker.id, id, isMatched = true, isPrivate = isPrivate))
+                link(tracker, Pick(tracker.id, id, isMatched = true))
             }
             if (isDone) end = Fill(isAsking = false, linked.values.map { it.id })
         } finally {

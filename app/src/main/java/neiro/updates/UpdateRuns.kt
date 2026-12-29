@@ -36,6 +36,7 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.library.HiddenSeries
 import neiro.library.LibraryUpdateProgress
+import neiro.track.AutoTracking
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.NoChaptersException
@@ -81,6 +82,7 @@ data class RunningUpdate(
 class UpdateRuns(
     private val context: Context,
     private val store: UpdateStore,
+    private val autoTracking: Lazy<AutoTracking>,
 ) {
     private val state = MutableStateFlow<RunningUpdate?>(null)
 
@@ -220,6 +222,7 @@ class UpdateRuns(
                 null
             }
             withContext(NonCancellable) {
+                recorded("new tracker ids") { autoTracking.value.lineUpNew() }
                 session.run?.let { run ->
                     recorded("end") {
                         if (end == RunState.Paused) {

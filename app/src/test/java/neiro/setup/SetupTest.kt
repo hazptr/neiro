@@ -222,7 +222,7 @@ class SetupTest {
         val run = RefreshRun(total = 87, left = mapOf(1L to List(75) { it.toLong() }), found = 5)
         needs(facts.copy(refreshing = run, unlinked = 0)) shouldBe
             listOf(Need.Refreshing(12, 87), Need.Matching(12, 38))
-        val over = RefreshRun(total = 87, found = 31, hasAnswers = true)
+        val over = RefreshRun(total = 87, found = 31)
         needs(facts.copy(refreshing = over, unlinked = 0)) shouldBe
             listOf(Need.Refreshed(31, 87), Need.Matching(12, 38))
     }

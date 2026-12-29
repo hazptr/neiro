@@ -1022,13 +1022,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Remove tracking or unlinking the last one), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Refresh metadata:** `neiro.track.MetadataRefresh`, run by `MetadataRefreshWorker`, only after the user's tap. It has
-  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track library would follow but for an id, one request a
-  series, with `updateDetails` as Mihon's own refresh, so titles and custom covers stay by Mihon's rules. `series()` is the
+  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track library would follow but for an id, once for each,
+  with `updateDetails` as Mihon's own refresh, so titles and custom covers stay by Mihon's rules. `series()` is the
   one rule for the line, the settings row and what is fetched: one query for the started series without ids whose source
   named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)
-  has every series whose details came without an id; `PreviewSourceHooks` writes it after each fetch, so a library update, the
-  series' page (`TitleLookup.askSource`) and this never ask twice. How far it is, is a `RefreshRun` in a `Held`. A source
-  that answers 429 or fails three times in a row is dropped from the run; its series stay in the settings row. The line is
+  has the series whose details came without an id from a source that named one for another; `PreviewSourceHooks` writes it
+  after each fetch, so a library update, the series' page (`TitleLookup.askSource`) and this never ask twice, and
+  `MigratorStore.move` takes out a series that gets another source. How far it is, is a `RefreshRun` in a `Held`; one whose
+  work is gone starts again once the app is opened. A source that answers 429 or fails three times in a row is dropped from
+  the run; its series stay in the settings row, and those that failed are asked last the next time. What was found goes to
+  `AutoTracking.lineUpNew` before the work ends, as at the end of `UpdateRuns.track`. The line is
   `Need.Unlinked` (Home and Library, `NeiroHome`), then `Refreshing` and `Refreshed`. The query names `manga`, `chapter`
   and `manga_track` columns: check it when a Mihon migration renames any.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
@@ -1049,7 +1052,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
   only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
   would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores
-  the source's tracker ids.
+  the source's tracker ids. One more before `syncChaptersWithSource`, `if (!updateChapters) return@coroutineScope emptyList()`:
+  sources give the app's own chapters back when asked for none, and Mihon would take them as what the source lists now.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and

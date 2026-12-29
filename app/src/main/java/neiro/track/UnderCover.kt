@@ -301,7 +301,7 @@ private fun lineOf(state: TrackState.Untracked, page: PageTracking): TrackLine {
         )
         is Lookup.One -> 1
         is Lookup.Several -> lookup.count
-        Lookup.None, Lookup.NoMatch, Lookup.NoAnswer -> return TrackLine(track)
+        Lookup.None, Lookup.NoMatch -> return TrackLine(track)
     }
     val matches = pluralStringResource(MR.plurals.neiro_tracking_matches, count, count)
     return TrackLine(

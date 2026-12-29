@@ -36,6 +36,7 @@ import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
 import java.io.IOException
+import java.net.UnknownHostException
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /** What the page of a series shows, when, and what comes of the taps on it. */
@@ -190,7 +191,7 @@ class SeriesTrackingTest {
         world.byName = { throw IOException() }
         newPage()
         open()
-        lookup() shouldBe Lookup.NoAnswer
+        lookup() shouldBe Lookup.None
         page.close()
 
         // That isn't kept
@@ -367,6 +368,7 @@ class SeriesTrackingTest {
                     world.entry(aniList = 4, id = 4),
                 )
                 "x" -> throw IOException()
+                "y" -> throw IOException(UnknownHostException())
                 else -> emptyList()
             }
         }
@@ -382,7 +384,10 @@ class SeriesTrackingTest {
         results() shouldBe MatchList.Results.NoMatch
         list.search("x")
         after(1)
-        results() shouldBe MatchList.Results.NoAnswer
+        results() shouldBe MatchList.Results.NoAnswer(isUnreached = false)
+        list.search("y")
+        after(1)
+        results() shouldBe MatchList.Results.NoAnswer(isUnreached = true)
 
         world.searches[2] = listOf(world.found(2, 5))
         list.searchOn(2)

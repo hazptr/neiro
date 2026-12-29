@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -34,6 +35,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -78,6 +80,7 @@ class MetadataRefresh(
     private val finder: TrackFinder,
     private val sourceAsked: SourceAsked,
     private val updateFromRemote: UpdateMangaFromRemote,
+    private val autoTracking: AutoTracking,
     preferenceStore: PreferenceStore,
 ) {
     private val kept = Held(
@@ -86,6 +89,16 @@ class MetadataRefresh(
             defaultValue = RefreshRun(),
             serializer = { Json.encodeToString(it) },
             deserializer = { Json.decodeFromString<RefreshRun>(it) },
+        ),
+    )
+
+    /** The series whose source failed, the latest last: they are asked last the next time. */
+    private val failed = Held(
+        preferenceStore.getObjectFromString(
+            key = Preference.appStateKey("neiro_metadata_refresh_failed"),
+            defaultValue = emptyList(),
+            serializer = { Json.encodeToString(it) },
+            deserializer = { Json.decodeFromString<List<Long>>(it) },
         ),
     )
 
@@ -99,6 +112,11 @@ class MetadataRefresh(
     private val running = Mutex()
 
     private var saved = TimeSource.Monotonic.markNow()
+
+    init {
+        // Its work may never have been asked for, or have broken off
+        appScope.launch { if (!kept.get().isOver) MetadataRefreshWorker.goOn(context) }
+    }
 
     /** How far it is, also while it waits for a connection; null when there is nothing to go on with. */
     val run: Flow<RefreshRun?> = flow { emitAll(kept.changes()) }
@@ -146,17 +164,20 @@ class MetadataRefresh(
         if (trackers.isEmpty()) return emptyMap()
         val unnamed = db.query(UNNAMED, LocalSource.ID) {
             val linked = getString(3)?.split(',')?.mapTo(HashSet()) { it.toLong() }.orEmpty()
-            Unnamed(getLong(0)!!, SeriesKey(getLong(1)!!, getString(2)!!), linked)
+            Unnamed(getLong(0)!!, SeriesKey(getLong(1)!!, getString(2)!!), linked, isPrivate = getLong(4) == 1L)
         }
         val open = unnamed.groupBy { it.key.source }
             .filterKeys { sourceManager.get(it) != null && !incognito.await(it) }.values.flatten()
         return HiddenSeries.awaitNotifiable(open) { it.id }
-            .filter { finder.isOpen(it.key, trackers, it.linked) }
+            .filter { finder.isOpen(it.key, trackers, it.linked, it.isPrivate) }
             .groupBy({ it.key.source }, { it.id })
     }
 
-    /** A series without an id of its source's, and the trackers it is [linked] to, by their ids. */
-    private class Unnamed(val id: Long, val key: SeriesKey, val linked: Set<Long>)
+    /**
+     * A series without an id of its source's, and the trackers it is [linked] to, by their ids. [isPrivate]: an entry
+     * there is.
+     */
+    private class Unnamed(val id: Long, val key: SeriesKey, val linked: Set<Long>, val isPrivate: Boolean)
 
     /** The user wants the series fetched that are [count]ed now. */
     fun start() {
@@ -165,7 +186,10 @@ class MetadataRefresh(
             val series = series()
             synchronized(kept) {
                 if (series.isEmpty() || !kept.get().isOver) return@launch
-                kept.set(RefreshRun(series.values.sumOf { it.size }, series))
+                val all = series.values.flatten().toSet()
+                failed.set(failed.get().filter { it in all })
+                val turns = failed.get().withIndex().associate { (turn, id) -> id to turn }
+                kept.set(RefreshRun(all.size, series.mapValues { (_, ids) -> ids.sortedBy { turns[it] ?: -1 } }))
             }
             MetadataRefreshWorker.start(context)
         }
@@ -194,13 +218,19 @@ class MetadataRefresh(
                 }
             }
         } finally {
-            synchronized(kept) { kept.save() }
+            synchronized(kept) { save() }
+            withContext(NonCancellable) { autoTracking.lineUpNew() }
         }
         when {
             kept.get().isOver -> AutoTracking.Outcome.DONE
             context.isOnline() -> AutoTracking.Outcome.MORE
             else -> AutoTracking.Outcome.LATER
         }
+    }
+
+    private fun save() {
+        kept.save()
+        failed.save()
     }
 
     /** Fetches [series] of [source] until [end]. One that wants to be left alone is, with all that is left of it. */
@@ -222,37 +252,44 @@ class MetadataRefresh(
     private enum class Answer { FOUND, NONE, FAILED, REFUSED, NOT_ASKED }
 
     /** Has the details of the series [id] fetched, unless they were meanwhile or it isn't to be tracked any more. */
-    private suspend fun ask(id: Long): Answer {
-        val manga = getManga.await(id) ?: return Answer.NOT_ASKED
-        if (manga.trackers.isNotEmpty()) return Answer.FOUND
-        if (sourceAsked.isAsked(id)) return Answer.NONE
+    private suspend fun ask(id: Long): Answer = try {
+        val manga = getManga.await(id)
         val on = said.trackedOn()
-        if (finder.open(manga).values.none { it.id in on }) return Answer.NOT_ASKED
-        return try {
-            val fetched = updateFromRemote(manga, updateDetails = true).getOrThrow().manga
-            if (fetched.trackers.isEmpty()) Answer.NONE else Answer.FOUND
-        } catch (e: Throwable) {
-            // A cancelled one comes back as a failure, and extensions throw errors too
-            currentCoroutineContext().ensureActive()
-            logcat(LogPriority.WARN, e) { "Refresh metadata: no answer from the source" }
-            if (e is HttpException && e.code == TOO_MANY_REQUESTS) Answer.REFUSED else Answer.FAILED
+        when {
+            manga == null -> Answer.NOT_ASKED
+            manga.trackers.isNotEmpty() -> Answer.FOUND
+            sourceAsked.isAsked(id) -> Answer.NONE
+            finder.open(manga).values.none { it.id in on } -> Answer.NOT_ASKED
+            updateFromRemote(manga, updateDetails = true).getOrThrow().manga.trackers.isEmpty() -> Answer.NONE
+            else -> Answer.FOUND
         }
+    } catch (e: Throwable) {
+        // A cancelled one comes back as a failure, and extensions throw errors too
+        currentCoroutineContext().ensureActive()
+        logcat(LogPriority.WARN, e) { "Refresh metadata: no answer from the source" }
+        if (e is HttpException && e.code == TOO_MANY_REQUESTS) Answer.REFUSED else Answer.FAILED
     }
 
-    /** [answer] is what came of [series] of [source]. When no source answered at all there is nothing to say of it. */
+    /**
+     * [answer] is what came of the first of [series] of [source], and the others won't be asked. When nothing was found
+     * there is nothing to say of it.
+     */
     private fun settle(source: Long, series: List<Long>, answer: Answer) = synchronized(kept) {
         val now = kept.get()
         // Cancelled meanwhile
         if (now.isOver) return@synchronized
+        if (answer == Answer.FAILED || answer == Answer.REFUSED) {
+            failed.hold(failed.get() - series.first() + series.first())
+        }
         val rest = now.left[source].orEmpty() - series.toSet()
         val next = now.copy(
+            total = now.total - (series.size - 1),
             left = if (rest.isEmpty()) now.left - source else now.left + (source to rest),
             found = now.found + if (answer == Answer.FOUND) 1 else 0,
-            hasAnswers = now.hasAnswers || answer == Answer.FOUND || answer == Answer.NONE,
         )
-        kept.hold(if (next.isOver && !next.hasAnswers) RefreshRun() else next)
+        kept.hold(if (next.isOver && next.found == 0) RefreshRun() else next)
         if (saved.elapsedNow() > SAVED_EVERY) {
-            kept.save()
+            save()
             saved = TimeSource.Monotonic.markNow()
         }
     }
@@ -273,7 +310,8 @@ class MetadataRefresh(
         /** Started series of the library, of sources that named an id for any series. */
         const val UNNAMED = """
             SELECT m.id, m.source_id, m.remote_url,
-                (SELECT group_concat(t.tracker_id) FROM manga_track t WHERE t.manga_id = m.id)
+                (SELECT group_concat(t.tracker_id) FROM manga_track t WHERE t.manga_id = m.id),
+                EXISTS (SELECT 1 FROM manga_track t WHERE t.manga_id = m.id AND t.private = 1)
             FROM manga m
             WHERE m.user_favorite_at IS NOT NULL AND m.source_id != ? AND m.remote_trackers = '{}'
             AND m.source_id IN (SELECT source_id FROM manga WHERE remote_trackers != '{}')
@@ -285,14 +323,12 @@ class MetadataRefresh(
 
 /**
  * How far [MetadataRefresh] is with [total] series: those [left] by their sources, and how many it [found] an id for.
- * [hasAnswers]: any source gave details.
  */
 @Serializable
 data class RefreshRun(
     val total: Int = 0,
     val left: Map<Long, List<Long>> = emptyMap(),
     val found: Int = 0,
-    val hasAnswers: Boolean = false,
 ) {
     val done: Int get() = total - left.values.sumOf { it.size }
     val isOver: Boolean get() = left.isEmpty()

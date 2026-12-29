@@ -13,6 +13,7 @@ import neiro.db.TestDatabase
 import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import neiro.readinglog.ReadingLog
+import neiro.track.SourceAsked
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -117,6 +118,18 @@ class MigratorStoreTest {
         )
         notified.get() shouldBe 1
         store.versions("e") shouldBe mapOf(1L to 1, 2L to 1)
+    }
+
+    @Test
+    fun `a series that gets another source is asked for tracker ids again, one that stays isn't`() = runTest {
+        val t = open()
+        listOf(1L, 2L, 3L).forEach { t.manga(it, source = if (it == 1L) 1 else 2) }
+        t.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = 3")
+        t.exec("INSERT INTO neiro_source_asked VALUES (1), (2)")
+        t.store().move(2, mapOf(1L to "/a", 2L to "/b"))
+        val asked = SourceAsked(t.db)
+        asked.isAsked(1) shouldBe false
+        asked.isAsked(2) shouldBe true
     }
 
     @Test

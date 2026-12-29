@@ -8,6 +8,8 @@ import androidx.work.workDataOf
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
+import neiro.track.AutoTracking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -37,7 +40,8 @@ class UpdateRunsTest {
         every { getSystemService(Context.CONNECTIVITY_SERVICE) } returns network
         every { getSystemServiceName(ConnectivityManager::class.java) } returns Context.CONNECTIVITY_SERVICE
     }
-    private val runs = UpdateRuns(context, store)
+    private val autoTracking = mockk<AutoTracking>(relaxed = true)
+    private val runs = UpdateRuns(context, store, lazyOf(autoTracking))
 
     @BeforeEach
     fun setUp() {
@@ -93,6 +97,9 @@ class UpdateRunsTest {
             if (cancel) runs.cancelling()
             job.cancelAndJoin()
             store.runs(emptySet()).first().let { it.state to it.pending } shouldBe (state to 1)
+            // The app may be closed now
+            coVerify { autoTracking.lineUpNew() }
+            clearMocks(autoTracking)
             runs.running.value shouldBe null
         }
     }

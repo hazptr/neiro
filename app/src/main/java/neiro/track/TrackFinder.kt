@@ -77,12 +77,20 @@ class TrackFinder(
         if (!manga.favorite || manga.isLocal() || incognito.await(manga.source)) return emptyMap()
         // Lists are often public
         if (HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()) return emptyMap()
-        return unlinked(manga).notLeftOut(SeriesKey.of(manga))
+        val links = tracks.getTracksByMangaId(manga.id)
+        return own().without(links).openTo(SeriesKey.of(manga), links.any { it.private })
     }
 
-    /** Whether the series [key] may be put on one of [trackers] it isn't [linked] to yet, by their ids. */
-    fun isOpen(key: SeriesKey, trackers: Map<MangaTracker, Tracker>, linked: Set<Long>): Boolean =
-        trackers.filterValues { it.id !in linked }.notLeftOut(key).isNotEmpty()
+    /**
+     * Whether the series [key] may be put on one of [trackers] it isn't [linked] to yet, by their ids. [isPrivate]: an
+     * entry of it is.
+     */
+    fun isOpen(key: SeriesKey, trackers: Map<MangaTracker, Tracker>, linked: Set<Long>, isPrivate: Boolean): Boolean =
+        trackers.filterValues { it.id !in linked }.openTo(key, isPrivate).isNotEmpty()
+
+    /** What is added by itself to a private entry has to be private too. */
+    private fun Map<MangaTracker, Tracker>.openTo(key: SeriesKey, isPrivate: Boolean): Map<MangaTracker, Tracker> =
+        notLeftOut(key).filterValues { !isPrivate || it.supportsPrivateTracking }
 
     private fun Map<MangaTracker, Tracker>.notLeftOut(key: SeriesKey): Map<MangaTracker, Tracker> {
         val leftOut = leftOut(key)
@@ -151,7 +159,7 @@ class TrackFinder(
         return HiddenSeries.awaitNotifiable(started) { it.id }.mapNotNull { (manga) ->
             if (isIncognito.getOrPut(manga.source) { incognito.await(manga.source) }) return@mapNotNull null
             val own = links[manga.id].orEmpty()
-            val open = trackers.without(own).notLeftOut(SeriesKey.of(manga))
+            val open = trackers.without(own).openTo(SeriesKey.of(manga), own.any { it.private })
             val missing = reachable(manga, open, own, isByHand = false)
             if (missing.isEmpty()) return@mapNotNull null
             val named = missing.filterKeys { it in named(manga, idsOf(own)) }.map { it.value.id }

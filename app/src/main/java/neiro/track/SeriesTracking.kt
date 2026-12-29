@@ -242,7 +242,7 @@ class SeriesTracking internal constructor(
             asked.join()
             delay(SHOWN - since.elapsedNow())
         }
-        emit(asked.await()?.let { resultOf(manga, basis, it) } ?: Lookup.NoAnswer)
+        emit(asked.await()?.let { resultOf(manga, basis, it) } ?: Lookup.None)
     }
 
     private fun resultOf(manga: Manga, basis: Basis.Unnamed, found: List<Match>): Lookup {

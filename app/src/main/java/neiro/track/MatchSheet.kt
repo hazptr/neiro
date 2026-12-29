@@ -180,11 +180,12 @@ internal fun MatchContent(
             when (results) {
                 MatchList.Results.Searching -> Searching(on)
                 is MatchList.Results.Found -> Found(results.matches, on, trackersOf, onPick)
-                MatchList.Results.NoMatch, MatchList.Results.NoAnswer -> Nothing(
+                MatchList.Results.NoMatch, is MatchList.Results.NoAnswer -> Nothing(
                     state = state!!,
                     tracker = on,
                     firstTracker = tracker(state.firstTracker)?.name.orEmpty(),
-                    onRetry = onRetry.takeIf { results == MatchList.Results.NoAnswer },
+                    noAnswer = results as? MatchList.Results.NoAnswer,
+                    onRetry = onRetry,
                     onSearchOn = onSearchOn,
                 )
             }
@@ -354,7 +355,8 @@ private fun Nothing(
     state: MatchList.State,
     tracker: Tracker?,
     firstTracker: String,
-    onRetry: (() -> Unit)?,
+    noAnswer: MatchList.Results.NoAnswer?,
+    onRetry: () -> Unit,
     onSearchOn: ((Long?) -> Unit)?,
 ) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -366,10 +368,10 @@ private fun Nothing(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val words = if (onRetry == null) {
-            stringResource(MR.strings.no_results_found)
-        } else {
-            stringResource(MR.strings.exception_unknown_host, tracker?.name ?: MANGABAKA)
+        val words = when (noAnswer?.isUnreached) {
+            null -> stringResource(MR.strings.no_results_found)
+            true -> stringResource(MR.strings.exception_unknown_host, tracker?.name ?: MANGABAKA)
+            false -> stringResource(MR.strings.neiro_live_failed)
         }
         Text(
             text = words,
@@ -378,7 +380,7 @@ private fun Nothing(
             style = appLook.fitted(MaterialTheme.typography.bodyMedium, words),
             textAlign = TextAlign.Center,
         )
-        onRetry?.let { Word(stringResource(MR.strings.action_retry), it, color = lookColors.accent) }
+        if (noAnswer != null) Word(stringResource(MR.strings.action_retry), onRetry, color = lookColors.accent)
         if (onSearchOn == null) return@Column
         val other = state.firstTracker.takeIf { tracker == null }
         Word(

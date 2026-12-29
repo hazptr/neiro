@@ -42,7 +42,7 @@ sealed interface TrackState {
 @Immutable
 sealed interface Lookup {
 
-    /** Nothing to say. */
+    /** Nothing to say, or no answer. */
     data object None : Lookup
     data object Searching : Lookup
 
@@ -51,7 +51,6 @@ sealed interface Lookup {
 
     data class Several(val count: Int) : Lookup
     data object NoMatch : Lookup
-    data object NoAnswer : Lookup
 }
 
 /** MangaBaka looks for a tracked series on the other trackers by its ids, or did, and [added] some. */
