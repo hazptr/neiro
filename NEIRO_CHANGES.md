@@ -6,13 +6,8 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 18
-### Changed
-- Tracking: a series on none of your trackers asks each time you open it, until you tap Track or Skip.
-
 ### Fixed
-- Tracking: series added long ago were never asked about.
 - Match other trackers: one search is enough. The others were often given up on too early, and a series on one tracker never got the rest.
-- Tracking: nothing came up after leaving a series quickly, opening many in a row, or touching the screen.
 
 ## 0.21.3.47
 Needs Android 10 or newer.

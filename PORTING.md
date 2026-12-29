@@ -968,15 +968,19 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Mihon's `TrackInfoDialogHome`, `TrackerSearchScreen` with its view model, and `TrackerSearch` aren't shown: compare them
   after a merge. One of their menus is used and so internal: `TrackInfoItemMenu`. The dialogs for a status, number, date and
   unlinking are Mihon's.
-- **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the library
-  is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`). `carryOld`
-  makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`) and in one line after `restorePreferences`
-  in `PreferenceRestorer.restoreApp`. `TrackFinder` has the rule: any id the source names counts, its own for a
-  tracker is the entry there, and `MangaBakaCatalog` has the others by it (`SameSeries` turns down what speaks against the
-  source). `AutoTracking` links in `AutoTrackingWorker`: what was picked, what the user had tracked by its ids, after a yes the
-  started series of the library (`LibraryRun`), and later ones once read (`failed` has those it couldn't). `MatchedLinks` marks
-  the links MangaBaka gave the id of. It never goes through `Tracker.register`: Mihon's `bind` sets an entry on the user's list
-  to Reading. `ListEntry` asks `Tracker.listed` first and writes only a new entry. Hooks:
+- **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the
+  library is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`).
+  `carryOld` makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`, where `deleteOld` clears
+  what that kept) and in one line after `restorePreferences` in `PreferenceRestorer.restoreApp`. `TrackFinder` has the
+  rule: any id the source names counts, its own for a tracker is the entry there, and `MangaBakaCatalog` has the others
+  by it (`SameSeries` turns down what speaks against the source). `TrackFinder` also drops the source's ids once the
+  user linked another entry than one of them. `AutoTracking` links in `AutoTrackingWorker`: what was picked, what the
+  user had tracked by its ids, after a yes the started series of the library (`LibraryRun`), and later ones once read
+  (`failed` has those it couldn't). `MatchedLinks` marks the links MangaBaka gave the id of. It never goes through
+  `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
+  first and writes only a new entry; `ListChanges` changes an entry as `listed` gives it, never as the app has it: a
+  tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
+  and stored every ten seconds of a run. Hooks:
   - `Tracker.listed` (after `refresh`), one override in each tracker: **a new tracker needs one**, writing nothing and
     throwing when the list can't be read, a case in `ListEntryTest`, and its id in `SourceLink.TRACKERS`.
   - `ApolloExtensions.dataOrElse`: `neiro.network.FailedAnswers.check` before its last line, or a GraphQL request that failed
@@ -995,17 +999,19 @@ The changes inside Mihon's files, so a conflict is quick to place:
   its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two answers.
   The questions are `TrackingQuestions.kt`, on setup's page. The library's run and "Tracking, Set up" are `Need`s
   (`neiro.setup.Needs`), said over the tabs.
-- **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the page
-  shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by `ListChanges`).
-  `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to pick from. A new
-  tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open, `UnderCover` the row under the
-  cover, `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list. `TrackingOnPage` starts it once the page has opened,
-  the only place that may: until then the page keeps the row's room and reads nothing. What unfolds goes through
-  `ListUnfolds` (`neiro.look`), on a tablet's pane through `PaneUnfolds`: the list has its room from the first frame, and is
-  drawn further up until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one `TrackMessages` line (what a tracker
-  refused) and `story.view.touches.on` on both lists: the popup opens by itself only on a page nobody touched.
-  `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row would push the page.
-  `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores the source's tracker ids.
+- **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the
+  page shows (`TrackState`) and does (Track, Undo, Stop tracking, one status or score for all trackers by
+  `ListChanges`). `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to
+  pick from. A new tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open,
+  `UnderCover` the row under the cover, `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack`
+  the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
+  page has opened, the only place that may: until then the page keeps the row's room and reads nothing. What unfolds
+  goes through `ListUnfolds` (`neiro.look`), on a tablet's pane through `PaneUnfolds`: the list has its room from the
+  first frame, and is drawn further up until it is open. Hooks: `presentation/manga/MangaScreen.kt` has one
+  `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
+  only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
+  would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores
+  the source's tracker ids.
 - **Library by score, ages and original language:** `neiro.library.DetailFilter`. The sort is a `Score` in `LibrarySort`
   (flag `0b00111000`, the far end from Mihon's next free one, and `NEIRO_SCORE`; Mihon reads both as Alphabetical): five
   lines in `LibrarySortMode.kt`, its count in `LibraryFlagsTest`, one `when` branch in `LibraryViewModel.applySort` and
