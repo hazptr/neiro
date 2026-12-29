@@ -254,6 +254,43 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `taken off again its match stands in the row, and the popup stays shut`() = test {
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        world.links.value = listOf(world.link(1, 2, 5))
+        open().shouldBeInstanceOf<TrackState.Tracked>()
+        page.stop(isOffLists = false) {}
+        after(1)
+        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeFalse()
+        page.close()
+        newPage()
+        open()
+        val one = lookup().shouldBeInstanceOf<Lookup.One>()
+        one.opens.shouldBeFalse()
+        world.asked shouldHaveSize 1
+        world.isWorkWaiting.shouldBeFalse()
+
+        page.track(one.match)
+        after(1)
+        work()
+        world.linked() shouldBe mapOf(2L to 5L)
+        // Off the last tracker in its sheet: the link goes before that is noted
+        world.links.value = emptyList()
+        after(1)
+        world.auto.onUnlinked(1, 2)
+        after(1)
+        lookup() shouldBe one
+    }
+
+    @Test
+    fun `taken off one of his trackers only, the popup stays shut too`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.finder.leaveOut(world.series.value.getValue(1), setOf(1))
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        open()
+        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeFalse()
+    }
+
+    @Test
     fun `none of these ends the asking`() = test {
         world.byName = { listOf(world.entry(aniList = 5)) }
         open()
@@ -510,6 +547,21 @@ class SeriesTrackingTest {
         entry.status shouldBe 2
         world.links.value.single().status shouldBe 2
         said shouldBe listOf(MR.strings.exception_unknown_host to listOf("AniList"))
+    }
+
+    @Test
+    fun `the score is of the furthest that has one, the status of the furthest of all`() = test {
+        world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
+        world.links.value = listOf(
+            world.link(1, 2, 5).copy(lastChapterRead = 30.0, status = 2),
+            world.link(1, 1, 6).copy(lastChapterRead = 12.0, score = 6.0),
+            world.link(1, 4, 7).copy(lastChapterRead = 20.0, score = 8.0),
+        )
+        val now = open().shouldBeInstanceOf<TrackState.Tracked>()
+        now.points shouldBe 8
+        now.furthest.trackerId shouldBe 2
+        world.links.value = world.links.value.map { it.copy(score = 0.0) }
+        after(1).shouldBeInstanceOf<TrackState.Tracked>().points shouldBe null
     }
 
     @Test

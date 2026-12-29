@@ -604,7 +604,6 @@
     <string name="neiro_story_next_chapter_around">Next chapter around %1$s</string>
     <string name="neiro_story_show_page">Show page</string>
     <string name="neiro_story_offline">Offline</string>
-    <string name="neiro_story_your_score">Your score %1$s</string>
     <string name="neiro_story_count_read">%1$d read</string>
     <string name="neiro_story_unfold">Show</string>
     <string name="neiro_story_fold">Hide</string>

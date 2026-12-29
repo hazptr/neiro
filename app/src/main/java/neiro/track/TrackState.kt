@@ -12,7 +12,7 @@ sealed interface TrackState {
 
     /**
      * The row: it is on the trackers [on], or about to be, and [furthest] is what it says. [status] and [points], of
-     * 10, are what is selected in the popups, null for none. [canUndo]: until the page is left, and as long [adding]
+     * 10 and from the furthest with a score, are what is selected in the popups, null for none. [canUndo]: until the page is left, and as long [adding]
      * stands in the row.
      */
     data class Tracked(

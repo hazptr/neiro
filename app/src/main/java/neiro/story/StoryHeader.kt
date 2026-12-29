@@ -98,7 +98,6 @@ import neiro.look.coverLands
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.rememberStill
-import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.compactCount
 import neiro.preview.contentRatingLabel
@@ -133,8 +132,6 @@ private data class HeaderFacts(
     val author: String?,
     /** "Ongoing · Moon Press ›" */
     val state: String,
-    /** The one given it, once it is read to its end. */
-    val score: String?,
     /** "87%" over "1.2K votes" */
     val numbers: List<Pair<String, String>>,
     val tags: String,
@@ -255,9 +252,6 @@ private fun headerFacts(story: Story): HeaderFacts {
         otherName = remember(manga.altTitles, manga.title) { manga.shownAltTitles.firstOrNull() },
         author = manga.author?.let(::firstOf),
         state = listOfNotNull(statusText(manga.status), story.state.sourceName).dotted() + " ›",
-        score = story.model.tracks.takeIf { story.stands == SeriesStand.Kind.FINISHED }
-            ?.firstNotNullOfOrNull { it.score }
-            ?.let { stringResource(MR.strings.neiro_story_your_score, it) },
         numbers = listOfNotNull(rating) + stats,
         tags = manga.genre.orEmpty().map(String::trim).filter(String::isNotEmpty).dotted(),
         origin = origin.dotted(),
@@ -415,13 +409,6 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
 private fun headerParts(facts: HeaderFacts, about: Modifier): List<HeaderPart> {
     val sides = Modifier.padding(horizontal = appLook.margin)
     return buildList {
-        facts.score?.let { score ->
-            add(
-                HeaderPart(4.dp, under = {
-                    Quiet(score, sides, lookColors.ink)
-                }) { Quiet(score, color = lookColors.ink) },
-            )
-        }
         if (facts.numbers.isNotEmpty()) {
             val under = @Composable {
                 Numbers(facts.numbers, about.fillMaxWidth().horizontalScroll(rememberScrollState()).then(sides))

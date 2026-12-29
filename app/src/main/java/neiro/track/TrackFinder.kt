@@ -311,6 +311,9 @@ class TrackFinder(
     private fun leftOut(key: SeriesKey): Set<String> =
         seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
 
+    /** Whether the user took [manga] off any tracker, or wants it private. */
+    fun isLeftOut(manga: Manga): Boolean = leftOut(SeriesKey.of(manga)).isNotEmpty()
+
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })
 

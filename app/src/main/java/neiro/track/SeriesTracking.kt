@@ -139,8 +139,8 @@ class SeriesTracking internal constructor(
         /** The user has to look for it himself. */
         data object Plain : Basis
 
-        /** It is looked for as [title], for the [trackers]. */
-        data class Unnamed(val title: String, val trackers: Map<MangaTracker, Long>) : Basis
+        /** It is looked for as [title], for the [trackers]; the popup [mayOpen] by itself unless he took it off before. */
+        data class Unnamed(val title: String, val trackers: Map<MangaTracker, Long>, val mayOpen: Boolean) : Basis
     }
 
     private fun basis(): Flow<Basis> {
@@ -171,8 +171,10 @@ class SeriesTracking internal constructor(
         // Those that link by themselves stand only where there is no other
         val own = shown.filter { it.site != null }.ifEmpty { shown }
         if (own.isNotEmpty()) {
-            val furthest = furthest(own, ListEntry.placeOf(app.getChapters.await(mangaId)))!!
-            val points = tracks.find { it.trackerId == furthest.trackerId && it.score > 0 }?.let { link ->
+            val mine = ListEntry.placeOf(app.getChapters.await(mangaId))
+            val furthest = furthest(own, mine)!!
+            val scored = furthest(own.filter { it.score != null }, mine)
+            val points = tracks.find { it.trackerId == scored?.trackerId }?.let { link ->
                 val tracker = app.finder.loggedIn(link.trackerId) ?: return@let null
                 // As he picked it, as long as the tracker has the nearest to that
                 pickedScore(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
@@ -193,9 +195,9 @@ class SeriesTracking internal constructor(
         val ids = trackers.mapValues { it.value.id }
         val isAsked = app.finder.asksCatalog && app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
         if (isAsked) return Basis.NotFound
-        val isQuiet =
-            !app.finder.asksCatalog || app.finder.open(manga).isEmpty() || NO_MATCH in asked(manga)
-        return if (isQuiet) Basis.Plain else Basis.Unnamed(manga.title, ids)
+        if (app.finder.isQuiet(manga) || NO_MATCH in asked(manga)) return Basis.Plain
+        val mayOpen = !app.finder.isLeftOut(manga) && app.finder.open(manga).isNotEmpty()
+        return Basis.Unnamed(manga.title, ids, mayOpen)
     }
 
     private suspend fun FlowCollector<TrackState>.show(basis: Basis, adding: Flow<Adding?>) {
@@ -257,7 +259,10 @@ class SeriesTracking internal constructor(
         return when (on.size) {
             0 -> Lookup.NoMatch
             // With another of its name it may not be this one
-            1 -> Lookup.One(on.keys.single(), on.values.single(), opens = found.size == 1 && asked(manga).isEmpty())
+            1 -> {
+                val opens = basis.mayOpen && found.size == 1 && asked(manga).isEmpty()
+                Lookup.One(on.keys.single(), on.values.single(), opens)
+            }
             else -> Lookup.Several(on.size)
         }
     }
