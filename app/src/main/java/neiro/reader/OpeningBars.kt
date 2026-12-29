@@ -2,6 +2,7 @@ package neiro.reader
 
 import android.animation.ValueAnimator
 import android.os.Build
+import android.view.MotionEvent
 import androidx.core.animation.doOnEnd
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
@@ -12,7 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import neiro.look.LookPreferences
+import neiro.look.LookMotion
 import kotlin.time.Duration.Companion.seconds
 
 /** The system bars over a reader that opens: they stay until it has come in, and leave then. */
@@ -33,6 +34,16 @@ internal class OpeningBars(private val activity: ReaderActivity) : WindowInsetsA
     /** Whether they needn't be hidden now, since they are about to leave, or on their way. */
     fun hides(): Boolean = isOpening || leaving != null
 
+    /**
+     * From `ReaderActivity.dispatchTouchEvent`: while the reader comes in, Android tells a touch from the window's own
+     * corner, which is on its way; the page is meant where it will be.
+     */
+    fun place(touch: MotionEvent) {
+        if (!isOpening) return
+        val corner = IntArray(2).also(activity.window.decorView::getLocationOnScreen)
+        touch.setLocation(touch.rawX - corner[0], touch.rawY - corner[1])
+    }
+
     /** From `ReaderActivity.onEnterAnimationComplete`. */
     fun arrived() {
         if (!isOpening) return
@@ -41,8 +52,7 @@ internal class OpeningBars(private val activity: ReaderActivity) : WindowInsetsA
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !ValueAnimator.areAnimatorsEnabled()) {
             window.hide(bars)
         } else {
-            val millis = LookPreferences.instance.look.get().motion.barsMs
-            window.controlWindowInsetsAnimation(bars, millis, null, null, this)
+            window.controlWindowInsetsAnimation(bars, LookMotion.BARS_MS, null, null, this)
         }
     }
 
@@ -53,7 +63,7 @@ internal class OpeningBars(private val activity: ReaderActivity) : WindowInsetsA
         val from = controller.currentInsets
         val to = controller.hiddenStateInsets
         leaving = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = LookPreferences.instance.look.get().motion.barsMs
+            duration = LookMotion.BARS_MS
             addUpdateListener {
                 if (!controller.isReady) return@addUpdateListener
                 val part = it.animatedFraction
@@ -75,11 +85,14 @@ internal class OpeningBars(private val activity: ReaderActivity) : WindowInsetsA
         leaving = null
     }
 
-    /** Something else moves them now, or they can't be moved: the menu that opens, or another window on top. */
+    /**
+     * Something else moves them now, or they can't be moved: the menu that opens, or another window on top. Android is
+     * still taking this one away and refuses the next until it is done.
+     */
     override fun onCancelled(controller: WindowInsetsAnimationControllerCompat?) {
         val last = leaving
         leaving = null
         last?.cancel()
-        if (isHidden()) window.hide(bars)
+        activity.window.decorView.post { if (isHidden()) window.hide(bars) }
     }
 }

@@ -45,16 +45,15 @@ import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 /**
  * The chapter is opening: the look's sign in the middle, where the first page goes on with it. It stays until the page
- * has drawn its own, some frames after [isLoading] ends.
+ * has drawn its own, some frames after [isLoading] ends, or has come without one.
  */
 @Composable
 fun ChapterLoading(isLoading: Boolean, hasFailed: Boolean) {
     var isShown by remember { mutableStateOf(false) }
     LaunchedEffect(isLoading, hasFailed) {
+        if (isLoading) pageSignDrawn = CompletableDeferred()
         if (!isLoading && !hasFailed && isShown) {
-            val drawn = CompletableDeferred<Unit>().also { pageSignDrawn = it }
-            // A page that is there at once may never draw one
-            withTimeoutOrNull(HAND_OVER_MS) { drawn.await() }
+            withTimeoutOrNull(HAND_OVER_MS) { pageSignDrawn?.await() }
             pageSignDrawn = null
         }
         isShown = isLoading && !hasFailed
@@ -68,12 +67,18 @@ fun ChapterLoading(isLoading: Boolean, hasFailed: Boolean) {
 
 private const val HAND_OVER_MS = 250L
 
-/** Waited for by [ChapterLoading]. Main thread only. */
+/** Waited for by [ChapterLoading]. */
+@Volatile
 private var pageSignDrawn: CompletableDeferred<Unit>? = null
 
 /** The sign with a word next to or under it. */
 @Composable
 fun SmallLoading() = LoadingSign(Modifier.widthIn(max = 72.dp))
+
+/** The page is there in place of its sign, which may never have been drawn. */
+fun pageSignGone() {
+    pageSignDrawn?.complete(Unit)
+}
 
 /** The sign on a page of the high quality reader; it moves only on screen. */
 @Composable
@@ -138,7 +143,9 @@ class PageLoadingView(context: Context) : View(context) {
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (isVisible) invalidate() else removeCallbacks(whenSeen)
+        if (isVisible) return invalidate()
+        removeCallbacks(whenSeen)
+        pageSignGone()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

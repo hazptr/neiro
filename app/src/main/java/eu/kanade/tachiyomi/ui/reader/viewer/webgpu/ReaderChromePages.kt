@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import neiro.reader.PageLoading
+import neiro.reader.pageSignGone
 import tachiyomi.source.local.isLocal
 
 /** The side padding `PagerTransitionHolder` gave the same transition view. */
@@ -134,6 +135,11 @@ class ProgressPage(viewer: WebGpuViewer) : ReaderComposePage(viewer) {
         }
 
     private var progressState by mutableFloatStateOf(0f)
+
+    override fun cleanup() {
+        super.cleanup()
+        pageSignGone()
+    }
 
     @Composable
     override fun PageContent() {

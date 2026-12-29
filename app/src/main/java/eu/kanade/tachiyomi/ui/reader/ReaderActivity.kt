@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Toast
@@ -304,7 +305,8 @@ class ReaderActivity : BaseActivity() {
                         totalPages = state.totalPages,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .navigationBarsPadding(),
+                            .navigationBarsPadding()
+                            .then(neiro.messages.messagesOverThis()),
                     )
                 }
 
@@ -515,6 +517,11 @@ class ReaderActivity : BaseActivity() {
     override fun onEnterAnimationComplete() {
         super.onEnterAnimationComplete()
         openingBars?.arrived()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        openingBars?.place(ev)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {
