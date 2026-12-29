@@ -18,10 +18,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,6 +43,7 @@ import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
 import neiro.history.rememberPick
 import neiro.more.rowPadding
+import neiro.settings.endOf
 import neiro.settings.newSettingDot
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.model.MangaCover
@@ -222,9 +227,11 @@ fun lookSettingsRow(
         icon?.let { Box(Modifier.padding(start = INNER).widthIn(min = 32.dp).then(faded)) { it() } }
         Column(Modifier.weight(1f).padding(vertical = rowPadding(14.dp)).then(faded)) {
             title?.takeIf { it.isNotBlank() }?.let {
+                var end by remember { mutableStateOf<Offset?>(null) }
                 Text(
                     text = it,
-                    modifier = newSettingDot(it).padding(horizontal = INNER),
+                    onTextLayout = { layout -> end = endOf(layout) },
+                    modifier = newSettingDot(it) { end }.padding(horizontal = INNER),
                     style = look.fitted(MaterialTheme.typography.titleMedium, it),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

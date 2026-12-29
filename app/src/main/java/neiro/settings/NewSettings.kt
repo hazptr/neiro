@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
@@ -111,9 +112,18 @@ fun MarkNewSettingsSeen(page: SettingsPage) {
 @Composable
 internal fun hasNewSettings(): Boolean = unseen().isNotEmpty()
 
-/** A dot after a settings row's [title] when it is a new setting's, or Settings' or its page's on the way to one. */
+/** Where the last line of a row's title ends, for [newSettingDot]. */
+internal fun endOf(title: TextLayoutResult): Offset {
+    val last = title.lineCount - 1
+    val isRtl = title.layoutInput.layoutDirection == LayoutDirection.Rtl
+    val x = if (isRtl) title.size.width - title.getLineLeft(last) else title.getLineRight(last)
+    return Offset(x, (title.getLineTop(last) + title.getLineBottom(last)) / 2)
+}
+
+/**
+ * [end] is [endOf] it, for one that may take several lines. A dot after a settings row's [title] when it is a new setting's, or Settings' or its page's on the way to one. */
 @Composable
-fun newSettingDot(title: String): Modifier {
+fun newSettingDot(title: String, end: () -> Offset? = { null }): Modifier {
     val unseen = unseen()
     if (unseen.isEmpty()) return Modifier
     val marked = title == stringResource(MR.strings.label_settings) ||
@@ -127,8 +137,9 @@ fun newSettingDot(title: String): Modifier {
         .drawWithContent {
             drawContent()
             // In the title's end padding
-            val x = if (rtl) 8.dp.toPx() else size.width - 8.dp.toPx()
-            drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, size.height / 2))
+            val at = end()
+            val x = if (at == null) size.width - 8.dp.toPx() else (16 + 8).dp.toPx() + at.x
+            drawCircle(color, 3.dp.toPx(), Offset(if (rtl) size.width - x else x, at?.y ?: (size.height / 2)))
         }
 }
 
