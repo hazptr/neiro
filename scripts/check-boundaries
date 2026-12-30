@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Who may import whom in Neiro's own code (PORTING.md, "Boundaries"). Reads the imports alone: no Gradle, a second.
+"""Who may import whom in Neiro's own code (PORTING.md, "Boundaries"). Reads the imports, and who fetches from the static
+door `SeriesLists.graph`, which its own package needs no import for: no Gradle, a second.
 
   scripts/check-boundaries
 
@@ -22,7 +23,7 @@ RULES = {
     "files": "a new place that touches download files: if there has to be one, add it to scripts/boundaries.txt",
 }
 COMPOSE = re.compile(r"androidx\.compose\.(?!runtime\.(Immutable|Stable)$)")
-STATICS = re.compile(r"uy\.kohesive\.injekt\.|mihon\.core\.metro\.metroGraph$")
+STATICS = re.compile(r"uy\.kohesive\.injekt\.|mihon\.core\.metro\.metroGraph$|neiro\.uploads\.SeriesLists\.graph$")
 LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
 OUTSIDE = re.compile(
     r"android\.|androidx\.(?!compose\.runtime\.(Immutable|Stable)$)|eu\.kanade\.|uy\.kohesive\.|dev\.zacsweers\.|"
@@ -42,6 +43,8 @@ class File:
         self.module = path.relative_to(ROOT).as_posix().split("/src/main/")[0]
         self.package = re.search(r"^package (\S+)", text, re.M)[1]
         self.imports = re.findall(r"^import (\S+)", text, re.M)
+        if re.search(r"\bSeriesLists\.graph\b", text):
+            self.imports.append("neiro.uploads.SeriesLists.graph")
         self.declares = {f"{self.package}.{name}" for name in DECLARED.findall(text)}
         self.draws = any(map(COMPOSE.match, self.imports))
 

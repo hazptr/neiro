@@ -90,6 +90,7 @@ looks neiro/scroll/LibraryLabels.kt neiro.tray.Tray
 looks neiro/selection/ActionBar.kt neiro.updates.Unusable
 looks neiro/ui/SnackbarHost.kt neiro.messages.messagesOverThis
 statics neiro/app/NeiroStartup.kt mihon.core.metro.metroGraph
+statics neiro/chapters/LockedFilterPreferences.kt neiro.uploads.SeriesLists.graph
 statics neiro/covers/LibraryCovers.kt uy.kohesive.injekt.Injekt
 statics neiro/covers/LibraryCovers.kt uy.kohesive.injekt.api.get
 statics neiro/covers/LibraryCoversWorker.kt mihon.core.metro.metroGraph
@@ -159,5 +160,8 @@ statics neiro/updates/UpdateRuns.kt mihon.core.metro.metroGraph
 statics neiro/updates/UpdateRuns.kt uy.kohesive.injekt.Injekt
 statics neiro/updates/UpdateRuns.kt uy.kohesive.injekt.api.get
 statics neiro/uploads/ChapterUploadsPreferences.kt mihon.core.metro.metroGraph
+statics neiro/uploads/ChapterUploadsPreferences.kt neiro.uploads.SeriesLists.graph
 statics neiro/uploads/ChapterUploadsPreferences.kt uy.kohesive.injekt.Injekt
 statics neiro/uploads/ChapterUploadsPreferences.kt uy.kohesive.injekt.api.get
+statics neiro/uploads/ChapterUploadsSeeder.kt neiro.uploads.SeriesLists.graph
+statics neiro/uploads/UploadPickBackup.kt neiro.uploads.SeriesLists.graph
