@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -86,6 +88,7 @@ fun DropdownMenuPopup(
         MaterialDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.untouchedIf(!expanded),
             popupPositionProvider = popupPositionProvider,
             properties = properties,
             content = content,
@@ -100,10 +103,22 @@ fun DropdownMenuPopup(
     Popup(popupPositionProvider, onDismissRequest, properties) {
         Column(
             modifier = width
+                .untouchedIf(!expanded)
                 .graphicsLayer { this.alpha = alpha.value }
                 .reveal(opening, withWindow = true),
             content = content,
         )
+    }
+}
+
+/** While it [isClosing] nothing in it takes a touch: what is still seen would do it twice. */
+fun Modifier.untouchedIf(isClosing: Boolean): Modifier = if (!isClosing) {
+    this
+} else {
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
     }
 }
 
@@ -307,7 +322,7 @@ private val fadesAway: FiniteAnimationSpec<Float> = tween(LookMotion.AWAY_MS, ea
  * The heights of the pages of a sheet with tabs. On the way from one to the next it is as much higher or lower as it has
  * got there; the pager itself stays as high as the higher one until that is over.
  */
-class TabHeights internal constructor(private val pager: PagerState) {
+class TabHeights internal constructor(pager: PagerState) {
     /** Noted while the pager measures them, which is right before they are used. */
     private val heights = mutableMapOf<Int, Int>()
 
