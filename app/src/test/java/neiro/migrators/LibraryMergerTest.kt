@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -53,6 +54,10 @@ class LibraryMergerTest {
         coEvery { awaitIndex() } answers { indexed = true }
     }
 
+    private val downloadManager = mockk<DownloadManager>(relaxed = true) {
+        every { getDownloadCount(any<Manga>()) } answers { if (indexed) 3 else 0 }
+    }
+
     private val merger = LibraryMerger(
         store = store,
         mangaRepository = repository,
@@ -67,9 +72,7 @@ class LibraryMergerTest {
             coEvery { getOrStub(6) } returns target
         },
         coverCache = mockk(relaxed = true),
-        downloadManager = mockk<DownloadManager>(relaxed = true) {
-            every { getDownloadCount(any<Manga>()) } answers { if (indexed) 3 else 0 }
-        },
+        downloadManager = downloadManager,
         libraryPreferences = mockk(relaxed = true),
         downloadFiles = downloadFiles,
         messages = messages,
@@ -101,6 +104,32 @@ class LibraryMergerTest {
         coEvery { repository.updateRemote(any()) } throws IllegalStateException()
         shouldThrow<IllegalStateException> { runBlocking { merger.apply(moving, target, mapOf(1L to offered())) } }
         messages.messages.tryReceive().getOrNull() shouldNotBe null
+    }
+
+    @Test
+    fun `one that fails holds up neither the others nor the queue, and is thrown`() {
+        val asked = ArrayList<Long>()
+        coEvery { repository.getMangaById(any()) } answers {
+            manga.copy(id = firstArg())
+        }
+        coEvery { repository.updateRemote(any()) } answers {
+            val id = firstArg<MangaRemoteUpdate>().id
+            asked += id
+            if (id == 1L) throw IllegalStateException("first")
+            true
+        }
+        val groups = listOf(1L, 2L).map {
+            MergeGroup("/b$it", it, moved = true, members = emptyList(), detailsFrom = it)
+        }
+        val target = mockk<HttpSource> { every { id } returns 6 }
+        val error = shouldThrow<IllegalStateException> {
+            runBlocking {
+                merger.apply(MigrationPlan(groups, emptySet()), target, mapOf(1L to offered(), 2L to offered()))
+            }
+        }
+        error.message shouldBe "first"
+        asked shouldBe listOf(1L, 2L)
+        coVerify { downloadManager.moveQueued(match { all -> all.map { it.id } == listOf(1L, 2L) }, target) }
     }
 
     @Test
