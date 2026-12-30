@@ -260,6 +260,6 @@ class SyncChaptersWithSource(
         updateManga.awaitUpdateFetchIntervalAndLastUpdate(manga, timeZone, now, fetchWindow, foundRelease)
 
         return added.filterNot { it.url in changedOrDuplicateReadUrls || it.isExcluded() }
-            .let { neiro.uploads.ShownUploads.only(manga.id, it) }
+            .let { neiro.uploads.SeriesLists.shown.only(manga.id, it) }
     }
 }

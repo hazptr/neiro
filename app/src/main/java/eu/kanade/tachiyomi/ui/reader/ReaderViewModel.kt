@@ -252,8 +252,9 @@ class ReaderViewModel(
                     filtered + getUnfilteredChapterList().filter { it.id == chapterId }
                 }
             }
-            .let { neiro.uploads.SeriesListFilter.apply(it, manga, keepId = chapterId) { chapter -> chapter } }
-            .let { neiro.chapters.LockedFilter.forReader(it, manga, chapterId, readerPreferences.skipFiltered.get()) }
+            .let {
+                neiro.uploads.SeriesLists.filter.forReader(it, manga, chapterId, readerPreferences.skipFiltered.get())
+            }
 
         val selectedChapter = chapters.find { it.id == chapterId }
             ?: error("Requested chapter of id $chapterId not found in chapter list")
@@ -685,7 +686,7 @@ class ReaderViewModel(
             downloadedAheadFor = chapters
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id)
-                .let { neiro.uploads.ShownUploads.only(manga.id, it, keepId = nextChapter.id) }.run {
+                .let { neiro.uploads.SeriesLists.shown.only(manga.id, it, keepId = nextChapter.id) }.run {
                     if (readerPreferences.skipDupe.get()) {
                         removeDuplicates(nextChapter)
                     } else {

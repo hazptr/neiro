@@ -5,16 +5,12 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
-import neiro.data.db.NeiroDb
+import neiro.chapters.LockedFilterPreferences
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
@@ -117,9 +113,7 @@ class ChapterUploadsPreferences(
         fun titleOrderKey(titleKey: String) = "$TITLE_ORDER_PREFIX$titleKey"
 
         /** For code Mihon calls without a context (chapter filters, chapter sync). */
-        val instance: ChapterUploadsPreferences by lazy {
-            Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences
-        }
+        val instance: ChapterUploadsPreferences get() = SeriesLists.graph.chapterUploadsPreferences
     }
 }
 
@@ -130,8 +124,22 @@ interface ChapterUploadsGraph {
     val mangaRepository: MangaRepository
     val chapterRepository: ChapterRepository
     val libraryGroups: LibraryGroups
-    val neiroDb: NeiroDb
-    val downloadCache: DownloadCache
+    val lockedFilterPreferences: LockedFilterPreferences
+    val seriesListFilter: SeriesListFilter
+    val shownUploads: ShownUploads
+    val chapterListCounts: ChapterListCounts
+}
+
+/**
+ * The one static door to what says which chapters a series shows, for Mihon's code and for screens. A class of ours gets
+ * [filter], [shown] or [counts] through its constructor.
+ */
+object SeriesLists {
+    internal val graph: ChapterUploadsGraph by lazy { Injekt.get<Application>().metroGraph<ChapterUploadsGraph>() }
+
+    val filter: SeriesListFilter get() = graph.seriesListFilter
+    val shown: ShownUploads get() = graph.shownUploads
+    val counts: ChapterListCounts get() = graph.chapterListCounts
 }
 
 /** An ordered list of group names, stored as a JSON array so a name may hold any character. */
@@ -141,15 +149,3 @@ internal fun PreferenceStore.groupList(key: String): Preference<List<String>> = 
     serializer = GroupListFormat::encode,
     deserializer = GroupListFormat::decode,
 )
-
-internal object GroupListFormat {
-    private val serializer = ListSerializer(String.serializer())
-
-    fun encode(groups: List<String>): String = Json.encodeToString(serializer, groups)
-
-    fun decode(text: String): List<String> = try {
-        Json.decodeFromString(serializer, text)
-    } catch (_: IllegalArgumentException) {
-        emptyList()
-    }
-}

@@ -20,13 +20,16 @@ kotlin {
 
 dependencies {
     api(projects.domain)
+    api(projects.data)
     implementation(projects.core.common)
 
     implementation(libs.bundles.serialization)
+    implementation(libs.bundles.sqldelight)
 
     compileOnly(platform(libs.androidx.compose.bom))
     compileOnly(libs.androidx.compose.runtimeAnnotation)
 
     testImplementation(projects.neiro.testing)
+    testImplementation(libs.kotlinx.datetime)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

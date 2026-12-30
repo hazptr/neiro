@@ -33,15 +33,12 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
-import neiro.chapters.LockedFilterPreferences
 import neiro.db.TestDatabase
-import neiro.uploads.ChapterListFilter
-import neiro.uploads.ChapterUploads
 import neiro.uploads.SeriesListFilter
+import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
-import tachiyomi.core.common.preference.TriState
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -146,13 +143,12 @@ class SittingRecorderTest {
     ) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
-        mockkObject(SeriesListFilter, LockedFilterPreferences.Companion)
+        mockkObject(SeriesLists)
         var model: Job? = null
         try {
-            val lockedFilter = mockk<LockedFilterPreferences> { every { filter(any()) } returns TriState.DISABLED }
-            every { LockedFilterPreferences.instance } returns lockedFilter
-            every { SeriesListFilter.of(any()) } returns
-                ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
+            val lists =
+                mockk<SeriesListFilter> { every { forReader(any(), any(), any(), any()) } answers { firstArg() } }
+            every { SeriesLists.filter } returns lists
             coEvery { anyConstructed<ChapterLoader>().loadChapter(any()) } answers {
                 val chapter = firstArg<ReaderChapter>()
                 chapter.state = ReaderChapter.State.Loaded(List(3) { ReaderPage(it).apply { this.chapter = chapter } })

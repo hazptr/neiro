@@ -1,6 +1,5 @@
 package neiro.chapters
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,45 +25,6 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.presentation.core.util.collectAsState
 
-/** What the title and the app are set to list of a series' chapters, and in whose upload. */
-internal class ChapterSettings(
-    val hidden: Set<String>,
-    val titleMode: String,
-    val titleOrder: List<String>,
-    val preferred: List<String>,
-    val mode: ChapterUploads.Mode,
-) {
-    val ranking: List<String> = ChapterUploadsPreferences.effectiveOrder(titleOrder, preferred)
-}
-
-/** The [ChapterSettings] of [manga] as they are now. */
-internal fun chapterSettings(context: Context, manga: Manga): ChapterSettings {
-    val uploads = context.metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences
-    val titleMode = uploads.titleMode(manga).get()
-    return ChapterSettings(
-        hidden = context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences.hidden(manga).get(),
-        titleMode = titleMode,
-        titleOrder = uploads.titleOrder(manga).get(),
-        preferred = uploads.preferredGroups.get(),
-        mode = ChapterUploadsPreferences.effectiveMode(titleMode, uploads.mode.get()),
-    )
-}
-
-@Composable
-internal fun rememberChapterSettings(manga: Manga): ChapterSettings {
-    val context = LocalContext.current
-    val languages = remember { context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences }
-    val uploads = remember { context.metroGraph<ChapterUploadsGraph>().chapterUploadsPreferences }
-    val key = SeriesKey.of(manga)
-    val hidden by remember(key) { languages.hidden(manga) }.collectAsState()
-    val titleMode by remember(key) { uploads.titleMode(manga) }.collectAsState()
-    val titleOrder by remember(key) { uploads.titleOrder(manga) }.collectAsState()
-    val globalMode by uploads.mode.collectAsState()
-    val preferred by uploads.preferredGroups.collectAsState()
-    val mode = ChapterUploadsPreferences.effectiveMode(titleMode, globalMode)
-    return ChapterSettings(hidden, titleMode, titleOrder, preferred, mode)
-}
-
 /**
  * The chapter sheet's state and actions for the series of [work]. The language, thumbnail and uploads settings are Neiro's and set
  * here; the rest go through [viewModel], Mihon's.
@@ -85,9 +45,12 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
     val hiddenPreference = remember(key) { languagePreferences.hidden(manga) }
     val titleModePreference = remember(key) { uploadsPreferences.titleMode(manga) }
     val titleOrderPreference = remember(key) { uploadsPreferences.titleOrder(manga) }
-    val settings = rememberChapterSettings(manga)
-    val (titleMode, titleOrder, preferred) = Triple(settings.titleMode, settings.titleOrder, settings.preferred)
-    val mode = settings.mode
+    val hiddenLanguages by hiddenPreference.collectAsState()
+    val titleMode by titleModePreference.collectAsState()
+    val titleOrder by titleOrderPreference.collectAsState()
+    val globalMode by uploadsPreferences.mode.collectAsState()
+    val preferred by uploadsPreferences.preferredGroups.collectAsState()
+    val mode = ChapterUploadsPreferences.effectiveMode(titleMode, globalMode)
     val blocked by uploadsPreferences.blockedGroups.collectAsState()
 
     val state = ChapterSheetState(
@@ -96,7 +59,7 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
         downloadedLocked = downloadedOnly,
         bookmarked = manga.bookmarkedFilter,
         languages = work.labels,
-        hiddenLanguages = settings.hidden,
+        hiddenLanguages = hiddenLanguages,
         groups = GroupsSummary.of(mode, availableScanlators, excludedScanlators),
         groupRows = work.groupRows,
         hiddenGroups = excludedScanlators,

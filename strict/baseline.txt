@@ -173,8 +173,6 @@ app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt KotlinWarning MoveDow
 app/src/main/java/neiro/migration/MoveDownloadsToTarget.kt KotlinWarning MoveDownloadsToTarget$moveDownloads( origin = origin, target = target, targetSource = targetSource, targetPlace = targetPlace, copy = copy, chapterState = plann
 app/src/main/java/neiro/migrators/MigratorPlan.kt KotlinWarning resolve(it, emptySet())
 app/src/main/java/neiro/oldmusic/OldMusicUi.kt KotlinWarning val context = LocalContext.current
-app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.coroutines.flow.drop
-app/src/main/java/neiro/place/PlaceReader.kt UnusedImport import kotlinx.coroutines.flow.first
 app/src/main/java/neiro/preview/LegacyPreviewBackup.kt UnusedPrivateFunction LegacyPreviewBackup$private fun BackupChapter.fill
 app/src/main/java/neiro/preview/PreviewChapterRow.kt UnusedImport import androidx.compose.foundation.background
 app/src/main/java/neiro/preview/PreviewStoreMove.kt KotlinWarning PreviewStoreMove$execute( "CREATE TABLE IF NOT EXISTS $TRIES_TABLE(manga_id INTEGER NOT NULL PRIMARY KEY, tries INTEGER NOT NULL)", )

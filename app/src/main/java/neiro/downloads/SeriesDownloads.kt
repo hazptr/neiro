@@ -22,13 +22,14 @@ class SeriesDownloads(
     private val places: PlaceReader,
     private val getNextChapters: GetNextChapters,
     private val getBookmarkedChapters: GetBookmarkedChaptersByMangaId,
+    private val shown: ShownUploads,
 ) {
     /**
      * The unread chapters of [manga] for [amount] next ones, in reading order: from its place, all without one. Locked
      * ones don't count.
      */
     suspend fun unread(manga: Manga, amount: Int?): List<Chapter> = LockedChapters.without(
-        if (amount != null) places.of(manga).ahead else ShownUploads.only(manga.id, getNextChapters.await(manga.id)),
+        if (amount != null) places.of(manga).ahead else shown.only(manga.id, getNextChapters.await(manga.id)),
     )
 
     suspend fun start(manga: Manga, action: DownloadAction) {

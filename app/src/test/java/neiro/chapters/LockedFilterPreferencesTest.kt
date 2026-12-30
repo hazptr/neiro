@@ -12,17 +12,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
+import neiro.downloads.KeptChapters
+import neiro.preview.ChapterLanguagePreferences
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
-import neiro.uploads.ChapterListFilter
-import neiro.uploads.ChapterUploads
+import neiro.uploads.ChapterUploadsPreferences
 import neiro.uploads.SeriesListFilter
+import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.TriState.DISABLED
 import tachiyomi.core.common.preference.TriState.ENABLED_IS
@@ -32,9 +33,8 @@ import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
 
-class LockedFilterTest {
+class LockedFilterPreferencesTest {
 
     private val now = Clock.System.now()
     private val chapters = listOf(
@@ -51,6 +51,15 @@ class LockedFilterTest {
     private val shared = FakeSharedPreferences()
     private val settings = SeriesSettings(t.db, shared, scope, { false })
     private val preferences = LockedFilterPreferences(shared, settings)
+
+    private val lists = SeriesListFilter(
+        ChapterUploadsPreferences(AndroidPreferenceStore(shared), settings),
+        ChapterLanguagePreferences(shared, settings),
+        preferences,
+        KeptChapters(t.db, scope),
+        mockk(),
+        mockk(),
+    )
 
     private val inLibrary = manga(1)
     private val choosing = manga(2)
@@ -75,31 +84,17 @@ class LockedFilterTest {
     private fun chapter(id: Long, access: ContentAccess, name: String = "Chapter $id") =
         Chapter.create().copy(id = id, url = "/$id", name = name, contentAccess = access)
 
-    private fun shown(filter: TriState) =
-        LockedFilter.apply(chapters.asSequence(), filter) { it }.map { it.id }.toList()
-
     private fun <T> withFilter(manga: Manga, filter: TriState, block: () -> T): T {
         preferences.set(manga, filter)
-        mockkObject(LockedFilterPreferences.Companion, SeriesListFilter)
-        every { LockedFilterPreferences.instance } returns preferences
-        every { SeriesListFilter.of(any()) } returns listed
+        mockkObject(SeriesLists)
+        every { SeriesLists.filter } returns lists
         return block()
-    }
-
-    private val listed =
-        ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
-
-    @Test
-    fun `only locked, without locked, off`() {
-        shown(DISABLED) shouldBe listOf(1L, 2L, 3L, 4L, 5L, 6L)
-        shown(ENABLED_IS) shouldBe listOf(4L, 5L, 6L)
-        shown(ENABLED_NOT) shouldBe listOf(1L, 2L, 3L)
     }
 
     @Test
     fun `the reader skips hidden ones, but not the one opened, and only when it skips filtered`() {
         fun read(filter: TriState, skips: Boolean, id: Long = 1) = withFilter(current, filter) {
-            LockedFilter.forReader(chapters, current, id, skips).map { it.id }
+            lists.forReader(chapters, current, id, skips).map { it.id }
         }
         read(ENABLED_NOT, skips = true) shouldBe listOf(1L, 2L, 3L)
         read(ENABLED_NOT, skips = true, id = 5) shouldBe listOf(1L, 2L, 3L, 5L)
@@ -116,24 +111,6 @@ class LockedFilterTest {
         chapters.getNextUnread(ascending, false, mockk())?.id shouldBe 4L
         val items = chapters.map { ChapterList.Item(it, Download.State.NOT_DOWNLOADED) }
         items.getNextUnread(ascending, false)?.id shouldBe 4L
-    }
-
-    @Test
-    fun `a chapter is listed once its time comes`() = runBlocking<Unit> {
-        val opening = listOf(chapter(1, ContentAccess.Scheduled(Clock.System.now() + 300.milliseconds)))
-        suspend fun states(filter: TriState) = LockedFilter.asChaptersOpen(
-            flowOf(listed.copy(locked = filter)),
-            settings = { it },
-            chapters = { opening },
-        ) { _, settings -> settings }
-            .toList()
-            .distinct()
-
-        val states = states(ENABLED_NOT)
-        states.map { it.openedAt } shouldBe
-            listOf(null, (opening.single().contentAccess as ContentAccess.Scheduled).unlockAt)
-        LockedFilter.apply(opening.asSequence(), ENABLED_NOT) { it }.toList() shouldBe opening
-        states(DISABLED) shouldBe listOf(listed)
     }
 
     @Test

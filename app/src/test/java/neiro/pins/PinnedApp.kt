@@ -5,10 +5,12 @@ import android.net.Uri
 import android.util.AtomicFile
 import com.hippo.unifile.StoredFile
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RefreshTracks
@@ -66,6 +68,7 @@ import neiro.downloads.Crash
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
+import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.FolderListing
 import neiro.downloads.KeptChapters
@@ -77,6 +80,7 @@ import neiro.downloads.NotOnSourceGraph
 import neiro.downloads.SeriesFiles
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
+import neiro.home.SavedPages
 import neiro.library.HiddenSeries
 import neiro.migration.DbOpenJournals
 import neiro.migration.DownloadFiles
@@ -92,6 +96,7 @@ import neiro.migrators.LibraryMerger
 import neiro.migrators.MigratorStore
 import neiro.migrators.Resolved
 import neiro.migrators.planMigration
+import neiro.place.PlaceReader
 import neiro.preview.ChapterLanguagePreferences
 import neiro.readinglog.ReadingLog
 import neiro.series.FakeSharedPreferences
@@ -106,7 +111,9 @@ import neiro.undo.ReadMarks
 import neiro.undo.tapMarkAsRead
 import neiro.uploads.ChapterUploadsGraph
 import neiro.uploads.ChapterUploadsPreferences
-import neiro.uploads.ShownUploads
+import neiro.uploads.SeriesListBindings
+import neiro.uploads.SeriesListFilter
+import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.ExtensionContext
@@ -123,6 +130,7 @@ import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.FetchInterval
 import tachiyomi.domain.manga.interactor.GetLibraryManga
@@ -291,6 +299,26 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             seriesFiles = seriesFiles,
         )
 
+        // The real one asks Android for more than there is
+        private val base = mockk<BasePreferences> {
+            every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
+        }
+        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, index, mangas)
+        val shown = SeriesListBindings.providesShownUploads(lists, mangas, chapters, data.db)
+        val counts = SeriesListBindings.providesChapterListCounts(lists, shown, mangas)
+        val places = PlaceReader(
+            data.db,
+            DownloadedOnly(base, index),
+            SavedPages(data.db, context),
+            getChapters,
+            GetExcludedScanlators(mangas),
+            base,
+            downloads,
+            lists,
+        )
+        val nextChapters = GetNextChapters(getChapters, getManga, history)
+        val libraryManga = GetLibraryManga(mangas)
+
         // Tracking
 
         private val both = listOf(tracker(1), tracker(2))
@@ -418,6 +446,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             },
             trackPreferences = tracking,
             autoTracking = auto,
+            shown = shown,
             preferenceStore = store,
         )
 
@@ -687,15 +716,17 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             mockkObject(*objects)
             every { AutoTrackingWorker.start(any()) } returns Unit
             every { AutoTrackingWorker.isRunning(any()) } returns MutableStateFlow(false)
-            every { LockedFilterPreferences.instance } answers { app.now.lockedFilter }
-            every { ChapterUploadsPreferences.instance } answers { app.now.uploads }
             every { ChapterLanguagePreferences.instance } answers { app.now.languages }
             every { AutoTracking.instance } answers { app.now.auto }
-            every { ShownUploads.graph } answers {
+            every { SeriesLists.graph } answers {
                 mockk<ChapterUploadsGraph> {
                     every { mangaRepository } answers { app.now.mangas }
                     every { chapterRepository } answers { app.now.chapters }
-                    every { neiroDb } answers { app.data.db }
+                    every { chapterUploadsPreferences } answers { app.now.uploads }
+                    every { lockedFilterPreferences } answers { app.now.lockedFilter }
+                    every { seriesListFilter } answers { app.now.lists }
+                    every { shownUploads } answers { app.now.shown }
+                    every { chapterListCounts } answers { app.now.counts }
                 }
             }
         }
@@ -708,12 +739,10 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         }
 
         private val objects = arrayOf(
-            LockedFilterPreferences.Companion,
-            ChapterUploadsPreferences.Companion,
             ChapterLanguagePreferences.Companion,
             AutoTracking.Companion,
             AutoTrackingWorker.Companion,
-            ShownUploads,
+            SeriesLists,
         )
 
         companion object {

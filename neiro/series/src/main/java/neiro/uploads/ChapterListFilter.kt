@@ -15,7 +15,8 @@ object ChapterListFilter {
     /**
      * What the filter reads for one title: its [hiddenLanguages], its uploads [mode] and group [order] (its own or the
      * defaults), and, only for One per chapter, the URLs of its rows kept after the source dropped them ([keptUrls]),
-     * its [picks] and which of some chapters are [downloads]. Equal settings filter alike, so a state holding them changes when they
+     * its [picks] and which of some chapters are [downloads]. [unmatched] are the URLs of the rows a migration brought,
+     * for what leaves the unread ones out ([counted]) and empty for the list, which has them. Equal settings filter alike, so a state holding them changes when they
      * do. The Locked filter is one of Mihon's kind, applied after these and in no count: [locked] and when a chapter last
      * opened under it ([openedAt]) are here for such a state alone.
      */
@@ -29,6 +30,7 @@ object ChapterListFilter {
         val downloads: ((List<Chapter>) -> Set<Long>)? = null,
         val locked: TriState = TriState.DISABLED,
         val openedAt: Instant? = null,
+        val unmatched: Set<String> = emptySet(),
     ) {
         /** Whether the settings can hide any chapter. */
         val filters: Boolean
@@ -87,12 +89,28 @@ object ChapterListFilter {
         return Listed(hidden, copies.associateBy { it.shown.id })
     }
 
+    /** [chapters] without the unread ones a migration brought: those are still to match. */
+    fun counted(chapters: List<Chapter>, settings: Settings): List<Chapter> =
+        if (settings.unmatched.isEmpty()) chapters else chapters.filter { it.read || it.url !in settings.unmatched }
+
     /**
-     * How many chapters the list of [chapters] has: in One per chapter one that is read or bookmarked in any upload is,
+     * Those of [chapters] the series is read through by its [settings], [keepId] among them. A read one doesn't stand
+     * for a series with every chapter hidden: then there are none.
+     */
+    fun readThrough(chapters: List<Chapter>, settings: Settings, keepId: Long?): List<Chapter> {
+        val shown = apply(chapters, settings, keepId) { it }
+        val only = shown.singleOrNull() ?: return shown
+        if (!only.read || only.id != keepId) return shown
+        return apply(chapters, settings) { it }
+    }
+
+    /**
+     * How many chapters the list of [chapters] has, of those [counted]: in One per chapter one that is read or bookmarked in any upload is,
      * so which upload shows doesn't matter here.
      */
     fun counts(chapters: List<Chapter>, settings: Settings): ChapterCounts {
-        val shown = ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, keepId = null) { it }
+        val shown =
+            ChapterLanguageFilter.shown(counted(chapters, settings), settings.hiddenLanguages, keepId = null) { it }
         val cells = if (settings.mode == ChapterUploads.Mode.ONE_PER_CHAPTER) {
             SameChapter.cells(shown) { it.url in settings.keptUrls }
         } else {

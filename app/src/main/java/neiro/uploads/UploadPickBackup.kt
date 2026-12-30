@@ -17,7 +17,7 @@ suspend fun UploadPicks.set(manga: Manga, cell: List<Chapter>, picked: Chapter?)
     val isRead = !picked.read && cell.any { it.read }
     val isBookmarked = !picked.bookmark && cell.any { it.bookmark }
     if (!isRead && !isBookmarked) return
-    ShownUploads.graph.chapterRepository.updateAll(
+    SeriesLists.graph.chapterRepository.updateAll(
         listOf(
             ChapterUpdate(picked.id) {
                 if (isRead) read = true

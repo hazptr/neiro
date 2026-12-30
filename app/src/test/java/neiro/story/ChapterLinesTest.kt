@@ -114,4 +114,13 @@ class ChapterLinesTest {
         without.filteredOut shouldBe 1
         series(locked = TriState.ENABLED_IS).processedChapters.map { it.id } shouldBe listOf(6L)
     }
+
+    @Test
+    fun `hidden chapters count as the list would have them`() {
+        val uploads = listOf("1" to "a", "1" to "b", "2" to "a").mapIndexed { index, (number, group) ->
+            Chapter.create().copy(id = index + 1L, number = number, scanlators = listOf(group))
+        }
+        chaptersIn(uploads, ChapterUploads.Mode.ONE_PER_CHAPTER) shouldBe 2
+        chaptersIn(uploads, ChapterUploads.Mode.ALL_UPLOADS) shouldBe 3
+    }
 }

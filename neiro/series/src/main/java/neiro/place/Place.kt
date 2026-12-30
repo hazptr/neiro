@@ -154,5 +154,4 @@ data class Place(
 }
 
 /** Uploads of a chapter count once. */
-internal fun numberOrId(chapter: Chapter): Any =
-    if (chapter.isRecognizedNumber) chapter.chapterNumber else "id ${chapter.id}"
+fun numberOrId(chapter: Chapter): Any = if (chapter.isRecognizedNumber) chapter.chapterNumber else "id ${chapter.id}"

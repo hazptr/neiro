@@ -45,8 +45,8 @@ import neiro.look.uncovered
 import neiro.preview.ChapterRow
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
+import neiro.uploads.SeriesLists
 import neiro.uploads.SeriesUploads
-import neiro.uploads.ShownUploads
 import neiro.uploads.UploadLine
 import neiro.uploads.UploadPicks
 import neiro.uploads.set
@@ -112,7 +112,7 @@ private fun Uploads(
     val (state, actions) = story.sheet
     val pick: (Chapter?) -> Unit = { picked ->
         // The row may go with the upload it showed
-        ShownUploads.graph.appScope.launch { UploadPicks.set(uploads.manga, uploads.all, picked) }
+        SeriesLists.graph.appScope.launch { UploadPicks.set(uploads.manga, uploads.all, picked) }
     }
     val read = item.chapter.read
     val container = movingCoverColors(uploads.manga.asMangaCover()).container

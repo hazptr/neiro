@@ -8,9 +8,11 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
+import neiro.uploads.SeriesLists
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -382,4 +384,10 @@ class FakeDownloads {
             }
         }
     }
+}
+
+/** The chapter refresh asks which of the new ones the series' list shows: all here. */
+internal fun listEveryChapter() {
+    mockkObject(SeriesLists)
+    every { SeriesLists.shown } returns mockk { coEvery { only(any(), any(), any()) } answers { secondArg() } }
 }

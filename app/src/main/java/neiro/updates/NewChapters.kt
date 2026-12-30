@@ -57,11 +57,12 @@ class NewChapters internal constructor(
         updatesPreferences: UpdatesPreferences,
         getUpdates: GetUpdates,
         seriesFiles: SeriesFiles,
+        shownUploads: ShownUploads,
     ) : this(
         preferenceStore = preferenceStore,
         found = libraryPreferences.newUpdatesCount.changes(),
         listed = { updatesPreferences.listed(getUpdates, seriesFiles) },
-        shown = { ShownUploads.updates(HiddenSeries.updates(it)) },
+        shown = { shownUploads.updates(HiddenSeries.updates(it)) },
     )
 
     private val seenAt = preferenceStore.getLong(Preference.appStateKey("neiro_new_seen"), 0)

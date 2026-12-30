@@ -264,8 +264,18 @@ class KeptChapters internal constructor(private val db: NeiroDb, private val sco
         )
     }
 
-    /** [manga]'s records in its chapter list (hidden ones left out), from the copy. It may wait for the database. */
-    fun shown(manga: Manga): Map<String, KeptRow> = loaded().shown(SeriesKey.of(manga))
+    /**
+     * [manga]'s records in its chapter list (hidden ones left out), from the copy; none when they can't be read. It may
+     * wait for the database.
+     */
+    fun shown(manga: Manga): Map<String, KeptRow> = try {
+        loaded().shown(SeriesKey.of(manga))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.ERROR, e) { "Kept chapters: not read" }
+        emptyMap()
+    }
 
     /** As [shown], without waiting: from before a commit just made, and null until the table was read once. */
     fun shownSoFar(manga: Manga): Map<String, KeptRow>? = copy.value?.rows?.shown(SeriesKey.of(manga))
