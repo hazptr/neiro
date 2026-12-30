@@ -5,10 +5,12 @@ import android.net.Uri
 import android.util.AtomicFile
 import com.hippo.unifile.StoredFile
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.download.interactor.DeleteDownload
+import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RefreshTracks
@@ -65,6 +67,7 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
+import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.KeptChapters
 import neiro.downloads.MatchedRows
@@ -74,6 +77,7 @@ import neiro.downloads.NotOnSourceGraph
 import neiro.downloads.SeriesFiles
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
+import neiro.home.SavedPages
 import neiro.library.HiddenSeries
 import neiro.migration.DbOpenJournals
 import neiro.migration.DownloadFiles
@@ -89,6 +93,7 @@ import neiro.migrators.LibraryMerger
 import neiro.migrators.MigratorStore
 import neiro.migrators.Resolved
 import neiro.migrators.planMigration
+import neiro.place.PlaceReader
 import neiro.preview.ChapterLanguagePreferences
 import neiro.readinglog.ReadingLog
 import neiro.series.FakeSharedPreferences
@@ -120,6 +125,7 @@ import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.FetchInterval
 import tachiyomi.domain.manga.interactor.GetLibraryManga
@@ -279,6 +285,22 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             neiroQueue = mockk(relaxed = true),
             seriesFiles = seriesFiles,
         )
+
+        // The real one asks Android for more than there is
+        private val base = mockk<BasePreferences> {
+            every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
+        }
+        val places = PlaceReader(
+            data.db,
+            DownloadedOnly(base, index),
+            SavedPages(data.db, context),
+            getChapters,
+            GetExcludedScanlators(mangas),
+            base,
+            downloads,
+        )
+        val nextChapters = GetNextChapters(getChapters, getManga, history)
+        val libraryManga = GetLibraryManga(mangas)
 
         // Tracking
 
@@ -666,6 +688,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                     every { mangaRepository } answers { app.now.mangas }
                     every { chapterRepository } answers { app.now.chapters }
                     every { neiroDb } answers { app.data.db }
+                    every { downloadCache } answers { app.now.index }
                 }
             }
         }
