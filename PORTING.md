@@ -756,7 +756,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `showRestoreError` and `showRestoreComplete`; the progress one's tap opens the app.
   - `BackupRestoreWorker.kt`: `Restore.onBegin` after `setForegroundSafely()`.
   - `RestoreBackupScreen.kt`: `startRestore` calls `Restore.start` in place of `BackupRestoreWorker.start`.
-  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; the `ShowOnboarding()` call is out;
+  - `MainActivity.kt`: `CheckForUpdates()` waits for `neiro.setup.isSetUp()`; both checks in it are
+    tried again after `neiro.network.awaitReturn()` when there was no connection; the `ShowOnboarding()` call is out;
     `RestoreHost` after `CoverFlightHost`; `RestoreIntents.takes` first in `handleIntentAction` keeps a link or shortcut
     until the restore's end was seen, and takes a backup shared from another app.
   - `ReaderActivity.kt`: `RestoreIntents.closes` after `super.onCreate`, so a notification opens no chapter during a restore.

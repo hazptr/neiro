@@ -141,6 +141,7 @@ import neiro.app.isFromStore
 import neiro.look.pageMotion
 import neiro.look.waitsForWindow
 import neiro.navigation.neiroEntries
+import neiro.network.awaitReturn
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -483,7 +484,7 @@ class MainActivity : BaseActivity() {
                     } catch (e: Exception) {
                         logcat(LogPriority.ERROR, e)
                         // Not stored, so the app checks again when it next comes to the front
-                        delay(interval)
+                        if (!context.awaitReturn()) delay(interval)
                     }
                 }
             }
@@ -491,11 +492,13 @@ class MainActivity : BaseActivity() {
 
         // Extensions updates
         LaunchedEffect(Unit) {
-            try {
-                extensionManager.checkForUpdates()
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-            }
+            do {
+                try {
+                    extensionManager.checkForUpdates()
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e)
+                }
+            } while (context.awaitReturn())
         }
     }
 
