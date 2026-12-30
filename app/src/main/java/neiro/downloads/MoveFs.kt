@@ -134,7 +134,8 @@ internal fun interface MatchSink {
 internal fun interface MigrationSink {
     /**
      * Makes [end]'s library change, [placed] of its downloads with the new entry and [failed] not; [recovered]: by a
-     * recovery after the app stopped, which says what it finished. False to try again later.
+     * recovery after the app stopped, which says what it finished. False to try again later. Mostly inside a database
+     * transaction: nothing in it may wait for what needs the database.
      */
     suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean
 }

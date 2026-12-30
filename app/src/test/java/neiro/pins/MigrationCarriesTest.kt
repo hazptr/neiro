@@ -3,6 +3,7 @@ package neiro.pins
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
 import org.junit.jupiter.api.Test
@@ -68,6 +69,29 @@ class MigrationCarriesTest {
         lost(had, NEW) shouldBe stay + TRACKING.keys
         now.manga(OLD).favorite shouldBe false
         now.messages() shouldBe 1
+    }
+
+    @Test
+    fun `a Migrate is finished after a kill before the series settings are read, and those say what it brought`() =
+        pinned {
+            prepare()
+            killedAt(7) shouldBe true
+            now.settings.reads shouldBe 0
+            now.manga(NEW).favorite shouldBe true
+            LOCKED.forEach { (name, value) -> now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe value }
+        }
+
+    @Test
+    fun `a move whose record is lost is finished before the sources are there`() = pinned {
+        prepare(downloads = 0)
+        chapter(16, OLD, 9)
+        downloaded(OLD_FOLDER, "Chapter 9")
+        storage.crashAt = storage.ops + 7
+        now.migrate(OLD, NEW)
+        storage.names(OLD_FOLDER) shouldBe emptyList()
+        data.exec("DELETE FROM neiro_open_journal")
+        restart()
+        now.chaptersOf(NEW).filter { it.number == "9" }.map { it.url } shouldBe listOf("/c16#$OLD_SOURCE")
     }
 
     @Test

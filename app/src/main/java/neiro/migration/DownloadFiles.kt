@@ -267,6 +267,9 @@ class DownloadFiles(
     }
 
     private suspend fun sweep() {
+        // Rows of a move whose record was lost ask for their source inside a transaction: the sources load by the
+        // database's stores, so they are there before
+        val _ = sourceManager.getOnlineSources()
         // Open journals first, each with both its folders, wherever they are
         moves.openJournals().forEach { entry ->
             withFolders(listOf(entry.origin, entry.target)) {

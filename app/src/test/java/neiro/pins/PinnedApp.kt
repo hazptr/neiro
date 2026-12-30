@@ -36,9 +36,11 @@ import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +50,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -126,6 +129,7 @@ import tachiyomi.domain.track.interactor.UpsertTrack
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The app's own classes around a series, wired as the app wires them, over the real database and a downloads folder in
@@ -161,6 +165,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
     /** The storage has killed the app: what the code still does with the error isn't written. */
     private val isKilled get() = storage.ops > storage.crashAt
+
+    /** Something holds the database for good, and would hold up its close too. */
+    private var isStuck = false
 
     var now: Run
         private set
@@ -209,10 +216,15 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         val covers = CoverCache(scope, context)
 
+        /** The extensions, which the app loads by the stores in its database. */
+        private val loaded = scope.async(start = CoroutineStart.LAZY) {
+            data.db.query("SELECT 1 FROM extension_store") { }
+            sites
+        }
         val sourceManager = mockk<SourceManager> {
-            coEvery { get(any<Long>()) } answers { sites[firstArg<Long>()] }
-            coEvery { getOrStub(any()) } answers { sites.getValue(firstArg()) }
-            coEvery { getOnlineSources() } answers { sites.values.toList() }
+            coEvery { get(any<Long>()) } coAnswers { loaded.await()[firstArg<Long>()] }
+            coEvery { getOrStub(any()) } coAnswers { loaded.await().getValue(firstArg()) }
+            coEvery { getOnlineSources() } coAnswers { loaded.await().values.toList() }
             coEvery { getStubSources() } returns emptyList()
         }
         val storageManager = mockk<StorageManager> {
@@ -562,16 +574,15 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         storage.crashAt = Int.MAX_VALUE
         diesAtLibraryChange = false
         now = Run()
-        // As at the app's start. Today a sweep that ends a migration before they are read never ends: it holds the
-        // database they are read from
-        val _ = now.settings.all()
-        now.files.awaitSweep()
+        // Nothing has read the series settings or the sources yet. A sweep that waits for the database it holds never ends
+        isStuck = withTimeoutOrNull(10.seconds) { now.files.awaitSweep() } == null
+        check(!isStuck) { "The sweep doesn't end" }
         now.settings.flush()
     }
 
     override fun close() {
         now.scope.cancel()
-        data.close()
+        if (!isStuck) data.close()
         HiddenSeries.reset()
         Dispatchers.resetMain()
         folder.deleteRecursively()
