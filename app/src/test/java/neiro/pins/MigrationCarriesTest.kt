@@ -398,6 +398,23 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `a Migrate whose new series is gone at the recovery leaves the old one in the library`() {
+        for (isRead in listOf(true, false)) {
+            pinned {
+                prepare()
+                if (!isRead) data.exec("DELETE FROM neiro_read_sitting")
+                if (!isRead) data.exec("DELETE FROM neiro_read_series")
+                storage.crashAt = storage.ops + 7
+                now.migrate(OLD, NEW)
+                data.exec("DELETE FROM manga WHERE id = ?", NEW)
+                restart()
+                now.manga(OLD).favorite shouldBe true
+                data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+            }
+        }
+    }
+
+    @Test
     fun `an unmatched download becomes a row named after the old source`() = pinned {
         prepare(downloads = 0)
         chapter(16, OLD, 9) { copy(read = true, lastPageRead = 2) }

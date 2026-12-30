@@ -49,7 +49,7 @@ class TakesAlong(
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
      * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
      * tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
-     * changed.
+     * changed. When the new one is gone the old one stays as it is.
      *
      * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
      * needs the database.
@@ -57,7 +57,11 @@ class TakesAlong(
     suspend operator fun invoke(end: MigrationEnd, leaves: Boolean, keepsOwn: Boolean = false): Boolean {
         val old = getManga.await(end.current)
         val new = getManga.await(end.target)
-        val takesSettings = !keepsOwn || new?.favorite != true
+        if (new == null) {
+            logcat(LogPriority.WARN) { "${end.target} is gone, so ${end.current} stays" }
+            return true
+        }
+        val takesSettings = !keepsOwn || !new.favorite
         val isChanged = updateManga.awaitAll(
             listOfNotNull(
                 MangaUpdate(end.current) { favoriteAt = null }.takeIf { leaves },
@@ -67,19 +71,19 @@ class TakesAlong(
                         chapterFlags = end.chapterFlags
                         viewerFlags = end.viewerFlags
                     }
-                    end.notes?.takeIf { !keepsOwn || new?.notes.isNullOrBlank() }?.let { notes = it }
+                    end.notes?.takeIf { !keepsOwn || new.notes.isBlank() }?.let { notes = it }
                 },
             ),
         )
         if (!isChanged) return false
-        if (old != null && new != null) {
+        if (old != null) {
             if (takesSettings) lockedFilter.copy(old, new)
             takeTracking(old, new, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         // Last: a file, which no transaction takes back
         val takesCover = end.cover && (!keepsOwn || !coverCache.hasCustomCover(end.target))
-        if (new != null && takesCover) takeCover(end.current, new)
+        if (takesCover) takeCover(end.current, new)
         return true
     }
 
