@@ -8,6 +8,7 @@ on:
       - '**.kts'
       - 'gradle/**'
       - 'strict/**'
+      - 'scripts/*boundaries*'
       - '.github/workflows/neiro-strict.yml'
   push:
     branches:
@@ -17,6 +18,7 @@ on:
       - '**.kts'
       - 'gradle/**'
       - 'strict/**'
+      - 'scripts/*boundaries*'
       - '.github/workflows/neiro-strict.yml'
 
 permissions:
@@ -31,6 +33,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Boundaries
+        run: scripts/check-boundaries
+
+      - name: The exceptions are all still there, and no more than before
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git diff --exit-code -- scripts/boundaries.txt
+          # The lists of writers may grow
+          count() { grep -vE '^(chapters|files) ' | wc -l; }
+          git cat-file -e "$BEFORE:scripts/boundaries.txt" 2>/dev/null || exit 0
+          before=$(git show "$BEFORE:scripts/boundaries.txt" | count)
+          now=$(count < scripts/boundaries.txt)
+          echo "$before before, $now now"
+          [ "$now" -le "$before" ]
 
       - name: Set up JDK
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Who may import whom in Neiro's own code (PORTING.md, "Boundaries"). Reads the imports alone: no Gradle, a second.
+
+  scripts/check-boundaries
+
+scripts/boundaries.txt has today's exceptions, "<rule> <file> <import>". A run takes the lines out that no longer hold
+and never adds one. Only `chapters` and `files`, the lists of who writes those, may get a line by hand.
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LIST = ROOT / "scripts/boundaries.txt"
+MODULES = ("app", "core/common", "data", "domain", "presentation-core", "neiro/series", "neiro/testing")
+RULES = {
+    "draws": "a file that doesn't draw imports one that does: give the setting, word or helper a file of its own",
+    "looks": "the looks are below the features: hand it in",
+    "statics": "a class that fetches what it needs: take it through the constructor",
+    "series": ":neiro:series knows no Android, app, graph, words or threads: hand it in",
+    "chapters": "a new writer of chapters: if there has to be one, add it to scripts/boundaries.txt",
+    "files": "a new place that touches download files: if there has to be one, add it to scripts/boundaries.txt",
+}
+COMPOSE = re.compile(r"androidx\.compose\.(?!runtime\.(Immutable|Stable)$)")
+STATICS = re.compile(r"uy\.kohesive\.injekt\.|mihon\.core\.metro\.metroGraph$")
+LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
+OUTSIDE = re.compile(
+    r"android\.|androidx\.(?!compose\.runtime\.(Immutable|Stable)$)|eu\.kanade\.|uy\.kohesive\.|dev\.zacsweers\.|"
+    r"mihon\.core\.metro\.|tachiyomi\.(i18n|presentation)\.|kotlinx\.coroutines\.Dispatchers$",
+)
+DECLARED = re.compile(
+    r"^(?:@\w+\s+)*(?:(?:public|internal|data|sealed|enum|value|abstract|open|annotation|inline|suspend|const|operator|"
+    r"infix|tailrec|fun)\s+)*(?:class|object|interface|typealias|fun|va[lr])\s+(?:<.*?>\s+)?(?:[\w.<>?, *]*\.)?`?(\w+)",
+    re.M,
+)
+
+
+class File:
+    def __init__(self, path):
+        text = path.read_text()
+        self.name = path.as_posix().split("/src/main/", 1)[1].split("/", 1)[1]
+        self.module = path.relative_to(ROOT).as_posix().split("/src/main/")[0]
+        self.package = re.search(r"^package (\S+)", text, re.M)[1]
+        self.imports = re.findall(r"^import (\S+)", text, re.M)
+        self.declares = {f"{self.package}.{name}" for name in DECLARED.findall(text)}
+        self.draws = any(map(COMPOSE.match, self.imports))
+
+
+def broken(file, drawn):
+    """The rules [file] breaks, each with the import that does; [drawn] is every name only files that draw declare."""
+    area = (file.package.split(".") + [""])[1]
+    for name in file.imports:
+        # A nested name counts as the one it is in
+        inside = [name.rsplit(".", up)[0] for up in range(3)]
+        # NeiroEntries lists the app's screens
+        if not file.draws and area != "navigation" and drawn.intersection(inside):
+            yield "draws", name
+        if area in LOOKS and re.match(r"neiro\.(\w+)\.", name) and name.split(".")[1] not in LOOKS:
+            yield "looks", name
+        if not file.draws and STATICS.match(name):
+            yield "statics", name
+        if file.module == "neiro/series" and OUTSIDE.match(name):
+            yield "series", name
+        if name == "tachiyomi.domain.chapter.model.ChapterUpdate":
+            yield "chapters", name
+        if name == "com.hippo.unifile.UniFile":
+            yield "files", name
+
+
+def main():
+    paths = [path for module in MODULES for path in (ROOT / module / "src/main").glob("*/neiro/**/*.kt")]
+    files = [File(path) for path in paths]
+    drawn = {name for file in files if file.draws for name in file.declares}
+    drawn -= {name for file in files if not file.draws for name in file.declares}
+    hits = {f"{rule} {file.name} {name}": rule for file in files for rule, name in broken(file, drawn)}
+    known = LIST.read_text().splitlines()
+    kept = sorted(line for line in known if line in hits)
+    if kept != known:
+        LIST.write_text("".join(f"{line}\n" for line in kept))
+    new = sorted(set(hits) - set(known))
+    for line in new:
+        print(f"{line}\n    {RULES[hits[line]]}")
+    sys.exit(bool(new))
+
+
+main()

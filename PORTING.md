@@ -94,6 +94,15 @@ After the merge:
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A module's `strict` needs its folder in
   the task's list there. No module for each feature.
+- **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
+  It only reads imports. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
+  - A file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
+  - The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) import no feature.
+  - What a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`
+    or `metroGraph`. `:neiro:series` has no Android, app, words or dispatchers at all.
+  - New rules and stores for series, chapters and downloaded files start in `:neiro:series`, their tables in `:data`.
+    What needs the app (hooks, backups, screens) is a thin file in `app`.
+  - A new writer of chapters (`chapters`) or place that touches download files (`files`) is a line added by hand.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
@@ -105,7 +114,7 @@ Times are with Gradle already running, on a machine with 16 threads that also do
 |---|---|---|
 | While working | `./gradlew :app:testDebugUnitTest --tests '*SomeTest'` | 20 s after a change in `app`, 6 s after one in the test only |
 | The same in a module | `./gradlew :neiro:series:testDebugUnitTest --tests '*SomeTest'` | 3 s, so a rule that needs nothing of `app` is better off there |
-| Before a commit | `./gradlew spotlessApply testDebugUnitTest` | 1 min |
+| Before a commit | `scripts/check-boundaries` and `./gradlew spotlessApply testDebugUnitTest` | 1 min |
 | Before a merge | the same, then `./gradlew strict neiroLint` and `git diff --exit-code -- strict/baseline.txt` | 2 to 3 min more |
 
 - The tests of a module run in up to four processes, each with 512 MB. Within one they run after each other, as they change
