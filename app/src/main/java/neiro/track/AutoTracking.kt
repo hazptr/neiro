@@ -177,10 +177,17 @@ class AutoTracking(
 
     // The library
 
-    /**
-     * How many started series of the library would go on [trackers], or more of them, with the other answer as it is.
-     */
-    suspend fun countLibrary(trackers: Collection<Long>): Int = finder.library(trackers.toSet()).size
+    /** [count] series of the library, and the [first] of them, those read last. */
+    data class Found(val count: Int, val first: List<Manga>)
+
+    /** The started series of the library that would go on [trackers], or more of them, with the other answer as it is. */
+    suspend fun countLibrary(trackers: Collection<Long>): Found {
+        val found = finder.library(trackers.toSet())
+        return Found(found.size, found.sortedByDescending { it.lastRead }.take(SHOWN).map { it.manga })
+    }
+
+    /** Whether more series of the library follow as they are read. */
+    val followsReading: Boolean get() = trackPreferences.autoUpdateTrack.get()
 
     /** The answer to whether the library is tracked on [trackers]. With yes the series in it follow. */
     fun trackLibrary(trackers: Collection<Long>, isTracked: Boolean) {
@@ -853,6 +860,9 @@ class AutoTracking(
         private const val NOT_FOUND = 404
         private const val TOO_MANY_REQUESTS = 429
         private const val TRIES = 5
+
+        /** More covers than fit beside each other. */
+        private const val SHOWN = 12
 
         /** Android stops work after ten minutes. */
         private val LONGEST = 8.minutes

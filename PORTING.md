@@ -1038,7 +1038,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   logs in to later), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Refresh metadata:** `neiro.track.MetadataRefresh`, run by `MetadataRefreshWorker`, only after the user's tap. It has
-  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track library would follow but for an id, once for each,
+  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track automatically would follow but for an id, once for each,
   with `updateDetails` as Mihon's own refresh, so titles and custom covers stay by Mihon's rules. `series()` is the
   one rule for the line, the settings row and what is fetched: one query for the started series without ids whose source
   named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)

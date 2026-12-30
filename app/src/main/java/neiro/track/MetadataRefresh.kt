@@ -62,7 +62,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
- * Fetches the details of the library's series again that Track library would follow if their source had named a tracker
+ * Fetches the details of the library's series again that Track automatically would follow if their source had named a tracker
  * id, because the user said so. Only those of sources that gave one of use for another series, and that weren't asked
  * since the app keeps the ids ([SourceAsked]). [AutoTracking] tracks what it finds.
  */

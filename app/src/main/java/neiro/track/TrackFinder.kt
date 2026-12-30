@@ -153,7 +153,7 @@ class TrackFinder(
      * A started series of the library that can be put on trackers: on [named] by the source's own ids; [isAsked]: on
      * some only by the catalog.
      */
-    class InLibrary(val manga: Manga, val named: List<Long>, val isAsked: Boolean)
+    class InLibrary(val manga: Manga, val named: List<Long>, val isAsked: Boolean, val lastRead: Instant?)
 
     /**
      * The started series that can be put on one of the trackers [on]. Never those of a locked view, in incognito, or
@@ -165,14 +165,15 @@ class TrackFinder(
         val links = tracks.getTracks().groupBy { it.mangaId }
         val isIncognito = HashMap<Long, Boolean>()
         val started = getLibrary.await().filter { it.hasStarted && !it.manga.isLocal() }
-        return HiddenSeries.awaitNotifiable(started) { it.id }.mapNotNull { (manga) ->
+        return HiddenSeries.awaitNotifiable(started) { it.id }.mapNotNull { series ->
+            val manga = series.manga
             if (isIncognito.getOrPut(manga.source) { incognito.await(manga.source) }) return@mapNotNull null
             val own = links[manga.id].orEmpty()
             val open = trackers.without(own).openTo(SeriesKey.of(manga), own.any { it.private })
             val missing = reachable(manga, open, own, isByHand = false)
             if (missing.isEmpty()) return@mapNotNull null
             val named = missing.filterKeys { it in named(manga, idsOf(own)) }.map { it.value.id }
-            InLibrary(manga, named, isAsked = named.size < missing.size)
+            InLibrary(manga, named, isAsked = named.size < missing.size, series.lastRead)
         }
     }
 

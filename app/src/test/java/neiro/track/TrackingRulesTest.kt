@@ -26,6 +26,7 @@ import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 import kotlin.time.measureTime
 
 /** Which series go on which trackers by themselves, how the library follows, and what takes it back. */
@@ -154,7 +155,7 @@ class TrackingRulesTest {
             { site, id -> if (site == Kitsu) emptyList() else listOf(world.entry(id.toInt() + 10, id.toInt())) }
     }
 
-    private fun count(vararg trackers: Long) = runBlocking { auto.countLibrary(trackers.toList()) }
+    private fun count(vararg trackers: Long) = runBlocking { auto.countLibrary(trackers.toList()).count }
 
     private fun run() = runBlocking { auto.libraryRun.first() }
 
@@ -168,6 +169,20 @@ class TrackingRulesTest {
         count(2) shouldBe 2
         world.incognito.value = true
         count(2) shouldBe 0
+    }
+
+    @Test
+    fun `its covers are those read last, a dozen at most, and none gives a locked series away`() = runBlocking<Unit> {
+        world.has(*(1L..20L).map { world.manga(it, AniList to "$it") }.toTypedArray())
+        // 1 was marked read and never opened
+        (2L..20L).forEach { world.lastRead[it] = Instant.fromEpochSeconds(if (it == 7L) 100 else it) }
+        world.unread += 19
+        HiddenSeries.publish(hidden = setOf(18), locked = setOf(18, 20))
+        val found = auto.countLibrary(listOf(2))
+        found.count shouldBe 17
+        found.first.map { it.id } shouldBe listOf(7L, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 6)
+        world.unread += (2L..20L)
+        auto.countLibrary(listOf(2)).first.map { it.id } shouldBe listOf(1L)
     }
 
     @Test

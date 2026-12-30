@@ -83,7 +83,7 @@ internal fun SetupFrame(
                 },
             ) {
                 // What the picture leaves, so the foot stands at the screen's
-                val least = if (edge == PictureEdge.FOOT) height * (1 - most) - 8.dp else 0.dp
+                val least = if (edge == PictureEdge.FOOT) (height * (1 - most) - 8.dp).coerceAtLeast(0.dp) else 0.dp
                 Column(Modifier.heightIn(min = least)) {
                     rest()
                     Spacer(Modifier.weight(1f))

@@ -198,7 +198,6 @@ app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSetti
 app/src/main/java/neiro/series/SeriesSettings.kt KotlinWarning SeriesSettings$db.onMihonChange("manga") { queue(reloadQueued, Op.Reload) }
 app/src/main/java/neiro/series/SeriesSettingsBackup.kt ImplicitDefaultLocale SeriesSettingsBackup$json.decodeFromString(Format.serializer(), text).format
 app/src/main/java/neiro/setup/Restore.kt UnusedPrivateProperty Restore$val
-app/src/main/java/neiro/setup/SetupFrame.kt UnusedImport import androidx.compose.ui.unit.coerceAtLeast
 app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(false, newSort)
 app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(true, oldSort)
 app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.calculateEndPadding

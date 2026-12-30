@@ -6,6 +6,9 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 19
+### Changed
+- Track library is now called Track automatically. After a login it shows the covers of the series it would track.
+
 ### Fixed
 - Mark as read on a notification didn't update your trackers.
 - Refresh metadata was recommended for series it couldn't help with your trackers.

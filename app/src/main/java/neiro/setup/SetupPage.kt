@@ -39,8 +39,10 @@ internal fun SetupPage(modifier: Modifier, done: Float = 1f) {
     val panels = MaterialTheme.shapes.medium
     val bubbles = MaterialTheme.shapes.extraLarge
     val gutter = appLook.gap
-    val tone = lerp(colors.bg, colors.ink, 0.1f)
-    val dark = lerp(colors.bg, colors.ink, 0.24f)
+    // On black as little would hardly be seen
+    val isBlack = colors.bg == Color.Black
+    val tone = lerp(colors.bg, colors.ink, if (isBlack) 0.22f else 0.1f)
+    val dark = lerp(colors.bg, colors.ink, if (isBlack) 0.34f else 0.24f)
     Spacer(
         modifier.drawWithCache {
             val gap = gutter.toPx()

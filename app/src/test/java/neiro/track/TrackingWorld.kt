@@ -59,6 +59,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val series = MutableStateFlow<Map<Long, Manga>>(emptyMap())
     val links = MutableStateFlow<List<Track>>(emptyList())
     val unread = HashSet<Long>()
+    val lastRead = HashMap<Long, Instant>()
     val incognito = MutableStateFlow(false)
     var isOnline = true
 
@@ -184,7 +185,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     private val getLibrary = mockk<GetLibraryManga> {
         coEvery { await() } answers {
             series.value.values.filter { it.favorite }.map {
-                LibraryManga(it, emptyList(), 10, if (it.id in unread) 0 else 1, 0, null, null, null)
+                LibraryManga(it, emptyList(), 10, if (it.id in unread) 0 else 1, 0, null, null, lastRead[it.id])
             }
         }
     }

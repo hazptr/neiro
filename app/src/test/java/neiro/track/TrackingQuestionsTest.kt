@@ -1,5 +1,6 @@
 package neiro.track
 
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
+import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.seconds
 
 /** What is asked after a login, in which order, and what is left behind when it isn't answered. */
@@ -43,8 +45,8 @@ class TrackingQuestionsTest {
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
     private fun TrackingQuestionsModel.count() = runBlocking {
-        withTimeout(5.seconds) { question.first { (it as TrackingQuestion.Library).count != null } }
-        library().count
+        withTimeout(5.seconds) { question.first { (it as TrackingQuestion.Library).found != null } }
+        library().found?.count
     }
 
     @Test
@@ -68,6 +70,26 @@ class TrackingQuestionsTest {
         // The same tap again, while the page goes
         model.answer(false).shouldBeFalse()
         said.trackedOn() shouldBe setOf(2L)
+    }
+
+    @Test
+    fun `more follow only while reading updates progress`() {
+        said.setMangaBaka(true)
+        val more = model().library()
+        more.goesOn.shouldBeTrue()
+        more.counted shouldBe MR.plurals.neiro_tracking_linked_more
+        world.trackPreferences.autoUpdateTrack.set(false)
+        val now = model().library()
+        now.goesOn.shouldBeFalse()
+        now.counted shouldBe MR.plurals.neiro_tracking_linked_count
+    }
+
+    @Test
+    fun `only whole covers stand beside each other`() {
+        fitting(372.dp, 72.dp, 8.dp) shouldBe 4
+        fitting(392.dp, 72.dp, 8.dp) shouldBe 5
+        fitting(391.dp, 72.dp, 8.dp) shouldBe 4
+        fitting(760.dp, 96.dp, 8.dp) shouldBe 7
     }
 
     @Test

@@ -242,7 +242,7 @@ class MetadataRefreshTest {
     private suspend fun news() = refresh.news.first()
 
     @Test
-    fun `what Track library would follow counts, of sources that named an id before`() = runBlocking<Unit> {
+    fun `what Track automatically would follow counts, of sources that named an id before`() = runBlocking<Unit> {
         (1L..9L).forEach { has(it, isRead = it != 2L) }
         has(20, source = GONE)
         has(21, source = 0)
