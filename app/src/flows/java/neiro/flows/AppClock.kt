@@ -69,6 +69,7 @@ internal class AppClock(private val calls: () -> Int) {
 
     private fun awaitOthers() {
         val since = System.nanoTime()
+        var working = since
         var quiet = 0
         // Work may move from a thread not looked at yet to one that was
         while (quiet < 3) {
@@ -78,7 +79,12 @@ internal class AppClock(private val calls: () -> Int) {
                 continue
             }
             quiet = 0
-            check(System.nanoTime() - since < LONGEST_WORK) { "Still at work: $busy\n${stacks()}" }
+            if (!isHeldUp()) working = System.nanoTime()
+            if (System.nanoTime() - working > SURELY) return
+            check(System.nanoTime() - since < LONGEST_WORK) {
+                val due = if (main.isIdle) "nothing" else "something"
+                "Still at work, with $due due on the main thread: $busy, $workers\n${stacks()}"
+            }
             LockSupport.parkNanos(50_000)
         }
     }
@@ -93,17 +99,31 @@ internal class AppClock(private val calls: () -> Int) {
         return otherThread()?.let { "${it.name}\n${it.stackTrace.joinToString("\n")}" }
     }
 
-    /** Where the coroutines' threads are that aren't out of work. */
-    private fun stacks() = Thread.getAllStackTraces().filter { (thread, calls) ->
-        thread.name.startsWith("DefaultDispatcher") && calls.none { it.methodName == "tryPark" }
-    }.values.joinToString("\n\n") { it.joinToString("\n") }
-
-    private fun otherThread(): Thread? {
-        val threads = arrayOfNulls<Thread>(Thread.activeCount() * 2)
-        val count = Thread.enumerate(threads)
-        return threads.take(count).firstOrNull {
-            it !== Thread.currentThread() && it!!.state in WORKING && COUNTED.none { name -> it.name.startsWith(name) }
+    /**
+     * Whether all that is left are threads of coroutines in `runBlocking`: what they wait for may itself wait for time
+     * to go by, as the database does for a connection.
+     */
+    private fun isHeldUp(): Boolean {
+        val coroutines = (Dispatchers.Default as ExecutorCoroutineDispatcher).executor.toString()
+        if (BUSY.containsMatchIn(coroutines) || workers.activeCount > 0 || calls() > 0) return false
+        val blocking = BLOCKING.find(coroutines)!!.groupValues[1].toInt() - Waits.coroutines
+        return blocking > 0 && blocking == threads().count { thread ->
+            thread.name.startsWith("DefaultDispatcher") && thread.stackTrace.any { it.methodName == "joinBlocking" }
         }
+    }
+
+    /** Where the threads are that aren't out of work. */
+    private fun stacks() = Thread.getAllStackTraces().filter { (thread, calls) ->
+        COUNTED.any { thread.name.startsWith(it) } && calls.none { it.methodName in OUT_OF_WORK }
+    }.entries.joinToString("\n\n") { (thread, calls) -> "${thread.name}\n${calls.joinToString("\n")}" }
+
+    private fun otherThread(): Thread? = threads().firstOrNull {
+        it !== Thread.currentThread() && it.state in WORKING && COUNTED.none { name -> it.name.startsWith(name) }
+    }
+
+    private fun threads(): List<Thread> {
+        val threads = arrayOfNulls<Thread>(Thread.activeCount() * 2)
+        return threads.take(Thread.enumerate(threads)).filterNotNull()
     }
 
     private companion object {
@@ -113,6 +133,10 @@ internal class AppClock(private val calls: () -> Int) {
 
         /** Those that are counted, and the server's and OkHttp's, which stand at their sockets. */
         val COUNTED = listOf("DefaultDispatcher", "worker", "OkHttp", "MockWebServer")
+        val OUT_OF_WORK = setOf("tryPark", "getTask")
         const val LONGEST_WORK = 20_000_000_000
+
+        /** One just woken may not have gone on yet. */
+        const val SURELY = 50_000_000
     }
 }

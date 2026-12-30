@@ -43,8 +43,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]: how
- * far it is read on the user's lists from the start. [readAgo]: when the user last read it.
+ * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]:
+ * how far it is read on the user's lists from the start. [readAgo]: when the user last read it.
  */
 class Comic(
     val title: String,
@@ -58,8 +58,9 @@ class Comic(
 )
 
 /**
- * All the web there is: MangaBaka, AniList, MyAnimeList and the source's pages, one server for them. The app's own client asks them, and any
- * other site is unreachable. The user's lists there are what was [sent], kept in [file] while the app is dead.
+ * All the web there is: MangaBaka, AniList, MyAnimeList and the source's pages, one server for them. The app's own
+ * client asks them, and any other site is unreachable. The user's lists there are what was [sent], kept in [file] while
+ * the app is dead.
  */
 internal class Sites(private val comics: List<Comic>, private val file: File) {
 

@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * A series is taken off its lists and stays off, over a restart and a chapter read; its match is in the row, without the
- * popup, and Track puts it back.
+ * A series is taken off its lists and stays off, over a restart and a chapter read; its match is in the row, without
+ * the popup, and Track puts it back.
  */
 class RemoveTrackingFlow : Flow() {
     override val comics = listOf(Comic("Moby-Dick", 101, 201, listed = 3))

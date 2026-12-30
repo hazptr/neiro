@@ -79,7 +79,7 @@ class MarkAsReadFlow : Flow() {
     }
 }
 
-/** With delete after marking on, Mark as read on the notification deletes the download, with the app open and closed. */
+/** With delete after marking on, Mark as read on the notification deletes the download, the app open or closed. */
 class MarkAsReadDeletesFlow : Flow() {
     override val comics = ON_BOTH
 

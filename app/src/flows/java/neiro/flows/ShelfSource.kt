@@ -25,7 +25,7 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Has an extension's classes come from the test: there is no APK, and the JVM has no loader for its own to ask first. */
+/** Has an extension's classes come from the test: there is no APK, and no loader for the JVM's own to ask first. */
 @Implements(DelegateLastClassLoader::class)
 class ExtensionClasses {
     @RealObject

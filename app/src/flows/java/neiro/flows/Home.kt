@@ -30,8 +30,8 @@ internal class Home(private val folder: File) {
     }
 
     /**
-     * Logged in to AniList and MyAnimeList, or those of them in [to]; [tracksLibrary] and [asksMangaBaka] are the answers
-     * to the two questions, null for one that wasn't asked.
+     * Logged in to AniList and MyAnimeList, or those of them in [to]; [tracksLibrary] and [asksMangaBaka] are the
+     * answers to the two questions, null for one that wasn't asked.
      */
     fun isLoggedIn(tracksLibrary: Boolean?, asksMangaBaka: Boolean?, to: List<Long> = listOf(ANILIST, MYANIMELIST)) {
         if (ANILIST in to) login(ANILIST, Json.encodeToString(ALOAuth("token")))
