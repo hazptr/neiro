@@ -7,6 +7,7 @@ import android.net.Uri
 import io.mockk.every
 import io.mockk.mockk
 import neiro.downloads.FakeStorage
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -59,7 +60,9 @@ internal class StoredFile(private val storage: FakeStorage, private var path: St
     }
 
     override fun openInputStream(): InputStream = storage.open(parent, name)!!
-    override fun openOutputStream(): OutputStream = throw UnsupportedOperationException()
+    override fun openOutputStream(): OutputStream = object : ByteArrayOutputStream() {
+        override fun close() = storage.putFile(parent, getName(), toByteArray())
+    }
     override fun openOutputStream(append: Boolean): OutputStream = throw UnsupportedOperationException()
     override fun createRandomAccessFile(mode: String?): UniRandomAccessFile = throw UnsupportedOperationException()
 
