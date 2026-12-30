@@ -62,6 +62,7 @@ import neiro.look.grouped
 import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
+import neiro.look.lookMotion
 import neiro.story.Quiet
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -90,7 +91,7 @@ fun TrackInfoDialogHome(
     val name = stringResource(MR.strings.manga_tracking_tab)
     val isTablet = isTabletUi()
     Column(
-        modifier = Modifier.animateContentSize().fillMaxWidth().semantics { paneTitle = name },
+        modifier = Modifier.animateContentSize(lookMotion.slide()).fillMaxWidth().semantics { paneTitle = name },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The other looks have theirs on every sheet

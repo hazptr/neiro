@@ -85,7 +85,7 @@ fun UpdatesTab() {
                     } else {
                         MR.strings.update_already_running
                     }
-                    viewModel.snackbarHostState.showSnackbar(context.stringResource(msg))
+                    neiro.updates.UpdateNotices.say(context, msg)
                 }
             }
         }

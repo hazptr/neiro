@@ -144,11 +144,10 @@ internal fun rememberViewMenu(): ViewMenuHost {
  */
 @Composable
 internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) {
-    if (!host.isOpen(view, place)) return
-    val context = LocalContext.current
-    val graph = remember { context.metroGraph<ViewMenuGraph>() }
     val close = host::close
-    DropdownMenu(expanded = true, onDismissRequest = close) {
+    DropdownMenu(expanded = host.isOpen(view, place), onDismissRequest = close) {
+        val context = LocalContext.current
+        val graph = remember { context.metroGraph<ViewMenuGraph>() }
         if (place == ViewMenuPlace.Side) {
             Text(
                 text = viewName(view),

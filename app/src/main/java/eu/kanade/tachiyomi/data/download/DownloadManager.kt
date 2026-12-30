@@ -137,6 +137,7 @@ class DownloadManager(
     suspend fun clearQueue() {
         neiroQueue.awaitRestored()
         downloader.clearQueue()
+        neiroQueue.paused.set(false)
         downloader.stop()
     }
 

@@ -7,17 +7,23 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 19
 ### Changed
+- Menus have no outline and a lighter background.
 - Track library is now called Track automatically. After a login it shows the covers of the series it would track.
 - Series page: Status, Score and a match also close with a tap beside them, Status and Score with a tap on their title too.
 - Series page: Status and Score are smaller.
 
 ### Fixed
+- Switching tabs is smoother, most of all the first time.
+- Menus open with their animation again. Sheets no longer vanish or jump.
+- Dragging along the nav bar goes on when your finger leaves it.
+- One message per library update, and messages in the reader are small again.
 - Mark as read on a notification didn't update your trackers.
 - Refresh metadata was recommended for series it couldn't help with your trackers.
 - Series page: while a series isn't on your lists yet it says Tracking or Queued, not Reading, and those trackers are dimmed.
 - Home: Try next went back to its start when you came back.
 - Browse: opening the filters of a search says when some couldn't be applied.
 - Series page: could stall for a moment when you deleted downloads.
+- Downloads: a pause you had forgotten could hold up new downloads when only failed ones were left.
 - Reader: animated pages kept playing and using battery after you left the app or turned the screen off.
 
 ## Next 18

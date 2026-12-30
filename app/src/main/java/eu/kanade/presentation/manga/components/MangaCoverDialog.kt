@@ -91,13 +91,15 @@ fun MangaCoverDialog(
     }
     val view = LocalView.current
 
+    val close = neiro.look.rememberWindowFade(onDismissRequest)
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = close,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
+        close.Opens()
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             containerColor = Color.Transparent,
@@ -109,7 +111,7 @@ fun MangaCoverDialog(
                         .navigationBarsPadding(),
                 ) {
                     ActionsPill {
-                        IconButton(onClick = onDismissRequest) {
+                        IconButton(onClick = close) {
                             Icon(
                                 imageVector = MaterialSymbols.Rounded.Close,
                                 contentDescription = stringResource(MR.strings.action_close),
@@ -235,7 +237,7 @@ fun MangaCoverDialog(
                         fetchPage = { index ->
                             if (index == 0) page else null
                         }
-                        onTap = { if (isBeside(it, page)) onDismissRequest() }
+                        onTap = { if (isBeside(it, page)) close() }
                         invalidate()
                     }
                 }
@@ -251,12 +253,12 @@ fun MangaCoverDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickableNoIndication(onClick = onDismissRequest),
+                    .clickableNoIndication(onClick = close),
             ) {
                 AndroidView(
                     factory = {
                         ReaderPageImageView(it).apply {
-                            onViewClicked = onDismissRequest
+                            onViewClicked = close
                             clipToPadding = false
                             clipChildren = false
                         }

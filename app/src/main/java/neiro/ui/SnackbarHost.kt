@@ -113,7 +113,7 @@ internal fun Modifier.toastPlace(): Modifier {
     return widthIn(max = TOAST_WIDTH + margin * 2).padding(horizontal = margin, vertical = TOAST_FOOT)
 }
 
-/** A [message] for a while with what can be done about it, as the look draws it. */
+/** A [message] for a while with what can be done about it, as the look draws it: as wide as its room, or as its text. */
 @Composable
 internal fun Toast(
     message: AnnotatedString,
@@ -121,15 +121,24 @@ internal fun Toast(
     action: String?,
     onAction: () -> Unit,
     onClose: (() -> Unit)?,
+    isWide: Boolean = true,
 ) {
     val colors = lookColors
     val style = lookToast(hasAction = action != null)
     val ink = style.ink.takeOrElse { colors.ink }
     Row(
-        modifier.fillMaxWidth().reveal(style.opening).then(style.whole).heightIn(min = 48.dp).height(IntrinsicSize.Min),
+        modifier
+            .then(if (isWide) Modifier.fillMaxWidth() else Modifier)
+            .reveal(style.opening)
+            .then(style.whole)
+            .heightIn(min = 48.dp)
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).fillMaxHeight().then(style.message), contentAlignment = Alignment.CenterStart) {
+        Box(
+            Modifier.weight(1f, fill = isWide).fillMaxHeight().then(style.message),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             // Grows with the text, or one of two lines would fill it
             val over = with(LocalDensity.current) { 6.sp.toDp() }
             Text(

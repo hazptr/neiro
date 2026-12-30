@@ -1,5 +1,6 @@
 package neiro.home
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -52,17 +53,23 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -86,6 +93,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.DownloadQueueRoute
@@ -104,6 +112,7 @@ import neiro.look.BarScroll
 import neiro.look.LocalBarScroll
 import neiro.look.LocalPaneWidth
 import neiro.look.LocalTabFill
+import neiro.look.LocalTabSeen
 import neiro.look.LookBar
 import neiro.look.TabBar
 import neiro.look.TabFill
@@ -213,6 +222,8 @@ private fun SetUpHome(
     }
     LibraryAhead()
     val needs = currentNeeds()
+    // Whichever tab shows, or the bar is drawn again once it has them
+    val chapters = newChapters()
     CompositionLocalProvider(LocalHomeTabNavigator provides tabNavigator) {
         HomeLayout(
             tabNavigator,
@@ -222,8 +233,8 @@ private fun SetUpHome(
             mark = { tab ->
                 when (tab) {
                     // What's new is said on Home itself while that shows
-                    HomeRoute if place != HomeRoute && TopLevelRoute.Updates !in bar -> newChapters()
-                    TopLevelRoute.Updates -> newChapters()
+                    HomeRoute if place != HomeRoute && TopLevelRoute.Updates !in bar -> chapters
+                    TopLevelRoute.Updates -> chapters
                     TopLevelRoute.Browse ->
                         extensionUpdates() ?: TabMark().takeIf { needs.any { need -> need.isAboutSources } }
                     DownloadsRoute -> TabMark().takeIf { needs.any { need -> need.stopsDownloads } }
@@ -344,12 +355,13 @@ internal fun HomeLayout(
         }
     }
     // A tab asks to hide the bar while it selects items (selection mode); swiping stops then too
-    var selecting by remember { mutableStateOf(false) }
+    var selectingOn by remember { mutableStateOf<TopLevelRoute?>(null) }
+    val selecting = selectingOn != null && selectingOn == tabNavigator.current
     // It leaves from where it is, and comes back whole
     var goneBefore by remember { mutableFloatStateOf(0f) }
     ResultEffect<ShowBottomNavEvent> {
         if (!it.visible && !selecting) goneBefore = between(BarScroll::footGone)
-        selecting = !it.visible
+        selectingOn = if (it.visible) null else tabNavigator.current as TopLevelRoute
     }
     val picking = rememberPicking(selecting)
     val footGone = { if (selecting) goneBefore else between(BarScroll::footGone) }
@@ -429,7 +441,13 @@ internal fun HomeLayout(
     val shownPages: @Composable () -> Unit = {
         val homeWords = rememberHomeWords()
         Box(Modifier.fillMaxSize()) {
-            TabPager(pages, pagerState, turn, userScrollEnabled = swipe && !selecting) { tab ->
+            TabPager(
+                pages,
+                pagerState,
+                turn,
+                userScrollEnabled = swipe && !selecting,
+                stays = { it != selectingOn },
+            ) { tab ->
                 CompositionLocalProvider(
                     LocalFloatingBarInsets provides barInsets,
                     LocalTabsPlace provides tabsPlace,
@@ -544,6 +562,9 @@ internal fun swipedTo(page: Int, offset: Float, tabOf: (Int) -> Int?): Float? {
     return from + (to - from) * abs(offset)
 }
 
+/** How long a tab built ahead may take to read what it shows. */
+private const val AHEAD_MS = 2_000L
+
 /** How many chapters are new ([NewChapters]), 0 when that isn't to be shown. */
 @Composable
 private fun newCount(): Int {
@@ -575,12 +596,18 @@ private fun extensionUpdates(): TabMark? {
     }
 }
 
+/**
+ * The tabs' pages. One is built when it is first gone to, or before that while nothing else goes on ([Quiet]), and stays
+ * while others are shown: at rest, as if the app were in the background, and out of reach. One left midway in something,
+ * with a window open or not to [stays], is built anew.
+ */
 @Composable
 private fun TabPager(
     pages: List<TopLevelRoute>,
     state: PagerState,
     turn: TabTurn,
     userScrollEnabled: Boolean,
+    stays: (TopLevelRoute) -> Boolean,
     content: @Composable (TopLevelRoute) -> Unit,
 ) {
     val stateHolder = rememberSaveableStateHolder()
@@ -590,20 +617,68 @@ private fun TabPager(
         withFrameNanos {}
         isShown[0] = true
     }
+    val app = LocalLifecycleOwner.current.lifecycle
+    val latestPages by rememberUpdatedState(pages)
+    val quiet = remember(state, turn, app) {
+        val untilInFront: suspend () -> Unit = {
+            val _ = app.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+        }
+        Quiet(SystemClock::uptimeMillis, untilInFront) {
+            app.currentState == Lifecycle.State.RESUMED && turn.isWhole(latestPages.getOrNull(state.settledPage)) &&
+                !state.isScrollInProgress
+        }
+    }
     HorizontalPager(
         state = state,
-        modifier = Modifier.fillMaxSize().then(turn.on),
+        modifier = Modifier.fillMaxSize().then(turn.on).then(quiet.on),
         userScrollEnabled = userScrollEnabled,
+        beyondViewportPageCount = pages.size,
         key = { pages[it].toString() },
     ) { page ->
         val tab = pages[page]
-        val fill = remember { TabFill(isIn = !isShown[0]) }
+        val isSeen by remember(turn, tab, page) { derivedStateOf { turn.isSeen(tab, page) } }
+        val fill = remember { TabFill(isIn = isSeen && !isShown[0]) }
         TurnsWith(turn, tab, fill)
-        LaunchedEffect(fill) { fill.run() }
+        var isAhead by remember { mutableStateOf(false) }
+        val focus = LocalFocusManager.current
+        val window = LocalWindowInfo.current
+        val latestStays by rememberUpdatedState(stays)
+        val hasFocus = remember { booleanArrayOf(false) }
+        LaunchedEffect(fill, isSeen) {
+            if (isSeen) return@LaunchedEffect fill.run()
+            // With its keyboard
+            if (hasFocus[0]) focus.clearFocus()
+            if (!window.isWindowFocused || !latestStays(tab)) fill.drop()
+            if (fill.isBuilt) return@LaunchedEffect
+            quiet.then {
+                isAhead = true
+                try {
+                    fill.run()
+                    // What it reads may come later, or not at all
+                    val _ = withTimeoutOrNull(AHEAD_MS) { while (!fill.isWhole) withFrameNanos {} }
+                } finally {
+                    isAhead = false
+                }
+            }
+        }
+        val lifecycle = rememberLifecycleOwner(
+            when {
+                isSeen -> Lifecycle.State.RESUMED
+                isAhead -> Lifecycle.State.STARTED
+                else -> Lifecycle.State.CREATED
+            },
+        )
         stateHolder.SaveableStateProvider(tab.toString()) {
-            CompositionLocalProvider(LocalTabFill provides fill) {
+            CompositionLocalProvider(
+                LocalTabFill provides fill,
+                LocalTabSeen provides isSeen,
+                LocalLifecycleOwner provides lifecycle,
+            ) {
                 val isGoing by remember(turn, tab) { derivedStateOf { turn.isGoing(tab) } }
-                Box(turn.page(tab).untouched(isGoing).fillMaxSize()) { if (fill.isBuilt) content(tab) }
+                val place = remember(turn, tab, page) { turn.page(tab, page) }
+                Box(place.untouched(isGoing).onFocusChanged { hasFocus[0] = it.hasFocus }.fillMaxSize()) {
+                    if (fill.isBuilt) content(tab)
+                }
             }
         }
     }

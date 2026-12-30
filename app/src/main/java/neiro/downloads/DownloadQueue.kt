@@ -412,6 +412,11 @@ class DownloadQueue(
         change { failures -> failures - again.mapTo(HashSet()) { it.chapter.id } }
     }
 
+    /** Before chapters join [queue]: a pause that only failed ones outlived isn't for the new ones. */
+    internal fun adding(queue: List<Download>) {
+        if (paused.get() && queue.none(::isPending)) paused.set(false)
+    }
+
     /** Whether [download] is still to be downloaded: a failed one isn't, until the user asks for it again. */
     fun isPending(download: Download): Boolean =
         download.status != Download.State.ERROR && download.status != Download.State.DOWNLOADED

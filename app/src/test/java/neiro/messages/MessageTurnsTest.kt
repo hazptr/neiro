@@ -170,4 +170,18 @@ class MessageTurnsTest {
         after(1_000)
         byAndroid.shouldBeEmpty()
     }
+
+    @Test
+    fun `what is said in place of another shows at once`() = runTest {
+        val turns = onLibrary()
+        val updating = Any()
+        turns.say("Updating library", updating)
+        after(100)
+        turns.cancel(updating)
+        turns.say("Nothing to update")
+        seen shouldBe ("library" to "Nothing to update")
+        after(2_000)
+        seen shouldBe null
+        byAndroid.shouldBeEmpty()
+    }
 }

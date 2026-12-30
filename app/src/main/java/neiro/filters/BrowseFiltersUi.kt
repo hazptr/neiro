@@ -120,7 +120,8 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                 ?: return snackbarHostState.showSnackbar(message, actionLabel, duration = duration)
             val result = sheetHost.showSnackbar(message, actionLabel, duration = duration)
             return if (result == SnackbarResult.Dismissed && filters.sheetSnackbarHost.value !== sheetHost) {
-                snackbarHostState.showSnackbar(message, actionLabel, duration = duration)
+                // One sheet may have made way for another
+                (filters.openSheetHost() ?: snackbarHostState).showSnackbar(message, actionLabel, duration = duration)
             } else {
                 result
             }

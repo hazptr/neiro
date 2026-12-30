@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.TransformOrigin
@@ -22,6 +23,38 @@ import neiro.look.Reveal
 import neiro.look.doneOf
 
 // How the line is drawn round or across what opens, and stays there
+
+/** Uncovers what opens from the side [from] is at, with corners of [shape] at the edge that moves. */
+class LineUncover(private val shape: CornerBasedShape, private val from: () -> TransformOrigin) : Reveal {
+    override val millis = LookMotion.UNCOVER_MS
+
+    private val cover = Path()
+
+    override fun ContentDrawScope.draw(spent: Float) {
+        if (spent >= millis) return drawContent()
+        val content = this
+        val radius = shape.topStart.toPx(size, this).coerceAtMost(size.minDimension / 2)
+        val open = size.height * doneOf(spent, millis)
+        // Past its sides, for the shadow
+        val over = SHADOW.toPx()
+        cover.rewind()
+        cover.addRoundRect(RoundRect(0f, 0f, size.width, open, CornerRadius(radius.coerceAtMost(open / 2))))
+        cover.addRect(Rect(-over, -over, size.width + over, (open - radius).coerceAtLeast(0f)))
+        if (from().pivotFractionY > 0.5f) {
+            cover.transform(
+                Matrix().apply {
+                    translate(y = size.height)
+                    scale(y = -1f)
+                },
+            )
+        }
+        clipPath(cover) { content.drawContent() }
+    }
+
+    private companion object {
+        val SHADOW = 24.dp
+    }
+}
 
 /** Runs from [from] both ways round what opens, which is uncovered from that side on. */
 class LineRound(

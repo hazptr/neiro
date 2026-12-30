@@ -312,6 +312,7 @@ private class SheetScrollConnection(
 /** The most of the screen the collapsed sheet takes. */
 private const val COLLAPSED_FRACTION = 0.65f
 
-private const val SCRIM_ALPHA = 0.32f
+/** What is behind a sheet that dims the page itself. */
+internal const val SCRIM_ALPHA = 0.32f
 
 private const val HANDLE_ALPHA = 0.4f

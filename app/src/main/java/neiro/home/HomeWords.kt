@@ -63,6 +63,7 @@ import neiro.look.LocalBarScroll
 import neiro.look.LookIcon
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
+import neiro.look.TabSeenEffect
 import neiro.look.WORDS_HEIGHT
 import neiro.look.WordKind
 import neiro.look.appLook
@@ -308,7 +309,7 @@ fun goesUp(): Modifier = Modifier.goesUp(LocalBarScroll.current, if (onHome()) 0
 @Composable
 internal fun CoversHomeWords() {
     val words = LocalHomeWords.current ?: return
-    DisposableEffect(words) {
+    TabSeenEffect(words) {
         words.covered = true
         onDispose { words.covered = false }
     }

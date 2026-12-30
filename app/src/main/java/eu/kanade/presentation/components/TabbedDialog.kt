@@ -75,11 +75,12 @@ fun TabbedDialog(
                 tabOverflowMenuContent?.let { MoreMenu(it) }
             }
 
+            val heights = neiro.look.rememberTabHeights(pagerState)
             HorizontalPager(
-                modifier = neiro.look.sizeOfTab(pagerState),
+                modifier = heights.sheet,
                 state = pagerState,
                 verticalAlignment = Alignment.Top,
-                pageContent = { page -> content(page) },
+                pageContent = { page -> Box(heights.of(page), propagateMinConstraints = true) { content(page) } },
             )
         }
     }

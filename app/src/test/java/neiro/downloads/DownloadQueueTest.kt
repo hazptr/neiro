@@ -618,6 +618,18 @@ class DownloadQueueTest {
     }
 
     @Test
+    fun `a pause with only failed chapters left ends when others join`() = runBlocking<Unit> {
+        val app = App()
+        app.add(9, autoStart = false)
+        app.manager.pauseDownloads()
+        app.add(8, autoStart = false)
+        app.queue.paused.get() shouldBe true
+        app.downloader.queueState.value.forEach { it.status = Download.State.ERROR }
+        app.add(7, autoStart = false)
+        app.queue.paused.get() shouldBe false
+    }
+
+    @Test
     fun `what was queued and not started goes on, a queue with nothing to do isn't started`() = runBlocking<Unit> {
         val app = App()
         app.manager.goOn()
