@@ -179,11 +179,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   launchers and by Android: once released, never rename or drop one. Android 11 and older draw the manifest's theme, Line's teal still, for
   every icon.
   Mihon's notifiers and `LogoHeader` take `neiro.app.neiroMark` where they had `ic_mihon`, `LogoHeader` with `neiro.app.neiroInk()` for its tint.
-  One `neiro.app.NeiroSplash.letBrushFinish` call right after Mihon's `setSplashScreenExitAnimation` in
-  `MainActivity` holds the first frame on Android 12+ until the brush is done. Neiro sets no exit listener
-  there, like Mihon: the system fades the splash out itself. While it holds the frame it asks the content for its layout, so
+  One `neiro.app.NeiroSplash.letBrushFinish` call, around the argument of Mihon's `setSplashScreenExitAnimation` in
+  `MainActivity`, holds the first frame on Android 12+ until the brush is done, and the system then fades the splash out itself.
+  With Line's icon, opened from the launcher and with animations on, `neiro.app.LineRun` takes the exit over instead: the logo's
+  line runs out to both edges as the page comes. Android 11 and older run it from the still logo; there the call gives Mihon's
+  function null, as a second exit listener of androidx's would leave a splash view up for good. While it holds the frame it asks the content for its layout, so
   what loads meanwhile is composed by then. `SPLASH_MIN_DURATION` is 0 ms (Mihon's 500), for Android 11 and older. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
-  `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after each Mihon merge, and check the hook still sits after Mihon's call.
+  `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after each Mihon merge, and check the hook is still
+  inside Mihon's call. `LineRun` has the end of the logo's line and the pen's width as numbers: change them with the logo.
   The entries, drawings, colors and themes (`ic_launcher*`, `ic_mihon`, `neiro_mark_*`, `neiro_splash_<mark>`, `neiro_splash_still`,
   `neiro_splash_themes.xml`, `values*/neiro_icon.xml`, `app/src/icons`) are generated outside the repo: `python3 src/app.py <this checkout>`
   in the brand folder (`work/neiro-brand` in the maintainer's workspace). To change, add or drop a color, edit `src/colors.py` there, run
