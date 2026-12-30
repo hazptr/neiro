@@ -1,5 +1,6 @@
 package neiro.pins
 
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -64,5 +65,28 @@ class ReviewMoreTest {
                 now.provider.findChapterDir("Chapter 1", null, "/c11", now.manga(OLD), sites.getValue(OLD_SOURCE))
             }
         opened.isSuccess shouldBe true
+    }
+
+    @Test
+    fun `a downloads folder that says it is empty costs no row and no mark`() = pinned {
+        one()
+        chapter(11, OLD, 1) { copy(read = true) }
+        chapter(12, OLD, 2) { copy(read = true) }
+        chapter(13, OLD, 3)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
+        now.index.rebuild()
+        val root = storage.dir("")!!.children
+        val files = root.toMap()
+        root.clear()
+        now.index.rebuild()
+        val again = now.chapter(12).copy(id = -1, url = "/again", read = false)
+        now.refresh(OLD, listOf(now.chapter(13), again))
+        now.chaptersOf(OLD).map { it.id } shouldContainAll listOf(11L, 12L)
+        root += files
+        now.index.rebuild()
+        now.refresh(OLD, listOf(now.chapter(13), again))
+        val rows = now.chaptersOf(OLD)
+        rows.filter { it.read }.map { it.url }.toSet() shouldBe setOf("/c11", "/again")
+        now.downloaded(OLD) shouldBe rows.filter { it.read }.map { it.id }.toSet()
     }
 }

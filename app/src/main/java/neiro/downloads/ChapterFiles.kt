@@ -190,6 +190,17 @@ class ChapterFiles(
         return index.folder(key)
     }
 
+    /**
+     * Whether the download cache says which files [manga] has: not while the downloads folder couldn't be listed, or is
+     * empty though files of it are known, as Android gives a picked folder it can't read.
+     */
+    suspend fun isListed(manga: Manga): Boolean {
+        index.load()
+        val hasFiles = SeriesKey.of(manga) in index.folder(keyOf(manga)).series
+        val isEmpty = cache.chapterDirNames(manga.title, manga.source) == null && cache.folders().isEmpty()
+        return cache.rootListed && !(hasFiles && isEmpty)
+    }
+
     /** The files of a chapter of [manga] among [names], what its folder has, after a look at them. */
     suspend fun filesOf(manga: Manga, names: Set<String>): (Chapter) -> Set<String> {
         val files = look(manga, names)

@@ -14,6 +14,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Downloads: chapters or series with the same name no longer show, replace or delete each other's files.
 - Downloads: a chapter the source renames keeps its download, also when another one has its old name.
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
+- Migrate: one that couldn't change the library after moving the downloads is finished at the next start.
+- Downloads: a folder that wrongly reads as empty no longer costs chapters the source dropped, or their read marks.
 - Downloaded chapters no longer show as not downloaded, or disappear with their read marks, when the storage fails to answer for a moment.
 - Migrating: an error or closing the app half way no longer leaves half of it.
 - Migrating: when it doesn't work, it says so.

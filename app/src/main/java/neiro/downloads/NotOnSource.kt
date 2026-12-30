@@ -298,7 +298,7 @@ object NotOnSource {
      * kept download takes the name only its own URL gives, so its name tells whose it is; a rename that can't happen now
      * (storage unreadable, name taken) is pending, and tried again on each refresh. An empty source list never gets here
      * (Mihon throws first), and a short one adds nothing to hand over to, so it can only keep rows, never move files. While
-     * the index wasn't built from a listing of the downloads folder, no removed row leaves the database.
+     * the downloads folder wasn't listed ([ChapterFiles.isListed]), no removed row leaves the database.
      */
     suspend fun refresh(manga: Manga, source: Source, dbChapters: List<Chapter>, listed: List<Chapter>): KeptRefresh {
         if (source.isLocal()) return KeptRefresh(manga, dbChapters, listed, local = true)
@@ -314,7 +314,7 @@ object NotOnSource {
         val graph = graph()
         val provider = graph.downloadProvider
         graph.downloadCache.awaitIndex()
-        val deferred = !graph.downloadCache.rootListed
+        val deferred = !graph.chapterFiles.isListed(manga)
         if (deferred) logcat(LogPriority.WARN) { "Downloads not indexed, removed chapters wait: ${manga.title}" }
         val rows = dbChapters.associateBy { it.url }
         val names = graph.downloadCache.chapterDirNames(manga.title, manga.source).orEmpty()
@@ -345,7 +345,7 @@ object NotOnSource {
         }
 
         // Files in another folder, as after a source migrator, are the chapters' that are listed now, too
-        val elsewhere = ChapterIdentity.pairs(removed.filter { it !in downloaded }, listed)
+        val elsewhere = ChapterIdentity.pairs(removed.filter { it !in downloaded && !deferred }, listed)
         provider.neiroIndex
             .chaptersMoved(SeriesKey.of(manga), elsewhere.entries.associate { (old, new) -> old.url to new.url })
 
