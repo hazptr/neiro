@@ -117,10 +117,12 @@ class TakesAlong(
         for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
             seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
         }
-        val linked = getTracks.await(new.id).mapTo(HashSet()) { it.trackerId }
+        val links = getTracks.await(new.id)
+        val linked = links.mapTo(HashSet()) { it.trackerId }
+        val isLeftOut = LeftOut(leftOut, hasPrivateEntry = links.any { it.private })
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
         db.afterCommit {
-            autoTracking.onMigrated(old, new, linked, LeftOut(leftOut), LeftOut(ownLeftOut).takeIf { keepsOwn })
+            autoTracking.onMigrated(old, new, linked, isLeftOut, LeftOut(ownLeftOut).takeIf { keepsOwn })
         }
     }
 

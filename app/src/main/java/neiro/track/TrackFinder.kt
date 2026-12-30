@@ -102,12 +102,13 @@ class TrackFinder(
         return filterValues { it !in leftOut }
     }
 
-    /** What keeps a series off trackers: those [named] in [SeriesSettings.TRACKERS_UNLINKED]. */
-    class LeftOut(private val named: Set<String> = emptySet()) {
-        constructor(stored: String?) : this(stored?.let(SeriesSettingsImport::decodeSet).orEmpty())
+    /** What keeps a series off trackers: those [named] in [SeriesSettings.TRACKERS_UNLINKED], and a private entry. */
+    class LeftOut(private val named: Set<String> = emptySet(), private val hasPrivateEntry: Boolean = false) {
+        constructor(stored: String?, hasPrivateEntry: Boolean = false) :
+            this(stored?.let(SeriesSettingsImport::decodeSet).orEmpty(), hasPrivateEntry)
 
         /** What it is put on has to be private. */
-        val isPrivate: Boolean get() = PUBLIC in named
+        val isPrivate: Boolean get() = hasPrivateEntry || PUBLIC in named
 
         operator fun contains(tracker: Tracker): Boolean = EVERYWHERE in named || "${tracker.id}" in named ||
             (isPrivate && !tracker.supportsPrivateTracking)

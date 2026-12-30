@@ -456,6 +456,22 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `with a private entry of one of the two what is still to be linked is private too, or not linked`() {
+        for (private in listOf(OLD, NEW)) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    now.tracks.upsert(
+                        Track(0, private, 3, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, private = true),
+                    )
+                    now.auto.track(OLD, listOf(Pick(1, "77"), Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe listOf("2 to 78 private")
+                }
+            }
+        }
+    }
+
+    @Test
     fun `what a tracker refused gives way to what is still to be linked`() {
         for (isMerge in listOf(true, false)) {
             pinned {
