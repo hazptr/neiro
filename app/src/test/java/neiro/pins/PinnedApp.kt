@@ -53,6 +53,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -195,10 +196,13 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         val readingLog = ReadingLog(data.db)
         val chapters = ChapterRepositoryImpl(data.database)
-        val mangas: MangaRepository = object : MangaRepository by MangaRepositoryImpl(data.database) {
+        val mangas: MangaRepository = object : MangaRepository by MangaRepositoryImpl(
+            data.database,
+            TimeZoneContext.System,
+        ) {
             override suspend fun updateAll(mangaUpdates: List<MangaUpdate>): Boolean {
                 if (diesAtLibraryChange || isKilled) throw Crash()
-                return MangaRepositoryImpl(data.database).updateAll(mangaUpdates)
+                return MangaRepositoryImpl(data.database, TimeZoneContext.System).updateAll(mangaUpdates)
             }
         }
         val tracks = TrackRepositoryImpl(data.database)
@@ -208,7 +212,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         private val getChapter = GetChapter(chapters)
         private val getChapters = GetChaptersByMangaId(chapters)
         private val getTracks = GetTracks(tracks)
-        private val updateManga = UpdateManga(mangas, FetchInterval(getChapters))
+        private val updateManga =
+            UpdateManga(mangas, FetchInterval(getChapters), timeZoneContext = TimeZoneContext.System)
 
         val kept = KeptChapters(data.db, scope)
         val settings = SeriesSettings(data.db, preferences, scope, isRestoring = { false })
@@ -242,6 +247,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         val provider = DownloadProvider(context, storageManager, library)
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
         private val downloader = Downloader(
+            timeZoneContext = TimeZoneContext.System,
             scope = scope,
             context = context,
             provider = provider,
@@ -375,7 +381,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             refreshTracks = mockk<RefreshTracks> { coEvery { await(any()) } returns emptyList() },
             getTracks = getTracks,
             trackChapter = mockk<TrackChapter> {
-                coEvery { await(any(), any(), any(), any()) } answers {
+                coEvery { await(any(), any(), any(), any(), any()) } answers {
                     synchronized(told) { told += secondArg<Long>() to thirdArg<Double>() }
                 }
             },
@@ -457,6 +463,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             context = context,
         )
         private val sync = SyncChaptersWithSource(
+            timeZoneContext = TimeZoneContext.System,
             downloadManager = downloads,
             downloadProvider = provider,
             chapterRepository = chapters,
