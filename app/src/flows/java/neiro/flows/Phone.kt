@@ -1,0 +1,222 @@
+package neiro.flows
+
+import android.Manifest
+import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import androidx.test.runner.lifecycle.ApplicationLifecycleCallback
+import androidx.test.runner.lifecycle.ApplicationLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.ApplicationStage
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.data.notification.NotificationReceiver
+import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.util.system.connectivityManager
+import eu.kanade.tachiyomi.util.system.notificationManager
+import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import mihon.app.di.AppGraph
+import mihon.app.di.appGraph
+import mihon.core.metro.metroGraph
+import neiro.downloads.NotOnSourceGraph
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowLog
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.model.HistoryUpdate
+import tachiyomi.domain.manga.model.Manga
+import java.io.File
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** The app with its own start, graph, database and workers, and its screens from the first look at them on. */
+internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boolean) {
+    val clock = AppClock { sites.calls }
+    val start: Duration = clock.now
+    val home = Home(File(folder, "phone"))
+    private val app: Application
+
+    /** There while the phone has no connection, also over a restart. */
+    private val offline = File(folder, "offline")
+    private val finger by lazy { open() }
+    val graph: AppGraph get() = app.appGraph
+
+    /** Kept here, as the registry holds it only weakly. */
+    private val beforeStart = ApplicationLifecycleCallback { app, stage ->
+        if (stage == ApplicationStage.PRE_ON_CREATE) prepare(app)
+    }
+
+    init {
+        // Frames come as the clock goes on
+        ShadowChoreographer.setPaused(true)
+        ApplicationLifecycleMonitorRegistry.getInstance().addLifecycleCallback(beforeStart)
+        app = RuntimeEnvironment.getApplication()
+        clock.settle()
+    }
+
+    private lateinit var window: ActivityController<MainActivity>
+
+    private fun open(): Finger {
+        window = Robolectric.buildActivity(MainActivity::class.java).setup()
+        clock.settle()
+        // The first look gives its window the focus
+        return Finger(clock).also { it.screen() }
+    }
+
+    private fun prepare(app: Application) {
+        val work = Configuration.Builder().setExecutor(clock.workers).setTaskExecutor(clock.workers)
+            // As without an executor of its own: one's waits wouldn't be on the main thread
+            .setWorkerCoroutineContext(Dispatchers.Default)
+            .setClock { SystemClock.uptimeMillis() }.setDefaultProcessName(Application.getProcessName())
+        WorkManager.initialize(app, work.build())
+        // Animations end at once, as a user may set it
+        if (!isAnimated) {
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
+        ShelfSource.install(app)
+        sites.answerFor(app.appGraph.networkHelper)
+        connect(app, !offline.exists())
+    }
+
+    fun tap(words: String) = finger.tap(words)
+    fun see(words: String) = finger.see(words)
+    fun seeNo(words: String) = finger.seeNo(words)
+    fun back() = finger.back()
+
+    /** From the library, or a tab. */
+    fun openPage(title: String) {
+        if (!says(title)) tap("Library")
+        // Where one was opened before, what a tap on its cover shows is still there
+        if (!says("$title ›")) tap(title)
+        tap("$title ›")
+    }
+
+    /** Android closes the app's window for want of memory, and the user comes back to it. */
+    fun comeBack() {
+        val kept = Bundle()
+        window.pause().stop().saveInstanceState(kept).destroy()
+        clock.pass(1.seconds)
+        window = Robolectric.buildActivity(MainActivity::class.java).setup(kept)
+        clock.settle()
+    }
+
+    /** The user leaves the app and comes back by a notification or shortcut with [action]. */
+    fun comeBy(action: String) {
+        finger.leave()
+        val _ = window.pause().stop()
+        clock.pass(1.seconds)
+        val _ = window.newIntent(Intent(action)).restart().start().resume()
+        // A slow phone gives the window the focus only then
+        clock.pass(1.seconds)
+        finger.screen()
+    }
+
+    fun hold(words: String) = finger.hold(words)
+    fun swipe(by: Float) = finger.swipe(by)
+    fun write(text: String) = finger.write(text)
+    fun says(words: String) = finger.says(words)
+    fun height(words: String) = finger.height(words)
+
+    /** The screen opened over the app since this was last asked. */
+    fun opened(): String? = shadowOf(app).nextStartedActivity?.component?.className
+
+    /** The phone loses its connection, or has it again. */
+    fun connect(isOnline: Boolean) {
+        if (isOnline) offline.delete() else offline.createNewFile()
+        connect(app, isOnline)
+        clock.settle()
+    }
+
+    private fun connect(app: Application, isOnline: Boolean) {
+        sites.isOnline = isOnline
+        Shadow.extract<PhoneNetwork>(app.connectivityManager).connect(isOnline)
+    }
+
+    /** Has the library updated: [chapters] of the series at [url] are new. */
+    fun update(url: String, vararg chapters: Int) {
+        ShelfSource.new[url] = chapters.toList()
+        val _ = runBlocking { LibraryUpdateWorker.startNow(app.workManager) }
+        until("notification of $url") { notice(url) != null }
+    }
+
+    /** The button on the notification about the series at [url]. */
+    private fun notice(url: String): PendingIntent? = app.notificationManager.activeNotifications
+        // Android takes the others away with the one over them
+        .takeIf { all -> all.any { it.id == Notifications.ID_NEW_CHAPTERS } }.orEmpty()
+        .flatMap { it.notification.actions.orEmpty().toList() }.filter { it.title == "Mark as read" }
+        .map { it.actionIntent }
+        .find { shadowOf(it).savedIntent.getStringArrayExtra(CHAPTERS).orEmpty().any { it.startsWith("$url/") } }
+
+    /** Taps it. After a start its [chapters] have to be named: Android would still have the notification. */
+    fun markAsRead(url: String, vararg chapters: Int) {
+        val button = notice(url) ?: NotificationReceiver.markAsReadPendingBroadcast(
+            app,
+            Manga.create().copy(id = url.drop(1).toLong()),
+            chapters.map { Chapter.create().copy(url = "$url/$it") }.toTypedArray(),
+            Notifications.ID_NEW_CHAPTERS,
+        )
+        button.send()
+        until("no notification") { notice(url) == null }
+    }
+
+    /** The folders of the downloaded chapters, without what tells two of one name apart. */
+    fun downloads(): List<String> = app.getExternalFilesDir(null)!!.walk()
+        .filter { it.isDirectory && !it.name.endsWith("_tmp") && File(it, "ComicInfo.xml").exists() }
+        .map { it.name.substringBefore('_') }.sorted().toList()
+
+    /** A [chapter] was read just now, as the reader says once it is left: its pages can't be shown here. */
+    fun read(chapter: Long) = runBlocking {
+        app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(
+            HistoryUpdate(chapter, Clock.System.now(), 60_000),
+        )
+    }
+
+    /** Logs in to AniList, as its page does once the user is back from there. */
+    fun logIn(token: String = "token") {
+        see("Library")
+        val _ = MainScope().launch { graph.trackerManager.aniList.login(token) }
+    }
+
+    /** Waits until [isSo], at most for [within]. */
+    fun until(what: String, within: Duration = 60.seconds, isSo: () -> Boolean) =
+        clock.until(within, what = { "$what\n$this" }, isSo = isSo)
+
+    override fun toString() = "The screen says:\n${finger.screen()}\n\nAsked:\n${sites.asked.joinToString("\n")}" +
+        "\n\nSent:\n${sites.sent.joinToString("\n")}\n\nLogged:\n${logged()}"
+
+    /** Warnings, each with what caused it but without the calls. */
+    private fun logged() = ShadowLog.getLogs().filter { it.type >= Log.WARN && it.tag !in NOISE }
+        .flatMap { log -> log.msg.lines().filterNot { it.startsWith("\tat") }.map { "${log.tag}: $it" } }
+        .joinToString("\n")
+
+    companion object {
+        /** The app's folder on the phone, as Robolectric calls it. */
+        const val FOLDER = "${BuildConfig.APPLICATION_ID}-dataDir"
+
+        private const val CHAPTERS = "${BuildConfig.APPLICATION_ID}.NotificationReceiver.EXTRA_CHAPTER_URL"
+        private val NOISE = setOf("OverlayConfig", "PackageInfo", "RealImageLoader", "WindowOnBackDispatcher")
+
+        /** The app's time starts at the real one, or after what the part before it came to. */
+        fun setClock(folder: File) {
+            val before = File(folder, "clock").takeIf { it.exists() }?.readText()?.toLong() ?: 0
+            SystemClock.setCurrentTimeMillis(maxOf(System.currentTimeMillis(), before + 1_000))
+        }
+    }
+}

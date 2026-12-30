@@ -547,15 +547,15 @@ tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", neiroLibraryPath.get())
 }
 
-// Pictures of the app's screens, drawn on this machine (src/pictures, neiro.pictures.Pictures). Only with
-// -Pneiro.pictures, so no other build or test pays for it. The task builds them and writes what starts them, a Java
-// argument file: nothing waits for Gradle while they are drawn
-if (providers.gradleProperty("neiro.pictures").isPresent) {
+// Pictures of the app's screens (src/pictures) and flows through the running app (src/flows), on this machine. Only
+// with -Pneiro.pictures or -Pneiro.flows, so no other build or test pays for them. The task builds them and writes what
+// starts them, a Java argument file: nothing waits for Gradle while they run
+listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPresent }.forEach { kind ->
     android {
         testOptions.unitTests.isIncludeAndroidResources = true
-        sourceSets.getByName("test").kotlin.directories.add("src/pictures/java")
+        sourceSets.getByName("test").kotlin.directories.add("src/$kind/java")
     }
-    val androidJar = configurations.create("neiroPicturesAndroid") {
+    val androidJar = configurations.maybeCreate("neiroAndroid").apply {
         isCanBeConsumed = false
         isTransitive = false
     }
@@ -563,20 +563,22 @@ if (providers.gradleProperty("neiro.pictures").isPresent) {
         androidJar(neiro.robolectric.android)
         testImplementation(neiro.robolectric)
         testImplementation(neiro.junit4)
+        if (kind == "flows") testImplementation(neiro.bundles.server)
     }
+    val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
     val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")
-    val androidJarSync = tasks.register<Sync>("neiroPicturesAndroid") {
+    val androidJarSync = tasks.register<Sync>("${name}Android") {
         from(androidJar)
         into(androidJarDir)
     }
-    tasks.register("neiroPictures") {
+    tasks.register(name) {
         val classes = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
         val properties = mapOf(
             "java.library.path" to neiroSqliteLibraryPath.path,
             "robolectric.offline" to "true",
             "robolectric.dependency.dir" to androidJarDir.get().asFile.path,
         )
-        val file = layout.buildDirectory.file("neiro/pictures.args")
+        val file = layout.buildDirectory.file("neiro/$kind.args")
         dependsOn(androidJarSync, neiroSqliteNativesSync)
         inputs.files(classes)
         inputs.property("properties", properties)

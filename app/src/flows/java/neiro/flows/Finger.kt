@@ -1,0 +1,176 @@
+package neiro.flows
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import org.robolectric.util.ReflectionHelpers.ClassParameter.from
+import org.robolectric.util.ReflectionHelpers.callInstanceMethod
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Reads the screen as TalkBack does, and touches it where it says something. */
+internal class Finger(private val clock: AppClock) {
+
+    /** Taps what says [words], once it is there and holds still. */
+    fun tap(words: String) = touch(place(words, SemanticsActions.OnClick), FRAME)
+
+    /** As long as it takes for more than a tap. */
+    fun hold(words: String) = touch(place(words, SemanticsActions.OnLongClick), HELD)
+
+    private fun touch(at: Pair<View, Offset>, time: Duration) {
+        val (view, place) = at
+        val since = SystemClock.uptimeMillis()
+        send(view, MotionEvent.ACTION_DOWN, place, since)
+        clock.pass(time)
+        send(view, MotionEvent.ACTION_UP, place, since)
+        clock.pass(FRAME)
+    }
+
+    /** Swipes over the middle of the screen, [by] so much of its height; up scrolls on, which is below 0. */
+    fun swipe(by: Float) {
+        val view = windows().first().rootView
+        val from = Offset(view.width / 2f, view.height * (0.55f - by / 2))
+        val since = SystemClock.uptimeMillis()
+        send(view, MotionEvent.ACTION_DOWN, from, since)
+        repeat(STEPS) {
+            clock.pass(STEP)
+            send(view, MotionEvent.ACTION_MOVE, from.copy(y = from.y + view.height * by * (it + 1) / STEPS), since)
+        }
+        // Held at the end, so that the page doesn't go on
+        clock.pass(HELD)
+        send(view, MotionEvent.ACTION_UP, from.copy(y = from.y + view.height * by), since)
+        clock.pass(FRAME)
+    }
+
+    private fun send(view: View, action: Int, at: Offset, since: Long) {
+        val event = MotionEvent.obtain(since, SystemClock.uptimeMillis(), action, at.x, at.y, 0)
+        view.dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Where what says [words] and takes [action] is, once it holds still. */
+    private fun place(words: String, action: SemanticsPropertyKey<*>): Pair<View, Offset> {
+        // One that TalkBack reads with what is round it still takes a touch by itself
+        fun find() = (nodes(isMerged = false) + nodes())
+            .firstOrNull { (_, node) -> words in node.words && action in node.config }
+        clock.until(what = { "\"$words\" to touch. The screen says:\n${screen()}" }) {
+            val at = find()?.second?.boundsInWindow ?: return@until false
+            clock.pass(STILL)
+            at == find()?.second?.boundsInWindow
+        }
+        val (root, node) = find()!!
+        return (root as View).rootView to node.boundsInWindow.center
+    }
+
+    /** Writes [text] in the one field there is. */
+    fun write(text: String) {
+        fun find() = nodes().firstOrNull { (_, node) -> SemanticsActions.SetText in node.config }
+        clock.until(what = { "a field. The screen says:\n${screen()}" }) { find() != null }
+        find()!!.second.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        clock.pass(FRAME)
+    }
+
+    /** Whether the screen says [words] now. */
+    fun says(words: String): Boolean = find(words).any()
+
+    /** How far down what says [words] is, in pixels. */
+    fun height(words: String): Float = find(words).first().second.boundsInWindow.top
+
+    /** Waits until the screen says [words]. */
+    fun see(words: String) = clock.until(what = { "\"$words\". The screen says:\n${screen()}" }) { find(words).any() }
+
+    /** Waits until the screen doesn't say [words] any more. */
+    fun seeNo(words: String) =
+        clock.until(what = { "gone \"$words\". The screen says:\n${screen()}" }) { find(words).none() }
+
+    /** Android's Back, for the window on top. */
+    fun back() {
+        val window = windows().first()
+        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
+            window.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+            clock.pass(FRAME)
+        }
+    }
+
+    /** All the screen says, a line for each thing. */
+    fun screen(): String = nodes().map { (_, node) -> node.words }.filter { it.isNotEmpty() }.joinToString("\n")
+
+    private fun find(words: String) = nodes().filter { (_, node) -> words in node.words }
+
+    /** Those with anything in them, the one on top first. */
+    private fun windows(): Sequence<View> {
+        val all = WindowInspector.getGlobalWindowViews().asReversed().filter { it.isAttachedToWindow }
+        focus(all.firstOrNull { !it.isOutOfFocus })
+        return all.asSequence().filter { window -> window.all().any { it is RootForTest } }
+    }
+
+    private var inFocus: View? = null
+
+    /** The app isn't on the screen any more. */
+    fun leave() = focus(null)
+
+    /** As Android does with the window on top. */
+    private fun focus(window: View?) {
+        if (window === inFocus) return
+        inFocus?.takeIf { it.isAttachedToWindow }?.let { tell(it, false) }
+        inFocus = window
+        window?.let { tell(it, true) }
+        clock.settle()
+    }
+
+    private fun tell(window: View, hasFocus: Boolean) {
+        val root = callInstanceMethod<Any>(window, "getViewRootImpl")
+        callInstanceMethod<Unit>(root, "windowFocusChanged", from(Boolean::class.javaPrimitiveType, hasFocus))
+    }
+
+    private val View.isOutOfFocus: Boolean
+        get() = (layoutParams as? WindowManager.LayoutParams)
+            ?.let { it.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0 } != false
+
+    /** What can be seen of the window on top. */
+    private fun nodes(isMerged: Boolean = true): Sequence<Pair<RootForTest, SemanticsNode>> {
+        val window = windows().firstOrNull() ?: return emptySequence()
+        return window.all().filterIsInstance<RootForTest>().flatMap { root ->
+            val top = root.semanticsOwner.run { if (isMerged) rootSemanticsNode else unmergedRootSemanticsNode }
+            top.all().map { root to it }
+        }.filter { (_, node) -> !node.boundsInRoot.isEmpty }
+    }
+
+    private val SemanticsNode.words: String
+        get() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            .plus(config.getOrNull(SemanticsProperties.Text).orEmpty())
+            .plus(listOfNotNull(config.getOrNull(SemanticsProperties.EditableText))).joinToString(" ")
+
+    private fun SemanticsNode.all(): Sequence<SemanticsNode> = sequence {
+        if (!layoutInfo.isPlaced) return@sequence
+        yield(this@all)
+        // What is under one that says something else in its place
+        if (!config.isClearingSemantics) children.forEach { yieldAll(it.all()) }
+    }
+
+    private fun View.all(): Sequence<View> = sequence {
+        yield(this@all)
+        if (this@all is ViewGroup) for (at in 0..<childCount) yieldAll(getChildAt(at).all())
+    }
+
+    private companion object {
+        /** Longer than the app takes a second tap for the same one. */
+        val STILL = 350.milliseconds
+        val FRAME = 50.milliseconds
+        val HELD = 800.milliseconds
+        val STEP = 16.milliseconds
+        const val STEPS = 20
+    }
+}

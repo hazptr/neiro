@@ -13,6 +13,8 @@ media3-datasourceOkhttp = { module = "androidx.media3:media3-datasource-okhttp",
 media3-database = { module = "androidx.media3:media3-database", version.ref = "media3" }
 webgpuviewer = { module = "ca.mpreg:webgpuviewer", version.ref = "webgpuviewer" }
 junit4 = { module = "junit:junit", version = "4.13.2" } # what robolectric runs in
+okhttp-server = { module = "com.squareup.okhttp3:mockwebserver3", version = "5.5.1" }
+okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version = "5.5.1" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android" }
 detekt-api = { module = "dev.detekt:detekt-api", version.ref = "detekt" }
@@ -21,3 +23,4 @@ detekt-compose = { module = "io.nlopez.compose.rules:detekt", version.ref = "det
 
 [bundles]
 media3 = ["media3-exoplayer", "media3-datasourceOkhttp", "media3-database"]
+server = ["okhttp-server", "okhttp-tls"]

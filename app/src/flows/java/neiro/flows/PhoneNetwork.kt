@@ -1,0 +1,76 @@
+package neiro.flows
+
+import android.net.ConnectivityManager
+import android.net.ConnectivityManager.NetworkCallback
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Handler
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowConnectivityManager
+import org.robolectric.shadows.ShadowNetworkCapabilities
+
+/** Wi-Fi, or nothing. Tells who starts listening how things are, as Robolectric doesn't: WorkManager waits for that. */
+@Implements(ConnectivityManager::class)
+class PhoneNetwork : ShadowConnectivityManager() {
+
+    @Implementation
+    override fun registerNetworkCallback(request: NetworkRequest?, callback: NetworkCallback?, handler: Handler?) {
+        super.registerNetworkCallback(request, callback, handler)
+        tell(callback, handler)
+    }
+
+    @Implementation
+    override fun registerDefaultNetworkCallback(callback: NetworkCallback?, handler: Handler?) {
+        super.registerDefaultNetworkCallback(callback, handler)
+        tell(callback, handler)
+    }
+
+    /** Later, as Android does: WorkManager isn't listening yet while it signs up. */
+    private fun tell(callback: NetworkCallback?, handler: Handler?) {
+        (handler ?: Handler(Looper.getMainLooper())).post {
+            val network = activeNetwork ?: return@post
+            callback?.onAvailable(network)
+            callback?.onCapabilitiesChanged(network, WIFI)
+            callback?.onBlockedStatusChanged(network, false)
+        }
+    }
+
+    @Implementation
+    override fun getActiveNetwork(): Network? = if (isOnline) super.getActiveNetwork() else null
+
+    @Implementation
+    override fun getAllNetworks(): Array<Network> = listOfNotNull(activeNetwork).toTypedArray()
+
+    /** The phone loses its connection, or has it again. */
+    fun connect(isOnline: Boolean) {
+        if (isOnline == PhoneNetwork.isOnline) return
+        val network = super.getActiveNetwork()
+        PhoneNetwork.isOnline = isOnline
+        networkCallbacks.forEach { if (isOnline) tell(it, null) else it.onLost(network!!) }
+    }
+
+    @Implementation
+    override fun getNetworkCapabilities(network: Network?): NetworkCapabilities? = WIFI
+
+    private companion object {
+        @Volatile
+        var isOnline = true
+
+        /** Hidden in Android, but every request asks for it. */
+        const val NOT_VCN_MANAGED = 28
+
+        val WIFI: NetworkCapabilities = ShadowNetworkCapabilities.newInstance().also { wifi ->
+            shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            listOf(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+                NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                NOT_VCN_MANAGED,
+            ).forEach { shadowOf(wifi).addCapability(it) }
+        }
+    }
+}
