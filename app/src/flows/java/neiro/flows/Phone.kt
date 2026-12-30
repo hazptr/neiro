@@ -3,6 +3,7 @@ package neiro.flows
 import android.Manifest
 import android.app.Application
 import android.app.PendingIntent
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -114,6 +115,17 @@ internal class Phone(folder: File, val sites: Sites) {
         clock.pass(1.seconds)
         window = Robolectric.buildActivity(MainActivity::class.java).setup(kept)
         clock.settle()
+    }
+
+    /** The user leaves the app and comes back by a notification or shortcut with [action]. */
+    fun comeBy(action: String) {
+        finger.leave()
+        val _ = window.pause().stop()
+        clock.pass(1.seconds)
+        // The window has the focus only once it is there
+        val _ = window.newIntent(Intent(action)).restart().start().resume()
+        clock.settle()
+        finger.screen()
     }
 
     fun hold(words: String) = finger.hold(words)

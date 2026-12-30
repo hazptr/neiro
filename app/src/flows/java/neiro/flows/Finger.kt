@@ -118,6 +118,9 @@ internal class Finger(private val clock: AppClock) {
 
     private var inFocus: View? = null
 
+    /** The app isn't on the screen any more. */
+    fun leave() = focus(null)
+
     /** As Android does with the window on top. */
     private fun focus(window: View?) {
         if (window === inFocus) return

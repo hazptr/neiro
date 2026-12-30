@@ -3,6 +3,7 @@ package neiro.flows
 import neiro.flows.Sites.Companion.STORE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import tachiyomi.core.common.Constants
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
@@ -82,6 +83,18 @@ class HiddenTabsKeepPlaceFlow : Flow() {
         assertEquals(open, height("Series 25"))
         go("Browse")
         see("whale")
+
+        // By shortcuts, the window's focus comes after the tab
+        go("Library")
+        comeBy(Constants.SHORTCUT_SOURCES)
+        see("whale")
+        comeBy(Constants.SHORTCUT_LIBRARY)
+        see("Series 25")
+        clock.pass(1.minutes)
+        assertEquals(open, height("Series 25"))
+        comeBy(Constants.SHORTCUT_SOURCES)
+        see("whale")
+        clock.pass(1.minutes)
         assertEquals("Searched again", 1, ShelfSource.asked.count { it == "whale" })
     })
 }
@@ -117,16 +130,33 @@ class SelectionStaysFlow : Flow() {
     }
 
     override val parts = listOf<Phone.() -> Unit>({
-        tap("Library")
-        hold("Series 1")
-        see("Mark as read")
+        openPage("Series 1")
+        see("Chapter 5")
+        // The other tabs are built anew from now on
+        back()
+        hold("Series 10")
+        selects()
+
+        comeBy(Constants.SHORTCUT_HISTORY)
         clock.pass(1.minutes)
-        see("Mark as read")
-        assertTrue("The tabs are back\n$this", !says("Browse"))
+        see("Browse")
+        assertTrue("Selects here\n$this", !says("Mark as read"))
+        comeBy(Constants.SHORTCUT_LIBRARY)
+        selects()
+        back()
+        seeNo("Mark as read")
+        see("Browse")
     })
 }
 
 private fun Phone.go(to: String) {
     tap(to)
     clock.pass(1.minutes)
+}
+
+private fun Phone.selects() {
+    see("Mark as read")
+    clock.pass(1.minutes)
+    see("Mark as read")
+    assertTrue("The tabs are back\n$this", !says("Browse"))
 }
