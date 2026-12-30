@@ -494,6 +494,10 @@ android {
 androidComponents {
     // The launcher entries, see neiro.app.LauncherIcon
     onVariants { it.sources.manifests.addStaticManifestFile("src/icons/AndroidManifest.xml") }
+    // Debug builds are told the last commit's time, not the present one: else each build and test compiles all of app
+    onVariants(selector().withBuildType("debug")) {
+        it.buildConfigField("String", "BUILD_TIME", latestCommitTime.map { time -> "\"$time\"" })
+    }
 }
 
 aboutLibraries {
