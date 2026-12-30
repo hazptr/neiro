@@ -220,6 +220,7 @@ class ExplorerVerbsTest {
                     every { queueState } returns MutableStateFlow(emptyList())
                     coEvery { stopAndRemove(any()) } returns emptyList()
                 },
+                fake.chapterFiles,
             ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
@@ -671,14 +672,13 @@ class ExplorerVerbsTest {
         // Chapter 3 the source dropped, chapter 4 a migrated row with its download
         fake.update(target) { mapOf("new3" to KeptRow(), "new4#$OLD_SOURCE" to KeptRow(origin = "Northwind")) }
         // Listed chapters' downloads under their names, kept rows' under the names only their URLs give
-        fake.db.forEach { chapter ->
-            val own = chapter.id >= 23
-            fake.folders[fake.dirName(chapter.name, chapter.scanlator, chapter.url, hash = own) + ".cbz"] = mockk()
-        }
+        fun fileOf(chapter: Chapter) =
+            fake.dirName(chapter.name, chapter.scanlator, chapter.url, hash = chapter.id >= 23) + ".cbz"
+        fake.db.forEach { fake.folders[fileOf(it)] = mockk() }
         // A file no chapter finds, in the same folder, and one the delete doesn't list: entries go one at a time
         put(t, "Stray_Thing.cbz", "Other_Thing.cbz")
         val chapters = fake.db.map { chapter ->
-            ExplorerChapter("${chapter.scanlator}_${chapter.name}.cbz", chapter, ExplorerStatus.NONE, 1)
+            ExplorerChapter(fileOf(chapter), chapter, ExplorerStatus.NONE, 1)
         } + ExplorerChapter("Stray_Thing.cbz", null, ExplorerStatus.NONE, 1)
         val series = ExplorerSeries(
             targetPlace.ref,

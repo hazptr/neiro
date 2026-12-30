@@ -26,6 +26,7 @@ draws neiro/track/SeriesTracks.kt neiro.story.StoryTrack
 draws neiro/track/TrackState.kt neiro.story.StoryTrack
 files neiro/bgm/ArchiveTrackDataSource.kt com.hippo.unifile.UniFile
 files neiro/bgm/ChapterAudioSupport.kt com.hippo.unifile.UniFile
+files neiro/downloads/ChapterFiles.kt com.hippo.unifile.UniFile
 files neiro/downloads/DownloadLocation.kt com.hippo.unifile.UniFile
 files neiro/downloads/KeptFiles.kt com.hippo.unifile.UniFile
 files neiro/downloads/KeptPageLoader.kt com.hippo.unifile.UniFile

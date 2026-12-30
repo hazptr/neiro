@@ -472,33 +472,8 @@ class DownloadManager(
      * @param newChapter the target chapter with the new name.
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) =
-        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) withContext@{
-            val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
-            val mangaDir = provider.getMangaDir(manga.title, source).getOrElse { e ->
-                logcat(LogPriority.ERROR, e) {
-                    "Manga download folder doesn't exist. Skipping renaming after source sync"
-                }
-                return@withContext
-            }
-
-            // Assume there's only 1 version of the chapter name formats present
-            val oldDownload = oldNames.asSequence()
-                .mapNotNull { mangaDir.findFile(it) }
-                .firstOrNull() ?: return@withContext
-
-            var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
-            if (oldDownload.isFile && oldDownload.extension == "cbz") {
-                newName += ".cbz"
-            }
-
-            if (oldDownload.name == newName) return@withContext
-
-            if (oldDownload.renameTo(newName)) {
-                cache.removeChapter(oldChapter, manga)
-                cache.addChapter(newName, mangaDir, manga)
-            } else {
-                logcat(LogPriority.ERROR) { "Could not rename downloaded chapter: ${oldNames.joinToString()}" }
-            }
+        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) {
+            seriesFiles.rename(manga, source, oldChapter, newChapter)
         }
 
     private suspend fun getChaptersToDelete(chapters: List<Chapter>, manga: Manga): List<Chapter> {

@@ -29,6 +29,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
+import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderAt
 import neiro.downloads.FolderRef
@@ -564,7 +565,11 @@ class DownloadsExplorer(
                         if (manga != null && source != null && chapters.isNotEmpty()) {
                             val found = seriesFiles.find(kept, manga, source, chapters)
                             isFound = found != null
-                            files.moves.atOnce(found?.second.orEmpty()) { dir ->
+                            // Another file of a picked one's chapter wasn't
+                            val (picked, unpicked) = found?.second.orEmpty()
+                                .partition { file -> file.name?.let { collisionKey(it) in asked } == true }
+                            left += unpicked
+                            files.moves.atOnce(picked) { dir ->
                                 val name = dir.name
                                 val gone = seriesFiles.remove(dir)
                                 if (!gone) left += dir
@@ -586,6 +591,13 @@ class DownloadsExplorer(
                 } else {
                     val _ = deleteFiles(KeptDeletes.NONE)
                 }
+                val gone = selection.items.filter { item -> there?.let { collisionKey(item.file) !in it } == true }
+                provider.neiroIndex.change(
+                    DownloadIndex.folderKey(ref.source, ref.series),
+                    remove = gone.map {
+                        it.file
+                    },
+                )
                 files.removeIfEmpty(ref)
                 if (selection.whole && manga != null && source != null && files.place(ref) == null) {
                     val rest = NotOnSource.keptDeletes(manga, source, provider)

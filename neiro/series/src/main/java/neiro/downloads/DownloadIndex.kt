@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.withLock
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
+import tachiyomi.domain.manga.model.Manga
 import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 
@@ -54,6 +55,10 @@ class DownloadIndex(private val db: NeiroDb) {
 
     /** The entries of the folder [key] ([folderKey]). */
     fun folder(key: String): FolderFiles = folders[key] ?: FolderFiles.NONE
+
+    /** How many of [names], what is stored in the folder [key], aren't known to be another series' than [manga]. */
+    fun count(key: String?, names: Set<String>, manga: Manga): Int =
+        folder(key.orEmpty()).count(names, SeriesKey.of(manga))
 
     /** The keys of the folders with entries for files of [series], whichever it is in. */
     fun foldersOf(series: SeriesKey): Set<String> = folders.filterValues { series in it.series }.keys
@@ -160,12 +165,19 @@ class DownloadIndex(private val db: NeiroDb) {
 
         /**
          * The name for a new file of [candidate], without `.cbz`: the plain one, or the one only its address gives when
-         * another chapter could be meant by it, of [others] or of a file with an entry in [files].
+         * another chapter could be meant by it, of [others] or of a file with an entry in [files], but one that was the
+         * same chapter's until now ([was]).
          */
-        fun nameFor(candidate: DownloadCandidate, others: List<DownloadCandidate>, files: FolderFiles): String {
+        fun nameFor(
+            candidate: DownloadCandidate,
+            others: List<DownloadCandidate>,
+            files: FolderFiles,
+            was: ChapterAddress? = null,
+        ): String {
             val plain = candidate.shared.first()
             val taken = files[plain]
-            val isTaken = (taken != null && taken.chapter != candidate.chapter) ||
+            val isAnothers = taken != null && taken.chapter.let { it == null || (it != candidate.chapter && it != was) }
+            val isTaken = isAnothers ||
                 match(listOf(plain), others).getValue(plain).any { it != candidate.chapter }
             return if (isTaken) candidate.own.first() else plain
         }

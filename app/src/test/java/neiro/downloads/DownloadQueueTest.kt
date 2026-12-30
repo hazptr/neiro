@@ -104,9 +104,12 @@ class DownloadQueueTest {
             mockk<UniFile>(relaxed = true).takeIf { name.endsWith(".cbz") && good.any { name.startsWith("c$it") } }
         }
     }
-    private val provider = spyk(DownloadProvider(mockk(), mockk(), LibraryPreferences(store))) {
+    private val provider = spyk(DownloadProvider(mockk(), mockk(), LibraryPreferences(store), mockk())) {
         coEvery { getMangaDir(any(), any()) } returns kotlin.Result.success(folder)
-        coEvery { findDownloadedChapterIds(any(), any(), any()) } returns emptySet()
+    }
+    private val chapterFiles = mockk<ChapterFiles> {
+        coEvery { stored(any(), any(), any()) } returns emptySet()
+        coEvery { expect(any(), any()) } answers { firstArg<Download>().chapter.name }
     }
 
     /** On Wi-Fi, with downloads for Wi-Fi only, as is the default. */
@@ -166,6 +169,7 @@ class DownloadQueueTest {
             },
             notifier = mockk<DownloadNotifier>(relaxed = true),
             neiroQueue = queue,
+            chapterFiles = chapterFiles,
             timeZoneContext = TimeZoneContext.System,
         )
         val manager = DownloadManager(
@@ -511,7 +515,7 @@ class DownloadQueueTest {
         val work = async(Dispatchers.Default) { app.run() }
         until { asked.size == 1 }
         // The last one goes while the folder is searched for the next
-        coEvery { provider.findDownloadedChapterIds(any(), any(), any()) } coAnswers {
+        coEvery { chapterFiles.stored(any(), any(), any()) } coAnswers {
             app.manager.cancelQueuedDownloads(app.downloader.queueState.value)
             work.await()
             emptySet()

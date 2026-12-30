@@ -66,8 +66,10 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.chapters.LockedFilterPreferences
 import neiro.db.TestDatabase
+import neiro.downloads.ChapterFiles
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
+import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
@@ -260,8 +262,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             every { changes } returns MutableSharedFlow()
         }
 
-        val provider = DownloadProvider(context, storageManager, library)
+        val provider = DownloadProvider(context, storageManager, library, DownloadIndex(data.db))
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
+        val chapterFiles = ChapterFiles(provider, index, sourceManager, chapters, kept, data.db, store)
 
         /** What stopped a download. */
         @Volatile
@@ -293,8 +296,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             store = DownloadStore(context, sourceManager, Json, getManga, getChapter),
             notifier = mockk(relaxed = true),
             neiroQueue = queueRules,
+            chapterFiles = chapterFiles,
         )
-        val seriesFiles = SeriesFiles(provider, index, downloader)
+        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles)
         val downloads = DownloadManager(
             context = context,
             provider = provider,
@@ -393,6 +397,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloadCache = index,
             downloadManager = downloads,
             seriesFiles = seriesFiles,
+            chapterFiles = chapterFiles,
             storageManager = storageManager,
             sourceManager = sourceManager,
             mangaRepository = mangas,
@@ -631,6 +636,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         /** The chapters of [mangaId] the lists show as downloaded. */
         suspend fun downloaded(mangaId: Long): Set<Long> {
             index.awaitIndex()
+            // As after the look that comes with a rebuild
+            val _ = chapterFiles.of(manga(mangaId))
             return downloads.getDownloadedChapterIds(chaptersOf(mangaId), manga(mangaId))
         }
 
@@ -693,6 +700,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         override val libraryPreferences get() = now.library
         override val sourceManager get() = now.sourceManager
         override val historyRepository get() = now.history
+        override val chapterFiles get() = now.chapterFiles
         override val folderListing = mockk<FolderListing> {
             every { isEmpty(any()) } answers {
                 (storage.list(firstArg<UniFile>().uri.toString()) as? Listing.Listed)?.nodes?.isEmpty() == true

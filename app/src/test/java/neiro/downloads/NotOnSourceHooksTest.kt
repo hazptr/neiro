@@ -84,7 +84,7 @@ class NotOnSourceHooksTest {
         downloader = downloader,
         pendingDeleter = pendingDeleter,
         neiroQueue = mockk(relaxed = true),
-        seriesFiles = SeriesFiles(fake.provider, cache, downloader),
+        seriesFiles = SeriesFiles(fake.provider, cache, downloader, fake.chapterFiles),
     )
 
     @BeforeEach
@@ -316,6 +316,7 @@ class NotOnSourceHooksTest {
                 store = mockk(relaxed = true) { coEvery { restore() } returns emptyList() },
                 notifier = mockk(relaxed = true),
                 neiroQueue = mockk(relaxed = true),
+                chapterFiles = fake.chapterFiles,
                 timeZoneContext = TimeZoneContext.System,
             )
             val c5 = chapter(5, "/c5")

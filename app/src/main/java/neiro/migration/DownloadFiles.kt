@@ -19,6 +19,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.downloads.ChapterFiles
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
@@ -30,6 +31,7 @@ import neiro.downloads.Listing
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.MoveFs
+import neiro.downloads.NotOnSource
 import neiro.downloads.OpenJournal
 import neiro.downloads.OpenJournals
 import neiro.downloads.Place
@@ -92,6 +94,7 @@ class DownloadFiles(
     private val downloadCache: DownloadCache,
     private val downloadManager: DownloadManager,
     private val seriesFiles: SeriesFiles,
+    private val chapterFiles: ChapterFiles,
     private val storageManager: StorageManager,
     private val sourceManager: SourceManager,
     private val mangaRepository: MangaRepository,
@@ -273,6 +276,7 @@ class DownloadFiles(
             } finally {
                 sweepDone.complete(Unit)
             }
+            NotOnSource.guarded(Unit) { chapterFiles.goOnLooking() }
         }
     }
 

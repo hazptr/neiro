@@ -5,6 +5,7 @@ import android.content.Context
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.data.download.Downloader
 import logcat.LogPriority
 import neiro.migration.SafStorage
 import tachiyomi.core.common.util.system.logcat
@@ -14,7 +15,10 @@ import java.util.TreeMap
 /**
  * Which file in a series' download folder belongs to which of its chapters, from one look at the folder or at the
  * download index's names: the one answer the chapter refresh and the index rebuild (index), the reader, deletes and
- * migration (folder) share. [find] gives the entry for a name in any case, as the entry is named, or null.
+ * migration (folder) share. [stored] gives the entry for a name in any case, as the entry is named, or null.
+ *
+ * A file the [DownloadIndex] knows ([files], the folder's entries; [source] is the series') is the chapter's it says, and
+ * nobody's when it is unclear. The rest is for those it doesn't know:
  *
  * A listed chapter ([listed]: the rows the source lists, as their downloads are named now) has the file Mihon's lookup
  * finds (its first valid name there, [mihonFile]), unless that file is a kept row's. A kept row ([kept]: rows the
@@ -32,7 +36,9 @@ internal class KeptFiles(
     listed: List<Chapter>,
     kept: Map<Chapter, KeptRow?>,
     private val provider: DownloadProvider,
-    private val find: (String) -> String?,
+    private val files: FolderFiles,
+    private val source: Long,
+    private val stored: (String) -> String?,
 ) {
     private val keptUrls = kept.keys.mapTo(HashSet()) { it.url }
 
@@ -69,11 +75,23 @@ internal class KeptFiles(
     fun fileOf(chapter: Chapter): String? =
         if (chapter.url in keptUrls) keptFiles[chapter.url] else mihonFile(chapter)?.takeUnless(::isKept)
 
+    /** All of [chapter]'s files: more than one only as the index says. */
+    fun filesOf(chapter: Chapter): List<String> =
+        files.of(source, chapter.url).ifEmpty { listOfNotNull(fileOf(chapter)) }
+
     /** Whether the file [name] is a kept row's. */
     fun isKept(name: String?): Boolean = name != null && name in keptByFile
 
     /** [chapter]'s file as Mihon's lookup finds it, kept or not. */
-    fun mihonFile(chapter: Chapter): String? = provider.validNames(chapter).firstNotNullOfOrNull(find)
+    fun mihonFile(chapter: Chapter): String? =
+        known(chapter) ?: provider.validNames(chapter).firstNotNullOfOrNull(::find)
+
+    /** [chapter]'s file by the index. */
+    private fun known(chapter: Chapter): String? =
+        files.of(source, chapter.url).firstNotNullOfOrNull { stored(it) ?: stored("$it.cbz") }
+
+    /** The file [name] when nothing is known of it. */
+    private fun find(name: String): String? = stored(name)?.takeIf { files[it] == null }
 
     /**
      * Of [found], which another lookup (migration's) gives as [chapter]'s files: for a kept row only its file, for any
@@ -88,12 +106,12 @@ internal class KeptFiles(
     private fun listedFinding(name: String): List<Chapter> =
         listedByName[name].orEmpty().filter { mihonFile(it).equals(name, ignoreCase = true) }
 
-    private fun resolve(chapter: Chapter, row: KeptRow?): String? = row?.file?.let(find) ?: when {
+    private fun resolve(chapter: Chapter, row: KeptRow?): String? = known(chapter) ?: row?.file?.let(::find) ?: when {
         row == null -> unclaimed(chapter)
 
-        !row.pending -> provider.ownNames(chapter).firstNotNullOfOrNull(find)
+        !row.pending -> provider.ownNames(chapter).firstNotNullOfOrNull(::find)
 
-        else -> unclaimed(chapter) ?: provider.ownNamesFirst(chapter).firstNotNullOfOrNull(find)
+        else -> unclaimed(chapter) ?: provider.ownNamesFirst(chapter).firstNotNullOfOrNull(::find)
             ?.takeIf { file -> listedFinding(file).none { ChapterIdentity.same(chapter, it) } }
     }
 
@@ -122,12 +140,25 @@ internal class SeriesFolder private constructor(val dir: UniFile, private val en
     /** A plain folder's listing can leave out files another app wrote, so those are looked up by name. */
     fun find(name: String): UniFile? = entries[name] ?: if (tree) null else dir.findFile(name)
 
+    /** What is there of the file [name] of the index, which has it without `.cbz`: a folder, an archive or both. */
+    fun all(name: String): List<UniFile> = listOfNotNull(find(name), find("$name.cbz"))
+
+    /** What may be a chapter's file, by name. */
+    val names: Set<String> get() = entries.keys.filterNotTo(HashSet()) {
+        it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX)
+    }
+
     /** [find]'s entry name, for [KeptFiles]. */
     fun nameOf(name: String): String? = find(name)?.name
 
     /** The resolver over this folder as it is now. */
-    fun keptFiles(listed: List<Chapter>, kept: Map<Chapter, KeptRow?>, provider: DownloadProvider) =
-        KeptFiles(listed, kept, provider, ::nameOf)
+    fun keptFiles(
+        listed: List<Chapter>,
+        kept: Map<Chapter, KeptRow?>,
+        provider: DownloadProvider,
+        files: FolderFiles,
+        source: Long,
+    ) = KeptFiles(listed, kept, provider, files, source, ::nameOf)
 
     companion object {
         /** Null when the folder can't be read or listed. */

@@ -25,7 +25,7 @@ class FilesByNameTest {
     /** The chapters of [id] found on the storage itself. */
     private suspend fun PinnedApp.onStorage(id: Long = OLD): Set<Long> {
         val manga = now.manga(id)
-        return now.provider.findDownloadedChapterIds(now.chaptersOf(id), manga, sites.getValue(manga.source))
+        return now.chapterFiles.stored(manga, sites.getValue(manga.source), now.chaptersOf(id))
     }
 
     private fun Chapter.inUpdates(manga: Manga) = UpdatesWithRelations(
@@ -79,8 +79,7 @@ class FilesByNameTest {
             "Chapter 1.cbz" to both,
             "Chapter 1_$hash" to both,
             "Chapter 1_$hash.cbz" to both,
-            // Android's storage has no case, the index has
-            "chapter 1" to (false to true),
+            "chapter 1" to both,
             "Chapter 1.zip" to none,
             "Chapter 1 (1)" to none,
             "Chapter 1_tmp" to none,
@@ -137,22 +136,23 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `several uploads of a chapter have a file each, those of one group or none share one`() = pinned {
+    fun `several uploads of a chapter have a file each, one that may be of either of two is neither's`() = pinned {
         oneSeries()
         chapter(11, OLD, 1, "Harbour")
         chapter(12, OLD, 1, "Lantern")
         chapter(13, OLD, 1, "Lantern")
         chapter(14, OLD, 1)
         downloaded(OLD_FOLDER, "Lantern_Chapter 1")
-        now.downloaded(OLD) shouldBe setOf(12L, 13L)
-        onStorage() shouldBe setOf(12L, 13L)
-        downloaded(OLD_FOLDER, "Chapter 1")
+        now.downloaded(OLD) shouldBe emptySet()
+        onStorage() shouldBe emptySet()
+        downloaded(OLD_FOLDER, "Chapter 1", "Harbour_Chapter 1")
         now.index.rebuild()
-        now.downloaded(OLD) shouldBe setOf(12L, 13L, 14L)
+        now.downloaded(OLD) shouldBe setOf(11L, 14L)
+        onStorage() shouldBe setOf(11L, 14L)
     }
 
     @Test
-    fun `same names with the url's hash are told apart, but a file without one is still everyone's`() = pinned {
+    fun `same names with the url's hash are told apart, and a file without one is nobody's`() = pinned {
         oneSeries()
         now.library.enableChapterNameHash.set(true)
         chapter(11, OLD, 1)
@@ -161,8 +161,8 @@ class FilesByNameTest {
         now.downloaded(OLD) shouldBe setOf(11L)
         downloaded(OLD_FOLDER, "Chapter 1")
         now.index.rebuild()
-        now.downloaded(OLD) shouldBe setOf(11L, 12L)
-        onStorage() shouldBe setOf(11L, 12L)
+        now.downloaded(OLD) shouldBe setOf(11L)
+        onStorage() shouldBe setOf(11L)
     }
 
     // Renames
@@ -199,9 +199,9 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `renamed onto the name of another's file, today the file is lost to it and the other has it`() {
+    fun `renamed onto the name of another's file, the file gets the name only its url gives`() {
         renamed(listOf("Harbour_Chapter 1", "Harbour_Chapter 2")) { copy(name = "Chapter 2") } shouldBe
-            (listOf("Harbour_Chapter 2", "Harbour_Chapter 2 (1)") to setOf(11L, 12L))
+            (listOf("Harbour_Chapter 2", "Harbour_Chapter 2_$hash") to setOf(11L, 12L))
     }
 
     @Test
@@ -260,22 +260,66 @@ class FilesByNameTest {
         now.downloaded(OLD) shouldBe emptySet()
     }
 
+    @Test
+    fun `chapters of one name get a file each, and each deletes its own`() = pinned {
+        oneSeries()
+        chapter(11, OLD, 1)
+        now.download(11)
+        chapter(12, OLD, 1)
+        chapter(13, OLD, 1)
+        now.download(12, 13)
+        storage.names(OLD_FOLDER).toSet() shouldBe
+            setOf("Chapter 1", "Chapter 1_${hashOf("/c12")}", "Chapter 1_${hashOf("/c13")}")
+        restart()
+        now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+        now.deleteFromSeries(OLD, 11)
+        now.deleteFromSeries(OLD, 13)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1_${hashOf("/c12")}")
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(12L)
+        onStorage() shouldBe setOf(12L)
+        // The source dropped the one with a file, so it is the other's now
+        now.refresh(OLD, listOf(now.chapter(11)))
+        now.downloaded(OLD) shouldBe setOf(11L)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1_$hash")
+    }
+
+    @Test
+    fun `a file stays its chapter's when the source lists another of its name, or it is seen in another series`() =
+        pinned {
+            oneSeries()
+            chapter(11, OLD, 1)
+            downloaded(OLD_FOLDER, "Chapter 1")
+            now.downloaded(OLD) shouldBe setOf(11L)
+            chapter(12, OLD, 1)
+            series(NEW, OLD_SOURCE)
+            chapter(21, NEW, 1)
+            restart()
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L)
+            now.downloaded(NEW) shouldBe emptySet()
+            onStorage() shouldBe setOf(11L)
+            now.downloads.getDownloadCount(now.manga(NEW)) shouldBe 0
+        }
+
     // One folder
 
     @Test
-    fun `two series of one title at a source today share a folder, and deleting one's downloads takes the other's`() =
+    fun `two series of one title at a source share a folder, and deleting one's downloads leaves the other's`() =
         pinned {
             oneSeries()
             series(NEW, OLD_SOURCE)
             chapter(11, OLD, 1)
+            chapter(13, OLD, 3)
             chapter(21, NEW, 1)
             chapter(22, NEW, 2)
-            downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
-            now.downloaded(OLD) shouldBe setOf(11L)
-            now.downloaded(NEW) shouldBe setOf(21L, 22L)
+            downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
+            now.downloaded(OLD) shouldBe setOf(13L)
+            now.downloaded(NEW) shouldBe setOf(22L)
             now.deleteAllFromSeries(OLD)
-            now.downloaded(NEW) shouldBe emptySet()
-            storage.names("") shouldBe emptyList()
+            now.downloaded(OLD) shouldBe emptySet()
+            now.downloaded(NEW) shouldBe setOf(22L)
+            storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2")
         }
 
     @Test

@@ -88,6 +88,7 @@ class FakeDownloads {
     /** Mihon's database, for the kept rows' table. */
     val database = TestDatabase()
     val keptChapters = KeptChapters(database.db)
+    private val owners = DownloadIndex(database.db)
 
     /** Sets [manga]'s kept rows: [urls], of them [pending] still pending. */
     fun keep(manga: Manga, urls: Set<String>, pending: Set<String> = emptySet()) = update(manga) {
@@ -224,23 +225,14 @@ class FakeDownloads {
         }
 
     val provider = mockk<DownloadProvider>(relaxed = true) {
+        // Files go by their names here, but for those renamed
+        every { neiroIndex } returns this@FakeDownloads.owners
         coEvery { findMangaDir(any(), any()) } answers {
             mangaDirLookups++
             if (seriesFolderPresent) seriesDir else null
         }
         coEvery { findChapterDir(any(), any(), any(), any(), any()) } answers {
             findDir(firstArg(), secondArg(), thirdArg())
-        }
-        coEvery { findDownloadedChapterIds(any(), any(), any()) } answers {
-            firstArg<List<Chapter>>().filter { findDir(it.name, it.scanlator, it.url) != null }.map { it.id }.toSet()
-        }
-        coEvery { findChapterDirs(any(), any(), any()) } answers {
-            val chapters = firstArg<List<Chapter>>()
-            if (!seriesFolderPresent) {
-                null to emptyList()
-            } else {
-                seriesDir to chapters.mapNotNull { findDir(it.name, it.scanlator, it.url) }
-            }
         }
         every { getChapterDirName(any(), any(), any(), any(), any()) } answers {
             dirName(firstArg(), secondArg(), thirdArg(), arg(4))
@@ -358,6 +350,23 @@ class FakeDownloads {
     /** The titles in the database, for the download index hook. */
     val mangas = mutableListOf<Manga>()
 
+    val chapterFiles = mockk<ChapterFiles>(relaxed = true) {
+        coEvery { of(any()) } returns FolderFiles.NONE
+        coEvery { look(any(), any()) } returns FolderFiles.NONE
+        coEvery { find(any(), any(), any(), any()) } answers {
+            thirdArg<List<Chapter>>().associateWith { listOfNotNull(findDir(it.name, it.scanlator, it.url)) }
+                .filterValues { it.isNotEmpty() }
+        }
+        coEvery { stored(any(), any(), any()) } answers {
+            thirdArg<List<Chapter>>().filter {
+                findDir(it.name, it.scanlator, it.url) != null
+            }.mapTo(HashSet()) { it.id }
+        }
+        coEvery { namer(any()) } returns { chapter, _ ->
+            dirName(chapter.name, chapter.scanlator, chapter.url)
+        }
+    }
+
     fun graph(downloadManager: DownloadManager, getManga: GetManga = mockk()) = object : NotOnSourceGraph {
         override val keptChapters = this@FakeDownloads.keptChapters
         override val chapterRepository = repository
@@ -367,7 +376,7 @@ class FakeDownloads {
             }
         }
         override val downloadManager = downloadManager
-        override val seriesFiles = SeriesFiles(provider, cache, mockk())
+        override val seriesFiles = SeriesFiles(provider, cache, mockk(), this@FakeDownloads.chapterFiles)
         override val downloadProvider = provider
         override val getManga = getManga
         override val storageManager = this@FakeDownloads.storageManager
@@ -377,6 +386,7 @@ class FakeDownloads {
         }
         override val sourceManager = mockk<tachiyomi.domain.source.service.SourceManager>(relaxed = true)
         override val historyRepository = this@FakeDownloads.historyRepository
+        override val chapterFiles = this@FakeDownloads.chapterFiles
         override val folderListing = mockk<FolderListing> {
             // The downloads folder reads as empty
             every { isEmpty(any()) } answers {

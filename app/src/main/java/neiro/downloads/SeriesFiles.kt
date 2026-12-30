@@ -12,14 +12,15 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.library.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 
 /**
- * The downloaded files of a series, asked for and deleted by chapter: which file is whose, by Mihon's names and its
- * index ([DownloadCache]), is known in here alone.
+ * The downloaded files of a series, asked for and deleted by chapter: which file is whose, by the [DownloadIndex] and what
+ * is stored ([DownloadCache]), is known in here alone.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -27,6 +28,7 @@ class SeriesFiles(
     private val provider: DownloadProvider,
     private val cache: DownloadCache,
     private val downloader: Downloader,
+    private val chapterFiles: ChapterFiles,
 ) {
     fun isDownloaded(manga: Manga, chapter: Chapter): Boolean =
         cache.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.title, manga.source)
@@ -53,6 +55,31 @@ class SeriesFiles(
             (seriesDir == null || provider.getMangaDirName(it.manga.title).equals(seriesDir, ignoreCase = true))
     }
 
+    /**
+     * The download of [old], a chapter of [manga], is [new]'s, as which its source lists it now, and is named for it. Call
+     * holding the folder's lock.
+     */
+    suspend fun rename(manga: Manga, source: Source, old: Chapter, new: Chapter) {
+        val dir = provider.findMangaDir(manga.title, source) ?: return
+        val name = chapterFiles.namer(manga)(new, old)
+        val file = namesOf(provider, source, manga.title, old.name, old.scanlator, old.url)
+            .firstNotNullOfOrNull(dir::findFile) ?: return
+        val from = file.name ?: return
+        val isNamed =
+            from.withoutCbz == name || file.renameExactly(if (file.isFile && from.isCbz) "$name.cbz" else name)
+        if (!isNamed) return logcat(LogPriority.ERROR) { "Couldn't rename a downloaded chapter" }
+
+        val before = cache.chapterDirNames(manga.title, manga.source).orEmpty()
+        cache.removeChapter(old, manga)
+        val key = provider.folderKey(manga, source)
+        val files = provider.neiroIndex.folder(key).of(manga.source, old.url) + name
+        provider.neiroIndex.change(key, files.associateWith { manga.address(new) }, remove = listOf(from))
+        cache.addChapter(name, dir, manga)
+        // Others that name may mean, too
+        val left = before - cache.chapterDirNames(manga.title, manga.source).orEmpty() - from.withoutCbz
+        left.forEach { cache.addChapter(it, dir, manga) }
+    }
+
     /** Deletes the downloads of [chapters] of [manga] and the folders left empty. Call holding the folder's lock. */
     suspend fun delete(manga: Manga, source: Source, chapters: List<Chapter>) = withContext(NonCancellable) {
         var dir: UniFile? = null
@@ -70,18 +97,43 @@ class SeriesFiles(
 
     /**
      * [manga]'s folder and the files of [chapters] to delete, going by [kept] when it says; null when none was found as the
-     * folder can't be listed.
+     * folder can't be listed. A file of their name that may be another's isn't one, as the look finds out.
      */
-    internal suspend fun find(kept: KeptDeletes, manga: Manga, source: Source, chapters: List<Chapter>) =
-        (kept.dirs ?: provider.findChapterDirs(chapters, manga, source))
-            .takeUnless { (dir, files) -> files.isEmpty() && dir != null && dir.listed() == null }
+    internal suspend fun find(
+        kept: KeptDeletes,
+        manga: Manga,
+        source: Source,
+        chapters: List<Chapter>,
+    ): Pair<UniFile?, List<UniFile>>? {
+        kept.dirs?.let { (dir, files) ->
+            return kept.dirs.takeUnless { files.isEmpty() && dir != null && dir.listed() == null }
+        }
+        val dir = provider.findMangaDir(manga.title, source) ?: return null to emptyList()
+        val files = chapterFiles.find(manga, source, chapters, dir) ?: return null
+        if (files.isEmpty() && dir.listed() == null) return null
+        return dir to files.values.flatten()
+    }
 
-    /** Deletes [manga]'s folder with all in it, and the source's when that is left empty. Call holding the folder's lock. */
+    /**
+     * Deletes [manga]'s folder with all in it, and the source's when that is left empty. In one it shares with other series
+     * only the files known to be its own go. Call holding the folder's lock.
+     */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
-            val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
+            val dir = provider.findMangaDir(manga.title, source) ?: return@delete emptyList()
+            val isShared = chapterFiles.isShared(manga)
+            if (isShared) {
+                val folder = SeriesFolder.of(dir) ?: return@delete null
+                val files = chapterFiles.look(manga, folder.names)
+                files.all.filter { it.chapter != null && files.isOpenTo(it.name, SeriesKey.of(manga)) }
+                    .flatMap { folder.all(it.name) }.forEach { val _ = remove(it) }
+            }
             // It says false of one that is gone, too
-            if (dir == null || !dir.exists()) emptyList() else dir.listed()
+            if ((!isShared || dir.listed()?.isEmpty() == true) && (dir.delete() || !dir.exists())) {
+                emptyList()
+            } else {
+                dir.listed()
+            }
         }
         removeIfEmpty(source)
     }
@@ -115,6 +167,17 @@ class SeriesFiles(
         if (chapters == null) cache.removeManga(manga) else cache.removeChapters(chapters, manga)
         NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
         if (left.isNotEmpty()) provider.findMangaDir(manga.title, source)?.let { putBack(left, it, manga) }
+        forget(manga, source, chapters)
+    }
+
+    /** Takes the files of [chapters], or with null of [manga], that are gone from the [DownloadIndex]. */
+    private suspend fun forget(manga: Manga, source: Source, chapters: List<Chapter>?) {
+        val key = provider.folderKey(manga, source)
+        val files = provider.neiroIndex.folder(key)
+        val stored = cache.chapterDirNames(manga.title, manga.source).orEmpty().mapTo(HashSet()) { it.lowercase() }
+        val theirs = chapters?.flatMap { files.of(manga.source, it.url) }
+            ?: files.all.map { it.name }.filter { files.isOpenTo(it, SeriesKey.of(manga)) }
+        provider.neiroIndex.change(key, remove = theirs.filter { it.lowercase() !in stored })
     }
 
     /**
@@ -139,11 +202,16 @@ class SeriesFiles(
         }.forEach { val _ = remove(it) }
     }
 
-    /** What the downloader calls a chapter while it isn't whole: its folder, and the archive made of that. */
+    /**
+     * What the downloader calls a chapter while it isn't whole: its folder, and the archive made of that. By the name it was
+     * to get, for one queued in an older version by the one it got there.
+     */
     private fun unfinishedNames(download: Download): List<String> {
         val chapter = download.chapter
-        val name = provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
-        return listOf(name + Downloader.TMP_DIR_SUFFIX, "$name.cbz${Downloader.TMP_DIR_SUFFIX}")
+        val files = provider.neiroIndex.folder(provider.folderKey(download.manga, download.source))
+        val names = files.of(download.source.id, chapter.url)
+            .ifEmpty { listOf(provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)) }
+        return names.flatMap { listOf(it + Downloader.TMP_DIR_SUFFIX, "$it.cbz${Downloader.TMP_DIR_SUFFIX}") }
     }
 
     /** Whether it deleted [file]: one that isn't there may only not be found, as the storage has gone. */
