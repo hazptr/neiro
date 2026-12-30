@@ -142,7 +142,7 @@ fun menuGround(look: Look, scheme: ColorScheme, standard: Color, isOverSheet: Bo
         return if (isOverSheet && look != Look.LINE) lerp(ground, scheme.onSurface, 0.08f) else ground
     }
     // A sheet's groups are its ink at 7 %, so this is as far above them as they are above the sheet
-    val lifted = if (!isOverSheet) {
+    val lifted = if (!isOverSheet && ground != scheme.surface) {
         ground
     } else {
         scheme.onSurface.copy(alpha = 0.15f).compositeOver(scheme.surfaceContainerHigh)

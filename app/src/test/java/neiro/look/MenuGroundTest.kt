@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toArgb
 import io.kotest.assertions.withClue
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import neiro.ui.chosenColors
 import org.junit.jupiter.api.Test
 
 class MenuGroundTest {
@@ -94,6 +95,24 @@ class MenuGroundTest {
         val scheme = darkThemes.getValue("TokyoNight").darkScheme
         for (isOverSheet in listOf(false, true)) {
             ground(Look.MATERIAL, scheme, isOverSheet) shouldBe scheme.surfaceContainerLow
+        }
+    }
+
+    @Test
+    fun `a menu over a page is never the page's own colour, and its chosen row is told from it`() {
+        for ((name, theme) in darkThemes) {
+            for (isAmoled in listOf(false, true)) {
+                val scheme = theme.getColorScheme(isDark = true, isAmoled, overrideDarkSurfaceContainers = true)
+                val (chosen, ink) = chosenColors(Look.MATERIAL, scheme)
+                for (isOverSheet in listOf(false, true)) {
+                    withClue("$name, black: $isAmoled, over a sheet: $isOverSheet") {
+                        val ground = ground(Look.MATERIAL, scheme, isOverSheet)
+                        if (!isOverSheet) contrast(ground, scheme.surface) shouldBeGreaterThan 1.01f
+                        contrast(chosen, ground) shouldBeGreaterThan 2.5f
+                        contrast(ink, chosen) shouldBeGreaterThan 4f
+                    }
+                }
+            }
         }
     }
 }
