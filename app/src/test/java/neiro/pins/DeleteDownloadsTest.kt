@@ -354,6 +354,50 @@ class DeleteDownloadsTest {
         downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
     }
 
+    /** The storage goes away as [at] is deleted, and is back later. */
+    private fun goneAt(at: String, delete: suspend PinnedApp.() -> Unit) = pinned {
+        prepare()
+        val file = keep()
+        now.index.awaitIndex()
+        storage.deleteFails = {
+            storage.isAway = it == at
+            storage.isAway
+        }
+        delete()
+        storage.isAway = false
+        val files = downloads().files
+        withClue("$at: $files") {
+            (file in files) shouldBe true
+            downloads().rows shouldBe listOf(11, 12, 13, 14)
+            downloads().records shouldBe setOf("/c14")
+            files.forEach { (it.withoutCbz in downloads().index.orEmpty()) shouldBe true }
+            data.column("SELECT chapter_id FROM history") shouldBe listOf("14")
+        }
+    }
+
+    @Test
+    fun `what isn't found as the storage went away during a delete isn't deleted`() {
+        val last = "Chapter 2_${hashOf("/c14")}"
+        listOf(one, last).forEach { at ->
+            goneAt(at) { now.deleteFromSeries(OLD, 11, 14) }
+            goneAt(at) { now.deleteInManage(one, last) }
+        }
+        goneAt("Ember Peak") { now.deleteAllFromSeries(OLD) }
+        goneAt("Ember Peak") { now.deleteInManage() }
+    }
+
+    @Test
+    fun `what can't be read from the start is still shown as downloaded`() = listOf(false, true).forEach { isAll ->
+        pinned {
+            prepare()
+            now.index.awaitIndex()
+            storage.isAway = true
+            if (isAll) now.deleteAllFromSeries(OLD) else now.deleteFromSeries(OLD, 11)
+            storage.isAway = false
+            downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, two, "Chapter 3"), listOf(11, 12, 13))
+        }
+    }
+
     // How often a folder is listed, which takes long on Android
 
     /** How many listings [act] takes, with 502 chapters downloaded, the last of them not on the source if [isKept]. */
@@ -390,8 +434,8 @@ class DeleteDownloadsTest {
         }
         from shouldBe listOf(
             // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
-            listOf(1, 2, 3, 1) to listOf(15, 16, 17),
-            listOf(3, 3, 4, 3) to listOf(17, 17, 19),
+            listOf(2, 3, 4, 2) to listOf(16, 17, 18),
+            listOf(4, 4, 6, 5) to listOf(18, 18, 21),
         )
     }
 

@@ -70,7 +70,8 @@ class SeriesFiles(
     /** Deletes [manga]'s folder with all in it, and the source's when that is left empty. Call holding the folder's lock. */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
-            provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }?.listFiles().orEmpty().toList()
+            val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
+            if (dir == null) emptyList() else dir.listFiles()?.toList()
         }
         removeIfEmpty(source)
     }
@@ -78,14 +79,15 @@ class SeriesFiles(
     /**
      * The steps of every delete, in the order they need: the queue (all of the series' with [isAll]), what the kept
      * rows' records say, the [files], the index, those rows and records, and the files that are still there back in the
-     * index. [files] deletes and returns the ones it couldn't; [chapters] null is the whole folder. Not to be cancelled.
+     * index. [files] deletes and returns the ones it couldn't, null when that isn't known: then, and when the storage can't
+     * be read any more, index and rows stay as they are. [chapters] null is the whole folder. Not to be cancelled.
      */
     internal suspend fun delete(
         manga: Manga,
         source: Source,
         chapters: List<Chapter>?,
         isAll: Boolean,
-        files: suspend (KeptDeletes) -> List<UniFile>,
+        files: suspend (KeptDeletes) -> List<UniFile>?,
     ) {
         val ids = chapters?.mapTo(HashSet()) { it.id }.orEmpty()
         val queued = downloader.queueState.value
@@ -99,14 +101,15 @@ class SeriesFiles(
             NotOnSource.keptDeletes(manga, source, chapters, provider)
         }
         val left = files(kept)
+        if (left == null || kept.isUnknown || !NotOnSource.downloadsRootReadable()) return
         if (chapters == null) cache.removeManga(manga) else cache.removeChapters(chapters, manga)
         NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
         if (left.isNotEmpty()) provider.findMangaDir(manga.title, source)?.let { putBack(left, it, manga) }
     }
 
-    /** Whether [file] is gone. */
+    /** Whether it deleted [file]: one that isn't there may only not be found, as the storage has gone. */
     internal fun remove(file: UniFile): Boolean = try {
-        file.delete() || !file.exists()
+        file.delete()
     } catch (e: Exception) {
         logcat(LogPriority.WARN, e) { "Couldn't delete a download" }
         false
@@ -115,7 +118,7 @@ class SeriesFiles(
     /** The index has again the [files] of [dir], [manga]'s folder, by the names its renewal gives. */
     private suspend fun putBack(files: List<UniFile>, dir: UniFile, manga: Manga) = files.forEach { file ->
         val name = file.name?.takeUnless { it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX) }
-        if (name != null && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
+        if (name != null && file.exists() && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
     }
 
     private suspend fun removeIfEmpty(source: Source) {

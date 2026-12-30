@@ -77,6 +77,9 @@ class KeptDeletes internal constructor(
     /** All the series' downloads go, and with them the hidden rows. */
     internal val wholeSeries: Boolean = false,
 ) {
+    /** Which file is whose couldn't be read, so none is deleted. */
+    internal val isUnknown: Boolean get() = dirs != null && dirs.first == null && !missingIsGone
+
     /** As these, for the kept chapters [ids] alone: any other keeps its row, whatever became of its file. */
     internal fun only(ids: Set<Long>) = KeptDeletes(
         dirs,
@@ -860,7 +863,8 @@ object NotOnSource {
             }
             val seriesGone = deletes.wholeSeries &&
                 if (deletes.seriesDir == null) deletes.missingIsGone else !deletes.seriesDir.exists()
-            if (gone.isEmpty() && !seriesGone) return@guarded
+            // Where nothing can be read any more nothing is found either
+            if ((gone.isEmpty() && !seriesGone) || !downloadsRootReadable()) return@guarded
             val urls = gone.keys.mapTo(HashSet()) { it.url }
             store.transaction {
                 store.update(SeriesKey.of(manga)) { stored ->

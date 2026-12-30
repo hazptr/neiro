@@ -17,7 +17,7 @@ internal class StoredFile(private val storage: FakeStorage, private var path: St
     UniFile(null) {
 
     private val parent get() = path.substringBeforeLast('/')
-    private val entry get() = if (path.isEmpty()) storage.root else storage.dir(parent)?.children?.get(getName())
+    private val entry get() = if (path.isEmpty()) storage.dir("") else storage.dir(parent)?.children?.get(getName())
 
     private fun child(name: String) = StoredFile(storage, "$path/$name", scheme)
 
