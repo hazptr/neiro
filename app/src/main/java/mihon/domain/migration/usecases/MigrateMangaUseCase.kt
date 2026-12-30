@@ -110,6 +110,7 @@ class MigrateMangaUseCase(
             if (e is CancellationException) {
                 throw e
             }
+            moveDownloadsToTarget.failed(current, e)
         }
     }
 }

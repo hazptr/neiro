@@ -4,8 +4,10 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.withContext
 import neiro.downloads.Crash
 import neiro.library.SeriesKey
+import neiro.migration.MigrationRun
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
 import neiro.track.AutoTracking.Pick
@@ -292,12 +294,22 @@ class MigrationCarriesTest {
                 now.manga(NEW).favorite shouldBe false
                 belongings(NEW).keys shouldBe emptySet()
                 storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1").take(downloads)
+                // The downloads that stayed too
+                now.messages() shouldBe 1 + downloads
                 data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
                 now.migrate(OLD, NEW)
                 now.manga(OLD).favorite shouldBe false
                 marks(NEW) shouldBe MARKED
             }
         }
+    }
+
+    @Test
+    fun `a bulk run says once how many didn't go`() = pinned {
+        prepare(downloads = 0)
+        data.exec("CREATE TRIGGER full BEFORE UPDATE ON manga BEGIN SELECT RAISE(ABORT, 'full'); END")
+        withContext(MigrationRun()) { repeat(3) { now.migrate(OLD, NEW) } }
+        now.messages() shouldBe 1
     }
 
     @Test
@@ -314,15 +326,37 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `a cover that can't be read today undoes a migration, without a word`() = pinned {
-        prepare(downloads = 0)
-        // There, but no file to read
-        now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
-        now.migrate(OLD, NEW)
-        now.manga(OLD).favorite shouldBe true
-        now.manga(NEW).favorite shouldBe false
-        belongings(NEW).keys shouldBe emptySet()
-        now.messages() shouldBe 0
+    fun `a cover that can't be read is left out, and that is said`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                val had = belongings(OLD)
+                // There, but no file to read
+                now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
+                now.migrate(OLD, NEW)
+                lost(had, NEW) shouldBe stay + "cover"
+                now.manga(OLD).favorite shouldBe false
+                now.messages() shouldBe 1 + downloads
+            }
+        }
+    }
+
+    @Test
+    fun `a library that can't be changed is said, and one whose downloads have moved is changed at the next start`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                val had = belongings(OLD)
+                data.exec("CREATE TRIGGER full BEFORE UPDATE ON manga BEGIN SELECT RAISE(ABORT, 'full'); END")
+                now.migrate(OLD, NEW)
+                now.manga(OLD).favorite shouldBe true
+                now.manga(NEW).favorite shouldBe false
+                now.messages() shouldBe 1 + downloads
+                data.exec("DROP TRIGGER full")
+                restart()
+                if (downloads > 0) lost(had, NEW) shouldBe stay else belongings(NEW).keys shouldBe emptySet()
+            }
+        }
     }
 
     @Test

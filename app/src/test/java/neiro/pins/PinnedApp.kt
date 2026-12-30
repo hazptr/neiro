@@ -45,6 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -322,7 +323,19 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         // Downloads
 
         private val takesAlong =
-            TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto, settings, getTracks, data.db)
+            TakesAlong(
+                context,
+                messages,
+                getManga,
+                updateManga,
+                covers,
+                readingLog,
+                lockedFilter,
+                auto,
+                settings,
+                getTracks,
+                data.db,
+            )
         private val ends = MigrationEnds(context, messages, takesAlong, data.db)
         val files = DownloadFiles(
             context = context,
@@ -492,7 +505,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         )
 
         suspend fun migrate(from: Long, to: Long, isCopy: Boolean = false) {
-            migrate(manga(from), manga(to), replace = !isCopy)
+            // What it did is said when its coroutine ends
+            coroutineScope { migrate(manga(from), manga(to), replace = !isCopy) }
             settings.flush()
         }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
@@ -174,18 +175,26 @@ internal fun downloadsMessage(context: Context, counts: DownloadCounts): String?
 
 /**
  * One message per migration, or per bulk run: what happened to the downloads, said when the migration's (or the
- * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it.
+ * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it. One more for what
+ * went wrong.
  */
 internal class DownloadsAnnouncer(private val context: Context, private val messages: MigrationMessages) {
 
     /** Adds [planned]'s counts to what the current migration, or its bulk run, says when it ends. */
-    suspend fun register(planned: PlannedDownloads) {
+    suspend fun register(planned: PlannedDownloads) = register { add(planned) }
+
+    /** Has the current migration, that of [title], or its bulk run, say when it ends that [error] stopped it. */
+    suspend fun failed(title: String, error: Throwable) = register {
+        fail("$title: ${with(context) { error.formattedMessage }}")
+    }
+
+    private suspend fun register(add: Summary.() -> Unit) {
         val coroutineContext = currentCoroutineContext()
         val job = coroutineContext[Job]
         val run = coroutineContext[MigrationRun]
         val summary = run?.summary ?: Summary()
-        val first = summary.add(planned)
-        if (!first) return
+        summary.add()
+        if (!summary.markRegistered()) return
         val owner = when {
             job == null -> null
             run != null -> runJob(job, run)
@@ -201,7 +210,18 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     /** Says what [summary]'s migrations did, once. */
     private fun say(summary: Summary) {
         if (!summary.markSaid()) return
-        val total = summary.total()
+        sayDownloads(summary.total())
+        val failed = summary.failed()
+        if (failed.isEmpty()) return
+        val message = failed.singleOrNull() ?: context.pluralStringResource(
+            MR.plurals.migrationListScreen_migrateDialog_skipText,
+            failed.size,
+            failed.size,
+        )
+        messages.messages.trySend(MigrationMessage(message))
+    }
+
+    private fun sayDownloads(total: DownloadCounts) {
         val message = downloadsMessage(context, total) ?: return
         // Review: the series with the most unmatched rows; the others show their chip
         val review = total.review?.let { mangaId ->
@@ -227,18 +247,32 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     class Summary {
         private val planned = mutableListOf<PlannedDownloads>()
 
+        private val failed = mutableListOf<String>()
+
         private var said = false
+
+        private var registered = false
 
         /** True the first time. */
         @Synchronized
         fun markSaid(): Boolean = !said.also { said = true }
 
-        /** True for the first one. */
+        /** True the first time. */
         @Synchronized
-        fun add(item: PlannedDownloads): Boolean {
+        fun markRegistered(): Boolean = !registered.also { registered = true }
+
+        @Synchronized
+        fun add(item: PlannedDownloads) {
             planned += item
-            return planned.size == 1
         }
+
+        @Synchronized
+        fun fail(what: String) {
+            failed += what
+        }
+
+        @Synchronized
+        fun failed(): List<String> = failed.toList()
 
         @Synchronized
         fun total(): DownloadCounts {
@@ -279,6 +313,14 @@ class MoveDownloadsToTarget(
 
     private val announcer = DownloadsAnnouncer(context, messages)
 
+    private class SameSeries : IllegalStateException()
+
+    /** Says that [error] stopped the migration of [current]: Mihon's catch-all, which kept it to itself, tells this. */
+    suspend fun failed(current: Manga, error: Throwable) {
+        logcat(LogPriority.ERROR, error) { "Couldn't migrate ${current.title}" }
+        if (error !is SameSeries) announcer.failed(current.title, error)
+    }
+
     /**
      * What happens to [current]'s downloads when it migrates to [target] ([replace]: Migrate, else Copy). Stops a
      * migration of an entry to itself before anything changes, through Mihon's catch-all ("Same series, skipped");
@@ -290,7 +332,7 @@ class MoveDownloadsToTarget(
             val message = context.stringResource(MR.strings.neiro_migration_same_series)
             logcat(LogPriority.WARN) { "Not migrating ${current.title}: $message" }
             messages.messages.trySend(MigrationMessage(message))
-            throw IllegalStateException(message)
+            throw SameSeries()
         }
         val stored = getManga.await(target.id) ?: target
         val old = getManga.await(current.id) ?: current

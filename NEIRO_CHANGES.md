@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 21
 ### Fixed
 - Migrating: the app closed or an error half way no longer leaves half of it, and your tracking choices come along.
+- Migrating: when it doesn't work, it says why.
 - Extensions that move your series to a new source: your tracking choices come along.
 
 ## Next 20

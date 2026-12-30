@@ -1,8 +1,10 @@
 package neiro.migration
 
+import android.content.Context
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import logcat.LogPriority
 import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
 import neiro.downloads.MigrationEnd
@@ -11,10 +13,14 @@ import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.track.AutoTracking
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.i18n.MR
+import java.io.IOException
 import kotlin.time.Instant
 
 /**
@@ -27,6 +33,8 @@ import kotlin.time.Instant
  */
 @Inject
 class TakesAlong(
+    private val context: Context,
+    private val messages: MigrationMessages,
     private val getManga: GetManga,
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
@@ -70,14 +78,21 @@ class TakesAlong(
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         // Last: a file, which no transaction takes back
-        if (new != null && end.cover && coverCache.hasCustomCover(end.current)) {
-            if (!keepsOwn || !coverCache.hasCustomCover(end.target)) {
-                coverCache.getCustomCoverFile(end.current).inputStream().use {
-                    coverCache.setCustomCoverToCache(new, it)
-                }
-            }
-        }
+        val takesCover = end.cover && (!keepsOwn || !coverCache.hasCustomCover(end.target))
+        if (new != null && takesCover) takeCover(end.current, new)
         return true
+    }
+
+    /** One that can't be read or stored holds nothing up, least of all downloads that have moved; it is said. */
+    private fun takeCover(old: Long, new: Manga) {
+        if (!coverCache.hasCustomCover(old)) return
+        try {
+            coverCache.getCustomCoverFile(old).inputStream().use { coverCache.setCustomCoverToCache(new, it) }
+        } catch (e: IOException) {
+            logcat(LogPriority.ERROR, e) { "Couldn't take a cover along" }
+            val text = context.stringResource(MR.strings.notification_cover_update_failed)
+            messages.messages.trySend(MigrationMessage(text))
+        }
     }
 
     private suspend fun takeTracking(old: Manga, new: Manga, keepsOwn: Boolean) {

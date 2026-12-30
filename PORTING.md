@@ -419,7 +419,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   sits at the end of its data `FlowRow` (a chip next to Mihon's). `MigrateMangaUseCase` takes `MoveDownloadsToTarget`
   as a constructor parameter and has these lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
   replace)` right after the target's chapters are fetched (no file work; it refuses a migration of an entry to itself,
-  which Mihon's manual search allows, with a plain exception Mihon's catch-all swallows),
+  which Mihon's manual search allows, by an exception), `moveDownloadsToTarget.failed(current, e)` in Mihon's catch-all, which
+  would keep the error to itself,
   `moveDownloadsToTarget(downloadMoves)` right before `// Delete downloaded` (a blank line between), Mihon's
   delete condition changed to `if (downloadMoves.deleteOld && currentSource != null)` (`deleteOld` is always false:
   a file that can't move stays with the old entry). Its writes of marks, categories and links are each handed over in
