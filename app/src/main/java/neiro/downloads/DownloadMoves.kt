@@ -71,6 +71,8 @@ internal class Open(
     val fs: MoveFs,
     /** Found by a recovery, not started by this process's move. */
     val recovered: Boolean = false,
+    /** The origin folder was removed: its last file had moved. */
+    val isOriginGone: Boolean = false,
 )
 
 /**
@@ -751,8 +753,10 @@ internal class DownloadMoves(
         val indexed = entry?.copy(target = place.ref)
             ?: OpenJournal(id, journal.origin, place.ref, restored = true)
         if (indexed != entry && !index.put(indexed)) return
-        val origin = (fs.folder(indexed.origin) as? FolderAt.At)?.uri
-        val open = Open(journal, noteName, place.uri, origin, indexed, fs.batch(), recovered = true)
+        val origin = fs.folder(indexed.origin)
+        val uri = (origin as? FolderAt.At)?.uri
+        val isGone = origin == FolderAt.Missing
+        val open = Open(journal, noteName, place.uri, uri, indexed, fs.batch(), recovered = true, isGone)
         logcat(LogPriority.INFO) { "Recovering journal $id in ${place.ref}" }
         finish(open) { resync(journal) }
     }
@@ -790,6 +794,7 @@ internal class DownloadMoves(
         private val same = o != null && fs.sameFolder(o, t)
         private val tMap = listed(t)
         private val oMap = if (same) tMap else o?.let(::listed)
+        private val isOriginGone = open.isOriginGone
 
         /** Second listings, taken only to confirm an absence where the provider can't be asked for one name. */
         private val relisted = HashMap<String, Set<String>?>()
@@ -810,7 +815,10 @@ internal class DownloadMoves(
 
         private fun entry(k: Int, e: MoveEntry): Pair<Outcome, Boolean> {
             val tm = tMap ?: return Outcome.UNKNOWN to false
-            val om = oMap ?: return Outcome.UNKNOWN to false
+            val om = oMap ?: run {
+                val isPlaced = isOriginGone && tm[e.final]?.let { matches(t, it, e) } == true
+                return (if (isPlaced) Outcome.PLACED else Outcome.UNKNOWN) to false
+            }
             val origin = checkNotNull(o)
             val hidden = inFlightName(journal.id, k)
             val inT = tm.keys.firstOrNull { isInFlightName(it, journal.id, k) }

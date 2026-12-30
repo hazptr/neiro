@@ -282,6 +282,26 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `a library change refused after the files moved is made at the next start`() = pinned {
+        prepare(downloads = 2)
+        data.exec(
+            "CREATE TRIGGER full BEFORE UPDATE ON manga WHEN old.id = $OLD BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        now.migrate(OLD, NEW)
+        data.exec("DROP TRIGGER full")
+        // The old folder is gone with its last file
+        storage.names("") shouldBe listOf("Moonrise (EN)")
+        now.manga(OLD).favorite shouldBe true
+        restart()
+        now.manga(OLD).favorite shouldBe false
+        now.manga(NEW).favorite shouldBe true
+        marks(NEW) shouldBe MARKED
+        now.downloaded(NEW) shouldBe setOf(21L, 22L)
+        data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+        storage.names(NEW_FOLDER) shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
+    }
+
+    @Test
     fun `killed without downloads nothing of the migration is there`() = pinned {
         prepare(downloads = 0)
         diesAtLibraryChange = true
