@@ -229,7 +229,8 @@ private fun labelStyle(metrics: BarMetrics, title: String): TextStyle = appLook.
 private fun nameGap(badge: Boolean): Dp = if (badge) 16.dp else 8.dp
 
 /**
- * Reports a finger that moves along the bar, in pixels from the start, null when it is above the bar or gone; [onEnd] where it was let go. A finger that rests on a tab that [holds] something does that instead.
+ * Reports a finger that moves along the bar, in pixels from the start, wherever it goes up or down, and null once it is
+ * gone; [onEnd] where it was let go. A finger that rests on a tab that [holds] something does that instead.
  */
 @Composable
 private fun Modifier.slideAlong(
@@ -240,13 +241,10 @@ private fun Modifier.slideAlong(
     val latest by rememberUpdatedState(Triple(holds, onMove, onEnd))
     val direction = LocalLayoutDirection.current
     return pointerInput(direction) {
-        fun from(at: Offset): Float? {
-            val x = if (direction == LayoutDirection.Ltr) at.x else size.width - at.x
-            return x.takeIf { at.y > -viewConfiguration.touchSlop * 2 }
-        }
+        fun from(at: Offset): Float = if (direction == LayoutDirection.Ltr) at.x else size.width - at.x
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val time = if (latest.first(from(down.position) ?: 0f)) viewConfiguration.longPressTimeoutMillis else NO_END
+            val time = if (latest.first(from(down.position))) viewConfiguration.longPressTimeoutMillis else NO_END
             val moved = withTimeoutOrNull(time) {
                 awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
             } ?: return@awaitEachGesture
@@ -258,7 +256,7 @@ private fun Modifier.slideAlong(
                     at = from(it.position)
                     latest.second(at)
                 }
-                if (isLetGo) at?.let(latest.third)
+                if (isLetGo) latest.third(at)
             } finally {
                 latest.second(null)
             }
