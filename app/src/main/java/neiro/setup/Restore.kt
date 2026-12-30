@@ -186,7 +186,8 @@ class Restore(
     private val place = preferenceStore.getString(Preference.appStateKey("neiro_restore_place"), "")
 
     private var checkJob: Job? = null
-    private var startJob: Job? = null
+    internal var startJob: Job? = null
+        private set
     private var clearing: Job? = null
 
     /** How many series there are in the library. */

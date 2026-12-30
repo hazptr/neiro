@@ -65,11 +65,16 @@ class HttpPageLoaderTest {
         withTimeout(5.seconds) { statusFlow.first { it == Page.State.Ready } }
     }
 
+    /** Until [count] pages were asked for. */
+    private suspend fun asked(count: Int) {
+        withTimeout(5.seconds) { while (asked.size < count) delay(1.milliseconds) }
+    }
+
     /** The pages asked for once there are [count], and no more come. */
     @IgnorableReturnValue
     private suspend fun settled(count: Int): List<Int> {
-        withTimeout(5.seconds) { while (asked.size < count) delay(1.milliseconds) }
-        delay(50.milliseconds)
+        asked(count)
+        delay(150.milliseconds)
         return asked.toList()
     }
 
@@ -89,7 +94,7 @@ class HttpPageLoaderTest {
     fun `the page a chapter opens on holds nothing up once it was turned`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled(1)
+        asked(1)
         loader.onPageSelected(pages[1])
         settled(5).sorted() shouldBe (0..4).toList()
     }
@@ -121,12 +126,12 @@ class HttpPageLoaderTest {
     fun `a slow page doesn't hold up those after it`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled(1)
+        asked(1)
         pages[0].load()
-        settled(6)
+        asked(6)
         (2..9).forEach {
             pages[it].load()
-            settled(5 + it)
+            asked(5 + it)
         }
         settled(14).sorted() shouldBe (0..13).toList()
     }
@@ -135,9 +140,9 @@ class HttpPageLoaderTest {
     fun `scrolling on doesn't start running downloads over`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled(1)
+        asked(1)
         pages[0].load()
-        settled(6)
+        asked(6)
         for (index in 1..2) {
             loader.onPageSelected(pages[index])
             settled(6)
@@ -149,9 +154,9 @@ class HttpPageLoaderTest {
     fun `a jump drops the downloads left behind`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled(1)
+        asked(1)
         pages[0].load()
-        settled(6)
+        asked(6)
         loader.onPageSelected(pages[20])
         settled(11).drop(6).sorted() shouldBe (19..23).toList()
         withTimeout(5.seconds) { pages[1].statusFlow.first { it == Page.State.Queue } }

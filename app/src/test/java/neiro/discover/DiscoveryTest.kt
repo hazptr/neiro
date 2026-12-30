@@ -31,6 +31,8 @@ class DiscoveryTest {
     private val unusable = HashSet<Long>()
     private val hidden = HashSet<Long>()
 
+    private var pause = 50.milliseconds
+
     private val discovery by lazy {
         Discovery(
             db = test.db,
@@ -41,7 +43,7 @@ class DiscoveryTest {
             isUsable = { it !in unusable },
             isHidden = { it.id in hidden },
             now = { now },
-            pause = 50.milliseconds,
+            pause = pause,
         )
     }
 
@@ -244,6 +246,8 @@ class DiscoveryTest {
 
     @Test
     fun `one added to the library leaves soon, also during a library update`() = runBlocking<Unit> {
+        // The change below comes while it lasts
+        pause = 500.milliseconds
         series(1, read = 10)
         related[1] = listOf(title(101))
         withTimeout(10.seconds) {

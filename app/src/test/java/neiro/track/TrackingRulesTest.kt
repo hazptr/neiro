@@ -436,7 +436,7 @@ class TrackingRulesTest {
             )
             world.links.value.size shouldBe 500
             // Every ten seconds, and at the end
-            (world.preferences.edits - edits < 100).shouldBeTrue()
+            (world.preferences.edits - edits < 34).shouldBeTrue()
             count(2) shouldBe 0
             world.asked.size shouldBe 1000
         }

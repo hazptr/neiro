@@ -12,6 +12,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -72,6 +73,12 @@ class RestoreAgainTest {
         withTimeout(5.seconds) { while (stage.get() != "STOPPED") delay(5.milliseconds) }
     }
 
+    /** Its worker begins, and nothing of it or of the [others] is left to run. */
+    private fun begin(vararg others: Job) = runBlocking {
+        restore.onBegin()
+        (others.toList() + restore.startJob!!).forEach { it.join() }
+    }
+
     private val some = RestoreOptions(appSettings = false, sourceSettings = false)
 
     @Test
@@ -83,6 +90,7 @@ class RestoreAgainTest {
         every { files.lasting(any()) } answers { uri("copy") }
         restore.again()
         verify(timeout = 5_000) { BackupRestoreWorker.start(work, uri("copy"), some, any()) }
+        begin()
         verify(exactly = 1) { BackupRestoreWorker.start(any(), any(), any(), any()) }
         verify(exactly = 2) { files.lasting(uri("shared")) }
     }
@@ -101,10 +109,12 @@ class RestoreAgainTest {
         }
         restore.start(uri("slow"), some)
         isCopying.await(5, TimeUnit.SECONDS) shouldBe true
+        val calledOff = restore.startJob!!
         restore.cancel()
         restore.again()
         isCopied.countDown()
         verify(timeout = 5_000) { BackupRestoreWorker.start(work, uri("slow"), some, any()) }
+        begin(calledOff)
         verify(exactly = 1) { BackupRestoreWorker.start(work, uri("slow"), any(), any()) }
         verify(exactly = 1) { BackupRestoreWorker.start(work, uri("before"), any(), any()) }
     }
