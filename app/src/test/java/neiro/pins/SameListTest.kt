@@ -33,19 +33,28 @@ class SameListTest {
 
     private val groups = listOf("Alpha", "Beta", "Gamma", "Delta")
 
+    /** The number [n], every fourth one a letter's, as sources write it: each upload in its own way. */
+    private fun written(n: Int, upload: Int): String = when {
+        n % 4 == 0 -> if (upload == 1) "$n.1" else "${n}a"
+        upload == 1 -> "$n.0"
+        else -> "$n"
+    }
+
     private suspend fun PinnedApp.random(id: Long, random: Random) {
         fun oneIn(times: Int) = random.nextInt(times) == 0
         series(id, 1, title = "Series $id")
         val count = random.nextInt(1, 25)
         val readTo = random.nextInt(-3, count)
         val hasCopies = !oneIn(3)
+        // In some only those with a letter have copies
+        val onlyLetters = id % 5 == 0L
         val rows = (1..count).flatMap { n ->
-            List(if (hasCopies) random.nextInt(1, 4) else 1) { upload ->
+            List(if (hasCopies && (n % 4 == 0 || !onlyLetters)) random.nextInt(1, 4) else 1) { upload ->
                 val isRead = n <= readTo && !oneIn(6)
                 Chapter.create().copy(
                     mangaId = id,
                     url = "/$id/$n/$upload",
-                    number = if (oneIn(50)) null else "$n",
+                    number = if (oneIn(50)) null else written(n, upload),
                     name = if (oneIn(6)) "Chapter $n special 1" else "Chapter $n",
                     scanlators = groups.shuffled(random).take(listOf(0, 1, 1, 1, 1, 1, 2).random(random)),
                     language = listOf(null, "en", "en", "en", "fr", "es").random(random),
