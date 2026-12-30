@@ -8,8 +8,8 @@ import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 
 /**
- * Runs the flows, each start of the app in a process of its own:
- * `java @build/neiro/flows.args neiro.flows.Run [name...] [--times 50] [--jobs 4]`, in the app's folder.
+ * Runs the flows, those named or all, each start of the app in a process of its own. In the app's folder:
+ * `java @build/neiro/flows.args neiro.flows.Run TrackAfterNoAnswerFlow --times 50 --jobs 4`
  */
 object Run {
     /** What a process says of its part. */
@@ -44,9 +44,11 @@ object Run {
                 part++
                 continue
             }
-            println("$name ${if (code == DONE) "passed" else "FAILED in part $part"}, ${began.elapsedNow().inWholeMilliseconds} ms")
-            if (code != DONE) log.readLines().filterNot { FRAMEWORK in it }.forEach(::println) else if (!KEEPS) folder.deleteRecursively()
-            return code == DONE
+            val hasPassed = code == DONE
+            println("$name ${if (hasPassed) "passed" else "FAILED in part $part"}, ${began.elapsedNow()}")
+            if (!hasPassed) log.readLines().filterNot { FRAMEWORK in it }.forEach(::println)
+            if (hasPassed && !KEEPS) folder.deleteRecursively()
+            return hasPassed
         }
     }
 

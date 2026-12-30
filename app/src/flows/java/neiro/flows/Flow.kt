@@ -55,7 +55,7 @@ abstract class Flow {
         val up = ManagementFactory.getRuntimeMXBean().uptime
         try {
             val took = measureTimeMillis { parts[part](phone) }
-            println("App up after $up ms, part $part took $took ms and ${phone.clock.now - phone.start} of the app's time")
+            println("App up after $up ms, part $part took $took ms, for the app ${phone.clock.now - phone.start}")
         } catch (e: Throwable) {
             println(phone)
             end(e)

@@ -49,7 +49,9 @@ internal class Phone(folder: File, val sites: Sites) {
             .setClock { SystemClock.uptimeMillis() }.setDefaultProcessName(Application.getProcessName())
         WorkManager.initialize(app, work.build())
         // Animations end at once, as a user may set it
-        if (!Flow.IS_ANIMATED) Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        if (!Flow.IS_ANIMATED) {
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
         shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
         ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)

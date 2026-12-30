@@ -87,7 +87,9 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private lateinit var client: OkHttpClient
 
     /** Requests under way. */
-    val calls: Int get() = if (::client.isInitialized) client.dispatcher.run { runningCallsCount() + queuedCallsCount() } else 0
+    val calls: Int get() = dispatcher?.run { runningCallsCount() + queuedCallsCount() } ?: 0
+
+    private val dispatcher get() = if (::client.isInitialized) client.dispatcher else null
 
     /** Has the app's one client ask here, before anything used it. */
     fun answerFor(network: NetworkHelper) {
@@ -117,12 +119,17 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private fun answer(request: RecordedRequest): MockResponse {
         val host = request.url.host
         val rest = resting[host]?.minus(now)?.takeIf { it.isPositive() }
-        val answer = if (rest != null) null else when (host) {
+        val answer = when (host.takeIf { rest == null }) {
+            null -> null
             MANGABAKA -> mangaBaka(request)
             ANILIST -> aniList(request)
             else -> myAnimeList(request)
         }
-        val code = if (rest != null) 429 else if (answer == null) 404 else 200
+        val code = when {
+            rest != null -> 429
+            answer == null -> 404
+            else -> 200
+        }
         asked += Asked(host, request.url.encodedPath, now, code)
         val headers = rest?.let { headersOf("Retry-After", "${it.inWholeSeconds}") } ?: headersOf()
         return MockResponse(code, headers, answer?.toString().orEmpty())
