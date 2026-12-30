@@ -122,9 +122,9 @@ internal class Phone(folder: File, val sites: Sites) {
         finger.leave()
         val _ = window.pause().stop()
         clock.pass(1.seconds)
-        // The window has the focus only once it is there
         val _ = window.newIntent(Intent(action)).restart().start().resume()
-        clock.settle()
+        // A slow phone gives the window the focus only then
+        clock.pass(1.seconds)
         finger.screen()
     }
 
