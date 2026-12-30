@@ -1,7 +1,6 @@
 package neiro.uploads
 
 import androidx.compose.runtime.Immutable
-import eu.kanade.presentation.util.formatChapterNumber
 import neiro.preview.ChapterLanguageFilter
 import tachiyomi.domain.chapter.model.Chapter
 import kotlin.math.floor
@@ -34,14 +33,14 @@ class GroupFacts private constructor(
     fun hidden(excluded: Set<String>): List<List<Chapter>> =
         if (excluded.isEmpty()) emptyList() else cells.filter { isHidden(it, excluded) }
 
-    /** What the groups have together, with those in [excluded] hidden. */
-    fun together(excluded: Set<String>): Together {
+    /** What the groups have together, with those in [excluded] hidden; [number] writes a chapter's. */
+    fun together(excluded: Set<String>, number: (Double) -> String): Together {
         val hidden = cells.indices.filter { isHidden(cells[it], excluded) }
         return Together(
             chapters = cells.size - hidden.size,
             missing = GroupCoverage.ranges((1..(floors.maxOrNull() ?: 0)).filterNot(::has)),
             hidden = GroupCoverage.ranges(hidden.filter { cells[it].first().isRecognizedNumber }) {
-                formatChapterNumber(cells[it].first().chapterNumber)
+                number(cells[it].first().chapterNumber)
             },
         )
     }

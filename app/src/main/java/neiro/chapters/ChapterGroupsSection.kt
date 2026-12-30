@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.DropdownMenuItem
+import eu.kanade.presentation.util.formatChapterNumber
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.DragHandle
@@ -274,7 +275,7 @@ private fun GroupMenu(
 @Composable
 private fun Together(state: ChapterSheetState) {
     val facts = state.facts ?: return
-    val together = remember(facts, state.hiddenGroups) { facts.together(state.hiddenGroups) }
+    val together = remember(facts, state.hiddenGroups) { facts.together(state.hiddenGroups, ::formatChapterNumber) }
     val parts = listOfNotNull(
         stringResource(MR.strings.neiro_uploads_together, together.chapters),
         together.missing.ifEmpty { null }?.let { stringResource(MR.strings.neiro_uploads_missing, it) },

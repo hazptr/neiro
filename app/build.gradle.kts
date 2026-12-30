@@ -510,6 +510,7 @@ dependencies {
     implementation(neiro.webgpuviewer)
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
+    implementation(projects.neiro.series)
     testImplementation(projects.neiro.testing)
 }
 
@@ -567,7 +568,7 @@ tasks.register<JavaExec>("strict") {
     group = "verification"
     description = "Checks Neiro's own code"
     val root = layout.settingsDirectory
-    val modules = listOf("app", "core/common", "data", "domain", "presentation-core", "neiro/testing")
+    val modules = listOf("app", "core/common", "data", "domain", "presentation-core", "neiro/series", "neiro/testing")
     val folders = modules.flatMap { module ->
         listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }
     }

@@ -49,6 +49,7 @@ import neiro.uploads.SeriesUploads
 import neiro.uploads.ShownUploads
 import neiro.uploads.UploadLine
 import neiro.uploads.UploadPicks
+import neiro.uploads.set
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR

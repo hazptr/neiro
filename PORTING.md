@@ -90,6 +90,10 @@ After the merge:
   built for one Kotlin version: when Mihon raises Kotlin, raise `detekt` in `gradle/neiro.versions.toml` too. `:strict` is a line in `settings.gradle.kts`.
 - **Android lint:** `./gradlew neiroLint` fails on calls in Neiro's own code that older Androids don't have (`neiroLintChecks` at the end of
   `app/build.gradle.kts`). It runs over the whole app and takes minutes, so it is a step of its own in **Strict checks**.
+- **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, `:neiro:testing` what tests share
+  (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
+  `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A module's `strict` needs its folder in
+  the task's list there. No module for each feature.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
@@ -100,11 +104,11 @@ Times are with Gradle already running, on a machine with 16 threads that also do
 | When | What | Time |
 |---|---|---|
 | While working | `./gradlew :app:testDebugUnitTest --tests '*SomeTest'` | 20 s after a change in `app`, 6 s after one in the test only |
-| The same in `:domain` | `./gradlew :domain:testDebugUnitTest --tests '*SomeTest'` | 4 s, so a rule that needs nothing of `app` is better off there |
+| The same in a module | `./gradlew :neiro:series:testDebugUnitTest --tests '*SomeTest'` | 3 s, so a rule that needs nothing of `app` is better off there |
 | Before a commit | `./gradlew spotlessApply testDebugUnitTest` | 1 min |
 | Before a merge | the same, then `./gradlew strict neiroLint` and `git diff --exit-code -- strict/baseline.txt` | 2 to 3 min more |
 
-- The tests of `app` run in up to four processes, each with 512 MB. Within one they run after each other, as they change
+- The tests of a module run in up to four processes, each with 512 MB. Within one they run after each other, as they change
   the app's objects and statics.
 - What a test mocks of those is taken back once its class is over (`neiro.UnmockAfterClass`). Don't do it after each
   test: that took longer than most tests.
@@ -212,7 +216,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Covers from a `file://` url** are read from its decoded path (`Type.File` in `MangaCoverFetcher.fetch`, one line), as the
   local source writes spaces as `%20`.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
-  `neiro.uploads.ChapterListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
+  `neiro.uploads.SeriesListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
   Mihon's skip filters (keeps the opened chapter). In `MangaViewModel`, `State.Success.listed` holds the list's choice:
   its private `applyFilters` starts with it and gives each `ChapterList.Item` its `others`, and `allChapters` leaves out
@@ -344,7 +348,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   through `MangaViewModel`'s setters) for the page (presentation's `MangaScreen` takes it as one parameter, `chapterSheet`)
   and for its `Dialog.SettingsSheet` branch. `MangaViewModel`'s
   `mangaAndChapters` combines
-  `neiro.uploads.ChapterListFilter.settings(mangaId)` too (one flow, one lambda parameter) and carries the snapshot as
+  `neiro.uploads.SeriesListFilter.settings(mangaId)` too (one flow, one lambda parameter) and carries the snapshot as
   `listFilter`, a field of `MangaAndChapters` and `State.Success` (two lines each); `processedChapters`
   goes by it, so a change to the title's languages, uploads mode
   or group order makes a new, unequal state (its `ChapterSettingsDialog` import goes; Mihon's
@@ -839,7 +843,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   series setting, `chapters_locked`, over the default `pref_neiro_chapters_locked`: `chapterFlags` is shared with Mihon and
   its forks through backups, and Mihon's default clears bits it doesn't know. It filters where Mihon's bookmarked filter
   does and, like that, not the library's counts. Hooks: one line in each `applyFilters` (`ChapterFilter.kt` twice,
-  `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `ChapterListFilter`'s, one more condition in
+  `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `SeriesListFilter`'s, one more condition in
   `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes, and one
   line in `MigrateMangaUseCase` before `AutoTracking`'s. The string `neiro_not_locked`.
 - **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in

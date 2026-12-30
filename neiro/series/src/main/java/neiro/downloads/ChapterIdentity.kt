@@ -69,7 +69,7 @@ object ChapterIdentity {
     private val WORD = Regex("\\p{L}+|\\d+(?:\\.\\d+)?")
 
     /** "vol. 2", "tome 02": a volume in a chapter's name, in lowercase. Group: the number. */
-    internal val volumeInName = Regex("(?<!\\p{L})(?:volume|vol|tome|tomo|том)\\.?\\s*(\\d+(?:\\.\\d+)?)")
+    val volumeInName = Regex("(?<!\\p{L})(?:volume|vol|tome|tomo|том)\\.?\\s*(\\d+(?:\\.\\d+)?)")
 
     /** [chapter]'s volume, from its volume or else its name, numbers written one way; null when it names none. */
     fun volumeOf(chapter: Chapter): String? {
@@ -136,7 +136,7 @@ object ChapterIdentity {
     private val languageTag = Regex("^\\[([a-z]{2}(?:[-_](?:[a-z]{2}|[0-9]{3}))?)]\\s*(\\S.*)$")
 
     /** [number] as a chapter list writes it: "7", "40.5". */
-    internal fun formatNumber(number: Double): String = if (number % 1.0 == 0.0) {
+    fun formatNumber(number: Double): String = if (number % 1.0 == 0.0) {
         number.toLong().toString()
     } else {
         number.toBigDecimal().stripTrailingZeros().toPlainString()

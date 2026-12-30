@@ -211,8 +211,7 @@ app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = wi
 app/src/main/java/neiro/updates/UpdateSchedule.kt KotlinWarning item.subtitle?.toString()
 app/src/main/java/neiro/updates/UpdatesFeed.kt DoubleMutabilityForCollection var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
 app/src/main/java/neiro/uploads/ChapterUploadsPreferences.kt UnusedPrivateProperty ChapterUploadsPreferences$val
-app/src/main/java/neiro/uploads/UploadChoice.kt UnusedPrivateProperty UploadChoice$val
-app/src/main/java/neiro/uploads/UploadPicks.kt KotlinWarning UploadPickBackup$mangas.zip(backups) { manga, backup -> backup.neiroUploadPicks = preferences.picks(manga).get() }
+app/src/main/java/neiro/uploads/UploadPickBackup.kt KotlinWarning UploadPickBackup$mangas.zip(backups) { manga, backup -> backup.neiroUploadPicks = preferences.picks(manga).get() }
 app/src/test/java/neiro/backup/DocumentsBackupsTest.kt ImplicitDefaultLocale DocumentsBackupsTest$"%02d".format(day)
 app/src/test/java/neiro/bgm/BgmCacheTest.kt ForbiddenMethodCall/tests BgmCacheTest$sleep(10)
 app/src/test/java/neiro/bgm/BgmCacheTest.kt KotlinWarning/tests BgmCacheTest.RangeSource$override val lang = "en"
@@ -311,6 +310,7 @@ data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVer
 data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVersion(table.name, table.version.toLong())
 data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$dropEmptySeries()
 data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$logged("move sittings") { db.transaction { // Out of the way first: two series may swap urls moves.keys.forEach { db.execute("UPDATE $SERIES SET url
+neiro/series/src/main/java/neiro/uploads/UploadChoice.kt UnusedPrivateProperty UploadChoice$val
 neiro/testing/src/main/java/neiro/db/TestDatabase.kt KotlinWarning TestDatabase.Companion$var statement = StringBuilder()
 presentation-core/src/main/java/neiro/look/cut/CutParts.kt UnusedImport import androidx.compose.material3.MaterialTheme
 presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import androidx.compose.animation.core.tween

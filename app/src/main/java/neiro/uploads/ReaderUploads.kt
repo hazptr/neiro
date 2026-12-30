@@ -83,7 +83,7 @@ object ReaderUploads {
                 val chapters = ShownUploads.graph.chapterRepository
                     .getChapterByMangaId(manga.id, applyScanlatorFilter = true)
                 val chapter = chapters.firstOrNull { it.id == chapterId } ?: return@withContext null
-                val others = ChapterListFilter.others(chapters, ChapterListFilter.Settings.of(manga), chapterId)
+                val others = ChapterListFilter.others(chapters, SeriesListFilter.of(manga), chapterId)
                 if (others.isEmpty() && !alone) null else SeriesUploads(manga, ChapterCopies(chapter, others))
             } catch (e: CancellationException) {
                 throw e

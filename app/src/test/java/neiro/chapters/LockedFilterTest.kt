@@ -20,6 +20,7 @@ import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
+import neiro.uploads.SeriesListFilter
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
@@ -79,9 +80,9 @@ class LockedFilterTest {
 
     private fun <T> withFilter(manga: Manga, filter: TriState, block: () -> T): T {
         preferences.set(manga, filter)
-        mockkObject(LockedFilterPreferences.Companion, ChapterListFilter.Settings.Companion)
+        mockkObject(LockedFilterPreferences.Companion, SeriesListFilter)
         every { LockedFilterPreferences.instance } returns preferences
-        every { ChapterListFilter.Settings.of(any()) } returns listed
+        every { SeriesListFilter.of(any()) } returns listed
         return block()
     }
 

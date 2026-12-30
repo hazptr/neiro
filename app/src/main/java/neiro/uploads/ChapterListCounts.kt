@@ -46,7 +46,7 @@ object ChapterListCounts {
     suspend fun visible(library: List<LibraryManga>): List<LibraryManga> {
         return try {
             val kept = keptRows(library)
-            val settings = library.associate { it.id to ChapterListFilter.Settings.of(it.manga) }
+            val settings = library.associate { it.id to SeriesListFilter.of(it.manga) }
                 .filter { (id, own) -> own.filters || id in kept }
             val bases = library.filter { it.id in settings }.associate { item ->
                 val own = settings.getValue(item.id)
@@ -117,6 +117,3 @@ object ChapterListCounts {
     private const val CHUNK = 50
     private val COUNTING = Dispatchers.Default.limitedParallelism(4)
 }
-
-/** How many chapters a list has, and how many of them are read and bookmarked. */
-data class ChapterCounts(val total: Long, val read: Long, val bookmarked: Long)

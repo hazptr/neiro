@@ -14,6 +14,7 @@ import neiro.home.SavedPages
 import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListCounts
 import neiro.uploads.ChapterListFilter
+import neiro.uploads.SeriesListFilter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.service.getChapterSort
@@ -80,7 +81,7 @@ class PlaceReader(
             ) + others
         }
         val counted = ChapterListCounts.counted(listed, emptySet(), NotOnSource.kept(manga))
-        val settings = ChapterListFilter.Settings.of(manga)
+        val settings = SeriesListFilter.of(manga)
         // The upload last read in, or the one picked for its chapter since
         val last = opened.firstOrNull()
         val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
@@ -99,7 +100,7 @@ class PlaceReader(
     suspend fun counts(manga: Manga): ChapterCounts {
         val listed = getChapters.await(manga.id, applyScanlatorFilter = true)
         val counted = ChapterListCounts.counted(listed, emptySet(), NotOnSource.kept(manga))
-        return ChapterListFilter.counts(counted, ChapterListFilter.Settings.of(manga))
+        return ChapterListFilter.counts(counted, SeriesListFilter.of(manga))
     }
 
     companion object {

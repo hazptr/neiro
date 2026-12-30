@@ -30,7 +30,7 @@ object ShownUploads {
         if (chapters.isEmpty()) return chapters
         return guarded(chapters) {
             val manga = graph.mangaRepository.getMangaById(mangaId)
-            val settings = ChapterListFilter.Settings.of(manga)
+            val settings = SeriesListFilter.of(manga)
             if (!settings.filters) return chapters
             val listed = graph.chapterRepository.getChapterByMangaId(mangaId, applyScanlatorFilter = true)
             val hidden = ChapterListFilter.list(listed, settings, keepId).hidden
@@ -50,7 +50,7 @@ object ShownUploads {
         if (read || marked.isEmpty()) return marked
         return guarded(marked) {
             marked.groupBy { it.mangaId }.flatMap { (mangaId, ofSeries) ->
-                val settings = ChapterListFilter.Settings.of(graph.mangaRepository.getMangaById(mangaId))
+                val settings = SeriesListFilter.of(graph.mangaRepository.getMangaById(mangaId))
                 if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return@flatMap ofSeries
                 val listed = graph.chapterRepository.getChapterByMangaId(mangaId, applyScanlatorFilter = true)
                 val ids = ofSeries.mapTo(HashSet()) { it.id }
@@ -66,7 +66,7 @@ object ShownUploads {
     /** How many chapters [uploads] are as their series' lists count them. */
     suspend fun count(uploads: List<Chapter>): Int = guarded(uploads.size) {
         uploads.groupBy { it.mangaId }.entries.sumOf { (mangaId, ofSeries) ->
-            val settings = ChapterListFilter.Settings.of(graph.mangaRepository.getMangaById(mangaId))
+            val settings = SeriesListFilter.of(graph.mangaRepository.getMangaById(mangaId))
             if (settings.mode != ChapterUploads.Mode.ONE_PER_CHAPTER) return@sumOf ofSeries.size
             SameChapter.cells(ofSeries) { it.url in settings.keptUrls }.size
         }
@@ -99,7 +99,7 @@ object ShownUploads {
             ) {
                 SERIES.copy(id = getLong(0)!!, source = getLong(1)!!, url = getString(2)!!, title = getString(3)!!)
             }
-        }.associate { it.id to ChapterListFilter.Settings.of(it) }
+        }.associate { it.id to SeriesListFilter.of(it) }
 
     /**
      * Those of the series [mangaIds] with a chapter number that was uploaded more than once: the only ones with copies.
@@ -157,9 +157,9 @@ object ShownUploads {
     private const val CHUNK = 500
 }
 
-/** The downloads of the series called [title] in [source]. */
-data class SeriesDownloads(val title: String, val source: Long) {
-    fun of(chapters: List<Chapter>): Set<Long> =
+/** The downloads of the series called [title] in [source]. Equal for one series, as [ChapterListFilter.Settings] are. */
+data class SeriesDownloads(val title: String, val source: Long) : (List<Chapter>) -> Set<Long> {
+    override fun invoke(chapters: List<Chapter>): Set<Long> =
         ShownUploads.graph.downloadCache.getDownloadedChapterIds(chapters, title, source)
 
     companion object {

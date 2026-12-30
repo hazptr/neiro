@@ -1,10 +1,7 @@
 package neiro.uploads
 
-import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.shouldBe
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.protobuf.ProtoBuf
+import neiro.downloads.ChapterIdentity
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
@@ -302,16 +299,6 @@ class UploadChoiceTest {
     }
 
     @Test
-    fun `picks travel in a series' backup, and a backup without them reads as before`() {
-        val picks = listOf(UploadPick.of(chapter(1, 1.5, "B", "A", volume = "2", language = "pt-BR")))
-        val backup = BackupManga(source = 1, url = "/m/1").apply { neiroUploadPicks = picks }
-        fun roundTrip(of: BackupManga) =
-            ProtoBuf.decodeFromByteArray<BackupManga>(ProtoBuf.encodeToByteArray(of)).neiroUploadPicks
-        roundTrip(backup) shouldBe picks
-        roundTrip(BackupManga(source = 1, url = "/m/1")) shouldBe emptyList()
-    }
-
-    @Test
     fun `a chapter's pick is found from any of its uploads, also when it is gone`() {
         val chapters = listOf(chapter(1, 1.0, "A", page = 4), chapter(2, 1.0, "B"), chapter(3, 2.0, "A"))
         fun settings(vararg picks: Chapter) = ChapterListFilter.Settings.from(
@@ -364,9 +351,11 @@ class UploadChoiceTest {
             chapter(7, null, "B"),
         )
         val facts = GroupFacts.of(chapters, emptySet())
-        facts.together(emptySet()) shouldBe GroupFacts.Together(6, missing = "1, 6–8", hidden = "")
+        facts.together(emptySet(), ChapterIdentity::formatNumber) shouldBe
+            GroupFacts.Together(6, missing = "1, 6–8", hidden = "")
         // A joint upload stays while one of its groups shows
-        facts.together(setOf("B")) shouldBe GroupFacts.Together(3, missing = "1, 6–8", hidden = "4, 5.5")
+        facts.together(setOf("B"), ChapterIdentity::formatNumber) shouldBe
+            GroupFacts.Together(3, missing = "1, 6–8", hidden = "4, 5.5")
         facts.hidden(setOf("B")).map { it.first().id } shouldBe listOf(4L, 5L, 7L)
         facts.hidden(emptySet()) shouldBe emptyList()
         GroupFacts.credits(chapters.asSequence()) shouldBe mapOf("a" to 3, "b" to 5)
@@ -376,21 +365,6 @@ class UploadChoiceTest {
     fun `neighbours are said as a range`() {
         GroupCoverage.ranges(listOf(1, 3, 4, 7, 8, 9)) shouldBe "1, 3, 4, 7–9"
         GroupCoverage.ranges(emptyList()) shouldBe ""
-    }
-
-    // The reader
-
-    @Test
-    fun `another upload opens at the same share of the chapter`() {
-        ReaderUploads.landing(page = 10, pages = 20, count = 60, own = 0) shouldBe 30
-        ReaderUploads.landing(page = 5, pages = 20, count = 10, own = 0) shouldBe 2
-        // The last page marks it read: only from the last page
-        ReaderUploads.landing(page = 18, pages = 20, count = 4, own = 0) shouldBe 2
-        ReaderUploads.landing(page = 19, pages = 20, count = 4, own = 0) shouldBe 3
-        // From the start, its own place
-        ReaderUploads.landing(page = 0, pages = 20, count = 30, own = 12) shouldBe 12
-        ReaderUploads.landing(page = 0, pages = 0, count = 30, own = 99) shouldBe 28
-        ReaderUploads.landing(page = 3, pages = 5, count = 1, own = 0) shouldBe 0
     }
 
     @Test

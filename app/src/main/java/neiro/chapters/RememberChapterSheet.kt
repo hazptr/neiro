@@ -2,6 +2,7 @@ package neiro.chapters
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -10,8 +11,8 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
 import neiro.library.SeriesKey
+import neiro.preview.ChapterLanguageDisplay
 import neiro.preview.ChapterLanguageGraph
-import neiro.preview.rememberChapterLanguageDisplay
 import neiro.story.ChapterOrderPreferences
 import neiro.story.ChapterWork
 import neiro.thumbnails.rememberChapterThumbnailsShown
@@ -181,3 +182,14 @@ internal suspend fun MangaRepository.clearFilters(manga: Manga) {
 
 private fun Iterable<String>.without(group: String): List<String> =
     filterNot { ChapterUploads.normalized(it) == ChapterUploads.normalized(group) }
+
+/** How [manga]'s chapter rows name their language, following its choice and the default. */
+@Composable
+private fun rememberChapterLanguageDisplay(manga: Manga): ChapterLanguageDisplay {
+    val context = LocalContext.current
+    val preferences = remember { context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences }
+    val key = SeriesKey.of(manga)
+    val flow = remember(key) { preferences.displayChanges(manga) }
+    val initial = remember(key) { preferences.display(manga) }
+    return flow.collectAsState(initial).value
+}

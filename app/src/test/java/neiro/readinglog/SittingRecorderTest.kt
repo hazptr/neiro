@@ -37,6 +37,7 @@ import neiro.chapters.LockedFilterPreferences
 import neiro.db.TestDatabase
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
+import neiro.uploads.SeriesListFilter
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -145,12 +146,12 @@ class SittingRecorderTest {
     ) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
-        mockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
+        mockkObject(SeriesListFilter, LockedFilterPreferences.Companion)
         var model: Job? = null
         try {
             val lockedFilter = mockk<LockedFilterPreferences> { every { filter(any()) } returns TriState.DISABLED }
             every { LockedFilterPreferences.instance } returns lockedFilter
-            every { ChapterListFilter.Settings.of(any()) } returns
+            every { SeriesListFilter.of(any()) } returns
                 ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
             coEvery { anyConstructed<ChapterLoader>().loadChapter(any()) } answers {
                 val chapter = firstArg<ReaderChapter>()

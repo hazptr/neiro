@@ -122,7 +122,7 @@ class UploadChoice(
 }
 
 /** Whether the source serves this chapter now: not locked, nor scheduled for later than [now]. */
-internal fun Chapter.isReadable(now: Instant = Clock.System.now()): Boolean = when (val access = contentAccess) {
+fun Chapter.isReadable(now: Instant = Clock.System.now()): Boolean = when (val access = contentAccess) {
     ContentAccess.Open, ContentAccess.Unlocked -> true
     ContentAccess.Locked -> false
     is ContentAccess.Scheduled -> access.unlockAt <= now

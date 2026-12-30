@@ -1,22 +1,9 @@
 package neiro.uploads
 
-import android.app.Application
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import mihon.core.metro.metroGraph
-import neiro.chapters.LockedFilterPreferences
-import neiro.downloads.NotOnSource
 import neiro.preview.ChapterLanguageFilter
-import neiro.preview.ChapterLanguagePreferences
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.manga.model.Manga
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import kotlin.time.Instant
 
 /**
@@ -28,7 +15,7 @@ object ChapterListFilter {
     /**
      * What the filter reads for one title: its [hiddenLanguages], its uploads [mode] and group [order] (its own or the
      * defaults), and, only for One per chapter, the URLs of its rows kept after the source dropped them ([keptUrls]),
-     * its [picks] and where its [downloads] are. Equal settings filter alike, so a state holding them changes when they
+     * its [picks] and which of some chapters are [downloads]. Equal settings filter alike, so a state holding them changes when they
      * do. The Locked filter is one of Mihon's kind, applied after these and in no count: [locked] and when a chapter last
      * opened under it ([openedAt]) are here for such a state alone.
      */
@@ -39,7 +26,7 @@ object ChapterListFilter {
         val order: List<String>,
         val keptUrls: Set<String>,
         val picks: List<UploadPick> = emptyList(),
-        val downloads: SeriesDownloads? = null,
+        val downloads: ((List<Chapter>) -> Set<Long>)? = null,
         val locked: TriState = TriState.DISABLED,
         val openedAt: Instant? = null,
     ) {
@@ -52,26 +39,13 @@ object ChapterListFilter {
             hiddenLanguages.isNotEmpty() || (hasCopies && mode == ChapterUploads.Mode.ONE_PER_CHAPTER)
 
         companion object {
-            /** [manga]'s settings as they read now. */
-            fun of(manga: Manga): Settings {
-                val uploads = ChapterUploadsPreferences.instance
-                return from(
-                    hiddenLanguages = ChapterLanguagePreferences.instance.hidden(manga).get(),
-                    mode = uploads.effectiveMode(manga),
-                    order = uploads.effectiveOrder(manga),
-                    picks = uploads.picks(manga).get(),
-                    downloads = SeriesDownloads.of(manga),
-                    kept = { NotOnSource.kept(manga).keys },
-                ).copy(locked = LockedFilterPreferences.instance.filter(manga))
-            }
-
             /** The settings of a title in [mode]; [kept] is read only for One per chapter. */
             fun from(
                 hiddenLanguages: Set<String>,
                 mode: ChapterUploads.Mode,
                 order: List<String>,
                 picks: List<UploadPick> = emptyList(),
-                downloads: SeriesDownloads? = null,
+                downloads: ((List<Chapter>) -> Set<Long>)? = null,
                 kept: () -> Set<String>,
             ): Settings {
                 val one = mode == ChapterUploads.Mode.ONE_PER_CHAPTER
@@ -151,7 +125,7 @@ object ChapterListFilter {
             picks = settings.picks,
             keepId = keepId,
             kept = kept,
-            downloaded = { settings.downloads?.of(it).orEmpty() },
+            downloaded = { settings.downloads?.invoke(it).orEmpty() },
         ).of(SameChapter.cells(chapters, kept))
     }
 
@@ -160,20 +134,8 @@ object ChapterListFilter {
         val hidden = list(items.map(chapterOf), settings, keepId).hidden
         return if (hidden.isEmpty()) items else items.filterNot { chapterOf(it).id in hidden }
     }
-
-    /** [apply] by [manga]'s settings as they read now ([Settings.of]), for callers without a snapshot. */
-    fun <T> apply(items: List<T>, manga: Manga, keepId: Long? = null, chapterOf: (T) -> Chapter): List<T> =
-        apply(items, Settings.of(manga), keepId, chapterOf)
-
-    fun <T> apply(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> =
-        apply(items.toList(), Settings.of(manga), chapterOf = chapterOf).asSequence()
-
-    /**
-     * The series [mangaId]'s [Settings], at once and again whenever one changes (its languages, mode, group order and
-     * picks, the default mode and preferred groups), for the series screen's state.
-     */
-    fun settings(mangaId: Long): Flow<Settings> = flow {
-        val manga = Injekt.get<Application>().metroGraph<ChapterUploadsGraph>().mangaRepository.getMangaById(mangaId)
-        emitAll(ChapterUploadsPreferences.instance.changes().map { Settings.of(manga) }.distinctUntilChanged())
-    }
 }
+
+/** How many chapters a list has, and how many of them are read and bookmarked. */
+@Immutable
+data class ChapterCounts(val total: Long, val read: Long, val bookmarked: Long)

@@ -1,0 +1,32 @@
+// Neiro's rules for a series' chapters and uploads. Never needs app: what it takes of it is handed in
+plugins {
+    alias(mihonx.plugins.android.library)
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.kotlin.serialization)
+}
+
+apply(from = "../testing/tests.gradle.kts")
+
+android {
+    namespace = "neiro.series"
+}
+
+kotlin {
+    compilerOptions {
+        optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
+    }
+}
+
+dependencies {
+    api(projects.domain)
+    implementation(projects.core.common)
+
+    implementation(libs.bundles.serialization)
+
+    compileOnly(platform(libs.androidx.compose.bom))
+    compileOnly(libs.androidx.compose.runtimeAnnotation)
+
+    testImplementation(projects.neiro.testing)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}

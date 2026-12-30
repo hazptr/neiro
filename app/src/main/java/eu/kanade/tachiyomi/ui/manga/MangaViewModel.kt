@@ -226,7 +226,7 @@ class MangaViewModel(
             .distinctUntilChanged(),
         downloadCache.changes.pausedWhileUnsubscribed(),
         downloadManager.queueState.pausedWhileUnsubscribed(),
-        neiro.uploads.ChapterListFilter.settings(mangaId),
+        neiro.uploads.SeriesListFilter.settings(mangaId),
     ) { (manga, chapters), _, _, listFilter ->
         val source = sourceManager.getOrStub(manga.source)
         MangaAndChapters(
