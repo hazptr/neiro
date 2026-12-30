@@ -223,7 +223,9 @@ class ChapterFiles(
                 .ifEmpty { provider.validNames(chapter).mapNotNull(find) }
         }.distinctBy { it.uri }
         if (found.isEmpty()) return emptyMap()
-        val names = found.mapNotNullTo(HashSet()) { it.name }
+        // Asked once each: a file may have to look it up
+        val byName = found.groupBy { it.name.orEmpty() }
+        val names = byName.keys
         val files = look(manga, names)
         // What waited to be deleted while its series moved to another address has the old one
         val series = db.query("SELECT source_id, remote_url FROM manga WHERE id = ?", manga.id) {
@@ -232,7 +234,7 @@ class ChapterFiles(
         return chapters.associateWith { chapter ->
             val theirs = files.of(chapter.url, names) { provider.validNames(chapter).toList() }
                 .filter { name -> series.any { files.isOpenTo(name, it) } }
-            found.filter { it.name in theirs }
+            theirs.flatMap(byName::getValue)
         }.filterValues { it.isNotEmpty() }
     }
 
