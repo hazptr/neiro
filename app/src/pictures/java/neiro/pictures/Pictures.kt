@@ -62,7 +62,7 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
         SHORT(360, 800, isPage = true),
         SHORT3(360, 800, bar = 48, isPage = true),
 
-        /** A phone on its side, only for the popups under the cover. */
+        /** A phone on its side, only for those in [turned]. */
         TURNED(914, 411),
     }
 
@@ -80,7 +80,7 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
 
     /** Whether [screen] is drawn so. */
     fun isOf(screen: String): Boolean = when {
-        size == Size.TURNED -> screen in popups
+        size == Size.TURNED -> screen in turned
         size.isPage -> screen in pages && !isDark && font < 2f
         else -> true
     }

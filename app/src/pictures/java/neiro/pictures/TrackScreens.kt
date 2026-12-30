@@ -104,16 +104,16 @@ internal fun waiting(vararg on: Long, isWorking: Boolean = false, isListed: Bool
     return TrackState.Tracked(listOf(first) + tracks.drop(1), first, ListStatus.READING, points = null, canUndo = true)
 }
 
-/** The series' page with its tracking in [state], and [popup] open. */
+/** The series' page with its tracking in [state], and [popup] open, which [came by itself][isUnasked] or not. */
 @Composable
-internal fun Tracks(state: TrackState, popup: TrackPopup? = null) = LoggedIn(listOf(1, 2)) {
+internal fun Tracks(state: TrackState, popup: TrackPopup? = null, isUnasked: Boolean = false) = LoggedIn(listOf(1, 2)) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val model = storyOf(Shelf.reading.id)
     val page = remember {
         val tracking = context.metroGraph<AutoTrackingGraph>().seriesTrackings.of(Shelf.reading.id, scope)
         PageTracking(tracking, context.appGraph.trackerManager, scope, MutableStateFlow(state)).also { page ->
-            popup?.let { page.open(it, isUnasked = false) }
+            popup?.let { page.open(it, isUnasked) }
         }
     }
     LaunchedEffect(model.isKnown) { model.tracking = page }

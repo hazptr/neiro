@@ -68,6 +68,7 @@ import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.TrackScoreSelector
@@ -162,6 +163,7 @@ import neiro.story.clockHeight
 import neiro.story.seriesStart
 import neiro.story.text
 import neiro.track.Adding
+import neiro.track.AutoTracking
 import neiro.track.LibraryRun
 import neiro.track.ListStatus
 import neiro.track.Lookup
@@ -243,6 +245,22 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-status" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) },
     "track-score" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) },
     "track-score-new" to { Tracks(tracked(2, 1), TrackPopup.Score) },
+    "track-same-black" to
+        { Black { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(oneFound.match, listOf(2))) } },
+    "track-status-black" to
+        { Black { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) } },
+    "track-score-black" to { Black { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) } },
+    // On a phone the taps are on Show, which is only to work under the popup that came by itself, and on the title
+    "track-score-tapped" to { Tapped(0.3f, 0.83f) { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) } },
+    "track-same-tapped" to {
+        Tapped(0.3f, 0.875f) {
+            val popup = TrackPopup.Same(oneFound.match, listOf(2))
+            Tracks(TrackState.Untracked(lookup = oneFound), popup, isUnasked = true)
+        }
+    },
+    "track-status-tapped" to {
+        Tapped(0.5f, 0.305f) { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) }
+    },
     "match" to { Sheet { Matches(MatchList.Results.Found(allFound)) } },
     "match-tracker" to { Sheet { Matches(MatchList.Results.Found(allFound), on = 2) } },
     "match-searching" to { Sheet { Matches(MatchList.Results.Searching) } },
@@ -267,6 +285,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "opening-50" to { Opening(p = 0.5f) },
     "opening-plain-50" to { Opening(p = 0.5f, hasBanner = false) },
     "setup" to { SetupFirst(onStart = {}, isEmpty = true, apps = emptyList()) },
+    "setup-black" to { Black { SetupFirst(onStart = {}, isEmpty = true, apps = emptyList()) } },
     "setup-found" to { SetupFirst(onStart = {}, isEmpty = true, apps = likeApps) },
     "setup-library" to { SetupFirst(onStart = {}, isEmpty = false, apps = emptyList()) },
     "restore-running" to { Restoring(RestoreStage.RUNNING, RestoreProgress(0.42f, minutesLeft = 6)) },
@@ -354,11 +373,16 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings-tracking-new" to { LoggedIn(listOf(1, 2)) { SettingsTrackingScreen.Content() } },
     "settings-tracking-rows" to { TrackingRows() },
     "question-mangabaka" to { Question(TrackingQuestion.MangaBaka) },
-    "question-library" to { Question(TrackingQuestion.Library(listOf("AniList"), count = 52)) },
-    "question-library-more" to {
-        Question(TrackingQuestion.Library(listOf("MyAnimeList", "Anime-Planet"), count = 1238))
-    },
-    "question-library-uncounted" to { Question(TrackingQuestion.Library(listOf("AniList"), count = null)) },
+    "question-mangabaka-black" to { Black { Question(TrackingQuestion.MangaBaka) } },
+    "question-library" to { Library(count = 52) },
+    "question-library-black" to { Black { Library(count = 52) } },
+    "question-library-one" to { Library(count = 1) },
+    "question-library-long" to { Library(count = 1, series = listOf(Shelf.long)) },
+    "question-library-three" to { Library(count = 3, series = listOf(Shelf.reading, Shelf.long, Shelf.series(4))) },
+    "question-library-many" to { Library(count = 1238, names = listOf("MyAnimeList", "Anime-Planet")) },
+    "question-library-still" to { Library(count = 52, goesOn = false) },
+    "question-library-none" to { Library(count = 0) },
+    "question-library-uncounted" to { Library(count = null) },
     "reader" to { Reader() },
 )
 
@@ -477,6 +501,36 @@ private fun Tab(tab: TopLevelRoute, need: Need? = null, content: Screen) {
 
 @Composable
 private fun Question(question: TrackingQuestion) = TrackingQuestionPage(question) {}
+
+/** The question about the library with [count] series in it, null before they are counted. */
+@Composable
+private fun Library(
+    count: Int?,
+    names: List<String> = listOf("AniList"),
+    goesOn: Boolean = true,
+    series: List<Manga> = (0..11).map(Shelf::series),
+) = Question(TrackingQuestion.Library(names, goesOn, count?.let { AutoTracking.Found(it, series.take(it)) }))
+
+/** On pure black, where it is dark. */
+@Composable
+private fun Black(content: Screen) = TachiyomiTheme(amoled = true, content = content)
+
+/** After a tap this far across and down the screen. */
+@Composable
+private fun Tapped(across: Float, down: Float, content: Screen) {
+    val view = LocalView.current
+    Box {
+        content()
+        Later {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, view.width * across, view.height * down, 0)
+                view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+    }
+}
 
 /** Logged in to two trackers, with a yes to both questions. */
 @Composable
@@ -737,8 +791,8 @@ private fun FactLineOf(
 /** Those made to fit a phone without scrolling. */
 internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.toSet()
 
-/** Those that open over a page, which on its side has little room for them. */
-internal val popups = setOf("track-same", "track-same-long", "track-status", "track-score")
+/** Those a phone on its side has little room for: what opens over a page, and the question with covers. */
+internal val turned = setOf("track-same", "track-same-long", "track-status", "track-score", "question-library")
 
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
 private val homeReading =
