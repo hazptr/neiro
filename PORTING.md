@@ -90,6 +90,26 @@ After the merge:
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
+## What to run when
+
+Times are with Gradle already running, on a machine with 16 threads that also does other things.
+
+| When | What | Time |
+|---|---|---|
+| While working | `./gradlew :app:testDebugUnitTest --tests '*SomeTest'` | 20 s after a change in `app`, 6 s after one in the test only |
+| The same in `:domain` | `./gradlew :domain:testDebugUnitTest --tests '*SomeTest'` | 4 s, so a rule that needs nothing of `app` is better off there |
+| Before a commit | `./gradlew spotlessApply testDebugUnitTest` | 1 min |
+| Before a merge | the same, then `./gradlew strict neiroLint` and `git diff --exit-code -- strict/baseline.txt` | 2 to 3 min more |
+
+- The tests of `app` run in up to four processes, each with 512 MB. Within one they run after each other, as they change
+  the app's objects and statics.
+- What a test mocks of those is taken back once its class is over (`neiro.UnmockAfterClass`). Don't do it after each
+  test: that took longer than most tests.
+- A test that sets the main dispatcher ends all it started before it resets it. What still runs fails whichever test
+  comes next.
+- Don't wait in real time: `runTest`, or a time handed in as in `DownloadQueue.lookTime`. A test that waits for more than a
+  minute fails.
+
 ## Where Neiro touches Mihon
 
 The changes inside Mihon's files, so a conflict is quick to place:
