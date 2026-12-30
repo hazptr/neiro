@@ -47,6 +47,9 @@ class LibraryTray(
 
     /** Whether any is open, or still closing. */
     val isThere: Boolean get() = model.state.trays.isNotEmpty()
+
+    /** The series whose tray is open. */
+    val openId: Long? get() = model.state.openId
     val isMoving: Boolean get() = model.state.isMoving
 
     /** While trays move, how much there is after the list's end, in pixels: the height of an item [TrayState.END]. */

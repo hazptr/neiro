@@ -731,7 +731,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   once Home shows (`LibraryAhead`), so the list is there before the tab is opened.
   Covers keep their places while some are selected or a tray is open: `LibraryViewModel` has `heldOrder:
   neiro.library.HeldOrder` as a constructor parameter, its `library` flow a `.combine(heldOrder.holds(selection))` before
-  `flowOn`, and `LibraryData.asked` what the user searches and filters by, as another list is sorted anew. The state has the order
+  `flowOn`, and `LibraryData.asked` what the user searches and filters by, as another list is sorted anew. `getFavoritesFlow()`
+  goes through `heldOrder.sinceReturn`, whose count of returns to an open tray is in `asked` too. The state has the order
   shown, so range select, select all and the scroller go by it.
   `LibraryTab`'s change-category `onConfirm` ends with `sayMoved`. `DeleteLibraryMangaDialog` starts with its box ticked
   when it is the only one.

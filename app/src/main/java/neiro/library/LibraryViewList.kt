@@ -130,10 +130,16 @@ internal fun LibraryViewList(
         val isList = displayMode == LibraryDisplayMode.List
         // The end of a search keeps to what it found
         if (search == searched) {
-            val isAtStart = if (isList) listState.staysAtStart() else gridState.staysAtStart()
-            // A tray in the list counts as a place too
-            val isPlain = sort == sorted && tray?.isThere != true
-            if (!isAtStart && isPlain) TrayRows.of(if (isList) listState else gridState).staysInSight(items)
+            val rows = TrayRows.of(if (isList) listState else gridState)
+            val open = tray?.openId?.takeIf { id -> rows.shown.any { it.key == id } }
+            if (open != null) {
+                rows.staysInSight(items, open)
+            } else {
+                val isAtStart = if (isList) listState.staysAtStart() else gridState.staysAtStart()
+                // A tray in the list counts as a place too
+                val isPlain = sort == sorted && tray?.isThere != true
+                if (!isAtStart && isPlain) rows.staysInSight(items)
+            }
         }
         sorted = sort
         onDispose {}
@@ -310,10 +316,10 @@ internal fun LibraryViewList(
 }
 
 /** The list stays where it is as its series change places, also when its first one goes far away ([HeldOrder.anchor]). */
-private fun TrayRows.staysInSight(items: List<LibraryItem>) {
+private fun TrayRows.staysInSight(items: List<LibraryItem>, open: Long? = null) {
     val seen = shown.filter { it.key is Long }
     val sorted = items.map { it.id }
-    val stays = HeldOrder.anchor(seen.map { it.key as Long }, sorted) ?: return
+    val stays = HeldOrder.anchor(seen.map { it.key as Long }, sorted, open) ?: return
     put(sorted.indexOf(stays), -seen.first { it.key == stays }.top)
 }
 

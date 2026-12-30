@@ -154,10 +154,10 @@ class LibraryViewModel(
     private val library = combine(
         neiro.library.typed(searchQuery),
         views.of(getCategories),
-        getFavoritesFlow(),
+        heldOrder.sinceReturn(getFavoritesFlow()),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         updateFilter.with(getLibraryItemPreferencesFlow()),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), (itemPreferences, updates) ->
+    ) { searchQuery, categories, (returns, favorites), (tracksMap, trackingFilters), (itemPreferences, updates) ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
@@ -180,7 +180,7 @@ class LibraryViewModel(
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
             isLibraryEmpty = favorites.isEmpty(),
-            asked = listOf(searchQuery.orEmpty(), trackingFilters, itemPreferences, updates.asked),
+            asked = listOf(searchQuery.orEmpty(), trackingFilters, itemPreferences, updates.asked, returns),
         )
     }
         .distinctUntilChanged()

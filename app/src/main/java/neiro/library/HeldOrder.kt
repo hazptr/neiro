@@ -7,11 +7,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
 import neiro.tray.LibraryTray
 import tachiyomi.domain.category.model.Category
@@ -21,6 +25,7 @@ import kotlin.math.abs
  * Keeps the library's series in their places while some are selected or a tray is open: new ones go to the end. The sorted
  * order is back when that is over, or at once when the user asks for another list.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Inject
 class HeldOrder {
 
@@ -32,6 +37,16 @@ class HeldOrder {
             selected.isNotEmpty() || (hasTray && isSeen)
         }
             .distinctUntilChanged()
+
+    /**
+     * What [library] has, with how often the app came back to an open tray, which goes into what is asked by: the library is
+     * read anew then, and that first list, with what an update brought meanwhile, comes sorted. The order stays from there on.
+     */
+    fun <T> sinceReturn(library: Flow<T>, isSeen: Flow<Boolean> = isAppSeen()): Flow<Pair<Int, T>> = isSeen
+        .filter { it }
+        .scan(0) { returns, _ -> if (hasTray.value) returns + 1 else returns }
+        .distinctUntilChanged()
+        .flatMapLatest { returns -> library.map { returns to it } }
 
     /** Tells of the trays in the library. The covers go to their places only when the last has closed. */
     @Composable
@@ -72,10 +87,15 @@ class HeldOrder {
 
         /**
          * Which of the series in sight, [seen], stays where it is as the order becomes [sorted]: null for the first, which the list
-         * keeps to by itself. That one may be among the few that go elsewhere, and the list would go with it.
+         * keeps to by itself. That one may be among the few that go elsewhere, and the list would go with it. With a tray it is
+         * the series that is [open].
          */
-        fun anchor(seen: List<Long>, sorted: List<Long>): Long? {
+        fun anchor(seen: List<Long>, sorted: List<Long>, open: Long? = null): Long? {
             val places = seen.map { sorted.indexOf(it) }
+            if (open != null) {
+                val at = seen.indexOf(open)
+                return open.takeIf { at >= 0 && places[at] >= 0 && places[at] - at != places[0] }
+            }
             if (places.isEmpty() || places[0] < 0) return null
             val ways = places.mapIndexedNotNull { at, place -> if (place < 0) null else at to place - at }
                 .sortedBy { it.second }

@@ -1,12 +1,21 @@
 package neiro.library
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.category.model.Category
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HeldOrderTest {
 
     private val order = HeldOrder()
@@ -57,6 +66,63 @@ class HeldOrderTest {
         order.hasTray.value = true
         order.holds(MutableStateFlow(emptySet()), MutableStateFlow(true)).first() shouldBe true
         order.holds(MutableStateFlow(emptySet()), MutableStateFlow(false)).first() shouldBe false
+    }
+
+    @Test
+    fun `back at a tray, the first list since is sorted and later ones are held`() = runTest(
+        UnconfinedTestDispatcher(),
+    ) {
+        val stored = MutableStateFlow(listOf(1L, 2, 3))
+        val isRead = MutableStateFlow(true)
+        val isSeen = MutableStateFlow(true)
+        var shown = emptyList<Long>()
+        // As in the library: what is stored is read again only a while after the return
+        val library = stored.map { list -> list.also { isRead.first { it } } }
+        backgroundScope.launch {
+            order.sinceReturn(library, isSeen).distinctUntilChanged()
+                .combine(order.holds(MutableStateFlow(emptySet()), isSeen)) { (returns, list), holds ->
+                    order.order(mapOf(view(1) to list), returns, holds).values.single()
+                }
+                .collect { shown = it }
+        }
+        fun leave(update: () -> Unit) {
+            isSeen.value = false
+            isRead.value = false
+            update()
+            isSeen.value = true
+            isRead.value = true
+        }
+        order.hasTray.value = true
+        stored.value = listOf(3L, 1, 2)
+        shown shouldBe listOf(1L, 2, 3)
+        leave { stored.value = listOf(2L, 3, 1) }
+        shown shouldBe listOf(2L, 3, 1)
+        stored.value = listOf(1L, 2, 3)
+        shown shouldBe listOf(2L, 3, 1)
+
+        // Nothing new meanwhile
+        leave {}
+        shown shouldBe listOf(1L, 2, 3)
+        stored.value = listOf(3L, 1, 2)
+        shown shouldBe listOf(1L, 2, 3)
+    }
+
+    @Test
+    fun `without a tray the library isn't read anew`() = runTest(UnconfinedTestDispatcher()) {
+        val isSeen = MutableStateFlow(true)
+        var reads = 0
+        backgroundScope.launch { order.sinceReturn(flow<Unit> { reads++ }, isSeen).collect() }
+        isSeen.value = false
+        isSeen.value = true
+        reads shouldBe 1
+    }
+
+    @Test
+    fun `with a tray the list keeps to its series`() {
+        HeldOrder.anchor(listOf(5, 6, 7), listOf(5L, 1, 2, 3, 4, 6, 7, 8), open = 7) shouldBe 7
+        HeldOrder.anchor(listOf(5, 6, 7), listOf(6L, 7, 1, 2, 5), open = 5) shouldBe null
+        HeldOrder.anchor(listOf(5, 6, 7), listOf(1L, 5, 6, 7), open = 6) shouldBe null
+        HeldOrder.anchor(listOf(5, 6, 7), listOf(1L, 5, 6), open = 7) shouldBe null
     }
 
     @Test
