@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import neiro.data.db.NeiroDb
 import neiro.place.Place
 import org.junit.jupiter.api.Test
@@ -20,6 +21,8 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class SeriesAheadTest {
@@ -91,10 +94,10 @@ class SeriesAheadTest {
 
     @Test
     fun `it is over after a while, and a series that is gone stops nothing`(): Unit = runBlocking {
+        ahead.freshTime = 200.milliseconds
         ahead.of(1).shouldNotBeNull()
         ahead.justRead(1).shouldNotBeNull()
-        delay(3300)
-        ahead.justRead(1).shouldBeNull()
+        withTimeout(5.seconds) { while (ahead.justRead(1) != null) delay(10) }
         coEvery { mangas.getMangaById(1) } throws NullPointerException()
         ahead.of(1).shouldBeNull()
     }

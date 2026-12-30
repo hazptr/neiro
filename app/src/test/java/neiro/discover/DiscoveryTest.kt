@@ -16,6 +16,7 @@ import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
@@ -40,6 +41,7 @@ class DiscoveryTest {
             isUsable = { it !in unusable },
             isHidden = { it.id in hidden },
             now = { now },
+            pause = 50.milliseconds,
         )
     }
 

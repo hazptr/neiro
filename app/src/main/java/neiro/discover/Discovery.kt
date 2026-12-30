@@ -42,6 +42,7 @@ import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -91,6 +92,8 @@ class Discovery internal constructor(
     /** Whether the user took a series off Home. */
     private val isHidden: (Manga) -> Boolean,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** Between two reads, however often something changes. */
+    private val pause: Duration = 2.seconds,
 ) {
 
     @Inject
@@ -164,7 +167,7 @@ class Discovery internal constructor(
                     logcat(LogPriority.ERROR, e) { "Discover: reading failed" }
                     if (suggestions.value == null) send(emptyList())
                 }
-                delay(PAUSE)
+                delay(pause)
             }
         } finally {
             history.close()
@@ -245,7 +248,6 @@ class Discovery internal constructor(
     internal companion object {
         /** Series read within this lead to suggestions. */
         private val RECENT = 90.days
-        private val PAUSE = 2.seconds
         private val SERIES_PAUSE = 30.seconds
 
         /** The column after [RelatedTitlesStore.MANGA_SELECT]. */

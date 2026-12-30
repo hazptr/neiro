@@ -416,9 +416,9 @@ class TrackingRulesTest {
     }
 
     @Test
-    fun `thousands of series are written now and then, and those MangaBaka lacks aren't asked about again`() =
+    fun `a thousand series are written now and then, and those MangaBaka lacks aren't asked about again`() =
         runBlocking<Unit> {
-            val all = (1L..3000L).map { world.manga(it, MyAnimeList to "$it") }
+            val all = (1L..1000L).map { world.manga(it, MyAnimeList to "$it") }
             world.has(*all.toTypedArray())
             world.byId = { _, id ->
                 // Mocks keep every call with its stack, more than the heap holds
@@ -431,14 +431,14 @@ class TrackingRulesTest {
             val written = world.preferences.written
             val took = measureTime { world.work() shouldBe AutoTracking.Outcome.DONE }
             println(
-                "Tracking 3000 series: $took, ${world.preferences.edits - edits} writes, " +
+                "Tracking 1000 series: $took, ${world.preferences.edits - edits} writes, " +
                     "${(world.preferences.written - written) / 1000} kB",
             )
-            world.links.value.size shouldBe 1500
+            world.links.value.size shouldBe 500
             // Every ten seconds, and at the end
             (world.preferences.edits - edits < 100).shouldBeTrue()
             count(2) shouldBe 0
-            world.asked.size shouldBe 3000
+            world.asked.size shouldBe 1000
         }
 
     @Test

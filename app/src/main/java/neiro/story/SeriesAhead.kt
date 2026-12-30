@@ -22,6 +22,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Reads a series while the finger is still on its cover, so its page has it with the first frame. What reads it for good
@@ -38,8 +39,11 @@ class SeriesAhead(
     /** [shown] are the chapters without the groups the reader hid, [all] with them. */
     class Read(val manga: Manga, val shown: List<Chapter>, val all: List<Chapter>, val stand: SeriesStand)
 
-    /** A [read] and when it is [over]: once anything of it changed, and always after [FRESH_MS]. */
+    /** A [read] and when it is [over]: once anything of it changed, and always after [freshTime]. */
     private class Held(val mangaId: Long, val over: CompletableDeferred<Unit>, val read: Deferred<Read?>)
+
+    /** Replaced by tests. */
+    internal var freshTime = 3.seconds
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -97,7 +101,7 @@ class SeriesAhead(
         held = new
         scope.launch {
             // The page has its own by then
-            withTimeoutOrNull(FRESH_MS) { over.await() }
+            withTimeoutOrNull(freshTime) { over.await() }
             over.complete(Unit)
             listener.close()
             if (held === new) held = null
@@ -107,6 +111,5 @@ class SeriesAhead(
 
     private companion object {
         const val READ_MS = 1000L
-        const val FRESH_MS = 3000L
     }
 }

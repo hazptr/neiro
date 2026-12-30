@@ -11,8 +11,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -26,6 +24,8 @@ import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -59,9 +59,6 @@ class RestoreAgainTest {
     @AfterEach
     fun tearDown() {
         restore.cancel()
-        unmockkObject(BackupRestoreWorker.Companion)
-        unmockkStatic("eu.kanade.tachiyomi.util.system.WorkManagerExtensionsKt")
-        unmockkStatic(Uri::class)
     }
 
     private fun uri(name: String) = uris.computeIfAbsent(name) {
@@ -73,7 +70,6 @@ class RestoreAgainTest {
 
     private fun awaitStopped() = runBlocking {
         withTimeout(5.seconds) { while (stage.get() != "STOPPED") delay(5.milliseconds) }
-        delay(50.milliseconds)
     }
 
     private val some = RestoreOptions(appSettings = false, sourceSettings = false)
@@ -86,7 +82,8 @@ class RestoreAgainTest {
         restart()
         every { files.lasting(any()) } answers { uri("copy") }
         restore.again()
-        verify(timeout = 5_000, exactly = 1) { BackupRestoreWorker.start(work, uri("copy"), some, any()) }
+        verify(timeout = 5_000) { BackupRestoreWorker.start(work, uri("copy"), some, any()) }
+        verify(exactly = 1) { BackupRestoreWorker.start(any(), any(), any(), any()) }
         verify(exactly = 2) { files.lasting(uri("shared")) }
     }
 
@@ -95,15 +92,20 @@ class RestoreAgainTest {
         restore.start(uri("before"), RestoreOptions())
         verify(timeout = 5_000) { BackupRestoreWorker.start(work, uri("before"), RestoreOptions(), any()) }
         restore.cancel()
+        val isCopying = CountDownLatch(1)
+        val isCopied = CountDownLatch(1)
         every { files.lasting(any()) } answers {
-            Thread.sleep(300)
+            isCopying.countDown()
+            isCopied.await(5, TimeUnit.SECONDS) shouldBe true
             firstArg()
         }
         restore.start(uri("slow"), some)
-        Thread.sleep(100)
+        isCopying.await(5, TimeUnit.SECONDS) shouldBe true
         restore.cancel()
         restore.again()
-        verify(timeout = 5_000, exactly = 1) { BackupRestoreWorker.start(work, uri("slow"), some, any()) }
+        isCopied.countDown()
+        verify(timeout = 5_000) { BackupRestoreWorker.start(work, uri("slow"), some, any()) }
+        verify(exactly = 1) { BackupRestoreWorker.start(work, uri("slow"), any(), any()) }
         verify(exactly = 1) { BackupRestoreWorker.start(work, uri("before"), any(), any()) }
     }
 

@@ -31,12 +31,12 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -135,8 +136,9 @@ class DownloadQueueTest {
             it.connectionChanges = { connectionChanges }
             it.activeNetwork = { network }
             it.checkConnection = { onCheck() }
-            it.checkTime = 100.milliseconds
-            it.settleTime = 100.milliseconds
+            it.lookTime = 10.milliseconds
+            it.checkTime = 30.milliseconds
+            it.settleTime = 30.milliseconds
             it.freeSpace = { free }
             it.isMoveStuck = { isMoveStuck }
             it.notes = mockk(relaxed = true)
@@ -218,15 +220,15 @@ class DownloadQueueTest {
 
     @AfterEach
     fun tearDown() {
-        scopes.forEach { it.cancel() }
-        unmockkObject(DiskUtil, DownloadWorker.Companion)
+        // What still runs would go on with the main thread gone, or with the next test's
+        runBlocking { withTimeout(5.seconds) { scopes.forEach { it.coroutineContext.job.cancelAndJoin() } } }
         DownloadLocation.isGone = { false }
         DownloadLocation.isMoving = { false }
         Dispatchers.resetMain()
     }
 
     private suspend fun until(condition: () -> Boolean) = withTimeout(10.seconds) {
-        while (!condition()) delay(5.milliseconds)
+        while (!condition()) delay(1.milliseconds)
     }
 
     @Test
@@ -291,8 +293,8 @@ class DownloadQueueTest {
     fun `work started before the queue is restored waits for it`() = runBlocking<Unit> {
         val restoring = CompletableDeferred<Unit>()
         val app = App(left = listOf(download(1))) { restoring.await() }
-        val work = async(Dispatchers.Default) { app.run() }
-        delay(100.milliseconds)
+        val work = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { app.run() }
+        work.isActive shouldBe true
         restoring.complete(Unit)
         work.await() shouldBe Result.success()
         app.states shouldBe emptyMap()
@@ -467,8 +469,8 @@ class DownloadQueueTest {
         suspend fun started(action: suspend (DownloadManager) -> Unit): App {
             val restoring = CompletableDeferred<Unit>()
             val app = App(left = listOf(download(1))) { restoring.await() }
-            val tapped = async(Dispatchers.Default) { action(app.manager) }
-            delay(100.milliseconds)
+            val tapped = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { action(app.manager) }
+            tapped.isActive shouldBe true
             restoring.complete(Unit)
             withTimeout(5.seconds) { tapped.await() }
             return app
@@ -706,15 +708,15 @@ class DownloadQueueTest {
             app.queue.settleTime = 10.seconds
             connection = NONE
             app.stop = QueueWork.End.CONNECTION
-            val work = async(Dispatchers.Default) { app.work().run() }
-            delay(200.milliseconds)
+            // Up to its wait for the connection
+            val work = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { app.work().run() }
+            work.isActive shouldBe true
             app.isStopped = true
             work.cancelAndJoin()
             restarts shouldBe 1
             app.isStopped = false
             app.queue.settleTime = 1.seconds
-            val next = async(Dispatchers.Default) { app.run() }
-            delay(200.milliseconds)
+            val next = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { app.run() }
             connection = WIFI
             next.await() shouldBe Result.success()
             asked.size shouldBe 1
@@ -785,8 +787,7 @@ class DownloadQueueTest {
             }
             val sights = QueueSights(manager, app.queue, app.scope)
             sights.failedAsked.value = true
-            val dropped = async(Dispatchers.Default) { sights.dropFailedAsked() }
-            delay(50.milliseconds)
+            val dropped = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { sights.dropFailedAsked() }
             sights.failedAsked.value shouldBe true
             restoring.complete(Unit)
             dropped.await()
@@ -821,9 +822,19 @@ class DownloadQueueTest {
             }, { QueueWork.End.REPLACED }, {}, { restarts++ }, true).run()
         }
         until { asked.size == 1 }
-        val next = async(Dispatchers.Default) { app.work().run() }
-        delay(200.milliseconds)
-        next.isActive shouldBe true
+        val hasBegun = CompletableDeferred<Unit>()
+        val next = async(Dispatchers.Default) {
+            QueueWork(
+                app.downloader,
+                app.queue,
+                { false },
+                { QueueWork.End.REPLACED },
+                { hasBegun.complete(Unit) },
+                { restarts++ },
+                true,
+            ).run()
+        }
+        withTimeout(5.seconds) { hasBegun.await() }
         isReplaced = true
         first.cancelAndJoin()
         app.downloader.isRunning shouldBe true

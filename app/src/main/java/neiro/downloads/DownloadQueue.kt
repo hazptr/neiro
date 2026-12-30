@@ -178,6 +178,9 @@ class DownloadQueue(
     /** How long that look can take. */
     internal var checkTime = 15.seconds
 
+    /** How often the worker looks whether it can still go on. */
+    internal var lookTime = 1.seconds
+
     /** How long it can take until the system and the app agree on a lost connection. */
     internal var settleTime = 3.seconds
 

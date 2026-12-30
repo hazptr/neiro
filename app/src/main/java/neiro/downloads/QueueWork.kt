@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * One run of the download worker: starts the downloader, stops it when it has to wait, and sees to it that the work
@@ -51,7 +50,7 @@ class QueueWork(
                 toForeground()
                 do {
                     while (wait == null && downloader.isRunning) {
-                        delay(1.seconds)
+                        delay(queue.lookTime)
                         wait = queue.network()
                         // The other chapters' turn
                         if (wait == null && queue.endOnWifi()) downloader.updateQueue { it }

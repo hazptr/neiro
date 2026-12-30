@@ -65,15 +65,11 @@ class HttpPageLoaderTest {
         withTimeout(5.seconds) { statusFlow.first { it == Page.State.Ready } }
     }
 
+    /** The pages asked for once there are [count], and no more come. */
     @IgnorableReturnValue
-    private suspend fun settled(): List<Int> {
-        withTimeout(5.seconds) {
-            var before = -1
-            while (before != asked.size) {
-                before = asked.size
-                delay(150.milliseconds)
-            }
-        }
+    private suspend fun settled(count: Int): List<Int> {
+        withTimeout(5.seconds) { while (asked.size < count) delay(1.milliseconds) }
+        delay(50.milliseconds)
         return asked.toList()
     }
 
@@ -84,18 +80,18 @@ class HttpPageLoaderTest {
     fun `the page a chapter opens on loads alone, then five at once`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled() shouldBe listOf(0)
+        settled(1) shouldBe listOf(0)
         pages[0].load()
-        settled().sorted() shouldBe (0..5).toList()
+        settled(6).sorted() shouldBe (0..5).toList()
     }
 
     @Test
     fun `the page a chapter opens on holds nothing up once it was turned`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         loader.onPageSelected(pages[1])
-        settled().sorted() shouldBe (0..4).toList()
+        settled(5).sorted() shouldBe (0..4).toList()
     }
 
     @Test
@@ -103,10 +99,10 @@ class HttpPageLoaderTest {
         streamsPages = true
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         (pages[0].downloadStream != null) shouldBe true
         pages[0].load()
-        settled()
+        settled(6)
         (1..5).all { pages[it].downloadStream != null } shouldBe true
         // Not a second copy of what is in the cache, nor of what waits
         pages[0].downloadStream shouldBe null
@@ -117,7 +113,7 @@ class HttpPageLoaderTest {
     fun `the standard viewer keeps no copy of a download`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         pages[0].downloadStream shouldBe null
     }
 
@@ -125,39 +121,39 @@ class HttpPageLoaderTest {
     fun `a slow page doesn't hold up those after it`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         pages[0].load()
-        settled()
+        settled(6)
         (2..9).forEach {
             pages[it].load()
-            settled()
+            settled(5 + it)
         }
-        settled().sorted() shouldBe (0..13).toList()
+        settled(14).sorted() shouldBe (0..13).toList()
     }
 
     @Test
     fun `scrolling on doesn't start running downloads over`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         pages[0].load()
-        settled()
+        settled(6)
         for (index in 1..2) {
             loader.onPageSelected(pages[index])
-            settled()
+            settled(6)
         }
-        settled().sorted() shouldBe (0..5).toList()
+        settled(6).sorted() shouldBe (0..5).toList()
     }
 
     @Test
     fun `a jump drops the downloads left behind`() = runBlocking<Unit> {
         val pages = open()
         loader.onPageSelected(pages[0])
-        settled()
+        settled(1)
         pages[0].load()
-        settled()
+        settled(6)
         loader.onPageSelected(pages[20])
-        settled().drop(6).sorted() shouldBe (19..23).toList()
-        pages[1].status shouldBe Page.State.Queue
+        settled(11).drop(6).sorted() shouldBe (19..23).toList()
+        withTimeout(5.seconds) { pages[1].statusFlow.first { it == Page.State.Queue } }
     }
 }
