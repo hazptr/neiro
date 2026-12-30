@@ -16,10 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import kotlinx.coroutines.delay
+import neiro.look.rememberStill
 
 /**
  * A refresh's progress line: primary on a clear track. With animations off in the system the indeterminate one never
@@ -51,8 +50,7 @@ internal fun RefreshLineIndicator(reducedMotion: Boolean, modifier: Modifier) {
  */
 @Composable
 fun RefreshLine(refreshing: Boolean, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val reducedMotion = remember { context.animatorDurationScale == 0f }
+    val reducedMotion = rememberStill()
     var shown by remember { mutableStateOf(false) }
     val strength = remember { Animatable(0f) }
     LaunchedEffect(refreshing) {

@@ -490,9 +490,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `title` (`title` copies each tab's title string). Updates and History are pages of Home under its words Reading, New
   and History (`neiro.home.HomeWords`) unless the user puts them in the bar; the tab navigator holds Mihon's own routes
   for them either way, so notifications, shortcuts and `isCurrentTab` need nothing special. All pages are in one pager,
-  so one swipe goes through the words and on to the tabs. It composes the neighbouring page during a swipe, so effects
-  that act on being shown check `neiro.home.isCurrentTab`: `UpdatesTab` wraps its `resetNewUpdatesCount`
-  `DisposableEffect` in it (one line), and `neiro.browse.BrowseHome` its snackbar effect. Title bars: `UpdateScreen`'s and
+  so one swipe goes through the words and on to the tabs. Every page may be composed while another is shown, so effects
+  that act on being shown go in `neiro.home.WhileCurrentTab`, which starts them again when the tab is back: `UpdatesTab`
+  wraps its `resetNewUpdatesCount` `DisposableEffect` in it, `LibraryTab` and `UpdatesTab` the `LaunchedEffect` that sends
+  `ShowBottomNavEvent` (a line before and after each), and `neiro.browse.BrowseHome` its snackbar effect. Title bars: `UpdateScreen`'s and
   `HistoryScreen`'s `topBar` start with `neiro.home.newHeader(...)` and `historyHeader(...)`, which draw the actions beside
   the words on Home and return false in a tab and while selecting. An action Mihon adds to one of the
   bars goes there too; New's refresh is in the list's heading (`UpdatesHeader`). Selecting in History is
@@ -511,11 +512,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
   A tab opened over another is built after the frame of the tap (`neiro.look.TabFill`), its first list from the top down over
   several frames (`ListFill`, in Neiro's scroller). The page before stays over it until it is whole (`neiro.home.TabTurn`),
   which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. A tab stays composed once it was
-  seen (`TabPager`'s `beyondViewportPageCount`), and the others are built one by one while nothing is touched
-  (`neiro.home.Quiet`). Out of sight its lifecycle is stopped: what a tab does to things outside it goes in a
-  `neiro.look.TabSeenEffect`, not a `DisposableEffect`, and it reads its flows with `collectAsStateWithLifecycle`.
-  Mihon's tabs do so far; check a changed one. A tab left while a window is open over it is built anew; one that
-  selects isn't. So nothing that grows with the library, the updates or the extensions is worked
+  seen (`TabPager`'s `beyondViewportPageCount`), and the others are built one by one while nothing is touched, typed or
+  selected (`neiro.home.Quiet`; `Quiet.goesAhead` says which: never Browse, nor one built before a series was opened).
+  Out of sight a tab does nothing. Its lifecycle is stopped, so it reads its flows with `collectAsStateWithLifecycle`;
+  Mihon's tabs do, but for a few settings in `MoreTab`, which hurt nothing: check a changed one. But what is composed goes
+  on: a loop asks `neiro.look.rememberStill` or is a `WorkingRing` (`LoadingScreen` has it in place of Material's), a
+  request asks `LocalTabSeen`, and what a tab does to things outside it goes in a `neiro.look.TabSeenEffect`, not a
+  `DisposableEffect`. A tab left while a window is open over it is taken off, or its dialog would lie over the next one,
+  and is built as it was when it is gone to; one that selects stays. A list whose first rows can change has
+  `neiro.home.StaysAtStart` (two lines and `state` in `HistoryScreenContent`), or it opens below what is new. So nothing that grows with the library, the updates or the extensions is worked
   out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
   `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
   `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.

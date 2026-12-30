@@ -55,7 +55,9 @@ import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import neiro.downloads.DownloadLocation
 import neiro.extension.ExtensionAutoUpdates
+import neiro.home.WhileCurrentTab
 import neiro.look.LocalBarScroll
+import neiro.look.LocalTabSeen
 import neiro.look.ShowOn
 import neiro.look.goesUp
 import neiro.look.lookColors
@@ -175,7 +177,10 @@ private fun BrowseHome() {
     val searchedSources = listOf(state.pinned.map { it.id }, state.hiddenSources, state.enabledLanguages)
     val namesSource = worked(query, state) { state.isNamedBy(query) } == true
     val askTitleSearch = namesSource || !liveSearch
-    LaunchedEffect(query, searchedSources, askTitleSearch) {
+    // Not for a tab left before the pause was over
+    val isSeen = LocalTabSeen.current
+    LaunchedEffect(query, searchedSources, askTitleSearch, isSeen) {
+        if (!isSeen) return@LaunchedEffect
         titleSearch.onQueryChange(query)
         if (query.isBlank() || askTitleSearch) return@LaunchedEffect
         delay(SEARCH_DEBOUNCE_MS)
@@ -185,18 +190,18 @@ private fun BrowseHome() {
     // Collected rather than keyed on, since clearing the names would cancel the snackbar showing them
     // Only on the Browse page actually open, not one the home pager shows during a swipe
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val current = neiro.home.isCurrentTab(TopLevelRoute.Browse)
-    LaunchedEffect(lifecycle, current) {
-        if (!current) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            ExtensionAutoUpdates.updated.filter { it.isNotEmpty() }.collect { names ->
-                ExtensionAutoUpdates.clearUpdated()
-                val result = snackbarHostState.showSnackbar(
-                    message = context.pluralStringResource(MR.plurals.neiro_browse_updated, names.size, names.size),
-                    actionLabel = context.stringResource(MR.strings.neiro_browse_details),
-                    duration = SnackbarDuration.Short,
-                )
-                if (result == SnackbarResult.ActionPerformed) updatedDetails = names
+    WhileCurrentTab(TopLevelRoute.Browse) {
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                ExtensionAutoUpdates.updated.filter { it.isNotEmpty() }.collect { names ->
+                    ExtensionAutoUpdates.clearUpdated()
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.pluralStringResource(MR.plurals.neiro_browse_updated, names.size, names.size),
+                        actionLabel = context.stringResource(MR.strings.neiro_browse_details),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) updatedDetails = names
+                }
             }
         }
     }

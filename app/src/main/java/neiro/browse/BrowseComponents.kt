@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.extension.StoreLabel
 import neiro.look.LookChip
+import neiro.look.WorkingRing
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookMargin
@@ -216,7 +216,7 @@ internal fun UpdateDot(modifier: Modifier = Modifier) {
 internal fun ProgressRing(step: InstallStep, size: Dp = 40.dp, icon: @Composable (Modifier) -> Unit) {
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         val idle = step.isCompleted()
-        if (!idle) CircularProgressIndicator(modifier = Modifier.size(size), strokeWidth = 2.dp)
+        if (!idle) WorkingRing(Modifier.size(size), strokeWidth = 2.dp)
         val inset by animateDpAsState(targetValue = if (idle) 0.dp else 8.dp, label = "iconInset")
         icon(Modifier.padding(inset))
     }

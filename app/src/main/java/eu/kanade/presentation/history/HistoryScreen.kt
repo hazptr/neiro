@@ -3,6 +3,7 @@ package eu.kanade.presentation.history
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -125,7 +126,10 @@ private fun HistoryScreenContent(
         UiPreferences.timeFormat(timeFormat, locale.platformLocale, is24HourSystem)
     }
 
+    val listState = rememberLazyListState()
+    neiro.home.StaysAtStart(listState, history)
     FastScrollLazyColumn(
+        state = listState,
         contentPadding = contentPadding,
         labels = neiro.scroll.historyLabels(history),
     ) {

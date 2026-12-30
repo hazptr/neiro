@@ -91,10 +91,12 @@ fun UpdatesTab() {
         }
     }
 
-    LaunchedEffect(state.selectionMode) {
-        resultBus.sendResult(
-            result = ShowBottomNavEvent(!state.selectionMode),
-        )
+    neiro.home.WhileCurrentTab(TopLevelRoute.Updates) {
+        LaunchedEffect(state.selectionMode) {
+            resultBus.sendResult(
+                result = ShowBottomNavEvent(!state.selectionMode),
+            )
+        }
     }
 
     LaunchedEffect(state.isLoading) {
@@ -107,7 +109,7 @@ fun UpdatesTab() {
         navigator.push(DownloadQueueRoute)
     }
 
-    if (neiro.home.isCurrentTab(TopLevelRoute.Updates)) {
+    neiro.home.WhileCurrentTab(TopLevelRoute.Updates) {
         DisposableEffect(Unit) {
             viewModel.resetNewUpdatesCount()
 
