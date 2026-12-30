@@ -100,8 +100,8 @@ class HeldOrderAwayFlow : Flow() {
         clock.pass(1.minutes)
         val before = height(open)
 
-        // The one the list would go along with
-        val first = order(comics).first()
+        // The one the list would go along with: the row before it is under the bar
+        val first = order(comics)[3]
         leave(1.minutes) { update(first.url, 6) }
         clock.pass(5.seconds)
         see("$open ›")
