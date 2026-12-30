@@ -3,6 +3,7 @@ package neiro.explorer
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptRow
+import neiro.downloads.Known
 import neiro.match.isUnmatched
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -48,6 +49,8 @@ data class ExplorerChapter(
     val status: ExplorerStatus,
     val bytes: Long,
     val leaves: Boolean = false,
+    /** Null unless it may be one of several chapters: then [Known.LEFT] once the user doesn't want to be asked. */
+    val unclear: Known? = null,
 ) {
     /** What the list shows: the chapter's name, else the file's without `.cbz`. */
     val title: String get() = chapter?.name ?: file.removeSuffix(".cbz")
@@ -75,6 +78,9 @@ data class ExplorerSeries(
     /** The series reads in the app: in the library, with its source installed. */
     val opens: Boolean get() = !status.orphan && manga != null
 }
+
+/** A chapter of [manga] an unclear file may be, and whether it [isDownloaded] already. */
+data class UnclearChoice(val manga: Manga, val chapter: Chapter, val isDownloaded: Boolean)
 
 /** The explorer's sort orders. */
 enum class ExplorerSort { SIZE, NAME }
@@ -138,4 +144,18 @@ object ExplorerModel {
             ExplorerSort.NAME -> chapters.sortedWith(byTitle)
         }
     }
+
+    /** The unclear files of [series] to ask about, by series and name. */
+    fun unclear(series: List<ExplorerSeries>): List<Pair<ExplorerSeries, ExplorerChapter>> =
+        sorted(series, ExplorerSort.NAME).flatMap { one ->
+            sortedChapters(
+                one.chapters.filter {
+                    it.unclear != null && it.unclear != Known.LEFT
+                },
+                ExplorerSort.NAME,
+            ).map {
+                one to
+                    it
+            }
+        }
 }

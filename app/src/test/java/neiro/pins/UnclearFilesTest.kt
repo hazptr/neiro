@@ -1,0 +1,164 @@
+package neiro.pins
+
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import io.kotest.matchers.shouldBe
+import neiro.downloads.KeptChapterBackup
+import neiro.explorer.ExplorerChapter
+import neiro.explorer.ExplorerModel
+import neiro.explorer.ExplorerSelection
+import neiro.explorer.ExplorerSeries
+import neiro.explorer.ExplorerStatus
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+
+/** Files that may be one of several chapters: what is asked about them, and what an answer does. */
+@ExtendWith(PinnedApp.Phone::class)
+class UnclearFilesTest {
+
+    /** 11 and 12 are both called "Chapter 1", as is the one file; 13 has its own, and so has 21 of another series. */
+    private suspend fun PinnedApp.prepare() {
+        source(OLD_SOURCE, "Northwind")
+        source(NEW_SOURCE, "Moonrise")
+        series(OLD, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(12, OLD, 1)
+        chapter(13, OLD, 3)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 3")
+        now.index.rebuild()
+    }
+
+    private suspend fun PinnedApp.load(hidden: Set<Long> = emptySet()): List<ExplorerSeries> {
+        now.explorer.scan() shouldBe true
+        return now.explorer.load(hidden)
+    }
+
+    private suspend fun PinnedApp.unclear(hidden: Set<Long> = emptySet()): List<Pair<ExplorerSeries, ExplorerChapter>> =
+        ExplorerModel.unclear(load(hidden))
+
+    private suspend fun PinnedApp.choices(): List<Pair<Long, Boolean>> = unclear().single().let { (series, file) ->
+        now.explorer.choices(series, file, emptySet()).map { it.chapter.id to it.isDownloaded }
+    }
+
+    @Test
+    fun `it is listed with its series, name and size, and counted nowhere else`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        series.manga?.id shouldBe OLD
+        file.file shouldBe "Chapter 1"
+        (file.bytes > 0) shouldBe true
+        series.status shouldBe ExplorerStatus.NONE
+        choices() shouldBe listOf(11L to false, 12L to false)
+        now.downloaded(OLD) shouldBe setOf(13L)
+        now.downloads.getDownloadCount(now.manga(OLD)) shouldBe 1
+        now.downloads.getDownloadCounts(listOf(now.manga(OLD))).values shouldBe listOf(1)
+        unclear(hidden = setOf(OLD)) shouldBe emptyList()
+    }
+
+    @Test
+    fun `they come by series, then by name`() = pinned {
+        prepare()
+        series(NEW, NEW_SOURCE, title = "Amber Coast")
+        listOf(21L, 22L).forEach { chapter(it, NEW, 10) }
+        listOf(23L, 24L).forEach { chapter(it, NEW, 2) }
+        downloaded("/Moonrise (EN)/Amber Coast", "Chapter 10", "Chapter 2.cbz")
+        now.index.rebuild()
+        unclear().map { (series, file) -> series.title to file.title } shouldBe
+            listOf("Amber Coast" to "Chapter 2", "Amber Coast" to "Chapter 10", now.manga(OLD).title to "Chapter 1")
+    }
+
+    @Test
+    fun `an answer is for good, and can be taken back`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        now.explorer.give(series, file, now.explorer.choices(series, file, emptySet()).last())
+        unclear() shouldBe emptyList()
+        now.downloaded(OLD) shouldBe setOf(12L, 13L)
+        restart()
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(12L, 13L)
+        now.explorer.askAgain(series, file)
+        now.downloaded(OLD) shouldBe setOf(13L)
+        unclear().size shouldBe 1
+        now.deleteFromSeries(OLD, 11, 12)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
+    }
+
+    @Test
+    fun `one that has a file already says so`() = pinned {
+        prepare()
+        now.download(12)
+        choices() shouldBe listOf(11L to false, 12L to true)
+    }
+
+    @Test
+    fun `one that is left isn't asked about again, here or after a backup`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        now.explorer.leave(series, file)
+        suspend fun check() {
+            unclear() shouldBe emptyList()
+            load().single().chapters.count { it.unclear != null } shouldBe 1
+            now.downloaded(OLD) shouldBe setOf(13L)
+        }
+        check()
+        restart()
+        now.index.rebuild()
+        check()
+        val written = listOf<BackupManga>(backedUp(now.manga(OLD)))
+        KeptChapterBackup.fill(listOf(now.manga(OLD)), written)
+        written.single().neiroFiles.map { it.name to it.isLeft } shouldBe listOf("Chapter 1" to true)
+        data.exec("DELETE FROM neiro_download")
+        restart()
+        now.index.rebuild()
+        unclear().size shouldBe 1
+        KeptChapterBackup.restoring(written).restore()
+        // Asked and left: what the backup says wins over the look here, which only says what the name does
+        now.index.rebuild()
+        check()
+        now.explorer.askAgain(series, file)
+        unclear().size shouldBe 1
+    }
+
+    @Test
+    fun `the last chapter it may be is asked about all the same, without any it is a plain file`() = pinned {
+        prepare()
+        now.refresh(OLD, listOf(now.chapter(11), now.chapter(13)))
+        choices() shouldBe listOf(11L to false)
+        now.refresh(OLD, listOf(now.chapter(11).copy(name = "Prologue"), now.chapter(13)))
+        unclear() shouldBe emptyList()
+        load().single().chapters.single { it.file == "Chapter 1" }.unclear shouldBe null
+    }
+
+    @Test
+    fun `Delete takes the file alone`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        now.explorer.delete(listOf(ExplorerSelection(series, listOf(file))))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 3")
+        now.chaptersOf(OLD).size shouldBe 3
+        load().single().chapters.map { it.file } shouldBe listOf("Chapter 3")
+    }
+
+    @Test
+    fun `it doesn't hold the old entry back when its series is migrated`() = pinned {
+        prepare()
+        series(NEW, NEW_SOURCE)
+        chapter(21, NEW, 1)
+        chapter(23, NEW, 3)
+        now.migrate(OLD, NEW)
+        now.manga(OLD).favorite shouldBe false
+        now.downloaded(NEW) shouldBe setOf(23L)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `alone in its folder it holds nothing back either`() = pinned {
+        prepare()
+        now.deleteFromSeries(OLD, 13)
+        series(NEW, NEW_SOURCE)
+        chapter(21, NEW, 1)
+        now.migrate(OLD, NEW)
+        now.manga(OLD).favorite shouldBe false
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+}

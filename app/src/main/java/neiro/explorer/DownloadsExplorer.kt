@@ -31,16 +31,20 @@ import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
+import neiro.downloads.FileEntry
 import neiro.downloads.FolderAt
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptDeletes
 import neiro.downloads.KeptRow
+import neiro.downloads.Known
 import neiro.downloads.Listing
 import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
+import neiro.downloads.address
 import neiro.downloads.collisionKey
+import neiro.downloads.withoutCbz
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.look.counted
@@ -217,6 +221,9 @@ class DownloadsExplorer(
                         ExplorerStatus.NONE
                     },
                     bytes = sized?.entries?.get(name) ?: -1,
+                    // Once there is none left that it may be it is as any other file
+                    unclear = entries[name]?.takeIf { it.isUnclear && manga != null && near(manga, name).isNotEmpty() }
+                        ?.known,
                 )
             }
             val source = folder.ids.firstOrNull()?.let { sourceOf(it) }
@@ -599,6 +606,42 @@ class DownloadsExplorer(
                     NotOnSource.onDownloadsDeleted(manga, NotOnSource.deletes(manga, source, chapters = null))
                 }
             }
+        }
+    }
+
+    private suspend fun near(manga: Manga, file: String) = NotOnSource.graph().chapterFiles.near(manga, file.withoutCbz)
+
+    /** The chapters the unclear [file] of [series] may be, as their lists have them; none of the series [hidden]. */
+    suspend fun choices(series: ExplorerSeries, file: ExplorerChapter, hidden: Set<Long>): List<UnclearChoice> =
+        withContext(Dispatchers.IO) {
+            val manga = series.manga ?: return@withContext emptyList()
+            val names = series.chapters.mapTo(HashSet()) { it.file }
+            near(manga, file.file).groupBy({ it.of }, { it.chapter }).flatMap { (key, urls) ->
+                val owner = mangaRepository.getMangaByUrlAndSourceId(key.url, key.source)?.takeIf { it.id !in hidden }
+                    ?: return@flatMap emptyList()
+                val filesOf = NotOnSource.graph().chapterFiles.filesOf(owner, names)
+                chapterRepository.getChapterByMangaId(owner.id).filter { it.url in urls }.sortedBy { it.sourceOrder }
+                    .map { UnclearChoice(owner, it, filesOf(it).isNotEmpty()) }
+            }
+        }
+
+    /** The unclear [file] of [series] is [chapter]'s, one of its [choices] without a file. */
+    suspend fun give(series: ExplorerSeries, file: ExplorerChapter, chapter: UnclearChoice) =
+        answer(series, FileEntry(file.file, chapter.manga.address(chapter.chapter)))
+
+    /** The unclear [file] of [series] stays so, and isn't asked about any more. */
+    suspend fun leave(series: ExplorerSeries, file: ExplorerChapter) =
+        answer(series, FileEntry(file.file, null, Known.LEFT))
+
+    /** Takes back what was said of [file] of [series]: it is unclear again. */
+    suspend fun askAgain(series: ExplorerSeries, file: ExplorerChapter) =
+        answer(series, FileEntry(file.file, null, Known.NAME))
+
+    private suspend fun answer(series: ExplorerSeries, entry: FileEntry) = verb {
+        files.withFolders(listOf(series.ref)) {
+            provider.neiroIndex.change(DownloadIndex.folderKey(series.ref.source, series.ref.series), listOf(entry))
+            // Has the lists look again
+            files.resyncFolder(series.ref)
         }
     }
 
