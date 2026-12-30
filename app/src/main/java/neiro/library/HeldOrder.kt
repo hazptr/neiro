@@ -43,6 +43,8 @@ class HeldOrder {
      * read anew then, and that first list, with what an update brought meanwhile, comes sorted. The order stays from there on.
      */
     fun <T> sinceReturn(library: Flow<T>, isSeen: Flow<Boolean> = isAppSeen()): Flow<Pair<Int, T>> = isSeen
+        // Started and resumed are one return
+        .distinctUntilChanged()
         .filter { it }
         .scan(0) { returns, _ -> if (hasTray.value) returns + 1 else returns }
         .distinctUntilChanged()

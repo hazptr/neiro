@@ -2,6 +2,7 @@ package neiro.library
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -115,6 +116,22 @@ class HeldOrderTest {
         isSeen.value = false
         isSeen.value = true
         reads shouldBe 1
+    }
+
+    @Test
+    fun `starting and resuming is one return`() = runTest(UnconfinedTestDispatcher()) {
+        var reads = 0
+        val isSeen = MutableSharedFlow<Boolean>()
+        backgroundScope.launch { order.sinceReturn(flow<Unit> { reads++ }, isSeen).collect() }
+        isSeen.emit(true)
+        order.hasTray.value = true
+        // Paused by a window over it, and back
+        isSeen.emit(true)
+        reads shouldBe 1
+        isSeen.emit(false)
+        isSeen.emit(true)
+        isSeen.emit(true)
+        reads shouldBe 2
     }
 
     @Test

@@ -1042,7 +1042,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     tried again, and is shown in its words.
   - `BaseTracker.updateRemote`: `FailedAnswers.pass` first in its `catch`, so `ListChanges` can say which tracker it was.
   - `TrackStatusSelectorViewModel.setStatus`: one line before `setRemoteStatus`, `withReadHere`. As from the row under the
-    cover, a status that keeps the chapters sends those read here where the list is behind.
+    cover, a status that keeps the chapters sends those read here where the list is behind. The selectors for chapter, score and
+    dates and the date remover send `neiro.track.asListed(tracker, track)`: the entry stored here may be older than the list.
   - What Mihon writes wrongly to a list, put right in its own files (tests: `ListEntryTest`, `ReadChapterTest`); keep these in a merge:
     - `TrackChapter.await`: no check against the stored chapter before the request, which may be behind or ahead of the list;
       after `refresh`, a list that is at the chapter or further is only taken over (progress went back, On hold became Reading).

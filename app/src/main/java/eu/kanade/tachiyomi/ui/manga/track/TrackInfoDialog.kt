@@ -461,7 +461,7 @@ class TrackChapterSelectorViewModel(
 
     fun setChapter() {
         appScope.launch {
-            tracker.setRemoteLastChapterRead(track.toDbTrack(), state.value.selection)
+            tracker.setRemoteLastChapterRead(neiro.track.asListed(tracker, track).toDbTrack(), state.value.selection)
         }
     }
 
@@ -532,7 +532,7 @@ class TrackScoreSelectorViewModel(
 
     fun setScore() {
         appScope.launch {
-            tracker.setRemoteScore(track.toDbTrack(), state.value.selection)
+            tracker.setRemoteScore(neiro.track.asListed(tracker, track).toDbTrack(), state.value.selection)
         }
     }
 
@@ -687,9 +687,9 @@ class TrackDateSelectorViewModel(
     fun setDate(date: TrackDate) {
         appScope.launch {
             if (start) {
-                tracker.setRemoteStartDate(track.toDbTrack(), date)
+                tracker.setRemoteStartDate(neiro.track.asListed(tracker, track).toDbTrack(), date)
             } else {
-                tracker.setRemoteFinishDate(track.toDbTrack(), date)
+                tracker.setRemoteFinishDate(neiro.track.asListed(tracker, track).toDbTrack(), date)
             }
         }
     }
@@ -788,9 +788,9 @@ class TrackDateRemoverViewModel(
     fun removeDate() {
         appScope.launch {
             if (start) {
-                tracker.setRemoteStartDate(track.toDbTrack(), null)
+                tracker.setRemoteStartDate(neiro.track.asListed(tracker, track).toDbTrack(), null)
             } else {
-                tracker.setRemoteFinishDate(track.toDbTrack(), null)
+                tracker.setRemoteFinishDate(neiro.track.asListed(tracker, track).toDbTrack(), null)
             }
         }
     }

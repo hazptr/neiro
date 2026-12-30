@@ -189,6 +189,19 @@ class ListChangesTest {
     }
 
     @Test
+    fun `one thing changed goes out with the rest as the list has it`() = runBlocking<Unit> {
+        val since = TrackDate.Day(LocalDate(2019, 1, 1))
+        there.started_reading_date = since
+        there.last_chapter_read = 80.0
+        val sent = asListed(full, link(1))
+        sent.startDate shouldBe since
+        sent.lastChapterRead shouldBe 80.0
+        // Not known, so as the app has it
+        silent += 1
+        asListed(full, link(1)) shouldBe link(1)
+    }
+
+    @Test
     fun `a tracker that refuses is named with what it said`() = runBlocking<Unit> {
         val said = ArrayList<Pair<Long, String>>()
         suspend fun set(e: Exception): Map<StringResource, List<Long>> {
