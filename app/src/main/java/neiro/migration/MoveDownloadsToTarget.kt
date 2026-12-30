@@ -30,10 +30,11 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
-import neiro.downloads.fileName
+import neiro.downloads.folderKey
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
 import neiro.downloads.validNames
+import neiro.downloads.withCbz
 import neiro.library.SeriesKey
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
@@ -459,6 +460,10 @@ class MoveDownloadsToTarget(
             language = currentSource.language,
             kept = NotOnSource.keptNow(current),
         )
+        // What may be another chapter's too stays, and so does the old entry in the library with it
+        val known = provider.neiroIndex.folder(provider.folderKey(current, currentSource))
+        val unclear = oldFiles.keys.count { name -> known[name]?.let { it.chapter == null } == true }
+        counts.failed += unclear
         val shared = files.fs.sameFolder(oldPlace.uri, targetPlace.uri)
         try {
             moveDownloads(
@@ -468,7 +473,7 @@ class MoveDownloadsToTarget(
                 targetPlace = targetPlace,
                 copy = copy,
                 chapterState = planned.chapterState,
-                end = planned.end,
+                end = planned.end.copy(notPlanned = unclear),
                 counts = counts,
                 resync = { files.refresh(oldDir to current, targetDir to target) },
             )
@@ -550,6 +555,7 @@ class MoveDownloadsToTarget(
             val earlier = MigratedRows.earlier(chapter, targetByUrl.keys, origin.sourceId).mapNotNull(targetByUrl::get)
             return (listOfNotNull(plan.onDownloaded[chapter]) + earlier).mapNotNull(targetFiles::fileOf)
         }
+        val nameOf = NotOnSource.graph().chapterFiles.namer(target)
         fun asRow(chapter: Chapter, name: String): MoveFile {
             val row = MigratedRows.row(
                 old = chapter,
@@ -570,8 +576,9 @@ class MoveDownloadsToTarget(
         val going = old.filterValues { it in origin.names }.toList()
         val moves = going.map { (chapter, name) ->
             val row = asRow(chapter, name)
-            plan.merges[chapter]?.let { MoveFile(name, provider.fileName(it, name.isCbz), null, row, row.copies) }
-                ?: row
+            plan.merges[chapter]?.let {
+                MoveFile(name, nameOf(it, null).withCbz(name.isCbz), null, row, row.copies, chapter = it.url)
+            } ?: row
         }
         // Names the new entry's chapters read as their downloads: never a row's
         val reserved = listedTargets.flatMap { provider.validNames(it) }

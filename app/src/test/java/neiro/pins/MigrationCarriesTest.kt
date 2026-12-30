@@ -381,6 +381,24 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `a download that may be of two stays with the old one, one onto a name of two gets its own`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 9")
+        chapter(18, OLD, 9)
+        chapter(19, OLD, 9)
+        chapter(28, NEW, 7) { copy(name = "Chapter 1") }
+        now.migrate(OLD, NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 9")
+        storage.names(NEW_FOLDER) shouldBe listOf("Chapter 1_${hashOf("/c21")}")
+        now.downloaded(NEW) shouldBe setOf(21L)
+        // So its files aren't left without an entry
+        now.manga(OLD).favorite shouldBe true
+        restart()
+        now.index.rebuild()
+        now.downloaded(NEW) shouldBe setOf(21L)
+    }
+
+    @Test
     fun `the new one's group order comes from the downloads, not from the old one's`() = pinned {
         prepare(downloads = 0)
         chapter(16, OLD, 6, "Tideway")

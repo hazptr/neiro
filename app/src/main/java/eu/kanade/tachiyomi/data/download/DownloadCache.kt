@@ -155,7 +155,7 @@ class DownloadCache(
         if (mangaDir == null || mangaDir.chapterDirs.isEmpty()) return emptySet()
 
         return chapters
-            .filter { provider.filesOf(it, sourceId, mangaDir.neiroKey, mangaDir.chapterDirs).isNotEmpty() }
+            .filter { provider.filesOf(it, mangaDir.neiroKey, mangaDir.chapterDirs).isNotEmpty() }
             .mapTo(HashSet()) { it.id }
     }
 
@@ -183,7 +183,7 @@ class DownloadCache(
             if (mangaDir != null) {
                 return mangaDir
                     .run {
-                        provider.filesOf(chapterName, chapterScanlator, chapterUrl, sourceId, neiroKey, chapterDirs)
+                        provider.filesOf(chapterName, chapterScanlator, chapterUrl, neiroKey, chapterDirs)
                     }
                     .isNotEmpty()
             }
@@ -309,7 +309,7 @@ class DownloadCache(
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
-            mangaDir.chapterDirs -= provider.filesOf(chapter, manga.source, mangaDir.neiroKey, mangaDir.chapterDirs)
+            mangaDir.chapterDirs -= provider.filesOf(chapter, mangaDir.neiroKey, mangaDir.chapterDirs)
         }
 
         notifyChanges()
@@ -326,7 +326,7 @@ class DownloadCache(
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
             mangaDir.chapterDirs -= chapters
-                .flatMap { provider.filesOf(it, manga.source, mangaDir.neiroKey, mangaDir.chapterDirs) }
+                .flatMap { provider.filesOf(it, mangaDir.neiroKey, mangaDir.chapterDirs) }
                 .toSet()
         }
 

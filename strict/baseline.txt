@@ -155,7 +155,6 @@ app/src/main/java/neiro/match/MatchEntryPoints.kt UnusedImport import eu.kanade.
 app/src/main/java/neiro/match/MatchSheet.kt LambdaParameterInRestartableEffect preview: suspend (Chapter) -> FirstPage?
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(all, refs) { touched = true }
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
-app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$place(from)?.let { recover(it) }
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(it)
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)

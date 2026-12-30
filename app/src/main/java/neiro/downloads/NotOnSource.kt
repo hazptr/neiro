@@ -393,7 +393,7 @@ object NotOnSource {
                 graph.downloadManager.renameChapter(source, manga, old, pairs.getValue(old))
             }
             // The rename changes the index only when it worked; a move it waited for may have taken the file away
-            val isRenamed = index.files.of(manga.source, pairs.getValue(old).url).isNotEmpty() ||
+            val isRenamed = index.files.of(pairs.getValue(old).url).isNotEmpty() ||
                 (index.find(oldName) == null && index.find(newNames.getValue(old)) != null)
             if (!isRenamed) continue
             renamed += old
@@ -406,8 +406,8 @@ object NotOnSource {
 
         // Files in another folder, as after a source migrator, are the chapters' that are listed now, too
         val elsewhere = ChapterIdentity.pairs(removed.filter { it !in downloaded }, listed)
-        val key = SeriesKey.of(manga)
-        provider.neiroIndex.moved(key, key, elsewhere.entries.associate { (old, new) -> old.url to new.url })
+        provider.neiroIndex
+            .chaptersMoved(SeriesKey.of(manga), elsewhere.entries.associate { (old, new) -> old.url to new.url })
 
         val kept = HashMap<Chapter, KeptRow>()
         removed.filter { it !in renamed && (it.url in previous || it in downloaded) }.forEach { chapter ->
@@ -488,9 +488,10 @@ object NotOnSource {
             if (provider.validNames(chapter).first() in own) continue
             val file = own.firstNotNullOfOrNull(index::find) ?: continue
             val shared = provider.validNames(chapter).filterNot { it in own }
-            val name = provider.fileName(chapter, cbz = false)
+            val name = graph.chapterFiles.namer(index.manga)(chapter, null)
+            if (name in own) continue
             val free = name !in mihonNames && shared.none { index.find(it) != null }
-            if (!free || !index.rename(chapter, file) { cbz -> provider.fileName(chapter, cbz) }) {
+            if (!free || !index.rename(chapter, file, name::withCbz)) {
                 logcat(LogPriority.WARN) { "Relisted kept download keeps its own name: $file" }
                 held += chapter.url
             }
@@ -523,7 +524,7 @@ object NotOnSource {
      * folder and the renamed file are looked up by name, never listed.
      */
     private class TitleIndex(
-        private val manga: Manga,
+        val manga: Manga,
         private val source: Source,
         private val graph: NotOnSourceGraph,
         files: FolderFiles,
@@ -556,7 +557,7 @@ object NotOnSource {
         fun find(name: String): String? = lookup(name.withoutCbz)
 
         fun keptFiles(listed: List<Chapter>, kept: Map<Chapter, KeptRow?>) =
-            KeptFiles(listed, kept, graph.downloadProvider, files, manga.source, ::find)
+            KeptFiles(listed, kept, graph.downloadProvider, files, SeriesKey.of(manga), ::find)
 
         private suspend fun dir(): UniFile? {
             if (!dirLooked) {
@@ -671,7 +672,8 @@ object NotOnSource {
         val known = graph.chapterFiles.of(manga)
         val listed = chapters.filter { it.url !in records }
         val withRows = chapters.filter { it.url in records }
-        val files = KeptFiles(listed, withRows.associateWith { records[it.url] }, provider, known, manga.source, lookup)
+        val files =
+            KeptFiles(listed, withRows.associateWith { records[it.url] }, provider, known, SeriesKey.of(manga), lookup)
         val (stay, gone) = withRows.partition { files.fileOf(it) != null }
         val taken = stay.mapNotNullTo(TreeSet(String.CASE_INSENSITIVE_ORDER)) { files.fileOf(it) }
         val hidden = records.mapNotNull { (url, row) ->
@@ -683,7 +685,7 @@ object NotOnSource {
             hidden.associate { (chapter, row) -> chapter to row.takeUnless { it.pending } },
             provider,
             known,
-            manga.source,
+            SeriesKey.of(manga),
             lookup,
         )
         val returning = hidden.map { it.first }.filter { chapter -> back.fileOf(chapter)?.let { it !in taken } == true }
@@ -760,7 +762,7 @@ object NotOnSource {
             rows.filter { it.url in kept }.associateWith { kept[it.url] },
             graph().downloadProvider,
             graph().chapterFiles.look(manga, names),
-            manga.source,
+            SeriesKey.of(manga),
         )
 
     /**
@@ -779,7 +781,7 @@ object NotOnSource {
             kept = rows.filter { it.url in kept }.associateWith { kept[it.url] },
             provider = graph().downloadProvider,
             files = graph().chapterFiles.look(manga, names.toSet()),
-            source = manga.source,
+            series = SeriesKey.of(manga),
             stored = nameLookup(names),
         )
     }

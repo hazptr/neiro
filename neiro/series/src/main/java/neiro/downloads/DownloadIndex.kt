@@ -135,16 +135,28 @@ class DownloadIndex(private val db: NeiroDb) {
         }
     }
 
-    /** Follows the series [from] to its new address, and its chapters to those [chapters] gives a new one for. */
-    suspend fun moved(from: SeriesKey, to: SeriesKey, chapters: Map<String, String> = emptyMap()) {
+    /** Follows the series whose addresses [to] gives a new one for, wherever their files are. */
+    suspend fun seriesMoved(to: Map<SeriesKey, SeriesKey>) = moved(to.keys) { chapter ->
+        to.getValue(SeriesKey(chapter.source, chapter.series)).let {
+            ChapterAddress(it.source, it.url, chapter.chapter)
+        }
+    }
+
+    /** Follows the chapters of [series] whose urls [to] gives a new one for, wherever their files are. */
+    suspend fun chaptersMoved(series: SeriesKey, to: Map<String, String>) = moved(setOf(series)) { chapter ->
+        chapter.copy(chapter = to[chapter.chapter] ?: chapter.chapter)
+    }
+
+    private suspend fun moved(series: Set<SeriesKey>, to: (ChapterAddress) -> ChapterAddress) {
         load()
-        foldersOf(from).forEach { folder ->
-            val files = folder(folder).all.mapNotNull { (name, chapter) ->
-                chapter?.takeIf { it.source == from.source && it.series == from.url }
-                    ?.let { name to ChapterAddress(to.source, to.url, chapters[it.chapter] ?: it.chapter) }
-                    ?.takeIf { it.second != chapter }
+        db.transaction {
+            series.flatMapTo(HashSet(), ::foldersOf).forEach { folder ->
+                val files = folder(folder).all.mapNotNull { (name, chapter) ->
+                    chapter?.takeIf { SeriesKey(it.source, it.series) in series }?.let { name to to(it) }
+                        ?.takeIf { it.second != chapter }
+                }
+                change(folder, put = files.toMap())
             }
-            change(folder, put = files.toMap())
         }
     }
 
@@ -208,14 +220,14 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
     /** The entry of the file [name], null when it has none. */
     operator fun get(name: String): FileEntry? = byKey[name.key]
 
-    /** The files of the chapter at [url] of [source]. */
-    fun of(source: Long, url: String): List<String> =
-        byChapter[url]?.filter { it.chapter!!.source == source }?.map { it.name }.orEmpty()
+    /** The files of the chapter at [url], of the series [of] when given: another one in the folder may use the same. */
+    fun of(url: String, of: SeriesKey? = null): List<String> =
+        byChapter[url]?.map { it.name }?.filter { of == null || isOpenTo(it, of) }.orEmpty()
 
-    /** Of [names], what is stored here, the files of the chapter at [url] of [source]: [byName] finds those without an entry. */
-    fun of(source: Long, url: String, names: Set<String>, byName: () -> List<String>): Set<String> {
+    /** Of [names], what is stored here, the files of the chapter at [url]: [byName] finds those without an entry. */
+    fun of(url: String, names: Set<String>, byName: () -> List<String>): Set<String> {
         val stored = stored(names)
-        val own = of(source, url).mapNotNullTo(LinkedHashSet()) { stored.byKey[it.key] }
+        val own = of(url).mapNotNullTo(LinkedHashSet()) { stored.byKey[it.key] }
         if (stored.unknown.isNotEmpty()) byName().filterTo(own) { it in stored.unknown }
         return own
     }

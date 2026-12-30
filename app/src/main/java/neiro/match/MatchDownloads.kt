@@ -35,8 +35,8 @@ import neiro.downloads.MoveFile
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
-import neiro.downloads.fileName
 import neiro.downloads.isCbz
+import neiro.downloads.withCbz
 import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadFiles
@@ -332,12 +332,13 @@ class MatchDownloads(
         val entries = files.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
         val chapters = chapterRepository.getChapterByMangaId(manga.id)
         val keptFiles = NotOnSource.files(manga, chapters, entries.keys)
+        val nameOf = NotOnSource.graph().chapterFiles.namer(manga)
         val planned = MatchPlan.of(
             pairs = pairs,
             chapters = chapters,
             kept = NotOnSource.keptNow(manga),
             fileOf = keptFiles::fileOf,
-            fileName = { chapter, cbz -> provider.fileName(chapter, cbz) },
+            fileName = { chapter, cbz -> nameOf(chapter, null).withCbz(cbz) },
         )
         if (planned.files.isEmpty()) return 0 to planned.notMatched
         // A download of a chapter that gets a file now would land on it, or fail on it

@@ -40,21 +40,20 @@ internal fun folderKey(source: UniFile?, series: String?): String =
 internal fun Manga.address(chapter: Chapter) = ChapterAddress(source, url, chapter.url)
 
 /**
- * The files of a chapter at [url] of [source] among [stored], what the download cache has of the folder [folder]: by the
+ * The files of the chapter at [url] among [stored], what the download cache has of the folder [folder]: by the
  * index, and by Mihon's names those nothing is known of.
  */
 internal fun DownloadProvider.filesOf(
     name: String,
     scanlator: String?,
     url: String,
-    source: Long,
     folder: String?,
     stored: Set<String>,
 ): Set<String> = neiroIndex.folder(folder.orEmpty())
-    .of(source, url, stored) { getValidChapterDirNames(name, scanlator, url) }
+    .of(url, stored) { getValidChapterDirNames(name, scanlator, url) }
 
-internal fun DownloadProvider.filesOf(chapter: Chapter, source: Long, folder: String?, stored: Set<String>) =
-    filesOf(chapter.name, chapter.scanlator, chapter.url, source, folder, stored)
+internal fun DownloadProvider.filesOf(chapter: Chapter, folder: String?, stored: Set<String>) =
+    filesOf(chapter.name, chapter.scanlator, chapter.url, folder, stored)
 
 /**
  * The names Mihon's lookup of a chapter's file tries: its files by the index ([DownloadIndex]), then those by its name
@@ -73,7 +72,7 @@ internal suspend fun namesOf(
         DownloadIndex.folderKey(provider.getSourceDirName(source), provider.getMangaDirName(title)),
     )
     val byName = provider.getValidChapterDirNames(name, scanlator, url).asSequence().filter { files[it] == null }
-    return files.of(source.id, url).asSequence().flatMap { listOf(it, "$it.cbz") } + byName
+    return files.of(url).asSequence().flatMap { listOf(it, "$it.cbz") } + byName
 }
 
 /**
@@ -153,7 +152,7 @@ class ChapterFiles(
             val (gone, listed) = chapters.partition { it.url in records }
             if (gone.isNotEmpty()) {
                 val rows = gone.associateWith { records[it.url] }
-                val theirs = KeptFiles(listed, rows, provider, files, owner.key.source, nameLookup(unknown))
+                val theirs = KeptFiles(listed, rows, provider, files, owner.key, nameLookup(unknown))
                 gone.forEach { row -> theirs.fileOf(row)?.let { found[it] = owner.key.address(row) } }
             }
             listed.map { candidate(owner.key, it) }
@@ -180,14 +179,19 @@ class ChapterFiles(
         index.load()
         val key = provider.folderKey(manga, source)
         val found = chapters.flatMap { chapter ->
-            index.folder(key).of(manga.source, chapter.url).flatMap { listOfNotNull(find(it), find("$it.cbz")) }
+            index.folder(key).of(chapter.url).flatMap { listOfNotNull(find(it), find("$it.cbz")) }
                 .ifEmpty { provider.validNames(chapter).mapNotNull(find) }
         }.distinctBy { it.uri }
         if (found.isEmpty()) return emptyMap()
         val names = found.mapNotNullTo(HashSet()) { it.name }
         val files = look(manga, names)
+        // What waited to be deleted while its series moved to another address has the old one
+        val series = db.query("SELECT source_id, remote_url FROM manga WHERE id = ?", manga.id) {
+            SeriesKey(getLong(0)!!, getString(1)!!)
+        } + SeriesKey.of(manga)
         return chapters.associateWith { chapter ->
-            val theirs = files.of(manga.source, chapter.url, names) { provider.validNames(chapter).toList() }
+            val theirs = files.of(chapter.url, names) { provider.validNames(chapter).toList() }
+                .filter { name -> series.any { files.isOpenTo(name, it) } }
             found.filter { it.name in theirs }
         }.filterValues { it.isNotEmpty() }
     }
@@ -208,7 +212,7 @@ class ChapterFiles(
         val names = provider.validNames(chapter)
         // One put there by hand isn't known yet
         val known = look(manga, names.mapNotNullTo(HashSet()) { dir.findFile(it)?.name })
-        val begun = known.of(manga.source, chapter.url).firstOrNull { it in names }
+        val begun = known.of(chapter.url, SeriesKey.of(manga)).firstOrNull { it in names }
         if (begun != null) return begun
         return namer(manga)(chapter, null).also {
             index.change(provider.folderKey(manga, download.source), mapOf(it to manga.address(chapter)))
@@ -257,6 +261,8 @@ class ChapterFiles(
         val names = db.query("SELECT DISTINCT source_id FROM manga") { getLong(0)!! }
             .associateWith { provider.getSourceDirName(sourceManager.getOrStub(it)) }
             .filterValues { name -> keys.any { it.startsWith("$name/", ignoreCase = true) } }
+        // As after a rename its row has the new title already
+        val titles = manga?.let { mapOf(it.id to it.title) }.orEmpty()
         return db.query(
             """
             SELECT id, source_id, remote_url, remote_title, user_favorite_at IS NOT NULL FROM manga
@@ -265,8 +271,10 @@ class ChapterFiles(
             *names.keys.toTypedArray(),
         ) {
             val source = getLong(1)!!
-            val key = DownloadIndex.folderKey(names.getValue(source), provider.getMangaDirName(getString(3)!!))
-            key to Owner(getLong(0)!!, SeriesKey(source, getString(2)!!), getLong(4) == 1L)
+            val id = getLong(0)!!
+            val title = titles[id] ?: getString(3)!!
+            DownloadIndex.folderKey(names.getValue(source), provider.getMangaDirName(title)) to
+                Owner(id, SeriesKey(source, getString(2)!!), getLong(4) == 1L)
         }.filter { it.first in keys }.groupBy({ it.first }, { it.second }).mapValues { (_, all) ->
             all.filter { it.isInLibrary || it.id == manga?.id }.ifEmpty { all }
         }

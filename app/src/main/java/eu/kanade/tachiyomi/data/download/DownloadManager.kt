@@ -432,9 +432,8 @@ class DownloadManager(
      * @param newTitle the new manga title.
      */
     suspend fun renameManga(manga: Manga, newTitle: String) = neiro.migration.DownloadFolders.renamingSeries(
-        provider,
         sourceManager.getOrStub(manga.source),
-        manga.title,
+        manga,
         newTitle,
         Dispatchers.IO,
     ) withContext@{

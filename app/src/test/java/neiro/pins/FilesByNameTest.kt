@@ -244,20 +244,49 @@ class FilesByNameTest {
         onStorage() shouldBe emptySet()
     }
 
+    /** Renames the series [id], as when its source calls it [title] now. */
+    private suspend fun PinnedApp.renameSeries(id: Long, title: String) {
+        val manga = now.manga(id)
+        data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
+        now.downloads.renameManga(manga, title)
+    }
+
     @Test
-    fun `a series renamed onto another's folder today leaves its own under a name nobody finds`() = pinned {
+    fun `a series renamed onto another's folder brings its files there, and each has its own`() = pinned {
         oneSeries()
         series(NEW, OLD_SOURCE, title = "Lantern Bay")
         chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
         chapter(21, NEW, 1)
-        downloaded(OLD_FOLDER, "Chapter 1")
-        downloaded("/Northwind (EN)/Lantern Bay", "Chapter 5")
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2.cbz", "Notes")
+        downloaded("/Northwind (EN)/Lantern Bay", "Chapter 1", "Chapter 5")
         now.index.awaitIndex()
-        now.downloads.renameManga(now.manga(OLD), "Lantern Bay")
-        data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", OLD)
-        storage.names("/Northwind (EN)") shouldBe listOf("Lantern Bay", "Lantern Bay (1)")
-        now.index.rebuild()
-        now.downloaded(OLD) shouldBe emptySet()
+        renameSeries(OLD, "Lantern Bay")
+        repeat(2) {
+            storage.names("/Northwind (EN)") shouldBe listOf("Lantern Bay")
+            storage.names("/Northwind (EN)/Lantern Bay").toSet() shouldBe
+                setOf("Chapter 1", "Chapter 5", "Chapter 1_$hash", "Chapter 2.cbz", "Notes")
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            now.downloaded(NEW) shouldBe setOf(21L)
+            now.index.rebuild()
+        }
+    }
+
+    @Test
+    fun `a series renamed out of a folder it shares takes only its own files`() = pinned {
+        oneSeries()
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
+        chapter(21, NEW, 1)
+        chapter(23, NEW, 3)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
+        now.index.awaitIndex()
+        renameSeries(OLD, "Lantern Bay")
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")
+        now.downloaded(OLD) shouldBe setOf(12L)
+        now.downloaded(NEW) shouldBe setOf(23L)
     }
 
     @Test

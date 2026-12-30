@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.Downloader
 import logcat.LogPriority
+import neiro.library.SeriesKey
 import neiro.migration.SafStorage
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -17,7 +18,7 @@ import java.util.TreeMap
  * download index's names: the one answer the chapter refresh and the index rebuild (index), the reader, deletes and
  * migration (folder) share. [stored] gives the entry for a name in any case, as the entry is named, or null.
  *
- * A file the [DownloadIndex] knows ([files], the folder's entries; [source] is the series') is the chapter's it says, and
+ * A file the [DownloadIndex] knows ([files], the folder's entries; [series] is theirs) is the chapter's it says, and
  * nobody's when it is unclear. The rest is for those it doesn't know:
  *
  * A listed chapter ([listed]: the rows the source lists, as their downloads are named now) has the file Mihon's lookup
@@ -37,7 +38,7 @@ internal class KeptFiles(
     kept: Map<Chapter, KeptRow?>,
     private val provider: DownloadProvider,
     private val files: FolderFiles,
-    private val source: Long,
+    private val series: SeriesKey,
     private val stored: (String) -> String?,
 ) {
     private val keptUrls = kept.keys.mapTo(HashSet()) { it.url }
@@ -77,7 +78,7 @@ internal class KeptFiles(
 
     /** All of [chapter]'s files: more than one only as the index says. */
     fun filesOf(chapter: Chapter): List<String> =
-        files.of(source, chapter.url).ifEmpty { listOfNotNull(fileOf(chapter)) }
+        files.of(chapter.url, series).ifEmpty { listOfNotNull(fileOf(chapter)) }
 
     /** Whether the file [name] is a kept row's. */
     fun isKept(name: String?): Boolean = name != null && name in keptByFile
@@ -88,7 +89,7 @@ internal class KeptFiles(
 
     /** [chapter]'s file by the index. */
     private fun known(chapter: Chapter): String? =
-        files.of(source, chapter.url).firstNotNullOfOrNull { stored(it) ?: stored("$it.cbz") }
+        files.of(chapter.url, series).firstNotNullOfOrNull { stored(it) ?: stored("$it.cbz") }
 
     /** The file [name] when nothing is known of it. */
     private fun find(name: String): String? = stored(name)?.takeIf { files[it] == null }
@@ -157,8 +158,8 @@ internal class SeriesFolder private constructor(val dir: UniFile, private val en
         kept: Map<Chapter, KeptRow?>,
         provider: DownloadProvider,
         files: FolderFiles,
-        source: Long,
-    ) = KeptFiles(listed, kept, provider, files, source, ::nameOf)
+        series: SeriesKey,
+    ) = KeptFiles(listed, kept, provider, files, series, ::nameOf)
 
     companion object {
         /** Null when the folder can't be read or listed. */
@@ -221,7 +222,7 @@ internal fun DownloadProvider.fileName(chapter: Chapter, cbz: Boolean): String =
 internal fun DownloadProvider.ownFileName(chapter: Chapter, cbz: Boolean, disallowNonAscii: Boolean): String =
     getChapterDirName(chapter.name, chapter.scanlator, chapter.url, disallowNonAscii, true).withCbz(cbz)
 
-private fun String.withCbz(cbz: Boolean) = if (cbz) "$this.cbz" else this
+internal fun String.withCbz(cbz: Boolean) = if (cbz) "$this.cbz" else this
 
 /** Whether the entry [name] is a cbz file. */
 internal val String.isCbz: Boolean get() = endsWith(".cbz", ignoreCase = true)

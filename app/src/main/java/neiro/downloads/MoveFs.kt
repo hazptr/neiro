@@ -130,6 +130,12 @@ internal fun interface MatchSink {
     suspend fun match(series: SeriesRef, folder: String, matches: List<MatchedFile>, restored: Boolean): Boolean
 }
 
+/** Says whose the files a move brings to a folder are, for the [DownloadIndex]. */
+internal fun interface OwnerSink {
+    /** In [folder] the files [named] are the chapters they give, null for nobody's, and those [gone] aren't there. */
+    suspend fun write(folder: FolderRef, named: Map<String, ChapterAddress?>, gone: List<String>)
+}
+
 /** Makes the library change that ends a migration ([MigrationEnd]). */
 internal fun interface MigrationSink {
     /**

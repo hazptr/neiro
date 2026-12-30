@@ -72,7 +72,7 @@ class SeriesFiles(
         val before = cache.chapterDirNames(manga.title, manga.source).orEmpty()
         cache.removeChapter(old, manga)
         val key = provider.folderKey(manga, source)
-        val files = provider.neiroIndex.folder(key).of(manga.source, old.url) + name
+        val files = provider.neiroIndex.folder(key).of(old.url, SeriesKey.of(manga)) + name
         provider.neiroIndex.change(key, files.associateWith { manga.address(new) }, remove = listOf(from))
         cache.addChapter(name, dir, manga)
         // Others that name may mean, too
@@ -175,7 +175,7 @@ class SeriesFiles(
         val key = provider.folderKey(manga, source)
         val files = provider.neiroIndex.folder(key)
         val stored = cache.chapterDirNames(manga.title, manga.source).orEmpty().mapTo(HashSet()) { it.lowercase() }
-        val theirs = chapters?.flatMap { files.of(manga.source, it.url) }
+        val theirs = chapters?.flatMap { files.of(it.url) }
             ?: files.all.map { it.name }.filter { files.isOpenTo(it, SeriesKey.of(manga)) }
         provider.neiroIndex.change(key, remove = theirs.filter { it.lowercase() !in stored })
     }
@@ -209,7 +209,7 @@ class SeriesFiles(
     private fun unfinishedNames(download: Download): List<String> {
         val chapter = download.chapter
         val files = provider.neiroIndex.folder(provider.folderKey(download.manga, download.source))
-        val names = files.of(download.source.id, chapter.url)
+        val names = files.of(chapter.url, SeriesKey.of(download.manga))
             .ifEmpty { listOf(provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)) }
         return names.flatMap { listOf(it + Downloader.TMP_DIR_SUFFIX, "$it.cbz${Downloader.TMP_DIR_SUFFIX}") }
     }

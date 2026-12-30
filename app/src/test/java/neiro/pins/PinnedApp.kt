@@ -512,7 +512,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             },
             moveDownloadsToTarget = moveDownloads,
         )
-        val migrators = MigratorStore(data.db, readingLog)
+        val migrators = MigratorStore(data.db, readingLog, provider.neiroIndex)
         private val merger = LibraryMerger(
             store = migrators,
             mangaRepository = mangas,

@@ -45,9 +45,9 @@ class DownloadIndexTest {
         all(index) shouldBe
             mapOf("One" to address(1), "Two_h2" to address(2), "Same" to null, "Same_h4" to address(4))
         index.folder(folder).unknown(setOf("One", "mine")) shouldBe setOf("mine")
-        index.folder(folder).of(1, "/c/3").shouldBeEmpty()
-        index.folder(folder).of(1, "/c/4") shouldBe listOf("Same_h4")
-        index.folder(folder).of(2, "/c/4").shouldBeEmpty()
+        index.folder(folder).of("/c/3").shouldBeEmpty()
+        index.folder(folder).of("/c/4") shouldBe listOf("Same_h4")
+        index.folder(folder).of("/c/4", SeriesKey(1, "/m/2")).shouldBeEmpty()
     }
 
     @Test
@@ -62,13 +62,13 @@ class DownloadIndexTest {
         index.look("one", "Same")
         val stored = setOf("ONE", "Same", "Two", "Other")
         val files = index.folder(folder)
-        files.of(1, "/c/1", stored) { listOf("One") } shouldBe setOf("ONE")
-        files.of(1, "/c/2", stored) { listOf("Two", "Two_h2") } shouldBe setOf("Two")
-        files.of(1, "/c/3", stored) { listOf("Same") } shouldBe emptySet()
+        files.of("/c/1", stored) { listOf("One") } shouldBe setOf("ONE")
+        files.of("/c/2", stored) { listOf("Two", "Two_h2") } shouldBe setOf("Two")
+        files.of("/c/3", stored) { listOf("Same") } shouldBe emptySet()
         // It isn't there any more
-        files.of(1, "/c/1", setOf("Same")) { emptyList() } shouldBe emptySet()
+        files.of("/c/1", setOf("Same")) { emptyList() } shouldBe emptySet()
         // Nothing is known of this folder yet
-        FolderFiles.NONE.of(1, "/c/3", stored) { listOf("Same") } shouldBe setOf("Same")
+        FolderFiles.NONE.of("/c/3", stored) { listOf("Same") } shouldBe setOf("Same")
     }
 
     @Test
@@ -112,7 +112,8 @@ class DownloadIndexTest {
     fun `files follow their series and folders`() = index { index ->
         index.look("One", "Two", "Same")
         index.change(folder, put = mapOf("Other" to address(1, "/m/2")))
-        index.moved(series, SeriesKey(2, "/n/1"), mapOf("/c/1" to "/d/1"))
+        index.chaptersMoved(series, mapOf("/c/1" to "/d/1"))
+        index.seriesMoved(mapOf(series to SeriesKey(2, "/n/1")))
         val after = mapOf(
             "One" to ChapterAddress(2, "/n/1", "/d/1"),
             "Two" to ChapterAddress(2, "/n/1", "/c/2"),

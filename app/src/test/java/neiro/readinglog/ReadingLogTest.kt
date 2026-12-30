@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.db.TestDatabase
+import neiro.downloads.DownloadIndex
 import neiro.migrators.MigratorStore
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -177,7 +178,7 @@ class ReadingLogTest {
     @Test
     fun `sittings follow a source migrator, also when two series swap urls`() = runTest {
         readBoth()
-        val store = MigratorStore(t.db, log)
+        val store = MigratorStore(t.db, log, DownloadIndex(t.db))
         store.move(1, mapOf(1L to "/m/2", 2L to "/m/1"))
         t.sittings() shouldBe listOf("1/m/2" to "/c/11", "1/m/2" to "/c/12", "1/m/1" to "/c/21")
         store.move(5, mapOf(1L to "/n/1"))
