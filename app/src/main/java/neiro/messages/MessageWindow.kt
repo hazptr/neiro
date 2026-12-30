@@ -33,9 +33,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
-import neiro.ui.ComesAndGoes
 import neiro.look.TabSeenEffect
+import neiro.ui.ComesAndGoes
 import neiro.ui.Toast
 import neiro.ui.toastPlace
 import tachiyomi.core.common.util.system.logcat
@@ -119,7 +120,15 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
                     Alignment.BottomCenter,
                     { onGone(this@MessageWindow) },
                 ) {
-                    Toast(AnnotatedString(it), Modifier.toastPlace(), action = null, onAction = {}, onClose = null)
+                    Toast(
+                        AnnotatedString(it),
+                        Modifier.toastPlace(),
+                        action = null,
+                        onAction = {},
+                        onClose = null,
+                        // Over a page of a chapter it covers no more than it has to
+                        isWide = activity !is ReaderActivity,
+                    )
                 }
             }
         }

@@ -552,6 +552,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   while no window of the app is seen, and when none is in front for a second (a share sheet, a file picker). Material's
   reader menu has `modifier = neiro.messages.messagesOverThis()` on its bottom column (`ReaderAppBars`) and the page number
   has it last, so messages stand over them. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
+  `UpdatesTab` says that a library update starts or runs by `neiro.updates.UpdateNotices.say`, as `UpdateRuns` does that there is
+  nothing to update: the newer one takes the other's place.
 - **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
   symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
