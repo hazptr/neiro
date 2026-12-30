@@ -333,7 +333,8 @@ internal class StoryView(
     fun isStill(): Boolean {
         val scrolled = scrolled()
         if (scrolled == Float.MAX_VALUE) return true
-        val isScrolling = (pane ?: list)?.isScrollInProgress == true
+        // The chapters beside the series too: a banner lowers both
+        val isScrolling = listOfNotNull(list, pane).any { it.isScrollInProgress }
         return !isScrolling && !touches.isDown && scrolled <= (frame.bottom - topBarHeight).coerceAtLeast(0f)
     }
 
@@ -445,7 +446,7 @@ fun rememberStory(
     val list = work.list(view.isFoldListed)
     SideEffect { view.keepPlace(list) }
     // On a phone on its side it would take a third of the chapters' height
-    val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
+    val banner = rememberBanner(state.manga, view::untilStill).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
     val story = Story(work, actions, sheet, list, model, related, view, banner, isAtEnd)

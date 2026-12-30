@@ -3,8 +3,7 @@ package neiro.readinglog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.offsetAt
+import kotlinx.datetime.TimeZoneContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -52,7 +51,7 @@ class SittingRecorder(private val log: ReadingLog, private val scope: CoroutineS
         val whole = Sitting(
             startedAt = startedAt,
             utcOffset = before?.utcOffset
-                ?: (TimeZone.currentSystemDefault().offsetAt(startedAt).totalSeconds / 60),
+                ?: (TimeZoneContext.System.currentTimeZone().offsetAt(startedAt).totalSeconds / 60),
             duration = duration.milliseconds + (before?.duration ?: 0.milliseconds),
             pages = pages.size,
             finished = now.finished || before?.finished == true,

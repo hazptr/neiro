@@ -62,7 +62,7 @@ internal fun SeriesFact.text(): String = when (this) {
 internal fun StoryFacts(story: Story) {
     val state = story.state
     val locale = appLocale()
-    val nextDay = story.manga.nextChapter?.let { nextDay(it.toEpochMilliseconds(), locale) }
+    val nextDay = story.manga.nextChapter?.let { nextDay(it, locale) }
     val fact = SeriesFact.of(story.stands, story.work.count, story.work.read, nextDay)
     // For a few frames only its place is known
     FactLine(fact?.text().orEmpty(), isKnown = story.model.stand != null) {

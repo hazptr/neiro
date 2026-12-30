@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import coil3.request.crossfade
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import eu.kanade.tachiyomi.util.system.isOnline
 import neiro.look.lookColors
+import neiro.network.OnReturn
 import tachiyomi.domain.manga.model.Manga
 
 /** The wide picture a source has of a series. */
@@ -32,27 +34,39 @@ internal class Banner(val image: ChapterThumbnailImage) {
         /** Whether [source] has one at [url] that isn't known not to load. */
         fun isThere(source: Long, url: String?): Boolean = url != null && isThere(ChapterThumbnailImage(source, url))
 
+        fun isOffline(image: ChapterThumbnailImage): Boolean = gone[image] == true
+
         fun failed(image: ChapterThumbnailImage, offline: Boolean) {
             gone[image] = offline
         }
 
         fun online(image: ChapterThumbnailImage) {
-            if (gone[image] == true) gone -= image
+            if (isOffline(image)) gone -= image
         }
     }
 }
 
 /** The banner of [manga]; null without one, or once it turns out not to load. */
 @Composable
-internal fun rememberBanner(manga: Manga): Banner? = rememberBanner(manga.source, manga.shownBanner)
+internal fun rememberBanner(manga: Manga, untilStill: suspend () -> Unit): Banner? =
+    rememberBanner(manga.source, manga.shownBanner, untilStill)
 
-/** The one at [url], from [source]. */
+/** The one at [url], from [source]. As the connection returns it comes in after [untilStill]. */
 @Composable
-internal fun rememberBanner(source: Long, url: String?): Banner? {
+internal fun rememberBanner(source: Long, url: String?, untilStill: suspend () -> Unit = {}): Banner? {
     if (url == null) return null
-    val context = LocalContext.current
     val banner = remember(source, url) { Banner(ChapterThumbnailImage(source, url)) }
-    LaunchedEffect(banner) { if (context.isOnline()) Banner.online(banner.image) }
+    if (Banner.isOffline(banner.image)) {
+        key(banner) {
+            val context = LocalContext.current
+            // At once on a page that opens, before it is seen
+            LaunchedEffect(Unit) { if (context.isOnline()) Banner.online(banner.image) }
+            OnReturn {
+                untilStill()
+                Banner.online(banner.image)
+            }
+        }
+    }
     return banner.takeIf { Banner.isThere(it.image) }
 }
 

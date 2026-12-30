@@ -318,7 +318,7 @@ class SeriesTrackingTest {
         after(1) shouldBe plain
         world.isOnline = false
         change { copy(source = 9) }
-        after(10_000) shouldBe plain
+        after(10_000) shouldBe TrackState.Untracked(lookup = Lookup.Offline)
         world.asked.shouldBeEmpty()
     }
 
@@ -523,6 +523,41 @@ class SeriesTrackingTest {
         now.results.shouldBeInstanceOf<MatchList.Results.Found>().matches.single().ids shouldBe mapOf(AniList to "5")
     }
 
+    @Test
+    fun `without a connection it is looked for when the page says so, once each time`() = test {
+        world.isOnline = false
+        world.byName = { throw UnknownHostException() }
+        open()
+        lookup() shouldBe Lookup.Offline
+        after(60_000)
+        world.asked.shouldBeEmpty()
+
+        // Gone again before the answer
+        world.isOnline = true
+        world.byName = {
+            world.isOnline = false
+            throw UnknownHostException()
+        }
+        page.lookAgain()
+        after(1)
+        lookup() shouldBe Lookup.Offline
+        world.asked shouldHaveSize 1
+
+        // MangaBaka is down: that isn't the connection's fault
+        world.isOnline = true
+        world.byName = { throw UnknownHostException() }
+        page.lookAgain()
+        after(60_000)
+        lookup() shouldBe Lookup.None
+        world.asked shouldHaveSize 2
+
+        world.byName = { listOf(world.entry(aniList = 5)) }
+        page.lookAgain()
+        after(1)
+        lookup().shouldBeInstanceOf<Lookup.One>()
+        world.asked shouldHaveSize 3
+    }
+
     // The list and the rest
 
     @Test
@@ -556,6 +591,11 @@ class SeriesTrackingTest {
         list.search("y")
         after(1)
         results() shouldBe MatchList.Results.NoAnswer(isUnreached = true)
+        world.isOnline = false
+        list.retry()
+        after(1)
+        results() shouldBe MatchList.Results.NoAnswer(isUnreached = true, isOffline = true)
+        world.isOnline = true
 
         world.searches[2] = listOf(world.found(2, 5))
         list.searchOn(2)

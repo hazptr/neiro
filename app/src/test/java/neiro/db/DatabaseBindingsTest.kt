@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.toKotlinLocalDate
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroSchema
 import neiro.db.TestDatabase.Companion.APP_MANGA_TRIGGERS
@@ -16,7 +17,12 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.data.Database
+import tachiyomi.data.track.TrackRepositoryImpl
+import tachiyomi.domain.track.model.TrackDate
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.time.Instant
 
 /** The app's own database binding with Neiro's `onOpen` hook. */
 class DatabaseBindingsTest {
@@ -125,6 +131,43 @@ class DatabaseBindingsTest {
         t.exec("DELETE FROM manga WHERE id = 1")
         t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("2")
         t.column("SELECT count(*) FROM chapter") shouldBe listOf("1")
+    }
+
+    @Test
+    fun `tracker dates and expected days become days, and Neiro's rows stay`() = runTest {
+        val day = LocalDate.of(2026, 12, 20)
+        val midnight = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        TestDatabase.mihon22(file, hooked = false).use { it.seed22() }
+        TestDatabase.mihon23(file).use {
+            it.column("PRAGMA user_version") shouldBe listOf("23")
+            it.triggers() shouldBe APP_TRIGGERS
+            it.exec("UPDATE manga SET state_chapter_next_update = $midnight WHERE id = 1")
+            // AniList has days, Kitsu times
+            listOf(2, 3).forEach { tracker ->
+                it.exec(
+                    "INSERT INTO manga_track VALUES " +
+                        "($tracker, 1, $tracker, 7, '', 70, 'One', 1, 9, 1, 0, $midnight, NULL, 1)",
+                )
+            }
+            it.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 2)")
+            it.exec("INSERT INTO neiro_series_setting VALUES (1, '/m/1', 'n', 'v')")
+        }
+
+        val t = app()
+        t.column("PRAGMA user_version") shouldBe listOf("${Database.Schema.version}")
+        NeiroSchema.opened shouldBe true
+        t.column("PRAGMA foreign_key_check").shouldBeEmpty()
+        t.triggers() shouldBe APP_TRIGGERS
+        t.column("SELECT state_chapter_next_update FROM manga ORDER BY id") shouldBe listOf("${day.toEpochDay()}", null)
+        TrackRepositoryImpl(t.database).getTracksByMangaId(1).map { it.trackerId to it.startDate } shouldBe listOf(
+            2L to TrackDate.Day(day.toKotlinLocalDate()),
+            3L to TrackDate.Moment(Instant.fromEpochMilliseconds(midnight)),
+        )
+        t.column("SELECT manga_id FROM neiro_source_migrator ORDER BY manga_id") shouldBe listOf("1", "2")
+        t.column("SELECT value FROM neiro_series_setting") shouldBe listOf("v")
+        t.exec("DELETE FROM manga WHERE id = 1")
+        t.column("SELECT manga_id FROM neiro_source_migrator") shouldBe listOf("2")
+        t.column("SELECT count(*) FROM manga_track") shouldBe listOf("0")
     }
 
     @Test

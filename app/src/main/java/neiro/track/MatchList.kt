@@ -47,8 +47,8 @@ class MatchList internal constructor(
         data class Found(val matches: List<Match>) : Results
         data object NoMatch : Results
 
-        /** [isUnreached]: it couldn't be reached, else something else went wrong. */
-        data class NoAnswer(val isUnreached: Boolean) : Results
+        /** [isUnreached]: it couldn't be reached, else something else went wrong. [isOffline]: nothing can be. */
+        data class NoAnswer(val isUnreached: Boolean, val isOffline: Boolean = false) : Results
     }
 
     private val mutableState = MutableStateFlow<State?>(null)
@@ -101,19 +101,22 @@ class MatchList internal constructor(
     private suspend fun find(asked: State): Results = try {
         val manga = app.getManga.await(mangaId)
         when {
-            manga == null || !app.context.isOnline() -> Results.NoAnswer(isUnreached = true)
+            manga == null || !app.context.isOnline() -> noAnswer(isUnreached = true)
             else -> withTimeoutOrNull(PATIENCE) {
                 val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
                 if (found.isEmpty()) Results.NoMatch else Results.Found(found)
-            } ?: Results.NoAnswer(isUnreached = true)
+            } ?: noAnswer(isUnreached = true)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
-        Results.NoAnswer(OfflineErrors.isUnreached(e))
+        noAnswer(OfflineErrors.isUnreached(e))
     }
+
+    private fun noAnswer(isUnreached: Boolean) =
+        Results.NoAnswer(isUnreached, isOffline = isUnreached && !app.context.isOnline())
 
     /** What can be tracked, the comics of that name first and novels last. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {

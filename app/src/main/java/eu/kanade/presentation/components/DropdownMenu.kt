@@ -58,6 +58,7 @@ fun DropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val ground = neiro.look.lookMenuGround(MenuDefaults.groupStandardContainerColor)
     // Material's own positioning, plus its 8 dp horizontal window margin (the classic DropdownMenu uses none)
     DropdownMenuPopup(
         expanded = expanded,
@@ -70,7 +71,7 @@ fun DropdownMenu(
     ) {
         Surface(
             shape = MenuDefaults.standaloneGroupShape,
-            color = neiro.look.lookMenuGround(MenuDefaults.groupStandardContainerColor),
+            color = ground,
             tonalElevation = MenuDefaults.TonalElevation,
             shadowElevation = MenuDefaults.ShadowElevation,
         ) {

@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,8 +45,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibraryViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
@@ -144,13 +147,16 @@ fun libraryViewContent(
         val displayMode by remember { getDisplayMode(currentPage) }
         val isList = displayMode == LibraryDisplayMode.List
         val scope = rememberCoroutineScope()
-        val items = remember(getItemsForCategory, view) { getItemsForCategory(view) }
+        // That function stays the same one as the library changes, so what it reads has to be followed
+        val items by remember(getItemsForCategory, view) { derivedStateOf { getItemsForCategory(view) } }
         val rows = remember(isList, pages.page) { TrayRows.of(if (isList) listState else gridState) }
         val tray = rememberLibraryTray(
             above = { if (bars.isFixed) 0 else bars.height },
             onAbove = { scope.launch { bars.hide() } },
             onOpenSeries = onClickManga,
         )
+        metroViewModel<LibraryViewModel>().heldOrder.Follow(tray)
+        LaunchedEffect(tray, items) { tray.keepTo(items) }
         tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
         // Beside the list a series opens as its page
         if (LocalBeside.current == null) tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)

@@ -64,6 +64,7 @@ import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
 import neiro.look.rememberStill
+import neiro.network.OnReturn
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.firstOf
@@ -142,6 +143,7 @@ internal fun TrayPanel(
     reason: String? = null,
     share: () -> Float = { 1f },
 ) {
+    if ((details?.state as? TrayDetails.State.Failed)?.offline == true) OnReturn(details::load)
     val look = appLook
     val context = LocalContext.current
     val stand = place.stand
@@ -266,7 +268,7 @@ private fun ColumnScope.Standing(
     val isFinished = kind == SeriesStand.Kind.FINISHED
     val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
     Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
-    series.manga.nextChapter?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }?.let {
+    series.manga.nextChapter?.let { nextDay(it, appLocale()) }?.let {
         Quiet(stringResource(MR.strings.neiro_story_next_around, it))
     }
     Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
@@ -311,7 +313,7 @@ private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind): List<Strin
         else -> series.lastRead?.let { relativeTimeSpanString(it) }
     },
     series.manga.nextChapter?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
-        ?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }
+        ?.let { nextDay(it, appLocale()) }
         ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
 )
 
@@ -397,6 +399,8 @@ private fun NoPage(
     place: SeriesPlace,
     page: PlacePage.None,
 ) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Nobody asked, so not with mobile data he saves
+    if (page.offline) OnReturn { place.load(asked = false) }
     val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
     val message = when {
         page.offline -> MR.strings.neiro_story_offline

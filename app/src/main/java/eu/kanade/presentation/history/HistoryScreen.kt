@@ -125,6 +125,7 @@ private fun HistoryScreenContent(
     val timeFormatter = remember(timeFormat, locale, is24HourSystem) {
         UiPreferences.timeFormat(timeFormat, locale.platformLocale, is24HourSystem)
     }
+    val timeZone = context.appGraph.timeZoneContext.currentTimeZone()
 
     val listState = rememberLazyListState()
     neiro.home.StaysAtStart(listState, history)
@@ -156,6 +157,7 @@ private fun HistoryScreenContent(
                         modifier = Modifier.animateItem(),
                         history = value,
                         timeFormatter = timeFormatter,
+                        timeZone = timeZone,
                         onClickCover = { onClickCover(value) },
                         onClickResume = { onClickResume(value) },
                         onClickDelete = { onClickDelete(value) },

@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transformLatest
 import mihon.core.metro.metroGraph
+import neiro.library.SeriesKey
 import neiro.live.isSold
 import neiro.series.SeriesSettings
 import neiro.series.setChoiceAsDefault
@@ -66,8 +67,12 @@ class LockedFilterPreferences internal constructor(
 
     fun reset(manga: Manga) = choice(manga).delete()
 
-    /** [target] takes over what [current] has, as a migration does with Mihon's filters. */
-    fun copy(current: Manga, target: Manga) = choice(target).set(choice(current).get())
+    /**
+     * [target] takes over what [current] has, as a migration does with Mihon's filters. Part of the caller's database
+     * transaction when there is one ([SeriesSettings.copy]).
+     */
+    suspend fun copy(current: Manga, target: Manga) =
+        seriesSettings.copy(SeriesKey.of(current), SeriesKey.of(target), SeriesSettings.CHAPTERS_LOCKED)
 
     /** The chapter settings' "Set as default", as [setChoiceAsDefault] does it. */
     suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean) {

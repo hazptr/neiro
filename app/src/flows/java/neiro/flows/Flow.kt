@@ -27,7 +27,10 @@ import kotlin.system.measureTimeMillis
 @Config(
     sdk = [37],
     qualifiers = "w411dp-h914dp-xhdpi",
-    shadows = [WallClock::class, PhoneNetwork::class, ExtensionClasses::class, RateLimit::class],
+    shadows = [
+        WallClock::class, PhoneNetwork::class, ExtensionClasses::class, RateLimit::class, PageDecoder::class,
+        PageKind::class,
+    ],
     instrumentedPackages = ["kotlin.time"],
 )
 abstract class Flow {
@@ -68,7 +71,7 @@ abstract class Flow {
             println(phone)
             end(e)
         }
-        File(folder, "clock").writeText("${phone.clock.now.inWholeMilliseconds}")
+        File(folder, "clock").writeText("${(phone.clock.now + phone.isOffFor).inWholeMilliseconds}")
         // As Android kills it: nothing is closed or stored any more
         Runtime.getRuntime().halt(if (part == parts.lastIndex) Run.DONE else Run.NEXT)
     }

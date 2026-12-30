@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -36,6 +37,7 @@ class HikkaApi(
     private val client: OkHttpClient,
     interceptor: HikkaInterceptor,
     private val json: Json,
+    private val timeZoneContext: TimeZoneContext,
 ) {
     suspend fun getCurrentUser(): HKUser {
         return withContext(Dispatchers.IO) {
@@ -179,13 +181,14 @@ class HikkaApi(
             val isNewStart = dates.isNewStart(track)
             val isNewEnd = dates.isNewEnd(track)
             val listed = getRead(track)
-            if (listed != null && !isNewStart) track.started_reading_date = (listed.startDate ?: 0L) * 1000
-            if (listed != null && !isNewEnd) track.finished_reading_date = (listed.endDate ?: 0L) * 1000
+            if (listed != null && !isNewStart) track.started_reading_date = listed.startDate.toTrackDate()
+            if (listed != null && !isNewEnd) track.finished_reading_date = listed.endDate.toTrackDate()
             var rereads = listed?.rereads ?: 0
             if (track.status == Hikka.REREADING && rereads == 0) {
                 rereads = 1
             }
 
+            val timeZone = timeZoneContext.currentTimeZone()
             val payload = buildJsonObject {
                 put("note", listed?.note)
                 put("chapters", track.last_chapter_read.toInt())
@@ -193,8 +196,8 @@ class HikkaApi(
                 put("rereads", rereads)
                 put("score", track.score.toInt())
                 put("status", track.toApiStatus())
-                put("start_date", if (track.started_reading_date > 0L) track.started_reading_date / 1000 else null)
-                put("end_date", if (track.finished_reading_date > 0L) track.finished_reading_date / 1000 else null)
+                put("start_date", track.started_reading_date?.toInstant(timeZone)?.epochSeconds)
+                put("end_date", track.finished_reading_date?.toInstant(timeZone)?.epochSeconds)
             }
 
             with(json) {

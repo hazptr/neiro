@@ -1,6 +1,9 @@
 package neiro.migration
 
+import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -8,6 +11,9 @@ import kotlinx.coroutines.withContext
 import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
 import neiro.downloads.FolderRef
+import neiro.downloads.isCbz
+import neiro.downloads.withoutCbz
+import tachiyomi.domain.manga.model.Manga
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -59,6 +65,12 @@ object DownloadFolders {
             FolderRef(sourceName, provider.getMangaDirName(title)),
             FolderRef(sourceName, provider.getMangaDirName(newTitle)),
         ) { withContext(context, block) }
+    }
+
+    /** [cache] has again the [files] a delete left in [dir], [manga]'s folder, by the names its renewal gives. */
+    suspend fun left(files: List<UniFile>, dir: UniFile, manga: Manga, cache: DownloadCache) = files.forEach { file ->
+        val name = file.name?.takeUnless { it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX) }
+        if (name != null && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
     }
 
     /** Mihon's rename of [oldSource]'s download folder to [newSource]'s, as [block]; not cancelled, as [renamingSeries]. */

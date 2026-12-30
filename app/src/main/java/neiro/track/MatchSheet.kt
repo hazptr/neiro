@@ -85,6 +85,7 @@ import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookField
 import neiro.look.lookMotion
+import neiro.network.OnReturn
 import neiro.story.Quiet
 import neiro.story.Word
 import tachiyomi.domain.manga.model.Manga
@@ -153,6 +154,7 @@ internal fun MatchContent(
     val title = stringResource(MR.strings.action_track)
     val isTablet = isTabletUi()
     val results = state?.results ?: MatchList.Results.Searching
+    if ((results as? MatchList.Results.NoAnswer)?.isOffline == true) OnReturn(onRetry)
     Column(
         Modifier
             // As high whatever it finds

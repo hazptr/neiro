@@ -87,17 +87,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
 
     /** [link] to be sent to [tracker] with [status], in its own numbers, as [setStatus] does it. */
     suspend fun withReadHere(tracker: Tracker, link: Track, status: Long): Track {
-        // One that links by itself goes by the chapters read there
-        if (TrackFinder.trackerOf(tracker.id) == null) return link
-        val entry = link.toDbTrack()
-        try {
-            if (!ListEntry.readList(tracker, entry)) return link
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            logcat(LogPriority.WARN, e) { "${tracker.name}: the list can't be read" }
-            return link
-        }
+        val entry = listed(tracker, link) ?: return link
         catchUp(link.mangaId, entry, ListStatus.of(tracker.getStatus(status)))
         return entry.toDomainTrack(idRequired = false) ?: link
     }
@@ -180,9 +170,31 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
             return abs(tracker.get10PointScore(nearest) - tracker.get10PointScore(link)) < SAME
         }
 
+        /** [link] as it is on the list of [tracker] now, null when that can't be read. */
+        suspend fun listed(tracker: Tracker, link: Track): DbTrack? {
+            // One that links by itself goes by the chapters read there
+            if (TrackFinder.trackerOf(tracker.id) == null) return null
+            val entry = link.toDbTrack()
+            return try {
+                entry.takeIf { ListEntry.readList(tracker, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "${tracker.name}: the list can't be read" }
+                null
+            }
+        }
+
         private const val SAME = 0.01
     }
 }
+
+/**
+ * [link] as it is on the list of [tracker] now, or as it is known here when that can't be read. For Mihon's own dialog,
+ * which sends all of an entry with one thing changed: what is stored may be behind.
+ */
+suspend fun asListed(tracker: Tracker, link: Track): Track =
+    ListChanges.listed(tracker, link)?.toDomainTrack(idRequired = false) ?: link
 
 /** For Mihon's own dialog: [ListChanges.withReadHere]. */
 suspend fun withReadHere(tracker: Tracker, link: Track, status: Long): Track =

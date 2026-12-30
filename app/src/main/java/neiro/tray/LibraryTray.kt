@@ -44,7 +44,12 @@ class LibraryTray(
     private val onOpenSeries: (Long) -> Unit,
 ) {
     val span: Int get() = model.state.span
-    val isOpen: Boolean get() = model.state.openId != null
+
+    /** Whether any is open, or still closing. */
+    val isThere: Boolean get() = model.state.trays.isNotEmpty()
+
+    /** The series whose tray is open. */
+    val openId: Long? get() = model.state.openId
     val isMoving: Boolean get() = model.state.isMoving
 
     /** While trays move, how much there is after the list's end, in pixels: the height of an item [TrayState.END]. */
@@ -106,6 +111,12 @@ class LibraryTray(
     fun clear() {
         model.stop()
         model.state.clear()
+    }
+
+    /** Takes it away when its series is no longer among [items], which it would be open over unseen. */
+    fun keepTo(items: List<LibraryItem>) {
+        val id = model.state.openId ?: return
+        if (items.none { it.id == id }) clear()
     }
 
     fun close(rows: TrayRows, items: List<LibraryItem>) {

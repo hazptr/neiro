@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
@@ -79,8 +80,8 @@ data class HomeSeries(
     /** How many chapters came since it was last read. */
     val newCount: Int = 0,
     val isUpToDate: Boolean = false,
-    /** When the next chapter is expected of one that [isUpToDate], in epoch milliseconds. */
-    val expected: Long? = null,
+    /** The day the next chapter is expected of one that [isUpToDate]. */
+    val expected: LocalDate? = null,
 ) {
     /** How much of the chapter is read, when that's known: only with the page left in this chapter. */
     val share: Double? get() = page?.takeIf { it.chapterId == chapterId }?.share?.takeIf { it > 0 && it < 1 }
@@ -465,7 +466,7 @@ class HomeData internal constructor(
                     lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,
                     newCount = HomeChoice.newChapters(candidate, time).size,
                     isUpToDate = isUpToDate,
-                    expected = manga.nextChapter?.takeIf { isUpToDate }?.toEpochMilliseconds(),
+                    expected = manga.nextChapter?.takeIf { isUpToDate },
                 )
                 if (isUpToDate) return@map home
                 val away = HomeChoice.away(candidate.lastRead, time)

@@ -21,12 +21,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +93,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
 import mihon.core.navigation.rememberNavigator
@@ -193,6 +195,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.TrackDate
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -276,11 +279,8 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "tracking-chapter" to { Sheet { TrackChapterSelector(14, {}, 0..47, {}, {}) } },
     "tracking-score" to { Sheet { TrackScoreSelector("8", {}, tracker(1).getScoreList(), {}, {}) } },
-    "tracking-date" to {
-        Sheet {
-            TrackDateSelector("Start date", Shelf.now.toEpochMilliseconds(), DatePickerDefaults.AllDates, {}, {}, {})
-        }
-    },
+    "tracking-date" to { Sheet { StartDate(hasTime = false) } },
+    "tracking-date-time" to { Sheet { StartDate(hasTime = true) } },
     "tracking-remove" to { Sheet { TrackerRemoveScreen(mangaId = 1, trackOn(1), serviceId = 1) } },
     "opening-50" to { Opening(p = 0.5f) },
     "opening-plain-50" to { Opening(p = 0.5f, hasBanner = false) },
@@ -452,9 +452,23 @@ private fun trackOn(id: Long, title: String = Shelf.reading.title) = Track(
     status = 1,
     score = 8.0,
     remoteUrl = "https://neiro.invalid/$id",
-    startDate = Shelf.now - 24.days,
+    startDate = TrackDate.Moment(Shelf.now - 24.days),
     finishDate = null,
     private = false,
+)
+
+/** The day a tracker has, with its time on one that keeps it. */
+@Composable
+private fun StartDate(hasTime: Boolean) = TrackDateSelector(
+    title = "Start date",
+    datePickerState = rememberDatePickerState(initialSelectedDateMillis = Shelf.now.toEpochMilliseconds()),
+    timePickerState = if (hasTime) rememberTimePickerState(9, 30, is24Hour = false) else null,
+    formattedDate = "12/30/26",
+    formattedTime = "9:30 AM",
+    canConfirm = true,
+    onConfirm = {},
+    onRemove = {},
+    onDismissRequest = {},
 )
 
 /** Every kind of tracker, or one alone beside one the series isn't on. */
@@ -815,7 +829,7 @@ private val homeReading =
             away = if (at == 2) Away(5, Away.Unit.entries.last()) else null,
             newCount = at % 3,
             isUpToDate = at == 7,
-            expected = if (at == 7) (Shelf.now + 2.days).toEpochMilliseconds() else null,
+            expected = if (at == 7) (Shelf.now + 2.days).toLocalDateTime(TimeZone.UTC).date else null,
         )
     }
 
@@ -1061,7 +1075,7 @@ private fun History(message: String?, action: String? = null) {
                     coverData = series.asMangaCover().copy(isMangaFavorite = at != 3),
                 )
             }
-            val days = items.groupBy { it.readAt!!.toLocalDateTime(TimeZone.currentSystemDefault()).date }
+            val days = items.groupBy { it.readAt!!.toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date }
             HistoryViewModel.State(
                 list = days.flatMap { (day, all) ->
                     listOf(HistoryUiModel.Header(day)) + all.map(HistoryUiModel::Item)

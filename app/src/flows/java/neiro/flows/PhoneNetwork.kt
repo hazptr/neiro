@@ -34,7 +34,7 @@ class PhoneNetwork : ShadowConnectivityManager() {
         (handler ?: Handler(Looper.getMainLooper())).post {
             val network = activeNetwork ?: return@post
             callback?.onAvailable(network)
-            callback?.onCapabilitiesChanged(network, WIFI)
+            callback?.onCapabilitiesChanged(network, capabilities)
             callback?.onBlockedStatusChanged(network, false)
         }
     }
@@ -45,31 +45,39 @@ class PhoneNetwork : ShadowConnectivityManager() {
     @Implementation
     override fun getAllNetworks(): Array<Network> = listOfNotNull(activeNetwork).toTypedArray()
 
-    /** The phone loses its connection, or has it again. */
-    fun connect(isOnline: Boolean) {
-        if (isOnline == PhoneNetwork.isOnline) return
+    /** The phone loses its connection, or has it again: [isUsable] once Android has reached the internet with it. */
+    fun connect(isOnline: Boolean, isUsable: Boolean) {
+        if (isOnline == PhoneNetwork.isOnline && isUsable == PhoneNetwork.isUsable) return
         val network = super.getActiveNetwork()
         PhoneNetwork.isOnline = isOnline
+        PhoneNetwork.isUsable = isUsable
         networkCallbacks.forEach { if (isOnline) tell(it, null) else it.onLost(network!!) }
     }
 
     @Implementation
-    override fun getNetworkCapabilities(network: Network?): NetworkCapabilities? = WIFI
+    override fun getNetworkCapabilities(network: Network?): NetworkCapabilities? = capabilities
 
     private companion object {
         @Volatile
         var isOnline = true
 
+        @Volatile
+        var isUsable = true
+        val capabilities get() = if (isUsable) WIFI else NEW_WIFI
+
         /** Hidden in Android, but every request asks for it. */
         const val NOT_VCN_MANAGED = 28
 
-        val WIFI: NetworkCapabilities = ShadowNetworkCapabilities.newInstance().also { wifi ->
+        val WIFI = wifi(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val NEW_WIFI = wifi()
+
+        fun wifi(vararg more: Int): NetworkCapabilities = ShadowNetworkCapabilities.newInstance().also { wifi ->
             shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             listOf(
                 NetworkCapabilities.NET_CAPABILITY_INTERNET,
-                NetworkCapabilities.NET_CAPABILITY_VALIDATED,
                 NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
                 NOT_VCN_MANAGED,
+                *more.toTypedArray(),
             ).forEach { shadowOf(wifi).addCapability(it) }
         }
     }

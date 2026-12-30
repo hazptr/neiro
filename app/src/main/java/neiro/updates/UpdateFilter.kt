@@ -50,6 +50,9 @@ class UpdateFilter(
         fun apply(items: List<LibraryItem>): List<LibraryItem> =
             items.filter { shows(it.id) && details.shows(it.libraryManga.manga) }
 
+        /** The filters alone, without what an update changes. */
+        val asked: Rules get() = copy(failedIds = emptySet(), skippedIds = emptySet())
+
         fun shows(mangaId: Long): Boolean =
             applyFilter(failed) { mangaId in failedIds } && applyFilter(skipped) { mangaId in skippedIds }
     }

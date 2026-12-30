@@ -104,6 +104,8 @@ internal class DownloadMoves(
     private val ends: MigrationSink = MigrationSink { _, _, _, _ -> true },
     private val matches: MatchSink = MatchSink { _, _, _, _ -> true },
     private val locals: LocalSink = LocalSink { _, _, _ -> true },
+    /** Returns once the sources are loaded, which needs the database: never called inside a transaction. */
+    private val awaitSources: suspend () -> Unit = {},
     private val newId: () -> String = ::randomId,
     private val rowsEvery: Duration = 250.milliseconds,
     /** Where the entries' steps run, [AT_ONCE] entries side by side ([run]). */
@@ -584,6 +586,8 @@ internal class DownloadMoves(
         if (due.isEmpty()) return true
         val updated = open.index.copy(rowsAdded = open.index.rowsAdded + due)
         val restored = open.index.restored
+        // Only the rows of a restored one ask for their source, and in the transaction it is too late to wait for it
+        if (restored) awaitSources()
         // The rows and the entries that say they are done, together: a settle run again never does one twice
         val added = try {
             index.putAfter(updated) {

@@ -1,23 +1,18 @@
 package neiro.undo
 
-import android.content.Context
-import android.content.Intent
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
-import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +28,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import mihon.app.di.AppGraph
-import mihon.core.metro.GraphProvider
 import neiro.downloads.NotOnSource
 import neiro.track.AutoTracking
 import neiro.uploads.ShownUploads
@@ -57,6 +50,9 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadMarksTest {
@@ -100,9 +96,11 @@ class ReadMarksTest {
         }
     }
     private val tracked = ArrayList<Double>()
+    private val readAt = ArrayList<Instant>()
     private val trackChapter = mockk<TrackChapter> {
-        coEvery { await(any(), SERIES, any(), any()) } answers {
+        coEvery { await(any(), SERIES, any(), any(), any()) } answers {
             tracked += thirdArg<Double>()
+            readAt += arg<Instant>(4)
         }
     }
 
@@ -292,20 +290,45 @@ class ReadMarksTest {
         tracked shouldBe listOf(3.0)
         Start().marks.finishLeft()
         deleted shouldBe listOf(2L, 3L)
-        coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `the trackers get the time of the mark, also from the next start`() = runBlocking<Unit> {
+        mockkObject(Clock.System)
+        every { Clock.System.now() } returns DAY
+        val start = Start()
+        val screen = launch(Dispatchers.Unconfined) { start.mark(track = true) { awaitCancellation() } }
+        start.scope.cancel()
+        screen.cancelAndJoin()
+
+        every { Clock.System.now() } returns DAY + 3.days
+        Start().marks.finishLeft()
+        readAt shouldBe listOf(DAY)
+    }
+
+    @Test
+    fun `a mark an older version left is finished as of now`() = runBlocking<Unit> {
+        mockkObject(Clock.System)
+        every { Clock.System.now() } returns DAY
+        set(3, read = true, page = 0)
+        store.getStringSet(Preference.appStateKey("neiro_marks_waiting"), emptySet())
+            .set(setOf("""{"delete":{},"track":{"1":[3]}}"""))
+        Start().marks.finishLeft()
+        tracked shouldBe listOf(3.0)
+        readAt shouldBe listOf(DAY)
     }
 
     // From a notification
 
-    /** The receiver as Android makes it, which its constructor here can't. */
-    private fun receiver(start: Start): NotificationReceiver {
-        val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }[null]
-        val made = unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, NotificationReceiver::class.java) as NotificationReceiver
-        val injected = listOf(
-            start.scope,
-            start.marks,
-            start.preferences,
+    /** Taps Mark as read on the notification of the chapters [of]. */
+    private fun Start.notified(of: List<Long> = listOf(2, 3)) = tapMarkAsRead(
+        SERIES,
+        of.map { "/c$it" },
+        listOf(
+            scope,
+            marks,
+            preferences,
             GetManga(mangas),
             GetChapter(chapters),
             UpdateChapter(chapters),
@@ -315,28 +338,8 @@ class ReadMarksTest {
                     firstArg<List<Chapter>>().mapTo(deleted) { it.id }
                 }
             },
-        )
-        NotificationReceiver::class.java.declaredFields.forEach { field ->
-            field.isAccessible = true
-            injected.firstOrNull(field.type::isInstance)?.let { field.set(made, it) }
-        }
-        return spyk(made) { every { goAsync() } returns mockk(relaxed = true) }
-    }
-
-    /** Taps Mark as read on the notification of the chapters [of]. */
-    private fun Start.notified(of: List<Long> = listOf(2, 3)) {
-        val app = mockk<Context>(moreInterfaces = arrayOf(GraphProvider::class)) {
-            every { (this@mockk as GraphProvider<*>).graph } returns mockk<AppGraph>(relaxed = true)
-        }
-        val context = mockk<Context> { every { applicationContext } returns app }
-        val intent = mockk<Intent> {
-            every { action } returns "${BuildConfig.APPLICATION_ID}.NotificationReceiver.MARK_AS_READ"
-            every { getIntExtra(any(), any()) } returns -1
-            every { getLongExtra(any(), any()) } returns SERIES
-            every { getStringArrayExtra(any()) } returns of.map { "/c$it" }.toTypedArray()
-        }
-        receiver(this).onReceive(context, intent)
-    }
+        ),
+    )
 
     @Test
     fun `marked on a notification the trackers hear of it as in the app`() {
@@ -361,7 +364,7 @@ class ReadMarksTest {
     @Test
     fun `a mark on a notification goes on when a tracker takes long`() = runTest {
         val answer = CompletableDeferred<Unit>()
-        coEvery { trackChapter.await(any(), SERIES, any(), any()) } coAnswers {
+        coEvery { trackChapter.await(any(), SERIES, any(), any(), any()) } coAnswers {
             answer.await()
             tracked += thirdArg<Double>()
         }
@@ -384,5 +387,6 @@ class ReadMarksTest {
 
     private companion object {
         const val SERIES = 1L
+        val DAY = Instant.parse("2026-12-20T12:00:00Z")
     }
 }

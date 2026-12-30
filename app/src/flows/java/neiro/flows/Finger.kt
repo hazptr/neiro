@@ -39,7 +39,10 @@ internal class Finger(private val clock: AppClock) {
     }
 
     /** Swipes over the middle of the screen, [by] so much of its height; up scrolls on, which is below 0. */
-    fun swipe(by: Float) {
+    fun swipe(by: Float) = drag(by) {}
+
+    /** As [swipe], with the finger still there [meanwhile]. */
+    fun drag(by: Float, meanwhile: () -> Unit) {
         val view = windows().first().rootView
         val from = Offset(view.width / 2f, view.height * (0.55f - by / 2))
         val since = SystemClock.uptimeMillis()
@@ -50,6 +53,7 @@ internal class Finger(private val clock: AppClock) {
         }
         // Held at the end, so that the page doesn't go on
         clock.pass(HELD)
+        meanwhile()
         send(view, MotionEvent.ACTION_UP, from.copy(y = from.y + view.height * by), since)
         clock.pass(FRAME)
     }
@@ -85,8 +89,12 @@ internal class Finger(private val clock: AppClock) {
     /** Whether the screen says [words] now. */
     fun says(words: String): Boolean = find(words).any()
 
-    /** How far down what says [words] is, in pixels. */
-    fun height(words: String): Float = find(words).first().second.boundsInWindow.top
+    /** How far down what says [words] is, in pixels: by itself, also where TalkBack reads it with what is round it. */
+    fun height(words: String): Float =
+        nodes(isMerged = false).first { (_, node) -> words in node.words }.second.boundsInWindow.top
+
+    /** Where what says [words] first begins. */
+    fun corner(words: String): Offset = find(words).first().second.boundsInWindow.topLeft
 
     /** Waits until the screen says [words]. */
     fun see(words: String) = clock.until(what = { "\"$words\". The screen says:\n${screen()}" }) { find(words).any() }

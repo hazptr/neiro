@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.db.TestDatabase
 import neiro.migrators.MigratorStore
@@ -143,7 +144,7 @@ class ReadingLogTest {
         readBoth()
         t.exec("UPDATE chapter SET user_read = 0")
         t.exec("UPDATE manga SET user_favorite_at = NULL")
-        MangaRepositoryImpl(t.database).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
+        MangaRepositoryImpl(t.database, TimeZoneContext.System).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
         t.column("SELECT count(*) FROM manga") shouldBe listOf("0")
         t.sittings().size shouldBe 3
     }

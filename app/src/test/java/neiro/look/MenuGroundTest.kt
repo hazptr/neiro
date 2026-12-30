@@ -26,4 +26,14 @@ class MenuGroundTest {
         isMenuLifted(Look.MATERIAL, darkColorScheme().surface) shouldBe false
         isMenuLifted(Look.MATERIAL, Color.Black) shouldBe true
     }
+
+    @Test
+    fun `over a sheet it is a step lighter, where the sheet has groups`() {
+        val ground = Color(0xFF222527)
+        for (look in listOf(Look.CUT, Look.MATERIAL)) {
+            liftedMenuGround(look, ground, Color.White, isOverSheet = false) shouldBe ground
+            (liftedMenuGround(look, ground, Color.White, isOverSheet = true).red > ground.red + 0.05f) shouldBe true
+        }
+        liftedMenuGround(Look.LINE, ground, Color.White, isOverSheet = true) shouldBe ground
+    }
 }

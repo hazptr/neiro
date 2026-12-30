@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
+import eu.kanade.tachiyomi.data.track.timeZoneContext
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -60,6 +61,7 @@ import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.TrackDate
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -88,6 +90,7 @@ class ListEntryTest {
         networkHelper = lazy { mockk { every { client } returns this@ListEntryTest.client } },
         addTracks = lazy { mockk() },
         upsertTrack = lazy { mockk() },
+        timeZoneContext = timeZoneContext("Asia/Tokyo"),
     )
     private val json = Json {
         ignoreUnknownKeys = true
@@ -316,14 +319,14 @@ class ListEntryTest {
             withClue(case.tracker.name) {
                 suspend fun sent(change: DbTrack.() -> Unit): String {
                     requests.clear()
-                    val entry = entry(case.tracker).apply { started_reading_date = DAY }
+                    val entry = entry(case.tracker).apply { started_reading_date = case.tracker.day(1) }
                     ListEntry.readList(case.tracker, entry) shouldBe true
                     case.tracker.update(entry.apply(change))
                     return writes().single().second
                 }
                 answerWith(case, year)
                 sent { score = 90.0 } shouldNotContain field
-                sent { started_reading_date = 5 * DAY } shouldContain field
+                sent { started_reading_date = case.tracker.day(5) } shouldContain field
                 // Taken away there, it isn't put back
                 answerWith(case, null)
                 sent { score = 90.0 } shouldNotContain field
@@ -363,8 +366,8 @@ class ListEntryTest {
 
         // Changed or taken away here
         val dates = sent {
-            started_reading_date = 2 * DAY
-            finished_reading_date = 0
+            started_reading_date = case.tracker.day(2)
+            finished_reading_date = null
         }
         dates["start_date"].toString() shouldBe "${2 * DAY / 1000}"
         dates["end_date"] shouldBe JsonNull
@@ -386,7 +389,12 @@ class ListEntryTest {
         // Not on the list, it is made there
         requests.clear()
         answer = { if (requests.last().first.method == "GET") 404 to "{}" else hikkaRead(null, 0, 0, null, null) }
-        case.tracker.update(entry(case.tracker).apply { started_reading_date = DAY }, didReadChapter = true)
+        case.tracker.update(
+            entry(case.tracker).apply {
+                started_reading_date = case.tracker.day(1)
+            },
+            didReadChapter = true,
+        )
         val sent = Json.parseToJsonElement(writes().single().second).jsonObject
         listOf("note", "volumes", "rereads", "start_date").map { sent[it].toString() } shouldBe
             listOf("null", "0", "0", "${DAY / 1000}")
@@ -493,10 +501,11 @@ class ListEntryTest {
 
     @Test
     fun `a new entry gets the progress up to the first chapter left out`() = runBlocking<Unit> {
-        val sent = ArrayList<Triple<Double, Long, Boolean>>()
+        val sent = ArrayList<Triple<Double, TrackDate?, Boolean>>()
         val tracker = mockk<Tracker> {
             every { id } returns 2
             every { name } returns "Tracker"
+            every { toTrackDate(any()) } answers { TrackDate.Moment(firstArg()) }
             coEvery { listed(any()) } returns null
             coEvery { bind(any(), true) } answers { firstArg() }
             coEvery { update(any(), true) } answers {
@@ -506,7 +515,7 @@ class ListEntryTest {
             }
         }
         listEntry.link(tracker, entry(tracker), 1)
-        sent shouldBe listOf(Triple(3.0, DAY, true))
+        sent shouldBe listOf(Triple(3.0, tracker.day(1), true))
         stored.single().lastChapterRead shouldBe 3.0
 
         // Linked meanwhile
@@ -520,6 +529,7 @@ class ListEntryTest {
         val sent = ArrayList<Pair<Double, Boolean>>()
         val tracker = mockk<Tracker> {
             every { id } returns 2
+            every { toTrackDate(any()) } answers { TrackDate.Moment(firstArg()) }
             coEvery { listed(any()) } returns null
             coEvery { bind(any(), true) } answers {
                 sent += firstArg<eu.kanade.tachiyomi.data.database.models.Track>().last_chapter_read to false
@@ -532,10 +542,13 @@ class ListEntryTest {
         }
         listEntry.link(tracker, entry(tracker).apply { total_chapters = 1 }, 1)
         sent shouldBe listOf(1.0 to false, 1.0 to false)
+        stored.single().finishDate shouldBe null
         stored.clear()
         sent.clear()
         listEntry.link(tracker, entry(tracker).apply { total_chapters = 3 }, 1)
         sent shouldBe listOf(3.0 to false, 3.0 to true)
+        // The day of the last chapter read, not the one it was linked on
+        stored.single().finishDate shouldBe tracker.day(1)
     }
 
     @Test
@@ -619,6 +632,9 @@ class ListEntryTest {
 
     private companion object {
         const val DAY = 86_400_000L
+
+        /** The [number]th day after 1970 began, as the tracker keeps it. */
+        fun Tracker.day(number: Int): TrackDate = toTrackDate(Instant.fromEpochMilliseconds(number * DAY))
         const val ON_HOLD_LIST = 4L
     }
 }

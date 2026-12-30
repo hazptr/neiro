@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -119,7 +121,7 @@ internal object MaterialParts : AppLookParts() {
         }
 
     override val secondGround: Color
-        @Composable get() = MaterialTheme.colorScheme.secondaryContainer
+        @Composable get() = secondGroundOf(MaterialTheme.colorScheme)
 
     @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) =
@@ -466,6 +468,10 @@ private fun MaterialButton(
         }
     }
 }
+
+/** What is under the page's own ink: that isn't meant to be read on a container of another colour. */
+internal fun secondGroundOf(scheme: ColorScheme): Color =
+    scheme.onBackground.copy(alpha = 0.12f).compositeOver(scheme.background)
 
 /** Where a picture's foot turns into the page. */
 private val PictureFade = 48.dp

@@ -6,8 +6,6 @@ import eu.kanade.tachiyomi.data.track.anilist.dto.ALUser
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
 import mihon.graphql.anilist.AniListGetLibMangaQuery
 import mihon.graphql.anilist.AniListGetMangaDetailsQuery
@@ -15,6 +13,7 @@ import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.fragment.MangaFragment
 import mihon.graphql.anilist.type.MediaListStatus
 import mihon.graphql.anilist.type.ScoreFormat
+import tachiyomi.domain.track.model.TrackDate
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 internal fun AniListGetCurrentUserQuery.Viewer.toALUser(): ALUser {
@@ -45,24 +44,13 @@ internal fun AniListGetLibMangaQuery.MediaList.toTrack(trackId: Long): Track {
             score = mediaList.scoreRaw ?: 0.0
             last_chapter_read = mediaList.progress?.toDouble() ?: 0.0
 
-            started_reading_date = mediaList.startedAt.let {
-                if (it == null || it.year == null || it.month == null || it.day == null) {
-                    0
-                } else {
-                    LocalDate(it.year, it.month, it.day)
-                        .atStartOfDayIn(TimeZone.currentSystemDefault())
-                        .toEpochMilliseconds()
-                }
+            // Neiro: a year alone is a date too, or another one takes its place
+            started_reading_date = mediaList.startedAt?.run {
+                year?.let { TrackDate.Day(LocalDate(it, month ?: 1, day ?: 1)) }
             }
 
-            finished_reading_date = mediaList.completedAt.let {
-                if (it == null || it.year == null || it.month == null || it.day == null) {
-                    0
-                } else {
-                    LocalDate(it.year, it.month, it.day)
-                        .atStartOfDayIn(TimeZone.currentSystemDefault())
-                        .toEpochMilliseconds()
-                }
+            finished_reading_date = mediaList.completedAt?.run {
+                year?.let { TrackDate.Day(LocalDate(it, month ?: 1, day ?: 1)) }
             }
 
             private = mediaList.private ?: false

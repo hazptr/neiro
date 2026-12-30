@@ -2,6 +2,7 @@ package neiro.home
 
 import io.kotest.matchers.shouldBe
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import neiro.library.SeriesKey
 import neiro.place.Place
 import neiro.place.ReadMark
@@ -281,7 +282,9 @@ class HomeChoiceTest {
             val candidate = candidate(place(chapters(5, read), mark(read.toLong())), lastRead, favorite)
             val manga = candidate.manga.copy(
                 status = status,
-                nextUpdate = due?.let { Instant.fromEpochMilliseconds(now) + it.days },
+                nextUpdate = due?.let {
+                    (Instant.fromEpochMilliseconds(now) + it.days).toLocalDateTime(TimeZone.UTC).date
+                },
             )
             return HomeChoice.isWaiting(candidate.copy(manga = manga), now, soon)
         }

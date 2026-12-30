@@ -166,11 +166,14 @@ class LockedFilterTest {
     }
 
     @Test
-    fun `a migration takes it along, and off too`() {
+    fun `a migration takes it along, and off too`() = runBlocking<Unit> {
         preferences.set(inLibrary, ENABLED_NOT)
+        settings.flush()
         preferences.copy(inLibrary, browsed)
+        settings.flush()
         preferences.filter(browsed) shouldBe ENABLED_NOT
         preferences.copy(choosing, browsed)
+        settings.flush()
         preferences.filter(browsed) shouldBe DISABLED
     }
 }

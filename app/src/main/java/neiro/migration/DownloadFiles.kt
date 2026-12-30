@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.Downloader
+import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -112,7 +113,15 @@ class DownloadFiles(
             ),
         )
 
-    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends, MatchedRows::match, locals)
+    internal val moves = DownloadMoves(
+        fs,
+        DbOpenJournals(db),
+        MigratedRows::addRows,
+        ends,
+        MatchedRows::match,
+        locals,
+        awaitSources = { val _ = sourceManager.getOnlineSources() },
+    )
 
     /** The refs of the folders the running recoveries look at, by uri, for [chapterNames]. */
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, FolderRef>()
@@ -374,8 +383,13 @@ class DownloadFiles(
     private fun isListed(name: String) = !name.startsWith('.') && !name.endsWith(Downloader.TMP_DIR_SUFFIX)
 
     /** Cancels the queued downloads of the chapters [ids], which get another file now. */
-    internal suspend fun cancelQueued(ids: Set<Long>) {
-        downloadManager.getQueuedDownloadsByChapterId().filterKeys { it in ids }.values.toList()
+    internal suspend fun cancelQueued(ids: Set<Long>) = cancelQueued { it.chapter.id in ids }
+
+    /** Cancels all of [manga]'s queued downloads. */
+    internal suspend fun cancelQueued(manga: Manga) = cancelQueued { it.manga.id == manga.id }
+
+    private suspend fun cancelQueued(isGoing: (Download) -> Boolean) {
+        downloadManager.queueState.value.filter(isGoing)
             .takeIf { it.isNotEmpty() }
             ?.let { downloadManager.cancelQueuedDownloads(it) }
     }

@@ -125,15 +125,23 @@ internal fun LibraryViewList(
     }
     // What a search found is shown from its first on, not from where the list was
     var searched by rememberSaveable { mutableStateOf(search) }
+    var sorted by remember { mutableStateOf(sort) }
     DisposableEffect(items) {
-        when {
-            // The end of a search keeps to what it found
-            search != searched -> {}
-            // Nothing moves under the finger
-            selection.isNotEmpty() || tray?.isOpen == true -> {}
-            displayMode == LibraryDisplayMode.List -> listState.staysAtStart()
-            else -> gridState.staysAtStart()
+        val isList = displayMode == LibraryDisplayMode.List
+        // The end of a search keeps to what it found
+        if (search == searched) {
+            val rows = TrayRows.of(if (isList) listState else gridState)
+            val open = tray?.openId?.takeIf { id -> rows.shown.any { it.key == id } }
+            if (open != null) {
+                rows.staysInSight(items, open)
+            } else {
+                val isAtStart = if (isList) listState.staysAtStart() else gridState.staysAtStart()
+                // A tray in the list counts as a place too
+                val isPlain = sort == sorted && tray?.isThere != true
+                if (!isAtStart && isPlain) rows.staysInSight(items)
+            }
         }
+        sorted = sort
         onDispose {}
     }
     LaunchedEffect(items) {
@@ -305,6 +313,14 @@ internal fun LibraryViewList(
             if (hasEnd()) item(key = TrayState.END, span = whole) { end() }
         }
     }
+}
+
+/** The list stays where it is as its series change places, also when its first one goes far away ([HeldOrder.anchor]). */
+private fun TrayRows.staysInSight(items: List<LibraryItem>, open: Long? = null) {
+    val seen = shown.filter { it.key is Long }
+    val sorted = items.map { it.id }
+    val stays = HeldOrder.anchor(seen.map { it.key as Long }, sorted, open) ?: return
+    put(sorted.indexOf(stays), -seen.first { it.key == stays }.top)
 }
 
 /** Mihon's `FastScrollLazyColumn` with trays: [inRoom] goes on the list, not on its scroller. */

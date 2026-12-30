@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import neiro.look.grouped
 import neiro.preview.appLocale
@@ -65,5 +65,5 @@ internal class SortWords(
     }
 
     private fun dayOf(time: Instant?): String? = time?.takeIf { it.toEpochMilliseconds() > 0 }
-        ?.toLocalDateTime(TimeZone.currentSystemDefault())?.date?.let(day)
+        ?.toLocalDateTime(TimeZoneContext.System.currentTimeZone())?.date?.let(day)
 }

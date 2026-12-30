@@ -112,7 +112,6 @@ app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.co
 app/src/main/java/neiro/library/LibraryHeader.kt UnusedImport import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.foundation.layout.height
 app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.foundation.layout.offset
-app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.runtime.LaunchedEffect
 app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.runtime.snapshotFlow
 app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.draw.clipToBounds
 app/src/main/java/neiro/library/LibraryViewContent.kt UnusedImport import androidx.compose.ui.graphics.Brush
