@@ -138,7 +138,8 @@ class DownloadIndexWalkTest {
         }
 
         private suspend fun step() {
-            val before = files().map { it.content }.toSet()
+            val stored = files()
+            val before = stored.map { it.content }.toSet()
             isRough = false
             may = emptySet()
             var must = emptySet<String>()
@@ -224,7 +225,7 @@ class DownloadIndexWalkTest {
 
                         else -> {
                             log("${how}backup")
-                            backup()
+                            backup(stored)
                         }
                     }
                 }
@@ -343,12 +344,12 @@ class DownloadIndexWalkTest {
         }
 
         /** The table is lost, and what a backup said of it comes back. */
-        private suspend fun backup() {
+        private suspend fun backup(stored: List<OnDisk>) {
             val written = all.map { id -> app.now.manga(id).let { BackupManga(source = it.source, url = it.url) } }
             KeptChapterBackup.fill(all.map { app.now.manga(it) }, written)
             app.data.exec("DELETE FROM neiro_download")
             // A folder that couldn't be renamed with its series is nobody's in a backup
-            files().forEach { file ->
+            stored.forEach { file ->
                 if (truths[file.content]?.let { folder(it.series) != file.folder } == true) truths.remove(file.content)
             }
             app.restart()

@@ -67,7 +67,12 @@ class DownloadCostTest {
     fun `how long it takes`() {
         pinned {
             library(1500, 7)
-            println("start, 10,500 files: ${measureTime { now.index.awaitIndex() }.ms}")
+            println("start, with the first look at 10,500 files: ${measureTime { now.index.awaitIndex() }.ms}")
+            // The look goes on after the listings are there
+            println("the rest of it: ${measureTime { now.chapterFiles.lookAtAll() }.ms}")
+            data.rows("SELECT COUNT(*) FROM neiro_download WHERE chapter_url IS NOT NULL").single() shouldBe
+                listOf("10500")
+            println("another look: ${median { now.chapterFiles.lookAtAll() }.ms}")
             println("again: ${median { now.index.rebuild() }.ms}")
             val all = (1L..1500).map { now.manga(it) }
             println(
