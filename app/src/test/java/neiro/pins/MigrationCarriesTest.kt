@@ -1,13 +1,19 @@
 package neiro.pins
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.withContext
+import neiro.downloads.Crash
 import neiro.library.SeriesKey
+import neiro.migration.MigrationRun
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
+import neiro.track.AutoTracking.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import tachiyomi.domain.track.model.Track
 
 /**
  * What a series brings along to its row at another source: by Migrate, by Copy, by a Migrate the app was killed in and
@@ -64,13 +70,13 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `a Migrate finished after a kill today loses the tracking part`() = pinned {
+    fun `a Migrate finished after a kill takes along as much`() = pinned {
         prepare()
         val had = belongings(OLD)
         // Once the file is there, and before the library is changed
         killedAt(7) shouldBe true
         storage.names(NEW_FOLDER) shouldBe listOf("Chapter 1")
-        lost(had, NEW) shouldBe stay + TRACKING.keys
+        lost(had, NEW) shouldBe stay
         now.manga(OLD).favorite shouldBe false
         now.messages() shouldBe 1
     }
@@ -82,7 +88,10 @@ class MigrationCarriesTest {
             killedAt(7) shouldBe true
             now.settings.reads shouldBe 0
             now.manga(NEW).favorite shouldBe true
-            LOCKED.forEach { (name, value) -> now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe value }
+            (LOCKED + TRACKING.filterKeys { it.startsWith("track") }).forEach { (name, value) ->
+                now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe
+                    value
+            }
         }
 
     @Test
@@ -106,23 +115,49 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `a source migrator's merge today takes along neither the tracking part nor list settings of a series there`() =
-        pinned {
-            prepare()
-            data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
-            val had = belongings(OLD)
-            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
-            lost(had, NEW) shouldBe stay + TRACKING.keys + LOCKED.keys +
-                setOf("library since", "list settings", "reader settings")
-            now.manga(OLD).favorite shouldBe false
-        }
+    fun `a source migrator's merge leaves out the list settings if the series is in the library there`() = pinned {
+        prepare()
+        data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
+        val had = belongings(OLD)
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        lost(had, NEW) shouldBe stay + LOCKED.keys +
+            setOf("library since", "list settings", "reader settings")
+        now.manga(OLD).favorite shouldBe false
+    }
 
     @Test
     fun `a source migrator's merge onto a row outside the library takes list settings along too`() = pinned {
         prepare()
         val had = belongings(OLD)
         now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
-        lost(had, NEW) shouldBe stay + TRACKING.keys
+        lost(had, NEW) shouldBe stay
+    }
+
+    @Test
+    fun `what was said of the new one's tracking is written over by Migrate and kept by a source migrator`() {
+        suspend fun PinnedApp.ownTracking() {
+            prepare()
+            now.auto.track(OLD, listOf(Pick(2, "78")))
+            now.auto.track(NEW, listOf(Pick(1, "79")))
+            now.tracks.upsert(Track(0, NEW, 2, 600, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false))
+            val key = SeriesKey.of(now.manga(NEW))
+            now.settings.setNow(key, SeriesSettings.TRACKING_SCORE, "3")
+            now.settings.setNow(key, SeriesSettings.TRACKERS_UNLINKED, encodeSet(listOf("3")))
+            now.settings.setNow(key, SeriesSettings.TRACKERS_MATCHED, encodeSet(listOf("2:600")))
+        }
+        val names = listOf("trackers_unlinked", "trackers_matched", "tracking_score", "picked links")
+        pinned {
+            ownTracking()
+            now.migrate(OLD, NEW)
+            names.map(belongings(NEW)::get) shouldBe
+                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500")), "8", "[1 to 77, 2 to 78]")
+        }
+        pinned {
+            ownTracking()
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            names.map(belongings(NEW)::get) shouldBe
+                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500", "2:600")), "3", "[1 to 79]")
+        }
     }
 
     @Test
@@ -199,11 +234,11 @@ class MigrationCarriesTest {
 
     /**
      * Killed at each change of the storage in turn: every download is with one of the two and none is lost. Until the
-     * move is written down nothing finishes the migration, whose marks, links and categories are there already; from
-     * then on the new one is in the library, with the old one while that has downloads.
+     * move is written down nothing has begun; from then on the new one is in the library with all it takes along, and the
+     * old one too while that has downloads.
      */
     @Test
-    fun `killed at any point the files are whole, today with half a migration or without the tracking part`() {
+    fun `killed at any point a migration has all of it or nothing, and the files are whole`() {
         val ends = ArrayList<String>()
         var isKilled = true
         while (isKilled) {
@@ -216,19 +251,18 @@ class MigrationCarriesTest {
                     files shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
                     data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
                     storage.snapshot().keys.filter { ".neiro" in it } shouldBe emptyList()
-                    marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
                     // Killed once it is no longer written down, only folders already empty can stay
                     if (isOpen && now.downloaded(OLD).isEmpty()) storage.names("") shouldBe listOf("Moonrise (EN)")
                     if (!isKilled) storage.names("") shouldBe listOf("Moonrise (EN)")
                     val left = now.downloaded(OLD).size
                     left + now.downloaded(NEW).size shouldBe 2
                     now.manga(OLD).favorite shouldBe (left > 0)
-                    val isTracked = belongings(NEW).keys.any { it in TRACKING }
-                    isTracked shouldBe !isKilled
+                    val hasBegun = now.manga(NEW).favorite
+                    marks(NEW) shouldBe if (hasBegun) MARKED else UNMARKED
+                    belongings(NEW).keys shouldBe if (hasBegun) EVERYTHING - stay else emptySet()
                     ends += when {
-                        !now.manga(NEW).favorite -> "half"
+                        !hasBegun -> "nothing"
                         left > 0 -> "both, $left with the old one"
-                        !isTracked -> "without the tracking part"
                         else -> "whole"
                     }
                 }
@@ -236,36 +270,100 @@ class MigrationCarriesTest {
         }
         // In this order, however many there are of each
         ends.distinct() shouldBe listOf(
-            "half",
+            "nothing",
             "both, 2 with the old one",
             "both, 1 with the old one",
-            "without the tracking part",
             "whole",
         )
     }
 
     @Test
-    fun `killed without downloads, today nothing finishes the migration`() = pinned {
+    fun `killed without downloads nothing of the migration is there`() = pinned {
         prepare(downloads = 0)
         diesAtLibraryChange = true
         now.migrate(OLD, NEW)
         restart()
         now.manga(OLD).favorite shouldBe true
         now.manga(NEW).favorite shouldBe false
-        marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
-        belongings(NEW).keys shouldBe setOf("categories", "links", "cover")
+        marks(NEW) shouldBe UNMARKED
+        belongings(NEW).keys shouldBe emptySet()
     }
 
     @Test
-    fun `a cover that can't be read today stops a migration half way, without a word`() = pinned {
+    fun `marks that can't be written undo a migration, with downloads and without`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                data.exec("CREATE TRIGGER full BEFORE UPDATE ON chapter BEGIN SELECT RAISE(ABORT, 'full'); END")
+                now.migrate(OLD, NEW)
+                data.exec("DROP TRIGGER full")
+                now.manga(OLD).favorite shouldBe true
+                now.manga(NEW).favorite shouldBe false
+                belongings(NEW).keys shouldBe emptySet()
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1").take(downloads)
+                // The downloads that stayed too
+                now.messages() shouldBe 1 + downloads
+                data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+                now.migrate(OLD, NEW)
+                now.manga(OLD).favorite shouldBe false
+                marks(NEW) shouldBe MARKED
+            }
+        }
+    }
+
+    @Test
+    fun `a bulk run says once how many didn't go`() = pinned {
         prepare(downloads = 0)
-        // There, but no file to read
-        now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
-        now.migrate(OLD, NEW)
-        now.manga(OLD).favorite shouldBe true
-        now.manga(NEW).favorite shouldBe false
-        belongings(NEW).keys shouldBe setOf("categories", "links")
-        now.messages() shouldBe 0
+        data.exec("CREATE TRIGGER full BEFORE UPDATE ON manga BEGIN SELECT RAISE(ABORT, 'full'); END")
+        withContext(MigrationRun()) { repeat(3) { now.migrate(OLD, NEW) } }
+        now.messages() shouldBe 1
+    }
+
+    @Test
+    fun `a source migrator's merge is killed with nothing of it there, and made whole by the next one`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        diesAtLibraryChange = true
+        shouldThrow<Crash> { now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW") }
+        restart()
+        marks(NEW) shouldBe UNMARKED
+        belongings(NEW).keys shouldBe emptySet()
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        lost(had, NEW) shouldBe stay
+    }
+
+    @Test
+    fun `a cover that can't be read is left out, and that is said`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                val had = belongings(OLD)
+                // There, but no file to read
+                now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
+                now.migrate(OLD, NEW)
+                lost(had, NEW) shouldBe stay + "cover"
+                now.manga(OLD).favorite shouldBe false
+                now.messages() shouldBe 1 + downloads
+            }
+        }
+    }
+
+    @Test
+    fun `a library that can't be changed is said, and one whose downloads have moved is changed at the next start`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                val had = belongings(OLD)
+                data.exec("CREATE TRIGGER full BEFORE UPDATE ON manga BEGIN SELECT RAISE(ABORT, 'full'); END")
+                now.migrate(OLD, NEW)
+                now.manga(OLD).favorite shouldBe true
+                now.manga(NEW).favorite shouldBe false
+                now.messages() shouldBe 1 + downloads
+                data.exec("DROP TRIGGER full")
+                restart()
+                if (downloads > 0) lost(had, NEW) shouldBe stay else belongings(NEW).keys shouldBe emptySet()
+            }
+        }
     }
 
     @Test
@@ -313,5 +411,11 @@ class MigrationCarriesTest {
             now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
             now.queued shouldBe listOf(14L)
         }
+    }
+
+    private companion object {
+        /** The new one's chapters as they are, and after a Migrate. */
+        val UNMARKED = listOf("1", "2", "3", "4", "5")
+        val MARKED = listOf("1 read", "2 read marked", "3 read", "4", "5")
     }
 }

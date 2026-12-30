@@ -4,6 +4,7 @@ import android.content.Context
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
@@ -22,6 +23,7 @@ import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
 import neiro.downloads.MigratedRows
 import neiro.downloads.MigrationEnd
+import neiro.downloads.MigrationRunning
 import neiro.downloads.MoveFile
 import neiro.downloads.MovedRow
 import neiro.downloads.NotOnSource
@@ -59,29 +61,24 @@ import kotlin.time.TimeSource
  * changed them.
  */
 class PlannedDownloads internal constructor(
-    internal val current: Manga?,
-    internal val target: Manga?,
+    /** The library change ending the migration, once the downloads are settled. */
+    internal val end: MigrationEnd,
+    internal val current: Manga? = null,
+    internal val target: Manga? = null,
     internal val currentSource: Source? = null,
     internal val targetSource: Source? = null,
     /** Migrate (the old entry leaves the library) rather than Copy. */
     internal val replace: Boolean = false,
     /** Rows take the old chapters' read state, bookmark and progress (the Chapters option). */
     internal val chapterState: Boolean = true,
-    /** The library change ending the migration, once the downloads are settled. */
-    internal val end: MigrationEnd? = null,
 ) {
     /** Counts for the closing message, in chapters. */
     internal val counts = DownloadCounts(copy = !replace)
 
-    /** The file work took over [end], which it, or the recovery after the app stopped, makes once its files settle. */
-    @Volatile internal var endHandedOver = false
+    internal val run = checkNotNull(end.run)
 
-    /**
-     * Some downloads couldn't go and are still with the old entry, which stays in the library so they stay in sight;
-     * Mihon's take-out of the old entry asks this.
-     */
-    val keepsOld: Boolean
-        get() = counts.failed > 0
+    /** Mihon's [write] of marks, categories or links: made once something is sure to finish the migration. */
+    fun first(write: suspend () -> Unit) = run.add(write)
 
     /**
      * Mihon's delete of the whole old download folder never runs: every download goes to the new entry, and what
@@ -178,18 +175,26 @@ internal fun downloadsMessage(context: Context, counts: DownloadCounts): String?
 
 /**
  * One message per migration, or per bulk run: what happened to the downloads, said when the migration's (or the
- * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it.
+ * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it. One more for what
+ * went wrong.
  */
 internal class DownloadsAnnouncer(private val context: Context, private val messages: MigrationMessages) {
 
     /** Adds [planned]'s counts to what the current migration, or its bulk run, says when it ends. */
-    suspend fun register(planned: PlannedDownloads) {
+    suspend fun register(planned: PlannedDownloads) = register { add(planned) }
+
+    /** Has the current migration, that of [title], or its bulk run, say when it ends that [error] stopped it. */
+    suspend fun failed(title: String, error: Throwable) = register {
+        fail("$title: ${with(context) { error.formattedMessage }}")
+    }
+
+    private suspend fun register(add: Summary.() -> Unit) {
         val coroutineContext = currentCoroutineContext()
         val job = coroutineContext[Job]
         val run = coroutineContext[MigrationRun]
         val summary = run?.summary ?: Summary()
-        val first = summary.add(planned)
-        if (!first) return
+        summary.add()
+        if (!summary.markRegistered()) return
         val owner = when {
             job == null -> null
             run != null -> runJob(job, run)
@@ -205,7 +210,18 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     /** Says what [summary]'s migrations did, once. */
     private fun say(summary: Summary) {
         if (!summary.markSaid()) return
-        val total = summary.total()
+        sayDownloads(summary.total())
+        val failed = summary.failed()
+        if (failed.isEmpty()) return
+        val message = failed.singleOrNull() ?: context.pluralStringResource(
+            MR.plurals.migrationListScreen_migrateDialog_skipText,
+            failed.size,
+            failed.size,
+        )
+        messages.messages.trySend(MigrationMessage(message))
+    }
+
+    private fun sayDownloads(total: DownloadCounts) {
         val message = downloadsMessage(context, total) ?: return
         // Review: the series with the most unmatched rows; the others show their chip
         val review = total.review?.let { mangaId ->
@@ -231,18 +247,32 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     class Summary {
         private val planned = mutableListOf<PlannedDownloads>()
 
+        private val failed = mutableListOf<String>()
+
         private var said = false
+
+        private var registered = false
 
         /** True the first time. */
         @Synchronized
         fun markSaid(): Boolean = !said.also { said = true }
 
-        /** True for the first one. */
+        /** True the first time. */
         @Synchronized
-        fun add(item: PlannedDownloads): Boolean {
+        fun markRegistered(): Boolean = !registered.also { registered = true }
+
+        @Synchronized
+        fun add(item: PlannedDownloads) {
             planned += item
-            return planned.size == 1
         }
+
+        @Synchronized
+        fun fail(what: String) {
+            failed += what
+        }
+
+        @Synchronized
+        fun failed(): List<String> = failed.toList()
 
         @Synchronized
         fun total(): DownloadCounts {
@@ -283,6 +313,14 @@ class MoveDownloadsToTarget(
 
     private val announcer = DownloadsAnnouncer(context, messages)
 
+    private class SameSeries : IllegalStateException()
+
+    /** Says that [error] stopped the migration of [current]: Mihon's catch-all, which kept it to itself, tells this. */
+    suspend fun failed(current: Manga, error: Throwable) {
+        logcat(LogPriority.ERROR, error) { "Couldn't migrate ${current.title}" }
+        if (error !is SameSeries) announcer.failed(current.title, error)
+    }
+
     /**
      * What happens to [current]'s downloads when it migrates to [target] ([replace]: Migrate, else Copy). Stops a
      * migration of an entry to itself before anything changes, through Mihon's catch-all ("Same series, skipped");
@@ -294,15 +332,25 @@ class MoveDownloadsToTarget(
             val message = context.stringResource(MR.strings.neiro_migration_same_series)
             logcat(LogPriority.WARN) { "Not migrating ${current.title}: $message" }
             messages.messages.trySend(MigrationMessage(message))
-            throw IllegalStateException(message)
-        }
-        if (!preferences.downloads.get() || target.isLocal()) {
-            return PlannedDownloads(current = null, target = null)
+            throw SameSeries()
         }
         val stored = getManga.await(target.id) ?: target
         val old = getManga.await(current.id) ?: current
         val flags = sourcePreferences.migrationFlags.get()
+        val end = MigrationEnd(
+            current = old.id,
+            target = stored.id,
+            replace = replace,
+            favoriteAt = (old.favoriteAt?.takeIf { replace } ?: Clock.System.now()).toEpochMilliseconds(),
+            chapterFlags = old.chapterFlags,
+            viewerFlags = old.viewerFlags,
+            notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
+            cover = MigrationFlag.CUSTOM_COVER in flags,
+            run = MigrationRunning(),
+        )
+        if (!preferences.downloads.get() || target.isLocal()) return PlannedDownloads(end)
         return PlannedDownloads(
+            end = end,
             current = old,
             target = stored,
             // An uninstalled extension's stub names the same download folder
@@ -310,30 +358,32 @@ class MoveDownloadsToTarget(
             targetSource = sourceManager.get(stored.source),
             replace = replace,
             chapterState = MigrationFlag.CHAPTER in flags,
-            // What Mihon's migration writes after the files (its cover, flags and notes steps, then the library)
-            end = MigrationEnd(
-                current = old.id,
-                target = stored.id,
-                replace = replace,
-                favoriteAt = (old.favoriteAt?.takeIf { replace } ?: Clock.System.now()).toEpochMilliseconds(),
-                chapterFlags = old.chapterFlags,
-                viewerFlags = old.viewerFlags,
-                notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
-                cover = MigrationFlag.CUSTOM_COVER in flags,
-            ),
         )
     }
 
     /**
-     * Migrating, cancels the old entry's queued downloads; then, when it has downloads, does the file work, then makes
-     * the library change the migration makes next ([MigrationEnd]: the new entry in the library, and, migrating, the
-     * old one out unless downloads stay with it), so a cancel after the files changed never leaves them with an entry
-     * outside the library. The file work makes it once its files settle, and when the app stops first, the recovery
-     * does. File work that stops short counts what it didn't place as not moved: those stay with the old entry. Waiting
-     * for other file work can be cancelled; once the file work starts, it and the library change finish. Never throws
-     * otherwise. What happened is said once the migration (or its bulk run) ends.
+     * Does the file work when there are downloads to take, and ends the migration ([MigrationEnd]: marks and all else to
+     * the new entry, that into the library, and, migrating, the old one out unless downloads stay with it). Until the
+     * move is written down nothing has changed, and a cancel, a kill or an error leaves nothing behind; from then on the
+     * file work ends the migration once its files settle, or the recovery after the app stopped does. Throws what kept
+     * the migration from ending.
      */
     suspend operator fun invoke(planned: PlannedDownloads) {
+        moveFiles(planned)
+        val run = planned.run
+        if (!run.isWritten) {
+            val _ = ends.end(planned.end, planned.counts.placed, planned.counts.failed, recovered = false)
+        }
+        if (!run.isEnded) throw run.failure ?: IOException()
+    }
+
+    /**
+     * Migrating, cancels the old entry's queued downloads; then, when it has downloads, does the file work. What stops
+     * short counts what it didn't place as not moved: those stay with the old entry. Waiting for other file work can be
+     * cancelled; once the file work starts, it finishes. Never throws otherwise. What happened is said once the migration
+     * (or its bulk run) ends.
+     */
+    private suspend fun moveFiles(planned: PlannedDownloads) {
         val current = planned.current ?: return
         val target = planned.target ?: return
         // An index not read or built yet counts no downloads: they would stay behind with an entry leaving the library
@@ -346,13 +396,11 @@ class MoveDownloadsToTarget(
         announcer.register(planned)
         val counts = planned.counts
         withContext(Dispatchers.IO) {
-            var started = false
             var moved: Result<Unit>? = null
             try {
                 files.awaitSweep()
                 val folders = listOf(files.ref(currentSource, current.title), files.ref(targetSource, target.title))
                 files.withFolders(folders) {
-                    started = true
                     withContext(NonCancellable) {
                         moved = runCatching { move(planned, current, target, currentSource, targetSource, counts) }
                     }
@@ -365,17 +413,7 @@ class MoveDownloadsToTarget(
                     logcat(LogPriority.ERROR, e) { "Failed to move downloads of ${current.title}" }
                 }
             }
-            if (!started) return@withContext
-            withContext(NonCancellable) {
-                if (moved?.isSuccess != true) counts.failed = maxOf(counts.failed, total - counts.placed, 1)
-                val end = planned.end
-                if (end == null || planned.endHandedOver) return@withContext
-                try {
-                    ends.end(end, counts.placed, counts.failed, recovered = false)
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Failed to put ${target.title} in the library" }
-                }
-            }
+            if (moved?.isSuccess != true) counts.failed = maxOf(counts.failed, total - counts.placed, 1)
         }
     }
 
@@ -432,7 +470,6 @@ class MoveDownloadsToTarget(
                 chapterState = planned.chapterState,
                 end = planned.end,
                 counts = counts,
-                onStart = { planned.endHandedOver = true },
                 resync = { files.refresh(oldDir to current, targetDir to target) },
             )
         } finally {
@@ -456,7 +493,7 @@ class MoveDownloadsToTarget(
      * exactly one of [target]'s listed chapters without a download ([MigrationPlan]) goes onto it; every other one into
      * the folder under the name only its own row gives, becoming a row labelled with the old source ([MigratedRows]),
      * with the old chapter's state when [chapterState]. A download an earlier run already put there byte for byte is
-     * done in place. [end]: the migration's library change, handed to the journal ([onStart] once it is). [beforeFiles]
+     * done in place. [end]: the migration's library change, handed to the journal. [beforeFiles]
      * with the plan, before any file moves. [resync] once the files are settled. Counts into [counts]. Call holding both
      * folders' locks, after recovering them. Returns what became of each download ([MovedDownloads]).
      */
@@ -469,7 +506,6 @@ class MoveDownloadsToTarget(
         chapterState: Boolean,
         end: MigrationEnd?,
         counts: DownloadCounts,
-        onStart: () -> Unit = {},
         beforeFiles: suspend (MigrationPlan) -> Unit = {},
         resync: suspend () -> Unit,
     ): MovedDownloads {
@@ -546,7 +582,6 @@ class MoveDownloadsToTarget(
         messages.progress(MoveProgress(0, moves.size, if (copy) MoveKind.COPY else MoveKind.MOVE))
         try {
             files.cancelQueued(plan.merges.values.mapTo(HashSet()) { it.id })
-            onStart()
             outcomes = files.moves.move(
                 origin = oldPlace,
                 target = targetPlace,

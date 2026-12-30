@@ -2,7 +2,6 @@ package neiro.migrators
 
 import android.content.Context
 import dev.zacsweers.metro.Inject
-import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -13,29 +12,28 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
-import neiro.chapters.LockedFilterPreferences
+import neiro.data.db.NeiroDb
+import neiro.downloads.MigrationEnd
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
-import neiro.readinglog.ReadingLog
+import neiro.migration.TakesAlong
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRemoteUpdate
 import tachiyomi.domain.manga.model.MangaStatus
-import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.domain.track.repository.TrackRepository
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import kotlin.time.Clock
@@ -52,13 +50,11 @@ import kotlin.time.Clock
 class LibraryMerger(
     private val store: MigratorStore,
     private val mangaRepository: MangaRepository,
-    private val updateManga: UpdateManga,
     private val getChaptersByMangaId: GetChaptersByMangaId,
-    private val updateChapter: UpdateChapter,
+    private val chapterRepository: ChapterRepository,
     private val getCategories: GetCategories,
-    private val setMangaCategories: SetMangaCategories,
     private val getTracks: GetTracks,
-    private val upsertTrack: UpsertTrack,
+    private val trackRepository: TrackRepository,
     private val trackerManager: TrackerManager,
     private val sourceManager: SourceManager,
     private val coverCache: CoverCache,
@@ -66,8 +62,8 @@ class LibraryMerger(
     private val libraryPreferences: LibraryPreferences,
     private val downloadFiles: DownloadFiles,
     private val messages: MigrationMessages,
-    private val readingLog: ReadingLog,
-    private val lockedFilter: LockedFilterPreferences,
+    private val takesAlong: TakesAlong,
+    private val db: NeiroDb,
     private val context: Context,
 ) {
 
@@ -188,18 +184,15 @@ class LibraryMerger(
     private suspend fun merge(keeper: Manga, members: List<Manga>, target: Source) {
         val keeperChapters = getChaptersByMangaId.await(keeper.id).map { it.state() }
         val memberChapters = members.map { member -> getChaptersByMangaId.await(member.id).map { it.state() } }
-        updateChapter.awaitAll(
-            mergeChapterStates(keeperChapters, memberChapters).map { change ->
-                ChapterUpdate(change.id) {
-                    read = change.read
-                    bookmark = change.bookmark
-                    lastPageRead = change.lastPageRead
-                }
-            },
-        )
+        val marks = mergeChapterStates(keeperChapters, memberChapters).map { change ->
+            ChapterUpdate(change.id) {
+                read = change.read
+                bookmark = change.bookmark
+                lastPageRead = change.lastPageRead
+            }
+        }
 
         val categories = (listOf(keeper) + members).flatMap { getCategories.await(it.id) }.map { it.id }.distinct()
-        if (categories.isNotEmpty()) setMangaCategories.await(keeper.id, categories)
 
         val trackers = getTracks.await(keeper.id).mapTo(HashSet()) { it.trackerId }
         val tracks = members.flatMap { member ->
@@ -212,29 +205,28 @@ class LibraryMerger(
                     ?: moved
             }
         }
-        if (tracks.isNotEmpty()) upsertTrack.awaitAll(tracks)
 
-        if (!keeper.hasCustomCover(coverCache)) {
-            members.firstOrNull { it.hasCustomCover(coverCache) }?.let { member ->
-                coverCache.getCustomCoverFile(member.id).inputStream().use {
-                    coverCache.setCustomCoverToCache(keeper, it)
-                }
-            }
+        val since = keeper.favoriteAt ?: members.mapNotNull { it.favoriteAt }.minOrNull() ?: Clock.System.now()
+        val ends = members.map { member ->
+            MigrationEnd(
+                current = member.id,
+                target = keeper.id,
+                replace = true,
+                favoriteAt = since.toEpochMilliseconds(),
+                chapterFlags = member.chapterFlags,
+                viewerFlags = member.viewerFlags,
+                notes = member.notes,
+                cover = true,
+            )
         }
-
-        val first = members.first()
-        val keeperUpdate = MangaUpdate(keeper.id) {
-            favoriteAt = keeper.favoriteAt ?: members.mapNotNull { it.favoriteAt }.minOrNull() ?: Clock.System.now()
-            if (!keeper.favorite) {
-                chapterFlags = first.chapterFlags
-                viewerFlags = first.viewerFlags
-            }
-            if (keeper.notes.isBlank()) members.firstOrNull { it.notes.isNotBlank() }?.let { notes = it.notes }
+        // All or nothing: the extension's next load goes on where this one failed or was killed. By the repositories, as
+        // Mihon's interactors keep a failure to themselves
+        db.transaction {
+            chapterRepository.updateAll(marks)
+            if (categories.isNotEmpty()) mangaRepository.setMangaCategories(keeper.id, categories)
+            if (tracks.isNotEmpty()) trackRepository.upsertAll(tracks)
+            ends.forEach { check(takesAlong(it, leaves = true, keepsOwn = true)) { "The library couldn't be changed" } }
         }
-        val memberUpdates = members.map { MangaUpdate(it.id) { favoriteAt = null } }
-        updateManga.awaitAll(listOf(keeperUpdate) + memberUpdates)
-        if (!keeper.favorite) lockedFilter.copy(first, keeper)
-        readingLog.merge(members.map { it.id }, keeper.id)
     }
 
     private fun tachiyomi.domain.chapter.model.Chapter.state() =

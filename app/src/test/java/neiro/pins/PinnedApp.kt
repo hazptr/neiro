@@ -45,6 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -85,6 +86,7 @@ import neiro.migration.MigrationEnds
 import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
 import neiro.migration.NeiroMigrationGraph
+import neiro.migration.TakesAlong
 import neiro.migration.migrationGraph
 import neiro.migrators.LibraryMerger
 import neiro.migrators.MigratorStore
@@ -115,7 +117,6 @@ import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.track.TrackRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
@@ -132,7 +133,6 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.domain.track.interactor.UpsertTrack
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -291,7 +291,63 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             seriesFiles = seriesFiles,
         )
 
-        private val ends = MigrationEnds(context, getManga, updateManga, covers, messages, readingLog, lockedFilter)
+        // Tracking
+
+        private val both = listOf(tracker(1), tracker(2))
+        private val trackerManager = mockk<TrackerManager> {
+            every { trackers } returns both
+            every { loggedInTrackers() } returns both
+            every { loggedInTrackersFlow() } returns MutableStateFlow(both)
+            every { get(any<Long>()) } answers { both.find { it.id == firstArg<Long>() } }
+        }
+
+        private fun tracker(id: Long) = mockk<BaseTracker>(relaxed = true) {
+            every { this@mockk.id } returns id
+            every { isLoggedIn } returns true
+        }
+
+        val said = TrackingAnswers(store, trackerManager)
+        val finder = TrackFinder(
+            tracks,
+            trackerManager,
+            settings,
+            mockk { coEvery { await(any()) } returns false },
+            mockk(relaxed = true),
+            said,
+            GetLibraryManga(mangas),
+            store,
+        )
+        val matched = MatchedLinks(settings, data.db)
+        val auto = AutoTracking(
+            context = context,
+            appScope = scope,
+            getManga = getManga,
+            getChapters = getChapters,
+            trackPreferences = tracking,
+            finder = finder,
+            said = said,
+            matched = matched,
+            listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
+            preferenceStore = store,
+        )
+
+        // Downloads
+
+        private val takesAlong =
+            TakesAlong(
+                context,
+                messages,
+                getManga,
+                updateManga,
+                covers,
+                readingLog,
+                lockedFilter,
+                auto,
+                settings,
+                getTracks,
+                data.db,
+            )
+        private val ends = MigrationEnds(context, messages, takesAlong, data.db)
         val files = DownloadFiles(
             context = context,
             provider = provider,
@@ -336,47 +392,6 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             chapterRepository = chapters,
             sourceManager = sourceManager,
             sourcePreferences = SourcePreferences(store),
-        )
-
-        // Tracking
-
-        private val both = listOf(tracker(1), tracker(2))
-        private val trackerManager = mockk<TrackerManager> {
-            every { trackers } returns both
-            every { loggedInTrackers() } returns both
-            every { loggedInTrackersFlow() } returns MutableStateFlow(both)
-            every { get(any<Long>()) } answers { both.find { it.id == firstArg<Long>() } }
-        }
-
-        private fun tracker(id: Long) = mockk<BaseTracker>(relaxed = true) {
-            every { this@mockk.id } returns id
-            every { isLoggedIn } returns true
-        }
-
-        val said = TrackingAnswers(store, trackerManager)
-        val finder = TrackFinder(
-            tracks,
-            trackerManager,
-            settings,
-            mockk { coEvery { await(any()) } returns false },
-            mockk(relaxed = true),
-            said,
-            GetLibraryManga(mangas),
-            store,
-        )
-        val matched = MatchedLinks(settings, data.db)
-        val auto = AutoTracking(
-            context = context,
-            appScope = scope,
-            getManga = getManga,
-            getChapters = getChapters,
-            trackPreferences = tracking,
-            seriesSettings = settings,
-            finder = finder,
-            said = said,
-            matched = matched,
-            listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
-            preferenceStore = store,
         )
 
         /** The chapters the trackers were told of, as series to number. */
@@ -439,33 +454,28 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             trackerManager = trackerManager,
             sourceManager = sourceManager,
             downloadManager = downloads,
-            updateManga = updateManga,
             getChaptersByMangaId = getChapters,
-            updateChapter = UpdateChapter(chapters),
+            chapterRepository = chapters,
             getCategories = categories,
-            setMangaCategories = SetMangaCategories(mangas),
+            mangaRepository = mangas,
             getTracks = getTracks,
-            upsertTrack = UpsertTrack(tracks),
-            coverCache = covers,
+            trackRepository = tracks,
             updateMangaFromRemote = mockk<UpdateMangaFromRemote> {
                 coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } answers {
                     Result.success(RemoteMangaUpdate(firstArg(), emptyList()))
                 }
             },
             moveDownloadsToTarget = moveDownloads,
-            readingLog = readingLog,
         )
         val migrators = MigratorStore(data.db, readingLog)
         private val merger = LibraryMerger(
             store = migrators,
             mangaRepository = mangas,
-            updateManga = updateManga,
             getChaptersByMangaId = getChapters,
-            updateChapter = UpdateChapter(chapters),
+            chapterRepository = chapters,
             getCategories = categories,
-            setMangaCategories = SetMangaCategories(mangas),
             getTracks = getTracks,
-            upsertTrack = UpsertTrack(tracks),
+            trackRepository = tracks,
             trackerManager = trackerManager,
             sourceManager = sourceManager,
             coverCache = covers,
@@ -473,8 +483,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             libraryPreferences = library,
             downloadFiles = files,
             messages = messages,
-            readingLog = readingLog,
-            lockedFilter = lockedFilter,
+            takesAlong = takesAlong,
+            db = data.db,
             context = context,
         )
         private val sync = SyncChaptersWithSource(
@@ -506,7 +516,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         )
 
         suspend fun migrate(from: Long, to: Long, isCopy: Boolean = false) {
-            migrate(manga(from), manga(to), replace = !isCopy)
+            // What it did is said when its coroutine ends
+            coroutineScope { migrate(manga(from), manga(to), replace = !isCopy) }
             settings.flush()
         }
 

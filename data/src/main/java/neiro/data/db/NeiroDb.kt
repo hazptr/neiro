@@ -86,10 +86,20 @@ class NeiroDb(private val driver: SqlDriver, private val database: Database) : N
         return this.sql.queryOne(sql, *args, row = row)
     }
 
-    /** Runs [block] in a transaction of Mihon's database, joining the caller's when there is one. */
+    /**
+     * Runs [block] in a transaction of Mihon's database, joining the caller's when there is one. Throws too when it was
+     * rolled back for a failed transaction in it that [block] kept to itself. SQLDelight forgets that one, and commits
+     * the rest, once another in it has succeeded: what is to be all or nothing mustn't keep its failures to itself.
+     */
     suspend fun <R> transaction(block: suspend () -> R): R {
         ready()
-        return database.transactionWithResult { block() }
+        var isUndone = false
+        val result = database.transactionWithResult {
+            afterRollback { isUndone = true }
+            block()
+        }
+        check(!isUndone) { "A part of the transaction failed" }
+        return result
     }
 
     /**
@@ -117,13 +127,12 @@ class NeiroDb(private val driver: SqlDriver, private val database: Database) : N
      */
     fun mihonChanged(vararg tables: String) = notify(arrayOf(*tables))
 
-    private fun notify(names: Array<String>) {
+    private fun notify(names: Array<String>) = afterCommit { driver.notifyListeners(*names) }
+
+    /** Runs [block] once the caller's transaction is committed, never if it is rolled back; at once without one. */
+    fun afterCommit(block: () -> Unit) {
         val transaction = driver.currentTransaction()
-        if (transaction != null) {
-            transaction.afterCommit { driver.notifyListeners(*names) }
-        } else {
-            driver.notifyListeners(*names)
-        }
+        if (transaction != null) transaction.afterCommit(block) else block()
     }
 
     /**

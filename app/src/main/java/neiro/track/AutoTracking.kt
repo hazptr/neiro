@@ -39,8 +39,6 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
-import neiro.library.SeriesKey
-import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -71,7 +69,6 @@ class AutoTracking(
     private val getManga: GetManga,
     private val getChapters: GetChaptersByMangaId,
     private val trackPreferences: TrackPreferences,
-    private val seriesSettings: SeriesSettings,
     private val finder: TrackFinder,
     private val said: TrackingAnswers,
     private val matched: MatchedLinks,
@@ -287,19 +284,15 @@ class AutoTracking(
         }
     }
 
-    /** [current] was migrated to [target], and what waits for it goes along; if it left the library it's dropped there. */
-    fun onMigrated(current: Manga, target: Manga) {
-        finder.onMigrated(current, target)
-        matched.onMigrated(current, target)
-        seriesSettings.get(SeriesKey.of(current), SeriesSettings.TRACKING_ASKED)?.let {
-            seriesSettings.set(SeriesKey.of(target), SeriesSettings.TRACKING_ASKED, it)
-        }
-        seriesSettings.get(SeriesKey.of(current), SeriesSettings.TRACKING_SCORE)?.let {
-            seriesSettings.set(SeriesKey.of(target), SeriesSettings.TRACKING_SCORE, it)
-        }
-        val picks = picked.get()[current.id].orEmpty()
+    /**
+     * [current] was migrated to [target], and what waits for it goes along; if it left the library it's dropped there.
+     * With [keepsOwn] nothing goes to a tracker [target] is [linked] on or has a pick for.
+     */
+    fun onMigrated(current: Manga, target: Manga, keepsOwn: Boolean = false, linked: Set<Long> = emptySet()) {
+        val taken = if (keepsOwn) linked + picked.get()[target.id].orEmpty().map { it.trackerId } else emptySet()
+        val picks = picked.get()[current.id].orEmpty().filterNot { it.trackerId in taken }
         val line = waiting.get()[current.id]
-        if (picks.isNotEmpty()) change(target.id) { it + picks }
+        if (picks.isNotEmpty()) change(target.id) { it.replacedBy(picks) }
         if (line != null) {
             val named = finder.named(target).keys
             val expected = line.expected.filter { TrackFinder.trackerOf(it) in named }
@@ -334,13 +327,15 @@ class AutoTracking(
     /** Links the series [mangaId] to [picks], as soon as there is a connection. */
     fun track(mangaId: Long, picks: List<Pick>) {
         if (picks.any { it.isChange }) onVisit(mangaId) { it.copy(made = null) }
-        change(mangaId) { all ->
-            val (replaced, others) = all.partition { old -> picks.any { it.trackerId == old.trackerId } }
-            // One not linked yet stays as private as one that is
-            val private = replaced.filter { it.isPrivate && !it.hasFailed }.map { it.trackerId }
-            others + picks.map { if (it.trackerId in private) it.copy(isPrivate = true) else it }
-        }
+        change(mangaId) { it.replacedBy(picks) }
         AutoTrackingWorker.start(context)
+    }
+
+    private fun List<Pick>.replacedBy(picks: List<Pick>): List<Pick> {
+        val (replaced, others) = partition { old -> picks.any { it.trackerId == old.trackerId } }
+        // One not linked yet stays as private as one that is
+        val private = replaced.filter { it.isPrivate && !it.hasFailed }.map { it.trackerId }
+        return others + picks.map { if (it.trackerId in private) it.copy(isPrivate = true) else it }
     }
 
     /**

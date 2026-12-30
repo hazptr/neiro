@@ -254,8 +254,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `updateChapterProgress` after its incognito check (`shown`) and each time in `updateHistory` before `upsertHistory`
   (`read`). `HistoryRepositoryImpl`'s `resetHistory`, `resetHistoryByMangaId` and `deleteAllHistory` start with its
   deletes: a new way to remove history in Mihon needs one too. `ClearDatabaseViewModel.removeMangaBySourceId` calls
-  `removeOutsideLibrary` when read entries go as well. `MigrateMangaUseCase` ends with `merge` when it replaces (and so
-  do `MigrationEnds` and `LibraryMerger`; `MigratorStore.move` is wrapped in `moving`). Backups: `Backup.neiroReadingLog`
+  `removeOutsideLibrary` when read entries go as well. A migration that replaces has it
+  `merge` (`neiro.migration.TakesAlong`); `MigratorStore.move` is wrapped in `moving`. Backups: `Backup.neiroReadingLog`
   (9500, with the library and History options), written by `BackupCreator` and restored by `BackupRestorer.restoreReadingLog`.
 - **Blocked groups and counts:**
   `SyncChaptersWithSource` calls `neiro.uploads.ChapterUploadsSeeder.seed` once the chapter numbers are recognised,
@@ -417,17 +417,21 @@ The changes inside Mihon's files, so a conflict is quick to place:
   of its checkbox (Mihon's delete flag is no longer shown, and its stored value is ignored);
   `MigrationConfigScreenSheet`'s remove-downloads switch is gone and one `neiro.migration.DownloadsSheetItem()` line
   sits at the end of its data `FlowRow` (a chip next to Mihon's). `MigrateMangaUseCase` takes `MoveDownloadsToTarget`
-  as a constructor parameter and has four lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
+  as a constructor parameter and has these lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
   replace)` right after the target's chapters are fetched (no file work; it refuses a migration of an entry to itself,
-  which Mihon's manual search allows, with a plain exception Mihon's catch-all swallows),
+  which Mihon's manual search allows, by an exception), `moveDownloadsToTarget.failed(current, e)` in Mihon's catch-all, which
+  would keep the error to itself,
   `moveDownloadsToTarget(downloadMoves)` right before `// Delete downloaded` (a blank line between), Mihon's
   delete condition changed to `if (downloadMoves.deleteOld && currentSource != null)` (`deleteOld` is always false:
-  a file that can't move stays with the old entry), and Mihon's `currentMangaUpdate` taken only
-  `.takeIf { replace && !downloadMoves.keepsOld }` (an old entry with downloads that couldn't move stays in the
-  library). `MigrationListViewModel.migrateMangas`' `launch` gains `+ neiro.migration.MigrationRun()`, so a bulk run says
-  once what happened. If Mihon changes what a migration writes after the downloads,
-  change `MoveDownloadsToTarget.plan` (which fills `MigrationEnd`) and `MigrationEnds` with it: the move writes the same
-  when the app stopped halfway. A move holds the folder locks of both series
+  a file that can't move stays with the old entry). Its writes of marks, categories and links are each handed over in
+  `downloadMoves.first { }`, through the repositories, as Mihon's interactors keep a failure to themselves: they are made
+  in the transaction that writes the move's journal, or without downloads in the one that ends the migration, so it is
+  all or nothing. From `// Update custom cover` on, Mihon's lines are gone: `MigrationEnds` ends the migration, also after
+  a kill, by `neiro.migration.TakesAlong`, the one list of what a series takes along besides those; a source migrator's
+  `LibraryMerger` calls it too. **What Mihon adds there goes into it, and so does any new thing kept per series.** An old
+  entry with downloads that couldn't move stays in the library. `MigrationListViewModel.migrateMangas`' `launch` gains `+ neiro.migration.MigrationRun()`, so a bulk run says
+  once what happened. What a migration writes after the downloads is in
+  `MigrationEnd`, which `MoveDownloadsToTarget.plan` fills. A move holds the folder locks of both series
   (`neiro.migration.DownloadFolders`), which Mihon's writers of a series folder take too: `Downloader.downloadChapter`
   wraps its `provider.getMangaDir(...)` call and its archive-or-rename plus `cache.addChapter` block in
   `DownloadFolders.series`; in `DownloadManager`, the `withContext(Dispatchers.IO)` that opens `deleteChapters`
@@ -851,8 +855,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   its forks through backups, and Mihon's default clears bits it doesn't know. It filters where Mihon's bookmarked filter
   does and, like that, not the library's counts. Hooks: one line in each `applyFilters` (`ChapterFilter.kt` twice,
   `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `SeriesListFilter`'s, one more condition in
-  `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes, and one
-  line in `MigrateMangaUseCase` before `AutoTracking`'s. The string `neiro_not_locked`.
+  `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes. `TakesAlong`
+  takes it to another source. The string `neiro_not_locked`.
 - **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
   `AndroidStorageFolderProvider.directory`), so with none picked Mihon's storage puts downloads there. `StorageManager`
   gains a line in `getDownloadsDirectory` (while downloads are on their way to a folder just picked they are still in the
@@ -1105,8 +1109,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     (the next update would delete it).
   - Triggers: `onRead` last in `ReaderViewModel.writeChapterProgress` (`autoTracking` in its constructor), `onAdded` in
     `UpdateManga.awaitUpdateFavorite` and in `BrowseSourceViewModel.changeMangaFavorite`, which doesn't go through it (adding
-    many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` last in
-    `MigrateMangaUseCase`. Marks come through `ReadMarks`.
+    many at once must not call it), `onUnlinked` in `TrackerRemoveViewModel.unregisterTracking`, `onMigrated` in
+    `TakesAlong`. Marks come through `ReadMarks`.
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
   Remove tracking or unlinking the last one; "public" after Track privately, for all without private entries, also those he
   logs in to later), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links

@@ -72,6 +72,17 @@ class NeiroDbTest {
     }
 
     @Test
+    fun `a transaction undone for a failure kept inside it says so`() = runTest {
+        assertThrows<IllegalStateException> {
+            db.transaction {
+                db.execute("INSERT INTO neiro_source_asked VALUES (1)")
+                runCatching { t.database.transaction { error("stop") } }
+            }
+        }
+        db.query("SELECT 1 FROM neiro_source_asked") { }.shouldBeEmpty()
+    }
+
+    @Test
     fun `changed notifies at once, or once the transaction commits, never after a rollback`() = runTest {
         val notified = AtomicInteger()
         t.driver.addListener(table.name, listener = Query.Listener { notified.incrementAndGet() })

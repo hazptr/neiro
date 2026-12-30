@@ -255,7 +255,6 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         getManga = getManga,
         getChapters = getChapters,
         trackPreferences = trackPreferences,
-        seriesSettings = settings,
         finder = finder,
         said = said,
         matched = matched,

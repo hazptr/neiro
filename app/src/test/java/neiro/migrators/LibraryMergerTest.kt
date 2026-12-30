@@ -56,13 +56,11 @@ class LibraryMergerTest {
     private val merger = LibraryMerger(
         store = store,
         mangaRepository = repository,
-        updateManga = mockk(relaxed = true),
         getChaptersByMangaId = mockk(relaxed = true),
-        updateChapter = mockk(relaxed = true),
+        chapterRepository = mockk(relaxed = true),
         getCategories = mockk(relaxed = true),
-        setMangaCategories = mockk(relaxed = true),
         getTracks = mockk(relaxed = true),
-        upsertTrack = mockk(relaxed = true),
+        trackRepository = mockk(relaxed = true),
         trackerManager = mockk(relaxed = true),
         sourceManager = mockk<SourceManager> {
             coEvery { getOrStub(5) } returns oldSource
@@ -75,8 +73,8 @@ class LibraryMergerTest {
         libraryPreferences = mockk(relaxed = true),
         downloadFiles = downloadFiles,
         messages = messages,
-        readingLog = mockk(relaxed = true),
-        lockedFilter = mockk(relaxed = true),
+        takesAlong = mockk(relaxed = true),
+        db = mockk(relaxed = true),
         context = mockk(relaxed = true),
     )
 

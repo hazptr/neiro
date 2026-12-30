@@ -2,17 +2,14 @@ package neiro.migration
 
 import android.content.Context
 import dev.zacsweers.metro.Inject
-import eu.kanade.domain.manga.interactor.UpdateManga
-import eu.kanade.tachiyomi.data.cache.CoverCache
-import neiro.chapters.LockedFilterPreferences
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
+import neiro.data.db.NeiroDb
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MigrationSink
 import neiro.look.counted
-import neiro.readinglog.ReadingLog
-import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
-import kotlin.time.Instant
 
 /**
  * The library change that ends a migration once its downloads are settled ([MigrationEnd]), made by the move, or by the
@@ -21,38 +18,29 @@ import kotlin.time.Instant
 @Inject
 class MigrationEnds(
     private val context: Context,
-    private val getManga: GetManga,
-    private val updateManga: UpdateManga,
-    private val coverCache: CoverCache,
     private val messages: MigrationMessages,
-    private val readingLog: ReadingLog,
-    private val lockedFilter: LockedFilterPreferences,
+    private val takesAlong: TakesAlong,
+    private val db: NeiroDb,
 ) : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
-        if (end.cover && coverCache.hasCustomCover(end.current)) {
-            getManga.await(end.target)?.let { target ->
-                coverCache.getCustomCoverFile(end.current).inputStream().use {
-                    coverCache.setCustomCoverToCache(target, it)
+        try {
+            db.transaction {
+                end.run?.write()
+                check(takesAlong(end, leaves = end.replace && failed == 0)) { "The library couldn't be changed" }
+                // The caller's transaction may be around this one
+                db.afterCommit {
+                    end.run?.isWritten = true
+                    end.run?.isEnded = true
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Couldn't end the migration of ${end.current}" }
+            end.run?.failure = e
+            return false
         }
-        val updated = updateManga.awaitAll(
-            listOfNotNull(
-                MangaUpdate(end.current) { favoriteAt = null }.takeIf { end.replace && failed == 0 },
-                MangaUpdate(end.target) {
-                    favoriteAt = Instant.fromEpochMilliseconds(end.favoriteAt)
-                    chapterFlags = end.chapterFlags
-                    viewerFlags = end.viewerFlags
-                    end.notes?.let { notes = it }
-                },
-            ),
-        )
-        if (!updated) return false
-        getManga.await(end.current)?.let { current ->
-            getManga.await(end.target)?.let { lockedFilter.copy(current, it) }
-        }
-        if (end.replace) readingLog.merge(listOf(end.current), end.target)
         if (recovered) message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
         return true
     }

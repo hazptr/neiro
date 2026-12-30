@@ -103,7 +103,6 @@ class AutoTrackingTest {
             coEvery { await(any(), any()) } answers { listOf(Chapter.create().copy(read = isRead)) }
         },
         trackPreferences = trackPreferences,
-        seriesSettings = seriesSettings,
         finder = TrackFinder(
             tracks = mockk { coEvery { getTracksByMangaId(any()) } answers { tracked } },
             trackerManager = trackerManager,
@@ -290,7 +289,7 @@ class AutoTrackingTest {
     }
 
     @Test
-    fun `a tracker unlinked by hand stays out, also after a migration`() = runBlocking<Unit> {
+    fun `a tracker unlinked by hand stays out, also after the next one`() = runBlocking<Unit> {
         tracked = listOf(linkedOn(1, 6))
         auto.onUnlinked(1, 2)
         tracked = emptyList()
@@ -298,12 +297,9 @@ class AutoTrackingTest {
         auto.run() shouldBe AutoTracking.Outcome.DONE
         linked shouldBe listOf(1L to "id:6")
 
-        val old = manga
-        manga = manga.copy(id = 2, url = "/2")
-        auto.onMigrated(old, manga)
-        auto.onUnlinked(2, 1)
-        settings.values.toSet() shouldBe setOf("[\"2\"]", "[\"1\",\"2\",\"all\"]")
-        auto.onRead(2)
+        auto.onUnlinked(1, 1)
+        settings.values.toSet() shouldBe setOf("[\"1\",\"2\",\"all\"]")
+        auto.onRead(1)
         starts(1)
     }
 

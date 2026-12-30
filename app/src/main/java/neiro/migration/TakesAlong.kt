@@ -1,0 +1,118 @@
+package neiro.migration
+
+import android.content.Context
+import dev.zacsweers.metro.Inject
+import eu.kanade.domain.manga.interactor.UpdateManga
+import eu.kanade.tachiyomi.data.cache.CoverCache
+import logcat.LogPriority
+import neiro.chapters.LockedFilterPreferences
+import neiro.data.db.NeiroDb
+import neiro.downloads.MigrationEnd
+import neiro.library.SeriesKey
+import neiro.readinglog.ReadingLog
+import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport
+import neiro.track.AutoTracking
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.i18n.MR
+import java.io.IOException
+import kotlin.time.Instant
+
+/**
+ * The one list of what a series takes along to its row at another source, whoever takes it there: Mihon's migration, its
+ * recovery ([MigrationEnds]) or a source migrator's merge ([neiro.migrators.LibraryMerger]). A new thing kept per series
+ * goes in here, or it stays behind.
+ *
+ * Not in it: the marks, categories and links, which come before and which a merge joins in its own way, the downloads
+ * ([MoveDownloadsToTarget]), and what is of the old source: how its uploads are shown, and what was read off it.
+ */
+@Inject
+class TakesAlong(
+    private val context: Context,
+    private val messages: MigrationMessages,
+    private val getManga: GetManga,
+    private val updateManga: UpdateManga,
+    private val coverCache: CoverCache,
+    private val readingLog: ReadingLog,
+    private val lockedFilter: LockedFilterPreferences,
+    private val autoTracking: AutoTracking,
+    private val seriesSettings: SeriesSettings,
+    private val getTracks: GetTracks,
+    private val db: NeiroDb,
+) {
+    /**
+     * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
+     * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
+     * tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
+     * changed.
+     *
+     * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
+     * needs the database.
+     */
+    suspend operator fun invoke(end: MigrationEnd, leaves: Boolean, keepsOwn: Boolean = false): Boolean {
+        val old = getManga.await(end.current)
+        val new = getManga.await(end.target)
+        val takesSettings = !keepsOwn || new?.favorite != true
+        val isChanged = updateManga.awaitAll(
+            listOfNotNull(
+                MangaUpdate(end.current) { favoriteAt = null }.takeIf { leaves },
+                MangaUpdate(end.target) {
+                    favoriteAt = Instant.fromEpochMilliseconds(end.favoriteAt)
+                    if (takesSettings) {
+                        chapterFlags = end.chapterFlags
+                        viewerFlags = end.viewerFlags
+                    }
+                    end.notes?.takeIf { !keepsOwn || new?.notes.isNullOrBlank() }?.let { notes = it }
+                },
+            ),
+        )
+        if (!isChanged) return false
+        if (old != null && new != null) {
+            if (takesSettings) lockedFilter.copy(old, new)
+            takeTracking(old, new, keepsOwn)
+        }
+        if (end.replace) readingLog.merge(listOf(end.current), end.target)
+        // Last: a file, which no transaction takes back
+        val takesCover = end.cover && (!keepsOwn || !coverCache.hasCustomCover(end.target))
+        if (new != null && takesCover) takeCover(end.current, new)
+        return true
+    }
+
+    /** One that can't be read or stored holds nothing up, least of all downloads that have moved; it is said. */
+    private fun takeCover(old: Long, new: Manga) {
+        if (!coverCache.hasCustomCover(old)) return
+        try {
+            coverCache.getCustomCoverFile(old).inputStream().use { coverCache.setCustomCoverToCache(new, it) }
+        } catch (e: IOException) {
+            logcat(LogPriority.ERROR, e) { "Couldn't take a cover along" }
+            val text = context.stringResource(MR.strings.notification_cover_update_failed)
+            messages.messages.trySend(MigrationMessage(text))
+        }
+    }
+
+    private suspend fun takeTracking(old: Manga, new: Manga, keepsOwn: Boolean) {
+        val from = SeriesKey.of(old)
+        val to = SeriesKey.of(new)
+        // Kept off a tracker, or private, on either side: so it stays
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED, ::both)
+        // It names links, and a merge has those of both
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
+            if (keepsOwn) both(own, its) else its ?: own
+        }
+        for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
+            seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
+        }
+        val linked = if (keepsOwn) getTracks.await(new.id).mapTo(HashSet()) { it.trackerId } else emptySet()
+        // Not in the database, and gone through at once: a series not in the library yet would be dropped
+        db.afterCommit { autoTracking.onMigrated(old, new, keepsOwn, linked) }
+    }
+
+    private fun both(own: String?, its: String?): String? {
+        return SeriesSettingsImport.union(own, its ?: return own)
+    }
+}

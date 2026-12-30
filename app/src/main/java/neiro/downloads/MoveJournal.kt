@@ -1,6 +1,7 @@
 package neiro.downloads
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 /**
@@ -120,7 +121,7 @@ data class OpenJournal(
  * and, with [cover], its custom cover; with [replace] (Migrate, else Copy) [current] leaves the library unless some of
  * its downloads stay with it. It travels in the batch's index entry until made, so a recovery after the app stopped
  * mid-move finishes the migration the user started. [inPlace], [notPlanned], [planned]: the batch's downloads that were
- * there already, those that couldn't go, and those its journal moves.
+ * there already, those that couldn't go, and those its journal moves. [run]: null in a recovery.
  */
 @Serializable
 data class MigrationEnd(
@@ -135,7 +136,36 @@ data class MigrationEnd(
     val inPlace: Int = 0,
     val notPlanned: Int = 0,
     val planned: Int = 0,
+    @Transient val run: MigrationRunning? = null,
 )
+
+/**
+ * A migration in the run of the app that began it. What comes before its files, the marks, categories and links, waits
+ * here ([add]) until something is sure to finish it: it is written with the journal, or without one with the library
+ * change, all or nothing.
+ */
+class MigrationRunning {
+    private val writes = ArrayList<suspend () -> Unit>()
+
+    /** They are in the database, and the library change too or in a journal. */
+    @Volatile var isWritten = false
+
+    /** The library change is made. */
+    @Volatile var isEnded = false
+
+    /** What kept the library change from being made. */
+    @Volatile var failure: Exception? = null
+
+    /** [write] has to throw when it fails, as repositories do and Mihon's interactors don't. */
+    fun add(write: suspend () -> Unit) {
+        writes += write
+    }
+
+    /** Writes what waits, if it isn't there yet. Call inside the transaction, and set [isWritten] once that is over. */
+    internal suspend fun write() {
+        if (!isWritten) writes.forEach { it() }
+    }
+}
 
 /**
  * What ends a To Local batch once its files are settled: Local source's entry for the folder [folder] is made (or the
