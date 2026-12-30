@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -128,21 +130,34 @@ fun Modifier.untouchedIf(isClosing: Boolean): Modifier = if (!isClosing) {
  * still over a sheet's groups. To be asked for outside the menu, whose own window doesn't tell what is under it.
  */
 @Composable
-fun lookMenuGround(standard: Color): Color {
-    val look = LocalLook.current
-    val scheme = MaterialTheme.colorScheme
-    if (!isMenuLifted(look, scheme.surface)) return standard
-    val isOverSheet = LocalView.current.parent is DialogWindowProvider
-    return liftedMenuGround(look, scheme.surfaceContainerHighest, scheme.onSurface, isOverSheet)
+fun lookMenuGround(standard: Color): Color =
+    menuGround(LocalLook.current, MaterialTheme.colorScheme, standard, LocalView.current.parent is DialogWindowProvider)
+
+/** [lookMenuGround] with the colours of [scheme]. */
+fun menuGround(look: Look, scheme: ColorScheme, standard: Color, isOverSheet: Boolean): Color {
+    if (scheme.surface.luminance() >= 0.5f) return standard
+    val ground = scheme.surfaceContainerHighest
+    if (look != Look.MATERIAL) {
+        // Line has no groups on a sheet that it could be taken for
+        return if (isOverSheet && look != Look.LINE) lerp(ground, scheme.onSurface, 0.08f) else ground
+    }
+    // A sheet's groups are its ink at 7 %, so this is as far above them as they are above the sheet
+    val lifted = if (!isOverSheet) {
+        ground
+    } else {
+        scheme.onSurface.copy(alpha = 0.15f).compositeOver(scheme.surfaceContainerHigh)
+    }
+    // Tokyo Night's icons are too weak for a lighter ground than its own
+    return if (contrast(scheme.onSurfaceVariant, lifted) < ICON_CONTRAST) standard else lifted
 }
 
-/** [ground], a step nearer to the [ink] over a sheet. Line has no groups there that it could be taken for. */
-fun liftedMenuGround(look: Look, ground: Color, ink: Color, isOverSheet: Boolean): Color =
-    if (isOverSheet && look != Look.LINE) lerp(ground, ink, 0.08f) else ground
+private fun contrast(one: Color, other: Color): Float {
+    val (dark, light) = listOf(one.luminance(), other.luminance()).sorted()
+    return (light + 0.05f) / (dark + 0.05f)
+}
 
-/** Whether a menu over a [page] is lighter than it. Material's own does with its theme's colours unless that is black. */
-fun isMenuLifted(look: Look, page: Color): Boolean =
-    if (look == Look.MATERIAL) page == Color.Black else page.luminance() < 0.5f
+/** The least an icon needs to be told from its ground. */
+private const val ICON_CONTRAST = 3f
 
 /** The choices under a field, Material's or opened by the look. */
 @Composable
