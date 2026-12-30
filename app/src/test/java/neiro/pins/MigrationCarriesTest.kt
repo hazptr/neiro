@@ -8,12 +8,15 @@ import kotlinx.coroutines.withContext
 import neiro.downloads.Crash
 import neiro.library.SeriesKey
 import neiro.migration.MigrationRun
+import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
 import neiro.track.AutoTracking.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.track.model.Track
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * What a series brings along to its row at another source: by Migrate, by Copy, by a Migrate the app was killed in and
@@ -332,6 +335,34 @@ class MigrationCarriesTest {
         lost(had, NEW) shouldBe stay
     }
 
+    /** Has [OLD] and a second one of its source with sittings of their own, both found at [NEW]. */
+    private suspend fun PinnedApp.twoToMerge() {
+        twoSources()
+        series(SECOND, OLD_SOURCE)
+        data.exec("UPDATE manga SET user_favorite_at = 1000 WHERE id = ?", NEW)
+        listOf(OLD, SECOND, NEW).forEach { id ->
+            chapter(id * 10 + 1, id, 1)
+            now.readingLog.record(id * 10 + 1, Sitting(Instant.fromEpochMilliseconds(id), 0, 5.minutes, 9, true))
+        }
+    }
+
+    @Test
+    fun `a reading log that can't be moved undoes the whole merge`() = pinned {
+        twoToMerge()
+        val before = data.rows("SELECT id, url FROM neiro_read_series", 2)
+        data.exec(
+            "CREATE TRIGGER full BEFORE DELETE ON neiro_read_series WHEN OLD.id = " +
+                "(SELECT id FROM neiro_read_series WHERE source_id = $OLD_SOURCE ORDER BY id LIMIT 1) " +
+                "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        val _ = shouldThrow<Exception> { now.sourceMigrates(listOf(OLD, SECOND), NEW_SOURCE, "/$NEW") }
+        data.rows("SELECT id, url FROM neiro_read_series", 2) shouldBe before
+        listOf(OLD, SECOND).map { now.manga(it).favorite } shouldBe listOf(true, true)
+        data.exec("DROP TRIGGER full")
+        now.sourceMigrates(listOf(OLD, SECOND), NEW_SOURCE, "/$NEW")
+        data.column("SELECT url FROM neiro_read_series") shouldBe listOf("/$NEW")
+    }
+
     @Test
     fun `a cover that can't be read is left out, and that is said`() {
         for (downloads in 0..1) {
@@ -414,6 +445,8 @@ class MigrationCarriesTest {
     }
 
     private companion object {
+        const val SECOND = 3L
+
         /** The new one's chapters as they are, and after a Migrate. */
         val UNMARKED = listOf("1", "2", "3", "4", "5")
         val MARKED = listOf("1 read", "2 read marked", "3 read", "4", "5")
