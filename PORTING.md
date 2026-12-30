@@ -79,6 +79,9 @@ After the merge:
   move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
   table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
   Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+- **Format:** the section at the end of `.editorconfig` holds `neiro` packages to ktlint's rules that Mihon leaves off, all but `comment-wrapping`
+  (it takes no `/* name = */` before a Java argument). Gradle keeps the file as it was read first: `./gradlew --stop` after a change to it.
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` has blame skip the commit that formatted all of it; GitHub does so by itself.
 - **Strict checks:** `./gradlew strict` holds every `neiro` package, not Mihon's files, to `strict/detekt.yml` (CI: **Strict checks**
   on main and pull requests; `neiro-release.yml` doesn't wait for it, so run it before a tag). What was there before is in `strict/baseline.txt`, one line for each hit. A run takes the lines of
   fixed hits out and never adds one; `neiro.trackers` can't have any. Swallowed cancellations and `!!` are only looked for in
