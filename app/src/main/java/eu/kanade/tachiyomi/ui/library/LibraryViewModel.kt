@@ -100,6 +100,7 @@ class LibraryViewModel(
     private val updateFilter: neiro.updates.UpdateFilter,
     private val seriesDownloads: neiro.downloads.SeriesDownloads,
     private val sources: neiro.library.LibrarySources,
+    val heldOrder: neiro.library.HeldOrder,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -176,6 +177,7 @@ class LibraryViewModel(
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
             isLibraryEmpty = favorites.isEmpty(),
+            asked = listOf(searchQuery.orEmpty(), trackingFilters, itemPreferences, updates.asked),
         )
     }
         .distinctUntilChanged()
@@ -187,6 +189,9 @@ class LibraryViewModel(
                     .let { views.build(it, data.categories) }
                     .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
             )
+        }
+        .combine(heldOrder.holds(selection)) { library, holds ->
+            library.copy(groupedFavorites = heldOrder.order(library.groupedFavorites, library.data.asked, holds))
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
@@ -787,6 +792,8 @@ class LibraryViewModel(
         val loggedInTrackerIds: Set<Long> = emptySet(),
         /** Before search and filters, which [favorites] follows a moment behind. */
         val isLibraryEmpty: Boolean = true,
+        /** What [favorites] were searched and filtered by. */
+        val asked: Any? = null,
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }

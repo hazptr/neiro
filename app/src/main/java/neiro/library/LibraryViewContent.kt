@@ -44,8 +44,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibraryViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
@@ -151,6 +153,7 @@ fun libraryViewContent(
             onAbove = { scope.launch { bars.hide() } },
             onOpenSeries = onClickManga,
         )
+        metroViewModel<LibraryViewModel>().heldOrder.Follow(tray)
         tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
         // Beside the list a series opens as its page
         if (LocalBeside.current == null) tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)

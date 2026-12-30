@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 20
+### Fixed
+- Library: covers stay where they are while you select some or have a tray open, also when an update finds new chapters.
+
 ## Next 19
 ### Changed
 - Menus have no outline and a lighter background.

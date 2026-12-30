@@ -92,19 +92,17 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
 /** While [list] is at its start it stays there as its [items] change: by itself it would keep to the one that was first. */
 @Composable
 fun StaysAtStart(list: LazyListState, items: Any) = DisposableEffect(list, items) {
-    list.staysAtStart()
+    val _ = list.staysAtStart()
     onDispose {}
 }
 
-// They may be somewhere else before they are laid out
+// True when it is at its start. It may be somewhere else before it is laid out
 
-internal fun LazyListState.staysAtStart() {
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) requestScrollToItem(0)
-}
+internal fun LazyListState.staysAtStart(): Boolean =
+    (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0).also { if (it) requestScrollToItem(0) }
 
-internal fun LazyGridState.staysAtStart() {
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) requestScrollToItem(0)
-}
+internal fun LazyGridState.staysAtStart(): Boolean =
+    (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0).also { if (it) requestScrollToItem(0) }
 
 /** What a phone's [TryNextRow] takes besides its covers. */
 @Composable
