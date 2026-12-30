@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 22
+### Changed
+- Line look: a new logo with a smoother line, in the app icon, the launch, About and notifications.
+
 ## Next 21
 ### Changed
 - Material look: menus are lighter in most dark themes, so they stand out from the page or sheet under them.
