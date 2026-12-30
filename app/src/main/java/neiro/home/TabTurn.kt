@@ -13,14 +13,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.LocalPinnableContainer
-import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import neiro.look.LookMotion
 import neiro.look.TabFill
 import neiro.look.eachFrame
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -41,18 +40,18 @@ internal class TabTurn(private val pager: PagerState) {
     var behind by mutableFloatStateOf(0f)
         private set
 
-    private class Page(val container: PinnableContainer?, val fill: TabFill)
+    private val pages = mutableMapOf<TopLevelRoute, TabFill>()
 
-    private val built = mutableMapOf<TopLevelRoute, Page>()
-    private var pin: PinnableContainer.PinnedHandle? = null
-
-    /** [tab]'s page is there; the pager keeps it while it shows or its [container] is pinned. */
-    fun add(tab: TopLevelRoute, container: PinnableContainer?, fill: TabFill) {
-        built[tab] = Page(container, fill)
+    /** [tab]'s page has a place, and what is on it comes with [fill]. */
+    fun add(tab: TopLevelRoute, fill: TabFill) {
+        pages[tab] = fill
     }
 
+    /** Whether nothing of the page of [tab] is still to come, and nothing lies over it. */
+    fun isWhole(tab: TopLevelRoute?): Boolean = left == null && pages[tab]?.isWhole == true
+
     fun remove(tab: TopLevelRoute) {
-        val _ = built.remove(tab)
+        val _ = pages.remove(tab)
     }
 
     /** Before the pager goes [from] one page [to] another. One still on the way turns round, or on, from where it is. */
@@ -74,7 +73,7 @@ internal class TabTurn(private val pager: PagerState) {
     suspend fun run(to: TopLevelRoute, motion: LookMotion) {
         if (left == null) return
         var began = 0L
-        while (built[to]?.fill?.isWhole != true && !pager.isScrollInProgress) {
+        while (pages[to]?.isWhole != true && !pager.isScrollInProgress) {
             val now = withFrameNanos { it }
             if (began == 0L) began = now
             if (now - began >= MOST_MS * 1_000_000) break
@@ -93,26 +92,27 @@ internal class TabTurn(private val pager: PagerState) {
     fun end() = show(null, 0f)
 
     private fun show(tab: TopLevelRoute?, share: Float) {
-        // The next one first: it may be the same
-        val next = built[tab]?.container?.pin()
-        pin?.release()
-        pin = next
-        left = tab.takeIf { next != null }
+        left = tab.takeIf { pages[it]?.isBuilt == true }
         seen = share
     }
 
-    private var pages: LayoutCoordinates? = null
+    private var ground: LayoutCoordinates? = null
 
     /** Goes on the pager. */
-    val on: Modifier = Modifier.onPlaced { pages = it }
+    val on: Modifier = Modifier.onPlaced { ground = it }
 
-    /** The page of [tab]. The pager has put the one [left] aside, next to those it shows and not where its index is. */
-    fun page(tab: TopLevelRoute): Modifier = Modifier.layout { measurable, constraints ->
+    /** Whether anything of the page of [tab], the pager's at [index], is in sight. */
+    fun isSeen(tab: TopLevelRoute, index: Int): Boolean =
+        tab == left || abs(pager.currentPage + pager.currentPageOffsetFraction - index) < 1f
+
+    /** The page of [tab], the pager's at [index]: laid out all the time, and only there while it is seen. */
+    fun page(tab: TopLevelRoute, index: Int): Modifier = Modifier.layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) {
+            if (!isSeen(tab, index)) return@layout
             val stays = tab == left
             val here = coordinates?.takeIf { stays }
-            val aside = here?.let { page -> pages?.takeIf { it.isAttached }?.localPositionOf(page) } ?: Offset.Zero
+            val aside = here?.let { page -> ground?.takeIf { it.isAttached }?.localPositionOf(page) } ?: Offset.Zero
             placeable.placeWithLayer(-aside.x.roundToInt(), 0, zIndex = if (stays) 1f else 0f) {
                 alpha = if (tab == left) seen else 1f
             }
@@ -149,9 +149,8 @@ internal class TabTurn(private val pager: PagerState) {
 /** Tells [turn] of the page of [tab] this is on. */
 @Composable
 internal fun TurnsWith(turn: TabTurn, tab: TopLevelRoute, fill: TabFill) {
-    val container = LocalPinnableContainer.current
-    DisposableEffect(turn, tab, container, fill) {
-        turn.add(tab, container, fill)
+    DisposableEffect(turn, tab, fill) {
+        turn.add(tab, fill)
         onDispose { turn.remove(tab) }
     }
 }

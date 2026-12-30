@@ -12,7 +12,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import neiro.ui.ComesAndGoes
+import neiro.look.TabSeenEffect
 import neiro.ui.Toast
 import neiro.ui.toastPlace
 import tachiyomi.core.common.util.system.logcat
@@ -204,7 +204,8 @@ private val feet = mutableListOf<Foot>()
 internal fun MessagesOver(height: () -> Int) {
     val activity = LocalActivity.current
     val latest by rememberUpdatedState(height)
-    DisposableEffect(activity) {
+    // Not a tab out of sight
+    TabSeenEffect(activity) {
         val foot = Foot(activity) { latest() }
         feet += foot
         onDispose { feet -= foot }

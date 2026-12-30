@@ -28,6 +28,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,7 +82,7 @@ import kotlin.math.roundToInt
 
 /** What is new in a tab: how many ([label] says of what), 0 for a dot. */
 @Immutable
-internal class TabMark(val count: Int = 0, val label: String? = null)
+internal data class TabMark(val count: Int = 0, val label: String? = null)
 
 /** The app's places, for the bar at the foot or the side. */
 internal class LookBar(
@@ -98,7 +99,14 @@ internal class LookBar(
     val hold: (TopLevelRoute) -> Hold?,
     /** How far the actions for what is picked have its place; read while drawing. */
     val picking: () -> Float = { 0f },
-)
+) {
+    val selected: Int get() = selectedIndex.coerceAtLeast(0)
+}
+
+/** A tab was picked, which the app hasn't gone to yet. */
+private class Going(private val from: Int, val to: Int) {
+    fun isFrom(selected: Int) = from == selected
+}
 
 /** The tab shown takes what its name needs, the others share the rest; the look draws what they stand on. */
 @Composable
@@ -110,15 +118,19 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         val room = min(maxWidth, style.maxWidth)
-        val sizes = barSizes(bar, room, style)
-        val selected = bar.selectedIndex.coerceAtLeast(0)
+        // What goes to a tab stays the same while others change, so it isn't composed again for them
+        val latest by rememberUpdatedState(bar)
+        val marks = bar.tabs.map { bar.mark(it) }
+        val sizes = barSizes(bar, marks, room, style)
         // The mark goes at once, the page may take a moment to open
-        val going = remember(selected, bar.tabs) { mutableStateOf<Int?>(null) }
+        val going = remember(bar.tabs) { mutableStateOf<Going?>(null) }
+        SideEffect { if (going.value?.isFrom(bar.selected) == false) going.value = null }
+        val shownTab = { going.value?.takeIf { it.isFrom(latest.selected) }?.to ?: latest.selected }
         val finger = remember { mutableStateOf<Float?>(null) }
         val goal by rememberUpdatedState {
-            val shown = going.value ?: selected
+            val shown = shownTab()
             val pulled = finger.value
-            val swiped = bar.swiped()
+            val swiped = latest.swiped()
             when {
                 pulled != null -> BarGoal(sizes, sizes.at(pulled, shown), shown.toFloat(), BarPull.FINGER)
                 swiped != null -> BarGoal(sizes, swiped, swiped, BarPull.SWIPE)
@@ -131,12 +143,12 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
         val held = remember { derivedStateOf { finger.value != null } }
         // Laid out where they will be; on the way there they are only drawn elsewhere
         val rest by remember(sizes, going) {
-            derivedStateOf { sizes.place((going.value ?: selected).toFloat()) }
+            derivedStateOf { sizes.place(shownTab().toFloat()) }
         }
         val near = remember { derivedStateOf { goal().at.roundToInt() } }
         val open = { index: Int ->
-            going.value = index
-            bar.onClick(bar.tabs[index])
+            going.value = Going(from = latest.selected, to = index)
+            latest.onClick(latest.tabs[index])
         }
         val haptic = LocalHapticFeedback.current
         Row(
@@ -144,7 +156,7 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                 .width(room)
                 .height(style.height)
                 .slideAlong(
-                    holds = { x -> bar.hold(bar.tabs[sizes.at(x, selected).roundToInt()]) != null },
+                    holds = { x -> bar.hold(bar.tabs[sizes.at(x, bar.selected).roundToInt()]) != null },
                     onMove = { x ->
                         val before = near.value
                         finger.value = x
@@ -153,7 +165,7 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                         }
                     },
                     onEnd = { x ->
-                        val shown = going.value ?: selected
+                        val shown = shownTab()
                         val index = sizes.at(x, shown).roundToInt()
                         if (index != shown) open(index)
                     },
@@ -163,9 +175,16 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
         ) {
             bar.tabs.forEachIndexed { index, tab ->
                 key(tab) {
+                    val hold = bar.hold(tab)
                     Tab(
-                        bar = bar,
+                        tab = tab,
                         index = index,
+                        isSelected = index == bar.selectedIndex,
+                        mark = marks[index],
+                        metrics = bar.metrics,
+                        sunk = { look.sunk(latest.picking()) },
+                        holdLabel = hold?.label,
+                        onHold = { latest.hold(tab)?.run?.invoke() },
                         style = style,
                         name = with(LocalDensity.current) { sizes.name(index).toDp() },
                         rest = { rest },
@@ -181,15 +200,15 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun barSizes(bar: LookBar, room: Dp, style: BarStyle): BarSizes {
+private fun barSizes(bar: LookBar, marks: List<TabMark?>, room: Dp, style: BarStyle): BarSizes {
     val icon = bar.metrics.icon
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val names = bar.tabs.map { tab ->
-        if (!bar.named) return@map null
+    val names = bar.tabs.mapIndexed { index, tab ->
+        if (!bar.named) return@mapIndexed null
         val title = stringResource(HomeTabs.title(tab))
-        val width = measurer.measure(title, labelStyle(bar, title), maxLines = 1).size.width
-        with(density) { width.toDp() } + nameGap(bar.mark(tab) != null) + 1.dp
+        val width = measurer.measure(title, labelStyle(bar.metrics, title), maxLines = 1).size.width
+        with(density) { width.toDp() } + nameGap(marks[index] != null) + 1.dp
     }
     return remember(room, icon, style.beside, names, density) {
         val widths = names.map { TabWidths.of(room, names.size, icon + style.beside, it) }
@@ -205,7 +224,7 @@ private fun barSizes(bar: LookBar, room: Dp, style: BarStyle): BarSizes {
 }
 
 @Composable
-private fun labelStyle(bar: LookBar, title: String): TextStyle = appLook.fitted(bar.metrics.label, title)
+private fun labelStyle(metrics: BarMetrics, title: String): TextStyle = appLook.fitted(metrics.label, title)
 
 private fun nameGap(badge: Boolean): Dp = if (badge) 16.dp else 8.dp
 
@@ -249,8 +268,16 @@ private fun Modifier.slideAlong(
 
 @Composable
 private fun Tab(
-    bar: LookBar,
+    tab: TopLevelRoute,
     index: Int,
+    isSelected: Boolean,
+    mark: TabMark?,
+    metrics: BarMetrics,
+    /** How far it makes way for the actions. */
+    sunk: () -> Float,
+    /** Null where holding does nothing. */
+    holdLabel: String?,
+    onHold: () -> Unit,
     style: BarStyle,
     /** Its space beside the icon, 0 without. */
     name: Dp,
@@ -262,12 +289,7 @@ private fun Tab(
     isHeld: () -> Boolean,
     onClick: () -> Unit,
 ) {
-    val look = appLook
-    val tab = bar.tabs[index]
-    val isSelected = index == bar.selectedIndex
-    val mark = bar.mark(tab)
     val title = stringResource(HomeTabs.title(tab))
-    val hold = bar.hold(tab)
     val touches = remember { MutableInteractionSource() }
     val iconShare = { spots().run { content(index).let { covered(it, it + icon) } } }
     val fills by rememberUpdatedState { isNear() && iconShare() > 0.5f }
@@ -286,8 +308,8 @@ private fun Tab(
                 interactionSource = touches,
                 indication = null,
                 role = Role.Tab,
-                onLongClickLabel = hold?.label,
-                onLongClick = hold?.run,
+                onLongClickLabel = holdLabel,
+                onLongClick = onHold.takeIf { holdLabel != null },
                 onClick = onClick,
             ),
         contentAlignment = Alignment.CenterStart,
@@ -297,7 +319,7 @@ private fun Tab(
         val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
         Row(
             modifier = Modifier.graphicsLayer {
-                alpha = lineThings(look.sunk(bar.picking()))
+                alpha = lineThings(sunk())
                 // Whole pixels, or the text blurs
                 translationX =
                     (spots().content(index).roundToInt() - rest().start(index).roundToInt()) * toEnd.toFloat()
@@ -310,7 +332,7 @@ private fun Tab(
                 // Icon with a moving tint makes a new layer for each frame, which can miss the frame it is for
                 Spacer(
                     Modifier
-                        .size(bar.metrics.icon)
+                        .size(metrics.icon)
                         .semantics {
                             contentDescription = title
                             role = Role.Image
@@ -343,7 +365,7 @@ private fun Tab(
                         val share = spots().run { (content(index) + icon).let { covered(it, it + name(index)) } }
                         lerp(style.other, style.picked, share)
                     },
-                    style = labelStyle(bar, title),
+                    style = labelStyle(metrics, title),
                     maxLines = 1,
                     softWrap = false,
                 )

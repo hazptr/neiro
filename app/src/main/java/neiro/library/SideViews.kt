@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import neiro.look.SideStyle
+import neiro.look.TabSeenEffect
 import neiro.look.appLook
 import neiro.look.grouped
 import tachiyomi.domain.category.model.Category
@@ -66,7 +66,7 @@ internal class LibraryListed(val narrowed: Boolean, val count: (Category) -> Int
 
         /** For as long as the library is there. */
         @Composable
-        fun Publish(narrowed: Boolean, count: (Category) -> Int?) = DisposableEffect(narrowed, count) {
+        fun Publish(narrowed: Boolean, count: (Category) -> Int?) = TabSeenEffect(narrowed, count) {
             val listed = LibraryListed(narrowed, count)
             current = listed
             onDispose { if (current === listed) current = null }

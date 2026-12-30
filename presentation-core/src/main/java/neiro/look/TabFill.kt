@@ -2,6 +2,8 @@ package neiro.look
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DisposableEffectResult
+import androidx.compose.runtime.DisposableEffectScope
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -35,10 +37,20 @@ class TabFill(isIn: Boolean) {
         next = null
     }
 
+    /** Takes it off again, to be built anew. */
+    fun drop() {
+        isBuilt = false
+        isLaidOut = false
+        next = ListFill()
+        list = null
+    }
+
     suspend fun run() {
-        if (isBuilt) return
-        withFrameNanos {}
-        isBuilt = true
+        if (!isBuilt) {
+            withFrameNanos {}
+            isBuilt = true
+        }
+        if (isLaidOut) return
         // Only then is it known what it has
         withFrameNanos {}
         isLaidOut = true
@@ -54,6 +66,15 @@ fun KeepsLastTab(isOn: Boolean = true) {
         fill.loading++
         onDispose { fill.loading-- }
     }
+}
+
+/** Whether anything of the tab this is on is in sight. */
+val LocalTabSeen = compositionLocalOf { true }
+
+/** A [DisposableEffect] of a tab on what is outside it, for as long as the tab is in sight. */
+@Composable
+fun TabSeenEffect(vararg keys: Any?, effect: DisposableEffectScope.() -> DisposableEffectResult) {
+    if (LocalTabSeen.current) DisposableEffect(*keys, effect = effect)
 }
 
 /** That of the tab this is on. */

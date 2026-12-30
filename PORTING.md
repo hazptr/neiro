@@ -501,7 +501,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   keeps the old bar in `neiro_old_tabs` for setup's Library first.
   A tab opened over another is built after the frame of the tap (`neiro.look.TabFill`), its first list from the top down over
   several frames (`ListFill`, in Neiro's scroller). The page before stays over it until it is whole (`neiro.home.TabTurn`),
-  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. So nothing that grows with the library, the updates or the extensions is worked
+  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. A tab stays composed once it was
+  seen (`TabPager`'s `beyondViewportPageCount`), and the others are built one by one while nothing is touched
+  (`neiro.home.Quiet`). Out of sight its lifecycle is stopped: what a tab does to things outside it goes in a
+  `neiro.look.TabSeenEffect`, not a `DisposableEffect`, and it reads its flows with `collectAsStateWithLifecycle`.
+  Mihon's tabs do so far; check a changed one. A tab left while a window is open over it is built anew; one that
+  selects isn't. So nothing that grows with the library, the updates or the extensions is worked
   out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
   `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
   `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.
