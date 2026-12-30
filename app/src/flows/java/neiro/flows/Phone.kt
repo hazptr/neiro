@@ -21,13 +21,13 @@ import org.robolectric.shadows.ShadowLog
 import java.io.File
 import kotlin.time.Duration
 
-/** The app, started as from its icon: its own start, graph, database, workers and screens. */
+/** The app with its own start, graph, database and workers, and its screens from the first look at them on. */
 internal class Phone(folder: File, val sites: Sites) {
     val clock = AppClock { sites.calls }
     val start: Duration = clock.now
     val home = Home(File(folder, "phone"))
     private val app: Application
-    private val finger = Finger(clock)
+    private val finger by lazy { open() }
     val graph: AppGraph get() = app.appGraph
 
     /** Kept here, as the registry holds it only weakly. */
@@ -40,8 +40,13 @@ internal class Phone(folder: File, val sites: Sites) {
         ShadowChoreographer.setPaused(true)
         ApplicationLifecycleMonitorRegistry.getInstance().addLifecycleCallback(beforeStart)
         app = RuntimeEnvironment.getApplication()
+        clock.settle()
+    }
+
+    private fun open(): Finger {
         val _ = Robolectric.buildActivity(MainActivity::class.java).setup()
         clock.settle()
+        return Finger(clock)
     }
 
     private fun prepare(app: Application) {
