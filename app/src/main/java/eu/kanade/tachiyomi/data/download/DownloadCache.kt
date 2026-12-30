@@ -45,6 +45,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.downloads.listed
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.system.logcat
@@ -199,7 +200,7 @@ class DownloadCache(
     fun folders(): Map<Long, Map<String, Set<String>>> =
         rootDownloadsDir.sourceDirs.mapValues { (_, dir) -> dir.mangaDirs.mapValues { it.value.chapterDirs } }
 
-    /** Whether the index was built from a listing of the downloads folder (Neiro). */
+    /** Whether the index has every download: each folder could be listed, or was in the index before (Neiro). */
     val rootListed: Boolean
         get() = rootDownloadsDir.listed
 
@@ -431,23 +432,43 @@ class DownloadCache(
             rootDownloadsDirMutex.withLock {
                 val updatedRootDir = RootDirectory(storageManager.getDownloadsDirectory())
 
-                updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().also { updatedRootDir.listed = it != null }
-                    .orEmpty()
+                // Neiro: what can't be listed stays as it was indexed
+                val before = rootDownloadsDir
+                val rootFiles = updatedRootDir.dir?.listed()
+                updatedRootDir.listed = rootFiles != null
+
+                updatedRootDir.sourceDirs = rootFiles.orEmpty()
                     .filter { it.isDirectory && !it.name.isNullOrBlank() }
                     .flatMap { dir ->
                         val sourceDir = SourceDirectory(dir)
                         sourceIdsByDirName[dir.name!!.lowercase()].orEmpty().map { it to sourceDir }
                     }
                     .toMap()
+                if (rootFiles == null && before.dir?.uri == updatedRootDir.dir?.uri) {
+                    rootDownloadsDir = RootDirectory(before.dir, before.sourceDirs)
+                    return@withLock
+                }
 
                 updatedRootDir.sourceDirs.values.distinct().map { sourceDir ->
                     async {
-                        sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
+                        val known = before.sourceDirs.values.find { it.dir?.uri == sourceDir.dir?.uri }?.mangaDirs
+                        val files = sourceDir.dir?.listed()
+                        if (files == null) {
+                            sourceDir.mangaDirs = updatedRootDir.kept(known, before).orEmpty()
+                            return@async
+                        }
+                        sourceDir.mangaDirs = files
                             .filter { it.isDirectory && !it.name.isNullOrBlank() }
                             .associate { it.name!! to MangaDirectory(it) }
 
-                        sourceDir.mangaDirs.values.forEach { mangaDir ->
-                            val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
+                        sourceDir.mangaDirs.forEach { (name, mangaDir) ->
+                            val chapterFiles = mangaDir.dir?.listed()
+                            if (chapterFiles == null) {
+                                sourceDir.mangaDirs -= name
+                                updatedRootDir.kept(known?.get(name), before)?.let { sourceDir.mangaDirs += name to it }
+                                return@forEach
+                            }
+                            val chapterDirs = chapterFiles
                                 .mapNotNull {
                                     when {
                                         // Ignore incomplete downloads
@@ -528,10 +549,16 @@ private class RootDirectory(
     val dir: UniFile?,
     @Volatile
     var sourceDirs: Map<Long, SourceDirectory> = mapOf(),
-    // Neiro: the folder could be listed when the index was built
+    // Neiro: see DownloadCache.rootListed
     @Volatile
     var listed: Boolean = false,
-)
+) {
+    /** [known], what the index [before] had of a folder that can't be listed. Without it this one isn't complete (Neiro). */
+    fun <T> kept(known: T?, before: RootDirectory): T? {
+        if (known == null || !before.listed) listed = false
+        return known
+    }
+}
 
 /**
  * Class to store the files under a source directory.

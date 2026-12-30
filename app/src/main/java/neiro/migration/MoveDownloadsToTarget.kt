@@ -410,7 +410,7 @@ class MoveDownloadsToTarget(
         val currentSource = planned.currentSource ?: return
         val targetSource = planned.targetSource ?: return
         val total = downloadManager.getDownloadCount(current)
-        if (total == 0) return
+        if (total == 0 && files.hasNone(current, currentSource)) return
         announcer.register(planned)
         val counts = planned.counts
         withContext(Dispatchers.IO) {

@@ -296,7 +296,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `removedIds = removedChapters.deletedIds`.
   - `DownloadCache`: `chapterDirNames`, `folders`, `rootListed`, `awaitRead` and `awaitIndex`, added
     before `getTotalDownloadCount`'s KDoc; `RootDirectory` gains
-    `listed` (last field), set by the renewal job's root `listFiles()` (`.also { updatedRootDir.listed = it != null }`);
+    `listed` (last field) and `kept`. The renewal job lists the root, each source and each series with
+    `neiro.downloads.listed()`, not `listFiles()`: a folder that couldn't be listed keeps what the index `before` had of
+    it, and `listed` is false when the root couldn't be, or the index before didn't have it;
     the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache)` after `_isInitializing.emit(false)`. The
     init's disk-cache load sets `lastRenew` only `if (diskCache.listed)`, so an index read with `listed = false` (older,
     or built while the folder was missing) is rebuilt on first use.

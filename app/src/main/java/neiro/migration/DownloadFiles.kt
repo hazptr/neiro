@@ -35,6 +35,7 @@ import neiro.downloads.OpenJournals
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
 import neiro.downloads.collisionKey
+import neiro.downloads.listed
 import neiro.downloads.validNames
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -175,6 +176,13 @@ class DownloadFiles(
 
     /** Waits until the download index can say what a series has ([DownloadCache.awaitIndex]). */
     internal suspend fun awaitIndex() = downloadCache.awaitIndex()
+
+    /** Whether [manga], of which the index has no downloads, surely has none: one that isn't complete can't say. */
+    internal suspend fun hasNone(manga: Manga, source: Source): Boolean {
+        if (downloadCache.rootListed) return true
+        val folder = provider.findMangaDir(manga.title, source) ?: return true
+        return folder.listed()?.none { file -> file.name?.let(::isListed) == true } == true
+    }
 
     /** Waits for the sweep after the app started, starting it if it hasn't. */
     internal suspend fun awaitSweep() {
