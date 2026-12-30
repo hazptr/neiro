@@ -19,7 +19,7 @@ import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 
 /** Every theme but the wallpaper's, by its name. */
-internal val darkThemes: Map<String, BaseColorScheme> = listOf(
+internal val darkThemes: Map<String, BaseColorScheme> = listOf<BaseColorScheme>(
     CatppuccinColorScheme,
     GreenAppleColorScheme,
     LavenderColorScheme,
