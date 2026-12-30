@@ -413,6 +413,20 @@ class DeleteDownloadsTest {
         }
 
     @Test
+    fun `a folder that is gone though its delete failed isn't shown any more`() = pinned {
+        prepare()
+        // Or the source's folder goes from the index, and it with that
+        val _ = storage.mkdirs("/Northwind (EN)/Lantern")
+        now.index.awaitIndex()
+        storage.deleteFails = {
+            val _ = storage.dir("/Northwind (EN)")!!.children.remove("Ember Peak")
+            true
+        }
+        now.deleteAllFromSeries(OLD)
+        downloads().index.orEmpty() shouldBe emptySet()
+    }
+
+    @Test
     fun `pages that can't be listed don't go for an archive without them`() = pinned {
         prepare()
         downloaded(OLD_FOLDER, "Chapter 6_tmp")

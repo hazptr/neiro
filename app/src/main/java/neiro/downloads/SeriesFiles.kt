@@ -80,7 +80,8 @@ class SeriesFiles(
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
             val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
-            if (dir == null) emptyList() else dir.listed()
+            // It says false of one that is gone, too
+            if (dir == null || !dir.exists()) emptyList() else dir.listed()
         }
         removeIfEmpty(source)
     }
