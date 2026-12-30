@@ -376,7 +376,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                 getTracks,
                 data.db,
             )
-        private val ends = MigrationEnds(context, messages, takesAlong, data.db)
+        private val ends = MigrationEnds(context, messages, takesAlong, getManga, data.db)
         val files = DownloadFiles(
             context = context,
             provider = provider,

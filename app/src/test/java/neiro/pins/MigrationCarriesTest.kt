@@ -410,6 +410,7 @@ class MigrationCarriesTest {
                 data.exec("DELETE FROM manga WHERE id = ?", NEW)
                 restart()
                 now.manga(OLD).favorite shouldBe true
+                now.messages() shouldBe 0
                 data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
             }
         }
