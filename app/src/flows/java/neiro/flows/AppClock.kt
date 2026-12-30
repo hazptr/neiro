@@ -27,6 +27,10 @@ internal class AppClock(private val calls: () -> Int) {
 
     val now: Duration get() = SystemClock.uptimeMillis().milliseconds
 
+    /** How often something was due since the start: 60 times a second while frames are drawn. */
+    var turns = 0
+        private set
+
     /** Goes on until [isSo], at most for [within] of the app's time; [what] says what is missing then. */
     fun until(within: Duration = 60.seconds, what: () -> String, isSo: () -> Boolean) {
         val end = now + within
@@ -36,6 +40,7 @@ internal class AppClock(private val calls: () -> Int) {
             val next = main.nextScheduledTaskTime.toMillis().milliseconds
             if (next == Duration.ZERO || next > end) error("Not in $within: ${what()}")
             main.runToNextTask()
+            turns++
         }
     }
 
@@ -47,6 +52,7 @@ internal class AppClock(private val calls: () -> Int) {
             val next = main.nextScheduledTaskTime.toMillis().milliseconds
             if (next == Duration.ZERO || next > end) break
             main.runToNextTask()
+            turns++
             settle()
         }
         main.idleFor((end - now).inWholeMilliseconds, TimeUnit.MILLISECONDS)

@@ -37,6 +37,9 @@ abstract class Flow {
 
     internal abstract val parts: List<Phone.() -> Unit>
 
+    /** With the animations, which takes longer; also by `-Dneiro.flows.animated`. */
+    internal open val isAnimated = System.getProperty("neiro.flows.animated") != null
+
     /** What is on the phone before the app is started for the first time. */
     internal abstract fun fill(home: Home)
 
@@ -56,7 +59,7 @@ abstract class Flow {
         val card = File(folder, "card").apply { mkdirs() }
         ShadowEnvironment.setExternalStoragePublicDirectory(card.toPath())
         ShadowStatFs.registerStats("/", DISK, DISK, DISK)
-        val phone = Phone(folder, Sites(comics, File(folder, "sent")))
+        val phone = Phone(folder, Sites(comics, File(folder, "sent")), isAnimated)
         val up = ManagementFactory.getRuntimeMXBean().uptime
         try {
             val took = measureTimeMillis { parts[part](phone) }
@@ -77,9 +80,6 @@ abstract class Flow {
     }
 
     internal companion object {
-        /** `-Dneiro.flows.animated`: with the animations, which takes longer. */
-        val IS_ANIMATED = System.getProperty("neiro.flows.animated") != null
-
         /** 4 GB, in blocks. */
         private const val DISK = 1_000_000
     }

@@ -5,7 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import tachiyomi.core.common.Constants
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 private val SHELF_OF_60 = (1..60L).map { Comic("Series $it", 100 + it, 200 + it) }
 
@@ -42,6 +44,38 @@ class HiddenTabsAskNothingFlow : Flow() {
     })
 
     private fun Phone.asksOfStore() = sites.asked.count { it.host == STORE }
+}
+
+/** Browse is left while its stores are asked, which shows there: Home draws no frames for that. */
+class HiddenTabsStandStillFlow : Flow() {
+    override val comics = SHELF_OF_60.take(3)
+    override val isAnimated = true
+
+    override fun fill(home: Home) {
+        home.isSetUp()
+        home.library(comics)
+        home.store()
+    }
+
+    override val parts = listOf<Phone.() -> Unit>({
+        see("Library")
+        clock.pass(10.seconds)
+        sites.slow[STORE] = 1.hours
+        tap("Browse")
+        see("Shelf")
+        val shown = turnsInAMinute()
+        assertTrue("Only $shown with the line in sight", shown > 1_000)
+        tap("Home")
+        clock.pass(10.seconds)
+        val hidden = turnsInAMinute()
+        assertTrue("$hidden out of sight", hidden < 100)
+    })
+
+    private fun Phone.turnsInAMinute(): Int {
+        val before = clock.turns
+        clock.pass(1.minutes)
+        return clock.turns - before
+    }
 }
 
 /** Scroll places and a search are still there after other tabs and a series, with nothing asked twice. */

@@ -45,7 +45,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The app with its own start, graph, database and workers, and its screens from the first look at them on. */
-internal class Phone(folder: File, val sites: Sites) {
+internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boolean) {
     val clock = AppClock { sites.calls }
     val start: Duration = clock.now
     val home = Home(File(folder, "phone"))
@@ -85,7 +85,7 @@ internal class Phone(folder: File, val sites: Sites) {
             .setClock { SystemClock.uptimeMillis() }.setDefaultProcessName(Application.getProcessName())
         WorkManager.initialize(app, work.build())
         // Animations end at once, as a user may set it
-        if (!Flow.IS_ANIMATED) {
+        if (!isAnimated) {
             Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         }
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
