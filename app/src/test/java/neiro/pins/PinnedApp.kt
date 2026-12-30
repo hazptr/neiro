@@ -67,8 +67,8 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
-import neiro.downloads.DownloadedOnly
 import neiro.downloads.DownloadQueue
+import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.FolderListing
 import neiro.downloads.KeptChapters
