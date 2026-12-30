@@ -545,6 +545,10 @@ val neiroLibraryPath = providers.systemProperty("java.library.path").orElse("").
 tasks.withType<Test>().configureEach {
     dependsOn(neiroSqliteNativesSync)
     systemProperty("java.library.path", neiroLibraryPath.get())
+    // Processes, not threads: tests change the app's objects and statics. More than four aren't faster
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    // They end before the slower compiler pays off
+    jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
 }
 
 // Pictures of the app's screens (src/pictures) and flows through the running app (src/flows), on this machine. Only
