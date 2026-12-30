@@ -1,8 +1,13 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
+import neiro.downloads.KeptChapterBackup
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.chapter.model.Chapter
@@ -242,6 +247,34 @@ class FilesByNameTest {
         data.exec("UPDATE manga SET remote_title = 'Ember Crest' WHERE id = ?", OLD)
         now.downloaded(OLD) shouldBe emptySet()
         onStorage() shouldBe emptySet()
+    }
+
+    @Test
+    fun `a backup has the files whose names say something else, and a new install knows them by it`() {
+        lateinit var backup: BackupManga
+        val names = arrayOf("Chapter 1", "Chapter 3", "Chapter 1_${hashOf("/c12")}")
+        pinned {
+            oneSeries()
+            chapter(11, OLD, 1)
+            downloaded(OLD_FOLDER, *names)
+            now.downloaded(OLD) shouldBe setOf(11L)
+            chapter(12, OLD, 1)
+            chapter(13, OLD, 3)
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+            val written = BackupManga(source = OLD_SOURCE, url = now.manga(OLD).url)
+            KeptChapterBackup.fill(listOf(now.manga(OLD)), listOf(written))
+            written.neiroFiles.map { it.name to it.chapter } shouldBe listOf("Chapter 1" to "/c11")
+            backup = ProtoBuf.decodeFromByteArray(ProtoBuf.encodeToByteArray(written))
+        }
+        pinned {
+            oneSeries()
+            listOf(11L to 1, 12L to 1, 13L to 3).forEach { (id, number) -> chapter(id, OLD, number) }
+            downloaded(OLD_FOLDER, *names)
+            now.downloaded(OLD) shouldBe setOf(12L, 13L)
+            KeptChapterBackup.restoring(listOf(backup)).restore()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+        }
     }
 
     /** Renames the series [id], as when its source calls it [title] now. */

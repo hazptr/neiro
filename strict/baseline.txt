@@ -41,7 +41,6 @@ app/src/main/java/neiro/downloads/FailedChapters.kt UnusedImport import androidx
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import androidx.compose.runtime.remember
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.ChapterList
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
-app/src/main/java/neiro/downloads/KeptChapterBackup.kt KotlinWarning KeptChapterBackup$mangas.zip(backups) { manga, backup -> backup.neiroKeptChapters = records[SeriesKey.of(manga)].orEmpty() .map { (url, row) -> BackupKeptChapte
 app/src/main/java/neiro/downloads/KeptChapters.kt ForbiddenMethodCall KeptChapters$runBlocking { read() }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange("manga") { reloads.trySend(Unit) }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange(TABLE) { commits.incrementAndGet() reloads.trySend(Unit) }

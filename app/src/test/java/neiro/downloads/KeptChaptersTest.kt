@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.delay
@@ -203,7 +204,12 @@ class KeptChaptersTest {
             "/listed" to KeptRow(hidden = HiddenRow("Listed")),
         )
         old.store.update(SeriesKey.of(manga)) { records }
-        NotOnSource.graph = { mockk { every { keptChapters } returns old.store } }
+        NotOnSource.graph = {
+            mockk {
+                every { keptChapters } returns old.store
+                every { chapterFiles } returns mockk { coEvery { exceptions(any()) } returns emptyMap() }
+            }
+        }
         val backups = listOf(BackupManga(source = 1, url = "/m/1"), BackupManga(source = 1, url = "/m/none"))
         KeptChapterBackup.fill(listOf(manga, manga.copy(url = "/m/none")), backups)
         val bytes = ProtoBuf.encodeToByteArray(ListSerializer(BackupManga.serializer()), backups)

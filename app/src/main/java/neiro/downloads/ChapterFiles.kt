@@ -144,7 +144,15 @@ class ChapterFiles(
      */
     private suspend fun look(key: String, names: Set<String>, owners: List<Owner>) {
         val files = index.folder(key)
-        val unknown = files.unknown(names)
+        index.fill(key, byName(files.unknown(names), files, owners))
+    }
+
+    /** Whose the files [unknown] are by their names, null for those of several, where the rest are [files]. */
+    private suspend fun byName(
+        unknown: Set<String>,
+        files: FolderFiles,
+        owners: List<Owner>,
+    ): Map<String, ChapterAddress?> {
         val found = HashMap<String, ChapterAddress?>()
         val candidates = owners.flatMap { owner ->
             val chapters = chapterRepository.getChapterByMangaId(owner.id)
@@ -160,7 +168,39 @@ class ChapterFiles(
         DownloadIndex.match(unknown - found.keys, candidates).forEach { (name, chapters) ->
             if (chapters.isNotEmpty()) found[name] = chapters.singleOrNull()
         }
-        index.fill(key, found)
+        return found
+    }
+
+    /** The files of each of [mangas], by id, whose names say something else than the index does, for a backup. */
+    suspend fun exceptions(mangas: List<Manga>): Map<Long, List<BackupFile>> {
+        index.load()
+        val keys = mangas.associateWith { provider.folderKey(it, sourceManager.getOrStub(it.source)) }
+            .filterValues { !index.folder(it).isEmpty }
+        val owners = ownersOf(keys.values.toSet())
+        val others = keys.values.distinct().associateWith { key ->
+            val files = index.folder(key)
+            val byName = byName(files.all.mapTo(HashSet()) { it.name }, FolderFiles.NONE, owners[key].orEmpty())
+            files.all.filter { it.name !in byName || byName[it.name] != it.chapter }
+        }
+        return keys.entries.associate { (manga, key) ->
+            val series = SeriesKey.of(manga)
+            manga.id to others.getValue(key).filter { index.folder(key).isOpenTo(it.name, series) }
+                .map { BackupFile(it.name, it.chapter?.chapter) }
+        }
+    }
+
+    /** Says whose the [files] of [manga]'s folder are by a backup, unless that is known here. */
+    suspend fun restore(manga: Manga, files: List<BackupFile>) {
+        index.load()
+        val key = provider.folderKey(manga, sourceManager.getOrStub(manga.source))
+        val known = index.folder(key)
+        val series = SeriesKey.of(manga)
+        index.change(
+            key,
+            put = files.filter { known[it.name]?.chapter == null }.associate { file ->
+                file.name to file.chapter?.let { ChapterAddress(series.source, series.url, it) }
+            },
+        )
     }
 
     /**

@@ -181,11 +181,9 @@ class DownloadCache(
         if (sourceDir != null) {
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(mangaTitle)]
             if (mangaDir != null) {
-                return mangaDir
-                    .run {
-                        provider.filesOf(chapterName, chapterScanlator, chapterUrl, neiroKey, chapterDirs)
-                    }
-                    .isNotEmpty()
+                return with(mangaDir) {
+                    provider.filesOf(chapterName, chapterScanlator, chapterUrl, neiroKey, chapterDirs).isNotEmpty()
+                }
             }
         }
         return false

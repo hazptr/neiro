@@ -79,6 +79,8 @@ class BackupManga(
     @ProtoNumber(9200) var neiroKeptChapters: List<neiro.downloads.BackupKeptChapter> = emptyList(),
     // Neiro: the uploads picked for single chapters (neiro.uploads.UploadPickBackup)
     @ProtoNumber(9400) var neiroUploadPicks: List<neiro.uploads.UploadPick> = emptyList(),
+    // Neiro: the downloads whose names tell another chapter or none (neiro.downloads.KeptChapterBackup)
+    @ProtoNumber(9600) var neiroFiles: List<neiro.downloads.BackupFile> = emptyList(),
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(
