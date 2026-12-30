@@ -138,7 +138,7 @@ class SyncChaptersWithSource(
                             manga.source,
                         )
 
-                    if (shouldRenameChapter && !neiroKept.holdsBack(dbChapter, chapter)) {
+                    if (shouldRenameChapter) {
                         downloadManager.renameChapter(source, manga, dbChapter, chapter)
                     }
 

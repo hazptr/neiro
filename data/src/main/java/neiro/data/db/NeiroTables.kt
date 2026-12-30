@@ -316,8 +316,9 @@ object NeiroTables {
 
     /**
      * Which chapter a downloaded file is, `neiro.downloads.DownloadIndex`: `folder` is "source/series" in lower case,
-     * `name` without `.cbz`. The three address columns are null for a name that fits several chapters. No refs: files
-     * outlive the rows of their chapters, and an address brings them back.
+     * `name` without `.cbz` and `key` that in lower case, `known` how it is known. The three address columns are null
+     * for a name that fits several chapters or none. No refs: files outlive the rows of their chapters, and an address
+     * brings them back.
      */
     val Download = NeiroTable(
         name = "neiro_download",
@@ -325,11 +326,13 @@ object NeiroTables {
         create = """
             CREATE TABLE IF NOT EXISTS neiro_download(
                 folder TEXT NOT NULL,
+                key TEXT NOT NULL,
                 name TEXT NOT NULL,
+                known INTEGER NOT NULL,
                 source_id INTEGER,
                 url TEXT,
                 chapter_url TEXT,
-                PRIMARY KEY(folder, name)
+                PRIMARY KEY(folder, key)
             ) WITHOUT ROWID
         """.trimIndent(),
         // What the names of files don't tell

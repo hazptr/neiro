@@ -47,7 +47,7 @@ fun DownloadManager.transitionDownloadState(
                     chapterName = it.name,
                     chapterScanlator = it.scanlator,
                     chapterUrl = it.url,
-                    mangaTitle = manga.title,
+                    manga = manga,
                     source = source,
                 )
             }

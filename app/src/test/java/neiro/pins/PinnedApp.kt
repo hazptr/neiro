@@ -417,6 +417,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                 MigratedRows::addRows,
                 ends,
                 MatchedRows::match,
+                owners = { folder, named, gone ->
+                    provider.neiroIndex.change(DownloadIndex.folderKey(folder.source, folder.series), named, gone)
+                },
                 awaitSources = { val _ = sourceManager.getOnlineSources() },
             )
             put("moves", moves)
@@ -426,7 +429,6 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             context = context,
             preferences = MigrateDownloadsPreferences(store),
             uploadsPreferences = uploads,
-            libraryPreferences = library,
             provider = provider,
             downloadManager = downloads,
             getChaptersByMangaId = getChapters,
@@ -623,6 +625,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             while (queued.any { it in ids }) {
                 failure?.let { throw it }
                 delay(1)
+                // Nor did it take these if that one was just ending
+                if (!downloader.isRunning) downloader.start()
             }
         }
 
@@ -712,9 +716,11 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
     }
 
     /** The app is killed, and started again with what is on the phone; what a move left is put right. */
-    suspend fun restart(sourcesLoad: Boolean = true) {
+    suspend fun restart(sourcesLoad: Boolean = true, clearsCache: Boolean = false) {
         now.scope.coroutineContext.job.cancelAndJoin()
+        if (clearsCache) folder.listFiles().orEmpty().filter { it.name.startsWith("dl_index") }.forEach { it.delete() }
         storage.crashAt = Int.MAX_VALUE
+        storage.diesAfter = false
         diesAtLibraryChange = false
         this.sourcesLoad = sourcesLoad
         now = Run()

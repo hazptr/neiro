@@ -56,7 +56,6 @@ app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$fs.
 app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$raw.delete(parent, it)
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh$NotOnSource.graph().keptChapters.update(SeriesKey.of(manga), change)
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh.<no name provided>$store.update(SeriesKey.of(manga), change)
-app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph().chapterRepository.updateFromRemote( removedIds = gone.keys.map { it.id }, added = emptyList(), updated = emptyList(), )
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph.chapterRepository.updateFromRemote(ids, emptyList(), emptyList())
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(SeriesKey.of(manga)) { stored -> stored.filter { (url, row) -> url !in urls && !(seriesGone && row.hidden != null) } }
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(key) { stored -> ids.clear() stored + gone.mapNotNull { chapter -> stored[chapter.url]?.takeIf { it.hidden == null }?.let { ids += chap
@@ -244,9 +243,7 @@ app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTes
 app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.await() }
 app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.run() }
 app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
-app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
 app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shown(manga).isNotEmpty()) delay(10) }
-app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shownSoFar(manga) == null) delay(10) }
 app/src/test/java/neiro/downloads/NotOnSourceHooksTest.kt RealWait NotOnSourceHooksTest$delay(200)
 app/src/test/java/neiro/downloads/NotOnSourceSyncTest.kt RealWait NotOnSourceSyncTest$delay(200)
 app/src/test/java/neiro/downloads/OwnDownloadsTest.kt KotlinWarning/tests OwnDownloadsTest$this@mockk

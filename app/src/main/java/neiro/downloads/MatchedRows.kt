@@ -29,18 +29,18 @@ object MatchedRows {
             val records = store.of(key)
             val chapters = graph.chapterRepository.getChapterByMangaId(manga.id).associateBy { it.url }
             val owning = HashMap<String, String>()
-            val owners = HashMap<String, ChapterAddress>()
+            val owners = ArrayList<FileEntry>()
             val rows = matches.mapNotNull { (match, file) ->
                 val row = chapters[match.row]?.takeIf { records[match.row]?.origin != null } ?: return@mapNotNull null
                 // A migrated row is never a target; a not-on-source one is the chapter, kept with its file
                 val onto = chapters[match.chapter]?.takeIf { records[it.url]?.origin == null } ?: run {
                     logcat(LogPriority.WARN) { "Row ${row.name} of ${manga.title} kept: its chapter is gone" }
                     owning[row.url] = file
-                    owners[file] = manga.address(row)
+                    owners += FileEntry(file, manga.address(row))
                     return@mapNotNull null
                 }
                 NotOnSource.carry(manga, row, onto, graph)
-                owners[file] = manga.address(onto)
+                owners += FileEntry(file, manga.address(onto))
                 row
             }
             if (rows.isEmpty() && owning.isEmpty()) return@transaction 0 to 0

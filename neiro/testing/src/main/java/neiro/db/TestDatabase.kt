@@ -42,7 +42,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
     override fun close() = driver.close()
 
-    /** Runs [sql] on the driver directly, without waiting for Neiro's setup. */
+    /** Runs [sql] on the driver directly, without waiting for Neiro's setup, and says that series and chapters changed. */
     @IgnorableReturnValue
     suspend fun exec(sql: String, vararg args: Any?): Long = driver.execute(null, sql, args.size) {
         args.forEachIndexed { i, arg ->
@@ -54,7 +54,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
                 else -> error("Unsupported $arg")
             }
         }
-    }.await()
+    }.await().also { driver.notifyListeners("manga", "chapter") }
 
     /** Every row of [sql], each column read as text. */
     suspend fun rows(sql: String, columns: Int = 1): List<List<String?>> = driver.executeQuery(

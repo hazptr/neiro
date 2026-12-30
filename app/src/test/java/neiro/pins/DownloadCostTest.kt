@@ -1,22 +1,45 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.shouldBe
+import neiro.downloads.KeptChapterBackup
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty
 import org.junit.jupiter.api.extension.ExtendWith
+import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.measureTime
+
+/** [manga] as Mihon's backup has it, with its chapters. */
+internal suspend fun PinnedApp.backedUp(manga: Manga) = BackupManga(
+    source = manga.source,
+    url = manga.url,
+    chapters = now.chaptersOf(manga.id).map { BackupChapter(url = it.url, name = it.name, scanlators = it.scanlators) },
+)
 
 /** What the files of series cost: listings of folders, which take long on Android, and time. */
 @ExtendWith(PinnedApp.Phone::class)
 class DownloadCostTest {
 
-    /** [count] series with [chapters] chapters each, all downloaded; the chapter n of the series s is s * 1000 + n. */
-    private suspend fun PinnedApp.library(count: Int, chapters: Int) {
+    /**
+     * [count] series with [chapters] chapters each, the first [stored] downloaded, and one file nobody has when
+     * [isStrayed]; with them [browsed] series that were only looked at. The chapter n of the series s is s * 10000 + n.
+     */
+    private suspend fun PinnedApp.library(
+        count: Int,
+        chapters: Int,
+        stored: Int = chapters,
+        browsed: Int = 0,
+        isStrayed: Boolean = false,
+    ) {
         source(OLD_SOURCE, "Northwind")
-        (1L..count).forEach { series(it, OLD_SOURCE, title = "Series $it") }
         data.db.transaction {
+            (1L..count).forEach { series(it, OLD_SOURCE, title = "Series $it") }
+            (1L..browsed).forEach { series(BROWSED + it, OLD_SOURCE, title = "Looked at $it") }
+            data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id > ?", BROWSED)
             (1L..count).forEach { series ->
                 (1..chapters).forEach {
                     data.exec(
@@ -24,11 +47,11 @@ class DownloadCostTest {
                         INSERT INTO chapter(id, manga_id, remote_url, remote_name, remote_number, remote_scanlators,
                             remote_order, remote_memo, remote_content_access, remote_stats, remote_has_music, user_read,
                             user_bookmark, user_last_page_read, state_date_fetch)
-                        VALUES (?, ?, ?, ?, ?, '[]', ?, CAST('{}' AS BLOB), 0, '{}', 0, 0, 0, 0, 0)
+                        VALUES (?, ?, ?, ?, ?, '["Harbour"]', ?, CAST('{}' AS BLOB), 0, '{}', 0, 0, 0, 0, 0)
                         """.trimIndent(),
-                        series * 1000 + it,
+                        series * 10_000 + it,
                         series,
-                        "/c${series * 1000 + it}",
+                        "/c${series * 10_000 + it}",
                         "Chapter $it",
                         "$it",
                         it.toLong(),
@@ -36,8 +59,10 @@ class DownloadCostTest {
                 }
             }
         }
+        val stray = listOf("Notes").filter { isStrayed }
         (1L..count).forEach {
-            downloaded("/Northwind (EN)/Series $it", *(1..chapters).map { n -> "Chapter $n" }.toTypedArray())
+            val files = (1..stored).map { n -> "Harbour_Chapter $n" } + stray
+            downloaded("/Northwind (EN)/Series $it", *files.toTypedArray())
         }
     }
 
@@ -52,49 +77,88 @@ class DownloadCostTest {
         library(3, 20)
         listings { now.index.awaitIndex() } shouldBe 5
         listings { now.downloaded(1).size shouldBe 20 } shouldBe 0
-        chapter(1021, 1, 21)
-        listings { now.download(1021) } shouldBe 2
+        chapter(10_021, 1, 21)
+        listings { now.download(10_021) } shouldBe 3
         now.downloaded(1).size shouldBe 21
         storage.names("/Northwind (EN)/Series 1").last() shouldBe "Chapter 21"
     }
 
-    private suspend fun median(act: suspend () -> Unit): Duration = List(15) { measureTime { act() } }.sorted()[7]
+    /** The best of some, as other work on the machine only adds. */
+    private suspend fun best(times: Int = 15, act: suspend () -> Unit): Duration =
+        List(times) { measureTime { act() } }.min()
 
-    private val Duration.ms get() = toString(DurationUnit.MILLISECONDS, 2)
+    private val Duration.ms get() = toString(DurationUnit.MILLISECONDS, 1)
 
     @Test
     @EnabledIfSystemProperty(named = "neiro.proof", matches = ".+")
-    fun `how long it takes`() {
+    @Timeout(900)
+    fun `how long a library takes`() = listOf(7, 100).forEach { chapters ->
         pinned {
-            library(1500, 7)
-            println("start, with the first look at 10,500 files: ${measureTime { now.index.awaitIndex() }.ms}")
-            // The look goes on after the listings are there
-            println("the rest of it: ${measureTime { now.chapterFiles.lookAtAll() }.ms}")
-            data.rows("SELECT COUNT(*) FROM neiro_download WHERE chapter_url IS NOT NULL").single() shouldBe
-                listOf("10500")
-            println("another look: ${median { now.chapterFiles.lookAtAll() }.ms}")
-            println("again: ${median { now.index.rebuild() }.ms}")
+            library(1500, chapters, stored = 7, browsed = 10_000, isStrayed = true)
+            val what = "COST $chapters chapters a series:"
+            println("$what start until lists show ${measureTime { now.index.awaitIndex() }.ms}")
+            println("$what the look after it ${measureTime { now.chapterFiles.lookAtAll() }.ms}")
+            println("$what later rebuild ${best { now.index.rebuild() }.ms}")
             val all = (1L..1500).map { now.manga(it) }
+            val made = all.map { backedUp(it) }
+            println("$what badges ${best { now.downloads.getDownloadCounts(all).values.sum() shouldBe 12_000 }.ms}")
+            // As the backup takes them
+            val parts = all.chunked(100).zip(made.chunked(100))
             println(
-                "badges of 1,500 series: ${median {
-                    now.downloads.getDownloadCounts(all).values.sum() shouldBe 10_500
+                "$what backup ${best {
+                    parts.forEach { (some, theirs) -> KeptChapterBackup.fill(some, theirs) }
                 }.ms}",
             )
-        }
-        pinned {
-            library(1, 900)
+            restart()
             now.index.awaitIndex()
-            val manga = now.manga(1)
-            val chapters = now.chaptersOf(1)
-            println(
-                "a series of 900: ${median {
-                    now.downloads.getDownloadedChapterIds(chapters, manga).size shouldBe 900
-                }.ms}",
-            )
-            (901L..930).forEach { chapter(1000 + it, 1, it.toInt()) }
-            println("one download: ${(1901L..1930).map { measureTime { now.download(it) } }.sorted()[15].ms}")
-            println("delete 1: ${(1001L..1015).map { measureTime { now.deleteFromSeries(1, it) } }.sorted()[7].ms}")
-            println("delete 500: ${measureTime { now.deleteFromSeries(1, *(1101L..1600).toList().toLongArray()) }.ms}")
+            println("$what rebuild after a restart ${measureTime { now.index.rebuild() }.ms}")
         }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "neiro.proof", matches = ".+")
+    @Timeout(900)
+    fun `how long a refresh takes that renames 400`() = listOf(0, 10_000).forEach { browsed ->
+        val times = List(8) {
+            var time = Duration.ZERO
+            pinned {
+                library(1, 400, browsed = browsed)
+                now.index.awaitIndex()
+                now.index.rebuild()
+                val list = now.chaptersOf(1).map { it.copy(name = it.name + " - New") }
+                time = measureTime { now.refresh(1, list) }
+                storage.names("/Northwind (EN)/Series 1").count { it.endsWith("New") } shouldBe 400
+            }
+            time
+        }
+        println("COST refresh renames 400, $browsed browsed: ${times.min().ms}")
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "neiro.proof", matches = ".+")
+    @Timeout(900)
+    fun `how long downloads and deletes take`() = pinned {
+        library(1, 900, browsed = 10_000)
+        now.index.awaitIndex()
+        now.index.rebuild()
+        val manga = now.manga(1)
+        val chapters = now.chaptersOf(1)
+        println(
+            "COST a series of 900 ${best {
+                now.downloads.getDownloadedChapterIds(chapters, manga).size shouldBe 900
+            }.ms}",
+        )
+        (901L..930).forEach { chapter(10_000 + it, 1, it.toInt()) }
+        println("COST one download ${(10_901L..10_930).map { measureTime { now.download(it) } }.min().ms}")
+        println("COST delete 1 ${(10_001L..10_015).map { measureTime { now.deleteFromSeries(1, it) } }.min().ms}")
+        println(
+            "COST delete 500 ${measureTime {
+                now.deleteFromSeries(1, *(10_101L..10_600).toList().toLongArray())
+            }.ms}",
+        )
+    }
+
+    private companion object {
+        const val BROWSED = 1_000_000L
     }
 }

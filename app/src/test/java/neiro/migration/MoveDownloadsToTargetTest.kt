@@ -47,7 +47,6 @@ class MoveDownloadsToTargetTest {
         context = context,
         preferences = mockk { every { downloads } returns mockk { every { get() } returns true } },
         uploadsPreferences = mockk(relaxed = true),
-        libraryPreferences = mockk(relaxed = true),
         provider = provider,
         downloadManager = downloadManager,
         getChaptersByMangaId = mockk(relaxed = true),

@@ -85,7 +85,12 @@ class BackupKeptChapter(
  * when that is unclear. Only those a look at the names would get wrong ([ChapterFiles]); the rest it finds again.
  */
 @Serializable
-class BackupFile(@ProtoNumber(1) var name: String = "", @ProtoNumber(2) var chapter: String? = null)
+class BackupFile(
+    @ProtoNumber(1) var name: String = "",
+    @ProtoNumber(2) var chapter: String? = null,
+    /** The user leaves it unclear. */
+    @ProtoNumber(3) var isLeft: Boolean = false,
+)
 
 /**
  * The kept rows in backups, and whose the downloads are ([BackupFile]): written with the chapters ([fill], from Mihon's manga backup), restored after the series and
@@ -97,12 +102,12 @@ object KeptChapterBackup {
     /** Sets each of [backups]' kept rows and files, [mangas] being the series they were made from, in the same order. */
     suspend fun fill(mangas: List<Manga>, backups: List<BackupManga>) {
         val records = NotOnSource.store.all()
-        val files = NotOnSource.graph().chapterFiles.exceptions(mangas)
         mangas.zip(backups).forEach { (manga, backup) ->
-            backup.neiroFiles = files[manga.id].orEmpty()
             backup.neiroKeptChapters = records[SeriesKey.of(manga)].orEmpty()
                 .map { (url, row) -> BackupKeptChapter.of(url, row) }
         }
+        NotOnSource.graph().chapterFiles.exceptions(mangas, backups).zip(backups)
+            .forEach { (files, backup) -> backup.neiroFiles = files }
     }
 
     /**
@@ -146,5 +151,6 @@ class KeptRestore internal constructor(
             graph.mangaRepository.getMangaByUrlAndSourceId(backup.url, backup.source)
                 ?.let { graph.chapterFiles.restore(it, backup.neiroFiles) }
         }
+        graph.chapterFiles.lookAgain()
     }
 }

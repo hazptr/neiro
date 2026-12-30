@@ -27,7 +27,7 @@ class DownloadedOnlyTest {
     private val cache = mockk<DownloadCache> {
         coEvery { awaitRead() } returns Unit
         every { changes } returns cacheChanges
-        every { getDownloadedChapterIds(any(), any(), any()) } returns setOf(2L)
+        every { getDownloadedChapterIds(any(), any(), any(), any()) } returns setOf(2L)
     }
     private val only = DownloadedOnly(preferences, cache)
 

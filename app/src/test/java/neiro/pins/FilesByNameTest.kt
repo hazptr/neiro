@@ -262,7 +262,7 @@ class FilesByNameTest {
             chapter(13, OLD, 3)
             now.index.rebuild()
             now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
-            val written = BackupManga(source = OLD_SOURCE, url = now.manga(OLD).url)
+            val written = backedUp(now.manga(OLD))
             KeptChapterBackup.fill(listOf(now.manga(OLD)), listOf(written))
             written.neiroFiles.map { it.name to it.chapter } shouldBe listOf("Chapter 1" to "/c11")
             backup = ProtoBuf.decodeFromByteArray(ProtoBuf.encodeToByteArray(written))

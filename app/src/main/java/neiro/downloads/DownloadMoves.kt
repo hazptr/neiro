@@ -39,8 +39,9 @@ internal data class Place(val ref: FolderRef, val uri: String)
 
 /**
  * A download to move: [original] in the origin folder, [final] in the target one, becoming [row] (null: the download of
- * the listed [chapter], by its url; null too: nobody knows whose). [asRow]: what it becomes instead when [final] is taken there. [copies]: names in the target
- * that may hold this download already (an earlier run's copy); one with the same bytes makes it done, in place.
+ * the listed [chapter], by its url; null too: whose isn't known, or it is unclear, as [known] says). [asRow]: what it
+ * becomes instead when [final] is taken there. [copies]: names in the target that may hold this download already (an
+ * earlier run's copy); one with the same bytes makes it done, in place.
  * [match]: a migrated row's download going onto its listed chapter, matched once placed.
  */
 internal class MoveFile(
@@ -51,6 +52,7 @@ internal class MoveFile(
     val copies: List<String> = emptyList(),
     val match: MatchedRow? = null,
     val chapter: String? = null,
+    val known: Known = Known.SAID,
 )
 
 /** Each entry's outcome, and the entries placed whose original is still to delete ([pending]). */
@@ -148,16 +150,16 @@ internal class DownloadMoves(
     ): List<Outcome?> {
         val plan = plan(origin, target, files, keep, reserved)
         if (plan == null) {
-            migration?.let { end(it, placed = 0, failed = it.notPlanned + files.size, recovered = false) }
+            migration?.let { end(it, placed = 0, failed = files.size, recovered = false) }
             return files.map { null }
         }
         val result = plan.entryOf.map { if (it == IN_PLACE) Outcome.PLACED else null }.toMutableList()
         val end = migration?.copy(
             inPlace = result.count { it == Outcome.PLACED },
-            notPlanned = migration.notPlanned + plan.entryOf.count { it == null },
+            notPlanned = plan.entryOf.count { it == null },
             planned = plan.entries.size,
         )
-        val named = if (series == null) emptyMap() else plan.owners(files, series)
+        val named = if (series == null) emptyList() else plan.owners(files, series)
         if (named.isNotEmpty()) owners.write(target.ref, named, emptyList())
         val open = if (plan.entries.isEmpty()) null else start(plan, series, end, local)
         if (open == null) {
@@ -168,22 +170,25 @@ internal class DownloadMoves(
         val settled = finish(open, resync)
         plan.entryOf.forEachIndexed { i, entry -> if (entry != null && entry >= 0) result[i] = settled.outcomes[entry] }
         if (!keep) {
-            val gone = plan.entries.filterIndexed { i, _ -> settled.outcomes[i] == Outcome.PLACED }.map { it.original }
-            // Within one folder another may have that name now
-            val again = if (origin.ref == target.ref) named.keys.mapTo(HashSet(), ::collisionKey) else emptySet()
-            owners.write(origin.ref, emptyMap(), gone.filter { collisionKey(it) !in again })
+            val (gone, left) = files.indices.partition {
+                result[it] == Outcome.PLACED && plan.entryOf[it] != IN_PLACE
+            }
+            // An archive and a folder have one name, and within one folder another may have it now
+            val still = left.map { files[it].original } + named.filter { origin.ref == target.ref }.map { it.name }
+            val names = still.mapTo(HashSet(), ::collisionKey)
+            owners.write(origin.ref, emptyList(), gone.map { files[it].original }.filter { collisionKey(it) !in names })
         }
         return result
     }
 
     /** Whose each of the [files] this plan brings to the target is, for [series]; one that is there already is known. */
-    private fun Plan.owners(files: List<MoveFile>, series: SeriesRef): Map<String, ChapterAddress?> =
-        files.indices.mapNotNull { i ->
-            val entry =
-                entryOf[i]?.takeIf { it >= 0 }?.let(entries::get)?.takeUnless { it.copied } ?: return@mapNotNull null
-            val chapter = entry.row?.url ?: entry.match?.chapter ?: files[i].chapter
-            entry.final to chapter?.let { ChapterAddress(series.sourceId, series.url, it) }
-        }.toMap()
+    private fun Plan.owners(files: List<MoveFile>, series: SeriesRef): List<FileEntry> = files.indices.mapNotNull { i ->
+        val entry =
+            entryOf[i]?.takeIf { it >= 0 }?.let(entries::get)?.takeUnless { it.copied } ?: return@mapNotNull null
+        val chapter = entry.row?.url ?: entry.match?.chapter ?: files[i].chapter
+        val address = chapter?.let { ChapterAddress(series.sourceId, series.url, it) }
+        FileEntry(entry.final, address, files[i].known).takeIf { address != null || it.isUnclear }
+    }
 
     /**
      * The plan for [move]; null when a folder couldn't be listed or the target can't take new files. Call holding the

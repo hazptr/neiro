@@ -460,7 +460,7 @@ class Downloader(
             throw neiro.downloads.QueueWaitException(neiro.downloads.QueueWait.SPACE)
         }
 
-        val chapterDirname = chapterFiles.expect(download, mangaDir)
+        val chapterDirname = chapterFiles.expect(download)
 
         // Being stopped after the download is moved into place but before it's indexed leaves a finished download
         // on disk that is still queued, and downloading it again would save a second copy next to it

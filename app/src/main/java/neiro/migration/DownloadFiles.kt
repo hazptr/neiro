@@ -30,6 +30,7 @@ import neiro.downloads.FolderFiles
 import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
 import neiro.downloads.FolderRef
+import neiro.downloads.Known
 import neiro.downloads.Listing
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
@@ -197,7 +198,8 @@ class DownloadFiles(
     internal suspend fun hasNone(manga: Manga, source: Source): Boolean {
         if (downloadCache.rootListed) return true
         val folder = provider.findMangaDir(manga.title, source) ?: return true
-        return folder.listed()?.none { file -> file.name?.let(::isListed) == true } == true
+        val names = folder.listed()?.mapNotNull { it.name }?.filterTo(HashSet(), ::isListed) ?: return false
+        return chapterFiles.look(manga, names).count(names, SeriesKey.of(manga)) == 0
     }
 
     /** Waits for the sweep after the app started, starting it if it hasn't. */
@@ -260,8 +262,9 @@ class DownloadFiles(
             }
             if (from.series.equals(to.series, ignoreCase = true) || place == null) return@withFolders block()
             val files = chapterFiles.look(manga, listedNames(place.uri).orEmpty())
-            if (fs.folder(to) != FolderAt.Missing || chapterFiles.isShared(manga)) {
-                return@withFolders moveSeries(manga, source, title, place, files)
+            val isShared = chapterFiles.isShared(manga, files)
+            if (fs.folder(to) != FolderAt.Missing || isShared) {
+                return@withFolders moveSeries(manga, source, title, place, files, isShared)
             }
             val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it.source, it.series) }
             provider.neiroIndex.renamingFolders({ key -> new.takeIf { key == old } }) {
@@ -281,22 +284,33 @@ class DownloadFiles(
      * Moves the [files] of [manga] at [from] into the folder of its new [title], each named so that it can't be taken for
      * another's there. In a folder of its own those nobody knows whose they are come along; what can't stays.
      */
-    private suspend fun moveSeries(manga: Manga, source: Source, title: String, from: Place, files: FolderFiles) {
+    private suspend fun moveSeries(
+        manga: Manga,
+        source: Source,
+        title: String,
+        from: Place,
+        files: FolderFiles,
+        isShared: Boolean,
+    ) {
         cancelQueued { it.manga.id == manga.id }
         val renamed = manga.copy(title = title)
         val dir = provider.getMangaDir(title, source).getOrNull() ?: return
-        val isShared = chapterFiles.isShared(manga)
         val _ = chapterFiles.look(renamed, listedNames(dir.uri.toString()) ?: return)
         val nameOf = chapterFiles.namer(renamed)
         val chapters = chapterRepository.getChapterByMangaId(manga.id).associateBy { it.url }
         val moving = listedNames(from.uri).orEmpty().mapNotNull { name ->
-            val address = files[name]?.chapter
-            if (address == null) return@mapNotNull if (isShared) null else MoveFile(name, name, row = null)
-            if (!files.isOpenTo(name, SeriesKey.of(manga))) return@mapNotNull null
+            val file = files[name]
+            val address = file?.chapter
+            if (address == null) {
+                return@mapNotNull MoveFile(name, name, row = null, known = file?.known ?: Known.NOBODY).takeUnless {
+                    isShared
+                }
+            }
+            if (address.of != SeriesKey.of(manga)) return@mapNotNull null
             val chapter = chapters[address.chapter]
             val isOwn = chapter == null || provider.ownNames(chapter).any { it.withoutCbz == name.withoutCbz }
             val final = if (isOwn) name else nameOf(chapter, null).withCbz(name.isCbz)
-            MoveFile(name, final, row = null, chapter = address.chapter)
+            MoveFile(name, final, row = null, chapter = address.chapter, known = file.known)
         }
         val target = Place(ref(source, title), dir.uri.toString())
         val _ = moves.move(

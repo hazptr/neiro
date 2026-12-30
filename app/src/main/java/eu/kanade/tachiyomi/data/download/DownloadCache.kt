@@ -120,7 +120,7 @@ class DownloadCache(
         // Attempt to read cache file
         initJob = scope.launch(Dispatchers.IO) {
             rootDownloadsDirMutex.withLock {
-                neiro.downloads.NotOnSource.guarded(Unit) { provider.neiroIndex.load() }
+                provider.neiroIndex.load()
                 try {
                     if (diskCacheFile.baseFile.exists()) {
                         val diskCache = diskCacheFile.openRead().use {
@@ -149,14 +149,14 @@ class DownloadCache(
      * @param mangaTitle the title of the manga to query.
      * @param sourceId the id of the source of the chapters.
      */
-    fun getDownloadedChapterIds(chapters: List<Chapter>, mangaTitle: String, sourceId: Long): Set<Long> {
+    fun getDownloadedChapterIds(chapters: List<Chapter>, mangaTitle: String, sourceId: Long, url: String): Set<Long> {
         renewCache()
 
         val mangaDir = rootDownloadsDir.sourceDirs[sourceId]?.mangaDirs?.get(provider.getMangaDirName(mangaTitle))
         if (mangaDir == null || mangaDir.chapterDirs.isEmpty()) return emptySet()
 
         return chapters
-            .filter { provider.filesOf(it, mangaDir.neiroKey, mangaDir.chapterDirs).isNotEmpty() }
+            .filter { provider.filesOf(it, sourceId, url, mangaDir.neiroKey, mangaDir.chapterDirs).isNotEmpty() }
             .mapTo(HashSet()) { it.id }
     }
 
@@ -183,8 +183,8 @@ class DownloadCache(
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(mangaTitle)]
             if (mangaDir != null) {
                 return with(mangaDir) {
-                    provider.filesOf(chapterName, chapterScanlator, chapterUrl, neiroKey, chapterDirs).isNotEmpty()
-                }
+                    provider.filesOf(chapterName, chapterScanlator, chapterUrl, sourceId, null, neiroKey, chapterDirs)
+                }.isNotEmpty()
             }
         }
         return false
@@ -308,7 +308,7 @@ class DownloadCache(
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
-            mangaDir.chapterDirs -= provider.filesOf(chapter, mangaDir.neiroKey, mangaDir.chapterDirs)
+            mangaDir.run { chapterDirs -= provider.filesOf(chapter, manga.source, manga.url, neiroKey, chapterDirs) }
         }
 
         notifyChanges()
@@ -325,7 +325,7 @@ class DownloadCache(
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
             mangaDir.chapterDirs -= chapters
-                .flatMap { provider.filesOf(it, mangaDir.neiroKey, mangaDir.chapterDirs) }
+                .flatMap { mangaDir.run { provider.filesOf(it, manga.source, manga.url, neiroKey, chapterDirs) } }
                 .toSet()
         }
 
@@ -490,7 +490,7 @@ class DownloadCache(
             }
 
             _isInitializing.emit(false)
-            neiro.downloads.NotOnSource.onIndexRebuilt(this@DownloadCache)
+            neiro.downloads.NotOnSource.onIndexRebuilt(this@DownloadCache, scope, ::notifyChanges)
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
                 if (exception != null && exception !is CancellationException) {

@@ -239,7 +239,7 @@ class DownloadManager(
      * @param chapter the downloaded chapter.
      */
     suspend fun getPageFiles(source: Source, manga: Manga, chapter: Chapter): List<UniFile> {
-        val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.title, source)
+        val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, source)
         val files = withContext(Dispatchers.IO) {
             chapterDir?.listFiles().orEmpty()
                 .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
@@ -259,7 +259,7 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      */
     fun getDownloadedChapterIds(chapters: List<Chapter>, manga: Manga): Set<Long> {
-        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source)
+        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source, manga.url)
     }
 
     /**
@@ -285,17 +285,17 @@ class DownloadManager(
      *
      * @param chapterName the name of the chapter to query.
      * @param chapterScanlator scanlator of the chapter to query
-     * @param mangaTitle the title of the manga to query.
+     * @param manga the manga of the chapter.
      * @param source the source of the chapter.
      */
     suspend fun isChapterDownloadedOnDisk(
         chapterName: String,
         chapterScanlator: String?,
         chapterUrl: String,
-        mangaTitle: String,
+        manga: Manga,
         source: Source,
     ): Boolean {
-        return provider.findChapterDir(chapterName, chapterScanlator, chapterUrl, mangaTitle, source) != null
+        return provider.findChapterDir(chapterName, chapterScanlator, chapterUrl, manga, source) != null
     }
 
     /**

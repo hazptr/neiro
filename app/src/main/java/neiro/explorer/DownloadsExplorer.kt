@@ -200,19 +200,18 @@ class DownloadsExplorer(
             if (manga != null) {
                 val chapters = chapterRepository.getChapterByMangaId(manga.id).sortedBy { it.sourceOrder }
                 kept = records[SeriesKey.of(manga)].orEmpty().filterValues { it.hidden == null }
-                migrate.downloads(manga, chapters, names, kept).forEach { (chapter, file) ->
+                NotOnSource.graph().chapterFiles.chapterOf(manga, chapters, names).forEach { (file, chapter) ->
                     chapterOf[collisionKey(file)] = chapter
                 }
             }
+            val entries = provider.neiroIndex.folder(DownloadIndex.folderKey(ref.source, ref.series))
             val chapters = names.map { name ->
                 val chapter = chapterOf[collisionKey(name)]
                 ExplorerChapter(
                     file = name,
                     chapter = chapter,
                     leaves = chapter != null && chapter.url in kept,
-                    status = if (manga?.favorite ==
-                        true
-                    ) {
+                    status = if (manga?.favorite == true) {
                         ExplorerModel.chapterStatus(chapter, kept)
                     } else {
                         ExplorerStatus.NONE
@@ -333,7 +332,7 @@ class DownloadsExplorer(
                         )
                         if (from.downloads.isEmpty()) return@withContext
                         val keptGoing = manga?.let { m ->
-                            NotOnSource.keptDeletes(m, source!!, from.downloads.keys.filter { it.id > 0 }, provider)
+                            NotOnSource.deletes(m, source!!, from.downloads.keys.filter { it.id > 0 })
                         }
                         val moved = migrate.moveDownloads(
                             origin = from,
@@ -412,14 +411,14 @@ class DownloadsExplorer(
                         val manga = selection.series.manga
                         val source = manga?.let { sourceManager.getOrStub(it.source) }
                         val chapterOf = manga?.let { m ->
-                            migrate.downloads(m, chapterRepository.getChapterByMangaId(m.id), entries)
-                                .entries.associate { (chapter, file) -> file to chapter }
+                            NotOnSource.graph().chapterFiles
+                                .chapterOf(m, chapterRepository.getChapterByMangaId(m.id), entries)
                         }.orEmpty()
                         if (taken.none { it.substringBeforeLast('.').equals("cover", ignoreCase = true) }) {
                             manga?.let { writeCover(it, localDir) }
                         }
                         val keptGoing = manga?.let { m ->
-                            NotOnSource.keptDeletes(m, source!!, going.mapNotNull(chapterOf::get), provider)
+                            NotOnSource.deletes(m, source!!, going.mapNotNull(chapterOf::get))
                         }
                         messages.progress(MoveProgress(0, finals.size, MoveKind.MOVE))
                         val outcomes = files.moves.move(
@@ -485,7 +484,7 @@ class DownloadsExplorer(
         val left = outcomes.filter { (id, outcome) ->
             outcome == Outcome.GONE || (outcome == Outcome.PLACED && id in became)
         }.keys
-        NotOnSource.onDownloadsDeleted(manga, keptGoing.only(left), downloadCache::addChapter, became)
+        NotOnSource.onDownloadsDeleted(manga, keptGoing.only(left), became)
     }
 
     private val _deleting = MutableStateFlow(emptySet<ExplorerEntry>())
@@ -558,15 +557,14 @@ class DownloadsExplorer(
                     var isFound = true
                     // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter
                     // so far), and no kept file unknown: the folder goes in one call
-                    val whole = (kept.dirs?.let { it.first != null } ?: true) &&
+                    val whole = kept.files != null &&
                         present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
                             ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
                     if (!(whole && files.deleteFolder(ref))) {
                         if (manga != null && source != null && chapters.isNotEmpty()) {
-                            val found = seriesFiles.find(kept, manga, source, chapters)
-                            isFound = found != null
+                            isFound = kept.files != null
                             // Another file of a picked one's chapter wasn't
-                            val (picked, unpicked) = found?.second.orEmpty()
+                            val (picked, unpicked) = kept.files?.values?.flatten().orEmpty()
                                 .partition { file -> file.name?.let { collisionKey(it) in asked } == true }
                             left += unpicked
                             files.moves.atOnce(picked) { dir ->
@@ -589,19 +587,16 @@ class DownloadsExplorer(
                     seriesFiles.delete(manga, source, chapters, selection.whole, deleteFiles)
                     if (chapters.isNotEmpty() && there?.any { it in asked } == true) files.resyncFolder(ref)
                 } else {
-                    val _ = deleteFiles(KeptDeletes.NONE)
+                    val _ = deleteFiles(KeptDeletes())
                 }
                 val gone = selection.items.filter { item -> there?.let { collisionKey(item.file) !in it } == true }
                 provider.neiroIndex.change(
                     DownloadIndex.folderKey(ref.source, ref.series),
-                    remove = gone.map {
-                        it.file
-                    },
+                    remove = gone.map { it.file },
                 )
                 files.removeIfEmpty(ref)
                 if (selection.whole && manga != null && source != null && files.place(ref) == null) {
-                    val rest = NotOnSource.keptDeletes(manga, source, provider)
-                    NotOnSource.onDownloadsDeleted(manga, rest, downloadCache::addChapter)
+                    NotOnSource.onDownloadsDeleted(manga, NotOnSource.deletes(manga, source, chapters = null))
                 }
             }
         }
@@ -618,7 +613,9 @@ class DownloadsExplorer(
     private suspend fun deleteByName(ref: FolderRef, names: List<String>, mark: (ExplorerEntry, Boolean) -> Unit) {
         if (names.isEmpty()) return
         val at = files.place(ref) ?: return
-        files.moves.atOnce(names) { name ->
+        // An archive beside a folder of its name is one with it
+        val keys = names.mapTo(HashSet(), ::collisionKey)
+        files.moves.atOnce(chapterEntries(at)?.filter { collisionKey(it) in keys } ?: names) { name ->
             mark(ExplorerEntry.of(ref, name), files.fs.delete(at.uri, name))
         }
         files.resyncFolder(ref)

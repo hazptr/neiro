@@ -279,18 +279,23 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SeriesSettings` imports that preference whenever it appears.
 - **Whose a downloaded file is:** the table `neiro_download` (`NeiroTables.Download`) says which file of a download folder is which
   chapter, by source, series and chapter url; what exists is still for the storage and `DownloadCache` to say. The rules and the
-  store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. A file without an entry
-  goes by Mihon's names, one whose entry has no chapter is unclear: shown for none, and only deleted when picked itself. Files keep Mihon's
+  store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. Each entry says how it is
+  known (`Known`): by the name, said by the app or the user, left unclear by the user, or fitting nobody. The last goes by Mihon's names, as
+  does a file without an entry. One that fits several chapters is unclear: shown for none, and only deleted when picked itself
+  (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them). Files keep Mihon's
   names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What
   writes, renames or moves a file enters it before and takes the old entry out after. Nothing takes entries out because a file is missing.
+  Files are always asked for by series and chapter, never by a chapter url alone; Mihon's `isChapterDownloaded` with five arguments has only a
+  title, and is used for display.
   Backups carry those that say something else than the names (`BackupManga.neiroFiles`, proto 9600). Touch points:
   - `DownloadProvider`: the constructor's `neiroIndex`; `findChapterDir` tries `neiro.downloads.namesOf(...)` instead of
-    `getValidChapterDirNames(...)`.
+    `getValidChapterDirNames(...)`. It and `DownloadManager.isChapterDownloadedOnDisk` take the `Manga`, not its title,
+    and so do their callers (`ReaderViewModel`, `ChapterLoader`, `DownloadPageLoader`, `TransitionDownloadState`, `ReaderChromePages`).
   - `DownloadCache`: the init loads the index first (one line). `MangaDirectory` gains `neiroKey` (last field), set by `folderKey(...)`
     wherever one is made. Every `getValidChapterDirNames(...)` is `provider.filesOf(...)`, and the two counts of a series
-    `provider.neiroIndex.count(...)`.
+    `provider.neiroIndex.count(...)`. `getDownloadedChapterIds` also takes the series' url.
   - `Downloader`: `chapterFiles`; `queueChapters` asks `chapterFiles.stored(...)` what is downloaded, `downloadChapter` takes the folder's
-    name from `chapterFiles.expect(download, mangaDir)`.
+    name from `chapterFiles.expect(download)`.
   - `DownloadManager`: `renameChapter` is `seriesFiles.rename(...)` in the series' folder lock, `renameManga` passes the manga to
     `DownloadFolders.renamingSeries`.
 - **Downloads the source dropped, and migrated ones:** a downloaded chapter the source no longer lists keeps its row,
@@ -305,8 +310,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   line (before Mihon's restore: the chapter URLs each series has now) and `neiroKept.restore()` at its end (after
   the series and their chapters). Touch points:
   - `SyncChaptersWithSource`: `val neiroKept = neiro.downloads.NotOnSource.refresh(...)` right after the chapter
-    numbers are recognised (before the uploads seeder, the loop and any database write); the loop's
-    `if (shouldRenameChapter)` gains `&& !neiroKept.holdsBack(dbChapter, chapter)`; the `removedChapters` line is
+    numbers are recognised (before the uploads seeder, the loop and any database write); the `removedChapters` line is
     followed by `.let { neiroKept.removed(it, updatedChapters) }`; the `updateFromRemote` call is
     `neiroKept.writing(chapterRepository).updateFromRemote(` (the records in its transaction) and takes
     `removedIds = removedChapters.deletedIds`.
@@ -315,7 +319,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `listed` (last field) and `kept`. The renewal job lists the root, each source and each series with
     `neiro.downloads.listed()`, not `listFiles()`: a folder that couldn't be listed keeps what the index `before` had of
     it, and `listed` is false when the root couldn't be, or the index before didn't have it;
-    the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache)` after `_isInitializing.emit(false)`. The
+    the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache, scope, ::notifyChanges)` after `_isInitializing.emit(false)`. The
     init's disk-cache load sets `lastRenew` only `if (diskCache.listed)`, so an index read with `listed = false` (older,
     or built while the folder was missing) is rebuilt on first use.
   - `DownloadManager`: `downloadFromChapterId` skips a kept chapter (one line); `deleteChapters` follows

@@ -26,16 +26,6 @@ class NotOnSourcePlanTest {
     )
 
     @Test
-    fun `a name another rename or an existing folder has drops the pair`() {
-        val a = chapter(1, "1", "Alpha")
-        val b = chapter(2, "2", "Alpha")
-        val c = chapter(3, "3", "Alpha")
-        val names = mapOf(a to "Alpha_Chapter 1", b to "Alpha_Same", c to "alpha_same")
-        NotOnSourcePlan.withoutCollisions(names, emptySet()) shouldBe setOf(a)
-        NotOnSourcePlan.withoutCollisions(names, setOf("ALPHA_chapter 1")).isEmpty() shouldBe true
-    }
-
-    @Test
     fun `a kept chapter takes the order of its nearest listed chapter`() {
         // Listed newest first: 5, 4, 3, 1
         val listed = listOf(

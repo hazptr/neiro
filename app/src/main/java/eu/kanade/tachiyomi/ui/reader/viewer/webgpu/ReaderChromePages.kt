@@ -230,7 +230,7 @@ class TransitionPage(
             chapterName = chapter.name,
             chapterScanlator = chapter.scanlator,
             chapterUrl = chapter.url,
-            mangaTitle = manga.title,
+            manga = manga,
             source = source,
         )
     }

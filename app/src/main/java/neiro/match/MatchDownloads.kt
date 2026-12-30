@@ -26,7 +26,6 @@ import mihon.core.archive.archiveReader
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.downloads.FolderRef
-import neiro.downloads.KeptFiles
 import neiro.downloads.KeptRow
 import neiro.downloads.MatchedFile
 import neiro.downloads.MatchedRow
@@ -136,7 +135,7 @@ internal object MatchPlan {
 
     /**
      * [pairs] against the series' [chapters] and its shown kept rows [kept] (by URL), [fileOf] giving each chapter's
-     * download as [neiro.downloads.KeptFiles] does, [fileName] the name a chapter's download takes.
+     * download, [fileName] the name a chapter's download takes.
      */
     fun of(
         pairs: List<Pair<Long, Long>>,
@@ -190,13 +189,13 @@ class MatchDownloads(
         val entries: Map<String, UniFile>,
         val shown: List<Chapter>,
         val kept: Map<String, KeptRow>,
-        val keptFiles: KeptFiles,
+        val fileOf: (Chapter) -> String?,
     ) {
-        fun unmatched(chapter: Chapter) = isUnmatched(chapter, kept, keptFiles.fileOf(chapter) != null)
+        fun unmatched(chapter: Chapter) = isUnmatched(chapter, kept, fileOf(chapter) != null)
 
         /** The listed chapters a row may go onto, in list order, and which of them are downloaded. */
         val targets: List<Chapter> get() = shown.filter { it.url !in kept }
-        val downloaded: Set<Long> get() = targets.filterTo(HashSet()) { keptFiles.fileOf(it) != null }
+        val downloaded: Set<Long> get() = targets.filterTo(HashSet()) { fileOf(it) != null }
             .mapTo(HashSet()) { it.id }
     }
 
@@ -205,7 +204,6 @@ class MatchDownloads(
         val source = sourceManager.getOrStub(manga.source)
         val dir = provider.findMangaDir(manga.title, source) ?: return null
         val entries = files.listed(dir) ?: return null
-        val all = chapterRepository.getChapterByMangaId(manga.id)
         val shown = chapterRepository.getChapterByMangaId(manga.id, applyScanlatorFilter = true)
             .sortedBy { it.sourceOrder }
         return Series(
@@ -214,8 +212,13 @@ class MatchDownloads(
             entries,
             shown,
             NotOnSource.keptNow(manga),
-            NotOnSource.files(manga, all, entries.keys),
+            fileOf(manga, entries.keys),
         )
+    }
+
+    private suspend fun fileOf(manga: Manga, names: Set<String>): (Chapter) -> String? {
+        val filesOf = NotOnSource.graph().chapterFiles.filesOf(manga, names)
+        return { filesOf(it).firstOrNull() }
     }
 
     private inline fun <T> reading(what: String, block: () -> T?): T? = try {
@@ -253,7 +256,7 @@ class MatchDownloads(
                 sheet = withContext(Dispatchers.Default) { SeriesSheet(input) },
                 preview = { chapter ->
                     withContext(Dispatchers.IO) {
-                        series.keptFiles.fileOf(chapter)?.let(series.entries::get)?.let(::firstPage)
+                        series.fileOf(chapter)?.let(series.entries::get)?.let(::firstPage)
                     }
                 },
             )
@@ -331,13 +334,12 @@ class MatchDownloads(
         files.recover(place)
         val entries = files.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
         val chapters = chapterRepository.getChapterByMangaId(manga.id)
-        val keptFiles = NotOnSource.files(manga, chapters, entries.keys)
         val nameOf = NotOnSource.graph().chapterFiles.namer(manga)
         val planned = MatchPlan.of(
             pairs = pairs,
             chapters = chapters,
             kept = NotOnSource.keptNow(manga),
-            fileOf = keptFiles::fileOf,
+            fileOf = fileOf(manga, entries.keys),
             fileName = { chapter, cbz -> nameOf(chapter, null).withCbz(cbz) },
         )
         if (planned.files.isEmpty()) return 0 to planned.notMatched

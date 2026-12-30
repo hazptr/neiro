@@ -35,7 +35,7 @@ internal class DownloadPageLoader(
             dbChapter.name,
             dbChapter.scanlator,
             dbChapter.url,
-            manga.title,
+            manga,
             source,
         )
         val pages = if (chapterPath?.isFile == true) {

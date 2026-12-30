@@ -26,7 +26,7 @@ class DownloadedOnly(private val preferences: BasePreferences, private val cache
         if (!preferences.downloadedOnly.get()) return null
         if (manga.isLocal()) return chapters.mapTo(HashSet()) { it.id }
         cache.awaitRead()
-        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source)
+        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source, manga.url)
     }
 
     companion object {

@@ -63,7 +63,7 @@ class SeriesListFilter(
         mode = uploads.effectiveMode(manga),
         order = uploads.effectiveOrder(manga),
         picks = uploads.picks(manga).get(),
-        downloads = SeriesDownloads(manga.title, manga.source, downloads),
+        downloads = SeriesDownloads(manga.title, manga.source, manga.url, downloads),
         kept = { kept().keys },
     ).copy(locked = lockedFilter.filter(manga))
 
@@ -78,7 +78,7 @@ class SeriesListFilter(
 
     /** The ids of the downloaded ones of [chapters], all [manga]'s. */
     fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
-        SeriesDownloads(manga.title, manga.source, downloads)(chapters)
+        SeriesDownloads(manga.title, manga.source, manga.url, downloads)(chapters)
 
     /** Those of [items] that [manga]'s list shows before Mihon's own filters. */
     fun <T> listed(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> {
@@ -99,9 +99,10 @@ class SeriesListFilter(
 }
 
 /** The downloads of the series called [title] in [source]. Equal for one series, as [ChapterListFilter.Settings] are. */
-private data class SeriesDownloads(val title: String, val source: Long, val cache: DownloadCache) :
+private data class SeriesDownloads(val title: String, val source: Long, val url: String, val cache: DownloadCache) :
     (List<Chapter>) -> Set<Long> {
-    override fun invoke(chapters: List<Chapter>): Set<Long> = cache.getDownloadedChapterIds(chapters, title, source)
+    override fun invoke(chapters: List<Chapter>): Set<Long> =
+        cache.getDownloadedChapterIds(chapters, title, source, url)
 }
 
 /** What asks [SeriesListFilter], and knows nothing of the app. */

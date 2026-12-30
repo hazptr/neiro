@@ -64,7 +64,10 @@ class ExplorerVerbsTest {
     @TempDir
     lateinit var temp: File
 
-    private val fake = FakeDownloads().apply { hashing = false }
+    private val fake = FakeDownloads().apply {
+        hashing = false
+        sourceDirs = mapOf(TARGET_SOURCE to "Moonrise (EN)", OLD_SOURCE to "Northwind Comics (EN)")
+    }
     private val raw = FakeStorage()
     private val fs = CheckedMoveFs(raw)
     private val journals = FakeJournals()
@@ -160,9 +163,6 @@ class ExplorerVerbsTest {
             context = mockk(relaxed = true),
             preferences = mockk(relaxed = true),
             uploadsPreferences = mockk(relaxed = true),
-            libraryPreferences = mockk(relaxed = true) {
-                every { disallowNonAsciiFilenames } returns mockk { every { get() } returns false }
-            },
             provider = fake.provider,
             downloadManager = downloadManager,
             getChaptersByMangaId = mockk(relaxed = true),

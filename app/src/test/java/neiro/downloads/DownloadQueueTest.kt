@@ -109,7 +109,7 @@ class DownloadQueueTest {
     }
     private val chapterFiles = mockk<ChapterFiles> {
         coEvery { stored(any(), any(), any()) } returns emptySet()
-        coEvery { expect(any(), any()) } answers { firstArg<Download>().chapter.name }
+        coEvery { expect(any()) } answers { firstArg<Download>().chapter.name }
     }
 
     /** On Wi-Fi, with downloads for Wi-Fi only, as is the default. */
