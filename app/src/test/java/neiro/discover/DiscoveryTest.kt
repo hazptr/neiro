@@ -24,7 +24,8 @@ class DiscoveryTest {
     private val test = TestDatabase()
     private val now = 1_000.days.inWholeMilliseconds
     private val related = HashMap<Long, List<Manga>>()
-    private val notInterested = NotInterested(AndroidPreferenceStore(FakeSharedPreferences()))
+    private val preferences = FakeSharedPreferences()
+    private val notInterested = NotInterested(AndroidPreferenceStore(preferences))
     private val gates = MutableStateFlow(DiscoverGates(emptySet(), emptySet(), showAdult = false))
     private val unusable = HashSet<Long>()
     private val hidden = HashSet<Long>()
@@ -233,6 +234,7 @@ class DiscoveryTest {
         notInterested.add("New 101")
         withTimeout(10.seconds) {
             discovery.suggestions.first { it != null }!!.shouldBeEmpty()
+            while (!preferences.isListenedTo) delay(1)
             notInterested.remove("New 101")
             discovery.suggestions.first { it?.size == 1 }
         }

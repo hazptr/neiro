@@ -52,6 +52,10 @@ class FakeSharedPreferences(
         return all
     }
 
+    /** Whether anyone listens: an edit before that is heard by none. */
+    val isListenedTo: Boolean
+        @Synchronized get() = listeners.isNotEmpty()
+
     /** Returns once the listeners heard of every edit applied so far. */
     fun awaitListeners() {
         main.submit {}.get(5, TimeUnit.SECONDS)
