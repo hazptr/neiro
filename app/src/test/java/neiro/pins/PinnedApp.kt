@@ -602,9 +602,10 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloader.start() shouldBe true
         }
 
-        /** Downloads the chapters [ids], of one series, one page each, as folders. */
-        suspend fun download(vararg ids: Long) {
+        /** Downloads the chapters [ids], of one series, one [page] each, as folders. */
+        suspend fun download(vararg ids: Long, page: ByteArray = byteArrayOf(1)) {
             downloading.saveChaptersAsCBZ.set(false)
+            failure = null
             val manga = manga(chapter(ids.first()).mangaId)
             val source = sites.getValue(manga.source)
             val folder = "/${provider.getSourceDirName(source)}/${provider.getMangaDirName(manga.title)}"
@@ -612,7 +613,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                 // They are there already
                 storage.names(folder).filter { it.endsWith(Downloader.TMP_DIR_SUFFIX) }
                     .forEach { dir ->
-                        listOf("001.jpg", ".nomedia").forEach { storage.putFile("$folder/$dir", it, byteArrayOf(1)) }
+                        listOf("001.jpg", ".nomedia").forEach { storage.putFile("$folder/$dir", it, page) }
                     }
                 listOf(Page("", "/1"))
             }
