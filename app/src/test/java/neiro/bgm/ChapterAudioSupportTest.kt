@@ -13,12 +13,10 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
 import nl.adaptivity.xmlutil.ExperimentalXmlUtilApi
 import nl.adaptivity.xmlutil.core.KtXmlReader
 import nl.adaptivity.xmlutil.serialization.XML
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -74,12 +72,6 @@ class ChapterAudioSupportTest {
             val text = secondArg<InputStream>().readBytes().decodeToString()
             xml.decodeFromReader(ComicInfo.serializer(), KtXmlReader(text.reader()))
         }
-    }
-
-    @AfterEach
-    fun tearDown() {
-        unmockkStatic(Uri::class, MimeTypeMap::class, TextUtils::class)
-        unmockkStatic(COMIC_INFO_CLASS)
     }
 
     private fun serve(mimeTypes: Map<String, String?>) {

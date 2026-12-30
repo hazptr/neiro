@@ -4,7 +4,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.unmockkAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import neiro.category.CategoryParents
 import neiro.home.HomePreferences
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -74,9 +72,6 @@ class KeptViewTest {
         mockkObject(HomePreferences)
         every { HomePreferences.instance } returns homePreferences
     }
-
-    @AfterEach
-    fun unmock() = unmockkAll()
 
     @Test
     fun `the library opens on the view it was left on`() {

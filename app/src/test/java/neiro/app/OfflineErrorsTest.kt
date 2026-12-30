@@ -8,8 +8,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
-import io.mockk.unmockkAll
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.i18n.stringResource
@@ -32,9 +30,6 @@ class OfflineErrorsTest {
         every { context.stringResource(MR.strings.exception_offline) } returns OFFLINE
         every { context.isOnline() } returns false
     }
-
-    @AfterEach
-    fun unmock() = unmockkAll()
 
     @Test
     fun `offline a failed request says so, however it was passed on`() {

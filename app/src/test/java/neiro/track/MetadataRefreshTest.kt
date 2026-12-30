@@ -18,8 +18,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -177,8 +175,6 @@ class MetadataRefreshTest {
         scope.cancel()
         base.close()
         HiddenSeries.reset()
-        unmockkObject(MetadataRefreshWorker.Companion)
-        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt", "neiro.network.NetworkChangesKt")
     }
 
     /** A started series of the library in [source]. */

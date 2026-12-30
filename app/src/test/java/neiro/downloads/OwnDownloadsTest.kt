@@ -17,8 +17,6 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.slot
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -137,10 +135,6 @@ class OwnDownloadsTest {
         scope.cancel()
         DownloadLocation.graph = graphBefore
         DownloadLocation.isGone = { false }
-        unmockkObject(OwnDownloadsWorker.Companion)
-        unmockkStatic("eu.kanade.tachiyomi.util.system.WorkManagerExtensionsKt")
-        unmockkStatic(UniFile::class)
-        unmockkStatic(Uri::class)
     }
 
     /** As the picker does ([DownloadLocation.picking]). */

@@ -11,8 +11,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,10 +55,6 @@ class StoragePlacesTest {
     @AfterEach
     fun tearDown() {
         scope.cancel()
-        unmockkObject(DiskUtil)
-        unmockkStatic(UniFile::class)
-        unmockkStatic(TextUtils::class)
-        unmockkStatic(Uri::class)
     }
 
     /** The app started with the preferences [left]. */

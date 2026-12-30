@@ -3,8 +3,6 @@ package neiro.oldmusic
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import kotlinx.serialization.json.Json
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.FakeStorage
@@ -176,11 +174,6 @@ internal class OldMusicFixture {
             }
             mockkObject(ImageUtil)
             every { ImageUtil.isImage(any(), any()) } answers { firstArg<String>().endsWith(".jpg") }
-        }
-
-        fun unmockAndroid() {
-            unmockkStatic(COMIC_INFO_CLASS)
-            unmockkObject(ImageUtil)
         }
     }
 }

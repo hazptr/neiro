@@ -3,7 +3,6 @@ package neiro.oldmusic
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import neiro.downloads.Crash
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -30,9 +29,6 @@ class OldMusicWorkTest {
         restart()
         OldMusicFixture.mockAndroid()
     }
-
-    @AfterEach
-    fun tearDown() = OldMusicFixture.unmockAndroid()
 
     private val state get() = work.state.value
 

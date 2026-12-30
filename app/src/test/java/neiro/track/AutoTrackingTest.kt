@@ -19,8 +19,6 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,8 +140,6 @@ class AutoTrackingTest {
     @AfterEach
     fun tearDown() {
         HiddenSeries.reset()
-        unmockkObject(AutoTrackingWorker.Companion)
-        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
     }
 
     private fun entry(aniList: Int, mal: Int?) = MangaBakaCatalog.Entry(

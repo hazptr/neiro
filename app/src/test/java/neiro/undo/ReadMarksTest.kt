@@ -18,7 +18,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.spyk
-import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -166,7 +165,6 @@ class ReadMarksTest {
 
     @AfterEach
     fun clean() {
-        unmockkAll()
         Dispatchers.resetMain()
     }
 

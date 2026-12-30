@@ -54,7 +54,6 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -256,9 +255,6 @@ class ListEntryTest {
         mockkStatic(Uri::class)
         every { Uri.parse(any()) } answers { uri(firstArg<String>().toHttpUrl()) }
     }
-
-    @AfterEach
-    fun tearDown() = unmockkStatic(Uri::class)
 
     private fun uri(url: HttpUrl): Uri = mockk {
         every { this@mockk.toString() } returns url.toString()

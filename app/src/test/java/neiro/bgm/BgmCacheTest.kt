@@ -21,8 +21,6 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
-import io.mockk.unmockkConstructor
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,8 +77,6 @@ class BgmCacheTest {
     @AfterEach
     fun tearDown() {
         simpleCache.release()
-        unmockkConstructor(ConditionVariable::class, SparseArray::class, SparseBooleanArray::class)
-        unmockkStatic(Uri::class, Log::class, TextUtils::class)
     }
 
     /** Serves [track] by range; the first fetch is held until [release], so the player opens while it runs. */

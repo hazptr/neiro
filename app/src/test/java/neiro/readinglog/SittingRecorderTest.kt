@@ -3,6 +3,7 @@ package neiro.readinglog
 import android.content.Context
 import android.media.AudioManager
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -19,12 +20,11 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkObject
-import io.mockk.unmockkConstructor
-import io.mockk.unmockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -146,6 +146,7 @@ class SittingRecorderTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
         mockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
+        var model: Job? = null
         try {
             val lockedFilter = mockk<LockedFilterPreferences> { every { filter(any()) } returns TriState.DISABLED }
             every { LockedFilterPreferences.instance } returns lockedFilter
@@ -200,6 +201,7 @@ class SittingRecorderTest {
                 automaticMode = mockk(relaxed = true) { every { of(any()) } returns null },
                 autoTracking = mockk(relaxed = true),
             )
+            model = reader.viewModelScope.coroutineContext.job
             val open = withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }
             open.initError?.let { throw it }
             reader.onPageSelected(open.viewerChapters!!.currChapter.pages!!.last())
@@ -210,8 +212,7 @@ class SittingRecorderTest {
             t.column("SELECT count(*) FROM history") shouldBe listOf(if (incognito) "0" else "1")
             written
         } finally {
-            unmockkObject(ChapterListFilter.Settings.Companion, LockedFilterPreferences.Companion)
-            unmockkConstructor(ChapterLoader::class)
+            model?.cancelAndJoin()
             Dispatchers.resetMain()
         }
     }

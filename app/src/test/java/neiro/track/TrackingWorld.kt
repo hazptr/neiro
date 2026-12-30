@@ -11,13 +11,10 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.isOnline
 import io.mockk.coEvery
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
-import io.mockk.unmockkObject
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -299,8 +296,6 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     override fun close() {
         HiddenSeries.reset()
-        unmockkObject(AutoTrackingWorker.Companion)
-        unmockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
     }
 
     fun link(mangaId: Long, tracker: Long, remoteId: Long, isPrivate: Boolean = false) =

@@ -8,7 +8,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.unmockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,13 +80,9 @@ class LockedFilterTest {
     private fun <T> withFilter(manga: Manga, filter: TriState, block: () -> T): T {
         preferences.set(manga, filter)
         mockkObject(LockedFilterPreferences.Companion, ChapterListFilter.Settings.Companion)
-        return try {
-            every { LockedFilterPreferences.instance } returns preferences
-            every { ChapterListFilter.Settings.of(any()) } returns listed
-            block()
-        } finally {
-            unmockkObject(LockedFilterPreferences.Companion, ChapterListFilter.Settings.Companion)
-        }
+        every { LockedFilterPreferences.instance } returns preferences
+        every { ChapterListFilter.Settings.of(any()) } returns listed
+        return block()
     }
 
     private val listed =

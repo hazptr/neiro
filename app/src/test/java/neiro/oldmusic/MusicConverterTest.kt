@@ -11,7 +11,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,7 +18,6 @@ import kotlinx.coroutines.runBlocking
 import neiro.bgm.ChapterAudioSupport
 import neiro.downloads.Crash
 import neiro.downloads.FolderRef
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -45,12 +43,6 @@ class MusicConverterTest {
             val name = firstArg<File>().name
             mockk { every { this@mockk.toString() } returns name }
         }
-    }
-
-    @AfterEach
-    fun tearDown() {
-        OldMusicFixture.unmockAndroid()
-        unmockkStatic(Uri::class, TextUtils::class)
     }
 
     private fun OldMusicFixture.put(name: String, files: Map<String, ByteArray> = oldChapter) =
