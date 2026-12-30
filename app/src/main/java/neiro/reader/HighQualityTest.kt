@@ -29,7 +29,9 @@ internal object HighQualityTest {
         when (way()) {
             // Not on Android
             "init" -> WebGpuOptions.backendType = BackendType.D3D12
+
             "null" -> WebGpuOptions.backendType = BackendType.Null
+
             "crash" -> if (isCheck) Process.killProcess(Process.myPid())
         }
     }

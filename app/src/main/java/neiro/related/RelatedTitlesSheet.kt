@@ -146,6 +146,7 @@ private fun RelatedTitlesSheet(
         Box(Modifier.weight(1f)) {
             when (val result = state.selected?.let { state.results[it] } ?: Result.Loading) {
                 Result.Loading -> LoadingScreen(Modifier.height(STATE_HEIGHT))
+
                 is Result.Error -> EmptyScreen(
                     message = with(LocalContext.current) { result.throwable.formattedMessage },
                     modifier = Modifier.height(STATE_HEIGHT),
@@ -157,6 +158,7 @@ private fun RelatedTitlesSheet(
                         ),
                     ),
                 )
+
                 is Result.Success -> Column {
                     result.error?.let { error ->
                         Text(

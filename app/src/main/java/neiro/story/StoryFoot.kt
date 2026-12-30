@@ -79,7 +79,9 @@ fun StoryFoot(story: Story) {
         text = when (story.model.stand?.kind) {
             // A few frames until it is known
             null -> ""
+
             SeriesStand.Kind.EMPTY -> withoutChapters(story)
+
             else -> stringResource(MR.strings.neiro_story_up_to_date)
         },
         end = actions.onDownload?.takeIf { story.state.chapters.isNotEmpty() }?.let { onDownload ->
@@ -136,9 +138,12 @@ private fun withoutChapters(story: Story): String {
     val hidden = story.work.unlisted
     return when {
         story.state.chapters.isEmpty() && story.state.isRefreshingData -> ""
+
         hidden > 0 -> pluralStringResource(MR.plurals.neiro_languages_hidden, hidden, hidden)
+
         // Mihon doesn't hand out the chapters of hidden groups
         sheet.hiddenGroups.isNotEmpty() -> stringResource(MR.strings.neiro_uploads_is_hidden)
+
         else -> stringResource(MR.strings.neiro_live_no_chapters)
     }
 }
@@ -177,9 +182,12 @@ internal fun readButton(stand: SeriesStand, cover: MangaCover, hold: Hold? = nul
     val number = stand.chapter?.let(::numberOf)
     val (label, together) = when (stand.kind) {
         SeriesStand.Kind.EMPTY, SeriesStand.Kind.UP_TO_DATE -> return null
+
         SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_story_read_again) to null
+
         SeriesStand.Kind.NOT_STARTED -> stringResource(MR.strings.neiro_story_read) to
             number?.let { stringResource(MR.strings.neiro_story_read_numbered, it) }
+
         SeriesStand.Kind.MIDDLE -> stringResource(MR.strings.neiro_home_continue) to
             number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) }
     }

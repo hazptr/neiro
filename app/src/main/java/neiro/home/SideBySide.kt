@@ -249,13 +249,7 @@ private fun RowPicture(
 
 /** Continue of [series], in the colour of its cover for the [isFirst] one. */
 @Composable
-private fun RowButton(
-    series: HomeSeries,
-    width: Dp,
-    isFirst: Boolean,
-    actions: HomeActions,
-    modifier: Modifier,
-) {
+private fun RowButton(series: HomeSeries, width: Dp, isFirst: Boolean, actions: HomeActions, modifier: Modifier) {
     val look = appLook
     val colors = lookColors
     val own = if (isFirst) {
@@ -333,9 +327,8 @@ internal object RowSizes {
      * About what stands over Try next in a window without columns: pictures [high] with [names] under them, if any, and
      * [alsoNew] series.
      */
-    fun over(high: Dp?, alsoNew: Int, names: Dp): Dp =
-        HEADER + (if (high == null) 0.dp else high + 16.dp + names) +
-            (if (alsoNew == 0) 0.dp else 52.dp + 74.dp * ((alsoNew + 1) / 2))
+    fun over(high: Dp?, alsoNew: Int, names: Dp): Dp = HEADER + (if (high == null) 0.dp else high + 16.dp + names) +
+        (if (alsoNew == 0) 0.dp else 52.dp + 74.dp * ((alsoNew + 1) / 2))
 
     private val LEAST = 180.dp
 }

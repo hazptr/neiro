@@ -196,7 +196,9 @@ private data class LeavingElement(private val turn: HeaderTurn) : ModifierNodeEl
 }
 
 /** Over the page, so the header fades off whatever comes, and whenever it does. */
-private class LeavingNode(private val turn: HeaderTurn) : Modifier.Node(), DrawModifierNode {
+private class LeavingNode(private val turn: HeaderTurn) :
+    Modifier.Node(),
+    DrawModifierNode {
     var picture: Picture? = null
         private set
     private var seen = 0f

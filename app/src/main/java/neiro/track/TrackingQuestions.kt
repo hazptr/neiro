@@ -85,11 +85,8 @@ internal sealed interface TrackingQuestion {
      * [names] are the new trackers, [found] the series that would follow, null until they are known. [goesOn]: others will
      * as they are read.
      */
-    data class Library(
-        val names: List<String>,
-        val goesOn: Boolean,
-        val found: AutoTracking.Found? = null,
-    ) : TrackingQuestion {
+    data class Library(val names: List<String>, val goesOn: Boolean, val found: AutoTracking.Found? = null) :
+        TrackingQuestion {
         /** What says how many they are. */
         val counted: PluralsResource
             get() = if (goesOn) MR.plurals.neiro_tracking_linked_more else MR.plurals.neiro_tracking_linked_count
@@ -97,10 +94,8 @@ internal sealed interface TrackingQuestion {
 }
 
 /** Goes through what is open when it is made. Closed with the app, the rest stays open. */
-internal class TrackingQuestionsModel(
-    private val auto: AutoTracking,
-    private val answers: TrackingAnswers,
-) : ViewModel() {
+internal class TrackingQuestionsModel(private val auto: AutoTracking, private val answers: TrackingAnswers) :
+    ViewModel() {
     private val asked = answers.openNow()
     private var counting: Job? = null
     private var isOver = false
@@ -133,10 +128,12 @@ internal class TrackingQuestionsModel(
                     count()
                 }
             }
+
             is TrackingQuestion.Library -> {
                 auto.trackLibrary(asked.trackers, isYes)
                 isOver = true
             }
+
             null -> isOver = true
         }
         return isOver
@@ -226,6 +223,7 @@ private fun Words(question: TrackingQuestion) = Column(Modifier.fillMaxWidth()) 
     Box(sides.padding(top = 4.dp)) {
         when (question) {
             TrackingQuestion.MangaBaka -> Line(stringResource(MR.strings.neiro_tracking_match_about))
+
             is TrackingQuestion.Library -> {
                 val count = question.found?.count ?: 0
                 val some = if (count > 0) count else 10
@@ -302,6 +300,7 @@ private fun Title(text: String, modifier: Modifier) {
 @Composable
 private fun titleOf(question: TrackingQuestion): String = when (question) {
     TrackingQuestion.MangaBaka -> stringResource(MR.strings.neiro_tracking_match_ask)
+
     is TrackingQuestion.Library ->
         stringResource(MR.strings.neiro_tracking_library_ask, question.names.joinToString())
 }

@@ -75,21 +75,19 @@ private fun DrawScope.between(top: Float, foot: Float, lean: Float, content: Dra
  * Goes on a list: it is laid out as if its screen went on for [room] pixels, so what is pushed off it stays built.
  * [room] is asked again after measuring, for what isn't known before. [onLaidOut] gets what there is of it.
  */
-internal fun Modifier.withRoom(
-    room: () -> Int,
-    onLaidOut: (Int) -> Unit,
-): Modifier = layout { measurable, constraints ->
-    var more = room()
-    var list = measurable.measure(constraints.higher(more))
-    repeat(3) {
-        val now = room()
-        if (now <= more) return@repeat
-        more = now
-        list = measurable.measure(constraints.higher(more))
+internal fun Modifier.withRoom(room: () -> Int, onLaidOut: (Int) -> Unit): Modifier =
+    layout { measurable, constraints ->
+        var more = room()
+        var list = measurable.measure(constraints.higher(more))
+        repeat(3) {
+            val now = room()
+            if (now <= more) return@repeat
+            more = now
+            list = measurable.measure(constraints.higher(more))
+        }
+        onLaidOut(more)
+        layout(list.width, list.height - more) { list.place(0, 0) }
     }
-    onLaidOut(more)
-    layout(list.width, list.height - more) { list.place(0, 0) }
-}
 
 private fun Constraints.higher(by: Int) =
     if (by == 0 || !hasBoundedHeight) this else copy(minHeight = minHeight + by, maxHeight = maxHeight + by)

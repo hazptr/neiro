@@ -135,8 +135,7 @@ internal class TabTurn(private val pager: PagerState) {
     }
 
     /** Where their mark is, which goes at once. */
-    fun markAt(at: Float, words: List<TopLevelRoute>): Float =
-        behind + if (at in words) at else wordsAt(at, words)
+    fun markAt(at: Float, words: List<TopLevelRoute>): Float = behind + if (at in words) at else wordsAt(at, words)
 
     private operator fun List<TopLevelRoute>.contains(at: Float): Boolean = at in 0f..lastIndex.toFloat()
 

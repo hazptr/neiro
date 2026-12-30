@@ -13,12 +13,8 @@ import neiro.look.UnfoldingRows
 fun unfolding(list: LazyListScope, story: Story): LazyListScope = UnfoldingRows(list, story.view.unfolds)
 
 /** The uploads with the [ids], under their chapter in the row at [row]. */
-internal class UploadsPart(
-    val ids: Set<Long>,
-    private val row: Int,
-    private val place: UnfoldPlace,
-    share: Float,
-) : ListUnfolds.Part(share) {
+internal class UploadsPart(val ids: Set<Long>, private val row: Int, private val place: UnfoldPlace, share: Float) :
+    ListUnfolds.Part(share) {
     override fun height(list: ListUnfolds) = place.height
 
     override fun isOver(index: Int) = index > row
@@ -47,12 +43,11 @@ internal class UploadsPart(
  * The chapters before your place, on their way in [unfolds], where the chapters begin with the item [at]; null as
  * [FoldPart.of] has it.
  */
-internal fun StoryList.foldPart(unfolds: ListUnfolds, at: Int, isOpening: Boolean): FoldPart? =
-    if (rows == 0) {
-        null
-    } else {
-        FoldPart.of(rows, ordered.first().rowKey, ordered[rows].rowKey, at, ordered.size - rows, unfolds, isOpening)
-    }
+internal fun StoryList.foldPart(unfolds: ListUnfolds, at: Int, isOpening: Boolean): FoldPart? = if (rows == 0) {
+    null
+} else {
+    FoldPart.of(rows, ordered.first().rowKey, ordered[rows].rowKey, at, ordered.size - rows, unfolds, isOpening)
+}
 
 /** As Mihon's list has them. */
 private val Long.rowKey get() = "chapter-$this"

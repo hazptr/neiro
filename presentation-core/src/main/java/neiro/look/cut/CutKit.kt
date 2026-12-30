@@ -57,8 +57,7 @@ val LookColors.tone: Color get() = ink.copy(alpha = 0.1f)
 fun leanOf(height: Dp): Dp = if (height < LOW) LOW_LEAN else height * LEAN
 
 /** The space for neighbouring panels of [height] in a row, which overlap by their lean. */
-fun gutterOf(height: Dp): Arrangement.HorizontalOrVertical =
-    Arrangement.spacedBy(Gutter - leanOf(height))
+fun gutterOf(height: Dp): Arrangement.HorizontalOrVertical = Arrangement.spacedBy(Gutter - leanOf(height))
 
 fun Density.leanPx(height: Float): Float = if (height < LOW.toPx()) LOW_LEAN.toPx() else height * LEAN
 
@@ -219,7 +218,9 @@ private fun Density.splitBar(size: Size, part: Float): Pair<Path, Path> {
     val left = Path()
     when {
         part <= 0f -> left.panel(0f, 0f, size.width, size.height, lean, start = false, end = false)
+
         part >= 1f -> filled.panel(0f, 0f, size.width, size.height, lean, start = false, end = false)
+
         else -> {
             // Seen from the first chapter on, and still open before the last
             val end = (part * size.width).coerceIn(lean + gap, size.width - 2 * lean - gap)

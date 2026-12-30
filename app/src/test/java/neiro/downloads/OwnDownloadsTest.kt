@@ -517,18 +517,23 @@ class OwnDownloadsTest {
                 val folder = listOf("/card", "/usb").random(random)
                 when (val event = random.nextInt(8)) {
                     0, 1 -> if (folder in reachable) pick(folder).also { done += "pick $folder" }
+
                     2 -> ownDownloads.cancel().also { done += "cancel" }
+
                     3 -> gone(folder).also { done += "gone $folder" }
+
                     4 -> {
                         reachable += folder
                         storage.failList -= "$folder/downloads"
                         done += "back $folder"
                     }
+
                     5 -> {
                         val isFull = random.nextBoolean()
                         storage.syncFails = { isFull }
                         done += if (isFull) "full" else "room"
                     }
+
                     else -> {
                         val steps = if (event == 6) random.nextInt(25) else Int.MAX_VALUE
                         done += "run $steps"

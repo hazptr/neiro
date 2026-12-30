@@ -174,10 +174,9 @@ private fun Uploads(
     }
 }
 
-private fun coverageOf(story: Story, upload: Chapter) =
-    story.sheet.first.facts?.coverage?.get(
-        ChapterUploads.normalized(ChapterUploads.filterGroupsOf(upload).first()),
-    )
+private fun coverageOf(story: Story, upload: Chapter) = story.sheet.first.facts?.coverage?.get(
+    ChapterUploads.normalized(ChapterUploads.filterGroupsOf(upload).first()),
+)
 
 @Composable
 private fun UploadMenu(story: Story, upload: Chapter, isOpen: Boolean, onDismissRequest: () -> Unit) {

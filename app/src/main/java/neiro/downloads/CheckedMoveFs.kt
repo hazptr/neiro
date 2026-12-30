@@ -54,10 +54,8 @@ internal interface RawStorage {
  *
  * [known]: a [batch]'s memory of its folders' names, null outside a batch (every check lists the folder again).
  */
-internal class CheckedMoveFs private constructor(
-    private val raw: RawStorage,
-    private val known: KnownNames?,
-) : MoveFs {
+internal class CheckedMoveFs private constructor(private val raw: RawStorage, private val known: KnownNames?) :
+    MoveFs {
 
     constructor(raw: RawStorage) : this(raw, null)
 
@@ -390,8 +388,7 @@ internal class KnownNames(private val raw: RawStorage) {
 
     private companion object {
         /** As [String.equals] with ignoreCase compares: each char upper-cased, then lower-cased. */
-        fun fold(
-            name: String,
-        ) = buildString(name.length) { name.forEach { append(it.uppercaseChar().lowercaseChar()) } }
+        fun fold(name: String) =
+            buildString(name.length) { name.forEach { append(it.uppercaseChar().lowercaseChar()) } }
     }
 }

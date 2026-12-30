@@ -80,14 +80,18 @@ internal fun planMigration(targetSource: Long, resolved: List<Resolved>, occupan
         val heldGroup = held?.let(groupOf::get)
         val keeper = when {
             held == null -> Keeper.Moved(first)
+
             heldGroup == null || heldGroup == url -> Keeper.Stays(held)
+
             // A cycle of urls swapped between entries: all of them move
             heldGroup in visiting -> if (groups.getValue(heldGroup).first().mangaId == held) {
                 Keeper.Moved(first)
             } else {
                 Keeper.Deferred
             }
+
             resolve(heldGroup, visiting + url) == Keeper.Moved(held) -> Keeper.Moved(first)
+
             else -> Keeper.Deferred
         }
         if (url !in visiting) keepers[url] = keeper
@@ -114,11 +118,13 @@ internal fun planMigration(targetSource: Long, resolved: List<Resolved>, occupan
         val ids = entries.map { it.mangaId }
         when (val keeper = keepers.getValue(url)) {
             Keeper.Deferred -> deferred += ids
+
             is Keeper.Moved -> {
                 val entry = entries.first()
                 val moved = entry.sourceId != targetSource || entry.url != url
                 plan += MergeGroup(url, keeper.id, moved, ids - keeper.id, keeper.id)
             }
+
             is Keeper.Stays -> plan += MergeGroup(
                 url = url,
                 keeperId = keeper.id,

@@ -418,9 +418,8 @@ class SavedFiltersTest {
             index.keyOf(filters[2])
     }
 
-    private fun save(filters: FilterList, defaults: FilterList): List<SavedFilter> {
-        return SavedFilters.diff(SavedFilters.index(filters), SavedFilters.defaults(defaults))
-    }
+    private fun save(filters: FilterList, defaults: FilterList): List<SavedFilter> =
+        SavedFilters.diff(SavedFilters.index(filters), SavedFilters.defaults(defaults))
 
     private fun sourceFilters() = FilterList(
         Filter.Header("Filters"),

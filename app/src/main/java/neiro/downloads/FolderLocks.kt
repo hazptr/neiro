@@ -8,9 +8,8 @@ import kotlinx.coroutines.CompletableDeferred
  * storage does; [series] null is the whole source folder.
  */
 data class FolderKey(val source: String, val series: String?) {
-    fun conflicts(other: FolderKey): Boolean =
-        source.equals(other.source, ignoreCase = true) &&
-            (series == null || other.series == null || series.equals(other.series, ignoreCase = true))
+    fun conflicts(other: FolderKey): Boolean = source.equals(other.source, ignoreCase = true) &&
+        (series == null || other.series == null || series.equals(other.series, ignoreCase = true))
 }
 
 /**

@@ -138,12 +138,16 @@ class LibraryMerger(
         }
         val coverLastModified = when {
             remote.thumbnail_url.isNullOrEmpty() -> null
+
             local.thumbnailUrl == remote.thumbnail_url -> null
+
             local.isLocal() -> Clock.System.now()
+
             local.hasCustomCover(coverCache) -> {
                 coverCache.deleteFromCache(local, false)
                 null
             }
+
             else -> {
                 coverCache.deleteFromCache(local, false)
                 Clock.System.now()

@@ -81,11 +81,13 @@ class QueueWork(
         if (wait != QueueWait.FOLDER) downloader.hold(wait)
         return when {
             wait == QueueWait.MOVE || wait == QueueWait.MOVE_STUCK -> Result.success()
+
             // Made when mobile data would do: tried again it would look for Wi-Fi now and then, not wait for it
             wait == QueueWait.WIFI && !isForWifi -> {
                 restart()
                 Result.success()
             }
+
             else -> Result.retry()
         }
     }
@@ -105,7 +107,9 @@ class QueueWork(
                 if (end != End.ANDROID) restart()
                 Result.success()
             }
+
             QueueWait.FOLDER -> Result.retry()
+
             // The user, or the end of the move, starts it
             else -> Result.success()
         }
@@ -147,6 +151,7 @@ class QueueWork(
             WorkInfo.STOP_REASON_CANCELLED_BY_APP,
             WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY,
             -> if (isCurrent()) End.CONNECTION else End.REPLACED
+
             else -> End.ANDROID
         }
 

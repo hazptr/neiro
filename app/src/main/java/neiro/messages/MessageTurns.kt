@@ -45,8 +45,10 @@ internal class MessageTurns<P : Any>(
         val last = waiting.lastOrNull() ?: current
         when {
             last?.text != said.text -> waiting += said
+
             // The same again: it only stays longer
             last === current -> current = said
+
             else -> waiting[waiting.lastIndex] = said
         }
         if (current == null || current === said) goOn()

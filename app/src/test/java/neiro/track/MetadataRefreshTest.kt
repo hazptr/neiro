@@ -207,23 +207,21 @@ class MetadataRefreshTest {
         )
     }
 
-    private suspend fun manga(id: Long): Manga? =
-        base.rows(
-            "SELECT source_id, remote_trackers FROM manga WHERE id = $id",
-            2,
-        ).singleOrNull()?.let { (source, ids) ->
-            Manga.create().copy(
-                id = id,
-                source = source!!.toLong(),
-                url = "/m/$id",
-                initialized = true,
-                favoriteAt = Instant.fromEpochSeconds(1),
-                trackers = if (ids == "{}") emptyMap() else mapOf(MangaTracker.AniList to "5"),
-            )
-        }
+    private suspend fun manga(id: Long): Manga? = base.rows(
+        "SELECT source_id, remote_trackers FROM manga WHERE id = $id",
+        2,
+    ).singleOrNull()?.let { (source, ids) ->
+        Manga.create().copy(
+            id = id,
+            source = source!!.toLong(),
+            url = "/m/$id",
+            initialized = true,
+            favoriteAt = Instant.fromEpochSeconds(1),
+            trackers = if (ids == "{}") emptyMap() else mapOf(MangaTracker.AniList to "5"),
+        )
+    }
 
-    private fun titles() =
-        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, scope, store)
+    private fun titles() = TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, scope, store)
 
     private suspend fun count() = refresh.count.first()
 

@@ -38,8 +38,7 @@ class ListEntry(
         mangaId: Long,
         isChange: Boolean = false,
         isListed: Boolean? = null,
-    ): Boolean? =
-        // Once begun it's finished, or the list has an entry the app doesn't know of
+    ): Boolean? = // Once begun it's finished, or the list has an entry the app doesn't know of
         withContext(NonCancellable + FailedAnswers.throwing) {
             val now = tracks.getTracksByMangaId(mangaId).find { it.trackerId == tracker.id }
             if (now != null && (!isChange || now.remoteId == entry.remote_id)) return@withContext null

@@ -334,8 +334,7 @@ class UpdateRuns(
         context.workManager.isRunning(LibraryUpdateWorker.TAG) ||
         manualWork().first().any { !it.state.isFinished }
 
-    private fun manualWork() =
-        context.workManager.getWorkInfosForUniqueWorkFlow(LibraryUpdateWorker.WORK_NAME_MANUAL)
+    private fun manualWork() = context.workManager.getWorkInfosForUniqueWorkFlow(LibraryUpdateWorker.WORK_NAME_MANUAL)
 
     /** Starts the job on the record [run], and returns once WorkManager has it, so a second tap finds it. */
     private suspend fun launch(run: Long): Boolean {

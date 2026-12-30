@@ -48,9 +48,4 @@ data class Asked(val query: String = "", val words: Map<FindWord, TriState> = em
 
 /** What Find has for [asked]; its words leave [hidden] more out. */
 @Immutable
-data class Found(
-    val asked: Asked,
-    val shown: List<HistoryUiModel.Item>,
-    val hidden: Int,
-    val isAnythingRead: Boolean,
-)
+data class Found(val asked: Asked, val shown: List<HistoryUiModel.Item>, val hidden: Int, val isAnythingRead: Boolean)

@@ -94,10 +94,7 @@ object HighQualityFailure {
 }
 
 /** Tells that the high quality reader failed. Selects no page, so nothing counts as read. */
-private class FailedViewer(
-    private val activity: ReaderActivity,
-    private val kind: HighQualityFailure.Kind,
-) : Viewer {
+private class FailedViewer(private val activity: ReaderActivity, private val kind: HighQualityFailure.Kind) : Viewer {
 
     /** The loading sign is in its place before. */
     private var isOpen by mutableStateOf(false)

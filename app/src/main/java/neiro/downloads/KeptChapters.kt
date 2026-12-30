@@ -115,10 +115,7 @@ data class HiddenRow(
  * a read before it is loaded again waits for it. The main thread reads [shownSoFar] and [shownChanges], which don't.
  */
 @SingleIn(AppScope::class)
-class KeptChapters internal constructor(
-    private val db: NeiroDb,
-    private val scope: CoroutineScope,
-) {
+class KeptChapters internal constructor(private val db: NeiroDb, private val scope: CoroutineScope) {
     @Inject
     constructor(db: NeiroDb) : this(db, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 

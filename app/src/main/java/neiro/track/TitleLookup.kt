@@ -125,8 +125,7 @@ class TitleLookup(
     }
 
     /** What is known of the name of [manga], now and whenever that changes. */
-    fun answers(manga: Manga): Flow<List<Match>> =
-        kept.changes().mapNotNull { known(manga) }.distinctUntilChanged()
+    fun answers(manga: Manga): Flow<List<Match>> = kept.changes().mapNotNull { known(manga) }.distinctUntilChanged()
 
     /** The user searched for the name of [manga] himself, and MangaBaka gave [found]: its page has that too. */
     suspend fun searched(manga: Manga, found: List<MangaBakaCatalog.Entry>) {

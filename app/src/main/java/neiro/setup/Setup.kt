@@ -64,11 +64,7 @@ internal fun setupStage(done: Boolean, inside: Boolean, isEmpty: Boolean): Setup
 
 @Inject
 @SingleIn(AppScope::class)
-class Setup(
-    preferenceStore: PreferenceStore,
-    basePreferences: BasePreferences,
-    db: NeiroDb,
-) {
+class Setup(preferenceStore: PreferenceStore, basePreferences: BasePreferences, db: NeiroDb) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val done = preferenceStore.getBoolean(DONE, false)

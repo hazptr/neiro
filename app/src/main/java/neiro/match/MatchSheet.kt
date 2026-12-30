@@ -508,6 +508,7 @@ private fun Strip(blocks: List<StripBlock>, modifier: Modifier = Modifier) {
                 when (state) {
                     is BlockState.Placed ->
                         drawRoundRect(colours[state.colour], Offset(left, 0f), Size(right - left, size.height), corner)
+
                     BlockState.OnNew -> drawRoundRect(
                         color = outline,
                         topLeft = Offset(left + stroke / 2, stroke / 2),
@@ -515,6 +516,7 @@ private fun Strip(blocks: List<StripBlock>, modifier: Modifier = Modifier) {
                         cornerRadius = corner,
                         style = Stroke(stroke),
                     )
+
                     BlockState.Open -> {
                         drawRoundRect(empty, Offset(left, 0f), Size(right - left, size.height), corner)
                         stripes(stripe, left, right)

@@ -7,17 +7,16 @@ import tachiyomi.domain.manga.model.Manga
 
 class ViewMarksTest {
 
-    private fun series(id: Long, unread: Long, vararg categories: Long) =
-        LibraryManga(
-            manga = Manga.create().copy(id = id),
-            categories = categories.toList(),
-            totalChapters = unread,
-            readCount = 0,
-            bookmarkCount = 0,
-            latestUpload = null,
-            chapterFetchedAt = null,
-            lastRead = null,
-        )
+    private fun series(id: Long, unread: Long, vararg categories: Long) = LibraryManga(
+        manga = Manga.create().copy(id = id),
+        categories = categories.toList(),
+        totalChapters = unread,
+        readCount = 0,
+        bookmarkCount = 0,
+        latestUpload = null,
+        chapterFetchedAt = null,
+        lastRead = null,
+    )
 
     // 2 and 3 nested under 1
     private val parents = mapOf(2L to 1L, 3L to 1L)

@@ -231,13 +231,12 @@ class BrowseHomeViewModel(
 
     fun toggleAdultOffers() = browsePreferences.showAdultOffers.getAndSet { !it }
 
-    fun install(extension: Extension.Available) =
-        track(
-            extension.pkgName,
-            allowed(extension.pkgName, extension.sources.map { it.id }) {
-                extensionManager.installExtension(extension)
-            },
-        )
+    fun install(extension: Extension.Available) = track(
+        extension.pkgName,
+        allowed(extension.pkgName, extension.sources.map { it.id }) {
+            extensionManager.installExtension(extension)
+        },
+    )
 
     fun update(extension: Extension.Installed) = update(listOf(extension))
 

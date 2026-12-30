@@ -51,14 +51,13 @@ class SeriesTrackingTest {
         if (::world.isInitialized) world.close()
     }
 
-    private fun test(vararg ids: Pair<MangaTracker, String>, block: suspend TestScope.() -> Unit) =
-        runTest {
-            world = TrackingWorld(StandardTestDispatcher(testScheduler))
-            world.said.setMangaBaka(true)
-            world.has(world.manga(1, *ids))
-            newPage()
-            block()
-        }
+    private fun test(vararg ids: Pair<MangaTracker, String>, block: suspend TestScope.() -> Unit) = runTest {
+        world = TrackingWorld(StandardTestDispatcher(testScheduler))
+        world.said.setMangaBaka(true)
+        world.has(world.manga(1, *ids))
+        newPage()
+        block()
+    }
 
     private fun TestScope.newPage() {
         page = SeriesTracking(1, backgroundScope, world.app, StandardTestDispatcher(testScheduler), testTimeSource)
@@ -570,8 +569,11 @@ class SeriesTrackingTest {
                     world.entry(mal = 3, id = 3),
                     world.entry(aniList = 4, id = 4),
                 )
+
                 "x" -> throw IOException()
+
                 "y" -> throw IOException(UnknownHostException())
+
                 else -> emptyList()
             }
         }

@@ -84,13 +84,7 @@ import neiro.look.lookMotion
  * that scrolls. One mark says where the user is.
  */
 @Composable
-internal fun SideBar(
-    bar: LookBar,
-    tree: SideTree?,
-    atTop: Boolean,
-    width: Dp,
-    insets: WindowInsets = sideInsets(),
-) {
+internal fun SideBar(bar: LookBar, tree: SideTree?, atTop: Boolean, width: Dp, insets: WindowInsets = sideInsets()) {
     val style = appLook.sideStyle()
     val shown = bar.tabs[bar.selectedIndex]
     val isLibrary = shown == TopLevelRoute.Library

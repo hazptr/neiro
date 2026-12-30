@@ -119,10 +119,8 @@ private const val THUMBNAILS = 4
  * stored list showing.
  */
 @AssistedInject
-class SeriesRelatedViewModel(
-    @Assisted private val mangaId: Long,
-    private val store: RelatedTitlesStore,
-) : ViewModel() {
+class SeriesRelatedViewModel(@Assisted private val mangaId: Long, private val store: RelatedTitlesStore) :
+    ViewModel() {
 
     @AssistedFactory
     interface Factory {

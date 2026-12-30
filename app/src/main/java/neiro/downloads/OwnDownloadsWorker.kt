@@ -56,14 +56,13 @@ class OwnDownloadsWorker(private val context: Context, params: WorkerParameters)
     override suspend fun getForegroundInfo() =
         ForegroundInfo(ID, notification(0f), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
 
-    private fun notification(share: Float) =
-        context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
-            setSmallIcon(MaterialSymbolsR.drawable.rounded_refresh)
-            setContentTitle(context.stringResource(MR.strings.neiro_migration_moving))
-            setProgress(STEPS, (share * STEPS).toInt(), share == 0f)
-            setOngoing(true)
-            setOnlyAlertOnce(true)
-        }.build()
+    private fun notification(share: Float) = context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
+        setSmallIcon(MaterialSymbolsR.drawable.rounded_refresh)
+        setContentTitle(context.stringResource(MR.strings.neiro_migration_moving))
+        setProgress(STEPS, (share * STEPS).toInt(), share == 0f)
+        setOngoing(true)
+        setOnlyAlertOnce(true)
+    }.build()
 
     companion object {
         private const val TAG = "OwnDownloads"

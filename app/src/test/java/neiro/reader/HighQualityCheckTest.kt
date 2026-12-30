@@ -13,10 +13,8 @@ class HighQualityCheckTest {
     @TempDir
     lateinit var folder: File
 
-    private class FakeGpu(
-        private val vulkan: Boolean = true,
-        private val onStart: () -> Boolean = { true },
-    ) : HighQualityCheck.Gpu {
+    private class FakeGpu(private val vulkan: Boolean = true, private val onStart: () -> Boolean = { true }) :
+        HighQualityCheck.Gpu {
         var starts = 0
 
         override fun hasVulkan() = vulkan

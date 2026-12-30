@@ -87,7 +87,9 @@ internal class KeptFiles(
 
     private fun resolve(chapter: Chapter, row: KeptRow?): String? = row?.file?.let(find) ?: when {
         row == null -> unclaimed(chapter)
+
         !row.pending -> provider.ownNames(chapter).firstNotNullOfOrNull(find)
+
         else -> unclaimed(chapter) ?: provider.ownNamesFirst(chapter).firstNotNullOfOrNull(find)
             ?.takeIf { file -> listedFinding(file).none { ChapterIdentity.same(chapter, it) } }
     }

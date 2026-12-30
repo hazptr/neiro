@@ -198,8 +198,7 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
     /** How much of the popup is in sight; all of one that was open before the page was made anew. */
     fun share(page: PageTracking): Float = partOf(page).share
 
-    private fun partOf(page: PageTracking) =
-        part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }
+    private fun partOf(page: PageTracking) = part ?: PopupPart(if (page.isOpen) 1f else 0f).also { part = it }
 
     /** Has a page made anew with the popup open go up in [unfolds] as if it had opened there, once it is laid out. */
     suspend fun raise(page: PageTracking, unfolds: () -> ListUnfolds) {

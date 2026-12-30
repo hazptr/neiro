@@ -618,7 +618,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
      * What of Android and of the app's own objects is found without being handed over, for the classes whose tests are
      * [pinned]: it leads to the one [app] there is. Once per class, as making and undoing it takes most of a second.
      */
-    class Phone : BeforeAllCallback, AfterAllCallback {
+    class Phone :
+        BeforeAllCallback,
+        AfterAllCallback {
 
         override fun beforeAll(context: ExtensionContext) {
             mockkStatic(Uri::class, UniFile::class)

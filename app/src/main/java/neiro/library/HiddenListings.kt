@@ -51,15 +51,13 @@ class HiddenSearchResults(scope: CoroutineScope, state: MutableStateFlow<SearchV
         return HiddenSeries.awaitListed(titles) { SeriesKey.of(it) }
     }
 
-    private fun refilter(
-        items: Map<Source, SearchItemResult>,
-        keys: Set<SeriesKey>,
-    ): Map<Source, SearchItemResult> = items.mapValues { (source, result) ->
-        val answer = answers[source.id]
-        if (result is SearchItemResult.Success && answer != null) {
-            result.copy(result = HiddenSeries.listed(answer, keys) { SeriesKey.of(it) })
-        } else {
-            result
+    private fun refilter(items: Map<Source, SearchItemResult>, keys: Set<SeriesKey>): Map<Source, SearchItemResult> =
+        items.mapValues { (source, result) ->
+            val answer = answers[source.id]
+            if (result is SearchItemResult.Success && answer != null) {
+                result.copy(result = HiddenSeries.listed(answer, keys) { SeriesKey.of(it) })
+            } else {
+                result
+            }
         }
-    }
 }

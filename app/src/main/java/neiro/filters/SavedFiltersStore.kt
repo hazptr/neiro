@@ -41,27 +41,22 @@ class SavedFiltersStore(private val preferenceStore: PreferenceStore) {
     /**
      * The source's saved filters in their order, without those whose filters can't be read.
      */
-    fun subscribe(sourceId: Long): Flow<List<SavedSearch>> {
-        return preference(sourceId).changes()
-            .map { StoredSource.read(it).searches(sourceId) }
-            .distinctUntilChanged()
-    }
+    fun subscribe(sourceId: Long): Flow<List<SavedSearch>> = preference(sourceId).changes()
+        .map { StoredSource.read(it).searches(sourceId) }
+        .distinctUntilChanged()
 
     /**
      * Where the source's Popular and Latest go among its saved filters.
      */
-    fun subscribeListingOrder(sourceId: Long): Flow<ListingOrder> {
-        return preference(sourceId).changes()
-            .map { StoredSource.read(it).listingOrder() }
-            .distinctUntilChanged()
-    }
+    fun subscribeListingOrder(sourceId: Long): Flow<ListingOrder> = preference(sourceId).changes()
+        .map { StoredSource.read(it).listingOrder() }
+        .distinctUntilChanged()
 
     /**
      * The source's default saved filters, null when it has none or they can't be read.
      */
-    fun getDefault(sourceId: Long): SavedSearch? {
-        return StoredSource.read(preference(sourceId).get()).searches(sourceId).find { it.isDefault }
-    }
+    fun getDefault(sourceId: Long): SavedSearch? =
+        StoredSource.read(preference(sourceId).get()).searches(sourceId).find { it.isDefault }
 
     /**
      * The default saved filters of every source that has one, by source id.
@@ -176,15 +171,14 @@ class SavedFiltersStore(private val preferenceStore: PreferenceStore) {
         }
     }
 
-    private suspend fun <T> edit(sourceId: Long, block: (StoredSource) -> Pair<StoredSource, T>): T {
-        return writeMutex.withLock {
+    private suspend fun <T> edit(sourceId: Long, block: (StoredSource) -> Pair<StoredSource, T>): T =
+        writeMutex.withLock {
             val preference = preference(sourceId)
             // A value that can't be read fails the write rather than being replaced
             val (edited, result) = block(StoredSource.decode(preference.get()))
             if (edited.isEmpty()) preference.delete() else preference.set(edited.encode())
             result
         }
-    }
 
     /**
      * An id never given out before, also above every id [source] has, which a restored backup may have brought.
@@ -231,11 +225,9 @@ internal data class StoredSource(
     /**
      * The saved filters in their order, then by name, without those whose filters this version can't read.
      */
-    fun searches(sourceId: Long): List<SavedSearch> {
-        return entries
-            .sortedWith(compareBy<StoredEntry> { it.sortOrder }.thenBy { it.name })
-            .mapNotNull { it.decodeOrNull(sourceId) }
-    }
+    fun searches(sourceId: Long): List<SavedSearch> = entries
+        .sortedWith(compareBy<StoredEntry> { it.sortOrder }.thenBy { it.name })
+        .mapNotNull { it.decodeOrNull(sourceId) }
 
     fun hasName(name: String, except: Long? = null): Boolean =
         entries.any { it.id != except && it.name.equalsIgnoreAsciiCase(name) }
@@ -269,13 +261,11 @@ internal data class StoredSource(
         /**
          * Like [decode], but none when [string] can't be read.
          */
-        fun read(string: String): StoredSource {
-            return try {
-                decode(string)
-            } catch (e: IllegalArgumentException) {
-                logcat(LogPriority.ERROR, e) { "Saved filters can't be read" }
-                StoredSource()
-            }
+        fun read(string: String): StoredSource = try {
+            decode(string)
+        } catch (e: IllegalArgumentException) {
+            logcat(LogPriority.ERROR, e) { "Saved filters can't be read" }
+            StoredSource()
         }
     }
 }
@@ -293,12 +283,10 @@ internal data class StoredEntry(
     val hidden: Boolean = false,
     val isDefault: Boolean = false,
 ) {
-    fun decodeOrNull(sourceId: Long): SavedSearch? {
-        return try {
-            SavedSearch(id, sourceId, name, query, SavedFilters.decode(filters), isDefault, hidden, sortOrder)
-        } catch (e: IllegalArgumentException) {
-            logcat(LogPriority.WARN, e) { "Skipping saved filters $id, their filters can't be read" }
-            null
-        }
+    fun decodeOrNull(sourceId: Long): SavedSearch? = try {
+        SavedSearch(id, sourceId, name, query, SavedFilters.decode(filters), isDefault, hidden, sortOrder)
+    } catch (e: IllegalArgumentException) {
+        logcat(LogPriority.WARN, e) { "Skipping saved filters $id, their filters can't be read" }
+        null
     }
 }

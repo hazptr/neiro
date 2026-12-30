@@ -54,10 +54,7 @@ class AddSeries(
 
         data class Duplicates(override val manga: Manga, val duplicates: List<MangaWithChapterCount>) : Dialog
         data class Migrate(override val manga: Manga, val from: Manga) : Dialog
-        data class Categories(
-            override val manga: Manga,
-            val selection: List<CheckboxState.State<Category>>,
-        ) : Dialog
+        data class Categories(override val manga: Manga, val selection: List<CheckboxState.State<Category>>) : Dialog
     }
 
     private val mutableDialog = MutableStateFlow<Dialog?>(null)
@@ -83,7 +80,9 @@ class AddSeries(
             val default = libraryPreferences.defaultCategory.get()
             when {
                 categories.any { it.id == default.toLong() } -> addTo(manga, listOf(default.toLong()))
+
                 default == 0 || categories.isEmpty() -> addTo(manga, emptyList())
+
                 else -> {
                     val before = getCategories.await(manga.id).map { it.id }
                     show(Dialog.Categories(manga, categories.mapAsCheckboxState { it.id in before }))
@@ -121,18 +120,21 @@ fun AddSeriesDialogs(add: AddSeries, onLeave: () -> Unit = {}) {
             onOpenManga = { open(MangaRoute(it.id)) },
             onMigrate = { add.show(AddSeries.Dialog.Migrate(dialog.manga, it)) },
         )
+
         is AddSeries.Dialog.Migrate -> MigrateMangaDialog(
             current = dialog.from,
             target = dialog.manga,
             onClickTitle = { open(MangaRoute(dialog.from.id)) },
             onDismissRequest = onDismissRequest,
         )
+
         is AddSeries.Dialog.Categories -> ChangeCategoryDialog(
             initialSelection = dialog.selection,
             onDismissRequest = onDismissRequest,
             onEditCategories = { open(CategoryRoute) },
             onConfirm = { include, _ -> add.addTo(dialog.manga, include) },
         )
+
         null -> {}
     }
 }

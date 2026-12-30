@@ -21,8 +21,7 @@ class TrayPlacingTest {
 
     @Test
     fun `a row moves only for a tray that doesn't fit`() {
-        fun lift(rowTop: Int) =
-            TrayPlacing.lift(rowTop, rowTop + 500, height = 620, top = 0, bottom = 2000)
+        fun lift(rowTop: Int) = TrayPlacing.lift(rowTop, rowTop + 500, height = 620, top = 0, bottom = 2000)
         lift(300) shouldBe 0
         lift(880) shouldBe 0
         lift(1000) shouldBe 120

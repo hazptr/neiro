@@ -266,8 +266,10 @@ internal fun lineRail(rail: Rail, x: Dp): Modifier {
             path.line(from, to, cross, 1.5.dp.toPx(), vertical = true) { y ->
                 val plain = when {
                     rail.above && y < bend -> meet(half(shares.above), own, y / bend)
+
                     rail.below && y > size.height - bend ->
                         meet(half(shares.below), own, (size.height - y) / bend)
+
                     else -> own
                 }
                 if (isHere) maxOf(plain, swell(y, middle, 0f, 8.dp.toPx(), 11.dp.toPx())) else plain

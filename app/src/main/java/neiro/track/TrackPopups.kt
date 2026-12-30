@@ -138,7 +138,9 @@ internal fun TrackPopupPanel(
                 val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it) ?: return@Same
                 buttonAt = at.y + it.size.height / 2f
             }
+
             is TrackPopup.Status -> Statuses(title, popup.all, tracked?.status, actions)
+
             TrackPopup.Score -> Scores(title, tracked?.points, actions)
         }
     }

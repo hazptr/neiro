@@ -69,10 +69,7 @@ internal fun rememberChapterSettings(manga: Manga): ChapterSettings {
  * here; the rest go through [viewModel], Mihon's.
  */
 @Composable
-fun rememberChapterSheetModel(
-    viewModel: MangaViewModel,
-    work: ChapterWork,
-): ChapterSheetModel {
+fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): ChapterSheetModel {
     val series = work.state
     val manga = series.manga
     val availableScanlators = series.availableScanlators

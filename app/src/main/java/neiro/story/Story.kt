@@ -391,7 +391,9 @@ internal class StoryView(
         val end = rows.lastOrNull { it.key == LINE_END } ?: rows.last()
         return when {
             layout.totalItemsCount <= chaptersAt -> null
+
             seen.index > lineAt -> Float.NEGATIVE_INFINITY
+
             else -> rows.firstOrNull { it.index == lineAt }
                 ?.let { it.offset + it.size / 2f - foot - unfolds.up(ListUnfolds.LEAD) }
                 ?: Float.POSITIVE_INFINITY
@@ -430,11 +432,7 @@ fun storyOf(mangaId: Long): StoryViewModel {
 }
 
 @Composable
-fun rememberStory(
-    state: MangaViewModel.State.Success,
-    actions: StoryActions,
-    sheet: ChapterSheetModel,
-): Story {
+fun rememberStory(state: MangaViewModel.State.Success, actions: StoryActions, sheet: ChapterSheetModel): Story {
     val view = rememberSaveable(saver = StoryView.Saver) {
         SeriesOpening.view(state.manga.id, foldOpen = !ChapterOrderPreferences.instance.foldRead.get())
     }

@@ -272,6 +272,7 @@ private fun BrowseHome() {
                 ) {
                     when {
                         state.isLoading -> LoadingScreen(Modifier.padding(top = top))
+
                         query.isNotBlank() -> BrowseSearchContent(
                             query = query,
                             state = state,
@@ -282,6 +283,7 @@ private fun BrowseHome() {
                             onToggleStore = viewModel::toggleStore,
                             contentPadding = listPadding,
                         )
+
                         state.installed.isEmpty() -> GetSourcesContent(
                             state = state,
                             firstRun = true,
@@ -293,6 +295,7 @@ private fun BrowseHome() {
                             onToggleAdult = viewModel::toggleAdultOffers,
                             contentPadding = listPadding,
                         )
+
                         else -> BrowseHomeContent(
                             state = state,
                             selected = selected,

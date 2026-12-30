@@ -14,10 +14,7 @@ import tachiyomi.source.local.isLocal
 
 /** What Mihon's Downloaded only leaves of a series to read. */
 @Inject
-class DownloadedOnly(
-    private val preferences: BasePreferences,
-    private val cache: DownloadCache,
-) {
+class DownloadedOnly(private val preferences: BasePreferences, private val cache: DownloadCache) {
     /** When it is turned on or off and, while it is on, when a download comes or goes. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val changes: Flow<Unit> = preferences.downloadedOnly.changes()

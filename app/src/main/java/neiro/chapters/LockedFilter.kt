@@ -62,8 +62,7 @@ class LockedFilterPreferences internal constructor(
     fun filter(manga: Manga): TriState = filterOf(choice(manga).get().ifEmpty { byDefault.get() })
 
     /** A choice equal to the default is not kept, so the series follows it. */
-    fun set(manga: Manga, filter: TriState) =
-        choice(manga).set(filter.value.takeIf { it != byDefault.get() }.orEmpty())
+    fun set(manga: Manga, filter: TriState) = choice(manga).set(filter.value.takeIf { it != byDefault.get() }.orEmpty())
 
     fun reset(manga: Manga) = choice(manga).delete()
 

@@ -27,6 +27,7 @@ internal fun chapterLabels(list: StoryList): Map<Any, String> = buildMap {
         val (key, label) = when (item) {
             is ChapterList.Item ->
                 "chapter-${item.id}" to (knownNumber(item.chapter.number)?.localDigits() ?: item.chapter.name.trim())
+
             is ChapterList.MissingCount -> "missing-count-${item.id}" to (numberOf(list.at(item)) ?: next)
         }
         if (label != null) put(key, label)

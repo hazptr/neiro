@@ -75,14 +75,13 @@ object SeriesName {
     private fun script(text: String): UnicodeScript? =
         text.firstOrNull(Char::isLetter)?.let { UnicodeScript.of(it.code) }
 
-    private fun words(title: String): List<String> =
-        Normalizer.normalize(title, Normalizer.Form.NFKC)
-            .normalizeForSearch()
-            .replace(EDITION, " ")
-            .replace(APOSTROPHE, "")
-            .replace('×', 'x')
-            .split(NOT_A_LETTER)
-            .filter { it.isNotEmpty() }
+    private fun words(title: String): List<String> = Normalizer.normalize(title, Normalizer.Form.NFKC)
+        .normalizeForSearch()
+        .replace(EDITION, " ")
+        .replace(APOSTROPHE, "")
+        .replace('×', 'x')
+        .split(NOT_A_LETTER)
+        .filter { it.isNotEmpty() }
 
     private val EDITION =
         Regex("""[(\[](?:(?:official|fully?|digital|colou?r(?:ed)?|comics?|version|edition)\s*)+[)\]]""")

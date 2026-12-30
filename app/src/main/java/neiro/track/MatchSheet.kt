@@ -181,7 +181,9 @@ internal fun MatchContent(
             val on = state?.trackerId?.let(tracker)
             when (results) {
                 MatchList.Results.Searching -> Searching(on)
+
                 is MatchList.Results.Found -> Found(results.matches, on, trackersOf, onPick)
+
                 MatchList.Results.NoMatch, is MatchList.Results.NoAnswer -> Nothing(
                     state = state!!,
                     tracker = on,

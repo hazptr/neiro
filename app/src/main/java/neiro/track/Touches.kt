@@ -47,9 +47,12 @@ class Touches(private val isScrolling: () -> Boolean = { false }) {
                         down.consume()
                         pressed(null)
                     }
+
                     // Two fingers don't tap
                     change == null -> pressed(null)
+
                     down != null -> pressed(change.position, change.uptimeMillis)
+
                     else -> {
                         val isTap = isTap(change.position, change.uptimeMillis, viewConfiguration)
                         if (change.changedToUpIgnoreConsumed() && isTap && onTap()) change.consume()

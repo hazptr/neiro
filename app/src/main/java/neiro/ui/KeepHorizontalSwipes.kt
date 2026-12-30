@@ -53,8 +53,7 @@ private class OwnSwipes : NestedScrollConnection {
 }
 
 private object KeepHorizontal : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        Offset(available.x, 0f)
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
 }

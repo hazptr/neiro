@@ -140,5 +140,4 @@ internal fun rememberPick(id: Long): HistoryPick? {
     )
 }
 
-private fun List<HistoryUiModel>.series(): List<Long> =
-    filterIsInstance<HistoryUiModel.Item>().map { it.item.mangaId }
+private fun List<HistoryUiModel>.series(): List<Long> = filterIsInstance<HistoryUiModel.Item>().map { it.item.mangaId }

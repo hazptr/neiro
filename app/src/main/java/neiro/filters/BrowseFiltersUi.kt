@@ -146,6 +146,7 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                         }
                     }
                 }
+
                 is Event.FiltersNotFound -> showSnackbar(
                     context.pluralStringResource(
                         MR.plurals.neiro_filters_not_found,
@@ -154,13 +155,17 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                         event.savedSearch.name,
                     ),
                 )
+
                 Event.SearchNotRestored -> {
                     val _ = showSnackbar(context.stringResource(MR.strings.neiro_filters_partly_applied))
                 }
+
                 is Event.Saved -> showSnackbar(context.stringResource(MR.strings.neiro_filters_saved, event.name))
+
                 is Event.Duplicated -> showSnackbar(
                     context.stringResource(MR.strings.neiro_filters_duplicated, event.name),
                 )
+
                 is Event.Deleted -> {
                     val name = event.savedSearch.name
                     val result = showSnackbar(
@@ -178,10 +183,13 @@ fun SavedFiltersHost(filters: BrowseFilters, snackbarHostState: SnackbarHostStat
                         }
                     }
                 }
+
                 Event.FiltersNotLoaded -> showSnackbar(
                     context.stringResource(MR.strings.neiro_filters_sheet_not_loaded),
                 )
+
                 Event.SaveFailed -> showSnackbar(context.stringResource(MR.strings.neiro_filters_save_failed))
+
                 Event.UpdateFailed -> showSnackbar(context.stringResource(MR.strings.neiro_filters_update_failed))
             }
         }

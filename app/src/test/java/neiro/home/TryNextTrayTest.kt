@@ -14,8 +14,7 @@ class TryNextTrayTest {
     private val like = Reason.Like(mockk())
     private val own = Reason.NotStarted(4)
 
-    private fun series(id: Long, reason: Reason) =
-        TryNextSeries(id, SeriesKey(0, "/$id"), "Series $id", cover, reason)
+    private fun series(id: Long, reason: Reason) = TryNextSeries(id, SeriesKey(0, "/$id"), "Series $id", cover, reason)
 
     private fun List<TryNextSeries>.ids() = map { it.mangaId }
 

@@ -29,6 +29,7 @@ class PageMotion internal constructor(private val move: PageMove, private val to
         PageMove.BESIDE ->
             slideInHorizontally(slides(PageMove.OPEN_MS)) { it * toEnd } togetherWith
                 slideOutHorizontally(slides(PageMove.OPEN_MS)) { -it * toEnd }
+
         PageMove.OVER ->
             slideInHorizontally(slides(PageMove.OPEN_MS)) { near } + fadeIn(clears()) togetherWith
                 // It stays, but no change at all would take it away at once
@@ -39,6 +40,7 @@ class PageMotion internal constructor(private val move: PageMove, private val to
         PageMove.BESIDE ->
             slideInHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { -it * toEnd } togetherWith
                 slideOutHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { it * toEnd }
+
         PageMove.OVER ->
             EnterTransition.None togetherWith
                 slideOutHorizontally(slides(PageMove.CLOSE_MS, move.closing)) { near } +

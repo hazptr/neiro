@@ -45,9 +45,12 @@ class StripReading {
         landing?.let { landing ->
             when {
                 (top as? Item.Page)?.page === landing -> if (isAbove) return false
+
                 (next() as? Item.Page)?.page !== landing -> Unit
+
                 // From the slightest scroll up
                 isSliver -> if (item == top) return false
+
                 else -> this.landing = null
             }
         }

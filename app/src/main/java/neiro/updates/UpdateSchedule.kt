@@ -165,12 +165,16 @@ class UpdateSchedule(private val context: Context, private val preferences: Libr
         /** The text for WorkManager's [reason] for stopping an update; null when it says nothing useful. */
         fun stopLabel(reason: Int?): StringResource? = when (reason) {
             WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY -> MR.strings.neiro_updates_stop_network
+
             WorkInfo.STOP_REASON_CONSTRAINT_CHARGING -> MR.strings.neiro_updates_stop_charging
+
             WorkInfo.STOP_REASON_CONSTRAINT_BATTERY_NOT_LOW -> MR.strings.neiro_updates_wait_battery
+
             WorkInfo.STOP_REASON_TIMEOUT,
             WorkInfo.STOP_REASON_QUOTA,
             WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT,
             -> MR.strings.neiro_updates_stop_time
+
             else -> null
         }
     }
@@ -180,12 +184,16 @@ class UpdateSchedule(private val context: Context, private val preferences: Libr
 @Composable
 internal fun nextUpdateText(next: NextUpdate): String = when (next) {
     NextUpdate.Off -> stringResource(MR.strings.neiro_updates_auto_off)
+
     NextUpdate.Running -> stringResource(MR.strings.neiro_updates_running)
+
     NextUpdate.Due -> stringResource(MR.strings.neiro_updates_due)
+
     is NextUpdate.At -> stringResource(
         MR.strings.neiro_updates_next,
         DateUtils.getRelativeTimeSpanString(next.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
     )
+
     is NextUpdate.Waiting -> stringResource(next.reason.label)
 }
 

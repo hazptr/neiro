@@ -227,15 +227,14 @@ private fun GroupMenu(
     val isPreferred = key in state.preferred
 
     @Composable
-    fun Item(label: StringResource, icon: ImageVector, onClick: () -> Unit) =
-        DropdownMenuItem(
-            text = { Text(stringResource(label)) },
-            icon = icon,
-            onClick = {
-                onDismissRequest()
-                onClick()
-            },
-        )
+    fun Item(label: StringResource, icon: ImageVector, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        icon = icon,
+        onClick = {
+            onDismissRequest()
+            onClick()
+        },
+    )
 
     if (state.groupsOffered) {
         val label = if (state.showsOnly(

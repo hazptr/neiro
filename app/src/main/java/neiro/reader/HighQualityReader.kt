@@ -9,11 +9,10 @@ import kotlin.math.abs
 object HighQualityReader {
 
     /** Whether a transition stands between two chapters, as in `viewerItems`. */
-    fun showsTransition(from: ReaderChapter, to: ReaderChapter, always: Boolean): Boolean =
-        always ||
-            from.state !is ReaderChapter.State.Loaded ||
-            to.state !is ReaderChapter.State.Loaded ||
-            calculateChapterGap(to, from) > 0
+    fun showsTransition(from: ReaderChapter, to: ReaderChapter, always: Boolean): Boolean = always ||
+        from.state !is ReaderChapter.State.Loaded ||
+        to.state !is ReaderChapter.State.Loaded ||
+        calculateChapterGap(to, from) > 0
 
     /**
      * The page of a strip at [x] and [y], fractions of the screen; null beside the pages and in the gap between two.

@@ -122,10 +122,12 @@ internal fun LineMark(mark: LookMark, onClick: (() -> Unit)?, modifier: Modifier
     val check = rememberVectorPainter(CustomMaterialSymbols.Line.CheckSelected)
     val touch = when {
         onClick == null -> Modifier
+
         mark.isChoice ->
             Modifier
                 .minimumInteractiveComponentSize()
                 .selectable(mark.isOn, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+
         else ->
             Modifier
                 .minimumInteractiveComponentSize()

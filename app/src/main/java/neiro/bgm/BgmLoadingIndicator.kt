@@ -15,13 +15,12 @@ const val LOADING_SHOW_DELAY_MS = 300L
  * every load ends in a signal (ready, failure, cancellation), bounded by the network timeouts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-fun Flow<Boolean>.spinnerVisible(showAfterMs: Long = LOADING_SHOW_DELAY_MS): Flow<Boolean> =
-    distinctUntilChanged()
-        .transformLatest { loading ->
-            emit(false)
-            if (loading) {
-                delay(showAfterMs)
-                emit(true)
-            }
+fun Flow<Boolean>.spinnerVisible(showAfterMs: Long = LOADING_SHOW_DELAY_MS): Flow<Boolean> = distinctUntilChanged()
+    .transformLatest { loading ->
+        emit(false)
+        if (loading) {
+            delay(showAfterMs)
+            emit(true)
         }
-        .distinctUntilChanged()
+    }
+    .distinctUntilChanged()

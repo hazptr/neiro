@@ -248,11 +248,7 @@ private fun FilterSheet(
 }
 
 @Composable
-private fun FilterSearchBar(
-    state: TextFieldState,
-    onSearch: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun FilterSearchBar(state: TextFieldState, onSearch: () -> Unit, modifier: Modifier = Modifier) {
     val hasText by remember(state) { derivedStateOf { state.text.isNotEmpty() } }
     val focusRequester = remember { FocusRequester() }
     val containerColor = filterSheetRaisedColor()
@@ -396,16 +392,13 @@ internal fun rememberDelayedBusy(busy: Boolean): Boolean {
  */
 @Composable
 @ReadOnlyComposable
-internal fun filterSheetRaisedColor(): Color {
-    return MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-        .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
-}
+internal fun filterSheetRaisedColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
 
 @Composable
 @ReadOnlyComposable
-internal fun filterSheetSelectedColor(background: Color): Color {
-    return MaterialTheme.colorScheme.primary.copy(alpha = 0.12f).compositeOver(background)
-}
+internal fun filterSheetSelectedColor(background: Color): Color =
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f).compositeOver(background)
 
 /**
  * The rows to show: worked out right away without a search, which keeps opening a group immediate, and in the
@@ -488,12 +481,10 @@ private class Expansion(expanded: Set<String> = emptySet()) {
      */
     var fading by mutableStateOf<String?>(null)
 
-    fun reader(narrowed: Boolean): (String, Boolean) -> Boolean {
-        return if (narrowed) {
-            { id, opened -> overrides[id] ?: (opened || id in expanded) }
-        } else {
-            { id, _ -> id in expanded }
-        }
+    fun reader(narrowed: Boolean): (String, Boolean) -> Boolean = if (narrowed) {
+        { id, opened -> overrides[id] ?: (opened || id in expanded) }
+    } else {
+        { id, _ -> id in expanded }
     }
 
     fun toggle(row: FilterRow.Heading, narrowed: Boolean) {
@@ -515,11 +506,7 @@ private class Expansion(expanded: Set<String> = emptySet()) {
 }
 
 @Composable
-private fun FilterList(
-    rows: State<ShownRows>,
-    listState: LazyListState,
-    expansion: Expansion,
-) {
+private fun FilterList(rows: State<ShownRows>, listState: LazyListState, expansion: Expansion) {
     val triStateIcons = rememberTriStateIcons()
     val fading = expansion.fading
     LaunchedEffect(fading) {
@@ -602,20 +589,26 @@ private fun FilterHeading(row: FilterRow.Heading, onToggle: () -> Unit) {
 private fun FilterItem(node: FilterNode, triStateIcons: TriStateIcons) {
     when (node) {
         is HeaderNode -> HeadingItem(node.name)
+
         is SeparatorNode -> HorizontalDivider()
+
         is CheckBoxNode -> {
             val checked = node.value
             FilterCheckboxItem(label = node.name, checked = checked) { node.set(!checked) }
         }
+
         is TriStateNode -> {
             FilterTriStateItem(label = node.name, state = node.value.toTriState(), icons = triStateIcons) {
                 node.set(it.toFilterState())
             }
         }
+
         is TextNode -> FilterTextItem(label = node.name, value = node.value, onChange = node::set)
+
         is SelectNode -> SelectItem(label = node.name, options = node.values, selectedIndex = node.value) {
             node.set(it)
         }
+
         is GroupNode, is SortNode -> {}
     }
 }
@@ -652,7 +645,9 @@ private fun TriState.toFilterState(): Int = when (this) {
 
 private fun FilterRow.contentType(): Int = when (this) {
     is FilterRow.Heading -> 0
+
     is FilterRow.SortOption -> 1
+
     is FilterRow.Item -> when (node) {
         is HeaderNode -> 2
         is SeparatorNode -> 3

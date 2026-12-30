@@ -44,6 +44,7 @@ internal data class WindowFiles(@AnimRes val comes: Int, @AnimRes val goes: Int)
                 isRtl -> WindowFiles(R.anim.neiro_beside_close_in_rtl, R.anim.neiro_beside_close_out_rtl)
                 else -> WindowFiles(R.anim.neiro_beside_close_in, R.anim.neiro_beside_close_out)
             }
+
             PageMove.OVER -> when {
                 opens && isRtl -> WindowFiles(R.anim.neiro_over_open_in_rtl, R.anim.neiro_over_open_out)
                 opens -> WindowFiles(R.anim.neiro_over_open_in, R.anim.neiro_over_open_out)

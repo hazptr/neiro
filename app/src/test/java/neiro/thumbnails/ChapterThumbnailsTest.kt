@@ -92,13 +92,11 @@ class ChapterThumbnailsTest {
     ) = ChapterThumbnailPreferences(appPreferences, settings)
 
     /** The library: [inLibrary] has no choice, [hiddenInLibrary] and [hiddenBrowsed] hid theirs, default on. */
-    private fun preferences(
-        t: TestDatabase = database(),
-        settings: SeriesSettings = t.settings(),
-    ) = t.preferences(settings = settings).apply {
-        setShown(hiddenInLibrary, false)
-        setShown(hiddenBrowsed, false)
-    }
+    private fun preferences(t: TestDatabase = database(), settings: SeriesSettings = t.settings()) =
+        t.preferences(settings = settings).apply {
+            setShown(hiddenInLibrary, false)
+            setShown(hiddenBrowsed, false)
+        }
 
     private fun ChapterThumbnailPreferences.shownByTitle() =
         listOf(inLibrary, hiddenInLibrary, browsed, hiddenBrowsed, current).map(::isShown)
@@ -406,6 +404,5 @@ class ChapterThumbnailsTest {
         preferences.isShown(hiddenBrowsed) shouldBe true
     }
 
-    private fun manga(id: Long) =
-        Manga.create().copy(id = id, source = 7L, url = "/series/$id")
+    private fun manga(id: Long) = Manga.create().copy(id = id, source = 7L, url = "/series/$id")
 }

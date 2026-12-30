@@ -29,18 +29,16 @@ class TryNextTest {
 
     private fun manga(id: Long, title: String = "Series $id") = Manga.create().copy(id = id, title = title)
     private fun new(ids: LongRange) = ids.map { Suggestion(listOf(manga(it)), listOf(manga(900))) }
-    private fun stopped(id: Long) =
-        HomeSeries(
-            id,
-            SeriesKey(
-                1,
-                "/$id",
-            ),
-            "Series $id", manga(id).asMangaCover(), 1, 13.0, "", null, lastNumber = 12.0,
-        )
+    private fun stopped(id: Long) = HomeSeries(
+        id,
+        SeriesKey(
+            1,
+            "/$id",
+        ),
+        "Series $id", manga(id).asMangaCover(), 1, 13.0, "", null, lastNumber = 12.0,
+    )
 
-    private fun home(own: LongRange) =
-        HomeContent(notStarted = own.map { NotStarted(manga(it), 41) }, complete = true)
+    private fun home(own: LongRange) = HomeContent(notStarted = own.map { NotStarted(manga(it), 41) }, complete = true)
 
     /** The row as a newly started app reads it. */
     private fun row(new: List<Suggestion>, home: HomeContent) = runBlocking {

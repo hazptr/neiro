@@ -27,8 +27,10 @@ class SeriesHints private constructor(
                 },
                 direction = when (language) {
                     JAPANESE -> ReadingMode.RIGHT_TO_LEFT
+
                     // Turned either way, by where and when it was made
                     CHINESE, null -> null
+
                     else -> ReadingMode.LEFT_TO_RIGHT
                 },
             )

@@ -228,9 +228,8 @@ class RelatedTitlesStore internal constructor(
      * The entry holding [title] now, by its source and url: its id may have gone to another title since it was shown
      * (a cleared database). Made an entry again if it's gone.
      */
-    suspend fun entry(title: Manga): Manga =
-        mangaRepository.getMangaByUrlAndSourceId(title.url, title.source)
-            ?: mangaRepository.insertNetworkManga(listOf(title)).single()
+    suspend fun entry(title: Manga): Manga = mangaRepository.getMangaByUrlAndSourceId(title.url, title.source)
+        ?: mangaRepository.insertNetworkManga(listOf(title)).single()
 
     /** Drops [mangaId]'s keyword sections other than [keywords], the searches its title no longer makes. */
     suspend fun retainKeywords(mangaId: Long, keywords: Collection<String>) {

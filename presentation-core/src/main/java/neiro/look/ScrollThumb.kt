@@ -74,5 +74,4 @@ internal fun materialScrollTrack(spots: () -> ScrollSpots): Modifier {
 }
 
 @Composable
-internal fun materialScrollLabel(): Modifier =
-    Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
+internal fun materialScrollLabel(): Modifier = Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)

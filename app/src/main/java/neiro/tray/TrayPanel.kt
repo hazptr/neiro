@@ -241,12 +241,7 @@ private fun Name(name: String, onClick: () -> Unit) {
 
 /** How far it is read, and what else to do with it. */
 @Composable
-private fun ColumnScope.Standing(
-    series: TraySeries,
-    kind: SeriesStand.Kind,
-    actions: TrayActions,
-    reason: String?,
-) {
+private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, actions: TrayActions, reason: String?) {
     val isMiddle = kind == SeriesStand.Kind.MIDDLE
     val read = stringResource(MR.strings.neiro_read_of, series.read, series.total)
     val last = series.lastRead?.takeIf { isMiddle }?.let { relativeTimeSpanString(it) }
@@ -324,9 +319,12 @@ private fun newFacts(series: TraySeries, kind: SeriesStand.Kind, details: TrayDe
     val chapters = when {
         state is TrayDetails.State.Failed ->
             stringResource(if (state.offline) MR.strings.neiro_story_offline else MR.strings.neiro_live_failed)
+
         kind != SeriesStand.Kind.EMPTY ->
             pluralStringResource(MR.plurals.manga_num_chapters, series.total, grouped(series.total))
+
         state == TrayDetails.State.Asking -> null
+
         else -> stringResource(MR.strings.neiro_live_no_chapters)
     }
     return listOfNotNull(
@@ -359,6 +357,7 @@ private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifi
     val page = place.page
     val click = when {
         page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
+
         else -> Modifier.clickable(
             onClickLabel = stringResource(MR.strings.neiro_home_continue),
             role = Role.Button,
@@ -387,30 +386,31 @@ private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifi
             is PlacePage.Loading -> if (page.asking) {
                 WorkLine(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
             }
+
             PlacePage.Ask -> Word(stringResource(MR.strings.neiro_story_show_page), { place.load(asked = true) })
+
             is PlacePage.None -> NoPage(place, page)
+
             else -> Unit
         }
     }
 }
 
 @Composable
-private fun NoPage(
-    place: SeriesPlace,
-    page: PlacePage.None,
-) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    // Nobody asked, so not with mobile data he saves
-    if (page.offline) OnReturn { place.load(asked = false) }
-    val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
-    val message = when {
-        page.offline -> MR.strings.neiro_story_offline
-        isLocked -> MR.strings.neiro_view_locked
-        page.error != null -> MR.strings.neiro_live_failed
-        else -> return@Column
+private fun NoPage(place: SeriesPlace, page: PlacePage.None) =
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Nobody asked, so not with mobile data he saves
+        if (page.offline) OnReturn { place.load(asked = false) }
+        val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
+        val message = when {
+            page.offline -> MR.strings.neiro_story_offline
+            isLocked -> MR.strings.neiro_view_locked
+            page.error != null -> MR.strings.neiro_live_failed
+            else -> return@Column
+        }
+        Quiet(stringResource(message))
+        Word(stringResource(MR.strings.action_retry), { place.load(asked = true) })
     }
-    Quiet(stringResource(message))
-    Word(stringResource(MR.strings.action_retry), { place.load(asked = true) })
-}
 
 /** The source is being asked. */
 @Composable

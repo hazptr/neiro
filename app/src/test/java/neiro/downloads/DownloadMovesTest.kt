@@ -28,12 +28,11 @@ class DownloadMovesTest {
         val folder: Boolean,
         val merge: Boolean = false,
     ) {
-        fun content(i: Int): Map<String, String> =
-            if (folder) {
-                mapOf("001.jpg" to "$original-a-$i", "002.jpg" to "$original-b-$i")
-            } else {
-                mapOf("" to "$original-$i")
-            }
+        fun content(i: Int): Map<String, String> = if (folder) {
+            mapOf("001.jpg" to "$original-a-$i", "002.jpg" to "$original-b-$i")
+        } else {
+            mapOf("" to "$original-$i")
+        }
     }
 
     /** One migration's world: storage, index, rows, the two folders and their downloads. */
@@ -114,6 +113,7 @@ class DownloadMovesTest {
             val entry = raw.dir(folder)?.children?.get(name) ?: return null
             return when (entry) {
                 is FakeStorage.Entry.File -> mapOf("" to entry.data.decodeToString())
+
                 is FakeStorage.Entry.Dir -> entry.children.mapValues {
                     ((it.value as? FakeStorage.Entry.File)?.data ?: ByteArray(0)).decodeToString()
                 }

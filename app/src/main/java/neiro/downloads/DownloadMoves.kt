@@ -213,8 +213,10 @@ internal class DownloadMoves(
             if (!supported) return null
             val identity = when {
                 mode == MoveMode.MOVE -> Identity(if (node.isDirectory) -1 else node.size)
+
                 // A file's size is in the listing; a folder's files are counted
                 !node.isDirectory -> Identity(node.size.takeIf { it >= 0 } ?: return null)
+
                 else -> fs.identity(origin.uri, file.original) ?: return null
             }
             takenInTarget += key
@@ -323,7 +325,9 @@ internal class DownloadMoves(
         val isEnded = when {
             migration != null ->
                 endIndexed(rest, migration, migration.inPlace, migration.notPlaced, recovered = false)
+
             local != null && !cleared -> index.put(rest)
+
             else -> true
         }
         if (cleared && isEnded) index.remove(id)
@@ -391,11 +395,13 @@ internal class DownloadMoves(
                 MoveMode.MOVE -> if (fs.rename(origin, entry.original, hidden) && fs.moveInto(origin, hidden, target)) {
                     fs.rename(target, hidden, entry.final)
                 }
+
                 MoveMode.COPY -> {
                     if (fs.rename(origin, entry.original, hidden) && fs.copy(origin, hidden, target, hidden)) {
                         fs.rename(target, hidden, entry.final)
                     }
                 }
+
                 MoveMode.COPY_KEEP -> {
                     if (fs.copy(origin, entry.original, target, hidden)) fs.rename(target, hidden, entry.final)
                 }
@@ -641,7 +647,9 @@ internal class DownloadMoves(
                     drop(entry)
                     return@forEach
                 }
+
                 FolderAt.Failed -> return@forEach
+
                 is FolderAt.At -> at.uri
             }
             val names = journalNames(target, entry.id) ?: return@forEach
@@ -773,7 +781,9 @@ internal class DownloadMoves(
                 } else {
                     move(e, tm, om, origin, inT, inO, hidden) to false
                 }
+
                 MoveMode.COPY -> copy(e, tm, om, origin, inT, inO, hidden)
+
                 MoveMode.COPY_KEEP -> keep(e, tm, om, origin, inT, hidden) to false
             }
         }
@@ -791,10 +801,15 @@ internal class DownloadMoves(
                 logcat(LogPriority.WARN) { "Left $inT in the target of ${journal.id}: half moved, kept" }
                 back(om, origin, inO, e.original)
             }
+
             inT != null -> forward(tm, inT, e.final)
+
             inO != null -> back(om, origin, inO, e.original)
+
             e.final in tm -> if (e.row == null && e.original in om) Outcome.ORIGIN else Outcome.PLACED
+
             e.original in om -> Outcome.ORIGIN
+
             else -> variants(e, tm, om, origin, hidden) ?: gone(e, tm, om, origin, hidden)
         }
 
@@ -806,8 +821,11 @@ internal class DownloadMoves(
                 taken(tm, t, e.original) == true -> stray(inT)
                 else -> Outcome.UNKNOWN
             }
+
             e.final in tm -> if (e.row == null && e.original in tm) Outcome.ORIGIN else Outcome.PLACED
+
             e.original in tm -> Outcome.ORIGIN
+
             else -> variants(e, tm, tm, t, hidden) ?: gone(e, tm, tm, t, hidden)
         }
 
@@ -824,7 +842,9 @@ internal class DownloadMoves(
                 return when (whole(origin, inO, e)) {
                     // The copy goes while the whole original is there, then the original takes its name again
                     true -> if (delete(tm, t, inT)) back(om, origin, inO, e.original) else Outcome.UNKNOWN
+
                     false -> stray(inO)
+
                     null -> Outcome.UNKNOWN
                 } to false
             }
@@ -843,12 +863,14 @@ internal class DownloadMoves(
                         logcat(LogPriority.WARN) { "${e.final} isn't the copy of ${e.original}: kept both" }
                         back(om, origin, inO, e.original) to false
                     }
+
                     // Partly deleted: the delete starts only after the compare, so the copy is the download
                     false -> when (whole(t, e.final, e)) {
                         true -> dropOrigin(om, origin, inO)
                         false -> stray(inO) to false
                         null -> Outcome.UNKNOWN to false
                     }
+
                     null -> Outcome.UNKNOWN to false
                 }
             }
@@ -877,7 +899,9 @@ internal class DownloadMoves(
                 val originWhole = if (e.original in om) whole(origin, e.original, e) else false
                 return when (originWhole) {
                     true -> if (delete(tm, t, inT)) Outcome.ORIGIN else Outcome.UNKNOWN
+
                     null -> Outcome.UNKNOWN
+
                     false -> when (whole(t, inT, e)) {
                         true -> forward(tm, inT, e.final)
                         false -> stray(inT)
@@ -899,7 +923,9 @@ internal class DownloadMoves(
             hidden: String,
         ): Outcome = when (whole(t, e.final, e)) {
             true -> Outcome.PLACED
+
             null -> Outcome.UNKNOWN
+
             false -> when {
                 e.original in om -> Outcome.ORIGIN
                 e.row != null -> Outcome.PLACED
@@ -977,7 +1003,9 @@ internal class DownloadMoves(
             if (name in map) return false
             return when (fs.probe(folder, name)) {
                 false -> true
+
                 true -> false
+
                 null -> relisted.getOrPut(folder) {
                     (fs.list(folder) as? Listing.Listed)?.nodes?.mapTo(HashSet()) { it.name }
                 }?.let { name !in it } == true

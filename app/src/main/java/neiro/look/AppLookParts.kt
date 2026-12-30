@@ -37,5 +37,4 @@ internal val appLook: AppLookParts
     @Composable get() = LocalAppLookParts.current
 
 /** A long name is set smaller before it is cut. */
-internal fun titleSize(style: TextStyle): TextAutoSize =
-    LargestFirst(style.fontSize * 0.75f, style.fontSize, 1.sp)
+internal fun titleSize(style: TextStyle): TextAutoSize = LargestFirst(style.fontSize * 0.75f, style.fontSize, 1.sp)

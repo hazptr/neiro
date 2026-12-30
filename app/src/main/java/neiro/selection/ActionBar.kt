@@ -191,8 +191,10 @@ private fun ActionBar(actions: List<PickAction>?, modifier: Modifier) =
         val style = look.actionStyle
         val place = when {
             tabs == null -> Modifier.padding(top = style.top, bottom = style.foot).height(style.height)
+
             tabs.style.floats -> Modifier.padding(start = look.margin, end = look.margin, bottom = look.margin)
                 .fillMaxHeight()
+
             else -> Modifier.padding(horizontal = tabs.style.margin, vertical = tabs.style.padding).fillMaxHeight()
         }
         // The one held says its name for a moment

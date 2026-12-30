@@ -190,12 +190,11 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         /**
          * [id], as a source names it on [tracker], in the form [Entry.ids] has: MangaUpdates' links have it in base 36.
          */
-        fun idOn(tracker: MangaTracker, id: String): String =
-            if (tracker == MangaTracker.MangaUpdates) {
-                (id.toLongOrNull() ?: id.toLongOrNull(BASE_36))?.toString() ?: id
-            } else {
-                id
-            }
+        fun idOn(tracker: MangaTracker, id: String): String = if (tracker == MangaTracker.MangaUpdates) {
+            (id.toLongOrNull() ?: id.toLongOrNull(BASE_36))?.toString() ?: id
+        } else {
+            id
+        }
 
         private const val BASE_36 = 36
         private const val MOST = 20

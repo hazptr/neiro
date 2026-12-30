@@ -112,35 +112,56 @@ private fun settling(need: Need?): () -> Unit {
     return {
         when (need) {
             null -> Unit
+
             is Need.BadFile -> details = need.problem
+
             is Need.Getting -> graph.missingSources.cancel()
+
             is Need.Updating -> navigator.push(LibraryUpdatesRoute)
+
             Need.Unreachable -> graph.missingSources.missing.value?.let(graph.missingSources::get)
+
             is Need.NotAllowed -> graph.missingSources.get(need.sources)
+
             is Need.Missing -> graph.missingSources.get(need.sources)
+
             is Need.NotDownloaded -> graph.missingSources.get(need.sources)
+
             is Need.NoStore -> addStore = true
+
             is Need.Elsewhere -> {
                 graph.needs.elsewhereSeen(need.sources)
                 navigator.push(MigrateSourcesRoute)
             }
+
             is Need.NotRestored -> {
                 openLog(context, graph.restore.log.get())
                 graph.restore.failed.set(0)
             }
+
             Need.FolderGone -> DownloadLocation.choose(graph.restore.startFolder())
+
             Need.NoSpace -> navigator.push(DownloadsExplorerRoute())
+
             is Need.Moving -> DownloadLocation.graph().ownDownloads.cancel()
+
             is Need.NotMoved -> notMoved = need
+
             is Need.OldMusic -> context.metroGraph<OldMusicGraph>().oldMusic.settle(need.line)
+
             is Need.LoggedOut, is Need.Matching -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+
             is Need.Matched -> {
                 navigator.openSettings(SettingsTrackingScreen, isTabletUi)
                 tracking.autoTracking.forgetLibraryRun()
             }
+
             Need.Tracking -> navigator.push(TrackingQuestionsRoute)
+
             is Need.Unlinked -> tracking.metadataRefresh.start()
+
             is Need.Refreshing -> tracking.metadataRefresh.cancel()
+
             is Need.Refreshed -> {
                 navigator.openSettings(SettingsTrackingScreen, isTabletUi)
                 tracking.metadataRefresh.forget()
@@ -175,9 +196,11 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         oldMusic is OldMusicLine.Ask -> {
             { context.metroGraph<OldMusicGraph>().oldMusic.notNow() }
         }
+
         need is Need.Unlinked -> {
             { context.metroGraph<AutoTrackingGraph>().metadataRefresh.notNow() }
         }
+
         else -> null
     }
     if (notNow != null) {
@@ -414,36 +437,57 @@ internal fun FileProblemDialog(problem: FileProblem, onDismissRequest: () -> Uni
 @Composable
 internal fun needText(need: Need): String = when (need) {
     is Need.BadFile -> stringResource(need.problem.kind.title)
+
     is Need.Getting -> stringResource(MR.strings.neiro_sources_getting, need.done, need.total)
+
     is Need.Updating -> listOf(
         stringResource(MR.strings.neiro_updates_running),
         stringResource(MR.strings.neiro_updates_progress, need.done, need.total),
     ).dotted()
+
     Need.Unreachable -> stringResource(MR.strings.neiro_sources_unreachable)
+
     is Need.NotAllowed -> stringResource(MR.strings.neiro_sources_not_allowed)
+
     is Need.Missing -> missing(need.sources)
+
     is Need.NoStore -> missing(need.sources)
+
     is Need.NotDownloaded -> stringResource(MR.strings.neiro_sources_not_downloaded, need.sources.size)
+
     is Need.Elsewhere -> stringResource(MR.strings.neiro_sources_elsewhere, need.sources.size)
+
     is Need.NotRestored -> stringResource(MR.strings.neiro_restore_failed, need.count)
+
     Need.FolderGone -> stringResource(MR.strings.neiro_old_music_lost)
+
     Need.NoSpace -> stringResource(MR.strings.neiro_old_music_space)
+
     is Need.Moving -> stringResource(MR.strings.neiro_migration_moving)
+
     is Need.NotMoved -> stringResource(MR.strings.neiro_storage_not_moved)
+
     is Need.OldMusic -> oldMusicText(need.line)
+
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
+
     is Need.Matching -> listOf(
         stringResource(MR.strings.neiro_tracking_searching, MANGABAKA),
         stringResource(MR.strings.neiro_track_progress, need.done, need.total),
     ).dotted()
+
     is Need.Matched -> stringResource(MR.strings.neiro_matched_mangabaka, need.count, need.total)
+
     Need.Tracking -> stringResource(MR.strings.pref_category_tracking)
+
     is Need.Unlinked -> pluralStringResource(MR.plurals.neiro_tracking_unlinked, need.count, need.count)
+
     is Need.Refreshing -> listOf(
         stringResource(MR.strings.neiro_refreshing_metadata),
         stringResource(MR.strings.neiro_track_progress, need.done, need.total),
     ).dotted()
+
     is Need.Refreshed -> stringResource(MR.strings.neiro_tracking_refreshed, need.found, need.total)
 }
 
@@ -454,18 +498,29 @@ private fun missing(sources: List<Long>): String =
 private val Need.action: StringResource
     get() = when (this) {
         is Need.Getting, is Need.Moving, is Need.Refreshing -> MR.strings.action_cancel
+
         is Need.BadFile -> MR.strings.neiro_browse_details
+
         Need.Unreachable, is Need.NotAllowed, is Need.NotDownloaded -> MR.strings.action_retry
+
         is Need.Missing -> MR.strings.neiro_sources_get
+
         is Need.NoStore -> MR.strings.neiro_browse_add_store
+
         is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved,
         is Need.Matching, is Need.Matched, is Need.Refreshed,
         -> MR.strings.neiro_setup_show
+
         Need.FolderGone -> MR.strings.neiro_setup_choose
+
         Need.NoSpace -> MR.strings.neiro_explorer_manage
+
         is Need.OldMusic -> line.action
+
         is Need.LoggedOut -> MR.strings.login
+
         Need.Tracking -> MR.strings.neiro_tracking_set_up
+
         is Need.Unlinked -> MR.strings.action_webview_refresh
     }
 

@@ -328,13 +328,12 @@ internal object Shelf {
     )
 
     /** Whether [text] is, or has, one of the names here: those may be longer than their place. */
-    fun isName(text: String): Boolean =
-        (
-            titles + names.filter { it.isNotEmpty() }.map { it.take(40) } + categories.map { it.name } +
-                browse.installed.map { it.name } + browse.allOffers.map { it.name } + browse.stores.map { it.name } +
-                reading.genre!!.first() +
-                reading.description!!.take(40) + reading.altTitles!!.first()
-            ).any { it in text }
+    fun isName(text: String): Boolean = (
+        titles + names.filter { it.isNotEmpty() }.map { it.take(40) } + categories.map { it.name } +
+            browse.installed.map { it.name } + browse.allOffers.map { it.name } + browse.stores.map { it.name } +
+            reading.genre!!.first() +
+            reading.description!!.take(40) + reading.altTitles!!.first()
+        ).any { it in text }
 
     /** Puts the library into the [app]'s database, for what the app looks up itself. */
     fun fill(app: Application) = runBlocking {

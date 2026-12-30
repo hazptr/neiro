@@ -326,8 +326,11 @@ private fun lineOf(state: TrackState.Untracked, page: PageTracking): TrackLine {
             isByBaka = true,
             isWorking = true,
         )
+
         is Lookup.One -> 1
+
         is Lookup.Several -> lookup.count
+
         Lookup.None, Lookup.Offline, Lookup.NoMatch -> return TrackLine(track)
     }
     val matches = pluralStringResource(MR.plurals.neiro_tracking_matches, count, count)
@@ -442,7 +445,9 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     val (listed, waiting) = state.on.partition { it.place != null }
     val label = when {
         state.isWorking -> MR.strings.manga_tracking_tab
+
         state.isWaiting -> MR.strings.neiro_queue_queued
+
         else ->
             state.status?.label ?: state.furthest.status
                 ?: if (story.work.place > 0 || story.work.last?.let { it > 0 } == true) {

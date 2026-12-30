@@ -28,8 +28,7 @@ class FirstFrameTest {
     private val gifStart = gifHeader + gifLoop + gifControl + gifImage(palette = true)
     private val gif = gifStart + gifControl + gifImage(palette = false) + bytes(0x3B)
 
-    private fun png(name: String, data: ByteArray) =
-        bytes(0, 0, 0, data.size, name, data, "crc.")
+    private fun png(name: String, data: ByteArray) = bytes(0, 0, 0, data.size, name, data, "crc.")
     private val pngHeader = bytes("\u0089PNG\r\n\u001a\n", png("IHDR", ByteArray(13)))
     private val pngImage = png("IDAT", bytes(1, 2, 3)) + png("IDAT", bytes(4))
     private val pngEnd = bytes(0, 0, 0, 0, "IEND", 0xAE, 0x42, 0x60, 0x82)
@@ -46,11 +45,10 @@ class FirstFrameTest {
     private val webp = webp(0x1E, webpLoop, webpFrame, webpFrame, bytes("EXIF", 2, 0, 0, 0, 1, 1))
 
     /** The first frame, and how much of the file it took. */
-    private fun firstCut(file: ByteArray): Pair<Int, ByteArray>? =
-        (0..file.size).firstNotNullOfOrNull { size ->
-            // What isn't in yet is junk, which mustn't count
-            FirstFrame.cut(file.copyOf(size) + ByteArray(50) { 0x2C }, size)?.let { size to it }
-        }
+    private fun firstCut(file: ByteArray): Pair<Int, ByteArray>? = (0..file.size).firstNotNullOfOrNull { size ->
+        // What isn't in yet is junk, which mustn't count
+        FirstFrame.cut(file.copyOf(size) + ByteArray(50) { 0x2C }, size)?.let { size to it }
+    }
 
     @Test
     fun `the first frame of a GIF is a file of its own as soon as it is in`() {

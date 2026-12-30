@@ -17,13 +17,17 @@ object FirstFrame {
         val file = Bytes(data, size)
         return when {
             size < GIF.length -> null
+
             // Only its end tells a GIF of one frame.
             file.has(GIF, 0) -> true
+
             file.has(PNG, 0) -> isAnimatedPng(file)
+
             file.has(RIFF, 0) -> when {
                 size < WEBP_FLAGS + 1 -> null
                 else -> file.has(WEBP, 8) && file.has(VP8X, RIFF_HEADER) && file.byte(WEBP_FLAGS) and WEBP_ANIMATED != 0
             }
+
             else -> false
         }
     }
@@ -120,6 +124,7 @@ object FirstFrame {
         file.pngChunks { at, end ->
             when {
                 file.has("IDAT", at + 4) -> hasImage = true
+
                 hasImage -> {
                     val cut = ByteArray(kept.sumOf { it.count() } + PNG_END.size)
                     var to = 0

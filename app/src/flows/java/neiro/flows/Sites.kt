@@ -251,13 +251,18 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             "AniListGetMangaDetails" -> {
                 { page("media", comics.filter { it.anilist == number("manga_id") }.map(::media)) }
             }
+
             "AniListGetLibManga" -> {
                 { page("mediaList", listOfNotNull(entry(ANILIST, number("manga_id"))?.let(::listed))) }
             }
+
             // The entry on the list has the comic's own number here
             "AniListAddManga" -> send(number("manga_id"), isNew = true)
+
             "AniListUpdateManga" -> send(number("library_id"), isNew = false)
+
             "AniListDeleteManga" -> takeOff(number("library_id"))
+
             "AniListGetCurrentUser" -> {
                 {
                     putJsonObject("Viewer") {
@@ -267,6 +272,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
                     }
                 }
             }
+
             else -> return null
         }
         return buildJsonObject { putJsonObject("data", data) }
@@ -370,8 +376,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     /** Connects to the server, whoever is asked for. */
     private class ToServer(private val server: InetSocketAddress) : SocketFactory() {
         override fun createSocket(): Socket = object : Socket() {
-            override fun connect(endpoint: SocketAddress?, timeout: Int) =
-                super.connect(server, timeout)
+            override fun connect(endpoint: SocketAddress?, timeout: Int) = super.connect(server, timeout)
         }
 
         override fun createSocket(host: String?, port: Int) = throw UnsupportedOperationException()

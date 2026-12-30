@@ -203,10 +203,7 @@ fun neiroHome(tabNavigator: Navigator): Boolean {
 
 /** The app itself, once it is set up. */
 @Composable
-private fun SetUpHome(
-    tabNavigator: Navigator,
-    bar: List<TopLevelRoute>,
-) {
+private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
     val context = LocalContext.current
     val current = tabNavigator.current as TopLevelRoute
     val place = HomeTabs.placeOf(current, bar)
@@ -234,15 +231,20 @@ private fun SetUpHome(
                 when (tab) {
                     // What's new is said on Home itself while that shows
                     HomeRoute if place != HomeRoute && TopLevelRoute.Updates !in bar -> chapters
+
                     TopLevelRoute.Updates -> chapters
+
                     TopLevelRoute.Browse ->
                         extensionUpdates() ?: TabMark().takeIf { needs.any { need -> need.isAboutSources } }
+
                     DownloadsRoute -> TabMark().takeIf { needs.any { need -> need.stopsDownloads } }
+
                     // Not for trackers and old music, which they may leave as they are
                     TopLevelRoute.More if needs.any {
                         it.isAboutStorage && it !is Need.OldMusic && !(it.stopsDownloads && DownloadsRoute in bar)
                     } ||
                         hasNewSettings() -> TabMark()
+
                     else -> null
                 }
             },
@@ -250,9 +252,12 @@ private fun SetUpHome(
             need = needs.firstOrNull {
                 when (it) {
                     is Need.Updating -> current != TopLevelRoute.Updates
+
                     // Asked on Home, or wherever they are without one
                     Need.Tracking -> place == HomeRoute || HomeRoute !in bar
+
                     is Need.Unlinked -> place == HomeRoute || place == TopLevelRoute.Library
+
                     else -> it.isNow
                 }
             },
@@ -261,10 +266,8 @@ private fun SetUpHome(
 }
 
 /** The page of the series [id] a notification or shortcut names, or null when it is gone: the page can't open without. */
-internal suspend fun linkedSeries(
-    id: Long,
-    getManga: GetManga,
-): MangaRoute? = getManga.await(id)?.let { MangaRoute(id) }
+internal suspend fun linkedSeries(id: Long, getManga: GetManga): MangaRoute? =
+    getManga.await(id)?.let { MangaRoute(id) }
 
 /** Mihon's handling of `TabEvent`, which its home screen does after the point Neiro's layout returns from. */
 @Composable
@@ -280,12 +283,16 @@ private fun TabEvents(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
                 if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
                 TopLevelRoute.Library
             }
+
             TabEvent.Updates -> TopLevelRoute.Updates
+
             TabEvent.History -> TopLevelRoute.History
+
             is TabEvent.Browse -> {
                 if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
                 TopLevelRoute.Browse
             }
+
             is TabEvent.More -> if (it.toDownloads && DownloadsRoute in bar) DownloadsRoute else TopLevelRoute.More
         }
         tabNavigator.replaceAll(route)

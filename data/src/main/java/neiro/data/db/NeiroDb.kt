@@ -24,10 +24,7 @@ import tachiyomi.data.Database
  */
 @Inject
 @SingleIn(AppScope::class)
-class NeiroDb(
-    private val driver: SqlDriver,
-    private val database: Database,
-) : NeiroSql {
+class NeiroDb(private val driver: SqlDriver, private val database: Database) : NeiroSql {
 
     private val sql = DriverSql(driver)
     private val setup = Mutex()

@@ -232,9 +232,11 @@ internal class SafStorage(
         return try {
             when {
                 isFile(a) && isFile(b) -> Os.stat(a.path).st_dev == Os.stat(b.path).st_dev
+
                 a.authority == EXTERNAL_STORAGE && b.authority == EXTERNAL_STORAGE ->
                     DocumentsContract.getDocumentId(a).substringBefore(':') ==
                         DocumentsContract.getDocumentId(b).substringBefore(':')
+
                 else -> false
             }
         } catch (_: Exception) {

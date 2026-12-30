@@ -239,12 +239,11 @@ class RelatedTitlesSheetViewModel(
 
     /** The title as the library has it once it's an entry there, else as the source gave it. */
     @Composable
-    fun observe(initial: Manga): androidx.compose.runtime.State<Manga> {
-        return produceState(initialValue = initial, initial.url, initial.source) {
+    fun observe(initial: Manga): androidx.compose.runtime.State<Manga> =
+        produceState(initialValue = initial, initial.url, initial.source) {
             getManga.subscribe(initial.url, initial.source).filterNotNull()
                 .collect { value = it }
         }
-    }
 
     /** Browse's long-press: remove a library entry after asking, warn of duplicates, or add (maybe asking where). */
     suspend fun onLongClick(title: Manga) {

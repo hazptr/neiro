@@ -32,6 +32,7 @@ class AutoTrackingWorker(private val context: Context, params: WorkerParameters)
         val auto = context.metroGraph<AutoTrackingGraph>().autoTracking
         when (auto.run()) {
             AutoTracking.Outcome.DONE -> Result.success()
+
             AutoTracking.Outcome.LATER -> {
                 val rest = auto.restsFor
                 if (rest > SOONEST) {
@@ -41,10 +42,12 @@ class AutoTrackingWorker(private val context: Context, params: WorkerParameters)
                     Result.retry()
                 }
             }
+
             AutoTracking.Outcome.MORE -> {
                 WORK.start(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
                 Result.success()
             }
+
             AutoTracking.Outcome.FAILED -> Result.failure()
         }
     }
@@ -70,7 +73,9 @@ class MetadataRefreshWorker(private val context: Context, params: WorkerParamete
                 WORK.start(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
                 Result.success()
             }
+
             AutoTracking.Outcome.LATER -> Result.retry()
+
             AutoTracking.Outcome.DONE, AutoTracking.Outcome.FAILED -> Result.success()
         }
     }

@@ -334,10 +334,7 @@ private class NestDrag {
 
 /** Saves the categories list: its nestings and order, in [CategoryParents]. */
 @Inject
-class CategoryNesting(
-    val parents: CategoryParents,
-    @AppCoroutineScope private val appScope: CoroutineScope,
-) {
+class CategoryNesting(val parents: CategoryParents, @AppCoroutineScope private val appScope: CoroutineScope) {
     private val saves = Mutex()
 
     /**

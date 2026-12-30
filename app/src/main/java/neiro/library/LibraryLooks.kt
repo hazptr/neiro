@@ -39,17 +39,12 @@ data class ViewLook(
 
 /** Mihon's include and exclude sets for the global update, as Mihon's settings keep them. */
 @Immutable
-data class ViewLooks(
-    val included: Set<Long> = emptySet(),
-    val excluded: Set<Long> = emptySet(),
-) {
+data class ViewLooks(val included: Set<Long> = emptySet(), val excluded: Set<Long> = emptySet()) {
     /** [viewId]'s look, with the running update's [progress] (by view id). */
-    fun of(viewId: Long, progress: Map<Long, Float>): ViewLook {
-        return ViewLook(
-            progress = progress[viewId],
-            paused = viewId != LibraryViews.ALL_ID && LibraryViewUpdate.paused(viewId, included, excluded),
-        )
-    }
+    fun of(viewId: Long, progress: Map<Long, Float>): ViewLook = ViewLook(
+        progress = progress[viewId],
+        paused = viewId != LibraryViews.ALL_ID && LibraryViewUpdate.paused(viewId, included, excluded),
+    )
 }
 
 /** The views a series in [categories] is in: All, each of them (the default one without any) and their parents. */

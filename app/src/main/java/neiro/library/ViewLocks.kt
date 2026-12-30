@@ -181,10 +181,7 @@ enum class LockChange {
  */
 @Inject
 @SingleIn(AppScope::class)
-class ViewLocks(
-    private val db: NeiroDb,
-    private val parents: CategoryParents,
-) {
+class ViewLocks(private val db: NeiroDb, private val parents: CategoryParents) {
     private val unlocked = MutableStateFlow(emptySet<Long>())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -253,7 +250,9 @@ class ViewLocks(
                 activity.toast(MR.strings.neiro_view_lock_unavailable)
                 return false
             }
+
             LockChange.Prompt -> if (!passes(activity, title)) return false
+
             LockChange.Allowed -> Unit
         }
         if (lock == ViewLock.Hidden) unlocked.update { it - categoryId }

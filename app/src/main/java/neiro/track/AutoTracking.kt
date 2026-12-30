@@ -455,9 +455,12 @@ class AutoTracking(
         }
         when {
             isDone -> Outcome.DONE
+
             // The next would begin with the same ones
             isLong && hasLinked -> Outcome.MORE
+
             vain.get() < TRIES -> Outcome.LATER
+
             else -> {
                 giveUp()
                 Outcome.FAILED
@@ -616,7 +619,9 @@ class AutoTracking(
         val link = when {
             // Nothing to link any more
             manga == null -> Link.Made
+
             tracker == null -> Link.Refused(Refusal.LoggedOut)
+
             else -> answerOf(tracker) {
                 val entry = finder.entry(tracker, pick.id) ?: return@answerOf Link.None
                 link(tracker, pick, entry, mangaId, { pick in picked.get()[mangaId].orEmpty() })
@@ -719,11 +724,10 @@ class AutoTracking(
      * Whether something was linked for the series [mangaId] since its page is open, or is about to be. Not once it was
      * put on another entry: taking that back would leave neither.
      */
-    fun canUndo(mangaId: Long): Flow<Boolean> =
-        combine(visits, pending(mangaId)) { visits, pending ->
-            val made = visits[mangaId]?.made
-            made != null && pending.none { it.isChange } && (made.isNotEmpty() || pending.isNotEmpty())
-        }.distinctUntilChanged()
+    fun canUndo(mangaId: Long): Flow<Boolean> = combine(visits, pending(mangaId)) { visits, pending ->
+        val made = visits[mangaId]?.made
+        made != null && pending.none { it.isChange } && (made.isNotEmpty() || pending.isNotEmpty())
+    }.distinctUntilChanged()
 
     /**
      * Takes back what was linked for [manga] since its page is open, and what is about to be: entries that are new on

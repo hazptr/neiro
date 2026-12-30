@@ -378,25 +378,23 @@ private fun unopened(open: List<Pair<Tray<*>, Int>>, index: Int, span: Int, coun
 
 /** A list item's part in the shuffle: it glides to its place, over those that enter, and fades when it leaves. */
 @Composable
-private fun LazyItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier =
-    Modifier
-        .zIndex(remember { shuffle.layer })
-        .animateItem(
-            fadeInSpec = motion.comes.takeIf { shuffle.isOn },
-            placementSpec = if (glides) motion.slide() else null,
-            fadeOutSpec = motion.goes,
-        )
+private fun LazyItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier = Modifier
+    .zIndex(remember { shuffle.layer })
+    .animateItem(
+        fadeInSpec = motion.comes.takeIf { shuffle.isOn },
+        placementSpec = if (glides) motion.slide() else null,
+        fadeOutSpec = motion.goes,
+    )
 
 /** A grid item's part in the shuffle, as [shuffled] for lists. */
 @Composable
-private fun LazyGridItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier =
-    Modifier
-        .zIndex(remember { shuffle.layer })
-        .animateItem(
-            fadeInSpec = motion.comes.takeIf { shuffle.isOn },
-            placementSpec = if (glides) motion.slide() else null,
-            fadeOutSpec = motion.goes,
-        )
+private fun LazyGridItemScope.shuffled(shuffle: ViewShuffle, motion: LookMotion, glides: Boolean): Modifier = Modifier
+    .zIndex(remember { shuffle.layer })
+    .animateItem(
+        fadeInSpec = motion.comes.takeIf { shuffle.isOn },
+        placementSpec = if (glides) motion.slide() else null,
+        fadeOutSpec = motion.goes,
+    )
 
 /** [count] series in runs of [series], with a [tray] after the row, [span] across, of each one that is [open]. */
 internal inline fun <T> withTrays(

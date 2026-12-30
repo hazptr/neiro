@@ -26,10 +26,8 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  */
 @Inject
 @SingleIn(AppScope::class)
-class AnimePlanet(
-    dependencies: TrackerDependencies,
-    json: Json,
-) : BaseTracker(ID, "Anime-Planet", dependencies),
+class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
+    BaseTracker(ID, "Anime-Planet", dependencies),
     DeletableTracker {
 
     companion object {

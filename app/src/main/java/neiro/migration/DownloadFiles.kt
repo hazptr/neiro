@@ -427,7 +427,9 @@ class DownloadFiles(
         if (provider.getMangaDirName(ref.series) != ref.series) return downloadCache.invalidateCache()
         val dir = when (val at = fs.folder(ref)) {
             is FolderAt.At -> UniFile.fromUri(context, android.net.Uri.parse(at.uri))
+
             FolderAt.Missing -> null
+
             // Dropped from the cache, its chapters would count as not downloaded, and a refresh would delete their rows
             FolderAt.Failed -> return
         }

@@ -8,10 +8,7 @@ import tachiyomi.domain.chapter.model.Chapter
  * ([ticked]; the order they are tried in), and for each row (by id) the chapter picked in Which chapter? ([picks];
  * absent: Leave).
  */
-data class SheetChoices(
-    val ticked: Map<String, List<String>> = emptyMap(),
-    val picks: Map<Long, Long> = emptyMap(),
-) {
+data class SheetChoices(val ticked: Map<String, List<String>> = emptyMap(), val picks: Map<Long, Long> = emptyMap()) {
     /** Ticks or unticks [candidate]; a new tick goes last, [SeriesSheet.toggle] puts it in row order. */
     fun toggle(oldKey: String, candidate: String): SheetChoices {
         val now = ticked[oldKey].orEmpty()

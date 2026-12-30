@@ -225,11 +225,7 @@ class TrackFinder(
      * The ids of [manga] on [wanted]: those of [sourceIds], then those the catalog has for them, or [byLinked] for the
      * entries the user linked.
      */
-    suspend fun ids(
-        manga: Manga,
-        wanted: Set<MangaTracker>,
-        byLinked: Boolean = false,
-    ): Map<MangaTracker, String> {
+    suspend fun ids(manga: Manga, wanted: Set<MangaTracker>, byLinked: Boolean = false): Map<MangaTracker, String> {
         val linked = linked(manga)
         val named = named(manga, linked)
         if (!asksCatalog || wanted.none { it !in named && it in MangaBakaCatalog.TRACKERS }) return named
@@ -237,10 +233,9 @@ class TrackFinder(
     }
 
     /** The ids the source of [manga] names. */
-    fun named(manga: Manga): Map<MangaTracker, String> =
-        manga.trackers.mapValues { (site, id) ->
-            MangaBakaCatalog.idOn(site, id.trim())
-        }.filter { (site, id) -> isId(site, id) }
+    fun named(manga: Manga): Map<MangaTracker, String> = manga.trackers.mapValues { (site, id) ->
+        MangaBakaCatalog.idOn(site, id.trim())
+    }.filter { (site, id) -> isId(site, id) }
 
     /**
      * Those of [named] that count: none once the user linked another entry than the source names, as the source takes it

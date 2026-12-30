@@ -39,10 +39,7 @@ sealed interface MatchOutcome {
  * The groups picked for gaps: for an old group (by [DownloadMatcher.oldKey]), the series' groups to try, in order, when
  * its own group has no upload of a chapter ([fallbacks]); the old groups left as they are ([left]).
  */
-data class GroupAnswers(
-    val fallbacks: Map<String, List<String>> = emptyMap(),
-    val left: Set<String> = emptySet(),
-) {
+data class GroupAnswers(val fallbacks: Map<String, List<String>> = emptyMap(), val left: Set<String> = emptySet()) {
     fun fallback(oldKey: String, targetKey: String): GroupAnswers =
         copy(fallbacks = fallbacks + (oldKey to (fallbacks[oldKey].orEmpty() + targetKey)))
 
@@ -136,9 +133,8 @@ object DownloadMatcher {
         ChapterIdentity.groupKeys(chapter).sorted().joinToString(" & ").ifEmpty { NO_GROUP }
 
     /** [ChapterIdentity.groupKeys], with [NO_GROUP] for a chapter that credits none. */
-    private fun groupKeys(
-        chapter: Chapter,
-    ): Set<String> = ChapterIdentity.groupKeys(chapter).ifEmpty { setOf(NO_GROUP) }
+    private fun groupKeys(chapter: Chapter): Set<String> =
+        ChapterIdentity.groupKeys(chapter).ifEmpty { setOf(NO_GROUP) }
 
     /** The display name of old group [key] in [old], as the source spells it; null for no group. */
     internal fun oldName(key: String, old: List<Chapter>): String? =
@@ -241,7 +237,9 @@ object DownloadMatcher {
             val alike = when {
                 chapter.isRecognizedNumber -> fits.filter { normalizedName(it.name) == name }
                     .ifEmpty { fits.filter { looksLike(chapter, it, input.targetWords.getValue(it.id)) } }
+
                 fits.size == 1 && (oldKey(chapter) to name) !in sharedNames -> fits
+
                 else -> emptyList()
             }
             if (alike.isEmpty()) return suggest(chapter, fits)
@@ -282,11 +280,14 @@ object DownloadMatcher {
             val unsure = suggested[chapter.id]
             outcomes[chapter.id] = when {
                 unsure != null -> MatchOutcome.Stay(StayReason.UNSURE, unsure.toList())
+
                 index.sameChapter(chapter).none { sameEdition(chapter, it, input) } ->
                     MatchOutcome.Stay(StayReason.NO_CHAPTER)
+
                 // Another group's upload of it is downloaded: the series has the chapter, nothing to ask
                 index.sameChapter(chapter).any { sameEdition(chapter, it, input) && it.id in input.targetDownloaded } ->
                     MatchOutcome.Stay(StayReason.DOWNLOADED)
+
                 else -> MatchOutcome.Stay(StayReason.OTHER_GROUP)
             }
         }

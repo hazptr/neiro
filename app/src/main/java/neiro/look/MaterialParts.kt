@@ -82,15 +82,14 @@ internal object MaterialParts : AppLookParts() {
     )
 
     @Composable
-    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
-        NamedCover(
-            cover = cover,
-            title = title,
-            modifier = modifier,
-            shape = MaterialTheme.shapes.small,
-            style = { MaterialTheme.typography.titleSmall },
-            ground = MaterialTheme.colorScheme.surfaceVariant,
-        )
+    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) = NamedCover(
+        cover = cover,
+        title = title,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        style = { MaterialTheme.typography.titleSmall },
+        ground = MaterialTheme.colorScheme.surfaceVariant,
+    )
 
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) =
@@ -322,12 +321,8 @@ internal object MaterialParts : AppLookParts() {
         .padding(horizontal = 12.dp, vertical = 4.dp)
 
     @Composable
-    override fun seriesLink(
-        label: String,
-        onClick: () -> Unit,
-        modifier: Modifier,
-        leading: @Composable () -> Unit,
-    ) = MaterialSeriesLink(label, onClick, modifier, leading)
+    override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier, leading: @Composable () -> Unit) =
+        MaterialSeriesLink(label, onClick, modifier, leading)
 
     override fun tick() = Tick(Offset(5.4f, 12f), Offset(9.6f, 16.1f), Offset(18.5f, 7.2f), wide = 2f)
 
@@ -359,8 +354,7 @@ internal object MaterialParts : AppLookParts() {
 
     /** What floats over a page's foot. */
     @Composable
-    private fun pill() =
-        Modifier.shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    private fun pill() = Modifier.shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
 
     @Composable
     override fun barStyle(metrics: BarMetrics) = BarStyle(

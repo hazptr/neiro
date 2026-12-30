@@ -144,10 +144,12 @@ internal object CutParts : LookParts() {
     override fun mark(mark: LookMark, onClick: (() -> Unit)?, modifier: Modifier, enabled: Boolean): Boolean {
         val touch = when {
             onClick == null -> Modifier
+
             mark.isChoice ->
                 Modifier
                     .minimumInteractiveComponentSize()
                     .selectable(mark.isOn, null, null, enabled, Role.RadioButton, onClick)
+
             else ->
                 Modifier
                     .minimumInteractiveComponentSize()
@@ -227,12 +229,7 @@ internal object CutParts : LookParts() {
     }
 
     @Composable
-    override fun tabs(
-        tabs: List<String>,
-        pager: PagerState,
-        onSelect: (Int) -> Unit,
-        modifier: Modifier,
-    ): Boolean {
+    override fun tabs(tabs: List<String>, pager: PagerState, onSelect: (Int) -> Unit, modifier: Modifier): Boolean {
         val selected = pager.targetPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
         CutStrip(tabs, selected, onSelect, modifier.padding(horizontal = PageMargin, vertical = 4.dp))
         return true
@@ -580,12 +577,7 @@ internal object CutParts : LookParts() {
     }
 
     @Composable
-    override fun segments(
-        labels: List<String>,
-        selected: Int,
-        onSelect: (Int) -> Unit,
-        modifier: Modifier,
-    ): Boolean {
+    override fun segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier): Boolean {
         CutStrip(labels, selected, onSelect, modifier, Role.RadioButton)
         return true
     }
@@ -673,8 +665,7 @@ internal object CutParts : LookParts() {
         )
     }
 
-    override fun toastLeaving(gone: () -> Float): Modifier =
-        Modifier.drawWithContent { sunk(gone()) }.graphicsLayer {}
+    override fun toastLeaving(gone: () -> Float): Modifier = Modifier.drawWithContent { sunk(gone()) }.graphicsLayer {}
 
     @Composable
     override fun floatingButton(

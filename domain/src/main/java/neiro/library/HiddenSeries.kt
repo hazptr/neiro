@@ -27,11 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 object HiddenSeries {
 
-    private class Sets(
-        val hidden: Set<Long>,
-        val locked: Set<Long>,
-        val hiddenKeys: Set<SeriesKey>,
-    )
+    private class Sets(val hidden: Set<Long>, val locked: Set<Long>, val hiddenKeys: Set<SeriesKey>)
 
     private val state = MutableStateFlow<Sets?>(null)
 
@@ -50,11 +46,7 @@ object HiddenSeries {
      * Publishes the series [hidden] now, the series of every locked view, [locked] ([hidden] is a subset), and
      * [hidden] by source and url, [hiddenKeys].
      */
-    fun publish(
-        hidden: Set<Long>,
-        locked: Set<Long>,
-        hiddenKeys: Set<SeriesKey> = emptySet(),
-    ) {
+    fun publish(hidden: Set<Long>, locked: Set<Long>, hiddenKeys: Set<SeriesKey> = emptySet()) {
         state.value = Sets(hidden, locked, hiddenKeys)
     }
 

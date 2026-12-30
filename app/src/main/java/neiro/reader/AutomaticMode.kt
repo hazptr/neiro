@@ -68,8 +68,7 @@ class AutomaticMode(
     }
 
     /** Whether the shape of [manga]'s pages counts and nobody has looked yet. */
-    fun needsShape(manga: Manga): Boolean =
-        isOn && manga.preferredReadingMode == null && shapeOf(manga) == null
+    fun needsShape(manga: Manga): Boolean = isOn && manga.preferredReadingMode == null && shapeOf(manga) == null
 
     /** Keeps [shape], so that only the first opening of [manga] can change its mode. */
     fun remember(manga: Manga, shape: PageShape) {

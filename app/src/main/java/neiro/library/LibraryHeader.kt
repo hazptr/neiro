@@ -248,7 +248,9 @@ private fun ActiveFiltersChip(enabled: Boolean) {
             is FilterLabel.Res -> stringResource(label.res).let { name ->
                 if (filter.excluded) name.replaceFirstChar { it.lowercase() } else name
             }
+
             is FilterLabel.Name -> label.name
+
             is FilterLabel.Language -> languageName(label.tag, appLocale())
         }
         if (filter.excluded) stringResource(MR.strings.neiro_library_filter_not, name) else name

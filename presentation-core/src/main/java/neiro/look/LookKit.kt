@@ -70,6 +70,7 @@ private fun ImageVector.Builder.addPaths(group: VectorGroup) {
     group.forEach { node ->
         when (node) {
             is VectorGroup -> addPaths(node)
+
             is VectorPath -> {
                 val _ = addPath(node.pathData, node.pathFillType, fill = node.fill)
             }

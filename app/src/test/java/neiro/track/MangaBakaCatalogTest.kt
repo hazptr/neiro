@@ -41,7 +41,8 @@ class MangaBakaCatalogTest {
         Json { ignoreUnknownKeys = true },
     )
 
-    private fun entry(id: Int, merged: Int? = null) = """{"id":$id,"type":"manga","state":"active","merged_with":$merged,
+    private fun entry(id: Int, merged: Int? = null) =
+        """{"id":$id,"type":"manga","state":"active","merged_with":$merged,
         "source":{"anilist":{"id":5,"rating":9.1},"anime_planet":{"id":"harbour"},"kitsu":{"id":null},
         "manga_updates":{"id":"pb8uwds"},"my_anime_list":null}}"""
 

@@ -46,7 +46,9 @@ private data class RevealElement(private val how: Reveal, private val withWindow
     }
 }
 
-private class RevealNode(var how: Reveal, private val withWindow: Boolean) : Modifier.Node(), DrawModifierNode {
+private class RevealNode(var how: Reveal, private val withWindow: Boolean) :
+    Modifier.Node(),
+    DrawModifierNode {
     private var spent = NOT_DRAWN
 
     override fun ContentDrawScope.draw() {

@@ -76,8 +76,7 @@ private fun chapterLine(series: HomeSeries): List<String> {
 }
 
 /** [parts] in one line, then without the last of them, and so on. */
-internal fun shorter(parts: List<String>): List<String> =
-    parts.indices.reversed().map { parts.take(it + 1).dotted() }
+internal fun shorter(parts: List<String>): List<String> = parts.indices.reversed().map { parts.take(it + 1).dotted() }
 
 /** "3 weeks ago" */
 @Composable

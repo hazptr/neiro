@@ -226,7 +226,9 @@ class BrowseFilters(
                 val content = SearchContent(newQuery, tree.saved())
                 searchWith(newQuery, tree, savedId = within.id.takeIf { content.matches(within) }, withinId = within.id)
             }
+
             listing is Listing.Search -> searchWithCurrentFilters(listing, newQuery)
+
             else -> searchWithDefault(newQuery)
         }
     }
@@ -322,15 +324,13 @@ class BrowseFilters(
         }
     }
 
-    private suspend fun awaitDefault(): SavedSearch? {
-        return try {
-            withContext(Dispatchers.IO) { store.getDefault(sourceId) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to get the default saved filters" }
-            null
-        }
+    private suspend fun awaitDefault(): SavedSearch? = try {
+        withContext(Dispatchers.IO) { store.getDefault(sourceId) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.ERROR, e) { "Failed to get the default saved filters" }
+        null
     }
 
     private suspend fun loadDefault(default: SavedSearch?): Pair<FilterTree, Boolean>? {
@@ -461,11 +461,13 @@ class BrowseFilters(
         val current = state.value
         when (id) {
             current.appliedSavedId -> searchWith(content.query, tree, id)
+
             current.withinSavedId -> {
                 val query = (current.listing as? Listing.Search)?.query
                 val exact = SearchContent(query, content.filters).query == content.query
                 searchWith(query, tree, savedId = id.takeIf { exact }, withinId = id)
             }
+
             else -> {
                 markAppliedIfShown(tree, id)
                 return
@@ -634,10 +636,8 @@ class BrowseFilters(
     class SearchContent(query: String?, val filters: List<SavedFilter>) {
         val query = query?.takeIf { it.isNotBlank() }
 
-        fun matches(savedSearch: SavedSearch): Boolean {
-            return query == savedSearch.query?.takeIf { it.isNotBlank() } &&
-                SavedFilters.sameValues(filters, savedSearch.filters)
-        }
+        fun matches(savedSearch: SavedSearch): Boolean = query == savedSearch.query?.takeIf { it.isNotBlank() } &&
+            SavedFilters.sameValues(filters, savedSearch.filters)
     }
 
     enum class SaveResult { Saved, NameTaken, Failed }

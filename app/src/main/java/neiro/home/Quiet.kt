@@ -110,12 +110,7 @@ internal class Quiet(
 
 /** The [Quiet] of the tabs' [pages]; none while [isBusy] or a window is over them. */
 @Composable
-internal fun rememberQuiet(
-    pages: List<TopLevelRoute>,
-    state: PagerState,
-    turn: TabTurn,
-    isBusy: Boolean,
-): Quiet {
+internal fun rememberQuiet(pages: List<TopLevelRoute>, state: PagerState, turn: TabTurn, isBusy: Boolean): Quiet {
     val app = LocalLifecycleOwner.current.lifecycle
     val window = LocalWindowInfo.current
     val latestPages by rememberUpdatedState(pages)

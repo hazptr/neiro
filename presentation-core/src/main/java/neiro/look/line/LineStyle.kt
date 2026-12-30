@@ -37,6 +37,7 @@ internal object LineStyle : LookStyle() {
             accent = Color(0xFF5FD3C0),
             onAccent = Color(0xFF00201B),
         )
+
         dark -> LookColors(
             bg = Color(0xFF101615),
             ink = Color(0xFFE9F0EE),
@@ -45,6 +46,7 @@ internal object LineStyle : LookStyle() {
             accent = Color(0xFF5FD3C0),
             onAccent = Color(0xFF00201B),
         )
+
         else -> LookColors(
             bg = Color(0xFFF5F8F7),
             ink = Color(0xFF14211F),

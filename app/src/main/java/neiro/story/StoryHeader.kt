@@ -420,11 +420,7 @@ private fun headerParts(facts: HeaderFacts, about: Modifier): List<HeaderPart> {
 
 /** What there is to read, always under the cover: beside it, it is a wall of words. About has what a phone leaves out. */
 @Composable
-private fun headerTexts(
-    facts: HeaderFacts,
-    isPane: Boolean,
-    about: Modifier,
-): List<@Composable () -> Unit> {
+private fun headerTexts(facts: HeaderFacts, isPane: Boolean, about: Modifier): List<@Composable () -> Unit> {
     val sides = Modifier.padding(horizontal = appLook.margin)
     return buildList {
         if (facts.tags.isNotEmpty()) add { Quiet(facts.tags, sides, maxLines = if (isPane) 2 else 1) }

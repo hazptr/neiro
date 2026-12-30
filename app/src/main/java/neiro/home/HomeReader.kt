@@ -98,7 +98,9 @@ object HomeReader {
         when {
             page == null ->
                 context.startActivity(ReaderActivity.newIntent(context, series.mangaId, series.chapterId))
+
             image != null -> open(context, page, image)
+
             else -> openAt(context, page.mangaId, page.chapterId, page.page, page.top)
         }
     }
@@ -138,10 +140,8 @@ object HomeReader {
     }
 
     /** One open reader. */
-    private class Session(
-        private val activity: ReaderActivity,
-        private val viewer: () -> Viewer?,
-    ) : DefaultLifecycleObserver {
+    private class Session(private val activity: ReaderActivity, private val viewer: () -> Viewer?) :
+        DefaultLifecycleObserver {
 
         private val graph = activity.metroGraph<HomeReaderGraph>()
         private val viewModel = activity.viewModel
@@ -245,13 +245,7 @@ object HomeReader {
             secureScreen = graph.securityPreferences.secureScreen.get(),
         )
 
-        private suspend fun store(
-            manga: Manga,
-            chapter: Chapter,
-            read: ReadMark,
-            shot: PageShot,
-            onKept: () -> Unit,
-        ) {
+        private suspend fun store(manga: Manga, chapter: Chapter, read: ReadMark, shot: PageShot, onKept: () -> Unit) {
             try {
                 val pages = graph.savedPages
                 // A chapter only opened, or one far ahead: the picture of where the user is stays
@@ -345,9 +339,12 @@ object HomeReader {
                 if (chapter != null && chapter.chapter.id == chapterId && current != null) {
                     val done = when (current) {
                         is WebtoonViewer -> restoreStrip(current, chapter, top)
+
                         is PagerViewer -> (0 until current.pager.childCount).map(current.pager::getChildAt)
                             .any { it is PagerPageHolder && it.left == current.pager.scrollX && PageShot.hasImage(it) }
+
                         is WebGpuViewer -> restoreSurface(current, chapter, top)
+
                         else -> true
                     }
                     if (done) return

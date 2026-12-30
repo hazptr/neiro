@@ -929,11 +929,10 @@ object NotOnSource {
         chapters: List<T>,
         isMarked: (T) -> Boolean,
         isDownloaded: (T) -> Boolean,
-    ): List<Pair<T, Boolean>> =
-        chapters.mapNotNull { chapter ->
-            val marked = isMarked(chapter)
-            if (marked || isDownloaded(chapter)) chapter to marked else null
-        }
+    ): List<Pair<T, Boolean>> = chapters.mapNotNull { chapter ->
+        val marked = isMarked(chapter)
+        if (marked || isDownloaded(chapter)) chapter to marked else null
+    }
 
     /** As [deleting], for [manga]'s [chapters] with [marked] URLs, by the download cache. */
     fun deleting(manga: Manga, chapters: List<Chapter>, marked: Set<String>): List<Pair<Chapter, Boolean>> {

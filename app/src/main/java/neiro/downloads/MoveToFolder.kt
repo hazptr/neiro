@@ -241,7 +241,9 @@ internal class MoveToFolder(
             there != null && !isOurs && identity.weight > 0 && identity(to, there).weight == 0L -> {
                 replace(uri, node.name, to, there, path, identity)
             }
+
             there != null && !isOurs -> record.put(path, MoveRecord.Entry(ours = false, identity))
+
             there == null || known?.identity != identity || identity(to, there) != identity ->
                 replace(uri, node.name, to, there, path, identity)
         }

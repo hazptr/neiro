@@ -283,23 +283,22 @@ fun historyHeader(
     selecting: Boolean,
     onSearch: (String?) -> Unit,
     onDialog: (HistoryViewModel.Dialog) -> Unit,
-): Boolean =
-    wordsHeader(covered = selecting) {
-        AppBarActions(
-            listOf(
-                AppBar.Action(
-                    title = stringResource(MR.strings.action_search),
-                    icon = lookIcon(LookIcon.SEARCH, MaterialSymbols.Rounded.Search),
-                    onClick = { onSearch("") },
-                ),
-                AppBar.Action(
-                    title = stringResource(MR.strings.pref_clear_history),
-                    icon = MaterialSymbols.Rounded.DeleteSweep,
-                    onClick = { onDialog(HistoryViewModel.Dialog.DeleteAll) },
-                ),
+): Boolean = wordsHeader(covered = selecting) {
+    AppBarActions(
+        listOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.action_search),
+                icon = lookIcon(LookIcon.SEARCH, MaterialSymbols.Rounded.Search),
+                onClick = { onSearch("") },
             ),
-        )
-    }
+            AppBar.Action(
+                title = stringResource(MR.strings.pref_clear_history),
+                icon = MaterialSymbols.Rounded.DeleteSweep,
+                onClick = { onDialog(HistoryViewModel.Dialog.DeleteAll) },
+            ),
+        ),
+    )
+}
 
 /** On the top bar of one of the lists: it goes with that, on Home and as a tab. */
 @Composable

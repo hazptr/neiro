@@ -74,6 +74,7 @@ internal fun ExtensionTile(extension: Extension, modifier: Modifier = Modifier, 
     val screen = LocalContext.current.resources.displayMetrics.densityDpi
     val model = when (extension) {
         is Extension.Available -> extension.iconUrl
+
         is Extension.Installed ->
             InstalledExtensionIcon(extension.pkgName, extension.versionCode, max(density, screen))
     }

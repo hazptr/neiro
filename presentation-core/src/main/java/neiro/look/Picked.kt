@@ -39,13 +39,12 @@ fun pickMark(drawMs: Int, isCutBack: Boolean = false, draw: DrawScope.(seen: Flo
     }
 
 /** A mark over the content. */
-fun overMark(drawMs: Int, draw: DrawScope.(seen: Float, drawn: Float) -> Unit): PickMark =
-    object : PickMark(drawMs) {
-        override fun ContentDrawScope.draw(seen: Float, drawn: Float) {
-            drawContent()
-            draw(this, seen, drawn)
-        }
+fun overMark(drawMs: Int, draw: DrawScope.(seen: Float, drawn: Float) -> Unit): PickMark = object : PickMark(drawMs) {
+    override fun ContentDrawScope.draw(seen: Float, drawn: Float) {
+        drawContent()
+        draw(this, seen, drawn)
     }
+}
 
 /** Marks a list's row while it [isPicked]. */
 @Composable

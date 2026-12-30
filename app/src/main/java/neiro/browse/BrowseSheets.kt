@@ -297,18 +297,13 @@ private fun LanguageText(name: String, facts: List<String>, modifier: Modifier) 
 }
 
 @Composable
-private fun sourceCount(count: Int) =
-    pluralStringResource(MR.plurals.neiro_browse_source_count, count, grouped(count))
+private fun sourceCount(count: Int) = pluralStringResource(MR.plurals.neiro_browse_source_count, count, grouped(count))
 
 private const val SEARCH_LANGUAGES_FROM = 12
 
 /** Mihon's warning before trusting an extension, with its note for one its store no longer lists. */
 @Composable
-internal fun ExtensionTrustDialog(
-    isObsolete: Boolean,
-    onClickConfirm: () -> Unit,
-    onDismissRequest: () -> Unit,
-) {
+internal fun ExtensionTrustDialog(isObsolete: Boolean, onClickConfirm: () -> Unit, onDismissRequest: () -> Unit) {
     AlertDialog(
         title = { Text(text = stringResource(MR.strings.untrusted_extension)) },
         text = {

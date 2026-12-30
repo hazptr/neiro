@@ -375,6 +375,7 @@ internal fun StoryLineRow(story: Story, line: StoryLine) {
     val rail = Rail(above = true, below = true, mark = RailMark.GAP, isAtEnd = story.isAtEnd)
     when (line) {
         is StoryLine.Volume -> VolumeLine(story, line)
+
         is StoryLine.Missing -> ListLine(
             rail = rail,
             number = line.first?.toString()?.localDigits(),
@@ -382,6 +383,7 @@ internal fun StoryLineRow(story: Story, line: StoryLine) {
             onClickLabel = stringResource(MR.strings.action_global_search),
             onClick = { story.actions.onSearch(story.manga.title, true) },
         )
+
         is StoryLine.Hidden -> {
             val numbers = line.chapters.map { formatChapterNumber(it.chapterNumber) }
             val isBlocked = line.groups.all { ChapterUploads.normalized(it) in story.sheet.first.blocked }

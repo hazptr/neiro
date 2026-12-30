@@ -23,12 +23,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * filters, named [filteredBy].
  */
 @Composable
-fun FilteredTitle(
-    text: String,
-    filteredBy: String?,
-    style: TextStyle,
-    maxLines: Int = Int.MAX_VALUE,
-) {
+fun FilteredTitle(text: String, filteredBy: String?, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = text,

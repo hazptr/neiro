@@ -24,11 +24,14 @@ internal object ChapterUploadsLegacyPreferences {
             if (value !is String) return@forEach
             when {
                 key == PREFERRED_KEY -> lists[ChapterUploadsPreferences.PREFERRED_KEY] = commaSeparated(value)
+
                 key == BLOCKED_KEY -> sets[ChapterUploadsPreferences.BLOCKED_KEY] = commaSeparated(value).toSet()
+
                 key.startsWith(TITLE_ORDER_PREFIX) -> {
                     val titleKey = key.removePrefix(TITLE_ORDER_PREFIX)
                     lists[ChapterUploadsPreferences.titleOrderKey(titleKey)] = value.lines().filter { it.isNotBlank() }
                 }
+
                 else -> return@forEach
             }
             old += key

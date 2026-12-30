@@ -13,9 +13,7 @@ object SavedFilters {
     /**
      * The values of [filters], read while the list is fresh from the source.
      */
-    fun defaults(filters: FilterList): Defaults {
-        return Defaults(filters.slots().associate { it.key to it.toSavedFilter() })
-    }
+    fun defaults(filters: FilterList): Defaults = Defaults(filters.slots().associate { it.key to it.toSavedFilter() })
 
     /**
      * Where each filter of [filters] sits, for [diff] to read its values from as they change. Good until the list is
@@ -59,9 +57,8 @@ object SavedFilters {
      * Whether [a] and [b] set the same filters to the same values, in any order and comparing selections by label
      * only, so a source moving its options doesn't tell them apart.
      */
-    fun sameValues(a: List<SavedFilter>, b: List<SavedFilter>): Boolean {
-        return a.mapTo(HashSet()) { it.withoutIndex() } == b.mapTo(HashSet()) { it.withoutIndex() }
-    }
+    fun sameValues(a: List<SavedFilter>, b: List<SavedFilter>): Boolean =
+        a.mapTo(HashSet()) { it.withoutIndex() } == b.mapTo(HashSet()) { it.withoutIndex() }
 
     /**
      * Sets the filters in [index], a fresh list from the source, to the values in [saved].
@@ -88,16 +85,12 @@ object SavedFilters {
         return true
     }
 
-    fun encode(saved: List<SavedFilter>): String {
-        return json.encodeToString(saved)
-    }
+    fun encode(saved: List<SavedFilter>): String = json.encodeToString(saved)
 
     /**
      * @throws IllegalArgumentException if [string] isn't a list of saved filters this app reads.
      */
-    fun decode(string: String): List<SavedFilter> {
-        return json.decodeFromString(string)
-    }
+    fun decode(string: String): List<SavedFilter> = json.decodeFromString(string)
 
     /**
      * @property labels the options of a select or sort, read once as an extension's options may build them each time.
@@ -114,10 +107,14 @@ object SavedFilters {
             val occurrence = key.occurrence
             return when (filter) {
                 is Filter.CheckBox -> SavedFilter.CheckBox(path, occurrence, filter.state)
+
                 is Filter.TriState -> SavedFilter.TriState(path, occurrence, filter.state)
+
                 is Filter.Text -> SavedFilter.Text(path, occurrence, filter.state)
+
                 is Filter.Select<*> -> labels!!.getOrNull(filter.state)
                     ?.let { SavedFilter.Select(path, occurrence, it, filter.state) }
+
                 is Filter.Sort -> {
                     val selection = filter.state?.let { state ->
                         val label = labels!!.getOrNull(state.index) ?: return null
@@ -125,6 +122,7 @@ object SavedFilters {
                     }
                     SavedFilter.Sort(path, occurrence, selection)
                 }
+
                 else -> null
             }
         }
@@ -134,10 +132,13 @@ object SavedFilters {
          */
         fun fits(saved: SavedFilter): Boolean = when (filter) {
             is Filter.CheckBox, is Filter.TriState, is Filter.Text -> true
+
             is Filter.Select<*> -> indexOfOption(labels!!, (saved as SavedFilter.Select).value, saved.index) != null
+
             is Filter.Sort -> (saved as SavedFilter.Sort).value
                 ?.let { indexOfOption(labels!!, it.label, it.index) != null }
                 ?: true
+
             else -> false
         }
 
@@ -147,12 +148,16 @@ object SavedFilters {
         fun setTo(saved: SavedFilter): Boolean {
             when (val filter = filter) {
                 is Filter.CheckBox -> filter.state = (saved as SavedFilter.CheckBox).value
+
                 is Filter.TriState -> filter.state = (saved as SavedFilter.TriState).value
+
                 is Filter.Text -> filter.state = (saved as SavedFilter.Text).value
+
                 is Filter.Select<*> -> {
                     saved as SavedFilter.Select
                     filter.state = indexOfOption(labels!!, saved.value, saved.index) ?: return false
                 }
+
                 is Filter.Sort -> {
                     val selection = (saved as SavedFilter.Sort).value
                     filter.state = selection?.let {
@@ -160,6 +165,7 @@ object SavedFilters {
                         Filter.Sort.Selection(index, it.ascending)
                     }
                 }
+
                 else -> return false
             }
             return true

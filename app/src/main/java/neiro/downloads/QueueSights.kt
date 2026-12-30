@@ -59,8 +59,10 @@ val QueueStatus.needsResume: Boolean
 /** This, for the [pending] and [failed] chapters in sight: the whole queue may have others. */
 internal fun QueueStatus.seen(pending: Int, failed: Int): QueueStatus = when {
     pending == 0 -> if (failed == 0) QueueStatus.Empty else QueueStatus.Failed
+
     // The queue is ahead of its status for a moment
     this == QueueStatus.Empty || this == QueueStatus.Failed -> QueueStatus.Running
+
     else -> this
 }
 

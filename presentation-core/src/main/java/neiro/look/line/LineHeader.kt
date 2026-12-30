@@ -66,8 +66,10 @@ internal fun LineHeader(
     val line = {
         val shown = when {
             isActionMode -> 1f
+
             // A bar that fades in over its page has its line with it
             scrollBehavior == null -> backgroundColor?.alpha ?: 0f
+
             else -> scrolled()
         }
         val color = if (isActionMode) colors.accent else colors.rule

@@ -153,7 +153,6 @@ internal fun ChoiceRow(
 
 /** [chapter]'s groups as the source credits them, or No group. */
 @Composable
-internal fun groupLabel(chapter: Chapter): String =
-    chapter.scanlators.joinToString(" & ").ifBlank {
-        stringResource(MR.strings.neiro_match_no_group)
-    }
+internal fun groupLabel(chapter: Chapter): String = chapter.scanlators.joinToString(" & ").ifBlank {
+    stringResource(MR.strings.neiro_match_no_group)
+}

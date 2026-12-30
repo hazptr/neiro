@@ -24,13 +24,12 @@ class CountReadTest {
         )
     }
 
-    private suspend fun readAt(chapter: Long, series: Long, at: Long?) =
-        t.exec(
-            "INSERT INTO history(manga_id, chapter_id, read_at, read_duration) VALUES (?, ?, ?, 0)",
-            series,
-            chapter,
-            at,
-        )
+    private suspend fun readAt(chapter: Long, series: Long, at: Long?) = t.exec(
+        "INSERT INTO history(manga_id, chapter_id, read_at, read_duration) VALUES (?, ?, ?, 0)",
+        series,
+        chapter,
+        at,
+    )
 
     @Test
     fun `counts the series read, in the library or not, without a blocked group's chapters`(): Unit = runBlocking {

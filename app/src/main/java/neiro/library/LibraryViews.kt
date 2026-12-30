@@ -159,10 +159,7 @@ class LibraryViews(
     }
 
     /** The library's series ids by category, [grouped] from [categories], as views ([compose]). */
-    fun build(
-        grouped: Map<Category, List<Long>>,
-        categories: List<Category>,
-    ): Map<Category, List<Long>> {
+    fun build(grouped: Map<Category, List<Long>>, categories: List<Category>): Map<Category, List<Long>> {
         val parents = (categories as? ViewCategories)?.parents.orEmpty()
         nestingState.value = parents
         return compose(grouped, parents).also { viewsState.value = it.keys.toList() }
@@ -273,9 +270,11 @@ class LibraryViews(
             return grouped.mapValues { (category, ids) ->
                 when (category.id) {
                     ALL_ID -> grouped.values.flatMapTo(LinkedHashSet()) { it }.toList()
+
                     in children -> LinkedHashSet(ids).apply {
                         children.getValue(category.id).forEach { addAll(grouped[byId.getValue(it)].orEmpty()) }
                     }.toList()
+
                     else -> ids
                 }
             }
@@ -327,10 +326,8 @@ class LibraryViews(
 data class ViewNode(val view: Category, val children: List<Category>)
 
 /** The library's categories, All first, with [parents] (parent id by child id). */
-class ViewCategories(
-    private val categories: List<Category>,
-    val parents: Map<Long, Long>,
-) : List<Category> by categories {
+class ViewCategories(private val categories: List<Category>, val parents: Map<Long, Long>) :
+    List<Category> by categories {
 
     override fun equals(other: Any?): Boolean =
         other is ViewCategories && categories == other.categories && parents == other.parents

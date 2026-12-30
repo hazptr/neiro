@@ -231,28 +231,26 @@ class MetadataRefresh(
     fun forget() = synchronized(kept) { if (kept.get().isOver) kept.set(RefreshRun()) }
 
     /** Fetches what is left: a series at a time from each source, from a few sources at once. */
-    internal suspend fun run(
-        longest: Duration = LONGEST,
-        savedEvery: Duration = SAVED_EVERY,
-    ): AutoTracking.Outcome = running.withLock {
-        val end = TimeSource.Monotonic.markNow() + longest
-        val slots = Semaphore(SOURCES)
-        try {
-            coroutineScope {
-                kept.get().left.entries.sortedByDescending { it.value.size }.forEach { (source, series) ->
-                    launch { slots.withPermit { fetch(source, series, end, savedEvery) } }
+    internal suspend fun run(longest: Duration = LONGEST, savedEvery: Duration = SAVED_EVERY): AutoTracking.Outcome =
+        running.withLock {
+            val end = TimeSource.Monotonic.markNow() + longest
+            val slots = Semaphore(SOURCES)
+            try {
+                coroutineScope {
+                    kept.get().left.entries.sortedByDescending { it.value.size }.forEach { (source, series) ->
+                        launch { slots.withPermit { fetch(source, series, end, savedEvery) } }
+                    }
                 }
+            } finally {
+                synchronized(kept) { save() }
+                withContext(NonCancellable) { autoTracking.lineUpNew() }
             }
-        } finally {
-            synchronized(kept) { save() }
-            withContext(NonCancellable) { autoTracking.lineUpNew() }
+            when {
+                kept.get().isOver -> AutoTracking.Outcome.DONE
+                context.isOnline() -> AutoTracking.Outcome.MORE
+                else -> AutoTracking.Outcome.LATER
+            }
         }
-        when {
-            kept.get().isOver -> AutoTracking.Outcome.DONE
-            context.isOnline() -> AutoTracking.Outcome.MORE
-            else -> AutoTracking.Outcome.LATER
-        }
-    }
 
     private fun save() {
         kept.save()
@@ -289,13 +287,17 @@ class MetadataRefresh(
         val on = said.trackedOn()
         when {
             manga == null -> Answer.NOT_ASKED
+
             manga.trackers.isNotEmpty() -> {
                 // The app may have been closed before that was in line
                 autoTracking.onNewId(id)
                 Answer.FOUND
             }
+
             sourceAsked.isAsked(id) -> Answer.NONE
+
             finder.open(manga).values.none { it.id in on } -> Answer.NOT_ASKED
+
             else -> {
                 val fetched = updateFromRemote(manga, updateDetails = true)
                 // Its details may be here though its chapters failed
@@ -370,11 +372,7 @@ class MetadataRefresh(
  * How far [MetadataRefresh] is with [total] series: those [left] by their sources, and how many it [found] an id for.
  */
 @Serializable
-data class RefreshRun(
-    val total: Int = 0,
-    val left: Map<Long, List<Long>> = emptyMap(),
-    val found: Int = 0,
-) {
+data class RefreshRun(val total: Int = 0, val left: Map<Long, List<Long>> = emptyMap(), val found: Int = 0) {
     val done: Int get() = total - left.values.sumOf { it.size }
     val isOver: Boolean get() = left.isEmpty()
 }

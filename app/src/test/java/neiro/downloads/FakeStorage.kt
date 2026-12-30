@@ -128,6 +128,7 @@ internal class FakeStorage : RawStorage {
             dir.children.forEach { (name, entry) ->
                 when (entry) {
                     is Entry.File -> out["$prefix/$name"] = entry.data.decodeToString()
+
                     is Entry.Dir -> {
                         out["$prefix/$name/"] = ""
                         walk("$prefix/$name", entry)
@@ -162,11 +163,14 @@ internal class FakeStorage : RawStorage {
         val clash = dir.children.keys.firstOrNull { it.equals(name, ignoreCase = true) && it != self }
         return when {
             clash == null -> name
+
             replaceOnRename -> {
                 dir.children.remove(clash)
                 name
             }
+
             dedupe -> unique(dir, name)
+
             else -> null
         }
     }

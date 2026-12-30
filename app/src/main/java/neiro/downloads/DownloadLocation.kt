@@ -153,8 +153,7 @@ object DownloadLocation {
     }
 
     /** The downloads folder; null when the app may not write to it. */
-    fun root(storageManager: StorageManager): UniFile? =
-        if (granted()) storageManager.getDownloadsDirectory() else null
+    fun root(storageManager: StorageManager): UniFile? = if (granted()) storageManager.getDownloadsDirectory() else null
 
     /**
      * Called by Mihon's start of downloads: true while the folder picked is gone, asking for one, or what was downloaded

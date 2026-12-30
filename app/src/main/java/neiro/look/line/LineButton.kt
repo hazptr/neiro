@@ -169,7 +169,9 @@ private fun DrawScope.beadBefore(isWide: Boolean, grown: Float, colors: LookColo
     return when {
         share != null && mark != null ->
             BeadBefore(share, mark.start, mark.endInclusive, 46.dp.toPx(), 14.dp.toPx(), colors.ink)
+
         grown == 1f -> null
+
         else -> {
             val half = 24.dp.toPx()
             BeadBefore(grown, center.x - half, center.x + half, LineThin.toPx(), 20.dp.toPx(), colors.rule)

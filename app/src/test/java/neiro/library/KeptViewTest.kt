@@ -53,19 +53,18 @@ class KeptViewTest {
         )
 
     /** The app started anew, with the library opened; gives the view it shows. */
-    private fun start(categories: List<Long> = listOf(1, 2, 3), locks: Map<Long, ViewLock> = emptyMap()) =
-        runBlocking {
-            val lockState = LockState(locks, parents)
-            val getCategories =
-                mockk<GetCategories> { every { subscribe() } returns flowOf(categories.map(::category)) }
-            val views = views(getCategories, lockState)
-            // Nothing is said of the view before the locks are known
-            views.selected.value shouldBe LibraryViews.HOME_ID
-            val built = views.of(getCategories).first()
-            views.selected.value.let { lockState.isClosed(it) shouldBe false }
-            val _ = views.index(0, built)
-            views
-        }
+    private fun start(categories: List<Long> = listOf(1, 2, 3), locks: Map<Long, ViewLock> = emptyMap()) = runBlocking {
+        val lockState = LockState(locks, parents)
+        val getCategories =
+            mockk<GetCategories> { every { subscribe() } returns flowOf(categories.map(::category)) }
+        val views = views(getCategories, lockState)
+        // Nothing is said of the view before the locks are known
+        views.selected.value shouldBe LibraryViews.HOME_ID
+        val built = views.of(getCategories).first()
+        views.selected.value.let { lockState.isClosed(it) shouldBe false }
+        val _ = views.index(0, built)
+        views
+    }
 
     @BeforeEach
     fun mock() {

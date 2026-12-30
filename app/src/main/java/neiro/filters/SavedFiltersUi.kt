@@ -397,6 +397,7 @@ fun SavedFiltersSheet(
                                         onDragStopped = onDragStopped,
                                     )
                                 }
+
                                 BrowseListing.Popular, BrowseListing.Latest -> ListingListItem(
                                     listing = listing,
                                     isDragging = isDragging,

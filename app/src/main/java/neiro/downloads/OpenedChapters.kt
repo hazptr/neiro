@@ -33,12 +33,11 @@ class OpenedChapters internal constructor(private val graph: OpenedChaptersGraph
     private val lastUpdate = Instant.fromEpochMilliseconds(graph.libraryPreferences.lastUpdatedTimestamp.get())
 
     /** The ids of [manga]'s locked chapters before it's updated; none while new chapters aren't downloaded. */
-    suspend fun locked(manga: Manga): Set<Long> =
-        if (graph.downloadPreferences.downloadNewChapters.get()) {
-            graph.getChaptersByMangaId.await(manga.id).filter { it.isSold(lastUpdate) }.mapTo(HashSet()) { it.id }
-        } else {
-            emptySet()
-        }
+    suspend fun locked(manga: Manga): Set<Long> = if (graph.downloadPreferences.downloadNewChapters.get()) {
+        graph.getChaptersByMangaId.await(manga.id).filter { it.isSold(lastUpdate) }.mapTo(HashSet()) { it.id }
+    } else {
+        emptySet()
+    }
 
     /** The ones of [locked] to download now that [manga] is updated. */
     suspend fun toDownload(manga: Manga, locked: Set<Long>): List<Chapter> {

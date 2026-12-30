@@ -6,10 +6,8 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.ui.unit.IntSize
 
 /** What is seen of a list that ends at [viewportEndOffset]. */
-internal class Layout(
-    override val visibleItemsInfo: List<Item>,
-    override val viewportEndOffset: Int,
-) : LazyListLayoutInfo {
+internal class Layout(override val visibleItemsInfo: List<Item>, override val viewportEndOffset: Int) :
+    LazyListLayoutInfo {
     override val viewportStartOffset = 0
     override val totalItemsCount get() = visibleItemsInfo.size
     override val viewportSize = IntSize(400, viewportEndOffset)

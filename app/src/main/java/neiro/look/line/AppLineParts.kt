@@ -89,15 +89,14 @@ internal object AppLineParts : AppLookParts() {
     )
 
     @Composable
-    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) =
-        NamedCover(
-            cover = cover,
-            title = title,
-            modifier = modifier,
-            shape = LineCoverShape,
-            style = { MaterialTheme.typography.titleSmall },
-            blank = { lineBlank() },
-        )
+    override fun cover(cover: MangaCoverData, title: String, modifier: Modifier) = NamedCover(
+        cover = cover,
+        title = title,
+        modifier = modifier,
+        shape = LineCoverShape,
+        style = { MaterialTheme.typography.titleSmall },
+        blank = { lineBlank() },
+    )
 
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) = LineButton(
@@ -331,12 +330,8 @@ internal object AppLineParts : AppLookParts() {
     override fun sideTrack(spots: Density.() -> SideSpots) = lineSideTrack(spots)
 
     @Composable
-    override fun seriesLink(
-        label: String,
-        onClick: () -> Unit,
-        modifier: Modifier,
-        leading: @Composable () -> Unit,
-    ) = LineSeriesLink(label, onClick, modifier)
+    override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier, leading: @Composable () -> Unit) =
+        LineSeriesLink(label, onClick, modifier)
 
     @Composable
     override fun chip(chip: LookChip) = LineChip(chip)

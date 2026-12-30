@@ -100,12 +100,11 @@ object HomeChoice {
     }
 
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
-    fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean =
-        candidate.manga.favorite &&
-            candidate.place.next == null &&
-            candidate.place.anchor != null &&
-            (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
-            candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
+    fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean = candidate.manga.favorite &&
+        candidate.place.next == null &&
+        candidate.place.anchor != null &&
+        (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
+        candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
 
     /**
      * The minutes the chapter to go on with still takes at the [Place.pace], [share] of it read. Null when that can't be
@@ -141,11 +140,10 @@ object HomeChoice {
     fun following(now: Long): Long = now - FOLLOWING.inWholeMilliseconds
 
     /** Whether [candidate] is one to go on with: a started library series not read for a while, with more to read. */
-    fun isStopped(candidate: HomeCandidate, now: Long): Boolean =
-        candidate.manga.favorite &&
-            candidate.place.next != null &&
-            candidate.place.readCount >= STARTED &&
-            (candidate.lastRead == null || candidate.lastRead < now - STOPPED.inWholeMilliseconds)
+    fun isStopped(candidate: HomeCandidate, now: Long): Boolean = candidate.manga.favorite &&
+        candidate.place.next != null &&
+        candidate.place.readCount >= STARTED &&
+        (candidate.lastRead == null || candidate.lastRead < now - STOPPED.inWholeMilliseconds)
 
     /** The day it is here, counted from 1970. */
     fun today(): Long = Clock.System.todayIn(TimeZoneContext.System.currentTimeZone()).toEpochDays()
@@ -154,10 +152,9 @@ object HomeChoice {
     fun turn(mangaId: Long, day: Long): Int = Random(mangaId * 31 + day).nextInt()
 
     /** Whether [manga] is for adults: from a source marked 18+ ([adultSources]), rated so, or by a genre. */
-    fun isAdult(manga: Manga, adultSources: Set<Long>): Boolean =
-        manga.source in adultSources ||
-            manga.contentRating == ContentRating.Adults ||
-            manga.genre.orEmpty().any { it.trim().lowercase() in ADULT_GENRES }
+    fun isAdult(manga: Manga, adultSources: Set<Long>): Boolean = manga.source in adultSources ||
+        manga.contentRating == ContentRating.Adults ||
+        manga.genre.orEmpty().any { it.trim().lowercase() in ADULT_GENRES }
 
     /** The states that go first among the stopped ones: nothing more to wait for. */
     val FINISHED = setOf(MangaStatus.Completed, MangaStatus.PublishingFinished)

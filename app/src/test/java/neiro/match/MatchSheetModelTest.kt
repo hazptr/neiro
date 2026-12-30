@@ -6,15 +6,14 @@ import tachiyomi.domain.chapter.model.Chapter
 
 class MatchSheetModelTest {
 
-    private fun chapter(id: Long, number: Double?, vararg groups: String, name: String? = null) =
-        Chapter.create().copy(
-            id = id,
-            number = number?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: Chapter.NAN,
-            scanlators = groups.toList(),
-            name = name ?: "Ch. ${number?.toLong()}",
-            // Site order: newest first
-            sourceOrder = 10_000 - id,
-        )
+    private fun chapter(id: Long, number: Double?, vararg groups: String, name: String? = null) = Chapter.create().copy(
+        id = id,
+        number = number?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: Chapter.NAN,
+        scanlators = groups.toList(),
+        name = name ?: "Ch. ${number?.toLong()}",
+        // Site order: newest first
+        sourceOrder = 10_000 - id,
+    )
 
     private fun run(from: Int, to: Int, firstId: Long, vararg groups: String) =
         (from..to).map { chapter(firstId + it, it.toDouble(), *groups) }

@@ -35,12 +35,7 @@ class MatchList internal constructor(
      * What is found for [words] on the tracker [trackerId], or by MangaBaka where that is null. [firstTracker] is the
      * one to offer instead of MangaBaka.
      */
-    data class State(
-        val words: String,
-        val trackerId: Long?,
-        val firstTracker: Long,
-        val results: Results,
-    )
+    data class State(val words: String, val trackerId: Long?, val firstTracker: Long, val results: Results)
 
     sealed interface Results {
         data object Searching : Results
@@ -102,6 +97,7 @@ class MatchList internal constructor(
         val manga = app.getManga.await(mangaId)
         when {
             manga == null || !app.context.isOnline() -> noAnswer(isUnreached = true)
+
             else -> withTimeoutOrNull(PATIENCE) {
                 val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
                 if (found.isEmpty()) Results.NoMatch else Results.Found(found)

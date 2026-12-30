@@ -494,10 +494,12 @@ class DownloadQueue(
             statuses.transformLatest { status ->
                 when ((status as? QueueStatus.Waiting)?.wait) {
                     QueueWait.NETWORK, QueueWait.WIFI -> if (!isFirst) delay(500.milliseconds)
+
                     QueueWait.SYSTEM -> {
                         emit(QueueStatus.Running)
                         delay(START_TIME)
                     }
+
                     else -> Unit
                 }
                 isFirst = false
@@ -513,11 +515,16 @@ class DownloadQueue(
         val obstacle = obstacle()
         return when {
             obstacle != QueueWait.FOLDER && isOutOfSpace.get() -> QueueStatus.Waiting(QueueWait.SPACE)
+
             obstacle != null -> QueueStatus.Waiting(obstacle)
+
             !isRunning && held != QueueWait.SYSTEM && LibraryUpdateProgress.progress.value.isNotEmpty() ->
                 QueueStatus.Queued
+
             !isRunning -> QueueStatus.Waiting(QueueWait.SYSTEM)
+
             mobileData.value.isNotEmpty() && lacksWifi() -> QueueStatus.MobileData
+
             else -> QueueStatus.Running
         }
     }

@@ -89,10 +89,7 @@ object ChapterListFilter {
 
     /** What a list shows of its chapters: all but the [hidden] ids. */
     @Immutable
-    class Listed internal constructor(
-        val hidden: Set<Long>,
-        private val copies: Map<Long, ChapterCopies>,
-    ) {
+    class Listed internal constructor(val hidden: Set<Long>, private val copies: Map<Long, ChapterCopies>) {
         /** The other uploads of the shown chapter [id], the next best first; none in All uploads. */
         fun others(id: Long): List<Chapter> = copies[id]?.others.orEmpty()
 

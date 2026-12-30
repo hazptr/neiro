@@ -68,7 +68,9 @@ class LibraryTray(
         val id = series.manga.id
         when (model.state.tap(id, SystemClock.uptimeMillis())) {
             CoverTaps.Tap.Twice -> twice(id)
+
             CoverTaps.Tap.Closed -> close(rows, items)
+
             CoverTaps.Tap.Opened -> with(density) {
                 val place = model.show(id, sizes.picture.roundToPx())
                 val height = sizes.of(known(series)).roundToPx() + gap.roundToPx()

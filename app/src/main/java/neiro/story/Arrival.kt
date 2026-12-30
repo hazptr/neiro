@@ -118,8 +118,11 @@ private fun Modifier.bars(
         val top = when {
             // The banner is over both columns, whose own cuts are steeper
             hasBanner && column == ArrivalColumn.WHOLE -> clock + picture
+
             hasBanner -> clock + picture + look.pictureCut(PictureEdge.HEADER, size.width.toDp()) / 2
+
             column == ArrivalColumn.CHAPTERS -> clock
+
             else -> clock + picture - LIFTED
         }
         val sheet =

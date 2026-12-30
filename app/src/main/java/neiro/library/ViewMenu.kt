@@ -122,6 +122,7 @@ internal fun rememberViewMenu(): ViewMenuHost {
                 category = dialog.view.name,
             )
         }
+
         is ViewDialog.Delete -> CategoryDeleteDialog(
             onDismissRequest = { host.dialog = null },
             onDelete = {
@@ -132,6 +133,7 @@ internal fun rememberViewMenu(): ViewMenuHost {
             },
             category = dialog.view.visualName,
         )
+
         null -> Unit
     }
     return host

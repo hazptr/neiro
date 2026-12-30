@@ -825,10 +825,9 @@ class RelatedTitlesStoreTest {
         Executors.newFixedThreadPool(4).asCoroutineDispatcher().use { pool -> withContext(pool, block) }
     }
 
-    private suspend fun local(url: String, title: String): Manga =
-        repository.insertNetworkManga(
-            listOf(Manga.create().copy(source = SOURCE_ID, url = url, title = title)),
-        ).single()
+    private suspend fun local(url: String, title: String): Manga = repository.insertNetworkManga(
+        listOf(Manga.create().copy(source = SOURCE_ID, url = url, title = title)),
+    ).single()
 
     private fun offer(vararg urls: String) {
         store.offer(series) { titles(*urls) }

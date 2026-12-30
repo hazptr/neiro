@@ -171,7 +171,9 @@ class SeriesPlace internal constructor(
         when {
             stand.kind == SeriesStand.Kind.FINISHED ->
                 HomeReader.openAt(context, mangaId, (stand.first ?: chapter).id, 0, top = null)
+
             kept != null && shown is PlacePage.Kept -> HomeReader.open(context, kept, shown.image)
+
             else -> {
                 val index = (shown as? PlacePage.Live)?.index ?: stand.page.takeIf { it != SeriesStand.LAST } ?: 0
                 HomeReader.openAt(context, mangaId, chapter.id, index, kept?.top)

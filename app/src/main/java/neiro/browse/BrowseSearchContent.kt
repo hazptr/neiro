@@ -137,6 +137,7 @@ internal fun BrowseSearchContent(
                                 modifier = Modifier.width(SEARCH_TILE_WIDTH),
                                 size = 44.dp,
                             )
+
                             // Without sources: nothing to open but its sheet
                             extension != null -> ExtensionTile(extension, dimmed = false) {
                                 actions.openSheet(SheetTarget.Package(extension.pkgName))
@@ -162,7 +163,9 @@ internal fun BrowseSearchContent(
                         StoreLanguageMenu(
                             label = when {
                                 allLanguages -> stringResource(MR.strings.neiro_browse_all_languages)
+
                                 storeLanguage != null -> languageName(storeLanguage!!)
+
                                 else -> state.languageOrder.singleOrNull()?.let { languageName(it) }
                                     ?: stringResource(MR.strings.neiro_browse_your_languages)
                             },
@@ -268,8 +271,10 @@ internal fun BrowseSearchContent(
                         ) {
                             when {
                                 result == SearchItemResult.Loading -> SkeletonCovers()
+
                                 result is SearchItemResult.Error ->
                                     GlobalSearchErrorResultItem(message = OfflineErrors.message(result.throwable))
+
                                 result is SearchItemResult.Success && result.result.isNotEmpty() ->
                                     GlobalSearchCardRow(
                                         titles = result.result,
@@ -277,6 +282,7 @@ internal fun BrowseSearchContent(
                                         onClick = { navigator.push(MangaRoute(it.id, true)) },
                                         onLongClick = { navigator.push(MangaRoute(it.id, true)) },
                                     )
+
                                 else -> NoTitles()
                             }
                         }

@@ -77,6 +77,7 @@ internal class PageShot(
                 small = Bitmap.createBitmap(draw.picture, smallWidth, smallHeight, Bitmap.Config.HARDWARE)
                 drawn = Bitmap.createBitmap(draw.picture, width, height, Bitmap.Config.HARDWARE)
             }
+
             is Source.Pixels -> {
                 drawn = draw.bitmap() ?: return null
                 small = drawn.scale(smallWidth, smallHeight)
@@ -237,11 +238,13 @@ internal class PageShot(
                     }
                 }
             }
+
             is WebGpuViewer -> {
                 val page = (viewer.currentPage as? WebGpuViewer.ViewerReaderPage)?.takeIf { it.isDecoded }?.page
                 (viewer.viewerState as? ImageViewerContinuousState)
                     ?.let { strip -> page?.takeIf { it.chapter == chapter }?.let { topOf(strip, it) } }
             }
+
             else -> null
         }
 
@@ -314,9 +317,8 @@ internal class PageShot(
             )
         }
 
-        private fun isClose(a: Int, b: Int): Boolean =
-            abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) <= TOLERANCE &&
-                abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) <= TOLERANCE &&
-                abs((a and 0xFF) - (b and 0xFF)) <= TOLERANCE
+        private fun isClose(a: Int, b: Int): Boolean = abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) <= TOLERANCE &&
+            abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) <= TOLERANCE &&
+            abs((a and 0xFF) - (b and 0xFF)) <= TOLERANCE
     }
 }

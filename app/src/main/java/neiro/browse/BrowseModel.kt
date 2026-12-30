@@ -50,11 +50,8 @@ internal sealed interface SourceEntry {
      * A loaded extension with nothing to open, but still there to update or uninstall: it made no sources, or the
      * extension named [sameAs] has the same source ids and is the one used for them.
      */
-    data class NoSources(
-        override val pkgName: String,
-        override val name: String,
-        val sameAs: String? = null,
-    ) : SourceEntry {
+    data class NoSources(override val pkgName: String, override val name: String, val sameAs: String? = null) :
+        SourceEntry {
         override val key = "extension-$pkgName"
         override val sources get() = emptyList<Source>()
     }
@@ -194,10 +191,9 @@ internal fun languageOrder(
     enabledLanguages: Set<String>,
     first: Set<String>,
     displayName: (String) -> String,
-): List<String> =
-    enabledLanguages.filter { it != MULTI && it != OTHER && it.isNotEmpty() }
-        .sortedWith(compareBy({ it !in first }, displayName)) +
-        listOfNotNull(MULTI.takeIf { it in enabledLanguages })
+): List<String> = enabledLanguages.filter { it != MULTI && it != OTHER && it.isNotEmpty() }
+    .sortedWith(compareBy({ it !in first }, displayName)) +
+    listOfNotNull(MULTI.takeIf { it in enabledLanguages })
 
 /**
  * The languages of [order] with a word over the list while all are on: those heading one of its [groups], and those
@@ -279,21 +275,20 @@ internal enum class DisabledReason {
  */
 internal fun Extension.Installed.disabledReason(): DisabledReason? = when (this) {
     is Extension.Loaded -> DisabledReason.NotInStores.takeIf { isObsolete }
+
     is Extension.NotLoaded -> when (val r = reason) {
         is Extension.NotLoaded.Reason.Untrusted ->
             if (r.isObsolete) DisabledReason.NotInStores else DisabledReason.OutsideStores
+
         Extension.NotLoaded.Reason.Filtered -> null
+
         else -> DisabledReason.Broken
     }
 }
 
 /** A disabled extension in the Disabled sheet, with the library series its sources hold (null: not known). */
 @Immutable
-internal data class DisabledItem(
-    val extension: Extension.NotLoaded,
-    val reason: DisabledReason,
-    val inLibrary: Int?,
-)
+internal data class DisabledItem(val extension: Extension.NotLoaded, val reason: DisabledReason, val inLibrary: Int?)
 
 /** The installed extensions that load no sources until the user acts, by name. */
 internal fun disabledItems(
@@ -384,8 +379,7 @@ internal val Extension.Available.languages: List<String>
     get() = sources.map { it.lang }.ifEmpty { listOf(lang) }
 
 /** The languages a store extension covers, for its row's language line: one code, or [MULTI]. */
-internal fun Extension.Available.offerLanguage(): String =
-    sources.map { it.lang }.distinct().singleOrNull() ?: lang
+internal fun Extension.Available.offerLanguage(): String = sources.map { it.lang }.distinct().singleOrNull() ?: lang
 
 /**
  * [offers] in sections, one per language of [order] that has any, each extension under the first of them it
@@ -498,6 +492,7 @@ internal data class SheetModel(
 internal fun BrowseHomeState.sheetModel(target: SheetTarget): SheetModel? {
     val entry = when (target) {
         is SheetTarget.Entry -> entryOf[target.sourceId]?.startingWith(target.sourceId)
+
         is SheetTarget.Package -> loaded[target.pkgName]?.sources?.firstNotNullOfOrNull { source ->
             entryOf[source.id]?.takeIf { it.pkgName == target.pkgName }?.startingWith(source.id)
         }
@@ -508,8 +503,10 @@ internal fun BrowseHomeState.sheetModel(target: SheetTarget): SheetModel? {
     val ids = when {
         // The Local source
         extension == null -> entry!!.sources.mapTo(HashSet()) { it.id }
+
         // The series of its source ids are read through another extension
         sourceless.any { it.pkgName == pkgName } -> emptySet()
+
         // A disabled extension's may not be known
         else -> sourceIds(extension)
     }

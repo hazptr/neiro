@@ -16,13 +16,7 @@ import tachiyomi.core.common.preference.Preference
 import kotlin.time.Duration.Companion.seconds
 
 /** A chapter that failed, as a notification says it. */
-class FailedNote(
-    val chapterId: Long,
-    val mangaId: Long,
-    val series: String,
-    val chapter: String,
-    val reason: String?,
-)
+class FailedNote(val chapterId: Long, val mangaId: Long, val series: String, val chapter: String, val reason: String?)
 
 /** The two notifications of the queue. */
 interface QueueNotices {

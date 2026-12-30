@@ -30,10 +30,7 @@ import tachiyomi.core.common.util.system.logcat
  * triggers. Last, setup compiles the deletes and updates that fire the triggers (`EXPLAIN`) and throws when one fails,
  * so a trigger naming something missing never stays to break Mihon's deletes.
  */
-class NeiroSchema(
-    private val tables: List<NeiroTable>,
-    private val legacy: List<String> = emptyList(),
-) {
+class NeiroSchema(private val tables: List<NeiroTable>, private val legacy: List<String> = emptyList()) {
     init {
         val names = tables.map { it.name }
         require(names.toSet().size == names.size) { "Neiro tables declared twice: $names" }
@@ -291,12 +288,16 @@ class NeiroSchema(
                     val t = table.name
                     when (ref) {
                         is Ref.Manga -> put(name, onDelete(name, "manga", t, "${ref.column} = OLD.id"))
+
                         is Ref.Chapter -> put(name, onDelete(name, "chapter", t, "${ref.column} = OLD.id"))
+
                         is Ref.Category -> put(name, onDelete(name, "category", t, "${ref.column} = OLD.id"))
+
                         is Ref.Parent -> put(
                             name,
                             onDelete(name, ref.table.name, t, ref.columns.joinToString(" AND ") { "$it = OLD.$it" }),
                         )
+
                         is Ref.MangaKey -> {
                             val old = "${ref.source} = OLD.source_id AND ${ref.url} = OLD.remote_url"
                             put("${name}_delete", onDelete("${name}_delete", "manga", t, old))
@@ -336,11 +337,15 @@ class NeiroSchema(
             val t = table.name
             val (target, match) = when (ref) {
                 is Ref.Manga -> "manga" to "manga.id = $t.${ref.column}"
+
                 is Ref.Chapter -> "chapter" to "chapter.id = $t.${ref.column}"
+
                 is Ref.Category -> "category" to "category.id = $t.${ref.column}"
+
                 is Ref.MangaKey ->
                     "manga" to
                         "manga.source_id = $t.${ref.source} AND manga.remote_url = $t.${ref.url}"
+
                 is Ref.Parent ->
                     ref.table.name to
                         ref.columns.joinToString(" AND ") { "${ref.table.name}.$it = $t.$it" }

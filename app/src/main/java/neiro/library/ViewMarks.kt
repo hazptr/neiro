@@ -64,11 +64,8 @@ internal fun rememberUnread(looks: ViewLookup): (Category) -> Long {
 }
 
 /** Views' looks, by view. */
-internal class ViewLookup(
-    val looks: ViewLooks,
-    private val progress: Map<Long, Float>,
-    val locks: LockState,
-) : (Category) -> ViewLook {
+internal class ViewLookup(val looks: ViewLooks, private val progress: Map<Long, Float>, val locks: LockState) :
+    (Category) -> ViewLook {
     override fun invoke(view: Category): ViewLook {
         val look = looks.of(view.id, progress)
         return when {
@@ -136,7 +133,9 @@ internal fun OpenedMark(
     val says = when {
         isSign ->
             stringResource(if (isHidden) MR.strings.neiro_view_hidden else MR.strings.neiro_view_lock)
+
         view.id == LibraryViews.ALL_ID -> stringResource(MR.strings.neiro_view_lock_all)
+
         else -> "${stringResource(MR.strings.neiro_view_lock_again)}, ${viewName(view)}"
     }
     val tap = if (isSign) {

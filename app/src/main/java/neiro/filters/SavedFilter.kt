@@ -21,30 +21,20 @@ sealed interface SavedFilter {
 
     @Serializable
     @SerialName("checkbox")
-    data class CheckBox(
-        override val path: List<String>,
-        override val occurrence: Int = 0,
-        val value: Boolean,
-    ) : SavedFilter
+    data class CheckBox(override val path: List<String>, override val occurrence: Int = 0, val value: Boolean) :
+        SavedFilter
 
     /**
      * [value] is one of the `Filter.TriState` state constants.
      */
     @Serializable
     @SerialName("tristate")
-    data class TriState(
-        override val path: List<String>,
-        override val occurrence: Int = 0,
-        val value: Int,
-    ) : SavedFilter
+    data class TriState(override val path: List<String>, override val occurrence: Int = 0, val value: Int) :
+        SavedFilter
 
     @Serializable
     @SerialName("text")
-    data class Text(
-        override val path: List<String>,
-        override val occurrence: Int = 0,
-        val value: String,
-    ) : SavedFilter
+    data class Text(override val path: List<String>, override val occurrence: Int = 0, val value: String) : SavedFilter
 
     /**
      * [value] is the label of the selected option and [index] its position, which tells apart options sharing a
@@ -64,11 +54,8 @@ sealed interface SavedFilter {
      */
     @Serializable
     @SerialName("sort")
-    data class Sort(
-        override val path: List<String>,
-        override val occurrence: Int = 0,
-        val value: Selection?,
-    ) : SavedFilter {
+    data class Sort(override val path: List<String>, override val occurrence: Int = 0, val value: Selection?) :
+        SavedFilter {
         @Serializable
         data class Selection(val label: String, val index: Int, val ascending: Boolean)
     }

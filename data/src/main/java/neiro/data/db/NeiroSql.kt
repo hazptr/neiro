@@ -39,14 +39,13 @@ internal class DriverSql(private val driver: SqlDriver) : NeiroSql {
             binder(args),
         ).await()
 
-    override suspend fun <T> queryOne(sql: String, vararg args: Any?, row: SqlCursor.() -> T): T? =
-        driver.executeQuery(
-            null,
-            sql,
-            { cursor -> QueryResult.Value(if (cursor.next().value) cursor.row() else null) },
-            args.size,
-            binder(args),
-        ).await()
+    override suspend fun <T> queryOne(sql: String, vararg args: Any?, row: SqlCursor.() -> T): T? = driver.executeQuery(
+        null,
+        sql,
+        { cursor -> QueryResult.Value(if (cursor.next().value) cursor.row() else null) },
+        args.size,
+        binder(args),
+    ).await()
 
     private fun binder(args: Array<out Any?>): (SqlPreparedStatement.() -> Unit)? {
         if (args.isEmpty()) return null

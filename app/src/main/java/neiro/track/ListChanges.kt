@@ -142,7 +142,9 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
             } else {
                 MR.strings.neiro_tracking_not_changed
             }
+
             Refusal.LoggedOut -> MR.strings.login_title
+
             is Refusal.No -> {
                 refusal.words?.let(onRefused)
                 MR.strings.neiro_tracking_not_changed.takeIf { refusal.words == null }

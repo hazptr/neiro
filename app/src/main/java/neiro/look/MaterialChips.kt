@@ -38,7 +38,9 @@ internal fun MaterialChip(chip: LookChip) {
     val (ground, content) = when {
         chip.warning || chip.struckThrough ->
             Modifier.background(colors.errorContainer) to colors.onErrorContainer
+
         chip.selected -> Modifier.background(colors.secondaryContainer) to colors.onSecondaryContainer
+
         else -> Modifier.border(1.dp, colors.outlineVariant, shape) to colors.onSurfaceVariant
     }
     // With an icon: 8 + 18 + 8 before the label and 16 after; in its room while it's off the same 50, split evenly
@@ -84,6 +86,7 @@ internal fun MaterialPill(chip: LookChip) {
     val (start, end) = when {
         // Round
         chip.label.isEmpty() -> 11.dp to 11.dp
+
         else -> (if (chip.icon != null) 8.dp else 16.dp) to (if (chip.note != null) 8.dp else 16.dp)
     }
     Row(

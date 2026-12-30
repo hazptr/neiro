@@ -70,10 +70,9 @@ class MatchedLinks(private val seriesSettings: SeriesSettings, private val db: N
     private fun without(manga: Manga, trackerIds: Set<Long>): Set<String> =
         of(manga).filterTo(HashSet()) { it.substringBefore(':').toLongOrNull() !in trackerIds }
 
-    private fun of(manga: Manga): Set<String> =
-        seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKERS_MATCHED)
-            ?.let(SeriesSettingsImport::decodeSet)
-            .orEmpty()
+    private fun of(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKERS_MATCHED)
+        ?.let(SeriesSettingsImport::decodeSet)
+        .orEmpty()
 
     private fun set(manga: Manga, matched: Set<String>) = seriesSettings.set(
         SeriesKey.of(manga),

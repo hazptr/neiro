@@ -86,6 +86,7 @@ sealed interface Need {
     val isAboutSources: Boolean
         get() = when (this) {
             is Getting, Unreachable, is NotAllowed, is Missing, is NotDownloaded, is NoStore, is Elsewhere -> true
+
             is BadFile, is Updating, is NotRestored, FolderGone, NoSpace, is Moving, is NotMoved,
             is OldMusic, is LoggedOut, is Matching, is Matched, Tracking,
             is Unlinked, is Refreshing, is Refreshed,
@@ -132,10 +133,15 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
         getting.running -> add(
             Need.Getting(getting.arrived.size + getting.failed.size + getting.declined.size, getting.wanted.size),
         )
+
         missing.isEmpty() -> Unit
+
         !facts.hasStores -> add(Need.NoStore(missing))
+
         getting.refused -> add(Need.NotAllowed(missing))
+
         facts.listed.isEmpty() -> add(if (getting.unreachable) Need.Unreachable else Need.Missing(missing))
+
         else -> {
             val (listed, elsewhere) = missing.partition { it in facts.listed }
             val (failed, waiting) = listed.partition { it in getting.failed }

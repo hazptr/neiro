@@ -52,12 +52,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
 
 @Composable
-internal fun Pictures(
-    series: List<HomeSeries>,
-    pager: PagerState,
-    actions: HomeActions,
-    modifier: Modifier,
-) {
+internal fun Pictures(series: List<HomeSeries>, pager: PagerState, actions: HomeActions, modifier: Modifier) {
     // Another series read last takes the first place: the picture that was on screen fades out over it
     val shown = remember { ShownSeries() }
     val first = series.firstOrNull()?.mangaId

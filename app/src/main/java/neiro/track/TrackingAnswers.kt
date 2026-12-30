@@ -62,8 +62,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
 
     /** Those the user is logged in to, without the ones that link by themselves. */
-    fun ownTrackers(): List<Tracker> =
-        trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) != null }
+    fun ownTrackers(): List<Tracker> = trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) != null }
 
     internal fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
         library.set(library.get() + trackers.associateWith { isTracked })

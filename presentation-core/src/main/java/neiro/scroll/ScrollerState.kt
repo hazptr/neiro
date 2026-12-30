@@ -158,9 +158,11 @@ internal class ScrollerState(
             is LazyListState -> list.layoutInfo.run {
                 visibleItemsInfo.firstShown(top + viewportStartOffset, enough, { it.offset }, { it.size })?.key
             }
+
             is LazyGridState -> list.layoutInfo.run {
                 visibleItemsInfo.firstShown(top + viewportStartOffset, enough, { it.offset.y }, { it.size.height })?.key
             }
+
             else -> null
         }
         return key?.let(labels.label)?.takeIf { it.isNotBlank() }

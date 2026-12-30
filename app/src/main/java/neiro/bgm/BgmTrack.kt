@@ -17,8 +17,7 @@ class BgmTrack private constructor(val id: String, val page: Page?, val localUri
 
     companion object {
         /** The track [page] cues, fetched through the source [sourceId]; null for a page without music. */
-        fun online(page: Page, sourceId: Long): BgmTrack? =
-            page.musicKey?.let { BgmTrack("$sourceId/$it", page, null) }
+        fun online(page: Page, sourceId: Long): BgmTrack? = page.musicKey?.let { BgmTrack("$sourceId/$it", page, null) }
 
         /** A track a download stored at [uri]. */
         fun downloaded(uri: String): BgmTrack = BgmTrack(uri, null, uri)

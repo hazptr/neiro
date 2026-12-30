@@ -137,11 +137,7 @@ internal object UpdateLists {
     }
 
     /** The skipped series: a row per reason with its series under it. */
-    fun LazyListScope.skips(
-        list: List<SkipGroup>,
-        groups: Groups,
-        actions: ResultActions,
-    ) {
+    fun LazyListScope.skips(list: List<SkipGroup>, groups: Groups, actions: ResultActions) {
         list.forEach { group ->
             val key = "skipped-${group.reason}"
             val open = groups.isOpen(key, group.series.size)
@@ -177,9 +173,8 @@ internal fun errorText(error: String?): String =
 
 /** A stored skip reason's text. */
 @Composable
-internal fun skipText(reason: String?): String =
-    SkipReason.of(reason)?.let { stringResource(it.label) } ?: reason
-        ?: stringResource(MR.strings.neiro_updates_skipped)
+internal fun skipText(reason: String?): String = SkipReason.of(reason)?.let { stringResource(it.label) } ?: reason
+    ?: stringResource(MR.strings.neiro_updates_skipped)
 
 /** A section's title with its [count], and what can be done with all of it. */
 @Composable

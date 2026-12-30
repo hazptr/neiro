@@ -58,6 +58,7 @@ internal data class SizeIndex(val folders: List<IndexedFolder> = emptyList()) {
             val entries = nodes.filter(::isChapter).associate { node ->
                 val size = when {
                     !node.isDirectory -> node.size
+
                     else -> previous?.entries?.get(node.name)?.takeIf { it >= 0 }
                         ?: fs.identity(uri, node.name)?.bytes ?: -1
                 }

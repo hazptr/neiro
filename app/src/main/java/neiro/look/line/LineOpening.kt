@@ -156,7 +156,9 @@ internal fun Modifier.comesWithButton(): Modifier = drawWithContent {
 
 private inline fun DrawScope.faded(alpha: Float, draw: () -> Unit) = when (alpha) {
     0f -> Unit
+
     1f -> draw()
+
     else -> drawIntoCanvas { canvas ->
         canvas.saveLayer(size.toRect(), Paint().also { it.alpha = alpha })
         draw()

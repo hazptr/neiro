@@ -663,11 +663,10 @@ class SeriesSettingsTest {
     }
 
     /** Mihon's app preferences for a backup, as `PreferenceBackupCreator.createApp` makes them. */
-    private fun appPreferences(preferences: FakeSharedPreferences) =
-        PreferenceBackupCreator(
-            mockk(),
-            AndroidPreferenceStore(preferences),
-        ).createApp(includePrivatePreferences = false)
+    private fun appPreferences(preferences: FakeSharedPreferences) = PreferenceBackupCreator(
+        mockk(),
+        AndroidPreferenceStore(preferences),
+    ).createApp(includePrivatePreferences = false)
 
     private fun protoRoundTrip(preferences: List<BackupPreference>): List<BackupPreference> {
         val bytes = ProtoBuf.encodeToByteArray(

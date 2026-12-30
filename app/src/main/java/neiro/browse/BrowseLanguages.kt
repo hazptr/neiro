@@ -34,8 +34,7 @@ class BrowseLanguages(
     /** Those [enabled], and those chosen [before] All languages, null while it's off. */
     data class Read(val enabled: Set<String>, val before: Set<String>?)
 
-    fun changes(): Flow<Read> =
-        combine(enabled.changes(), before.changes()) { _, _ -> read() }.distinctUntilChanged()
+    fun changes(): Flow<Read> = combine(enabled.changes(), before.changes()) { _, _ -> read() }.distinctUntilChanged()
 
     @Synchronized
     private fun read() = Read(enabled.get(), if (before.isSet()) before.get() else null)

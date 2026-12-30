@@ -52,12 +52,7 @@ data class SeriesUploads(val manga: Manga, val copies: ChapterCopies) {
  * for which there is [onRetry].
  */
 @Composable
-fun UploadList(
-    uploads: SeriesUploads,
-    onPick: (Chapter) -> Unit,
-    message: String? = null,
-    onRetry: () -> Unit = {},
-) {
+fun UploadList(uploads: SeriesUploads, onPick: (Chapter) -> Unit, message: String? = null, onRetry: () -> Unit = {}) {
     val (shown, others) = uploads.copies
     val downloaded by produceState<Set<Long>?>(null, uploads) {
         value = withContext(Dispatchers.IO) { SeriesDownloads.of(uploads.manga).of(others + shown) }

@@ -44,31 +44,29 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
     /** Runs [sql] on the driver directly, without waiting for Neiro's setup. */
     @IgnorableReturnValue
-    suspend fun exec(sql: String, vararg args: Any?): Long =
-        driver.execute(null, sql, args.size) {
-            args.forEachIndexed { i, arg ->
-                when (arg) {
-                    null -> bindString(i, null)
-                    is String -> bindString(i, arg)
-                    is Long -> bindLong(i, arg)
-                    is Int -> bindLong(i, arg.toLong())
-                    else -> error("Unsupported $arg")
-                }
+    suspend fun exec(sql: String, vararg args: Any?): Long = driver.execute(null, sql, args.size) {
+        args.forEachIndexed { i, arg ->
+            when (arg) {
+                null -> bindString(i, null)
+                is String -> bindString(i, arg)
+                is Long -> bindLong(i, arg)
+                is Int -> bindLong(i, arg.toLong())
+                else -> error("Unsupported $arg")
             }
-        }.await()
+        }
+    }.await()
 
     /** Every row of [sql], each column read as text. */
-    suspend fun rows(sql: String, columns: Int = 1): List<List<String?>> =
-        driver.executeQuery(
-            null,
-            sql,
-            { cursor ->
-                val rows = mutableListOf<List<String?>>()
-                while (cursor.next().value) rows += (0..<columns).map { cursor.getString(it) }
-                QueryResult.Value(rows)
-            },
-            0,
-        ).await()
+    suspend fun rows(sql: String, columns: Int = 1): List<List<String?>> = driver.executeQuery(
+        null,
+        sql,
+        { cursor ->
+            val rows = mutableListOf<List<String?>>()
+            while (cursor.next().value) rows += (0..<columns).map { cursor.getString(it) }
+            QueryResult.Value(rows)
+        },
+        0,
+    ).await()
 
     /** The first column of every row of [sql]. */
     suspend fun column(sql: String): List<String?> = rows(sql).map { it[0] }
@@ -181,27 +179,26 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             file: File?,
             hooked: Boolean,
             schema: SqlSchema<QueryResult.AsyncValue<Unit>> = Database.Schema,
-        ) =
-            AndroidxSqliteDriver(
-                connectionFactory = object : AndroidxSqliteConnectionFactory {
-                    override val driver: SQLiteDriver = BundledSQLiteDriver()
+        ) = AndroidxSqliteDriver(
+            connectionFactory = object : AndroidxSqliteConnectionFactory {
+                override val driver: SQLiteDriver = BundledSQLiteDriver()
 
-                    override fun createConnection(name: String): SQLiteConnection =
-                        driver.open(name).apply { execSQL("PRAGMA busy_timeout = 3000") }
-                },
-                databaseType = file?.let { AndroidxSqliteDatabaseType.File(it.path) }
-                    ?: AndroidxSqliteDatabaseType.Memory,
-                schema = schema,
-                configuration = if (file != null) {
-                    AndroidxSqliteConfiguration(
-                        isForeignKeyConstraintsEnabled = true,
-                        concurrencyModel = MultipleReadersSingleWriter(isWal = true, walCount = 4),
-                    )
-                } else {
-                    AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true)
-                },
-                onOpen = { if (hooked) NeiroSchema.onOpen(this) },
-            )
+                override fun createConnection(name: String): SQLiteConnection =
+                    driver.open(name).apply { execSQL("PRAGMA busy_timeout = 3000") }
+            },
+            databaseType = file?.let { AndroidxSqliteDatabaseType.File(it.path) }
+                ?: AndroidxSqliteDatabaseType.Memory,
+            schema = schema,
+            configuration = if (file != null) {
+                AndroidxSqliteConfiguration(
+                    isForeignKeyConstraintsEnabled = true,
+                    concurrencyModel = MultipleReadersSingleWriter(isWal = true, walCount = 4),
+                )
+            } else {
+                AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true)
+            },
+            onOpen = { if (hooked) NeiroSchema.onOpen(this) },
+        )
 
         /** [file] opened by the app's own driver binding, `onOpen` hook and [repository]'s migration state included. */
         fun app(file: File, repository: DatabaseRepositoryImpl): TestDatabase {
@@ -258,10 +255,8 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
     }
 
     /** A schema at [version] whose migration from any older one runs [statements]. */
-    private class Migration(
-        override val version: Long,
-        private val statements: List<String>,
-    ) : SqlSchema<QueryResult.AsyncValue<Unit>> {
+    private class Migration(override val version: Long, private val statements: List<String>) :
+        SqlSchema<QueryResult.AsyncValue<Unit>> {
         override fun create(driver: SqlDriver) = QueryResult.AsyncValue {}
 
         override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) =

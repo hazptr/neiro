@@ -194,13 +194,12 @@ internal object AppCutParts : AppLookParts() {
     override val coverProgressHeight: Dp = 6.dp + SplitGap
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier =
-        Modifier.clip(
-            when (edge) {
-                PictureEdge.FOOT, PictureEdge.HEADER -> LongCutShape
-                PictureEdge.END -> remember { PanelShape(start = false) }
-            },
-        )
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier = Modifier.clip(
+        when (edge) {
+            PictureEdge.FOOT, PictureEdge.HEADER -> LongCutShape
+            PictureEdge.END -> remember { PanelShape(start = false) }
+        },
+    )
 
     /** The long cut, until there is a picture it cuts. */
     @Composable
@@ -506,12 +505,8 @@ internal object AppCutParts : AppLookParts() {
         .padding(horizontal = 12.dp, vertical = 4.dp)
 
     @Composable
-    override fun seriesLink(
-        label: String,
-        onClick: () -> Unit,
-        modifier: Modifier,
-        leading: @Composable () -> Unit,
-    ) = CutLink(label, onClick, modifier)
+    override fun seriesLink(label: String, onClick: () -> Unit, modifier: Modifier, leading: @Composable () -> Unit) =
+        CutLink(label, onClick, modifier)
 
     @Composable
     override fun chip(chip: LookChip) = CutChip(chip)

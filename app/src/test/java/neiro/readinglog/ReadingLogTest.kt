@@ -192,9 +192,8 @@ class ReadingLogTest {
         return ProtoBuf.decodeFromByteArray(Backup.serializer(), bytes).neiroReadingLog
     }
 
-    private suspend fun TestDatabase.dump() =
-        rows("SELECT * FROM neiro_read_sitting ORDER BY started_at", 10) to
-            rows("SELECT source_id, url, title, author, artist, genres, cover FROM neiro_read_series ORDER BY url", 7)
+    private suspend fun TestDatabase.dump() = rows("SELECT * FROM neiro_read_sitting ORDER BY started_at", 10) to
+        rows("SELECT source_id, url, title, author, artist, genres, cover FROM neiro_read_series ORDER BY url", 7)
 
     @Test
     fun `a backup restores everything once, however often`() = runTest {

@@ -312,16 +312,20 @@ class SeriesSettings internal constructor(
                 pending.remove(op.slot, op.pending)
                 version.update { it + 1 }
             }
+
             Op.Reload -> {
                 reloadQueued.set(false)
                 // Mihon writes series all the time; only a change the triggers made to the table needs a read
                 if (saved != null && db.generation(NeiroTables.SeriesSetting) != generation) reread()
             }
+
             Op.Import -> {
                 importQueued.set(false)
                 if (import() && saved != null) reread()
             }
+
             is Op.Barrier -> op.done.complete(Unit)
+
             is Op.Update -> {
                 try {
                     db.transaction { op.block(db) }

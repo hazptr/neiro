@@ -230,6 +230,7 @@ private fun menuOf(series: TryNextSeries, actions: TryNextActions): List<HomeMen
             HomeMenuItem(MR.strings.action_add, add) { actions.add(reason.suggestion) },
             HomeMenuItem(MR.strings.neiro_try_next_not_for_me, hidden) { actions.notForMe(reason.suggestion) },
         )
+
         else -> listOf(open, HomeMenuItem(MR.strings.neiro_home_hide, hidden) { actions.hide(series) })
     }
 }
@@ -244,10 +245,12 @@ internal fun reasonText(reason: Reason): String = when (reason) {
             stringResource(MR.strings.neiro_try_next_like_more, first, others)
         }
     }
+
     is Reason.NotStarted -> stringResource(
         MR.strings.neiro_try_next_yours,
         pluralStringResource(MR.plurals.manga_num_chapters, reason.chapters, grouped(reason.chapters)),
     )
+
     is Reason.Stopped -> reason.number?.let {
         stringResource(MR.strings.neiro_try_next_stopped_at, formatChapterNumber(it))
     } ?: stringResource(MR.strings.neiro_try_next_stopped)

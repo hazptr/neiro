@@ -308,7 +308,9 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                 actions = {
                     when {
                         series == null || (busy.isNotEmpty() && selected.isEmpty()) -> Unit
+
                         selected.isEmpty() -> AppBarActions(verbs.actions(listOf(ExplorerSelection(series))))
+
                         else -> AppBarActions(
                             persistentListOf(
                                 AppBar.OverflowAction(

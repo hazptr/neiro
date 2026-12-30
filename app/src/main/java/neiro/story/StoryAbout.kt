@@ -138,12 +138,8 @@ private fun Name(text: String, onSearch: () -> Unit, onCopy: (String) -> Unit, i
 
 /** What is set for the series, which a tap changes. */
 @Composable
-private fun Fact(
-    label: StringResource,
-    value: String,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) = Fact(label, onClick, onLongClick) { Text(value, it, style = MaterialTheme.typography.bodyMedium) }
+private fun Fact(label: StringResource, value: String, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) =
+    Fact(label, onClick, onLongClick) { Text(value, it, style = MaterialTheme.typography.bodyMedium) }
 
 @Composable
 private fun Fact(

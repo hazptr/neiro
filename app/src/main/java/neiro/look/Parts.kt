@@ -330,12 +330,7 @@ internal class MainButton(
  * tray is open by [share]. One that [isRound] has no button, and what is in it is to be picked from.
  */
 @Immutable
-internal class TraySpots(
-    val cover: Float,
-    val button: Float?,
-    val share: Float = 1f,
-    val isRound: Boolean = false,
-)
+internal class TraySpots(val cover: Float, val button: Float?, val share: Float = 1f, val isRound: Boolean = false)
 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]

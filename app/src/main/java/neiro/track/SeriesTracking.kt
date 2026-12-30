@@ -215,14 +215,18 @@ class SeriesTracking internal constructor(
     private suspend fun FlowCollector<TrackState>.show(basis: Basis, adding: Flow<Adding?>) {
         when (basis) {
             Basis.Nothing -> emit(TrackState.Nothing)
+
             Basis.Plain -> emit(TrackState.Untracked())
+
             is Basis.Named -> emitAll(
                 adding.map {
                     val lookup = if (it?.isSearching == true) Lookup.Searching else Lookup.None
                     TrackState.Untracked(basis.byIds, basis.named, lookup)
                 },
             )
+
             Basis.NotFound -> emit(TrackState.Untracked(lookup = Lookup.NoMatch))
+
             is Basis.On -> emitAll(
                 combine(
                     adding,
@@ -242,6 +246,7 @@ class SeriesTracking internal constructor(
                     )
                 },
             )
+
             is Basis.Unnamed -> emitAll(
                 combine(lookup(basis), isShown) { lookup, isShown ->
                     val now = if (lookup is Lookup.One && isShown) lookup.copy(opens = false) else lookup
@@ -295,11 +300,13 @@ class SeriesTracking internal constructor(
             .filterValues { it.isNotEmpty() }
         return when (on.size) {
             0 -> Lookup.NoMatch
+
             // With another of its name it may not be this one
             1 -> {
                 val opens = basis.mayOpen && found.size == 1 && asked(manga).isEmpty()
                 Lookup.One(on.keys.single(), on.values.single(), opens)
             }
+
             else -> Lookup.Several(on.size)
         }
     }
@@ -461,10 +468,9 @@ class SeriesTracking internal constructor(
     }
 
     /** What the user was asked about [manga]: anything means that the popup, or the tray before it, was there. */
-    private fun asked(manga: Manga): Set<String> =
-        app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-            ?.let(SeriesSettingsImport::decodeSet)
-            .orEmpty()
+    private fun asked(manga: Manga): Set<String> = app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
+        ?.let(SeriesSettingsImport::decodeSet)
+        .orEmpty()
 
     private fun setAsked(manga: Manga, what: String = SHOWN_ONCE) = app.settings.set(
         SeriesKey.of(manga),

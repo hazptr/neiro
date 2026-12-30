@@ -27,20 +27,15 @@ internal object HighQualityPages {
     }
 
     /** The scale of a [width] by [height] page at rest; null for fit screen, the renderer's own. */
-    fun scale(
-        type: ScaleType,
-        width: Float,
-        height: Float,
-        screenWidth: Float,
-        screenHeight: Float,
-    ): Float? = when (type) {
-        ScaleType.FIT_SCREEN -> null
-        ScaleType.STRETCH -> maxOf(screenWidth / width, screenHeight / height)
-        ScaleType.FIT_WIDTH -> screenWidth / width
-        ScaleType.FIT_HEIGHT -> screenHeight / height
-        ScaleType.ORIGINAL_SIZE -> 1f
-        ScaleType.SMART_FIT -> if (height > width) screenWidth / width else screenHeight / height
-    }?.coerceAtLeast(0.01f)
+    fun scale(type: ScaleType, width: Float, height: Float, screenWidth: Float, screenHeight: Float): Float? =
+        when (type) {
+            ScaleType.FIT_SCREEN -> null
+            ScaleType.STRETCH -> maxOf(screenWidth / width, screenHeight / height)
+            ScaleType.FIT_WIDTH -> screenWidth / width
+            ScaleType.FIT_HEIGHT -> screenHeight / height
+            ScaleType.ORIGINAL_SIZE -> 1f
+            ScaleType.SMART_FIT -> if (height > width) screenWidth / width else screenHeight / height
+        }?.coerceAtLeast(0.01f)
 
     /** The scale of a strip at rest, [minWidth] and the [sidePadding] on each side in percent of the screen's width. */
     fun stripScale(minWidth: Int, sidePadding: Int): Float = minWidth / 100f * (1f - 2 * sidePadding / 100f)

@@ -120,11 +120,10 @@ class ChapterLanguageSettingsTest {
     private fun ChapterLanguagePreferences.displays() =
         listOf(inLibrary, codeInLibrary, browsed, current).map(::display)
 
-    private suspend fun TestDatabase.choices() =
-        rows(
-            "SELECT url, value FROM neiro_series_setting WHERE name = 'chapter_language_display' ORDER BY url",
-            2,
-        ).associate { it[0] to it[1] }
+    private suspend fun TestDatabase.choices() = rows(
+        "SELECT url, value FROM neiro_series_setting WHERE name = 'chapter_language_display' ORDER BY url",
+        2,
+    ).associate { it[0] to it[1] }
 
     @Test
     fun `the display and hidden languages are series settings, read again after a restart`() = runBlocking<Unit> {

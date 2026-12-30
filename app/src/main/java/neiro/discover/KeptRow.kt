@@ -170,7 +170,9 @@ class KeptRow internal constructor(
                 when (val reason = shown.reason) {
                     is TryNextSeries.Reason.Like ->
                         Series(reason.suggestion.entries.map(::entry), reason.suggestion.reasons.map(::entry))
+
                     is TryNextSeries.Reason.NotStarted -> Series(listOf(entry(shown)), chapters = reason.chapters)
+
                     is TryNextSeries.Reason.Stopped -> Series(listOf(entry(shown)), number = reason.number)
                 }
             }

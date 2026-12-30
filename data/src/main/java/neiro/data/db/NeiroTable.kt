@@ -81,7 +81,9 @@ class NeiroTable(
             body.forEachIndexed { i, c ->
                 when (c) {
                     '(' -> depth++
+
                     ')' -> depth--
+
                     ',' -> if (depth == 0) {
                         parts += body.substring(start, i).trim()
                         start = i + 1

@@ -51,14 +51,23 @@ internal class SortWords(
         val series = item.libraryManga
         return when (sort) {
             LibrarySort.Type.Alphabetical -> letters.first(series.manga.title)
+
             LibrarySort.Type.UnreadCount -> grouped(series.unreadCount.toInt())
+
             LibrarySort.Type.TotalChapters -> grouped(series.totalChapters.toInt())
+
             LibrarySort.Type.LastRead -> dayOf(series.lastRead)
+
             LibrarySort.Type.LastUpdate -> dayOf(series.manga.lastUpdate)
+
             LibrarySort.Type.LatestChapter -> dayOf(series.latestUpload)
+
             LibrarySort.Type.ChapterFetchDate -> dayOf(series.chapterFetchedAt)
+
             LibrarySort.Type.DateAdded -> dayOf(series.manga.favoriteAt)
+
             LibrarySort.Type.Score -> series.manga.shownRating?.let { percent(it.score, locale) }
+
             // The trackers' scores aren't known here, and random has no order
             LibrarySort.Type.TrackerMean, LibrarySort.Type.Random -> null
         }

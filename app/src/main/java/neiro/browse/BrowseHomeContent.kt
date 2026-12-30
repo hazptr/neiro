@@ -281,9 +281,11 @@ private fun LanguageChips(
         words = choices.map { choice ->
             when (choice) {
                 null -> PlaceWord(stringResource(MR.strings.all)) { onSelect(null) }
+
                 UPDATES -> PlaceWord(stringResource(MR.strings.label_recent_updates), count = updateCount) {
                     onSelect(UPDATES.takeIf { it != selected })
                 }
+
                 else -> PlaceWord(languageName(choice), onLongClick = { onHide(choice) }.takeIf { !isAllLanguages }) {
                     onSelect(choice.takeIf { it != selected })
                 }
@@ -313,12 +315,7 @@ private fun LanguageChips(
 /** The pinned sources as large icons in the user's pin order, [columns] per row. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Dock(
-    sources: List<Source>,
-    columns: Int,
-    state: BrowseHomeState,
-    actions: BrowseActions,
-) {
+private fun Dock(sources: List<Source>, columns: Int, state: BrowseHomeState, actions: BrowseActions) {
     Column(
         modifier = Modifier.padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
@@ -407,6 +404,7 @@ internal fun EntryRow(
             when {
                 first != null ->
                     SourceRowIcon(source = first, extension = extension, step = step, showUpdate = needsUpdate)
+
                 extension != null -> ExtensionRowIcon(extension = extension, step = step, showUpdate = needsUpdate)
             }
         },
@@ -457,12 +455,14 @@ private fun EntrySubtitle(
                 languageName(entry.source.lang)
             },
         )
+
         is SourceEntry.Multi -> LanguageCodes(
             languages = entry.languages,
             highlighted = first?.lang,
             onClick = { actions.openSource(entry.sourceFor(it)) },
             onMore = onMore,
         )
+
         is SourceEntry.NoSources -> SubtitleText(
             entry.sameAs?.let { stringResource(MR.strings.neiro_browse_same_source, it) }
                 ?: stringResource(MR.strings.neiro_browse_no_sources),

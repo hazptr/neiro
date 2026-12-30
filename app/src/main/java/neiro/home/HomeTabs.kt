@@ -64,12 +64,10 @@ object HomeTabs {
     }
 
     /** [bar] in its saved form, empty for the one it comes with. */
-    fun save(bar: List<TopLevelRoute>): String =
-        if (bar == places) "" else bar.mapNotNull(::id).joinToString(",")
+    fun save(bar: List<TopLevelRoute>): String = if (bar == places) "" else bar.mapNotNull(::id).joinToString(",")
 
     /** What Home shows with this [bar], one at a time: what is being read, and the lists that aren't tabs. */
-    fun words(bar: List<TopLevelRoute>): List<TopLevelRoute> =
-        listOf(HomeRoute) + lists.filter { it !in bar }
+    fun words(bar: List<TopLevelRoute>): List<TopLevelRoute> = listOf(HomeRoute) + lists.filter { it !in bar }
 
     /** The tab [route] is under. */
     fun placeOf(route: TopLevelRoute, bar: List<TopLevelRoute>): TopLevelRoute =
@@ -90,9 +88,12 @@ object HomeTabs {
         val first = old.first { it !in hidden || it == "more" }
         val opensOn = when (first) {
             "updates" -> OpensOn.NEW
+
             "browse" -> OpensOn.BROWSE
+
             // The first of those releases' own order
             "library" -> if ("home" in known) OpensOn.LIBRARY else OpensOn.READING
+
             else -> OpensOn.READING
         }
         val bar = old.filter { it !in hidden }.mapNotNull { id -> places.firstOrNull { id(it) == id } }

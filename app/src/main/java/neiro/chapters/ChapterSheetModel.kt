@@ -35,9 +35,8 @@ data class GroupsSummary(val mode: ChapterUploads.Mode, val shown: Int, val tota
 
     companion object {
         /** The summary of [available] groups, those in [excluded] hidden. */
-        fun of(mode: ChapterUploads.Mode, available: Set<String>, excluded: Set<String>): GroupsSummary {
-            return GroupsSummary(mode, shown = available.count { it !in excluded }, total = available.size)
-        }
+        fun of(mode: ChapterUploads.Mode, available: Set<String>, excluded: Set<String>): GroupsSummary =
+            GroupsSummary(mode, shown = available.count { it !in excluded }, total = available.size)
     }
 }
 
@@ -223,10 +222,9 @@ fun sortGroupRows(
     ranking: List<String>,
     siteOrder: Map<String, Int>,
     coverage: Map<String, GroupCoverage> = emptyMap(),
-): List<String> =
-    groups.sortedWith(
-        compareBy<String> { ChapterUploads.preferenceRank(listOf(it), ranking) }
-            .thenByDescending { coverage[ChapterUploads.normalized(it)]?.chapters ?: 0 }
-            .thenBy { siteOrder[it] ?: Int.MAX_VALUE }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it },
-    )
+): List<String> = groups.sortedWith(
+    compareBy<String> { ChapterUploads.preferenceRank(listOf(it), ranking) }
+        .thenByDescending { coverage[ChapterUploads.normalized(it)]?.chapters ?: 0 }
+        .thenBy { siteOrder[it] ?: Int.MAX_VALUE }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it },
+)

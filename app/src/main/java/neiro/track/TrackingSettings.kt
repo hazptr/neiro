@@ -199,9 +199,12 @@ private fun MatchMangaBakaRow() {
 internal fun MatchMangaBakaRow(isOn: Boolean, run: LibraryRun?, matched: Int?, onChange: (Boolean) -> Unit) {
     val does = when {
         !isOn || (matched == 0 && run == null) -> null
+
         run != null -> stringResource(MR.strings.neiro_track_progress, run.done, run.total)
+
         // Its room, for the moment until it is known
         matched == null -> " "
+
         else -> pluralStringResource(MR.plurals.neiro_matched_series, matched, matched)
     }
     BasePreferenceWidget(

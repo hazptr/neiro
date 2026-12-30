@@ -136,10 +136,9 @@ object ChapterIdentity {
     private val languageTag = Regex("^\\[([a-z]{2}(?:[-_](?:[a-z]{2}|[0-9]{3}))?)]\\s*(\\S.*)$")
 
     /** [number] as a chapter list writes it: "7", "40.5". */
-    internal fun formatNumber(number: Double): String =
-        if (number % 1.0 == 0.0) {
-            number.toLong().toString()
-        } else {
-            number.toBigDecimal().stripTrailingZeros().toPlainString()
-        }
+    internal fun formatNumber(number: Double): String = if (number % 1.0 == 0.0) {
+        number.toLong().toString()
+    } else {
+        number.toBigDecimal().stripTrailingZeros().toPlainString()
+    }
 }

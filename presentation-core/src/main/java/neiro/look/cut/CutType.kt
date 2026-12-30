@@ -80,9 +80,11 @@ fun TextStyle.fitted(text: String): TextStyle = remember(this, text) {
         // Scripts with no slant of their own: a forced one leans against Arabic, and breaks up Chinese characters
         text.any { it.isLetter() && (it in '\u0590'..'\u1DFF' || it >= '\u2E80') } ->
             copy(fontFamily = FontFamily.Default, fontStyle = FontStyle.Normal, fontSize = fontSize * 0.8f)
+
         // The system's letters are wider and taller at the same size
         text.any { it in '\u1E00'..'\u1EFF' || it in OTHER_VIETNAMESE } ->
             copy(fontFamily = FontFamily.Default, fontSize = fontSize * 0.8f)
+
         else -> this
     }
 }

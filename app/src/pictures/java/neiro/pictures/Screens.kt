@@ -863,39 +863,37 @@ private fun TrayAtHome(series: Manga, reason: TryNextSeries.Reason) {
 }
 
 @Composable
-private fun Home(
-    reading: List<HomeSeries> = homeReading,
-    tryNext: List<TryNextSeries>? = homeNext,
-) = Scaffold { padding ->
-    HomePage(
-        content = remember(reading) { HomeContent(reading, complete = true) },
-        alsoNew = remember {
-            MutableStateFlow(
-                (8..12).map { at ->
-                    val series = Shelf.series(at)
-                    val numbers = 20.0..20.0 + at % 3
-                    NewSeries(
-                        series.id,
-                        series.title,
-                        series.asMangaCover(),
-                        1 + at % 3,
-                        0,
-                        numbers,
-                        Shelf.now - at.hours,
-                    )
-                },
-            )
-        },
-        scroll = LocalHomeWords.current?.scroll ?: rememberScrollState(),
-        padding = padding,
-        actions = remember { HomeActions({ _, _ -> }, {}, {}, {}, {}, {}) },
-        onUpdate = {},
-        tryNext = tryNext,
-        tryNextActions = remember { TryNextActions({}, {}, {}, {}) },
-        added = remember { emptyFlow() },
-        onAdded = {},
-    )
-}
+private fun Home(reading: List<HomeSeries> = homeReading, tryNext: List<TryNextSeries>? = homeNext) =
+    Scaffold { padding ->
+        HomePage(
+            content = remember(reading) { HomeContent(reading, complete = true) },
+            alsoNew = remember {
+                MutableStateFlow(
+                    (8..12).map { at ->
+                        val series = Shelf.series(at)
+                        val numbers = 20.0..20.0 + at % 3
+                        NewSeries(
+                            series.id,
+                            series.title,
+                            series.asMangaCover(),
+                            1 + at % 3,
+                            0,
+                            numbers,
+                            Shelf.now - at.hours,
+                        )
+                    },
+                )
+            },
+            scroll = LocalHomeWords.current?.scroll ?: rememberScrollState(),
+            padding = padding,
+            actions = remember { HomeActions({ _, _ -> }, {}, {}, {}, {}, {}) },
+            onUpdate = {},
+            tryNext = tryNext,
+            tryNextActions = remember { TryNextActions({}, {}, {}, {}) },
+            added = remember { emptyFlow() },
+            onAdded = {},
+        )
+    }
 
 @Composable
 private fun Library(mode: LibraryDisplayMode, library: List<LibraryItem> = Shelf.library) {

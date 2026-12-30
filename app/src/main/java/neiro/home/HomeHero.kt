@@ -116,12 +116,7 @@ internal fun Hero(
 private enum class HeroPart { TEXT, STRIP, NEXT_ROOM, PICTURE, NEXT }
 
 @Composable
-private fun HeroPicture(
-    series: List<HomeSeries>,
-    pager: PagerState,
-    actions: HomeActions,
-    modifier: Modifier,
-) {
+private fun HeroPicture(series: List<HomeSeries>, pager: PagerState, actions: HomeActions, modifier: Modifier) {
     val item = series.getOrNull(pager.targetPage) ?: series.first()
     val color = movingCoverColors(item.cover).container
     Pictures(
@@ -274,8 +269,10 @@ private fun CoverStrip(series: List<HomeSeries>, pager: PagerState, actions: Hom
 @Composable
 internal fun stateOf(series: HomeSeries): String? = when {
     series.isUpToDate -> stringResource(MR.strings.neiro_story_up_to_date)
+
     series.newCount > 0 ->
         pluralStringResource(MR.plurals.notification_chapters_generic, series.newCount, series.newCount)
+
     else -> null
 }
 

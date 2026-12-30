@@ -66,12 +66,7 @@ abstract class LookParts {
 
     /** The tabs of [pager]'s pages, a few that share the width. */
     @Composable
-    open fun tabs(
-        tabs: List<String>,
-        pager: PagerState,
-        onSelect: (Int) -> Unit,
-        modifier: Modifier,
-    ): Boolean = false
+    open fun tabs(tabs: List<String>, pager: PagerState, onSelect: (Int) -> Unit, modifier: Modifier): Boolean = false
 
     /** The bar at the top of a page; a plain title in [titleContent] comes through [title]. */
     @Composable
@@ -370,12 +365,8 @@ fun lookSlider(
 )
 
 @Composable
-fun lookTabs(
-    tabs: List<String>,
-    pager: PagerState,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-): Boolean = LocalLookParts.current.tabs(tabs, pager, onSelect, modifier)
+fun lookTabs(tabs: List<String>, pager: PagerState, onSelect: (Int) -> Unit, modifier: Modifier = Modifier): Boolean =
+    LocalLookParts.current.tabs(tabs, pager, onSelect, modifier)
 
 @Composable
 fun lookHeader(
@@ -442,8 +433,7 @@ fun lookPill(text: String, style: TextStyle, modifier: Modifier): Boolean =
     LocalLookParts.current.pill(text, style, modifier)
 
 @Composable
-fun lookGroupHeading(text: String, modifier: Modifier): Boolean =
-    LocalLookParts.current.groupHeading(text, modifier)
+fun lookGroupHeading(text: String, modifier: Modifier): Boolean = LocalLookParts.current.groupHeading(text, modifier)
 
 @Composable
 fun lookSheetHeading(text: String): Boolean = LocalLookParts.current.sheetHeading(text)
@@ -490,8 +480,7 @@ fun lookSection(title: String?, content: @Composable ColumnScope.() -> Unit): Bo
     LocalLookParts.current.section(title, content)
 
 @Composable
-fun lookTag(text: String, color: Color, modifier: Modifier): Boolean =
-    LocalLookParts.current.tag(text, color, modifier)
+fun lookTag(text: String, color: Color, modifier: Modifier): Boolean = LocalLookParts.current.tag(text, color, modifier)
 
 @Composable
 fun lookProgress(progress: () -> Float, modifier: Modifier): Boolean =

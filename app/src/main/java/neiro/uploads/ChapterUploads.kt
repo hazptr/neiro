@@ -33,11 +33,7 @@ object ChapterUploads {
      * source spells it, so a group the user lets back in stays in. Mihon then hides an upload once all its groups are
      * excluded.
      */
-    fun groupsToSeed(
-        chapters: List<Chapter>,
-        blocked: Collection<String>,
-        alreadySeeded: Set<String>,
-    ): Set<String> {
+    fun groupsToSeed(chapters: List<Chapter>, blocked: Collection<String>, alreadySeeded: Set<String>): Set<String> {
         if (blocked.isEmpty()) return emptySet()
         val names = blocked.mapTo(HashSet(), ::normalized)
         return chapters.asSequence()

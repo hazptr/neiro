@@ -86,10 +86,7 @@ object SeriesSettingsBackup {
     private class Format(@SerialName("format") val format: Int)
 
     @Serializable
-    private class Settings(
-        @SerialName("format") val format: Int,
-        @SerialName("series") val series: List<Series>,
-    )
+    private class Settings(@SerialName("format") val format: Int, @SerialName("series") val series: List<Series>)
 
     @Serializable
     private class Series(

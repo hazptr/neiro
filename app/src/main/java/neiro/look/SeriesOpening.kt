@@ -119,8 +119,10 @@ internal object SeriesOpening {
         val closed = old.last() as? MangaRoute
         when {
             opened != null && now.size == old.size + 1 && now.subList(0, old.size) == old -> open(opened, old, now.size)
+
             closed != null && now.size < old.size && old.subList(0, now.size) == now && !isByApp ->
                 close(closed, now.last(), old)
+
             else -> end()
         }
     }
@@ -223,9 +225,8 @@ internal object SeriesOpening {
     }
 
     /** Whether what [move] ends at is drawn; a page with its series, not only its place on the screen. */
-    private fun isThere(move: Move, to: Float): Boolean =
-        isDrawn(move.goal(to)) && move.isBannerKnown &&
-            (to == 0f || headerOf(move.page.mangaId)?.frame?.let { it != Rect.Zero } == true)
+    private fun isThere(move: Move, to: Float): Boolean = isDrawn(move.goal(to)) && move.isBannerKnown &&
+        (to == 0f || headerOf(move.page.mangaId)?.frame?.let { it != Rect.Zero } == true)
 
     private suspend fun land(move: Move, to: Float) {
         p = to
@@ -293,12 +294,15 @@ internal object SeriesOpening {
         val isPage = screen.shows(last.page)
         when {
             last.isBeside || (!isPage && !screen.shows(last.list)) -> return false
+
             last.isMoving && screen.picture.isTaken -> {
                 last.gone?.release()
                 last.gone = GoneScreen(picture, context, isPage)
                 return true
             }
+
             last.isMoving -> end()
+
             isPage == last.isLeaving && last.flight?.isOver != false -> end()
         }
         return false

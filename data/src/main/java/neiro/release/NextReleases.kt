@@ -12,8 +12,7 @@ internal object NextReleases {
         .maxByOrNull { (number, _) -> number }
         ?.second
 
-    private fun number(tag: String): Int? =
-        if (tag.startsWith(PREFIX)) tag.removePrefix(PREFIX).toIntOrNull() else null
+    private fun number(tag: String): Int? = if (tag.startsWith(PREFIX)) tag.removePrefix(PREFIX).toIntOrNull() else null
 
     private const val PREFIX = "next-"
 }

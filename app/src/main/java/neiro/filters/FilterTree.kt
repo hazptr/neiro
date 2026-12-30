@@ -214,21 +214,13 @@ class TriStateNode internal constructor(
     override fun valueOf(saved: SavedFilter, otherwise: Int) = (saved as? SavedFilter.TriState)?.value ?: otherwise
 }
 
-class TextNode internal constructor(
-    id: String,
-    parentId: String?,
-    filter: Filter.Text,
-    key: SavedFilters.Key,
-) : ValueNode<String>(id, parentId, filter, key) {
+class TextNode internal constructor(id: String, parentId: String?, filter: Filter.Text, key: SavedFilters.Key) :
+    ValueNode<String>(id, parentId, filter, key) {
     override fun valueOf(saved: SavedFilter, otherwise: String) = (saved as? SavedFilter.Text)?.value ?: otherwise
 }
 
-class SelectNode internal constructor(
-    id: String,
-    parentId: String?,
-    filter: Filter.Select<*>,
-    key: SavedFilters.Key,
-) : ValueNode<Int>(id, parentId, filter, key) {
+class SelectNode internal constructor(id: String, parentId: String?, filter: Filter.Select<*>, key: SavedFilters.Key) :
+    ValueNode<Int>(id, parentId, filter, key) {
     val values: Array<*> = filter.values
     val options: List<String> = values.map { it.toString() }
     internal val searchOptions = options.map { it.normalizeForSearch() }
@@ -239,12 +231,8 @@ class SelectNode internal constructor(
     }
 }
 
-class SortNode internal constructor(
-    id: String,
-    parentId: String?,
-    filter: Filter.Sort,
-    key: SavedFilters.Key,
-) : ValueNode<Filter.Sort.Selection?>(id, parentId, filter, key) {
+class SortNode internal constructor(id: String, parentId: String?, filter: Filter.Sort, key: SavedFilters.Key) :
+    ValueNode<Filter.Sort.Selection?>(id, parentId, filter, key) {
     val options: List<String> = filter.values.asList()
     internal val searchOptions = options.map { it.normalizeForSearch() }
     internal val optionIds = options.indices.map { "$id/$it" }

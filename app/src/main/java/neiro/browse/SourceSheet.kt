@@ -338,6 +338,7 @@ private fun SheetHeader(
                 showUpdate = false,
                 size = 56.dp,
             )
+
             extension != null -> InstalledIcon(extension, size = 56.dp)
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -351,11 +352,15 @@ private fun SheetHeader(
             val reason = extension?.disabledReason()
             when {
                 source?.isLocal() == true -> SubtitleText(stringResource(MR.strings.neiro_browse_local_summary))
+
                 extension?.store != null && reason == null -> StoreLine(extension, listOfNotNull(version))
+
                 else -> {
                     val language = when {
                         isMulti -> MULTI
+
                         source != null -> source.lang
+
                         // A disabled extension has no sources loaded; its store listing still names the language
                         else -> extension?.lang?.takeIf { it.isNotEmpty() }
                             ?: state.available.firstOrNull { it.pkgName == extension?.pkgName }?.lang

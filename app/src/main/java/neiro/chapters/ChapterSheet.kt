@@ -253,8 +253,10 @@ fun GroupsRow(state: ChapterSheetState, onClick: () -> Unit) {
     )
     val count = when {
         groups.total == 0 -> null
+
         groups.shown < groups.total ->
             stringResource(MR.strings.neiro_chapters_groups_shown, groups.shown, groups.total)
+
         else -> stringResource(MR.strings.neiro_chapters_groups_all_shown, groups.total)
     }
     Row(

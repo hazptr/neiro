@@ -26,10 +26,9 @@ import kotlin.time.Instant
 object ChapterListCounts {
 
     /** [library], counted again whenever upload settings change. */
-    fun library(library: Flow<List<LibraryManga>>): Flow<List<LibraryManga>> {
-        return combine(library, ChapterUploadsPreferences.instance.changes()) { items, _ -> items }
+    fun library(library: Flow<List<LibraryManga>>): Flow<List<LibraryManga>> =
+        combine(library, ChapterUploadsPreferences.instance.changes()) { items, _ -> items }
             .mapLatest(::visible)
-    }
 
     /** What a series' counts were made from. While it is equal, they are kept. */
     private data class Basis(

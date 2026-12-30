@@ -41,31 +41,30 @@ class ListChangesTest {
     /** How many chapters are read here. */
     private var here = 0
 
-    private fun tracker(id: Long, words: List<StringResource>, points: List<Double>) =
-        mockk<BaseTracker> {
-            every { getStatusList() } returns words.indices.map { it + 10L }
-            every { getStatus(any()) } answers { words.getOrNull(firstArg<Long>().toInt() - 10) }
-            // Kept in tenths, as some keep them in hundredths
-            every { this@mockk.id } returns id
-            every { name } returns "$id"
-            every { isLoggedIn } answers { id !in loggedOut }
-            coEvery { listed(any()) } answers {
-                if (id in silent) throw IOException(UnknownHostException())
-                there.takeIf { id !in gone }
-            }
-            every { getScoreList() } returns points.map { "$it" }
-            every { indexToScore(any()) } answers { points[firstArg()] * 10 }
-            every { get10PointScore(any()) } answers { firstArg<Track>().score / 10 }
-            coEvery { setRemoteStatus(any(), any()) } answers {
-                refusing[id]?.let { throw it }
-                sent += firstArg<DbTrack>()
-                statuses[id] = secondArg()
-            }
-            coEvery { setRemoteScore(any(), any()) } answers {
-                sent += firstArg<DbTrack>()
-                scores[id] = secondArg()
-            }
+    private fun tracker(id: Long, words: List<StringResource>, points: List<Double>) = mockk<BaseTracker> {
+        every { getStatusList() } returns words.indices.map { it + 10L }
+        every { getStatus(any()) } answers { words.getOrNull(firstArg<Long>().toInt() - 10) }
+        // Kept in tenths, as some keep them in hundredths
+        every { this@mockk.id } returns id
+        every { name } returns "$id"
+        every { isLoggedIn } answers { id !in loggedOut }
+        coEvery { listed(any()) } answers {
+            if (id in silent) throw IOException(UnknownHostException())
+            there.takeIf { id !in gone }
         }
+        every { getScoreList() } returns points.map { "$it" }
+        every { indexToScore(any()) } answers { points[firstArg()] * 10 }
+        every { get10PointScore(any()) } answers { firstArg<Track>().score / 10 }
+        coEvery { setRemoteStatus(any(), any()) } answers {
+            refusing[id]?.let { throw it }
+            sent += firstArg<DbTrack>()
+            statuses[id] = secondArg()
+        }
+        coEvery { setRemoteScore(any(), any()) } answers {
+            sent += firstArg<DbTrack>()
+            scores[id] = secondArg()
+        }
+    }
 
     private val full = tracker(
         1,

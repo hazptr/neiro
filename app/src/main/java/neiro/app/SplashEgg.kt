@@ -32,7 +32,9 @@ private data object SplashEggElement : ModifierNodeElement<SplashEggNode>() {
     override fun update(node: SplashEggNode) = Unit
 }
 
-private class SplashEggNode : DelegatingNode(), CompositionLocalConsumerModifierNode {
+private class SplashEggNode :
+    DelegatingNode(),
+    CompositionLocalConsumerModifierNode {
     private var taps = 0
     private var lastTap = 0L
     private var dialog: Dialog? = null

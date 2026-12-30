@@ -76,12 +76,19 @@ internal fun OldMusicState.line(share: Float, hidden: Set<Long>, isOn: Boolean):
     return when {
         phase == Phase.RUNNING ->
             OldMusicLine.Running((at + 1).coerceAtMost(total), total, (at + share) / total.coerceAtLeast(1))
+
         !isOn || !scanned -> null
+
         phase == Phase.STOPPED -> OldMusicLine.Stopped(at, total)
+
         phase == Phase.LOST -> OldMusicLine.Lost
+
         phase == Phase.NO_FOLDER -> OldMusicLine.NoFolder
+
         left.isNotEmpty() -> OldMusicLine.Ask(left.size, later = phase == Phase.LATER)
+
         failed > 0 -> OldMusicLine.Failed(failed)
+
         else -> null
     }
 }
@@ -169,7 +176,9 @@ internal class OldMusicWork(
                 val rest = state.copy(left = state.left.drop(1))
                 when (outcome) {
                     Outcome.Done -> rest.copy(done = state.done + 1)
+
                     Outcome.Gone -> rest.copy(done = state.done + 1, scanAgain = true)
+
                     is Outcome.Failed ->
                         rest.copy(failed = state.failed + FailedChapter(chapter, outcome.reason, outcome.needed))
                 }

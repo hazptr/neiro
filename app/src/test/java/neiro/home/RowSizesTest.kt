@@ -84,8 +84,7 @@ class RowSizesTest {
 
     @Test
     fun `each picture has its own shape, and a slice of a page gives way`() {
-        fun shape(page: Float?, hasBanner: Boolean) =
-            RowSizes.shape(RowSizes.withPageThatFits(series(page)), hasBanner)
+        fun shape(page: Float?, hasBanner: Boolean) = RowSizes.shape(RowSizes.withPageThatFits(series(page)), hasBanner)
         shape(0.7f, hasBanner = true) shouldBe 0.7f
         shape(1f, hasBanner = false) shouldBe 1f
         shape(0.45f, hasBanner = false) shouldBe cover

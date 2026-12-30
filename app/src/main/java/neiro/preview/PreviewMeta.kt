@@ -66,8 +66,7 @@ internal val Manga.shownLanguage: String?
     get() = language?.trim()?.takeIf(LANGUAGE_TAG::matches)
 
 /** A chapter or volume number as shown: blank and the lib's "nan" (unknown) count as missing. */
-internal fun knownNumber(value: String?): String? =
-    value?.trim()?.takeUnless { it.isEmpty() || it == Chapter.NAN }
+internal fun knownNumber(value: String?): String? = value?.trim()?.takeUnless { it.isEmpty() || it == Chapter.NAN }
 
 internal val LANGUAGE_TAG = Regex("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 
@@ -110,20 +109,30 @@ internal fun trackerUrl(tracker: MangaTracker, id: String): String? {
     if (key.isEmpty() || key.any { it == '/' || it == '?' || it == '#' || it.isWhitespace() }) return null
     val url = when (tracker) {
         MangaTracker.AniList -> "https://anilist.co/manga/$key"
+
         MangaTracker.Bangumi -> "https://bgm.tv/subject/$key"
+
         MangaTracker.Comick -> "https://comick.io/comic/$key"
+
         MangaTracker.Hikka -> "https://hikka.io/manga/$key"
+
         MangaTracker.Kitsu -> "https://kitsu.app/manga/$key"
+
         MangaTracker.MangaBaka -> "https://mangabaka.org/$key"
+
         // Old numeric ids only open on the old page; newer ones are base 36
         MangaTracker.MangaUpdates -> if (key.all(Char::isDigit)) {
             "https://www.mangaupdates.com/series.html?id=$key"
         } else {
             "https://www.mangaupdates.com/series/$key"
         }
+
         MangaTracker.MyAnimeList -> "https://myanimelist.net/manga/$key"
+
         MangaTracker.Shikimori -> "https://shikimori.io/mangas/$key"
+
         MangaTracker.AnimePlanet -> "https://www.anime-planet.com/manga/$key"
+
         MangaTracker.NovelUpdates -> "https://www.novelupdates.com/series/$key"
     }
     return url.takeIf(::isWebUrl)

@@ -136,6 +136,7 @@ internal fun LibraryCell(
         .clearAndSetSemantics {}
     when (displayMode) {
         LibraryDisplayMode.List -> ListCell(item, share, isSelected, cover, name, actions)
+
         LibraryDisplayMode.ComfortableGrid -> Column {
             CellCover(item, share, isSelected, actions.onContinue, cover)
             Column(name.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp)) {
@@ -143,6 +144,7 @@ internal fun LibraryCell(
                 Facts(item)
             }
         }
+
         else -> {
             val isNamed = displayMode == LibraryDisplayMode.CompactGrid
             CellCover(item, share, isSelected, actions.onContinue, cover, if (isNamed) "" else title) {

@@ -112,13 +112,17 @@ internal class HighQualityCheck(private val file: File, private val version: Str
         }
         when (State.entries.find { it.name == kept }) {
             State.STARTS -> return State.STARTS
+
             State.DRAWS -> return State.DRAWS
+
             State.OFF -> return State.OFF
+
             // The app went down in the middle of it
             State.CHECKING, State.DRAWING -> {
                 keep(State.OFF)
                 return State.OFF
             }
+
             null -> {}
         }
         // Not without the note

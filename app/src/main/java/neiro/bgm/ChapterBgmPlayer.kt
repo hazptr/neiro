@@ -91,7 +91,9 @@ class ChapterBgmPlayer(
                         player?.pause()
                         onSilenced()
                     }
+
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> player?.pause()
+
                     AudioManager.AUDIOFOCUS_GAIN -> if (!pausedByLifecycle && !muted) player?.play()
                 }
             }
@@ -103,13 +105,8 @@ class ChapterBgmPlayer(
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
-    fun onPageChanged(
-        track: BgmTrack?,
-        source: HttpSource?,
-        enabled: Boolean,
-        muted: Boolean,
-        chapterEnd: Boolean,
-    ) = cueMachine.onPageChanged(track, source, enabled, muted, chapterEnd)
+    fun onPageChanged(track: BgmTrack?, source: HttpSource?, enabled: Boolean, muted: Boolean, chapterEnd: Boolean) =
+        cueMachine.onPageChanged(track, source, enabled, muted, chapterEnd)
 
     /**
      * Downloaded tracks stream from storage: plain files and document uris directly, archive
@@ -123,8 +120,11 @@ class ChapterBgmPlayer(
         val mediaItem = MediaItem.Builder().setUri(local ?: bgmCache.streamUri(track))
         val dataSourceFactory = when {
             local != null && isArchiveTrackUri(local) -> ArchiveTrackDataSource.Factory(context)
+
             local != null -> DefaultDataSource.Factory(context)
+
             source == null -> return null
+
             else -> {
                 mediaItem.setCustomCacheKey(bgmCache.keyOf(track.id))
                 bgmCache.dataSourceFactory(track, source)
@@ -133,29 +133,28 @@ class ChapterBgmPlayer(
         return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem.build())
     }
 
-    override suspend fun start(item: MediaSource, id: String): Boolean =
-        withContext(Dispatchers.Main) {
-            // Muted between the cue machine's check and here
-            if (muted) return@withContext false
-            // In the background it is only prepared: resume() asks for focus
-            if (!pausedByLifecycle && !requestFocus()) {
-                logcat(LogPriority.WARN) { "[BGM] audio focus denied for $id" }
-                // Not left as "unmuted but silent": the reader is shown the mute, and unmuting retries
-                scope.launch(Dispatchers.Main) { onSilenced() }
-                return@withContext false
-            }
-            val exo = ExoPlayer.Builder(context)
-                .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
-                .setHandleAudioBecomingNoisy(true)
-                .build()
-            exo.volume = 0f
-            exo.addListener(TrackListener(exo, id))
-            exo.setMediaSource(item)
-            exo.playWhenReady = !pausedByLifecycle
-            exo.prepare()
-            player = exo
-            true
+    override suspend fun start(item: MediaSource, id: String): Boolean = withContext(Dispatchers.Main) {
+        // Muted between the cue machine's check and here
+        if (muted) return@withContext false
+        // In the background it is only prepared: resume() asks for focus
+        if (!pausedByLifecycle && !requestFocus()) {
+            logcat(LogPriority.WARN) { "[BGM] audio focus denied for $id" }
+            // Not left as "unmuted but silent": the reader is shown the mute, and unmuting retries
+            scope.launch(Dispatchers.Main) { onSilenced() }
+            return@withContext false
         }
+        val exo = ExoPlayer.Builder(context)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        exo.volume = 0f
+        exo.addListener(TrackListener(exo, id))
+        exo.setMediaSource(item)
+        exo.playWhenReady = !pausedByLifecycle
+        exo.prepare()
+        player = exo
+        true
+    }
 
     private inner class TrackListener(private val exo: ExoPlayer, private val id: String) : Player.Listener {
 
@@ -177,6 +176,7 @@ class ChapterBgmPlayer(
                         }
                     }
                 }
+
                 // A track plays once. One that has run out otherwise holds a player
                 // and audio focus for the rest of its cue, which can be most of a scene. Clearing
                 // the active track also lets it play again if the reader leaves the cue and comes

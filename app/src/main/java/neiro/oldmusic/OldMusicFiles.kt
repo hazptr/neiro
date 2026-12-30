@@ -72,7 +72,9 @@ internal class SafMusicFiles(private val context: Context) : OldMusicFiles {
         null
     }
 
-    private class ReadArchive(private val reader: ArchiveReader) : OldArchive, AutoCloseable by reader {
+    private class ReadArchive(private val reader: ArchiveReader) :
+        OldArchive,
+        AutoCloseable by reader {
         override val entries: List<String> by lazy {
             reader.useEntries { entries -> entries.filter { it.isFile }.map { it.name }.toList() }
         }

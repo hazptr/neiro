@@ -21,24 +21,21 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * [act]s on each in order, [atOnce] of them at a time, and does [then] with what came of it without holding up the next.
  */
-internal suspend fun <T, R> List<T>.inTurn(
-    atOnce: Int,
-    act: suspend (T) -> R,
-    then: suspend (T, R) -> Unit,
-) = coroutineScope {
-    val turns = Semaphore(atOnce)
-    forEach { item ->
-        turns.acquire()
-        launch {
-            val result = try {
-                act(item)
-            } finally {
-                turns.release()
+internal suspend fun <T, R> List<T>.inTurn(atOnce: Int, act: suspend (T) -> R, then: suspend (T, R) -> Unit) =
+    coroutineScope {
+        val turns = Semaphore(atOnce)
+        forEach { item ->
+            turns.acquire()
+            launch {
+                val result = try {
+                    act(item)
+                } finally {
+                    turns.release()
+                }
+                then(item, result)
             }
-            then(item, result)
         }
     }
-}
 
 /**
  * What came of the install that [start] begins and [cancel] ends: Idle when the user said no. Where Android [asks], its

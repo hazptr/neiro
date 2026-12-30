@@ -13,11 +13,8 @@ import java.io.OutputStream
 /**
  * What the app's Mihon parts see of a [FakeStorage]: the entry at [path] as a [UniFile]. A name is found in any case, as Android's providers do.
  */
-internal class StoredFile(
-    private val storage: FakeStorage,
-    private var path: String,
-    private val scheme: String,
-) : UniFile(null) {
+internal class StoredFile(private val storage: FakeStorage, private var path: String, private val scheme: String) :
+    UniFile(null) {
 
     private val parent get() = path.substringBeforeLast('/')
     private val entry get() = if (path.isEmpty()) storage.root else storage.dir(parent)?.children?.get(getName())
@@ -37,12 +34,11 @@ internal class StoredFile(
     override fun length() = (entry as? FakeStorage.Entry.File)?.data?.size?.toLong() ?: 0L
 
     /** Null when it can't be listed, as [FakeStorage.failList] has it. */
-    override fun listFiles(): Array<UniFile>? =
-        if (storage.failList.containsKey(path)) {
-            null
-        } else {
-            storage.dir(path)?.children?.keys?.map(::child)?.toTypedArray()
-        }
+    override fun listFiles(): Array<UniFile>? = if (storage.failList.containsKey(path)) {
+        null
+    } else {
+        storage.dir(path)?.children?.keys?.map(::child)?.toTypedArray()
+    }
 
     override fun listFiles(filter: FilenameFilter?) = listFiles()
 

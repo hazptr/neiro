@@ -73,12 +73,7 @@ internal class TryNextTray(
     private val openPage: (TryNextSeries) -> Unit,
 ) {
     /** What is drawn, also while it closes. Without [known] its room only is there. */
-    class Opened(
-        val series: TryNextSeries,
-        val place: SeriesPlace,
-        val details: TrayDetails?,
-        val known: TraySeries?,
-    )
+    class Opened(val series: TryNextSeries, val place: SeriesPlace, val details: TrayDetails?, val known: TraySeries?)
 
     var shown: Opened? by mutableStateOf(null)
         private set

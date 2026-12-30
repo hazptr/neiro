@@ -46,12 +46,7 @@ fun rememberNotOnSource(manga: Manga): Map<String, KeptRow>? {
  * "Delete Ch. 12.5? It will leave the list."
  */
 @Composable
-fun DeleteChaptersDialog(
-    manga: Manga,
-    chapters: List<Chapter>,
-    onDismissRequest: () -> Unit,
-    onConfirm: () -> Unit,
-) {
+fun DeleteChaptersDialog(manga: Manga, chapters: List<Chapter>, onDismissRequest: () -> Unit, onConfirm: () -> Unit) {
     val marked = rememberNotOnSource(manga) ?: return
     val deleting = remember(chapters, marked) { NotOnSource.deleting(manga, chapters, marked.keys) }
     val markedCount = deleting.count { (_, isMarked) -> isMarked }
@@ -70,11 +65,7 @@ fun DeleteChaptersDialog(
 
 /** The Updates screen's delete confirmation, as [DeleteChaptersDialog]. */
 @Composable
-fun UpdatesDeleteConfirmationDialog(
-    items: List<UpdatesItem>,
-    onDismissRequest: () -> Unit,
-    onConfirm: () -> Unit,
-) {
+fun UpdatesDeleteConfirmationDialog(items: List<UpdatesItem>, onDismissRequest: () -> Unit, onConfirm: () -> Unit) {
     val deleting by produceState<List<Pair<UpdatesItem, Boolean>>?>(null, items) {
         value = NotOnSource.deleting(items)
     }

@@ -140,9 +140,8 @@ class BarScroll(gone: Float = 0f, foot: Float = 0f, scrolled: Float = 0f, privat
     private fun footOut(): Float = if (way() == 0 || below < way()) 0f else 1f
 
     /** Makes them whole each time the list has come to rest, there or gone, whatever it was that moved it. */
-    suspend fun settle() =
-        snapshotFlow { !isMoving && !(lists.firstOrNull()?.isScrolling ?: isHeld) && !isWhole }
-            .collect { if (it) move(!isFixed && canGo && !isShown) }
+    suspend fun settle() = snapshotFlow { !isMoving && !(lists.firstOrNull()?.isScrolling ?: isHeld) && !isWhole }
+        .collect { if (it) move(!isFixed && canGo && !isShown) }
 
     suspend fun show() = move(isGone = false)
 

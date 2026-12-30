@@ -119,7 +119,9 @@ private fun rememberRestoring(withOptions: Boolean): (uri: Uri, isRead: Boolean)
             // Mihon's screen also warns of what that breaks
             withOptions || (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) ->
                 navigator.push(RestoreBackupRoute(uri.toString()))
+
             isRead -> Restore.instance.start(uri, RestoreOptions())
+
             else -> Restore.instance.check(uri)
         }
     }

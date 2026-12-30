@@ -34,6 +34,7 @@ data class SeriesStand(
                     first = place.first,
                     isMissing = place.isMissing,
                 )
+
                 // With every chapter hidden there is nowhere to stand
                 anchor != null && place.first != null -> SeriesStand(
                     kind = if (complete) Kind.FINISHED else Kind.UP_TO_DATE,
@@ -42,8 +43,10 @@ data class SeriesStand(
                     first = start,
                     isMissing = complete && place.isMissing,
                 )
+
                 start != null ->
                     SeriesStand(Kind.NOT_STARTED, start, start.lastPageRead, start, place.isMissing)
+
                 else -> SeriesStand(Kind.EMPTY)
             }
         }

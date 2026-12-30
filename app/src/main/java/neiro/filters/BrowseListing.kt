@@ -24,7 +24,9 @@ sealed interface BrowseListing {
 val BrowseListing.icon: ImageVector
     get() = when (this) {
         BrowseListing.Popular -> MaterialSymbols.RoundedFilled.Favorite
+
         BrowseListing.Latest -> MaterialSymbols.Rounded.Verified
+
         is BrowseListing.Saved -> if (savedSearch.isDefault) {
             MaterialSymbols.RoundedFilled.Star
         } else {

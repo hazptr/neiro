@@ -37,10 +37,9 @@ object LockedDownloads {
      * The whole queue in the order of [shown], the downloads the screen lists as still to come. The hidden and the
      * failed ones keep their place.
      */
-    fun inQueue(shown: List<Download>): List<Download> =
-        keepHiddenSlots(downloadManager.queueState.value, shown, {
-            it.chapter.id
-        }) { it.chapter.id in downloadManager.downloadFailures.value || HiddenSeries.isHidden(it.manga.id) }
+    fun inQueue(shown: List<Download>): List<Download> = keepHiddenSlots(downloadManager.queueState.value, shown, {
+        it.chapter.id
+    }) { it.chapter.id in downloadManager.downloadFailures.value || HiddenSeries.isHidden(it.manga.id) }
 
     /**
      * [queue] reordered to [shown]: each [hidden] item keeps its slot, and the others' slots take [shown]'s items in

@@ -26,12 +26,11 @@ internal suspend fun Lifecycle.onReturn(
     awaitReturn: suspend () -> Boolean,
     isOnline: () -> Boolean,
     again: suspend () -> Unit,
-) =
-    repeatOnLifecycle(Lifecycle.State.RESUMED) {
-        // It may be gone again by the time it could be used
-        do {
-            // False when it is back already
-            val _ = awaitReturn()
-        } while (!isOnline())
-        again()
-    }
+) = repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    // It may be gone again by the time it could be used
+    do {
+        // False when it is back already
+        val _ = awaitReturn()
+    } while (!isOnline())
+    again()
+}

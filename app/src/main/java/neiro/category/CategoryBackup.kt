@@ -6,10 +6,7 @@ import neiro.library.ViewLocks
 
 /** What Neiro keeps of a category in a backup: its parent ([CategoryParents]) and its lock ([ViewLocks]). */
 @Inject
-class CategoryBackup(
-    private val parents: CategoryParents,
-    private val locks: ViewLocks,
-) {
+class CategoryBackup(private val parents: CategoryParents, private val locks: ViewLocks) {
     /** Sets Neiro's fields of each backed-up category. */
     suspend fun fill(backups: List<BackupCategory>) {
         parents.fillBackup(backups)

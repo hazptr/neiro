@@ -91,19 +91,16 @@ internal class Arrivals {
 }
 
 /** The series of [library] whose cover is to be loaded, by source, the most first. [sources]: only of these. */
-internal fun coversToLoad(
-    library: List<Manga>,
-    sources: Set<Long>?,
-    isStored: (Manga) -> Boolean,
-): List<List<Manga>> = library
-    .filter { sources == null || it.source in sources }
-    // A local series' is a file
-    .filter { it.thumbnailUrl?.let(::isWebUrl) == true }
-    .distinctBy { it.thumbnailUrl }
-    .filterNot(isStored)
-    .groupBy { it.source }
-    .values
-    .sortedByDescending { it.size }
+internal fun coversToLoad(library: List<Manga>, sources: Set<Long>?, isStored: (Manga) -> Boolean): List<List<Manga>> =
+    library
+        .filter { sources == null || it.source in sources }
+        // A local series' is a file
+        .filter { it.thumbnailUrl?.let(::isWebUrl) == true }
+        .distinctBy { it.thumbnailUrl }
+        .filterNot(isStored)
+        .groupBy { it.source }
+        .values
+        .sortedByDescending { it.size }
 
 /**
  * [load]s all of each group, [perGroup] at a time in [groupsAtOnce] groups. A group with [giveUpAfter] failures in a row

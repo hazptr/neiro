@@ -96,12 +96,7 @@ internal fun rememberTriStateIcons(): TriStateIcons {
 }
 
 @Composable
-internal fun FilterTriStateItem(
-    label: String,
-    state: TriState,
-    icons: TriStateIcons,
-    onClick: (TriState) -> Unit,
-) {
+internal fun FilterTriStateItem(label: String, state: TriState, icons: TriStateIcons, onClick: (TriState) -> Unit) {
     val stateDescription = stringResource(
         when (state) {
             TriState.DISABLED -> MR.strings.neiro_filters_tristate_ignored

@@ -304,8 +304,11 @@ class ListEntryTest {
             answer = { url ->
                 when {
                     case.tracker is MyAnimeList && url.encodedPath.endsWith("my_list_status") -> 200 to malStatus(null)
+
                     case.tracker is MyAnimeList -> 200 to """{"num_chapters":0,"my_list_status":${malStatus(start)}}"""
+
                     "mutation" in requests.last().second -> 200 to """{"data":{"SaveMediaListEntry":{"id":70}}}"""
+
                     else ->
                         200 to
                             case.listed(url).second.replace("\"startedAt\":null", "\"startedAt\":${start ?: "null"}")
@@ -334,11 +337,10 @@ class ListEntryTest {
         }
     }
 
-    private fun hikkaRead(note: String?, volumes: Int, rereads: Int, start: Long?, end: Long?) =
-        200 to
-            """{"reference":"r","note":${note?.let {
-                "\"$it\""
-            }},"updated":0,"created":0,"status":"reading","chapters":12,
+    private fun hikkaRead(note: String?, volumes: Int, rereads: Int, start: Long?, end: Long?) = 200 to
+        """{"reference":"r","note":${note?.let {
+            "\"$it\""
+        }},"updated":0,"created":0,"status":"reading","chapters":12,
             "volumes":$volumes,"rereads":$rereads,"score":8,"start_date":$start,"end_date":$end}"""
 
     @Test
@@ -400,8 +402,7 @@ class ListEntryTest {
             listOf("null", "0", "0", "${DAY / 1000}")
     }
 
-    private fun malStatus(start: String?) =
-        """{"is_rereading":false,"status":"reading","num_chapters_read":12,"score":8
+    private fun malStatus(start: String?) = """{"is_rereading":false,"status":"reading","num_chapters_read":12,"score":8
             ${if (start == null) "" else ""","start_date":"$start""""}}"""
 
     @Test

@@ -158,8 +158,11 @@ object SelfUpdate {
                     )
                 }
             }
+
             PackageInstaller.STATUS_SUCCESS -> {}
+
             PackageInstaller.STATUS_FAILURE_ABORTED -> context.marker().delete()
+
             else -> {
                 logcat(LogPriority.ERROR) { "Update: ${result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}" }
                 // It says what is wrong

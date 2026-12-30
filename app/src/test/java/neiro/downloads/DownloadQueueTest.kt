@@ -371,15 +371,18 @@ class DownloadQueueTest {
         pages = {
             when (asked.size) {
                 1 -> throw SocketException("Software caused connection abort")
+
                 2 -> {
                     network = "Mobile"
                     throw IOException("stream", EOFException())
                 }
+
                 // Not said to be of the connection
                 3 -> {
                     network = "Wi-Fi again"
                     throw IllegalStateException("Couldn't read it")
                 }
+
                 else -> throw IOException("Sold here")
             }
         }

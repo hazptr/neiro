@@ -102,15 +102,19 @@ private class FilterRowsBuilder(
             val isChanged = changed == null || node.id in changed
             when (node) {
                 is HeaderNode -> if (filtering) header = FilterRow.Item(node) else rows += FilterRow.Item(node)
+
                 is SeparatorNode -> if (filtering) header = null else rows += FilterRow.Item(node)
+
                 is CheckBoxNode, is TriStateNode, is TextNode -> {
                     if (nameMatches && isChanged) show(FilterRow.Item(node))
                 }
+
                 is SelectNode -> {
                     if (isChanged && (nameMatches || node.searchOptions.any { query.matches(it) })) {
                         show(FilterRow.Item(node))
                     }
                 }
+
                 is SortNode -> {
                     if (!isChanged) continue
                     val options = if (nameMatches) {
@@ -123,6 +127,7 @@ private class FilterRowsBuilder(
                     show(FilterRow.Heading(node, expanded, node.options.size))
                     if (expanded) options.mapTo(rows) { FilterRow.SortOption(node, it) }
                 }
+
                 is GroupNode -> {
                     if (nameMatches && changed == null) {
                         val expanded = isExpanded(node.id, false)

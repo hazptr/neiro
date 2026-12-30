@@ -27,10 +27,8 @@ import tachiyomi.i18n.MR
 import mihon.icons.materialsymbols.R as MaterialSymbolsR
 
 /** The queue's notifications as Android has them. */
-internal class QueueNotifications(
-    private val context: Context,
-    private val preferences: SecurityPreferences,
-) : QueueNotices {
+internal class QueueNotifications(private val context: Context, private val preferences: SecurityPreferences) :
+    QueueNotices {
 
     override fun show(stop: QueueStatus, left: List<Download>, isQuiet: Boolean) {
         val text = stop.text ?: return
@@ -59,9 +57,12 @@ internal class QueueNotifications(
             setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
             when (wait) {
                 QueueWait.FOLDER -> action(MR.strings.neiro_setup_choose, open(DownloadLocation.EXTRA_PICK))
+
                 QueueWait.SPACE -> action(MR.strings.neiro_explorer_manage, open(EXTRA_FREE_UP, isQueue = false))
+
                 QueueWait.WIFI ->
                     action(MR.strings.neiro_queue_use_mobile_data, QueueReceiver.intent(context, QueueReceiver.MOBILE))
+
                 else -> Unit
             }
             if (stop.needsResume && wait != QueueWait.FOLDER) {
@@ -164,6 +165,7 @@ class QueueReceiver : BroadcastReceiver() {
                 graph.downloadQueue.awaitRestored()
                 when (intent.action) {
                     MOBILE -> graph.downloadManager.useMobileData()
+
                     RETRY -> {
                         // Also one left from an earlier process
                         graph.downloadQueue.notes.dropFailed()

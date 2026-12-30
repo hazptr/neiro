@@ -213,10 +213,9 @@ class ViewLocksTest {
         parents.setParent(2, 1)
         val locks = ViewLocks(t.db, parents)
         val categories = locks.openCategories(GetCategories(CategoryRepositoryImpl(t.database)).subscribe())
-        suspend fun awaitNames(expected: List<String>) =
-            withTimeout(5.seconds) {
-                categories.first { list -> list.filter { it.id > 0 }.map { it.name } == expected }
-            }
+        suspend fun awaitNames(expected: List<String>) = withTimeout(5.seconds) {
+            categories.first { list -> list.filter { it.id > 0 }.map { it.name } == expected }
+        }
 
         awaitNames(listOf("A", "B", "C"))
         // A locked parent takes its child out of the list too

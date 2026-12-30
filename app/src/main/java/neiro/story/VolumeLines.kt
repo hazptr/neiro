@@ -21,6 +21,7 @@ internal class VolumeLines private constructor(private val volumes: Map<Long, St
         ordered.forEach { row ->
             when (row) {
                 is ChapterList.MissingCount -> under = row.id
+
                 is ChapterList.Item -> {
                     if (volumes[row.id] != last?.let { volumes[it.id] }) {
                         val gap = lines[under].orEmpty()

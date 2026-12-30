@@ -52,8 +52,7 @@ fun SavedSearch.undeleted(
 /**
  * Whether the names are the same ignoring the case of ASCII letters only, as Mihon's database compares names.
  */
-internal fun String.equalsIgnoreAsciiCase(other: String): Boolean {
-    return length == other.length && indices.all { this[it].lowercaseAscii() == other[it].lowercaseAscii() }
-}
+internal fun String.equalsIgnoreAsciiCase(other: String): Boolean =
+    length == other.length && indices.all { this[it].lowercaseAscii() == other[it].lowercaseAscii() }
 
 private fun Char.lowercaseAscii(): Char = if (this in 'A'..'Z') this + ('a' - 'A') else this

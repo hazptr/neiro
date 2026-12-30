@@ -17,12 +17,10 @@ class FilterRowsTest {
         expanded: Set<String> = emptySet(),
         changed: Set<String>? = null,
         tree: FilterTree = this.tree,
-    ): List<String> {
-        return filterRows(tree.nodes, query?.let { FilterQuery.of(it)!! }, changed) { id, opened ->
-            opened || id in expanded
-        }
-            .map { it.key }
+    ): List<String> = filterRows(tree.nodes, query?.let { FilterQuery.of(it)!! }, changed) { id, opened ->
+        opened || id in expanded
     }
+        .map { it.key }
 
     @Test
     fun `collapsed groups and sorts show only their heading`() {

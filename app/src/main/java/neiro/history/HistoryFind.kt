@@ -67,7 +67,9 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
     ) { rows, asked, unread, _ ->
         when {
             asked == null -> emit(null)
+
             FindWord.UNREAD in asked.words && unread == null -> Unit
+
             else -> {
                 val read = rows.filterIsInstance<HistoryUiModel.Item>()
                 val downloaded = if (FindWord.DOWNLOADED in asked.words) downloaded(read) else emptySet()

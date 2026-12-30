@@ -79,7 +79,9 @@ object LockedSeries {
                 shown[0] = true
                 content()
             }
+
             true -> if (shown[0]) Surface(Modifier.fillMaxSize()) {} else LockedPage(mangaId)
+
             null -> EmptyPage {}
         }
     }

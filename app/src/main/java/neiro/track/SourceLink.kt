@@ -25,11 +25,7 @@ import uy.kohesive.injekt.api.get
 
 /** Links a series to the entry its source names on a tracker, without a search. */
 @Inject
-class SourceLink(
-    private val getManga: GetManga,
-    private val finder: TrackFinder,
-    private val listEntry: ListEntry,
-) {
+class SourceLink(private val getManga: GetManga, private val finder: TrackFinder, private val listEntry: ListEntry) {
     /** Whether [tracker] has the entry the source of the series [mangaId] names, which is then linked ([ListEntry]). */
     suspend fun link(tracker: Tracker, mangaId: Long): Boolean {
         val site = trackerOf(tracker.id) ?: return false

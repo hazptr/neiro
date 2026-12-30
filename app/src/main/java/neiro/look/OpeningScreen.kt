@@ -148,8 +148,11 @@ internal class OpeningScreen(var key: String, var isLeaving: Boolean, var pictur
         when {
             // One that another series was opened over
             !isPage && !shows(move.list) -> return
+
             !isPage && move.isBeside -> drawContent()
+
             !isMoving -> if (isPage != move.isLeaving) drawContent()
+
             else -> {
                 val origin = coordinates?.positionInRoot() ?: Offset.Zero
                 val places = SeriesOpening.places(move, origin)

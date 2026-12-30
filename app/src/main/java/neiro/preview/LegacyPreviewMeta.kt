@@ -123,9 +123,12 @@ internal data class LegacyChapterMeta(
     val domainAccess: ContentAccess
         get() = when (access) {
             "Unlocked" -> ContentAccess.Unlocked
+
             "Locked" -> ContentAccess.Locked
+
             "Scheduled" -> unlockAt?.let { ContentAccess.Scheduled(Instant.fromEpochMilliseconds(it)) }
                 ?: ContentAccess.Locked
+
             else -> ContentAccess.Open
         }
 

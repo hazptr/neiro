@@ -107,8 +107,10 @@ private fun RestorePage(stage: RestoreStage, restore: Restore, resultEventBus: R
                 resultEventBus.sendResult<TabEvent>(result = TabEvent.Library())
                 restore.seen()
             }
+
             // Back to the first screen
             stage == RestoreStage.STOPPED -> restore.seen()
+
             else -> {
                 if (series == 0) resultEventBus.sendResult<TabEvent>(result = TabEvent.Browse())
                 setup.finish()
@@ -244,6 +246,7 @@ internal fun RestorePage(
                     ),
                     onClick = actions.onLeave,
                 )
+
                 RestoreStage.STOPPED -> {
                     StartButton(stringResource(MR.strings.neiro_restore_again), onClick = actions.onAgain)
                     SecondButton(
@@ -253,6 +256,7 @@ internal fun RestorePage(
                         onClick = actions.onLeave,
                     )
                 }
+
                 else -> CancelButton(actions.onCancel)
             }
         },

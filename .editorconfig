@@ -30,3 +30,13 @@ ktlint_standard_function-signature = disabled
 ktlint_standard_type-argument-comment = disabled
 ktlint_standard_type-parameter-comment = disabled
 ktlint_standard_blank-line-between-when-conditions = disabled
+
+# Neiro's own code, held to the rules Mihon leaves off: at the end, as the last one counts
+[**/neiro/**.{kt,kts}]
+ktlint_standard_class-signature = enabled
+ktlint_standard_discouraged-comment-location = enabled
+ktlint_standard_function-expression-body = enabled
+ktlint_standard_function-signature = enabled
+ktlint_standard_type-argument-comment = enabled
+ktlint_standard_type-parameter-comment = enabled
+ktlint_standard_blank-line-between-when-conditions = enabled

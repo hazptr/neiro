@@ -85,8 +85,7 @@ object UploadPicks {
         return restored.filter { it.url.isNotEmpty() && it.url !in urls } + current
     }
 
-    fun encode(picks: List<UploadPick>): String? =
-        picks.ifEmpty { null }?.let { json.encodeToString(serializer, it) }
+    fun encode(picks: List<UploadPick>): String? = picks.ifEmpty { null }?.let { json.encodeToString(serializer, it) }
 
     fun decode(text: String): List<UploadPick> = try {
         json.decodeFromString(serializer, text)

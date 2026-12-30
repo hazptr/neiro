@@ -42,8 +42,11 @@ internal sealed interface Leftover {
                 fileName.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotEmpty() }
             return when {
                 fileName.startsWith(MOVING) -> Moving
+
                 fileName.startsWith(BATCH) && fileName.length > BATCH.length -> Batch
+
                 fileName.startsWith(COPYING) -> Copying
+
                 else -> rest(REPLACED)?.let(::Replaced)
                     ?: rest(MOVED_NOTE)?.let(::MovedNote)
                     ?: rest(MOVED)?.let(::Moved)
@@ -127,6 +130,7 @@ internal enum class MovingStep { PLACE, RETURN, DROP, VISIBLE }
  */
 internal fun movingSteps(finalFree: Boolean, sourceWhole: Boolean, originFree: Boolean?): List<MovingStep> = when {
     sourceWhole -> listOf(MovingStep.DROP)
+
     else -> listOfNotNull(
         MovingStep.PLACE.takeIf { finalFree },
         MovingStep.RETURN.takeIf { originFree == true },
@@ -164,10 +168,7 @@ internal fun holderEmpty(names: List<String>?): Boolean = names != null && names
  * the journals of the same folders, holding their folder locks. [chapterNames]: the collision keys of the chapters of
  * the series whose download folder is the given one; null when that series isn't known.
  */
-internal class LegacyLeftovers(
-    private val fs: MoveFs,
-    private val chapterNames: suspend (String) -> Set<String>?,
-) {
+internal class LegacyLeftovers(private val fs: MoveFs, private val chapterNames: suspend (String) -> Set<String>?) {
 
     /** Settles the leftovers in [dir]; returns the uris of the folders whose contents changed. */
     suspend fun recover(dir: String): Set<String> {
@@ -190,14 +191,19 @@ internal class LegacyLeftovers(
                     touched += dir
                     logcat(LogPriority.INFO) { "Deleted the unfinished copy ${node.name}" }
                 }
+
                 Leftover.Moving -> if (node.isDirectory) touched += settleHolder(dir, node.name)
+
                 Leftover.Batch -> if (!node.isDirectory) touched += recoverBatch(dir, node.name)
+
                 is Leftover.Replaced -> when (asideAction(hasExact(dir, leftover.name))) {
                     LeftoverAction.DELETE -> if (fs.delete(dir, node.name)) touched += dir
                     LeftoverAction.RESTORE -> if (fs.rename(dir, node.name, leftover.name)) touched += dir
                     LeftoverAction.LEAVE -> Unit
                 }
+
                 is Leftover.Moved -> if (recoverMoved(dir, node.name, leftover.name)) touched += dir
+
                 is Leftover.MovedNote -> if (leftover.name !in movedNames && fs.delete(dir, node.name)) {
                     logcat(LogPriority.INFO) { "Deleted the note ${node.name}" }
                 }
@@ -258,11 +264,14 @@ internal class LegacyLeftovers(
             val done = steps.any { step ->
                 when (step) {
                     MovingStep.DROP -> discard(holder, entry.name)
+
                     MovingStep.PLACE -> placeFrom(entry.name, holder, dir, note.finalName).also {
                         if (it) touched += dir
                     }
+
                     MovingStep.RETURN -> origin != null && fs.movesByRename(holder, origin) &&
                         placeFrom(entry.name, holder, origin, note.originalName).also { if (it) touched += origin }
+
                     MovingStep.VISIBLE -> placeVisible(entry, holder, dir, note.finalName).also {
                         if (it) touched += dir
                     }
@@ -361,13 +370,16 @@ internal class LegacyLeftovers(
                     touched += dir
                     logcat(LogPriority.INFO) { "Named ${entry.originalName} ${entry.finalName}" }
                 }
+
                 origin != null && taken(origin, entry.originalName) == false && fs.movesByRename(dir, origin) &&
                     fs.moveInto(dir, entry.originalName, origin) -> {
                     touched += dir
                     touched += origin
                     logcat(LogPriority.INFO) { "Returned ${entry.originalName}" }
                 }
+
                 taken(dir, entry.finalName) == null -> decided = false
+
                 else -> logcat(LogPriority.WARN) { "Left ${entry.originalName}: nowhere to put it" }
             }
         }
@@ -396,7 +408,9 @@ internal class LegacyLeftovers(
                 } else {
                     fs.identity(place.folder, place.name)?.let { it == source }
                 }
+
                 Listing.Missing -> false
+
                 Listing.Failed -> null
             }
         }
@@ -410,9 +424,11 @@ internal class LegacyLeftovers(
             LeftoverAction.DELETE -> fs.delete(dir, movedName).also {
                 if (it) logcat(LogPriority.INFO) { "Deleted the moved $name: its copy is in place" }
             }
+
             LeftoverAction.RESTORE -> fs.rename(dir, movedName, name).also {
                 if (it) logcat(LogPriority.WARN) { "Restored the moved $name: no whole copy found" }
             }
+
             LeftoverAction.LEAVE -> false
         }
         if (changed && nodes(dir)?.any { it.name == noteName } == true) fs.delete(dir, noteName)

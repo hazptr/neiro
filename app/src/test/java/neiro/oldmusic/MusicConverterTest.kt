@@ -73,9 +73,8 @@ class MusicConverterTest {
     }
 
     /** ComicInfo.xml without its music. */
-    private fun withoutMusic(
-        info: String,
-    ) = info.replace(Regex("<mh:Music.*</mh:Music>", RegexOption.DOT_MATCHES_ALL), "")
+    private fun withoutMusic(info: String) =
+        info.replace(Regex("<mh:Music.*</mh:Music>", RegexOption.DOT_MATCHES_ALL), "")
 
     private fun shouldBeConverted(files: Map<String, ByteArray>) {
         val text = files.text()

@@ -133,12 +133,7 @@ internal object LineParts : LookParts() {
     }
 
     @Composable
-    override fun tabs(
-        tabs: List<String>,
-        pager: PagerState,
-        onSelect: (Int) -> Unit,
-        modifier: Modifier,
-    ): Boolean {
+    override fun tabs(tabs: List<String>, pager: PagerState, onSelect: (Int) -> Unit, modifier: Modifier): Boolean {
         LineTabRow(
             tabs = tabs,
             place = { pager.currentPage + pager.currentPageOffsetFraction },
@@ -341,12 +336,7 @@ internal object LineParts : LookParts() {
     }
 
     @Composable
-    override fun segments(
-        labels: List<String>,
-        selected: Int,
-        onSelect: (Int) -> Unit,
-        modifier: Modifier,
-    ): Boolean {
+    override fun segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier): Boolean {
         val place by animateFloatAsState(
             targetValue = selected.coerceAtLeast(0).toFloat(),
             animationSpec = lookMotion.slide(),

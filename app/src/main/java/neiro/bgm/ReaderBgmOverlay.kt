@@ -46,10 +46,7 @@ import kotlin.math.roundToInt
  * button takes input, and it exists only while the menu is open.
  */
 @Composable
-fun BoxScope.ReaderBgmOverlay(
-    controller: ReaderBgmController,
-    menuVisible: Boolean,
-) {
+fun BoxScope.ReaderBgmOverlay(controller: ReaderBgmController, menuVisible: Boolean) {
     val state by controller.state.collectAsState()
     val spinner by controller.loadingSpinner.collectAsState()
     val controlsShown = state.available && menuVisible
