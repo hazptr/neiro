@@ -180,13 +180,29 @@ class SeriesSettings internal constructor(
     }
 
     /**
-     * Gives [to] the [name] that [from] has in the table, or none. It never waits for the copy in memory, so it can be
-     * part of a database transaction: the copy is read again in the background once that is over.
+     * Gives [to] what [join] makes of its own [name] and the one [from] has, which is that one if not said. It never
+     * waits for the copy in memory, so it can be part of a database transaction: once that is over the copy has it, and
+     * is read again in the background.
      */
-    suspend fun copy(from: SeriesKey, to: SeriesKey, name: String) {
+    suspend fun copy(
+        from: SeriesKey,
+        to: SeriesKey,
+        name: String,
+        join: (own: String?, its: String?) -> String? = { _, its -> its },
+    ) {
+        val value = join(stored(Slot(to, name)), stored(Slot(from, name)))
         db.execute(DELETE, to.source, to.url, name)
-        db.execute(COPY, to.source, to.url, from.source, from.url, name)
-        ops.trySend(Op.Update({}, CompletableDeferred()))
+        if (value != null) db.execute(INSERT, to.source, to.url, name, value)
+        db.afterCommit {
+            saved?.let { if (value != null) it[Slot(to, name)] = value else it.remove(Slot(to, name)) }
+            ops.trySend(Op.Update({}, CompletableDeferred()))
+        }
+    }
+
+    /** What [slot] has in the table, or is about to. */
+    private suspend fun stored(slot: Slot): String? {
+        pending[slot]?.let { return it.value }
+        return db.queryOne(VALUE, slot.key.source, slot.key.url, slot.name) { getString(0) }
     }
 
     /** [name] of [manga] as a [Preference]: [encode] returns null for a value that means "none". */
@@ -458,10 +474,6 @@ class SeriesSettings internal constructor(
         private const val INSERT =
             "INSERT OR REPLACE INTO neiro_series_setting(source_id, url, name, value) VALUES (?, ?, ?, ?)"
         private const val DELETE = "DELETE FROM neiro_series_setting WHERE source_id = ? AND url = ? AND name = ?"
-        private const val COPY = """
-            INSERT INTO neiro_series_setting(source_id, url, name, value)
-            SELECT ?, ?, name, value FROM neiro_series_setting WHERE source_id = ? AND url = ? AND name = ?
-        """
         private const val UPSERT = """
             INSERT OR REPLACE INTO neiro_series_setting(source_id, url, name, value)
             SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM manga WHERE source_id = ? AND remote_url = ?)

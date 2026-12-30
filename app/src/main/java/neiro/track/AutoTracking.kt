@@ -39,8 +39,6 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
-import neiro.library.SeriesKey
-import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -71,7 +69,6 @@ class AutoTracking(
     private val getManga: GetManga,
     private val getChapters: GetChaptersByMangaId,
     private val trackPreferences: TrackPreferences,
-    private val seriesSettings: SeriesSettings,
     private val finder: TrackFinder,
     private val said: TrackingAnswers,
     private val matched: MatchedLinks,
@@ -289,17 +286,11 @@ class AutoTracking(
 
     /** [current] was migrated to [target], and what waits for it goes along; if it left the library it's dropped there. */
     fun onMigrated(current: Manga, target: Manga) {
-        finder.onMigrated(current, target)
-        matched.onMigrated(current, target)
-        seriesSettings.get(SeriesKey.of(current), SeriesSettings.TRACKING_ASKED)?.let {
-            seriesSettings.set(SeriesKey.of(target), SeriesSettings.TRACKING_ASKED, it)
-        }
-        seriesSettings.get(SeriesKey.of(current), SeriesSettings.TRACKING_SCORE)?.let {
-            seriesSettings.set(SeriesKey.of(target), SeriesSettings.TRACKING_SCORE, it)
-        }
         val picks = picked.get()[current.id].orEmpty()
         val line = waiting.get()[current.id]
-        if (picks.isNotEmpty()) change(target.id) { it + picks }
+        if (picks.isNotEmpty()) {
+            change(target.id) { own -> own.filterNot { old -> picks.any { it.trackerId == old.trackerId } } + picks }
+        }
         if (line != null) {
             val named = finder.named(target).keys
             val expected = line.expected.filter { TrackFinder.trackerOf(it) in named }

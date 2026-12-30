@@ -318,8 +318,6 @@ class TrackFinder(
         store(manga, if (ids == null) emptySet() else leftOut - ids.mapTo(HashSet()) { "$it" } - EVERYWHERE)
     }
 
-    fun onMigrated(current: Manga, target: Manga) = setLeftOut(target, leftOut(SeriesKey.of(current)))
-
     private fun setLeftOut(manga: Manga, trackers: Set<String>) {
         if (trackers.isNotEmpty()) store(manga, leftOut(SeriesKey.of(manga)) + trackers)
     }

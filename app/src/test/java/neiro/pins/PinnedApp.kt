@@ -314,7 +314,6 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             getManga = getManga,
             getChapters = getChapters,
             trackPreferences = tracking,
-            seriesSettings = settings,
             finder = finder,
             said = said,
             matched = matched,
@@ -324,7 +323,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         // Downloads
 
-        private val takesAlong = TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto)
+        private val takesAlong =
+            TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto, settings, data.db)
         private val ends = MigrationEnds(context, messages, takesAlong)
         val files = DownloadFiles(
             context = context,

@@ -60,13 +60,13 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `a Migrate finished after a kill today loses the tracking part`() = pinned {
+    fun `a Migrate finished after a kill takes along as much`() = pinned {
         prepare()
         val had = belongings(OLD)
         // Once the file is there, and before the library is changed
         killedAt(7) shouldBe true
         storage.names(NEW_FOLDER) shouldBe listOf("Chapter 1")
-        lost(had, NEW) shouldBe stay + TRACKING.keys
+        lost(had, NEW) shouldBe stay
         now.manga(OLD).favorite shouldBe false
         now.messages() shouldBe 1
     }
@@ -78,7 +78,10 @@ class MigrationCarriesTest {
             killedAt(7) shouldBe true
             now.settings.reads shouldBe 0
             now.manga(NEW).favorite shouldBe true
-            LOCKED.forEach { (name, value) -> now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe value }
+            (LOCKED + TRACKING.filterKeys { it.startsWith("track") }).forEach { (name, value) ->
+                now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe
+                    value
+            }
         }
 
     @Test
@@ -199,7 +202,7 @@ class MigrationCarriesTest {
      * then on the new one is in the library, with the old one while that has downloads.
      */
     @Test
-    fun `killed at any point the files are whole, today with half a migration or without the tracking part`() {
+    fun `killed at any point the files are whole, today with half a migration`() {
         val ends = ArrayList<String>()
         var isKilled = true
         while (isKilled) {
@@ -216,12 +219,11 @@ class MigrationCarriesTest {
                     val left = now.downloaded(OLD).size
                     left + now.downloaded(NEW).size shouldBe 2
                     now.manga(OLD).favorite shouldBe (left > 0)
-                    val isTracked = belongings(NEW).keys.any { it in TRACKING }
-                    isTracked shouldBe !isKilled
+                    val isTracked = belongings(NEW).keys.containsAll(TRACKING.keys)
+                    isTracked shouldBe now.manga(NEW).favorite
                     ends += when {
                         !now.manga(NEW).favorite -> "half"
                         left > 0 -> "both, $left with the old one"
-                        !isTracked -> "without the tracking part"
                         else -> "whole"
                     }
                 }
@@ -232,7 +234,6 @@ class MigrationCarriesTest {
             "half",
             "both, 2 with the old one",
             "both, 1 with the old one",
-            "without the tracking part",
             "whole",
         )
     }

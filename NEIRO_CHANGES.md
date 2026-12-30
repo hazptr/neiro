@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 21
+### Fixed
+- Migrating with the app closed half way: your tracking choices come along.
+
 ## Next 20
 ### Added
 - Trackers that keep times: pick the time of a start or finish date, not only the day.

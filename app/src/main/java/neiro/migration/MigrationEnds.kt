@@ -19,7 +19,7 @@ class MigrationEnds(
 ) : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
-        if (!takesAlong(end, leaves = end.replace && failed == 0)) return false
+        if (!takesAlong(end, leaves = end.replace && failed == 0, withTracking = true)) return false
         if (recovered) message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
         return true
     }

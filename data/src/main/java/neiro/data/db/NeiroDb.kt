@@ -117,13 +117,12 @@ class NeiroDb(private val driver: SqlDriver, private val database: Database) : N
      */
     fun mihonChanged(vararg tables: String) = notify(arrayOf(*tables))
 
-    private fun notify(names: Array<String>) {
+    private fun notify(names: Array<String>) = afterCommit { driver.notifyListeners(*names) }
+
+    /** Runs [block] once the caller's transaction is committed, never if it is rolled back; at once without one. */
+    fun afterCommit(block: () -> Unit) {
         val transaction = driver.currentTransaction()
-        if (transaction != null) {
-            transaction.afterCommit { driver.notifyListeners(*names) }
-        } else {
-            driver.notifyListeners(*names)
-        }
+        if (transaction != null) transaction.afterCommit(block) else block()
     }
 
     /**

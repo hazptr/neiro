@@ -14,9 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import neiro.library.HiddenSeries
-import neiro.library.SeriesKey
 import neiro.network.Refused
-import neiro.series.SeriesSettings
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker.AniList
@@ -587,9 +585,7 @@ class TrackingRulesTest {
         world.has(world.manga(1), world.manga(2), world.manga(3, AniList to "5"), world.manga(4, MyAnimeList to "6"))
         auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
         auto.trackByIds(page(3))
-        world.settings.set(SeriesKey.of(page(1)), SeriesSettings.TRACKING_SCORE, "8")
         auto.onMigrated(page(1), page(2))
-        world.settings.get(SeriesKey.of(page(2)), SeriesSettings.TRACKING_SCORE) shouldBe "8"
         auto.onMigrated(page(3), page(4))
         remove(1)
         remove(3)
@@ -913,14 +909,13 @@ class TrackingRulesTest {
     }
 
     @Test
-    fun `the mark goes with its link and along to where the series is migrated`() {
+    fun `the mark goes with its link`() {
         yes(2)
-        world.has(world.manga(1, MyAnimeList to "6"), world.manga(2))
+        world.has(world.manga(1, MyAnimeList to "6"))
         world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
         read()
-        auto.onMigrated(page(1), page(2))
-        world.matched.among(page(2), listOf(world.link(2, 2, 5))) shouldBe setOf(2L)
-        world.matched.among(page(2), listOf(world.link(2, 2, 7))).shouldBeEmpty()
+        world.matched.among(page(1), listOf(world.link(1, 2, 5))) shouldBe setOf(2L)
+        world.matched.among(page(1), listOf(world.link(1, 2, 7))).shouldBeEmpty()
         auto.onUnlinked(1, 2)
         world.matched.among(page(1), listOf(world.link(1, 2, 5))).shouldBeEmpty()
     }

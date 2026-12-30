@@ -62,11 +62,6 @@ class MatchedLinks(private val seriesSettings: SeriesSettings, private val db: N
         if (of(manga).isNotEmpty()) set(manga, without(manga, trackerIds))
     }
 
-    internal fun onMigrated(current: Manga, target: Manga) {
-        val matched = of(current)
-        if (matched.isNotEmpty()) set(target, matched)
-    }
-
     private fun without(manga: Manga, trackerIds: Set<Long>): Set<String> =
         of(manga).filterTo(HashSet()) { it.substringBefore(':').toLongOrNull() !in trackerIds }
 
