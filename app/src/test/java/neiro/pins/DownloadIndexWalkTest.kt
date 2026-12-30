@@ -511,7 +511,11 @@ class DownloadIndexWalkTest {
             // Its source has dropped it, and another it lists is the same
             val last = truth.last ?: return row != null
             if (told.series == truth.series && listed(truth.series, truth.url) != null) return false
-            val now = listed(told.series, told.url) ?: return false
+            // One it dropped waits in the list while the downloads aren't listed, and a migration finds it there
+            val now = listed(told.series, told.url)
+                ?: row?.takeIf { told.series != truth.series }
+                    ?.let { Listed(it.url, it.name, it.chapterNumber.toInt(), it.scanlator) }
+                ?: return false
             return now.name == last.name && now.number == last.number && now.group == last.group
         }
     }
