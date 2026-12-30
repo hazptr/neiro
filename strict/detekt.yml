@@ -13,6 +13,9 @@ neiro:
     active: true
     includes: ['**/src/test/**']
     ignored: ['UNREACHABLE_CODE', 'CAN_BE_VAL', 'RETURN_VALUE_NOT_USED', 'RETURN_VALUE_NOT_USED_COERCION']
+  RealWait:
+    active: true
+    includes: ['**/src/test/**']
 
 coroutines:
   GlobalCoroutineUsage:
@@ -79,6 +82,12 @@ style:
         reason: 'It holds up its thread, often the main one. Make the caller suspend.'
       - value: 'java.lang.Thread.sleep'
         reason: 'It holds up its thread. Use delay.'
+  ForbiddenMethodCall/tests:
+    active: true
+    includes: ['**/src/test/**']
+    methods:
+      - value: 'java.lang.Thread.sleep'
+        reason: 'A test waits for what happens, not for a time.'
   UnusedImport:
     active: true
   UnusedParameter:

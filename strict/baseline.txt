@@ -215,28 +215,97 @@ app/src/main/java/neiro/uploads/ChapterUploadsPreferences.kt UnusedPrivateProper
 app/src/main/java/neiro/uploads/UploadChoice.kt UnusedPrivateProperty UploadChoice$val
 app/src/main/java/neiro/uploads/UploadPicks.kt KotlinWarning UploadPickBackup$mangas.zip(backups) { manga, backup -> backup.neiroUploadPicks = preferences.picks(manga).get() }
 app/src/test/java/neiro/backup/DocumentsBackupsTest.kt ImplicitDefaultLocale DocumentsBackupsTest$"%02d".format(day)
+app/src/test/java/neiro/bgm/BgmCacheTest.kt ForbiddenMethodCall/tests BgmCacheTest$sleep(10)
 app/src/test/java/neiro/bgm/BgmCacheTest.kt KotlinWarning/tests BgmCacheTest.RangeSource$override val lang = "en"
 app/src/test/java/neiro/bgm/BgmCacheTest.kt SleepInsteadOfDelay BgmCacheTest$sleep(10)
 app/src/test/java/neiro/bgm/BgmCacheTest.kt UnusedPrivateProperty BgmCacheTest.RangeSource$val
 app/src/test/java/neiro/bgm/MusicKeyTest.kt KotlinWarning/tests MusicKeyTest.TestSource$override val lang = "en"
 app/src/test/java/neiro/browse/TitleSearchTest.kt KotlinWarning/tests TitleSearchTest$lang
+app/src/test/java/neiro/browse/TitleSearchTest.kt RealWait TitleSearchTest$withTimeout(10.seconds) { search.state.first { it.items.size == 2 && it.progress == 2 } }
+app/src/test/java/neiro/browse/TitleSearchTest.kt RealWait TitleSearchTest$withTimeout(10.seconds) { state.first { it.items.size == count && it.progress == count } }
+app/src/test/java/neiro/covers/CoverLoadingTest.kt ForbiddenMethodCall/tests CoverLoadingTest$sleep(10)
+app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$delay(1.milliseconds)
+app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$delay(5.milliseconds)
+app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(10.seconds) { while (stored().size < 20) delay(1.milliseconds) }
+app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(10.seconds) { while (stored().size < 20) delay(5.milliseconds) }
+app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(30.seconds) { loading.run(sources, attempt) }
 app/src/test/java/neiro/db/TestDatabase.kt KotlinWarning/tests TestDatabase.Companion$var statement = StringBuilder()
+app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$delay(1)
+app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$delay(100)
+app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$withTimeout(10.seconds) { discovery.suggestions.first { it != null }!!.shouldBeEmpty() while (!preferences.isListenedTo) delay(1) notInterested.re
+app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$withTimeout(10.seconds) { discovery.suggestions.first { it?.size == 1 } test.db.mihonChanged("manga") delay(100) series(101, title = "New 101", fa
+app/src/test/java/neiro/discover/KeptRowTest.kt RealWait KeptRowTest$delay(10)
+app/src/test/java/neiro/discover/KeptRowTest.kt RealWait KeptRowTest$withTimeout(10.seconds) { row.filterNotNull().first() }
+app/src/test/java/neiro/discover/KeptRowTest.kt RealWait KeptRowTest$withTimeout(10.seconds) { while (ids() == null) kotlinx.coroutines.delay(10) }
+app/src/test/java/neiro/discover/TryNextTest.kt RealWait TryNextTest$withTimeout(10.seconds) { row.filterNotNull().first() }
+app/src/test/java/neiro/discover/TryNextTest.kt RealWait TryNextTest$withTimeout(10.seconds) { row.filterNotNull().first() }
+app/src/test/java/neiro/discover/TryNextTest.kt RealWait TryNextTest$withTimeoutOrNull(300.milliseconds) { row.filterNotNull().first() }
+app/src/test/java/neiro/discover/TryNextTest.kt RealWait TryNextTest$withTimeoutOrNull(300.milliseconds) { row.filterNotNull().first() }
 app/src/test/java/neiro/downloads/DownloadQueueTest.kt KotlinWarning/tests DownloadQueueTest$Page
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { hasBegun.await() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { late.run() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { next.await() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { next.await() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { scopes.forEach { it.coroutineContext.job.cancelAndJoin() } }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { tapped.await() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.await() }
+app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.run() }
+app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
+app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
+app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shown(manga).isNotEmpty()) delay(10) }
+app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shownSoFar(manga) == null) delay(10) }
+app/src/test/java/neiro/downloads/NotOnSourceHooksTest.kt RealWait NotOnSourceHooksTest$delay(200)
+app/src/test/java/neiro/downloads/NotOnSourceSyncTest.kt RealWait NotOnSourceSyncTest$delay(200)
 app/src/test/java/neiro/downloads/OwnDownloadsTest.kt KotlinWarning/tests OwnDownloadsTest$this@mockk
+app/src/test/java/neiro/downloads/OwnDownloadsTest.kt RealWait OwnDownloadsTest$delay(5.milliseconds)
+app/src/test/java/neiro/downloads/OwnDownloadsTest.kt RealWait OwnDownloadsTest$delay(5.milliseconds)
+app/src/test/java/neiro/downloads/OwnDownloadsTest.kt RealWait OwnDownloadsTest$delay(50.milliseconds)
+app/src/test/java/neiro/downloads/OwnDownloadsTest.kt RealWait OwnDownloadsTest$withTimeout(5.seconds) { while (preferences.hasFolder) delay(5.milliseconds) }
 app/src/test/java/neiro/explorer/ExplorerVerbsTest.kt KotlinWarning/tests ExplorerVerbsTest$lang
 app/src/test/java/neiro/explorer/ExplorerVerbsTest.kt KotlinWarning/tests ExplorerVerbsTest$this@mockk
+app/src/test/java/neiro/filters/BrowseFiltersTest.kt RealWait BrowseFiltersTest$withTimeout(5_000) { filters.start(source) browse.first { it.source != null } filters.openEditFilter(saved) browse.first { it.dialog != null }
 app/src/test/java/neiro/home/AdultSourcesTest.kt KotlinWarning/tests AdultSourcesTest$this@mockk
 app/src/test/java/neiro/home/AdultSourcesTest.kt KotlinWarning/tests AdultSourcesTest$this@mockk
+app/src/test/java/neiro/home/HomeDataTest.kt RealWait HomeDataTest$withTimeoutOrNull(100.milliseconds) { content() }
+app/src/test/java/neiro/home/HomeDataTest.kt RealWait HomeDataTest$withTimeoutOrNull(300.milliseconds) { content() }
+app/src/test/java/neiro/home/HomeDataTest.kt RealWait HomeDataTest$withTimeoutOrNull(300.milliseconds) { content() }
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$delay(300)
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(10.seconds) { locks.state.first { it.locks == mapOf(1L to ViewLock.Hidden) } }
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { categories.first { list -> list.filter { it.id > 0 }.map { it.name } == expected } }
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { locks.state.first { it.isHidden(1) } }
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { locks.state.first { it.locks == mapOf(1L to ViewLock.Locked) } }
+app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { locks.state.first { it.locks.isNotEmpty() } }
 app/src/test/java/neiro/look/BarMotionTest.kt UnusedImport import io.kotest.matchers.floats.shouldBeGreaterThan
 app/src/test/java/neiro/look/SeriesOpeningTest.kt UnusedImport import kotlinx.coroutines.launch
 app/src/test/java/neiro/look/UnfoldTest.kt InvalidRange UnfoldTest$3..<3
 app/src/test/java/neiro/oldmusic/OldMusicFixture.kt KotlinWarning/tests OldMusicFixture.Companion$KtXmlReader(text.reader())
 app/src/test/java/neiro/preview/PreviewMetaTest.kt KotlinWarning/tests PreviewMetaTest$@Test fun `a row of "all" or "und" names no language`
+app/src/test/java/neiro/preview/UpdateMangaFromRemoteTest.kt RealWait UpdateMangaFromRemoteTest$withTimeout(5_000) { interactor(source, manga, updateDetails = true, updateChapters = true) }
+app/src/test/java/neiro/reader/FirstOpeningTest.kt RealWait FirstOpeningTest$delay(10.seconds)
+app/src/test/java/neiro/reader/FirstOpeningTest.kt RealWait FirstOpeningTest$delay(100.milliseconds)
+app/src/test/java/neiro/readinglog/SittingRecorderTest.kt RealWait SittingRecorderTest$withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }
+app/src/test/java/neiro/related/RelatedTitlesStoreTest.kt ForbiddenMethodCall/tests RelatedTitlesStoreTest$sleep(5)
 app/src/test/java/neiro/related/RelatedTitlesStoreTest.kt SleepInsteadOfDelay RelatedTitlesStoreTest$sleep(5)
+app/src/test/java/neiro/series/SeriesSettingsTest.kt RealWait SeriesSettingsTest$delay(200.milliseconds)
+app/src/test/java/neiro/setup/RestoreAgainTest.kt RealWait RestoreAgainTest$delay(5.milliseconds)
+app/src/test/java/neiro/setup/RestoreAgainTest.kt RealWait RestoreAgainTest$withTimeout(5.seconds) { while (stage.get() != "STOPPED") delay(5.milliseconds) }
 app/src/test/java/neiro/story/SeriesAheadTest.kt KotlinWarning/tests SeriesAheadTest$Unit
+app/src/test/java/neiro/story/SeriesAheadTest.kt RealWait SeriesAheadTest$delay(10)
+app/src/test/java/neiro/story/SeriesAheadTest.kt RealWait SeriesAheadTest$delay(200)
+app/src/test/java/neiro/story/SeriesAheadTest.kt RealWait SeriesAheadTest$withTimeout(5.seconds) { while (ahead.justRead(1) != null) delay(10) }
+app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$delay(100)
+app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$delay(300)
+app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$withTimeout(5.seconds) { heard.await() }
+app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$withTimeout(5.seconds) { shown.first { !it } }
+app/src/test/java/neiro/track/MangaBakaCatalogTest.kt RealWait MangaBakaCatalogTest$delay(1.seconds)
+app/src/test/java/neiro/track/MetadataRefreshTest.kt ForbiddenMethodCall/tests MetadataRefreshTest$sleep(1)
+app/src/test/java/neiro/track/MetadataRefreshTest.kt ForbiddenMethodCall/tests MetadataRefreshTest$sleep(1)
+app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$delay(1)
+app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$withTimeoutOrNull(100.milliseconds) { second.join() }
+app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$withTimeoutOrNull(5.seconds) { while (failed() != "[]") delay(1) }
 app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
 app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
-app/src/test/java/neiro/track/TrackingWorld.kt UnusedImport import io.mockk.just
+app/src/test/java/neiro/track/TrackingQuestionsTest.kt RealWait TrackingQuestionsTest$withTimeout(5.seconds) { question.first { (it as TrackingQuestion.Library).found != null } }
 app/src/test/java/neiro/track/TrackingWorld.kt UnusedImport import io.mockk.runs
 data/src/main/java/neiro/data/db/NeiroDb.kt KotlinWarning NeiroDb$sql.queryOne("SELECT 1") { }
 data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$query("EXPLAIN $statement") { }
