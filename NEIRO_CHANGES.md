@@ -7,10 +7,11 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 21
 ### Changed
-- Material look: menus are lighter in dark themes, so they stand out from the page or sheet under them.
+- Material look: menus are lighter in most dark themes, so they stand out from the page or sheet under them.
 
 ### Fixed
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
+- Downloaded chapters no longer show as not downloaded, or disappear with their read marks, when the storage fails to answer for a moment.
 - Migrating: an error or closing the app half way no longer leaves half of it.
 - Migrating: when it doesn't work, it says so.
 - Migrating: a series you kept off a tracker or private stays so.
