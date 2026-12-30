@@ -237,9 +237,8 @@ internal data class StoredSource(
             .mapNotNull { it.decodeOrNull(sourceId) }
     }
 
-    fun hasName(name: String, except: Long? = null): Boolean {
-        return entries.any { it.id != except && it.name.equalsIgnoreAsciiCase(name) }
-    }
+    fun hasName(name: String, except: Long? = null): Boolean =
+        entries.any { it.id != except && it.name.equalsIgnoreAsciiCase(name) }
 
     /**
      * After every saved filter and after Popular and Latest.
@@ -249,9 +248,8 @@ internal data class StoredSource(
         return maxOf(entries.maxOfOrNull { it.sortOrder } ?: -1, order.popular, order.latest) + 1
     }
 
-    fun map(id: Long, transform: (StoredEntry) -> StoredEntry): StoredSource {
-        return copy(entries = entries.map { if (it.id == id) transform(it) else it })
-    }
+    fun map(id: Long, transform: (StoredEntry) -> StoredEntry): StoredSource =
+        copy(entries = entries.map { if (it.id == id) transform(it) else it })
 
     fun isEmpty() = entries.isEmpty() && popular == null && latest == null
 

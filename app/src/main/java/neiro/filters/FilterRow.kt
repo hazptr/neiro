@@ -51,9 +51,8 @@ data class FilterQuery private constructor(private val text: String) {
         /**
          * The query for [text], or null when it is blank.
          */
-        fun of(text: CharSequence): FilterQuery? {
-            return text.trim().takeIf { it.isNotEmpty() }?.let { FilterQuery(it.toString().normalizeForSearch()) }
-        }
+        fun of(text: CharSequence): FilterQuery? =
+            text.trim().takeIf { it.isNotEmpty() }?.let { FilterQuery(it.toString().normalizeForSearch()) }
     }
 }
 
