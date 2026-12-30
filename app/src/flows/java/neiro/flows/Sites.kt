@@ -97,6 +97,9 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     private val resting = ConcurrentHashMap<String, Duration>()
 
+    /** Sites that don't take the user's login any more. */
+    val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** How long sites take to answer. */
     val slow = ConcurrentHashMap<String, Duration>()
 
@@ -165,7 +168,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private fun answer(request: RecordedRequest): MockResponse {
         val host = request.url.host
         val rest = resting[host]?.minus(now)?.takeIf { it.isPositive() }
-        val answer = when (host.takeIf { rest == null }) {
+        val answer = when (host.takeIf { rest == null && it !in refused }) {
             null -> null
             MANGABAKA -> mangaBaka(request)
             ANILIST -> aniList(request)
@@ -174,6 +177,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         }
         val code = when {
             rest != null -> 429
+            host in refused -> 401
             answer == null -> 404
             else -> 200
         }

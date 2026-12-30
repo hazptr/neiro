@@ -187,9 +187,9 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     }
 
     /** Logs in to AniList, as its page does once the user is back from there. */
-    fun logIn() {
+    fun logIn(token: String = "token") {
         see("Library")
-        val _ = MainScope().launch { graph.trackerManager.aniList.login("token") }
+        val _ = MainScope().launch { graph.trackerManager.aniList.login(token) }
     }
 
     /** Waits until [isSo], at most for [within]. */

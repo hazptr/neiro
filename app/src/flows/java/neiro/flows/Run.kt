@@ -10,8 +10,8 @@ import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 
 /**
- * Runs the flows, those named or all, each start of the app in a process of its own. In the app's folder:
- * `java @build/neiro/flows.args neiro.flows.Run TrackAfterNoAnswerFlow --times 50 --jobs 4`
+ * Runs the flows, those named or all, [JOBS] at once, each start of the app in a process of its own; a line for each.
+ * In the app's folder: `java @build/neiro/flows.args neiro.flows.Run TrackAfterNoAnswerFlow --times 50 --jobs 4`
  */
 @OptIn(ExperimentalPathApi::class)
 object Run {
@@ -20,13 +20,16 @@ object Run {
     const val FAILED = 1
     const val NEXT = 2
 
+    /** A process takes up to 1 GB. */
+    private const val JOBS = 3
+
     @JvmStatic
     fun main(args: Array<String>) {
-        fun number(name: String) = args.indexOf(name).takeIf { it >= 0 }?.let { args[it + 1].toInt() } ?: 1
+        fun number(name: String) = args.indexOf(name).takeIf { it >= 0 }?.let { args[it + 1].toInt() }
         val names = args.takeWhile { !it.startsWith("--") }.ifEmpty { all() }
-        val pool = Executors.newFixedThreadPool(number("--jobs"))
+        val pool = Executors.newFixedThreadPool(number("--jobs") ?: JOBS)
         val began = TimeSource.Monotonic.markNow()
-        val runs = List(number("--times")) { names }.flatten().map { name -> pool.submit(Callable { run(name) }) }
+        val runs = List(number("--times") ?: 1) { names }.flatten().map { name -> pool.submit(Callable { run(name) }) }
         val failed = runs.count { !it.get() }
         println("${runs.size - failed} of ${runs.size} passed in ${began.elapsedNow().inWholeSeconds} s")
         exitProcess(if (failed == 0) DONE else FAILED)
@@ -51,8 +54,10 @@ object Run {
                 continue
             }
             val hasPassed = code == DONE
-            println("$name ${if (hasPassed) "passed" else "FAILED in part $part"}, ${began.elapsedNow()}")
-            if (!hasPassed) log.readLines().filterNot { FRAMEWORK in it }.forEach(::println)
+            val what = if (hasPassed) "passed" else "FAILED in part $part"
+            val said = if (hasPassed) emptyList() else log.readLines().filterNot { FRAMEWORK in it }
+            // In one go: others are running
+            println((listOf("$name $what, ${began.elapsedNow().inWholeSeconds} s") + said).joinToString("\n"))
             // Not what the links lead to
             if (hasPassed && !KEEPS) folder.toPath().deleteRecursively()
             return hasPassed
