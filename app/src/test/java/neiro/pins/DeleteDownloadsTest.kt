@@ -1,9 +1,17 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.download.model.Download
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
@@ -16,6 +24,7 @@ import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.history.model.HistoryUpdate
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Instant
 
 /**
@@ -396,6 +405,79 @@ class DeleteDownloadsTest {
             storage.isAway = false
             downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, two, "Chapter 3"), listOf(11, 12, 13))
         }
+    }
+
+    // What is being downloaded
+
+    /** Chapter 16, queued after the three. */
+    private suspend fun PinnedApp.prepareQueued() {
+        prepare()
+        chapter(16, OLD, 6)
+        now.index.awaitIndex()
+        now.queue(16)
+    }
+
+    private suspend fun PinnedApp.inManage(): ExplorerSeries {
+        now.explorer.scan() shouldBe true
+        return now.explorer.load(emptySet()).single()
+    }
+
+    @Test
+    fun `all goes with what was downloaded so far, also when a chapter was finished meanwhile`() = pinned {
+        prepareQueued()
+        val listed = inManage()
+        downloaded(OLD_FOLDER, "Chapter 5", "Chapter 6_tmp")
+        now.explorer.delete(listOf(ExplorerSelection(listed)))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5")
+    }
+
+    @Test
+    fun `chapters go with what was downloaded of them so far, not of others`() = pinned {
+        prepareQueued()
+        downloaded(OLD_FOLDER, "Chapter 6_tmp", "Chapter 6.cbz_tmp", "Chapter 7_tmp")
+        now.deleteFromSeries(OLD, 11, 16)
+        storage.names(OLD_FOLDER) shouldBe listOf(two, three, "Chapter 7_tmp")
+    }
+
+    @Test
+    fun `a delete waits for what is being downloaded to stop`() = pinned {
+        prepareQueued()
+        val listed = inManage()
+        downloaded(OLD_FOLDER, "Chapter 5")
+        val begins = CompletableDeferred<Unit>()
+        val goesOn = CountDownLatch(1)
+        storage.beforeOp = { _, _, name, _ ->
+            if (name == "Chapter 6_tmp") {
+                begins.complete(Unit)
+                goesOn.await()
+            }
+        }
+        now.startDownloads()
+        begins.await()
+        coroutineScope {
+            launch(Dispatchers.IO) { now.explorer.delete(listOf(ExplorerSelection(listed))) }
+            val _ = now.downloads.queueState.first { it.isEmpty() }
+            goesOn.countDown()
+        }
+        now.scope.coroutineContext.job.cancelAndJoin()
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5")
+    }
+
+    @Test
+    fun `a delete of others leaves what is being downloaded alone`() = pinned {
+        prepareQueued()
+        val asked = CompletableDeferred<Unit>()
+        coEvery { sites.getValue(OLD_SOURCE).getPageList(any()) } coAnswers {
+            // Once only
+            asked.complete(Unit) shouldBe true
+            awaitCancellation()
+        }
+        now.startDownloads()
+        asked.await()
+        now.deleteFromSeries(OLD, 11)
+        now.downloads.queueState.value.single().status shouldBe Download.State.QUEUE
+        storage.names(OLD_FOLDER) shouldBe listOf(two, three, "Chapter 6_tmp")
+        now.queued shouldBe listOf(16L)
     }
 
     // How often a folder is listed, which takes long on Android

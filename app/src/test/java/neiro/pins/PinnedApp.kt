@@ -64,6 +64,7 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
+import neiro.downloads.DownloadQueue
 import neiro.downloads.FakeStorage
 import neiro.downloads.KeptChapters
 import neiro.downloads.MatchedRows
@@ -247,6 +248,14 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         val provider = DownloadProvider(context, storageManager, library)
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
+
+        /** Lets every chapter be downloaded, once. */
+        private val queueRules = mockk<DownloadQueue>(relaxed = true) {
+            every { mayRun(any()) } returns true
+            every { isPending(any()) } answers { firstArg<Download>().status != Download.State.ERROR }
+            every { toRun(any()) } answers { firstArg() }
+            coEvery { trying(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() }
+        }
         private val downloader = Downloader(
             timeZoneContext = TimeZoneContext.System,
             scope = scope,
@@ -262,7 +271,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             chapterAudio = mockk(relaxed = true),
             store = DownloadStore(context, sourceManager, Json, getManga, getChapter),
             notifier = mockk(relaxed = true),
-            neiroQueue = mockk(relaxed = true),
+            neiroQueue = queueRules,
         )
         val seriesFiles = SeriesFiles(provider, index, downloader)
         val downloads = DownloadManager(
@@ -529,6 +538,10 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                     Download(sites.getValue(manga.source), manga, chapter)
                 }
             }
+        }
+
+        suspend fun startDownloads() {
+            downloader.start() shouldBe true
         }
 
         val queued get() = downloads.queueState.value.map { it.chapter.id }

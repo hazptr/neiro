@@ -216,7 +216,10 @@ class ExplorerVerbsTest {
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
-                mockk { every { queueState } returns MutableStateFlow(emptyList()) },
+                mockk {
+                    every { queueState } returns MutableStateFlow(emptyList())
+                    coEvery { stopAndRemove(any()) } returns emptyList()
+                },
             ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },

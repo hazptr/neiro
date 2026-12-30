@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.Downloader
+import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -78,9 +79,10 @@ class SeriesFiles(
 
     /**
      * The steps of every delete, in the order they need: the queue (all of the series' with [isAll]), what the kept
-     * rows' records say, the [files], the index, those rows and records, and the files that are still there back in the
-     * index. [files] deletes and returns the ones it couldn't, null when that isn't known: then, and when the storage can't
-     * be read any more, index and rows stay as they are. [chapters] null is the whole folder. Not to be cancelled.
+     * rows' records say, the [files], what was downloaded so far, the index, those rows and records, and the files that
+     * are still there back in the index. [files] deletes and returns the ones it couldn't, null when that isn't known: then,
+     * and when the storage can't be read any more, index and rows stay as they are. [chapters] null is the whole folder.
+     * Not to be cancelled.
      */
     internal suspend fun delete(
         manga: Manga,
@@ -90,10 +92,7 @@ class SeriesFiles(
         files: suspend (KeptDeletes) -> List<UniFile>?,
     ) {
         val ids = chapters?.mapTo(HashSet()) { it.id }.orEmpty()
-        val queued = downloader.queueState.value
-            .filter { if (isAll) it.manga.id == manga.id else it.chapter.id in ids }
-        // An edit starts what is being downloaded again
-        if (queued.isNotEmpty()) downloader.dequeue(queued.map { it.chapter })
+        val stopped = downloader.stopAndRemove { if (isAll) it.manga.id == manga.id else it.chapter.id in ids }
 
         val kept = if (chapters == null) {
             NotOnSource.keptDeletes(manga, source, provider)
@@ -101,10 +100,41 @@ class SeriesFiles(
             NotOnSource.keptDeletes(manga, source, chapters, provider)
         }
         val left = files(kept)
+        // What still runs may write there
+        if (stopped != null) removeUnfinished(manga, source, stopped, isAll)
         if (left == null || kept.isUnknown || !NotOnSource.downloadsRootReadable()) return
         if (chapters == null) cache.removeManga(manga) else cache.removeChapters(chapters, manga)
         NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
         if (left.isNotEmpty()) provider.findMangaDir(manga.title, source)?.let { putBack(left, it, manga) }
+    }
+
+    /**
+     * Deletes what was downloaded so far of the chapters of [stopped]; with [isAll] of any, unless the queue still has some
+     * for that folder.
+     */
+    private suspend fun removeUnfinished(manga: Manga, source: Source, stopped: List<Download>, isAll: Boolean) {
+        if (stopped.isEmpty() && !isAll) return
+        val dir = provider.findMangaDir(manga.title, source) ?: return
+        val sourceDir = provider.getSourceDirName(source)
+        val seriesDir = provider.getMangaDirName(manga.title)
+        val names = if (isAll && !isQueued(sourceDir, seriesDir)) {
+            null
+        } else {
+            // Another of the same name may still be downloaded
+            val others = downloader.queueState.value.filter { it.manga.title == manga.title }
+            stopped.flatMapTo(HashSet(), ::unfinishedNames) - others.flatMapTo(HashSet(), ::unfinishedNames)
+        }
+        dir.listFiles().orEmpty().filter { file ->
+            val name = file.name.orEmpty()
+            name.endsWith(Downloader.TMP_DIR_SUFFIX) && (names == null || name in names)
+        }.forEach { val _ = remove(it) }
+    }
+
+    /** What the downloader calls a chapter while it isn't whole: its folder, and the archive made of that. */
+    private fun unfinishedNames(download: Download): List<String> {
+        val chapter = download.chapter
+        val name = provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
+        return listOf(name + Downloader.TMP_DIR_SUFFIX, "$name.cbz${Downloader.TMP_DIR_SUFFIX}")
     }
 
     /** Whether it deleted [file]: one that isn't there may only not be found, as the storage has gone. */

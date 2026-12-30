@@ -48,6 +48,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZoneContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
@@ -873,6 +874,26 @@ class Downloader(
         removeFromQueue(chapters)
     }
 
+    /**
+     * Removes what [isGone] says from the queue, if there is any, and waits until it isn't being downloaded any more.
+     * Returns what it was, null if the downloads didn't stop.
+     */
+    suspend fun stopAndRemove(isGone: (Download) -> Boolean): List<Download>? {
+        if (lock.withLock { queueState.value.none(isGone) }) return emptyList()
+        var removed = emptyList<Download>()
+        var stopped: Job? = null
+        editQueue {
+            stopped = downloaderJob
+            removed = queueState.value.filter(isGone)
+            removeFromQueueIf(isGone)
+        }
+        // Without the lock, which a job takes at its end
+        return withTimeoutOrNull(STOPS_WITHIN) {
+            stopped?.join()
+            removed
+        }
+    }
+
     private suspend inline fun editQueue(edit: () -> Unit) = lock.withLock {
         val wasRunning = isRunning
         if (wasRunning) pauseLocked()
@@ -892,6 +913,7 @@ class Downloader(
         const val TMP_DIR_SUFFIX = "_tmp"
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
+        private val STOPS_WITHIN = 10.seconds
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
 }
