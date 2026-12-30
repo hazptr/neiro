@@ -9,6 +9,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import mihon.domain.migration.models.MigrationFlag
+import neiro.downloads.MigrationEnd
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.LocalSource
@@ -20,7 +21,12 @@ class MoveDownloadsToTargetTest {
     private val files = mockk<DownloadFiles>(relaxed = true) {
         coEvery { withFolders<Any?>(any(), any()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
     }
-    private val ends = mockk<MigrationEnds> { coEvery { end(any(), any(), any(), any()) } returns true }
+    private val ends = mockk<MigrationEnds> {
+        coEvery { end(any(), any(), any(), any()) } answers {
+            firstArg<MigrationEnd>().run!!.isEnded = true
+            true
+        }
+    }
     private val downloadManager = mockk<eu.kanade.tachiyomi.data.download.DownloadManager>(relaxed = true)
     private val provider = mockk<eu.kanade.tachiyomi.data.download.DownloadProvider>(relaxed = true)
 
@@ -59,16 +65,6 @@ class MoveDownloadsToTargetTest {
     }
 
     @Test
-    fun `the old entry stays in the library while some downloads are still with it`() {
-        val planned = runBlocking { move.plan(current, target, replace = true) }
-        planned.keepsOld shouldBe false
-        planned.counts.placed = 3
-        planned.keepsOld shouldBe false
-        planned.counts.failed = 1
-        planned.keepsOld shouldBe true
-    }
-
-    @Test
     fun `a move that stops before planning counts the old entry's downloads as not moved, and the old entry stays`() {
         val planned = runBlocking { move.plan(current, target, replace = true) }
         every { downloadManager.getDownloadCount(any<Manga>()) } returns 5
@@ -77,7 +73,6 @@ class MoveDownloadsToTargetTest {
         runBlocking { move(planned) }
         planned.counts.placed shouldBe 0
         planned.counts.failed shouldBe 5
-        planned.keepsOld shouldBe true
         coVerify { ends.end(planned.end, 0, 5, false) }
     }
 
@@ -90,7 +85,7 @@ class MoveDownloadsToTargetTest {
         val planned = runBlocking { move.plan(current, target, replace = true) }
         runBlocking { move(planned) }
         planned.counts.failed shouldBe 5
-        planned.keepsOld shouldBe true
+        coVerify { ends.end(planned.end, 0, 5, false) }
     }
 
     @Test

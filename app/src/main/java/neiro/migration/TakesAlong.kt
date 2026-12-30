@@ -40,22 +40,16 @@ class TakesAlong(
     /**
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
      * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
-     * tracking, and its list and reader settings if it is in the library already. False, with nothing but the cover
-     * there, when the library couldn't be changed.
+     * tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
+     * changed.
      *
-     * Can be part of a database transaction, so nothing in it may wait for what needs the database.
+     * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
+     * needs the database.
      */
     suspend operator fun invoke(end: MigrationEnd, leaves: Boolean, keepsOwn: Boolean = false): Boolean {
         val old = getManga.await(end.current)
         val new = getManga.await(end.target)
         val takesSettings = !keepsOwn || new?.favorite != true
-        if (new != null && end.cover && coverCache.hasCustomCover(end.current)) {
-            if (!keepsOwn || !coverCache.hasCustomCover(end.target)) {
-                coverCache.getCustomCoverFile(end.current).inputStream().use {
-                    coverCache.setCustomCoverToCache(new, it)
-                }
-            }
-        }
         val isChanged = updateManga.awaitAll(
             listOfNotNull(
                 MangaUpdate(end.current) { favoriteAt = null }.takeIf { leaves },
@@ -75,6 +69,14 @@ class TakesAlong(
             takeTracking(old, new, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
+        // Last: a file, which no transaction takes back
+        if (new != null && end.cover && coverCache.hasCustomCover(end.current)) {
+            if (!keepsOwn || !coverCache.hasCustomCover(end.target)) {
+                coverCache.getCustomCoverFile(end.current).inputStream().use {
+                    coverCache.setCustomCoverToCache(new, it)
+                }
+            }
+        }
         return true
     }
 

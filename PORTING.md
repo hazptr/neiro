@@ -417,18 +417,18 @@ The changes inside Mihon's files, so a conflict is quick to place:
   of its checkbox (Mihon's delete flag is no longer shown, and its stored value is ignored);
   `MigrationConfigScreenSheet`'s remove-downloads switch is gone and one `neiro.migration.DownloadsSheetItem()` line
   sits at the end of its data `FlowRow` (a chip next to Mihon's). `MigrateMangaUseCase` takes `MoveDownloadsToTarget`
-  as a constructor parameter and has four lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
+  as a constructor parameter and has these lines: `val downloadMoves = moveDownloadsToTarget.plan(current, target,
   replace)` right after the target's chapters are fetched (no file work; it refuses a migration of an entry to itself,
   which Mihon's manual search allows, with a plain exception Mihon's catch-all swallows),
   `moveDownloadsToTarget(downloadMoves)` right before `// Delete downloaded` (a blank line between), Mihon's
   delete condition changed to `if (downloadMoves.deleteOld && currentSource != null)` (`deleteOld` is always false:
-  a file that can't move stays with the old entry), and Mihon's `currentMangaUpdate` taken only
-  `.takeIf { replace && !downloadMoves.keepsOld }` (an old entry with downloads that couldn't move stays in the
-  library).
-  From `// Update custom cover` on, Mihon's lines are gone for one of `neiro.migration.TakesAlong`, the one list of what a
-  series takes along besides marks, categories and links; `MigrationEnds` (the move, and the recovery after a kill) and a
-  source migrator's `LibraryMerger` call it too. **What Mihon adds there goes into it, and so does any new thing kept per
-  series.** `MigrationListViewModel.migrateMangas`' `launch` gains `+ neiro.migration.MigrationRun()`, so a bulk run says
+  a file that can't move stays with the old entry). Its writes of marks, categories and links are each handed over in
+  `downloadMoves.first { }`, through the repositories, as Mihon's interactors keep a failure to themselves: they are made
+  in the transaction that writes the move's journal, or without downloads in the one that ends the migration, so it is
+  all or nothing. From `// Update custom cover` on, Mihon's lines are gone: `MigrationEnds` ends the migration, also after
+  a kill, by `neiro.migration.TakesAlong`, the one list of what a series takes along besides those; a source migrator's
+  `LibraryMerger` calls it too. **What Mihon adds there goes into it, and so does any new thing kept per series.** An old
+  entry with downloads that couldn't move stays in the library. `MigrationListViewModel.migrateMangas`' `launch` gains `+ neiro.migration.MigrationRun()`, so a bulk run says
   once what happened. What a migration writes after the downloads is in
   `MigrationEnd`, which `MoveDownloadsToTarget.plan` fills. A move holds the folder locks of both series
   (`neiro.migration.DownloadFolders`), which Mihon's writers of a series folder take too: `Downloader.downloadChapter`

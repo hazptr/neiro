@@ -1,8 +1,10 @@
 package neiro.pins
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import neiro.downloads.Crash
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
@@ -226,11 +228,11 @@ class MigrationCarriesTest {
 
     /**
      * Killed at each change of the storage in turn: every download is with one of the two and none is lost. Until the
-     * move is written down nothing finishes the migration, whose marks, links and categories are there already; from
-     * then on the new one is in the library, with the old one while that has downloads.
+     * move is written down nothing has begun; from then on the new one is in the library with all it takes along, and the
+     * old one too while that has downloads.
      */
     @Test
-    fun `killed at any point the files are whole, today with half a migration`() {
+    fun `killed at any point a migration has all of it or nothing, and the files are whole`() {
         val ends = ArrayList<String>()
         var isKilled = true
         while (isKilled) {
@@ -243,14 +245,14 @@ class MigrationCarriesTest {
                     files shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
                     data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
                     storage.snapshot().keys.filter { ".neiro" in it } shouldBe emptyList()
-                    marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
                     val left = now.downloaded(OLD).size
                     left + now.downloaded(NEW).size shouldBe 2
                     now.manga(OLD).favorite shouldBe (left > 0)
-                    val isTracked = belongings(NEW).keys.containsAll(TRACKING.keys)
-                    isTracked shouldBe now.manga(NEW).favorite
+                    val hasBegun = now.manga(NEW).favorite
+                    marks(NEW) shouldBe if (hasBegun) MARKED else UNMARKED
+                    belongings(NEW).keys shouldBe if (hasBegun) EVERYTHING - stay else emptySet()
                     ends += when {
-                        !now.manga(NEW).favorite -> "half"
+                        !hasBegun -> "nothing"
                         left > 0 -> "both, $left with the old one"
                         else -> "whole"
                     }
@@ -259,7 +261,7 @@ class MigrationCarriesTest {
         }
         // In this order, however many there are of each
         ends.distinct() shouldBe listOf(
-            "half",
+            "nothing",
             "both, 2 with the old one",
             "both, 1 with the old one",
             "whole",
@@ -267,26 +269,59 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `killed without downloads, today nothing finishes the migration`() = pinned {
+    fun `killed without downloads nothing of the migration is there`() = pinned {
         prepare(downloads = 0)
         diesAtLibraryChange = true
         now.migrate(OLD, NEW)
         restart()
         now.manga(OLD).favorite shouldBe true
         now.manga(NEW).favorite shouldBe false
-        marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
-        belongings(NEW).keys shouldBe setOf("categories", "links", "cover")
+        marks(NEW) shouldBe UNMARKED
+        belongings(NEW).keys shouldBe emptySet()
     }
 
     @Test
-    fun `a cover that can't be read today stops a migration half way, without a word`() = pinned {
+    fun `marks that can't be written undo a migration, with downloads and without`() {
+        for (downloads in 0..1) {
+            pinned {
+                prepare(downloads)
+                data.exec("CREATE TRIGGER full BEFORE UPDATE ON chapter BEGIN SELECT RAISE(ABORT, 'full'); END")
+                now.migrate(OLD, NEW)
+                data.exec("DROP TRIGGER full")
+                now.manga(OLD).favorite shouldBe true
+                now.manga(NEW).favorite shouldBe false
+                belongings(NEW).keys shouldBe emptySet()
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1").take(downloads)
+                data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+                now.migrate(OLD, NEW)
+                now.manga(OLD).favorite shouldBe false
+                marks(NEW) shouldBe MARKED
+            }
+        }
+    }
+
+    @Test
+    fun `a source migrator's merge is killed with nothing of it there, and made whole by the next one`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        diesAtLibraryChange = true
+        shouldThrow<Crash> { now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW") }
+        restart()
+        marks(NEW) shouldBe UNMARKED
+        belongings(NEW).keys shouldBe emptySet()
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        lost(had, NEW) shouldBe stay
+    }
+
+    @Test
+    fun `a cover that can't be read today undoes a migration, without a word`() = pinned {
         prepare(downloads = 0)
         // There, but no file to read
         now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
         now.migrate(OLD, NEW)
         now.manga(OLD).favorite shouldBe true
         now.manga(NEW).favorite shouldBe false
-        belongings(NEW).keys shouldBe setOf("categories", "links")
+        belongings(NEW).keys shouldBe emptySet()
         now.messages() shouldBe 0
     }
 
@@ -335,5 +370,11 @@ class MigrationCarriesTest {
             now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
             now.queued shouldBe listOf(14L)
         }
+    }
+
+    private companion object {
+        /** The new one's chapters as they are, and after a Migrate. */
+        val UNMARKED = listOf("1", "2", "3", "4", "5")
+        val MARKED = listOf("1 read", "2 read marked", "3 read", "4", "5")
     }
 }

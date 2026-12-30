@@ -57,11 +57,10 @@ class LibraryMergerTest {
         store = store,
         mangaRepository = repository,
         getChaptersByMangaId = mockk(relaxed = true),
-        updateChapter = mockk(relaxed = true),
+        chapterRepository = mockk(relaxed = true),
         getCategories = mockk(relaxed = true),
-        setMangaCategories = mockk(relaxed = true),
         getTracks = mockk(relaxed = true),
-        upsertTrack = mockk(relaxed = true),
+        trackRepository = mockk(relaxed = true),
         trackerManager = mockk(relaxed = true),
         sourceManager = mockk<SourceManager> {
             coEvery { getOrStub(5) } returns oldSource
@@ -75,6 +74,7 @@ class LibraryMergerTest {
         downloadFiles = downloadFiles,
         messages = messages,
         takesAlong = mockk(relaxed = true),
+        db = mockk(relaxed = true),
         context = mockk(relaxed = true),
     )
 

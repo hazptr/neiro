@@ -113,7 +113,6 @@ import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.track.TrackRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
@@ -130,7 +129,6 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.domain.track.interactor.UpsertTrack
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -325,7 +323,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         private val takesAlong =
             TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto, settings, getTracks, data.db)
-        private val ends = MigrationEnds(context, messages, takesAlong)
+        private val ends = MigrationEnds(context, messages, takesAlong, data.db)
         val files = DownloadFiles(
             context = context,
             provider = provider,
@@ -433,29 +431,27 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             sourceManager = sourceManager,
             downloadManager = downloads,
             getChaptersByMangaId = getChapters,
-            updateChapter = UpdateChapter(chapters),
+            chapterRepository = chapters,
             getCategories = categories,
-            setMangaCategories = SetMangaCategories(mangas),
+            mangaRepository = mangas,
             getTracks = getTracks,
-            upsertTrack = UpsertTrack(tracks),
+            trackRepository = tracks,
             updateMangaFromRemote = mockk<UpdateMangaFromRemote> {
                 coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } answers {
                     Result.success(RemoteMangaUpdate(firstArg(), emptyList()))
                 }
             },
             moveDownloadsToTarget = moveDownloads,
-            takesAlong = takesAlong,
         )
         val migrators = MigratorStore(data.db, readingLog)
         private val merger = LibraryMerger(
             store = migrators,
             mangaRepository = mangas,
             getChaptersByMangaId = getChapters,
-            updateChapter = UpdateChapter(chapters),
+            chapterRepository = chapters,
             getCategories = categories,
-            setMangaCategories = SetMangaCategories(mangas),
             getTracks = getTracks,
-            upsertTrack = UpsertTrack(tracks),
+            trackRepository = tracks,
             trackerManager = trackerManager,
             sourceManager = sourceManager,
             coverCache = covers,
@@ -464,6 +460,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloadFiles = files,
             messages = messages,
             takesAlong = takesAlong,
+            db = data.db,
             context = context,
         )
         private val sync = SyncChaptersWithSource(

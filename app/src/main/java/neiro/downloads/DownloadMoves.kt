@@ -298,7 +298,7 @@ internal class DownloadMoves(
         val fs = plan.fs
         val id = newId()
         val entry = OpenJournal(id, plan.origin.ref, plan.target.ref, migration = migration, local = local)
-        if (!index.put(entry)) {
+        if (!putWithMarks(entry)) {
             migration?.let { endUnmoved(it) }
             return null
         }
@@ -534,6 +534,23 @@ internal class DownloadMoves(
         if (!index.put(updated)) return false
         open.index = updated
         return true
+    }
+
+    /** Writes [entry], and with it what its migration has written before the files ([MigrationRunning]). */
+    private suspend fun putWithMarks(entry: OpenJournal): Boolean {
+        val run = entry.migration?.run ?: return index.put(entry)
+        run.isWritten = try {
+            index.putAfter(entry) {
+                run.write()
+                true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Couldn't begin the migration of journal ${entry.id}" }
+            false
+        }
+        return run.isWritten
     }
 
     /** Makes [end]'s library change and writes [entry] (its index entry without it) in one transaction. */

@@ -2,9 +2,13 @@ package neiro.migration
 
 import android.content.Context
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
+import neiro.data.db.NeiroDb
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MigrationSink
 import neiro.look.counted
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 
 /**
@@ -16,10 +20,27 @@ class MigrationEnds(
     private val context: Context,
     private val messages: MigrationMessages,
     private val takesAlong: TakesAlong,
+    private val db: NeiroDb,
 ) : MigrationSink {
 
     override suspend fun end(end: MigrationEnd, placed: Int, failed: Int, recovered: Boolean): Boolean {
-        if (!takesAlong(end, leaves = end.replace && failed == 0)) return false
+        try {
+            db.transaction {
+                end.run?.write()
+                check(takesAlong(end, leaves = end.replace && failed == 0)) { "The library couldn't be changed" }
+                // The caller's transaction may be around this one
+                db.afterCommit {
+                    end.run?.isWritten = true
+                    end.run?.isEnded = true
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Couldn't end the migration of ${end.current}" }
+            end.run?.failure = e
+            return false
+        }
         if (recovered) message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
         return true
     }

@@ -12,14 +12,14 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
-import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.domain.track.repository.TrackRepository
 
 @Inject
 class MigrateMangaUseCase(
@@ -29,14 +29,13 @@ class MigrateMangaUseCase(
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val getChaptersByMangaId: GetChaptersByMangaId,
-    private val updateChapter: UpdateChapter,
+    private val chapterRepository: ChapterRepository,
     private val getCategories: GetCategories,
-    private val setMangaCategories: SetMangaCategories,
+    private val mangaRepository: MangaRepository,
     private val getTracks: GetTracks,
-    private val upsertTrack: UpsertTrack,
+    private val trackRepository: TrackRepository,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val moveDownloadsToTarget: neiro.migration.MoveDownloadsToTarget,
-    private val takesAlong: neiro.migration.TakesAlong,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -75,13 +74,13 @@ class MigrateMangaUseCase(
                             }
                         }
                     }
-                updateChapter.awaitAll(chapterUpdates)
+                downloadMoves.first { chapterRepository.updateAll(chapterUpdates) }
             }
 
             // Update categories
             if (MigrationFlag.CATEGORY in flags) {
                 val categoryIds = getCategories.await(current.id).map { it.id }
-                setMangaCategories.await(target.id, categoryIds)
+                downloadMoves.first { mangaRepository.setMangaCategories(target.id, categoryIds) }
             }
 
             // Update track
@@ -98,7 +97,7 @@ class MigrateMangaUseCase(
                 }
             }
                 .takeIf { it.isNotEmpty() }
-                ?.let { upsertTrack.awaitAll(it) }
+                ?.let { downloadMoves.first { trackRepository.upsertAll(it) } }
 
             moveDownloadsToTarget(downloadMoves)
 
@@ -107,9 +106,6 @@ class MigrateMangaUseCase(
                 // Not awaited, so a slow storage delete doesn't hold up the migration
                 scope.launch { downloadManager.deleteManga(current, currentSource) }
             }
-
-            // The cover, notes and all else, and the library
-            val _ = takesAlong(downloadMoves.end, leaves = replace && !downloadMoves.keepsOld)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
