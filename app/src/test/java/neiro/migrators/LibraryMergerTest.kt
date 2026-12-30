@@ -56,7 +56,6 @@ class LibraryMergerTest {
     private val merger = LibraryMerger(
         store = store,
         mangaRepository = repository,
-        updateManga = mockk(relaxed = true),
         getChaptersByMangaId = mockk(relaxed = true),
         updateChapter = mockk(relaxed = true),
         getCategories = mockk(relaxed = true),
@@ -75,8 +74,7 @@ class LibraryMergerTest {
         libraryPreferences = mockk(relaxed = true),
         downloadFiles = downloadFiles,
         messages = messages,
-        readingLog = mockk(relaxed = true),
-        lockedFilter = mockk(relaxed = true),
+        takesAlong = mockk(relaxed = true),
         context = mockk(relaxed = true),
     )
 

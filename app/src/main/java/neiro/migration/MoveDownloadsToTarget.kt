@@ -59,16 +59,16 @@ import kotlin.time.TimeSource
  * changed them.
  */
 class PlannedDownloads internal constructor(
-    internal val current: Manga?,
-    internal val target: Manga?,
+    /** The library change ending the migration, once the downloads are settled. */
+    val end: MigrationEnd,
+    internal val current: Manga? = null,
+    internal val target: Manga? = null,
     internal val currentSource: Source? = null,
     internal val targetSource: Source? = null,
     /** Migrate (the old entry leaves the library) rather than Copy. */
     internal val replace: Boolean = false,
     /** Rows take the old chapters' read state, bookmark and progress (the Chapters option). */
     internal val chapterState: Boolean = true,
-    /** The library change ending the migration, once the downloads are settled. */
-    internal val end: MigrationEnd? = null,
 ) {
     /** Counts for the closing message, in chapters. */
     internal val counts = DownloadCounts(copy = !replace)
@@ -296,13 +296,22 @@ class MoveDownloadsToTarget(
             messages.messages.trySend(MigrationMessage(message))
             throw IllegalStateException(message)
         }
-        if (!preferences.downloads.get() || target.isLocal()) {
-            return PlannedDownloads(current = null, target = null)
-        }
         val stored = getManga.await(target.id) ?: target
         val old = getManga.await(current.id) ?: current
         val flags = sourcePreferences.migrationFlags.get()
+        val end = MigrationEnd(
+            current = old.id,
+            target = stored.id,
+            replace = replace,
+            favoriteAt = (old.favoriteAt?.takeIf { replace } ?: Clock.System.now()).toEpochMilliseconds(),
+            chapterFlags = old.chapterFlags,
+            viewerFlags = old.viewerFlags,
+            notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
+            cover = MigrationFlag.CUSTOM_COVER in flags,
+        )
+        if (!preferences.downloads.get() || target.isLocal()) return PlannedDownloads(end)
         return PlannedDownloads(
+            end = end,
             current = old,
             target = stored,
             // An uninstalled extension's stub names the same download folder
@@ -310,17 +319,6 @@ class MoveDownloadsToTarget(
             targetSource = sourceManager.get(stored.source),
             replace = replace,
             chapterState = MigrationFlag.CHAPTER in flags,
-            // What Mihon's migration writes after the files (its cover, flags and notes steps, then the library)
-            end = MigrationEnd(
-                current = old.id,
-                target = stored.id,
-                replace = replace,
-                favoriteAt = (old.favoriteAt?.takeIf { replace } ?: Clock.System.now()).toEpochMilliseconds(),
-                chapterFlags = old.chapterFlags,
-                viewerFlags = old.viewerFlags,
-                notes = old.notes.takeIf { MigrationFlag.NOTES in flags },
-                cover = MigrationFlag.CUSTOM_COVER in flags,
-            ),
         )
     }
 
@@ -368,10 +366,9 @@ class MoveDownloadsToTarget(
             if (!started) return@withContext
             withContext(NonCancellable) {
                 if (moved?.isSuccess != true) counts.failed = maxOf(counts.failed, total - counts.placed, 1)
-                val end = planned.end
-                if (end == null || planned.endHandedOver) return@withContext
+                if (planned.endHandedOver) return@withContext
                 try {
-                    ends.end(end, counts.placed, counts.failed, recovered = false)
+                    ends.end(planned.end, counts.placed, counts.failed, recovered = false)
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e) { "Failed to put ${target.title} in the library" }
                 }

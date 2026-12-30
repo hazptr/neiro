@@ -78,7 +78,7 @@ class MoveDownloadsToTargetTest {
         planned.counts.placed shouldBe 0
         planned.counts.failed shouldBe 5
         planned.keepsOld shouldBe true
-        coVerify { ends.end(planned.end!!, 0, 5, false) }
+        coVerify { ends.end(planned.end, 0, 5, false) }
     }
 
     @Test

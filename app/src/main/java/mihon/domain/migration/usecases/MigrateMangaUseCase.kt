@@ -1,10 +1,7 @@
 package mihon.domain.migration.usecases
 
 import dev.zacsweers.metro.Inject
-import eu.kanade.domain.manga.interactor.UpdateManga
-import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -20,11 +17,9 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
-import kotlin.time.Clock
 
 @Inject
 class MigrateMangaUseCase(
@@ -33,17 +28,15 @@ class MigrateMangaUseCase(
     private val trackerManager: TrackerManager,
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
-    private val updateManga: UpdateManga,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val updateChapter: UpdateChapter,
     private val getCategories: GetCategories,
     private val setMangaCategories: SetMangaCategories,
     private val getTracks: GetTracks,
     private val upsertTrack: UpsertTrack,
-    private val coverCache: CoverCache,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val moveDownloadsToTarget: neiro.migration.MoveDownloadsToTarget,
-    private val readingLog: neiro.readinglog.ReadingLog,
+    private val takesAlong: neiro.migration.TakesAlong,
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
 
@@ -115,28 +108,8 @@ class MigrateMangaUseCase(
                 scope.launch { downloadManager.deleteManga(current, currentSource) }
             }
 
-            // Update custom cover (recheck if custom cover exists)
-            if (MigrationFlag.CUSTOM_COVER in flags && current.hasCustomCover(coverCache)) {
-                coverCache.getCustomCoverFile(current.id).inputStream().use {
-                    coverCache.setCustomCoverToCache(target, it)
-                }
-            }
-
-            val currentMangaUpdate = MangaUpdate(current.id) {
-                favoriteAt = null
-            }
-                .takeIf { replace && !downloadMoves.keepsOld }
-            val targetMangaUpdate = MangaUpdate(target.id) {
-                favoriteAt = current.favoriteAt?.takeIf { replace } ?: Clock.System.now()
-                chapterFlags = current.chapterFlags
-                viewerFlags = current.viewerFlags
-                if (MigrationFlag.NOTES in flags) notes = current.notes
-            }
-
-            updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
-            if (replace) readingLog.merge(listOf(current.id), target.id)
-            neiro.chapters.LockedFilterPreferences.instance.copy(current, target)
-            neiro.track.AutoTracking.instance.onMigrated(current, target)
+            // The cover, notes and all else, and the library
+            val _ = takesAlong(downloadMoves.end, leaves = replace && !downloadMoves.keepsOld, withTracking = true)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
