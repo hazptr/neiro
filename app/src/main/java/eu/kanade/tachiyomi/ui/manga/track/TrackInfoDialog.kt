@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.manga.track
 
 import android.content.Context
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -1015,9 +1014,11 @@ fun TrackInfoDialog(
             onDismissRequest = onDismissRequest,
             enableImplicitDismiss = !sheetNavigator.canPop,
         ) {
+            val motion = neiro.look.lookMotion
+            val fade = fadeIn(motion.comes) togetherWith fadeOut(motion.goes)
             NavigatorDisplay(
                 navigator = sheetNavigator,
-                sizeTransform = SizeTransform(),
+                sizeTransform = SizeTransform { _, _ -> motion.slide() },
                 transitionSpec = { fade },
                 popTransitionSpec = { fade },
                 predictivePopTransitionSpec = { fade },
@@ -1056,5 +1057,3 @@ fun TrackInfoDialog(
         }
     }
 }
-
-private val fade = fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90))

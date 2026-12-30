@@ -600,11 +600,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
     uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
     has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
-    presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
+    presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
+    before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes
+    through `neiro.look.lookMenuGround`. `MangaCoverDialog` closes by
+    `rememberWindowFade` (`close` in place of `onDismissRequest`, `close.Opens()` in the dialog): its picture is a surface.
+    `TrackInfoDialog`'s `transitionSpec` is `LookMotion`'s.
   - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads, what is under the cover and the queue's failed
     chapters (`ListUnfolds`), and trays (`TrayState`). It comes with `story.listArrives`, `story.rows`, `storyEnd`, `storyTail` and `neiro.story.unfolding(this,
     story)` before `sharedChapterItems`, so both lists in `MangaScreen` have to keep them. `TabbedDialog`'s pager has
-    `sizeOfTab(pagerState)` in place of `animateContentSize()`, or a sheet waits for that before it rises. `LibraryViewList` has its own copy of the two calls in Mihon's
+    `rememberTabHeights(pagerState)`: `sheet` in place of `animateContentSize()`, or a sheet waits for that before it rises,
+    and `of(page)` round a page's content. `LibraryViewList` has its own copy of the two calls in Mihon's
     `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
   - Selecting (`neiro.selection`): `MangaBottomActionMenu` and `LibraryBottomActionMenu` begin with `chapterActions(...)` and
     `seriesActions(...)` and return, so Mihon's bars after them go unused; a new action there goes into these too. They lie

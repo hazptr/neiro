@@ -406,8 +406,12 @@ fun lookHeader(
 fun lookTitle(title: String?, subtitle: String?, modifier: Modifier): Boolean =
     LocalLookParts.current.title(title, subtitle, modifier)
 
+/** The top of a bottom sheet, and what moves the window it is in. */
 @Composable
-fun lookSheetTop(): Boolean = LocalLookParts.current.sheetTop()
+fun lookSheetTop(): Boolean {
+    SheetWindow()
+    return LocalLookParts.current.sheetTop()
+}
 
 @Composable
 fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean =
