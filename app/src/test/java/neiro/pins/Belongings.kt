@@ -151,8 +151,7 @@ internal suspend fun PinnedApp.belongings(id: Long): Map<String, String> {
             "SELECT t.chapter_url FROM neiro_read_sitting t JOIN neiro_read_series s ON s.id = t.series_id " +
                 "WHERE s.source_id = ${key.source} AND s.url = '${key.url}' ORDER BY t.started_at",
         ),
-        "picked links" to now.auto.picks(id).first().map { it.trackerId to it.id }.toString().replace("(", "")
-            .replace(")", "").replace(", ", " to ").notEmptyList(),
+        "picked links" to now.auto.picks(id).first().map { "${it.trackerId} to ${it.id}" }.toString().notEmptyList(),
         "waits for its ids" to "${now.auto.isInLine(id).first()}".replace("false", ""),
         "related titles" to rows("SELECT fetched_at FROM neiro_related_section WHERE manga_id = $id"),
         "last update" to rows("SELECT at FROM neiro_update_last WHERE manga_id = $id"),

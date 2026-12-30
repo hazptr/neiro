@@ -14,6 +14,7 @@ import neiro.track.AutoTracking
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.domain.track.interactor.GetTracks
 import kotlin.time.Instant
 
 /**
@@ -33,22 +34,18 @@ class TakesAlong(
     private val lockedFilter: LockedFilterPreferences,
     private val autoTracking: AutoTracking,
     private val seriesSettings: SeriesSettings,
+    private val getTracks: GetTracks,
     private val db: NeiroDb,
 ) {
     /**
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
-     * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover and notes, and its
-     * list and reader settings if it is in the library already. False, with nothing but the cover there, when the
-     * library couldn't be changed.
+     * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
+     * tracking, and its list and reader settings if it is in the library already. False, with nothing but the cover
+     * there, when the library couldn't be changed.
      *
      * Can be part of a database transaction, so nothing in it may wait for what needs the database.
      */
-    suspend operator fun invoke(
-        end: MigrationEnd,
-        leaves: Boolean,
-        keepsOwn: Boolean = false,
-        withTracking: Boolean = false,
-    ): Boolean {
+    suspend operator fun invoke(end: MigrationEnd, leaves: Boolean, keepsOwn: Boolean = false): Boolean {
         val old = getManga.await(end.current)
         val new = getManga.await(end.target)
         val takesSettings = !keepsOwn || new?.favorite != true
@@ -75,27 +72,30 @@ class TakesAlong(
         if (!isChanged) return false
         if (old != null && new != null) {
             if (takesSettings) lockedFilter.copy(old, new)
-            if (withTracking) takeTracking(old, new)
+            takeTracking(old, new, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         return true
     }
 
-    private suspend fun takeTracking(old: Manga, new: Manga) {
+    private suspend fun takeTracking(old: Manga, new: Manga, keepsOwn: Boolean) {
         val from = SeriesKey.of(old)
         val to = SeriesKey.of(new)
         // Kept off a tracker, or private, on either side: so it stays
-        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED) { own, its ->
-            its?.let { SeriesSettingsImport.union(own, it) } ?: own
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED, ::both)
+        // It names links, and a merge has those of both
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
+            if (keepsOwn) both(own, its) else its ?: own
         }
-        for (name in listOf(
-            SeriesSettings.TRACKERS_MATCHED,
-            SeriesSettings.TRACKING_ASKED,
-            SeriesSettings.TRACKING_SCORE,
-        )) {
-            seriesSettings.copy(from, to, name) { own, its -> its ?: own }
+        for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
+            seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
         }
+        val linked = if (keepsOwn) getTracks.await(new.id).mapTo(HashSet()) { it.trackerId } else emptySet()
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
-        db.afterCommit { autoTracking.onMigrated(old, new) }
+        db.afterCommit { autoTracking.onMigrated(old, new, keepsOwn, linked) }
+    }
+
+    private fun both(own: String?, its: String?): String? {
+        return SeriesSettingsImport.union(own, its ?: return own)
     }
 }

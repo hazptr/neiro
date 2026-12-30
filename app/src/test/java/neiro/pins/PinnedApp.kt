@@ -324,7 +324,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         // Downloads
 
         private val takesAlong =
-            TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto, settings, data.db)
+            TakesAlong(getManga, updateManga, covers, readingLog, lockedFilter, auto, settings, getTracks, data.db)
         private val ends = MigrationEnds(context, messages, takesAlong)
         val files = DownloadFiles(
             context = context,

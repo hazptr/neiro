@@ -6,8 +6,10 @@ import io.kotest.matchers.shouldBe
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
+import neiro.track.AutoTracking.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import tachiyomi.domain.track.model.Track
 
 /**
  * What a series brings along to its row at another source: by Migrate, by Copy, by a Migrate the app was killed in and
@@ -105,23 +107,49 @@ class MigrationCarriesTest {
     }
 
     @Test
-    fun `a source migrator's merge today takes along neither the tracking part nor list settings of a series there`() =
-        pinned {
-            prepare()
-            data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
-            val had = belongings(OLD)
-            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
-            lost(had, NEW) shouldBe stay + TRACKING.keys + LOCKED.keys +
-                setOf("library since", "list settings", "reader settings")
-            now.manga(OLD).favorite shouldBe false
-        }
+    fun `a source migrator's merge leaves out the list settings if the series is in the library there`() = pinned {
+        prepare()
+        data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
+        val had = belongings(OLD)
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        lost(had, NEW) shouldBe stay + LOCKED.keys +
+            setOf("library since", "list settings", "reader settings")
+        now.manga(OLD).favorite shouldBe false
+    }
 
     @Test
     fun `a source migrator's merge onto a row outside the library takes list settings along too`() = pinned {
         prepare()
         val had = belongings(OLD)
         now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
-        lost(had, NEW) shouldBe stay + TRACKING.keys
+        lost(had, NEW) shouldBe stay
+    }
+
+    @Test
+    fun `what was said of the new one's tracking is written over by Migrate and kept by a source migrator`() {
+        suspend fun PinnedApp.ownTracking() {
+            prepare()
+            now.auto.track(OLD, listOf(Pick(2, "78")))
+            now.auto.track(NEW, listOf(Pick(1, "79")))
+            now.tracks.upsert(Track(0, NEW, 2, 600, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false))
+            val key = SeriesKey.of(now.manga(NEW))
+            now.settings.setNow(key, SeriesSettings.TRACKING_SCORE, "3")
+            now.settings.setNow(key, SeriesSettings.TRACKERS_UNLINKED, encodeSet(listOf("3")))
+            now.settings.setNow(key, SeriesSettings.TRACKERS_MATCHED, encodeSet(listOf("2:600")))
+        }
+        val names = listOf("trackers_unlinked", "trackers_matched", "tracking_score", "picked links")
+        pinned {
+            ownTracking()
+            now.migrate(OLD, NEW)
+            names.map(belongings(NEW)::get) shouldBe
+                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500")), "8", "[1 to 77, 2 to 78]")
+        }
+        pinned {
+            ownTracking()
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            names.map(belongings(NEW)::get) shouldBe
+                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500", "2:600")), "3", "[1 to 79]")
+        }
     }
 
     @Test

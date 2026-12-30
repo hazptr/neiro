@@ -109,7 +109,7 @@ class MigrateMangaUseCase(
             }
 
             // The cover, notes and all else, and the library
-            val _ = takesAlong(downloadMoves.end, leaves = replace && !downloadMoves.keepsOld, withTracking = true)
+            val _ = takesAlong(downloadMoves.end, leaves = replace && !downloadMoves.keepsOld)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
