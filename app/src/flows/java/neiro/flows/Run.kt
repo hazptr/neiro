@@ -4,6 +4,8 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 
@@ -11,6 +13,7 @@ import kotlin.time.TimeSource
  * Runs the flows, those named or all, each start of the app in a process of its own. In the app's folder:
  * `java @build/neiro/flows.args neiro.flows.Run TrackAfterNoAnswerFlow --times 50 --jobs 4`
  */
+@OptIn(ExperimentalPathApi::class)
 object Run {
     /** What a process says of its part. */
     const val DONE = 0
@@ -35,6 +38,9 @@ object Run {
 
     private fun run(name: String): Boolean {
         val folder = Files.createTempDirectory("flow").toFile()
+        // Killed processes leave their files, so those go here. Only Robolectric's fonts are for all
+        val fonts = File(System.getProperty("java.io.tmpdir"), "robolectric-nativeruntime-assets").apply { mkdirs() }
+        Files.createSymbolicLink(File(folder, "tmp").apply { mkdirs() }.resolve(fonts.name).toPath(), fonts.toPath())
         val began = TimeSource.Monotonic.markNow()
         var part = 0
         while (true) {
@@ -47,7 +53,8 @@ object Run {
             val hasPassed = code == DONE
             println("$name ${if (hasPassed) "passed" else "FAILED in part $part"}, ${began.elapsedNow()}")
             if (!hasPassed) log.readLines().filterNot { FRAMEWORK in it }.forEach(::println)
-            if (hasPassed && !KEEPS) folder.deleteRecursively()
+            // Not what the links lead to
+            if (hasPassed && !KEEPS) folder.toPath().deleteRecursively()
             return hasPassed
         }
     }
@@ -60,6 +67,7 @@ object Run {
         "-Djdk.net.hosts.file=${File(folder, "hosts").apply { writeText("127.0.0.1 localhost\n") }}",
         *System.getProperties().filterKeys { "$it".startsWith("neiro.") }.map { (name, value) -> "-D$name=$value" }
             .toTypedArray(),
+        "-Djava.io.tmpdir=$folder/tmp",
         "-Dneiro.flows.folder=$folder",
         "-Dneiro.flows.part=$part",
         "@build/neiro/flows.args",
