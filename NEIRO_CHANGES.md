@@ -6,16 +6,21 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 21
+### Changed
+- Material look: menus are lighter in dark themes, so they stand out from the page or sheet under them.
+
 ### Fixed
-- What said Offline also loads when the connection went off and on several times.
-- Migrating: no empty source folder stays when the app was closed halfway.
-- Deleting downloads: chapters still downloading leave no unfinished folder behind.
-- Deleting downloads: when the storage goes away meanwhile, what is still there stays in the list.
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
-- Library: in a grid the open tray stays in its place when you come back to new chapters.
-- Migrating: the app closed or an error half way no longer leaves half of it, and your tracking choices come along.
+- Migrating: an error or closing the app half way no longer leaves half of it.
 - Migrating: when it doesn't work, it says so.
-- Extensions that move your series to a new source: your tracking choices come along.
+- Migrating: a series you kept off a tracker or private stays so.
+- Extensions that move your series to a new source: your tracking choices come along, and one series that fails no longer holds up the rest.
+- One per chapter: a number written in two ways, like 5 and 5.0 or 19a and 19.1, counts once in the unread badge and in Updates.
+- What didn't load because the connection dropped loads by itself, also when it dropped more than once.
+- Deleting downloads: when the storage goes away meanwhile, what is still there stays in the list.
+- Deleting downloads: chapters still downloading leave no unfinished folder behind.
+- Migrating: no empty source folder stays when the app was closed half way.
+- Library: in a grid the open tray stays in its place when you come back to new chapters.
 
 ## Next 20
 ### Added
