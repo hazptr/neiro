@@ -8,8 +8,11 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 21
 ### Changed
 - Material look: menus are lighter in most dark themes, so they stand out from the page or sheet under them.
+- Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
 
 ### Fixed
+- Downloads: chapters or series with the same name no longer show, replace or delete each other's files.
+- Downloads: a chapter the source renames keeps its download, also when another one has its old name.
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
 - Downloaded chapters no longer show as not downloaded, or disappear with their read marks, when the storage fails to answer for a moment.
 - Migrating: an error or closing the app half way no longer leaves half of it.

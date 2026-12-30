@@ -52,7 +52,7 @@ After the merge:
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
-  BackupManga.neiroKeptChapters, 9400 BackupManga.neiroUploadPicks, 9500 Backup.neiroReadingLog,
+  BackupManga.neiroKeptChapters, 9400 BackupManga.neiroUploadPicks, 9600 BackupManga.neiroFiles, 9500 Backup.neiroReadingLog,
   9300 BackupCategory.neiroParent (9302 neiroLock; 9301 was the category's picture, not to be used again). Neiro's settings travel as ordinary preferences under
   `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
@@ -277,6 +277,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `BackupCreator.backupAppPreferences` (`.let(neiro.series.SeriesSettingsBackup::withSettings)`), so it follows the App
   settings option, and Mihon restores it and writes it into its own backups like any preference. Restore needs no hook:
   `SeriesSettings` imports that preference whenever it appears.
+- **Whose a downloaded file is:** the table `neiro_download` (`NeiroTables.Download`) says which file of a download folder is which
+  chapter, by source, series and chapter url; what exists is still for the storage and `DownloadCache` to say. The rules and the
+  store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. A file without an entry
+  goes by Mihon's names, one whose entry has no chapter is unclear: shown for none, and only deleted when picked itself. Files keep Mihon's
+  names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What
+  writes, renames or moves a file enters it before and takes the old entry out after. Nothing takes entries out because a file is missing.
+  Backups carry those that say something else than the names (`BackupManga.neiroFiles`, proto 9600). Touch points:
+  - `DownloadProvider`: the constructor's `neiroIndex`; `findChapterDir` tries `neiro.downloads.namesOf(...)` instead of
+    `getValidChapterDirNames(...)`.
+  - `DownloadCache`: the init loads the index first (one line). `MangaDirectory` gains `neiroKey` (last field), set by `folderKey(...)`
+    wherever one is made. Every `getValidChapterDirNames(...)` is `provider.filesOf(...)`, and the two counts of a series
+    `provider.neiroIndex.count(...)`.
+  - `Downloader`: `chapterFiles`; `queueChapters` asks `chapterFiles.stored(...)` what is downloaded, `downloadChapter` takes the folder's
+    name from `chapterFiles.expect(download, mangaDir)`.
+  - `DownloadManager`: `renameChapter` is `seriesFiles.rename(...)` in the series' folder lock, `renameManga` passes the manga to
+    `DownloadFolders.renamingSeries`.
 - **Downloads the source dropped, and migrated ones:** a downloaded chapter the source no longer lists keeps its row,
   marked "Not on source", and a migration brings the downloads that aren't exactly one of the new series' chapters as
   such rows, marked "From <old source>" (`neiro.downloads`; the rules are in the KDoc of `NotOnSource.refresh`,
