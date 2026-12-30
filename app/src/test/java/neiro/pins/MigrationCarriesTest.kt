@@ -4,6 +4,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import neiro.downloads.Crash
 import neiro.library.SeriesKey
@@ -414,6 +415,89 @@ class MigrationCarriesTest {
         }
     }
 
+    /** What is still to be linked for [NEW], as "2 to 78 private", once [OLD] was migrated to it. */
+    private suspend fun PinnedApp.picksMigrated(isMerge: Boolean): List<String> {
+        if (isMerge) now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW") else now.migrate(OLD, NEW)
+        return now.auto.picks(NEW).first().map {
+            "${it.trackerId} to ${it.id}" + (if (it.isPrivate) " private" else "") + if (it.hasFailed) " failed" else ""
+        }
+    }
+
+    private suspend fun PinnedApp.keptOff(id: Long, vararg from: String) =
+        now.settings.setNow(SeriesKey.of(now.manga(id)), SeriesSettings.TRACKERS_UNLINKED, encodeSet(from.toList()))
+
+    @Test
+    fun `a source migrator links nothing where the kept one was taken off, Migrate does what was picked`() {
+        for (off in listOf("2", "all")) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    keptOff(NEW, off)
+                    now.auto.track(OLD, listOf(Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe if (isMerge) emptyList() else listOf("2 to 78")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `with one of the two private what is still to be linked is private too, or not linked`() {
+        for (private in listOf(OLD, NEW)) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    keptOff(private, "public")
+                    // The first has no private entries
+                    now.auto.track(OLD, listOf(Pick(1, "77"), Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe listOf("2 to 78 private")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `what a tracker refused gives way to what is still to be linked`() {
+        for (isMerge in listOf(true, false)) {
+            pinned {
+                twoSources()
+                now.auto.track(OLD, listOf(Pick(2, "78")))
+                now.auto.track(NEW, listOf(Pick(2, "79", hasFailed = true)))
+                picksMigrated(isMerge) shouldBe listOf("2 to 78")
+            }
+            pinned {
+                twoSources()
+                now.auto.track(OLD, listOf(Pick(2, "78", hasFailed = true)))
+                now.auto.track(NEW, listOf(Pick(2, "79")))
+                picksMigrated(isMerge) shouldBe listOf("2 to 79")
+            }
+        }
+    }
+
+    @Test
+    fun `no tracker is shown as about to be linked where the series is linked already or kept off`() {
+        for (isMerge in listOf(true, false)) {
+            for (isLinked in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    listOf(OLD, NEW).forEach { id ->
+                        data.exec("UPDATE manga SET remote_trackers = ? WHERE id = ?", IDS, id)
+                    }
+                    now.auto.trackByIds(now.manga(OLD))
+                    now.auto.pending(OLD).first().map { it.trackerId }.toSet() shouldBe setOf(1L, 2L)
+                    if (isLinked) {
+                        now.tracks.upsert(
+                            Track(0, NEW, 2, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false),
+                        )
+                    } else {
+                        keptOff(NEW, "2")
+                    }
+                    val _ = picksMigrated(isMerge)
+                    now.auto.pending(NEW).first().map { it.trackerId } shouldBe listOf(1L)
+                }
+            }
+        }
+    }
+
     @Test
     fun `an unmatched download becomes a row named after the old source`() = pinned {
         prepare(downloads = 0)
@@ -463,6 +547,9 @@ class MigrationCarriesTest {
 
     private companion object {
         const val SECOND = 3L
+
+        /** What a source says of an entry's ids. */
+        const val IDS = """{"myanimelist":"6","anilist":"5"}"""
 
         /** The new one's chapters as they are, and after a Migrate. */
         val UNMARKED = listOf("1", "2", "3", "4", "5")

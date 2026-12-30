@@ -304,6 +304,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         private fun tracker(id: Long) = mockk<BaseTracker>(relaxed = true) {
             every { this@mockk.id } returns id
             every { isLoggedIn } returns true
+            every { supportsPrivateTracking } returns (id == 2L)
         }
 
         val said = TrackingAnswers(store, trackerManager)

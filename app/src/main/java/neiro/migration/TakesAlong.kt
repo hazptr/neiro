@@ -13,6 +13,7 @@ import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.track.AutoTracking
+import neiro.track.TrackFinder.LeftOut
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -103,7 +104,12 @@ class TakesAlong(
         val from = SeriesKey.of(old)
         val to = SeriesKey.of(new)
         // Kept off a tracker, or private, on either side: so it stays
-        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED, ::both)
+        var ownLeftOut: String? = null
+        var leftOut: String? = null
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED) { own, its ->
+            ownLeftOut = own
+            both(own, its).also { leftOut = it }
+        }
         // It names links, and a merge has those of both
         seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
             if (keepsOwn) both(own, its) else its ?: own
@@ -111,9 +117,11 @@ class TakesAlong(
         for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
             seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
         }
-        val linked = if (keepsOwn) getTracks.await(new.id).mapTo(HashSet()) { it.trackerId } else emptySet()
+        val linked = getTracks.await(new.id).mapTo(HashSet()) { it.trackerId }
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
-        db.afterCommit { autoTracking.onMigrated(old, new, keepsOwn, linked) }
+        db.afterCommit {
+            autoTracking.onMigrated(old, new, linked, LeftOut(leftOut), LeftOut(ownLeftOut).takeIf { keepsOwn })
+        }
     }
 
     private fun both(own: String?, its: String?): String? {
