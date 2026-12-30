@@ -218,7 +218,7 @@ class DatabaseBindingsTest {
     @Test
     fun `Mihon's statements that return rows never delete or update`() {
         // The driver runs them on a reader connection, which lacks the TEMP triggers; writes run on the writer
-        val statements = File("../data/src/main/sqldelight").walk().filter { it.extension == "sq" }
+        val statements = File("../../data/src/main/sqldelight").walk().filter { it.extension == "sq" }
             .flatMap { file ->
                 file.readLines().joinToString("\n") { it.substringBefore("--").trim() }.split(';')
                     .map { file.name to it }

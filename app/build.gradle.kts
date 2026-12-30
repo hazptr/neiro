@@ -510,50 +510,12 @@ dependencies {
     implementation(neiro.webgpuviewer)
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
-    // neiro.db.TestDatabase: the app's driver over the bundled SQLite
-    testImplementation(libs.androidx.sqlite.bundled)
-    testImplementation(libs.sqldelight.androidxDriver)
+    testImplementation(projects.neiro.testing)
 }
 
-// Unit tests open the database with the SQLite build the app ships (androidx.sqlite's bundled driver): its JVM
-// artifact carries the native library, put ahead on the test JVM's library path (neiro.db.TestDatabase).
-interface NeiroArchives {
-    @get:javax.inject.Inject val archives: ArchiveOperations
-}
-val neiroSqliteNativesSync = run {
-    val natives = configurations.create("neiroSqliteNatives") {
-        isCanBeConsumed = false
-        isTransitive = false
-    }
-    dependencies.add(natives.name, "androidx.sqlite:sqlite-bundled-jvm:${libs.versions.androidx.sqlite.get()}@jar")
-    val archives = objects.newInstance<NeiroArchives>().archives
-    tasks.register<Sync>("neiroSqliteNatives") {
-        from(natives.elements.map { jars -> jars.map { archives.zipTree(it) } }) { include("natives/**") }
-        into(layout.buildDirectory.dir("neiro/sqlite"))
-    }
-}
-val neiroSqlitePlatform = run {
-    val os = System.getProperty("os.name").lowercase()
-    val arch = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "arm64" else "x64"
-    when {
-        os.startsWith("mac") -> "osx_$arch"
-        os.startsWith("windows") -> "windows_$arch"
-        else -> "linux_$arch"
-    }
-}
-val neiroSqliteLibraryPath = layout.buildDirectory.dir("neiro/sqlite/natives/$neiroSqlitePlatform").get().asFile
-val neiroLibraryPath = providers.systemProperty("java.library.path").orElse("").map { path ->
-    (listOf(neiroSqliteLibraryPath.absolutePath) + path.split(File.pathSeparator).filter { it.isNotEmpty() })
-        .joinToString(File.pathSeparator)
-}
-tasks.withType<Test>().configureEach {
-    dependsOn(neiroSqliteNativesSync)
-    systemProperty("java.library.path", neiroLibraryPath.get())
-    // Processes, not threads: tests change the app's objects and statics. More than four aren't faster
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
-    // They end before the slower compiler pays off
-    jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
-}
+// The JVM that runs unit tests, the same for Neiro's modules
+apply(from = "../neiro/testing/tests.gradle.kts")
+val neiroSqliteLibraryPath = extra["neiroSqliteLibraryPath"] as File
 
 // Pictures of the app's screens (src/pictures) and flows through the running app (src/flows), on this machine. Only
 // with -Pneiro.pictures or -Pneiro.flows, so no other build or test pays for them. The task builds them and writes what
@@ -587,7 +549,7 @@ listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPre
             "robolectric.dependency.dir" to androidJarDir.get().asFile.path,
         )
         val file = layout.buildDirectory.file("neiro/$kind.args")
-        dependsOn(androidJarSync, neiroSqliteNativesSync)
+        dependsOn(androidJarSync, "neiroSqliteNatives")
         inputs.files(classes)
         inputs.property("properties", properties)
         outputs.file(file)
@@ -605,7 +567,8 @@ tasks.register<JavaExec>("strict") {
     group = "verification"
     description = "Checks Neiro's own code"
     val root = layout.settingsDirectory
-    val folders = listOf("app", "core/common", "data", "domain", "presentation-core").flatMap { module ->
+    val modules = listOf("app", "core/common", "data", "domain", "presentation-core", "neiro/testing")
+    val folders = modules.flatMap { module ->
         listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }
     }
     val sources = files(folders).asFileTree.matching { include("**/*.kt") }

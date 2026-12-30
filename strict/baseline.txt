@@ -228,7 +228,6 @@ app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$del
 app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(10.seconds) { while (stored().size < 20) delay(1.milliseconds) }
 app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(10.seconds) { while (stored().size < 20) delay(5.milliseconds) }
 app/src/test/java/neiro/covers/CoverLoadingTest.kt RealWait CoverLoadingTest$withTimeout(30.seconds) { loading.run(sources, attempt) }
-app/src/test/java/neiro/db/TestDatabase.kt KotlinWarning/tests TestDatabase.Companion$var statement = StringBuilder()
 app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$delay(1)
 app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$delay(100)
 app/src/test/java/neiro/discover/DiscoveryTest.kt RealWait DiscoveryTest$withTimeout(10.seconds) { discovery.suggestions.first { it != null }!!.shouldBeEmpty() while (!preferences.isListenedTo) delay(1) notInterested.re
@@ -312,6 +311,7 @@ data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVer
 data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVersion(table.name, table.version.toLong())
 data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$dropEmptySeries()
 data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$logged("move sittings") { db.transaction { // Out of the way first: two series may swap urls moves.keys.forEach { db.execute("UPDATE $SERIES SET url
+neiro/testing/src/main/java/neiro/db/TestDatabase.kt KotlinWarning TestDatabase.Companion$var statement = StringBuilder()
 presentation-core/src/main/java/neiro/look/cut/CutParts.kt UnusedImport import androidx.compose.material3.MaterialTheme
 presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import androidx.compose.animation.core.tween
 presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import neiro.look.LookEasing
