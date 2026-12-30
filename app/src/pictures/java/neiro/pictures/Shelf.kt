@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
@@ -97,7 +98,7 @@ internal object Shelf {
         banner = "https://neiro.invalid/banner/0",
         rating = MangaRating(87, 1_904),
         stats = MangaStats(views = 1_250_000, likes = 48_200, followers = 9_310),
-        nextUpdate = now + 3.days,
+        nextUpdate = (now + 3.days).toLocalDateTime(TimeZone.UTC).date,
         language = "en",
         originalLanguage = "fr",
     )

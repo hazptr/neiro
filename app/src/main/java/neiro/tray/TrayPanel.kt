@@ -266,7 +266,7 @@ private fun ColumnScope.Standing(
     val isFinished = kind == SeriesStand.Kind.FINISHED
     val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
     Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
-    series.manga.nextChapter?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }?.let {
+    series.manga.nextChapter?.let { nextDay(it, appLocale()) }?.let {
         Quiet(stringResource(MR.strings.neiro_story_next_around, it))
     }
     Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
@@ -311,7 +311,7 @@ private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind): List<Strin
         else -> series.lastRead?.let { relativeTimeSpanString(it) }
     },
     series.manga.nextChapter?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
-        ?.let { nextDay(it.toEpochMilliseconds(), appLocale()) }
+        ?.let { nextDay(it, appLocale()) }
         ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
 )
 

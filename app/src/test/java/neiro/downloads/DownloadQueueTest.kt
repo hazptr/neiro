@@ -53,6 +53,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.TimeZoneContext
 import neiro.library.LibraryUpdateProgress
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.AfterEach
@@ -163,6 +164,7 @@ class DownloadQueueTest {
             },
             notifier = mockk<DownloadNotifier>(relaxed = true),
             neiroQueue = queue,
+            timeZoneContext = TimeZoneContext.System,
         )
         val manager = DownloadManager(
             context = mockk(relaxed = true),

@@ -26,6 +26,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZoneContext
 import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -313,6 +314,7 @@ class NotOnSourceHooksTest {
                 store = mockk(relaxed = true) { coEvery { restore() } returns emptyList() },
                 notifier = mockk(relaxed = true),
                 neiroQueue = mockk(relaxed = true),
+                timeZoneContext = TimeZoneContext.System,
             )
             val c5 = chapter(5, "/c5")
             runBlocking { real.queueChapters(manga, listOf(c4, c5), autoStart = false) }

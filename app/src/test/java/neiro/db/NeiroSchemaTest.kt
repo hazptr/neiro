@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import neiro.data.db.NeiroSchema
 import neiro.data.db.NeiroTable
 import neiro.data.db.NeiroTables
@@ -372,7 +373,7 @@ class NeiroSchemaTest {
         t.exec("INSERT INTO neiro_t_keyed VALUES (1, '/m/1', 'n'), (1, '/m/2', 'n'), (2, '/m/3', 'n')")
         t.exec("INSERT INTO neiro_source_migrator VALUES (1, 'e', 1), (2, 'e', 1)")
 
-        MangaRepositoryImpl(t.database).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
+        MangaRepositoryImpl(t.database, TimeZoneContext.System).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
 
         t.column("SELECT manga_id FROM neiro_t_series ORDER BY manga_id") shouldBe listOf("1", "3")
         t.column("SELECT url FROM neiro_t_keyed ORDER BY url") shouldBe listOf("/m/1", "/m/3")
@@ -389,7 +390,7 @@ class NeiroSchemaTest {
         t.exec("INSERT INTO neiro_t_series VALUES (3, 'a')")
         t.exec("INSERT INTO neiro_source_migrator VALUES (3, 'e', 4)")
 
-        MangaRepositoryImpl(t.database).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
+        MangaRepositoryImpl(t.database, TimeZoneContext.System).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
         t.manga(null, url = "/m/new")
 
         t.column("SELECT id FROM manga WHERE remote_url = '/m/new'") shouldBe listOf("3")

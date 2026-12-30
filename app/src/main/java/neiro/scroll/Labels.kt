@@ -8,6 +8,7 @@ import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZoneContext
 import mihon.app.di.appGraph
 import neiro.history.rememberMonth
 import neiro.preview.appLocale
@@ -32,7 +33,7 @@ internal fun rememberDayText(): (LocalDate) -> String {
         val preferences = context.appGraph.uiPreferences
         val isRelative = preferences.relativeTime.get()
         val format = UiPreferences.dateFormat(preferences.dateFormat.get(), locale)
-        ({ day -> day.toRelativeString(context, isRelative, format) })
+        ({ day -> day.toRelativeString(context, isRelative, format, TimeZoneContext.System.currentTimeZone()) })
     }
 }
 
@@ -56,7 +57,8 @@ internal fun historyDays(history: List<HistoryUiModel>): Map<Any, LocalDate> = b
 internal fun monthLabels(found: List<HistoryUiModel.Item>): ScrollLabels {
     val text = rememberMonth()
     return remember(found, text) {
-        labels({ found.associate { it.item.mangaId to it.item.readAt?.toLocalDate() } }) { day -> day?.let(text) }
+        val zone = TimeZoneContext.System.currentTimeZone()
+        labels({ found.associate { it.item.mangaId to it.item.readAt?.toLocalDate(zone) } }) { day -> day?.let(text) }
     }
 }
 

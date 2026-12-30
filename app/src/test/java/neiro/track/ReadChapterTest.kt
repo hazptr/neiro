@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.TrackDate
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /** A chapter read in the reader, sent by Mihon's own code. */
@@ -28,6 +29,8 @@ class ReadChapterTest {
         val link = Track(1, 1, 2, 7, 70, "", here, 0, READING, 0.0, "", null, null, false)
         val tracker = mockk<BaseTracker> {
             every { isLoggedIn } returns true
+            every { supportsReadingDates } returns false
+            every { toTrackDate(any()) } answers { TrackDate.Moment(firstArg()) }
             coEvery { refresh(any()) } answers {
                 firstArg<DbTrack>().apply {
                     last_chapter_read = there

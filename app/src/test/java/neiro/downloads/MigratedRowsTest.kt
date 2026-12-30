@@ -13,6 +13,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZoneContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -52,6 +53,7 @@ class MigratedRowsTest {
         libraryPreferences = mockk {
             every { markDuplicateReadChapterAsRead } returns mockk { every { get() } returns emptySet() }
         },
+        timeZoneContext = TimeZoneContext.System,
     )
 
     @BeforeEach

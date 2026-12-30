@@ -14,6 +14,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
+import kotlin.time.Clock
 
 /**
  * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is
@@ -61,10 +62,14 @@ class ListEntry(
         try {
             // Not every tracker takes these with a new entry
             entry.last_chapter_read = place
-            entry.started_reading_date =
-                getHistory.await(mangaId).mapNotNull { it.readAt }.minOrNull()?.toEpochMilliseconds() ?: 0
+            val readDates = getHistory.await(mangaId).mapNotNull { it.readAt }
+            entry.started_reading_date = readDates.minOrNull()?.let(tracker::toTrackDate)
             // Read further than it goes says nothing about being through with it
-            val _ = tracker.update(entry, didReadChapter = here.toLong() <= place.toLong())
+            val isInStep = here.toLong() <= place.toLong()
+            if (isInStep && entry.total_chapters > 0 && place.toLong() == entry.total_chapters) {
+                entry.finished_reading_date = tracker.toTrackDate(readDates.maxOrNull() ?: Clock.System.now())
+            }
+            val _ = tracker.update(entry, didReadChapter = isInStep)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

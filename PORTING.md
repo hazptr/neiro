@@ -145,7 +145,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   One `neiro.app.NeiroSplash.letBrushFinish` call right after Mihon's `setSplashScreenExitAnimation` in
   `MainActivity` holds the first frame on Android 12+ until the brush is done. Neiro sets no exit listener
   there, like Mihon: the system fades the splash out itself. While it holds the frame it asks the content for its layout, so
-  what loads meanwhile is composed by then. `SPLASH_MIN_DURATION` is 0 (Mihon's 500), for Android 11 and older. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
+  what loads meanwhile is composed by then. `SPLASH_MIN_DURATION` is 0 ms (Mihon's 500), for Android 11 and older. `Theme.Neiro.SplashScreen` (`values/neiro_splash.xml`) is based on Mihon's
   `Theme.Tachiyomi.SplashScreen` (`themes.xml`): diff the two after each Mihon merge, and check the hook still sits after Mihon's call.
   The entries, drawings, colors and themes (`ic_launcher*`, `ic_mihon`, `neiro_mark_*`, `neiro_splash_<mark>`, `neiro_splash_still`,
   `neiro_splash_themes.xml`, `values*/neiro_icon.xml`, `app/src/icons`) are generated outside the repo: `python3 src/app.py <this checkout>`
@@ -162,7 +162,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   and before the first statement, on the connection every later write uses, so Neiro's tables and `TEMP` triggers are in
   place before anything deletes a series. It never throws: a failed setup is logged, the database opens as Mihon's, and
   `NeiroDb` tries once more on first use. After each Mihon merge, check the line is still in the driver's `onOpen` (the
-  `DatabaseBindingsTest` tests open the database through that binding, from Mihon's schema 22 too).
+  `DatabaseBindingsTest` tests open the database through that binding, from Mihon's schemas 22 and 23 too). The compiler
+  doesn't check raw SQL (`NeiroDb.query`): when Mihon retypes a column, look for its name in `neiro`, as
+  `state_chapter_next_update` in `HomeData`, an epoch day.
 - **Startup:** `neiro.app.NeiroStartup`, called from `App`: `clearStalePageLists`, `onCreate`, and
   `toMihonVersionCode` round both version codes given to the `Migrator`. Neiro's are Mihon's times 100, so without it
   Mihon's migrations run wrong, and the build doesn't notice.
@@ -1008,7 +1010,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Tracking sheet:** `neiro.track.TrackInfoDialogHome` and `neiro.track.MatchScreen` (the list below, for one tracker) draw
   it in the looks. The hooks in `TrackInfoDialog.kt` are the import of the first and the line of `entry<TrackerSearchRoute>`.
   Mihon's `TrackInfoDialogHome`, `TrackerSearchScreen` with its view model, and `TrackerSearch` aren't shown: compare them
-  after a merge. One of their menus is used and so internal: `TrackInfoItemMenu`. The dialogs for a status, number, date and
+  after a merge. Like Mihon's, ours animates its size only once `LocalSheetOpened`; `TabbedDialog` has `TabHeights` in place of
+  Mihon's `animateContentSize`, which holds no sheet back. One of their menus is used and so internal: `TrackInfoItemMenu`. The dialogs for a status, number, date and
   unlinking are Mihon's.
 - **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the
   library is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`).
@@ -1021,7 +1024,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   or once an update brings an id their source didn't name before (`PreviewSourceHooks`)
   (`failed` has those it couldn't). `MatchedLinks` marks the links MangaBaka gave the id of. It never goes through
   `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
-  first and writes only a new entry. `AutoTracking.track` reads the lists of all trackers the series is to go on, once
+  first and writes only a new entry; it sets that entry's dates itself, as Mihon does it in `TrackChapter` and `AddTracks` and
+  not in `Tracker.update`. `AutoTracking.track` reads the lists of all trackers the series is to go on, once
   each, before it adds to any: a private entry on one makes all new ones private. While one with private entries can't
   be read (no answer, or none from MangaBaka, which would give the id) nothing is added but what he picked
   by a tap. One he is logged out of, or that refuses the login, holds nothing back; an entry known to be private there still counts. `ListChanges` changes an entry as `listed` gives it, never as the app has it: a tracker is sent status, progress, score and dates together. What waits and what MangaBaka said is `Held` in memory,
@@ -1039,7 +1043,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
       after `refresh`, a list that is at the chapter or further is only taken over (progress went back, On hold became Reading).
     - `AnilistApi` and `MyAnimeListApi`: `neiro.track.SiteDates` knows the dates the site gave, and only one changed here is
       sent (a year alone was lost or became 1 January). So `$startedAt` and `$completedAt` in `AniListUpdateManga.graphql`
-      aren't required, and `parseMangaItem` has 0 for a date the site has none for.
+      aren't required. An entry it doesn't know yet is sent with its dates, those it has none of too.
     - `MyAnimeList.refresh` throws instead of adding an entry that was taken off the list on the site.
     - `MUListItem.copyTo`: a wish-list entry has chapter 0 only where the site says 1, which it gives each new one; more is kept.
     - `HikkaApi.addUserManga`: its PUT replaces the whole entry, so note, volumes and dates (`SiteDates`) not changed here go
@@ -1101,8 +1105,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.11, which wins over Mihon's 60 and loses to
-  61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.1, which wins over Mihon's 61 and loses to
+  62. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
   Dawn's Null adapter as a failure, which `HighQualityCheck` and `HighQualityFailure` need.

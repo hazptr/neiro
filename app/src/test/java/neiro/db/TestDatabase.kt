@@ -228,6 +228,9 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             return TestDatabase(driver(file, hooked, AtVersion(22)))
         }
 
+        /** The [file] of [mihon22] brought to Mihon's schema version 23 and set up by Neiro, as Next 19 left it. */
+        fun mihon23(file: File): TestDatabase = TestDatabase(driver(file, hooked = true, UpTo(23)))
+
         /**
          * [file] opened with Neiro's hook by a schema one version past Mihon's, whose migration runs [statements], as a
          * future Mihon migration would.
@@ -263,6 +266,9 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
         override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) =
             QueryResult.AsyncValue { statements.forEach { driver.execute(null, it, 0).await() } }
     }
+
+    /** Mihon's own schema as it was at [version]. */
+    private class UpTo(override val version: Long) : SqlSchema<QueryResult.AsyncValue<Unit>> by Database.Schema
 
     /** A schema already at [version]: opening a database at it neither creates nor migrates anything. */
     private class AtVersion(override val version: Long) : SqlSchema<QueryResult.AsyncValue<Unit>> {

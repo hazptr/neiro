@@ -13,15 +13,17 @@ import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.todayIn
 import neiro.look.withLocalDigits
 import java.text.NumberFormat
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -37,13 +39,12 @@ internal fun percent(score: Int, locale: Locale): String = NumberFormat.getPerce
 internal fun progress(share: Float, locale: Locale): String? =
     (share * 100).roundToInt().takeIf { it in 1..99 }?.let { percent(it, locale) }
 
-/** The weekday of [at] within a week, else the date; null once it has passed. */
-internal fun nextDay(at: Long, locale: Locale): String? {
-    val date = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
-    val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
+/** The weekday of [day] within a week, else the date; null once it has passed. */
+internal fun nextDay(day: LocalDate, locale: Locale): String? {
+    val days = Clock.System.todayIn(TimeZoneContext.System.currentTimeZone()).daysUntil(day)
     if (days < 0) return null
     val pattern = if (days < 7) "EEEE" else DateFormat.getBestDateTimePattern(locale, "dMMM")
-    return DateTimeFormatter.ofPattern(pattern, locale).withLocalDigits().format(date)
+    return DateTimeFormatter.ofPattern(pattern, locale).withLocalDigits().format(day.toJavaLocalDate())
 }
 
 /** "in 3 days", for the middle of a line; the date from a week on. */

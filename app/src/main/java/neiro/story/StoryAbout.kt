@@ -60,7 +60,7 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
     ) {
         actions.onInterval?.let { onInterval ->
             val locale = appLocale()
-            val next = story.manga.nextChapter?.let { nextDay(it.toEpochMilliseconds(), locale) }
+            val next = story.manga.nextChapter?.let { nextDay(it, locale) }
             Fact(MR.strings.neiro_story_interval, next ?: "–", away(onInterval))
         }
         val notes = story.manga.notes.trim()

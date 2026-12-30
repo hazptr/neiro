@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
 import neiro.library.HiddenSeries
 import neiro.uploads.ShownUploads
@@ -114,7 +114,7 @@ internal fun UpdatesPreferences.listed(
     ).map { it.changes() },
 ) { }.flatMapLatest {
     getUpdates.subscribe(
-        Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
+        Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZoneContext.System.currentTimeZone()),
         unread = filterUnread.get().wanted,
         started = filterStarted.get().wanted,
         bookmarked = filterBookmarked.get().wanted,

@@ -40,7 +40,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
 import mihon.app.di.AppGraph
@@ -79,7 +80,6 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.plusAssign
 import kotlin.time.Clock
-import kotlin.time.Instant
 
 @OptIn(ExperimentalAtomicApi::class)
 class LibraryUpdateWorker(private val context: Context, workerParams: WorkerParameters) :
@@ -104,6 +104,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var updateMangaFromRemote: UpdateMangaFromRemote
 
     @Inject private lateinit var notifier: LibraryUpdateNotifier
+
+    @Inject private lateinit var timeZoneContext: TimeZoneContext
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
@@ -193,11 +195,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
-        val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindowUpperBound = fetchInterval.getWindow(
-            Clock.System.now().toLocalDateTime(timeZone).date,
-            timeZone,
-        ).endInclusive
+        val today = Clock.System.now().toLocalDateTime(timeZoneContext.currentTimeZone()).date
+        val fetchWindowUpperBound = fetchInterval.getWindow(today).endInclusive
 
         mangaToUpdate = listToUpdate
             .filter {
@@ -267,8 +266,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val newUpdates = CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Manga, String?>>()
         val hasDownloads = AtomicBoolean(false)
-        val timeZone = TimeZone.currentSystemDefault()
-        val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
+        val today = Clock.System.now().toLocalDateTime(timeZoneContext.currentTimeZone()).date
+        val fetchWindow = fetchInterval.getWindow(today)
         val updateDetails = libraryPreferences.autoUpdateMetadata.get()
 
         coroutineScope {
@@ -375,7 +374,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     private suspend fun updateManga(
         manga: Manga,
         updateDetails: Boolean,
-        fetchWindow: ClosedRange<Instant>,
+        fetchWindow: ClosedRange<LocalDate>,
     ): List<Chapter> {
         val source = sourceManager.getOrStub(manga.source)
 
