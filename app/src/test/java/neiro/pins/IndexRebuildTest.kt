@@ -49,6 +49,29 @@ class IndexRebuildTest {
     }
 
     @Test
+    fun `whose the files are stays as it was known`() = listOf("", "/Northwind (EN)", OLD_FOLDER).forEach { folder ->
+        pinned {
+            prepare()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            suspend fun table() = data.rows("SELECT name, chapter_url FROM neiro_download ORDER BY name", 2)
+            val known = table()
+            // By its name alone the file could be either's from now on
+            chapter(15, OLD, 1)
+            storage.failList[folder] = 100
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            restart()
+            storage.failList[folder] = 100
+            now.index.rebuild()
+            table() shouldBe known
+            storage.failList.clear()
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            table() shouldBe known
+        }
+    }
+
+    @Test
     fun `a downloaded chapter the source drops keeps its row, read mark and history`() = failing {
         storage.failList.clear()
         // The second time with the index whole again

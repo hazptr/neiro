@@ -244,6 +244,14 @@ class DownloadIndexWalkTest {
             app.now.downloads.queueState.value.takeIf { it.isNotEmpty() }
                 ?.let { app.now.downloads.cancelQueuedDownloads(it) }
             app.data.exec("UPDATE manga SET user_favorite_at = 1000")
+            if (random.nextInt(6) == 0) {
+                // One can't be listed for a while: nothing is known less, and nothing else
+                val folder = (all.map { folder(it) } + "" + "/Northwind (EN)").random(random)
+                log("  $folder can't be listed")
+                app.storage.failList[folder] = 100
+                app.now.index.rebuild()
+                app.storage.failList.clear()
+            }
             app.now.index.rebuild()
             val now = files().map { it.content }.toSet()
             withClue("Gone") { (before - now - may).filterNot { it.startsWith("half") } shouldBe emptyList() }
