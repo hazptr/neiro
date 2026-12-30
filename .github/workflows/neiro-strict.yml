@@ -71,6 +71,8 @@ jobs:
         run: |
           # Nothing to compare with on a new branch or before the baseline was there
           git cat-file -e "$BEFORE:strict/baseline.txt" 2>/dev/null || exit 0
+          # New rules bring their old hits along
+          git diff --quiet "$BEFORE" HEAD -- strict/detekt.yml strict/src || exit 0
           before=$(git show "$BEFORE:strict/baseline.txt" | wc -l)
           now=$(wc -l < strict/baseline.txt)
           echo "$before before, $now now"

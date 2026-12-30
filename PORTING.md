@@ -92,10 +92,11 @@ After the merge:
   `app/build.gradle.kts`). It runs over the whole app and takes minutes, so it is a step of its own in **Strict checks**.
 - **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, `:neiro:testing` what tests share
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
-  `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A module's `strict` needs its folder in
-  the task's list there. No module for each feature.
+  `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
+  the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
   It only reads imports. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
+  By hand only the new path of a file that moved goes in, and the writers below.
   - A file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
   - The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) import no feature.
   - What a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`
