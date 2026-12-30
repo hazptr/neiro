@@ -55,6 +55,7 @@ interface NotOnSourceGraph {
     val libraryPreferences: LibraryPreferences
     val sourceManager: SourceManager
     val historyRepository: HistoryRepository
+    val folderListing: FolderListing
 }
 
 /** What a delete the user asked for does with a title's kept rows, worked out before anything is deleted. */
@@ -835,7 +836,7 @@ object NotOnSource {
 
     internal fun downloadsRootReadable(): Boolean {
         val root = DownloadLocation.root(graph().storageManager) ?: return false
-        return root.exists() && root.canRead() && root.listFiles() != null
+        return root.exists() && root.canRead() && root.listed() != null
     }
 
     /**

@@ -57,22 +57,30 @@ class SeriesFiles(
     suspend fun delete(manga: Manga, source: Source, chapters: List<Chapter>) = withContext(NonCancellable) {
         var dir: UniFile? = null
         delete(manga, source, chapters, isAll = false) { kept ->
-            val (seriesDir, files) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
-            dir = seriesDir
-            files.filterNot(::remove)
+            val found = find(kept, manga, source, chapters)
+            dir = found?.first
+            found?.second?.filterNot(::remove)
         }
-        if (dir?.listFiles()?.isEmpty() != true) return@withContext
+        if (dir?.listed()?.isEmpty() != true) return@withContext
         if (isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.title))) return@withContext
         val _ = dir?.delete()
         cache.removeManga(manga)
         removeIfEmpty(source)
     }
 
+    /**
+     * [manga]'s folder and the files of [chapters] to delete, going by [kept] when it says; null when none was found as the
+     * folder can't be listed.
+     */
+    internal suspend fun find(kept: KeptDeletes, manga: Manga, source: Source, chapters: List<Chapter>) =
+        (kept.dirs ?: provider.findChapterDirs(chapters, manga, source))
+            .takeUnless { (dir, files) -> files.isEmpty() && dir != null && dir.listed() == null }
+
     /** Deletes [manga]'s folder with all in it, and the source's when that is left empty. Call holding the folder's lock. */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
             val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
-            if (dir == null) emptyList() else dir.listFiles()?.toList()
+            if (dir == null) emptyList() else dir.listed()
         }
         removeIfEmpty(source)
     }
@@ -153,7 +161,7 @@ class SeriesFiles(
 
     private suspend fun removeIfEmpty(source: Source) {
         val dir = provider.findSourceDir(source)
-        if (dir?.listFiles()?.isEmpty() != true || isQueued(provider.getSourceDirName(source), null)) return
+        if (dir?.listed()?.isEmpty() != true || isQueued(provider.getSourceDirName(source), null)) return
         val _ = dir.delete()
         cache.removeSource(source)
     }

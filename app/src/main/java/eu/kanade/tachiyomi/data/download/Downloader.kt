@@ -55,6 +55,7 @@ import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import neiro.bgm.ChapterAudioSupport
+import neiro.downloads.listed
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
@@ -733,10 +734,11 @@ class Downloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
+        val files = tmpDir.listed() ?: throw Exception("Couldn't list ${tmpDir.name}")
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
             ?: throw Exception(context.stringResource(MR.strings.download_cbz_create_error))
         ZipWriter(context, zip).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
+            files.forEach { file ->
                 writer.write(file)
             }
         }

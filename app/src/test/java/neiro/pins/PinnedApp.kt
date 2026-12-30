@@ -66,7 +66,9 @@ import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
 import neiro.downloads.FakeStorage
+import neiro.downloads.FolderListing
 import neiro.downloads.KeptChapters
+import neiro.downloads.Listing
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
@@ -544,6 +546,14 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloader.start() shouldBe true
         }
 
+        /** Makes the archive [name] of what was downloaded so far, the last step of a download. */
+        fun archive(name: String) {
+            val dir = StoredFile(storage, OLD_FOLDER, scheme)
+            val _ = Downloader::class.java.declaredMethods.single { it.name == "archiveChapter" }
+                .apply { isAccessible = true }
+                .invoke(downloader, dir, name, dir.findFile("${name}_tmp"))
+        }
+
         val queued get() = downloads.queueState.value.map { it.chapter.id }
 
         /** The chapters of [mangaId] the lists show as downloaded. */
@@ -564,11 +574,12 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloads.deleteManga(manga, sites.getValue(manga.source))
         }
 
-        /** Deletes in Manage downloads: the files [names] of the one series there, or without any the series. */
+        /** Deletes in Manage downloads: the files [names] of the one series there, or of [OLD]; without any the series. */
         suspend fun deleteInManage(vararg names: String) {
             // The names with their extension
             explorer.scan() shouldBe true
-            val series = explorer.load(emptySet()).single()
+            val all = explorer.load(emptySet())
+            val series = all.singleOrNull() ?: all.single { it.manga?.id == OLD }
             val chapters = series.chapters.filter { it.file in names }
             check(chapters.size == names.size) { "Only ${series.chapters.map { it.file }}" }
             explorer.delete(listOf(ExplorerSelection(series, chapters.takeIf { names.isNotEmpty() })))
@@ -610,6 +621,11 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         override val libraryPreferences get() = now.library
         override val sourceManager get() = now.sourceManager
         override val historyRepository get() = now.history
+        override val folderListing = mockk<FolderListing> {
+            every { isEmpty(any()) } answers {
+                (storage.list(firstArg<UniFile>().uri.toString()) as? Listing.Listed)?.nodes?.isEmpty() == true
+            }
+        }
     }
 
     /** The app is killed, and started again with what is on the phone; what a move left is put right. */

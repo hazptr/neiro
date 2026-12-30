@@ -33,10 +33,10 @@ internal class StoredFile(private val storage: FakeStorage, private var path: St
     override fun lastModified() = 0L
     override fun length() = (entry as? FakeStorage.Entry.File)?.data?.size?.toLong() ?: 0L
 
-    /** Null when it can't be listed, as [FakeStorage.failList] has it. */
+    /** None when it can't be listed, as [FakeStorage.failList] has it. */
     override fun listFiles(): Array<UniFile>? {
         storage.listings++
-        if (storage.failList.containsKey(path)) return null
+        if (storage.failList.containsKey(path)) return emptyArray()
         return storage.dir(path)?.children?.keys?.map(::child)?.toTypedArray()
     }
 

@@ -1,6 +1,7 @@
 package neiro.pins
 
 import eu.kanade.tachiyomi.data.download.model.Download
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -24,6 +25,7 @@ import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.history.model.HistoryUpdate
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Instant
 
@@ -347,6 +349,79 @@ class DeleteDownloadsTest {
         downloads().records shouldBe setOf("/c14")
     }
 
+    /** After its last chapter's file is gone, or before anything is, [folder] can't be listed any more. */
+    private fun unlisted(folder: String, isFirst: Boolean = false, delete: suspend PinnedApp.() -> Unit) = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        downloaded("/Northwind (EN)/Lantern Bay", one)
+        now.index.awaitIndex()
+        if (isFirst) {
+            storage.failList[folder] = 100
+        } else {
+            storage.deleteFails = {
+                storage.failList[folder] = 100
+                false
+            }
+        }
+        delete()
+        storage.failList.clear()
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf(one)
+    }
+
+    @Test
+    fun `a series folder that can't be listed isn't empty`() {
+        unlisted(OLD_FOLDER) {
+            now.deleteFromSeries(OLD, 11)
+            downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
+        }
+        unlisted(OLD_FOLDER) {
+            now.deleteInManage(one)
+            storage.names(OLD_FOLDER) shouldBe listOf(two, three)
+        }
+    }
+
+    @Test
+    fun `a source folder that can't be listed isn't empty`() {
+        unlisted("/Northwind (EN)") { now.deleteAllFromSeries(OLD) }
+        unlisted("/Northwind (EN)") { now.deleteFromSeries(OLD, 11, 12, 13) }
+        unlisted("/Northwind (EN)") { now.deleteInManage() }
+    }
+
+    @Test
+    fun `what is left of a folder that can't be listed is still shown as downloaded`() = unlisted(OLD_FOLDER) {
+        storage.deleteFails = {
+            storage.failList[OLD_FOLDER] = 100
+            it == two
+        }
+        now.deleteAllFromSeries(OLD)
+        downloads().index shouldBe setOf(one, two, "Chapter 3")
+    }
+
+    @Test
+    fun `while a series folder can't be listed all in it is still shown as downloaded`() =
+        listOf(false, true).forEach { hasKept ->
+            unlisted(OLD_FOLDER, isFirst = true) {
+                if (hasKept) records("/gone" to KeptRow())
+                // So many are looked for in a listing
+                (21L..80).forEach { chapter(it, OLD, it.toInt()) }
+                now.deleteFromSeries(OLD, 11, 12, *(21L..80).toList().toLongArray())
+                val there = downloads()
+                there.index.orEmpty().intersect(there.files.map { it.withoutCbz }.toSet()) shouldBe
+                    there.files.map { it.withoutCbz }.toSet()
+                there.files shouldBe listOf(one, two, three)
+            }
+        }
+
+    @Test
+    fun `pages that can't be listed don't go for an archive without them`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 6_tmp")
+        storage.failList["$OLD_FOLDER/Chapter 6_tmp"] = 100
+        shouldThrow<InvocationTargetException> { now.archive("Chapter 6") }
+        // Nor is one begun
+        storage.names(OLD_FOLDER) shouldBe listOf(one, two, three, "Chapter 6_tmp")
+    }
+
     @Test
     fun `a delete whose caller goes away half way tells everyone all the same`() = pinned {
         prepare()
@@ -516,8 +591,8 @@ class DeleteDownloadsTest {
         }
         from shouldBe listOf(
             // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
-            listOf(2, 3, 4, 2) to listOf(16, 17, 18),
-            listOf(4, 4, 6, 5) to listOf(18, 18, 21),
+            listOf(2, 3, 6, 3) to listOf(16, 17, 18),
+            listOf(4, 4, 8, 6) to listOf(18, 18, 21),
         )
     }
 

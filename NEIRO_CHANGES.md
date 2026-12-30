@@ -11,6 +11,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Migrating: no empty source folder stays when the app was closed halfway.
 - Deleting downloads: chapters still downloading leave no unfinished folder behind.
 - Deleting downloads: when the storage goes away meanwhile, what is still there stays in the list.
+- Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
 - Library: in a grid the open tray stays in its place when you come back to new chapters.
 
 ## Next 20
