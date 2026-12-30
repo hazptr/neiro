@@ -24,10 +24,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,6 +100,9 @@ class SeriesTracking internal constructor(
     /** The popup came up while this page is open. */
     private val isShown = MutableStateFlow(false)
     private var job: Job? = null
+
+    /** How often it was to look again. */
+    private val lookups = MutableStateFlow(0)
 
     /** The page is drawn, and not moving any more. */
     fun start() {
@@ -259,8 +262,8 @@ class SeriesTracking internal constructor(
             emit(false)
         }.distinctUntilChanged()
 
-    private fun lookup(basis: Basis.Unnamed): Flow<Lookup> = flow {
-        val manga = app.getManga.await(mangaId) ?: return@flow
+    private fun lookup(basis: Basis.Unnamed): Flow<Lookup> = lookups.transformLatest {
+        val manga = app.getManga.await(mangaId) ?: return@transformLatest
         lookUp(manga, basis)
         // The list may get an answer after there was none
         emitAll(app.titles.answers(manga).map { resultOf(manga, basis, it) })
@@ -273,7 +276,7 @@ class SeriesTracking internal constructor(
         // It goes on, and if it names the series this starts over
         val source = app.titles.askSource(mangaId)
         val _ = withTimeoutOrNull(SOURCE_WAIT) { source.join() }
-        if (!app.context.isOnline()) return
+        if (!app.context.isOnline()) return emit(Lookup.Offline)
         val asked = app.titles.find(manga)
         val isQuick = withTimeoutOrNull(QUICK) { asked.join() } != null
         if (!isQuick) {
@@ -282,7 +285,8 @@ class SeriesTracking internal constructor(
             asked.join()
             delay(SHOWN - since.elapsedNow())
         }
-        emit(asked.await()?.let { resultOf(manga, basis, it) } ?: Lookup.None)
+        val found = asked.await()?.let { resultOf(manga, basis, it) }
+        emit(found ?: if (app.context.isOnline()) Lookup.None else Lookup.Offline)
     }
 
     private fun resultOf(manga: Manga, basis: Basis.Unnamed, found: List<Match>): Lookup {
@@ -320,6 +324,9 @@ class SeriesTracking internal constructor(
             emit(fill.added.takeIf { it.isNotEmpty() }?.let { Adding(isSearching = false, it) })
         }
     }
+
+    /** Looks for it as from the start, after [Lookup.Offline]. */
+    fun lookAgain() = lookups.update { it + 1 }
 
     // What the user does
 

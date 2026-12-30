@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 20
 ### Fixed
 - Library: covers stay where they are while you select some or have a tray open, also when an update finds new chapters.
+- What said Offline loads by itself once the connection is back.
 
 ## Next 19
 ### Changed

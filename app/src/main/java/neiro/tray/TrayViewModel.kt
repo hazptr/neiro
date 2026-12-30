@@ -72,7 +72,7 @@ class TrayViewModel(
         return TrayDetails(
             series = { LiveSeries(manga.id, sourceManager.getOrStub(manga.source), places.loaders) },
             context = places.loaders.context,
-            scope = viewModelScope,
+            within = viewModelScope,
         ).also { details = it }
     }
 

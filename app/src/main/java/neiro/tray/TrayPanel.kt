@@ -64,6 +64,7 @@ import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
 import neiro.look.rememberStill
+import neiro.network.OnReturn
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.firstOf
@@ -142,6 +143,7 @@ internal fun TrayPanel(
     reason: String? = null,
     share: () -> Float = { 1f },
 ) {
+    if ((details?.state as? TrayDetails.State.Failed)?.offline == true) OnReturn(details::load)
     val look = appLook
     val context = LocalContext.current
     val stand = place.stand
@@ -397,6 +399,8 @@ private fun NoPage(
     place: SeriesPlace,
     page: PlacePage.None,
 ) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Nobody asked, so not with mobile data he saves
+    if (page.offline) OnReturn { place.load(asked = false) }
     val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
     val message = when {
         page.offline -> MR.strings.neiro_story_offline

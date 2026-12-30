@@ -90,6 +90,7 @@ import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
 import neiro.look.uncovered
+import neiro.network.OnReturn
 import neiro.story.HEADER_COVER
 import neiro.story.Story
 import neiro.story.Word
@@ -272,6 +273,11 @@ internal fun TrackingOnPage(story: Story) {
             }
         }
     }
+    val state by page.state.collectAsStateWithLifecycle()
+    // The list over it asks for itself, and what it finds stands here too
+    if ((state as? TrackState.Untracked)?.lookup == Lookup.Offline && page.matches == null) {
+        OnReturn(page.tracking::lookAgain)
+    }
     BackHandler(enabled = page.isOpen && !page.isUnasked) { story.shutPopup() }
     SideEffect { story.view.touches.onTap = { story.tappedBeside() } }
     // A chapter was held
@@ -322,7 +328,7 @@ private fun lineOf(state: TrackState.Untracked, page: PageTracking): TrackLine {
         )
         is Lookup.One -> 1
         is Lookup.Several -> lookup.count
-        Lookup.None, Lookup.NoMatch -> return TrackLine(track)
+        Lookup.None, Lookup.Offline, Lookup.NoMatch -> return TrackLine(track)
     }
     val matches = pluralStringResource(MR.plurals.neiro_tracking_matches, count, count)
     return TrackLine(

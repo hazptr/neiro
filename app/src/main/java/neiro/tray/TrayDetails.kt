@@ -8,7 +8,11 @@ import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import neiro.live.LiveSeries
 import kotlin.time.Duration.Companion.milliseconds
@@ -18,7 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TrayDetails internal constructor(
     private val series: suspend () -> LiveSeries,
     private val context: Context,
-    private val scope: CoroutineScope,
+    within: CoroutineScope,
 ) {
     sealed interface State {
         data object Asking : State
@@ -31,6 +35,7 @@ class TrayDetails internal constructor(
     var state: State by mutableStateOf(State.Asking)
         private set
 
+    private val scope = CoroutineScope(within.coroutineContext + SupervisorJob(within.coroutineContext.job))
     private var job: Job? = null
     private var asked: LiveSeries? = null
 
@@ -38,7 +43,10 @@ class TrayDetails internal constructor(
         ask(ASK_AFTER)
     }
 
-    fun load() = ask(0.milliseconds)
+    /** Asks again, unless it was closed. */
+    fun load() {
+        if (scope.isActive) ask(0.milliseconds)
+    }
 
     private fun ask(wait: kotlin.time.Duration) {
         job?.cancel()
@@ -56,7 +64,7 @@ class TrayDetails internal constructor(
     }
 
     internal fun stop() {
-        job?.cancel()
+        scope.cancel()
         asked?.stop()
     }
 
