@@ -2,6 +2,8 @@ package neiro.flows
 
 import android.app.Application
 import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 import androidx.test.runner.lifecycle.ApplicationLifecycleCallback
 import androidx.test.runner.lifecycle.ApplicationLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.ApplicationStage
@@ -15,8 +17,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowLog
 import java.io.File
-import java.lang.management.ManagementFactory
 import kotlin.time.Duration
 
 /** The app, started as from its icon: its own start, graph, database, workers and screens. */
@@ -25,7 +27,7 @@ internal class Phone(folder: File, val sites: Sites) {
     val start: Duration = clock.now
     val home = Home(File(folder, "phone"))
     private val app: Application
-    private val finger: Finger
+    private val finger = Finger(clock)
     val graph: AppGraph get() = app.appGraph
 
     /** Kept here, as the registry holds it only weakly. */
@@ -38,15 +40,16 @@ internal class Phone(folder: File, val sites: Sites) {
         ShadowChoreographer.setPaused(true)
         ApplicationLifecycleMonitorRegistry.getInstance().addLifecycleCallback(beforeStart)
         app = RuntimeEnvironment.getApplication()
-        lap("app")
-        finger = Finger(Robolectric.buildActivity(MainActivity::class.java).setup().get(), clock)
+        val _ = Robolectric.buildActivity(MainActivity::class.java).setup()
         clock.settle()
     }
 
     private fun prepare(app: Application) {
         val work = Configuration.Builder().setExecutor(clock.workers).setTaskExecutor(clock.workers)
-            .setClock { SystemClock.uptimeMillis() }
+            .setClock { SystemClock.uptimeMillis() }.setDefaultProcessName(Application.getProcessName())
         WorkManager.initialize(app, work.build())
+        // Animations end at once, as a user may set it
+        if (!Flow.IS_ANIMATED) Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
         ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)
@@ -61,11 +64,18 @@ internal class Phone(folder: File, val sites: Sites) {
     fun until(what: String, isSo: () -> Boolean) = clock.until(what = { "$what\n$this" }, isSo = isSo)
 
     override fun toString() = "The screen says:\n${finger.screen()}\n\nAsked:\n${sites.asked.joinToString("\n")}" +
-        "\n\nSent:\n${sites.sent.joinToString("\n")}"
+        "\n\nSent:\n${sites.sent.joinToString("\n")}\n\nLogged:\n${logged()}"
+
+    /** Warnings, each with what caused it but without the calls. */
+    private fun logged() = ShadowLog.getLogs().filter { it.type >= Log.WARN && it.tag !in NOISE }
+        .flatMap { log -> log.msg.lines().filterNot { it.startsWith("\tat") }.map { "${log.tag}: $it" } }
+        .joinToString("\n")
 
     companion object {
         /** The app's folder on the phone, as Robolectric calls it. */
         const val FOLDER = "${BuildConfig.APPLICATION_ID}-dataDir"
+
+        private val NOISE = setOf("OverlayConfig", "PackageInfo", "RealImageLoader", "WindowOnBackDispatcher")
 
         /** The app's time starts at the real one, or after what the part before it came to. */
         fun setClock(folder: File) {
@@ -74,7 +84,3 @@ internal class Phone(folder: File, val sites: Sites) {
         }
     }
 }
-
-/** Says how long the process has been up at [what]. */
-internal fun lap(what: String) =
-    println("${System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().startTime} ms $what")

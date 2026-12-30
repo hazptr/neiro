@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import android.os.Bundle
+import dalvik.system.DelegateLastClassLoader
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -15,10 +16,23 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
 import tachiyomi.core.common.preference.Preference.Companion.appStateKey
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** Has an extension's classes come from the test: there is no APK, and the JVM has no loader for its own to ask first. */
+@Implements(DelegateLastClassLoader::class)
+class ExtensionClasses {
+    @RealObject
+    private lateinit var loader: ClassLoader
+
+    @Implementation
+    fun loadClass(name: String, resolve: Boolean): Class<*> = loader.parent.loadClass(name)
+}
 
 /** The source of the test's series. The app loads it from an installed extension, as any other. */
 class ShelfSource : Source {

@@ -59,7 +59,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         if (file.exists()) file.readLines().map { Json.decodeFromString<Sent>(it) } else emptyList(),
     )
 
-    /** Every request that got an answer. */
+    /** Every request; one that didn't get here has 0 for its answer. */
     val asked = CopyOnWriteArrayList<Asked>()
 
     /** Sites that can't be reached. */
@@ -93,8 +93,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     fun answerFor(network: NetworkHelper) {
         val trusted = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         client = network.client.newBuilder()
-            .dns { host -> if (host in gone || host !in ALL) throw UnknownHostException(host) else listOf(LOCAL) }
-            .socketFactory(ToServer(server.port))
+            .dns { host ->
+                if (host !in gone && host in ALL) return@dns listOf(LOCAL)
+                asked += Asked(host, "", now, 0)
+                throw UnknownHostException(host)
+            }
+            .socketFactory(ToServer(InetSocketAddress(LOCAL, server.port)))
             .sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager)
             .hostnameVerifier { _, _ -> true }
             .build()
@@ -242,10 +246,10 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     }
 
     /** Connects to the server, whoever is asked for. */
-    private class ToServer(private val port: Int) : SocketFactory() {
+    private class ToServer(private val server: InetSocketAddress) : SocketFactory() {
         override fun createSocket(): Socket = object : Socket() {
             override fun connect(endpoint: SocketAddress?, timeout: Int) =
-                super.connect(InetSocketAddress(LOCAL, port), timeout)
+                super.connect(server, timeout)
         }
 
         override fun createSocket(host: String?, port: Int) = throw UnsupportedOperationException()

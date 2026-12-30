@@ -56,6 +56,8 @@ object Run {
         "-Dkotlinx.coroutines.main.delay=true",
         // No other site can be found
         "-Djdk.net.hosts.file=${File(folder, "hosts").apply { writeText("127.0.0.1 localhost\n") }}",
+        *System.getProperties().filterKeys { "$it".startsWith("neiro.") }.map { (name, value) -> "-D$name=$value" }
+            .toTypedArray(),
         "-Dneiro.flows.folder=$folder",
         "-Dneiro.flows.part=$part",
         "@build/neiro/flows.args",

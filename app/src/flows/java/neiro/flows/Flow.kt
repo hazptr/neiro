@@ -8,6 +8,7 @@ import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.experimental.LazyApplication
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.system.measureTimeMillis
@@ -24,7 +25,7 @@ import kotlin.system.measureTimeMillis
 @Config(
     sdk = [37],
     qualifiers = "w411dp-h914dp-xhdpi",
-    shadows = [WallClock::class, PhoneNetwork::class],
+    shadows = [WallClock::class, PhoneNetwork::class, ExtensionClasses::class],
     instrumentedPackages = ["kotlin.time"],
 )
 abstract class Flow {
@@ -50,12 +51,11 @@ abstract class Flow {
         }
         val place: Path = RuntimeEnvironment.getTempDirectory().createIfNotExists("place")
         Files.createSymbolicLink(place.resolveSibling(Phone.FOLDER), home.toPath())
-        lap("filled")
         val phone = Phone(folder, Sites(comics, File(folder, "sent")))
-        lap("app up")
+        val up = ManagementFactory.getRuntimeMXBean().uptime
         try {
             val took = measureTimeMillis { parts[part](phone) }
-            println("part $part took $took ms, and ${phone.clock.now - phone.start} of the app's time")
+            println("App up after $up ms, part $part took $took ms and ${phone.clock.now - phone.start} of the app's time")
         } catch (e: Throwable) {
             println(phone)
             end(e)
@@ -69,5 +69,10 @@ abstract class Flow {
         e.printStackTrace(System.out)
         System.out.flush()
         Runtime.getRuntime().halt(Run.FAILED)
+    }
+
+    internal companion object {
+        /** `-Dneiro.flows.animated`: with the animations, which takes longer. */
+        val IS_ANIMATED = System.getProperty("neiro.flows.animated") != null
     }
 }
