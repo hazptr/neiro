@@ -68,6 +68,7 @@ class NotOnSourceSyncTest {
     @BeforeEach
     fun setUp() {
         NotOnSource.graph = { fake.graph(downloadManager) }
+        listEveryChapter()
         NotOnSource.ifIdle = { _, block ->
             block()
             true

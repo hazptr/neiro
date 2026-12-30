@@ -433,7 +433,7 @@ class LibraryViewModel(
 
     private fun getFavoritesFlow(): Flow<List<LibraryItem>> {
         return combine(
-            neiro.uploads.ChapterListCounts.library(neiro.library.HiddenSeries.library(getLibraryManga.subscribe())),
+            neiro.uploads.SeriesLists.counts.library(neiro.library.HiddenSeries.library(getLibraryManga.subscribe())),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes.pausedWhileUnsubscribed(),
         ) { libraryManga, preferences, _ ->

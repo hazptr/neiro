@@ -6,8 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
-import neiro.chapters.chapterSettings
-import neiro.chapters.rememberChapterSettings
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow
@@ -23,7 +21,6 @@ import neiro.preview.ChapterLanguages
 import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.track.ListEntry
-import neiro.uploads.ChapterUploads
 import neiro.uploads.GroupFacts
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -37,26 +34,17 @@ internal data class ChapterInput(
     val stand: SeriesStand?,
     val kept: Map<String, KeptRow>,
     val fromPlace: Boolean,
-    val hiddenLanguages: Set<String>,
-    val mode: ChapterUploads.Mode,
-    val ranking: List<String>,
     val locale: Locale,
 ) {
     companion object {
         /** What [rememberChapterWork] will ask for first, before there is a page. */
-        fun of(context: Context, state: MangaViewModel.State.Success, stand: SeriesStand?): ChapterInput {
-            val settings = chapterSettings(context, state.manga)
-            return ChapterInput(
-                state = state,
-                stand = stand,
-                kept = NotOnSource.kept(state.manga),
-                fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
-                hiddenLanguages = settings.hidden,
-                mode = settings.mode,
-                ranking = settings.ranking,
-                locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
-            )
-        }
+        fun of(context: Context, state: MangaViewModel.State.Success, stand: SeriesStand?) = ChapterInput(
+            state = state,
+            stand = stand,
+            kept = NotOnSource.kept(state.manga),
+            fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
+            locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
+        )
     }
 }
 
@@ -88,13 +76,13 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
     /** An exclusion no chapter names, like a joint credit stored whole by older versions, still hides chapters. */
     internal val groupRows: List<String> = sortGroupRows(
         state.availableScanlators + state.excludedScanlators,
-        input.ranking,
+        state.listFilter.order,
         facts.groups.siteOrder,
         facts.groups.coverage,
     )
     internal val shows: Map<String, Int> =
         GroupFacts.credits(uploads.asSequence().filter { it.id !in state.listed.hidden })
-    internal val usualGroup: String? = usualGroup(input.mode, state.availableScanlators, shows)
+    internal val usualGroup: String? = usualGroup(state.listFilter.mode, state.availableScanlators, shows)
     internal val languages: ChapterLanguages = ChapterLanguages.of(state.chapterListItems, input.kept)
 
     /** The chapters whose numbers the page says are all that may be listed, whatever its filters hide. */
@@ -113,7 +101,14 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
         .groupBy { input.kept.getValue(it.chapter.url).origin.orEmpty() }
 
     /** How many chapters there are although none is listed. */
-    internal val unlisted: Int = if (state.processedChapters.isEmpty()) chaptersIn(uploads, input.mode) else 0
+    internal val unlisted: Int = if (state.processedChapters.isEmpty()) {
+        chaptersIn(
+            uploads,
+            state.listFilter.mode,
+        )
+    } else {
+        0
+    }
 
     init {
         val isAnyRead = !state.downloadedOnly || state.manga.isLocal()
@@ -154,18 +149,19 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
         suspend fun work(input: ChapterInput): ChapterWork {
             val state = input.state
             val keptUrls = state.listFilter.keptUrls
+            val hiddenLanguages = state.listFilter.hiddenLanguages
             // Not what reading changes
             val key = state.chapters.mapTo(arrayListOf<Any?>()) { (chapter) ->
                 with(chapter) { listOf(id, url, name, number, volume, language, scanlators, sourceOrder) }
             }
-            key.addAll(listOf(state.manga.id, state.availableScanlators, input.hiddenLanguages, keptUrls))
+            key.addAll(listOf(state.manga.id, state.availableScanlators, hiddenLanguages, keptUrls))
             val known = facts?.takeIf { it.key == key } ?: run {
                 val ids = state.chapters.mapTo(HashSet()) { it.id }
                 val all = read(state.manga.id, ids)
                 Facts(
                     key = key,
                     leftOut = all.filterNot { it.id in ids },
-                    groups = GroupFacts.of(all, input.hiddenLanguages) { it.url in keptUrls },
+                    groups = GroupFacts.of(all, hiddenLanguages) { it.url in keptUrls },
                 )
             }.also { facts = it }
             return ChapterWork(input, known)
@@ -178,16 +174,12 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
 fun rememberChapterWork(state: MangaViewModel.State): ChapterWork? {
     if (state !is MangaViewModel.State.Success) return null
     val model = storyOf(state.manga.id)
-    val settings = rememberChapterSettings(state.manga)
     val input = rememberNotOnSource(state.manga)?.let { kept ->
         ChapterInput(
             state = state,
             stand = model.stand,
             kept = kept,
             fromPlace = rememberFromPlace(state.manga),
-            hiddenLanguages = settings.hidden,
-            mode = settings.mode,
-            ranking = settings.ranking,
             locale = appLocale(),
         )
     }

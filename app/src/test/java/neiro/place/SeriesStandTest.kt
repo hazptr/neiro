@@ -3,7 +3,6 @@ package neiro.place
 import io.kotest.matchers.shouldBe
 import neiro.place.SeriesStand.Kind
 import neiro.story.chaptersIn
-import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -50,17 +49,6 @@ class SeriesStandTest {
         place.anchor shouldBe first
         SeriesStand.of(place, complete = false) shouldBe SeriesStand(Kind.EMPTY)
         SeriesStand.of(place, complete = true) shouldBe SeriesStand(Kind.EMPTY)
-    }
-
-    @Test
-    fun `with its language hidden the last read chapter alone doesn't make a series up to date`() {
-        val settings = ChapterListFilter.Settings(setOf("en"), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet())
-        val all = listOf(first, chapter(2), chapter(3)).map { it.copy(language = "en") }
-        PlaceReader.listed(all, settings, keepId = 1) shouldBe emptyList()
-        // One that is halfway can still be gone on with
-        PlaceReader.listed(all, settings, keepId = 2) shouldBe listOf(all[1])
-        val more = all + chapter(4).copy(language = "fr")
-        PlaceReader.listed(more, settings, keepId = 1) shouldBe listOf(more[0], more[3])
     }
 
     @Test

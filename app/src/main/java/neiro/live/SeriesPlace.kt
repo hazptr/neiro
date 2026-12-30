@@ -29,7 +29,7 @@ import neiro.home.SavedPages
 import neiro.place.PlaceReader
 import neiro.place.SeriesStand
 import neiro.story.SeriesAhead
-import neiro.uploads.ChapterUploadsPreferences
+import neiro.uploads.SeriesListFilter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,7 +42,7 @@ class SeriesPlaces(
     internal val reader: PlaceReader,
     internal val saved: SavedPages,
     internal val downloadedOnly: DownloadedOnly,
-    internal val uploads: ChapterUploadsPreferences,
+    internal val lists: SeriesListFilter,
     internal val db: NeiroDb,
     internal val ahead: SeriesAhead,
 ) {
@@ -106,7 +106,7 @@ class SeriesPlace internal constructor(
         try {
             scope.launch { from.saved.changes.collect { changed.trySend(Unit) } }
             scope.launch { from.downloadedOnly.changes.collect { changed.trySend(Unit) } }
-            scope.launch { from.uploads.changes().drop(1).collect { changed.trySend(Unit) } }
+            scope.launch { from.lists.changes().drop(1).collect { changed.trySend(Unit) } }
             scope.launch { from.loaders.pageByPage.changes.drop(1).collect { changed.trySend(Unit) } }
             read()
             for (event in changed) {

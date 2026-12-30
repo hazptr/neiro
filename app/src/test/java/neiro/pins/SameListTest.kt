@@ -11,11 +11,8 @@ import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
 import neiro.place.numberOrId
 import neiro.uploads.ChapterCounts
-import neiro.uploads.ChapterListCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
-import neiro.uploads.SeriesListFilter
-import neiro.uploads.ShownUploads
 import neiro.uploads.UploadPicks
 import neiro.uploads.set
 import org.junit.jupiter.api.Test
@@ -95,7 +92,7 @@ class SameListTest {
                 )
             }
         }
-        return ShownUploads.updates(flowOf(new)).first().mapTo(HashSet()) { it.chapterId }
+        return now.shown.updates(flowOf(new)).first().mapTo(HashSet()) { it.chapterId }
     }
 
     @Test
@@ -106,19 +103,19 @@ class SameListTest {
         now.uploads.preferredGroups.set(listOf("Gamma"))
         ids.forEach { random(it, random) }
         now.settings.flush()
-        val badges = ChapterListCounts.visible(now.libraryManga.await()).associateBy { it.id }
+        val badges = now.counts.visible(now.libraryManga.await()).associateBy { it.id }
         val updates = updates(ids)
         assertSoftly {
             ids.forEach { id ->
                 val manga = now.manga(id)
-                val settings = SeriesListFilter.of(manga)
+                val settings = now.lists.of(manga)
                 val sort = getChapterSort(manga, sortDescending = false)
-                fun list(of: List<Chapter>) = SeriesListFilter.apply(of, manga) { it }.sortedWith(sort)
+                fun list(of: List<Chapter>) = ChapterListFilter.apply(of, settings) { it }.sortedWith(sort)
                 val handed = now.chapters.getChapterByMangaId(id, applyScanlatorFilter = true)
                 val list = list(handed)
                 withClue("Series $id with $settings") {
                     handed.filter { it.id in updates }.sortedWith(sort) shouldBe list
-                    ShownUploads.only(id, now.nextChapters.await(id)) shouldBe list.filter { !it.read }
+                    now.shown.only(id, now.nextChapters.await(id)) shouldBe list.filter { !it.read }
                     // Mihon's button to go on and Home's count of what is left go by the Locked filter too
                     val filtered = handed.applyFilters(manga, false, now.downloads).sortedWith(sort)
                     list.containsAll(filtered) shouldBe true
@@ -157,6 +154,6 @@ class SameListTest {
             Chapter.create().copy(mangaId = OLD, url = "/$number", number = number, scanlators = listOf(group))
         }
         now.chapters.updateFromRemote(emptyList(), uploads, emptyList()).size shouldBe 2
-        ChapterListCounts.visible(now.libraryManga.await()).single().totalChapters shouldBe 1
+        now.counts.visible(now.libraryManga.await()).single().totalChapters shouldBe 1
     }
 }

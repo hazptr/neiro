@@ -63,6 +63,7 @@ class LibraryLooks(
     getLibraryManga: GetLibraryManga,
     categoryParents: CategoryParents,
     preferences: LibraryPreferences,
+    counts: ChapterListCounts,
 ) {
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -85,7 +86,7 @@ class LibraryLooks(
         .flatMapLatest { isShown ->
             if (!isShown) return@flatMapLatest flowOf(emptyMap<Long, Long>())
             combine(
-                ChapterListCounts.library(HiddenSeries.library(getLibraryManga.subscribe())),
+                counts.library(HiddenSeries.library(getLibraryManga.subscribe())),
                 categoryParents.observe(),
             ) { library, parents -> unread(library, parents) }
         }

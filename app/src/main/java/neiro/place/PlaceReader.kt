@@ -5,14 +5,10 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.model.applyFilters
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadedOnly
-import neiro.downloads.NotOnSource
 import neiro.home.SavedPages
 import neiro.uploads.ChapterCounts
-import neiro.uploads.ChapterListCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.SeriesListFilter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -30,6 +26,7 @@ class PlaceReader(
     private val getExcludedScanlators: GetExcludedScanlators,
     private val basePreferences: BasePreferences,
     private val downloadManager: DownloadManager,
+    private val lists: SeriesListFilter,
 ) {
     /** How many of the chapters [ahead] in [manga] its page lists. */
     fun left(manga: Manga, ahead: List<Chapter>): Int =
@@ -80,12 +77,12 @@ class PlaceReader(
                 ),
             ) + others
         }
-        val counted = ChapterListCounts.counted(listed, emptySet(), NotOnSource.kept(manga))
-        val settings = SeriesListFilter.of(manga)
+        val settings = lists.counting(manga)
+        val counted = ChapterListFilter.counted(listed, settings)
         // The upload last read in, or the one picked for its chapter since
         val last = opened.firstOrNull()
         val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
-        val shown = listed(counted, settings, keepId = picked?.id ?: last?.chapterId)
+        val shown = ChapterListFilter.readThrough(counted, settings, keepId = picked?.id ?: last?.chapterId)
             .sortedWith(getChapterSort(manga, sortDescending = false))
         val downloaded = downloadedOnly.of(manga, shown)
         if (last == null || picked == null || picked.id == last.chapterId) {
@@ -97,28 +94,10 @@ class PlaceReader(
     }
 
     /** How many chapters [manga] has, as the library counts them. */
-    suspend fun counts(manga: Manga): ChapterCounts {
-        val listed = getChapters.await(manga.id, applyScanlatorFilter = true)
-        val counted = ChapterListCounts.counted(listed, emptySet(), NotOnSource.kept(manga))
-        return ChapterListFilter.counts(counted, SeriesListFilter.of(manga))
-    }
+    suspend fun counts(manga: Manga): ChapterCounts =
+        ChapterListFilter.counts(getChapters.await(manga.id, applyScanlatorFilter = true), lists.counting(manga))
 
-    companion object {
-        private const val MARKS = 40
-
-        /**
-         * Those of [chapters] the series is read through by its [settings], [keepId] among them. A read one doesn't
-         * stand for a series with every chapter hidden: then there are none.
-         */
-        internal fun listed(
-            chapters: List<Chapter>,
-            settings: ChapterListFilter.Settings,
-            keepId: Long?,
-        ): List<Chapter> {
-            val shown = ChapterListFilter.apply(chapters, settings, keepId) { it }
-            val only = shown.singleOrNull() ?: return shown
-            if (!only.read || only.id != keepId) return shown
-            return ChapterListFilter.apply(chapters, settings) { it }
-        }
+    private companion object {
+        const val MARKS = 40
     }
 }

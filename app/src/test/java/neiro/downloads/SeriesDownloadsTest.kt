@@ -31,7 +31,7 @@ class SeriesDownloadsTest {
     private val places = mockk<PlaceReader> {
         coEvery { of(any(), any(), any()) } returns Place(next = chapters[3], ahead = chapters.drop(3))
     }
-    private val downloads = SeriesDownloads(manager, places, mockk(), mockk())
+    private val downloads = SeriesDownloads(manager, places, mockk(), mockk(), mockk())
 
     @Test
     fun `the next ones are those from the place on that aren't there yet`() = runBlocking<Unit> {

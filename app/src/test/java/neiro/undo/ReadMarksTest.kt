@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import neiro.downloads.NotOnSource
 import neiro.track.AutoTracking
+import neiro.uploads.SeriesLists
 import neiro.uploads.ShownUploads
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -109,6 +110,7 @@ class ReadMarksTest {
         every { autoUpdateTrackOnMarkRead } answers { InMemoryPreference("mark", onMark, onMark) }
     }
 
+    private val shown = mockk<ShownUploads>()
     private val autoTracking = mockk<AutoTracking>(relaxUnitFun = true)
 
     /** One start of the app. */
@@ -133,6 +135,7 @@ class ReadMarksTest {
             trackChapter = trackChapter,
             trackPreferences = trackPreferences,
             autoTracking = autoTracking,
+            shown = shown,
             preferenceStore = store,
         )
 
@@ -155,10 +158,11 @@ class ReadMarksTest {
     fun prepare() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         before.forEach { table[it.id] = it }
-        mockkObject(ShownUploads, NotOnSource)
+        mockkObject(SeriesLists, NotOnSource)
+        every { SeriesLists.shown } returns shown
         every { NotOnSource.withoutMarked(any(), any()) } answers { secondArg() }
-        coEvery { ShownUploads.marked(any(), any()) } answers { secondArg<Array<Chapter>>().toList() }
-        coEvery { ShownUploads.count(any()) } answers { firstArg<List<Chapter>>().size }
+        coEvery { shown.marked(any(), any()) } answers { secondArg<Array<Chapter>>().toList() }
+        coEvery { shown.count(any()) } answers { firstArg<List<Chapter>>().size }
     }
 
     @AfterEach
@@ -181,8 +185,8 @@ class ReadMarksTest {
 
     @Test
     fun `every upload marked along comes back too`() = runBlocking<Unit> {
-        coEvery { ShownUploads.marked(false, any()) } answers { now }
-        coEvery { ShownUploads.count(any()) } returns 1
+        coEvery { shown.marked(false, any()) } answers { now }
+        coEvery { shown.count(any()) } returns 1
         Start().mark(read = false, of = listOf(1)) { count ->
             count shouldBe 1
             now.map { it.lastPageRead } shouldBe listOf(0, 0, 0)

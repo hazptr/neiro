@@ -123,4 +123,32 @@ class ChapterListFilterTest {
         (settings() == settings(mode = ChapterUploads.Mode.ONE_PER_CHAPTER)) shouldBe false
         (settings(order = listOf("A")) == settings(order = listOf("B"))) shouldBe false
     }
+
+    @Test
+    fun `unread migrated rows, still to match, don't count`() {
+        val all = listOf(
+            chapter(1, 1.0, "en", "A", url = "/new/1"),
+            chapter(2, 2.0, "en", "A", url = "/new/2"),
+            chapter(12, 2.0, "en", "B", url = "/old/2"),
+            chapter(13, 1.0, "en", "B", url = "/old/1").copy(read = true),
+            chapter(14, 40.5, "en", "B", url = "/old/40.5"),
+            chapter(15, 3.0, "en", "B", url = "/gone/3"),
+        )
+        // Not on source, as /gone/3 is: always counted. The side story 40.5 isn't, though nothing listed has its number
+        val settings = settings().copy(unmatched = setOf("/old/2", "/old/1", "/old/40.5"))
+        ChapterListFilter.counted(all, settings).ids() shouldBe listOf(1L, 2L, 13L, 15L)
+        ChapterListFilter.counts(all, settings) shouldBe ChapterCounts(total = 4, read = 1, bookmarked = 0)
+        ChapterListFilter.counted(all, settings()).size shouldBe 6
+    }
+
+    @Test
+    fun `with its language hidden the last read chapter alone doesn't make a series up to date`() {
+        val all = List(3) { chapter(it + 1L, it + 1.0, "en", "A").copy(read = it == 0) }
+        val hidden = settings(hidden = setOf("en"))
+        ChapterListFilter.readThrough(all, hidden, keepId = 1) shouldBe emptyList()
+        // One that is halfway can still be gone on with
+        ChapterListFilter.readThrough(all, hidden, keepId = 2) shouldBe listOf(all[1])
+        val more = all + chapter(4, 4.0, "fr", "A")
+        ChapterListFilter.readThrough(more, hidden, keepId = 1) shouldBe listOf(more[0], more[3])
+    }
 }

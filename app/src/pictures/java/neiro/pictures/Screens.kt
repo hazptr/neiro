@@ -630,9 +630,6 @@ internal fun Series(manga: Manga, count: Int, read: Int) {
             stand = null,
             kept = emptyMap(),
             fromPlace = true,
-            hiddenLanguages = emptySet(),
-            mode = ChapterUploads.Mode.ALL_UPLOADS,
-            ranking = emptyList(),
             locale = Locale.getDefault(),
         )
         runBlocking { ChapterWork.Worker { _, _ -> chapters.map { it.chapter } }.work(input) }

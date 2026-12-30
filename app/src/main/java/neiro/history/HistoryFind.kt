@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import mihon.core.metro.metroGraph
 import neiro.uploads.ChapterListCounts
+import neiro.uploads.SeriesLists
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
@@ -56,7 +57,7 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
     private val unread: Flow<Set<Long>?> = _asked
         .map { it != null && FindWord.UNREAD in it.words }
         .distinctUntilChanged()
-        .flatMapLatest { if (it) unreadSeries(graph.database) else flowOf(null) }
+        .flatMapLatest { if (it) unreadSeries(graph.database, SeriesLists.counts) else flowOf(null) }
 
     /** Null until it is known, and while Find isn't open. */
     val found: StateFlow<Found?> = combineTransform(
@@ -112,8 +113,9 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
 }
 
 /** The series read that the library's Unread would show, were they all in it. */
-internal fun unreadSeries(database: Database): Flow<Set<Long>> = ChapterListCounts.library(countRead(database))
-    .map { series -> series.filter { it.unreadCount > 0 }.mapTo(HashSet()) { it.id } }
+internal fun unreadSeries(database: Database, counts: ChapterListCounts): Flow<Set<Long>> =
+    counts.library(countRead(database))
+        .map { series -> series.filter { it.unreadCount > 0 }.mapTo(HashSet()) { it.id } }
 
 /** Every series read, with only what [ChapterListCounts] needs of it. */
 internal fun countRead(database: Database): Flow<List<LibraryManga>> = database.neiroHistoryQueries

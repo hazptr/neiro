@@ -46,9 +46,6 @@ class ChapterWorkTest {
         stand = null,
         kept = emptyMap(),
         fromPlace = false,
-        hiddenLanguages = emptySet(),
-        mode = MODE,
-        ranking = emptyList(),
         locale = Locale.ENGLISH,
     )
 

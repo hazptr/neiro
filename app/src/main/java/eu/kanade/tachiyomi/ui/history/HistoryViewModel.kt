@@ -129,7 +129,7 @@ class HistoryViewModel(
 
     suspend fun getNextChapter(): Chapter? {
         return getNextChapters.await(onlyUnread = false)
-            .let { neiro.uploads.ShownUploads.next(it) }
+            .let { neiro.uploads.SeriesLists.shown.next(it) }
             ?.takeUnless { neiro.library.HiddenSeries.awaitIsHidden(it.mangaId) }
     }
 
@@ -137,7 +137,7 @@ class HistoryViewModel(
         viewModelScope.launch {
             sendNextChapterEvent(
                 getNextChapters.await(mangaId, chapterId, onlyUnread = false)
-                    .let { neiro.uploads.ShownUploads.only(mangaId, it, keepId = chapterId) },
+                    .let { neiro.uploads.SeriesLists.shown.only(mangaId, it, keepId = chapterId) },
             )
         }
     }

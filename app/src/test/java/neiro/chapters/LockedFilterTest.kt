@@ -16,13 +16,18 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
+import neiro.downloads.KeptChapters
+import neiro.preview.ChapterLanguagePreferences
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
+import neiro.uploads.ChapterUploadsPreferences
 import neiro.uploads.SeriesListFilter
+import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.TriState.DISABLED
 import tachiyomi.core.common.preference.TriState.ENABLED_IS
@@ -52,6 +57,15 @@ class LockedFilterTest {
     private val settings = SeriesSettings(t.db, shared, scope, { false })
     private val preferences = LockedFilterPreferences(shared, settings)
 
+    private val lists = SeriesListFilter(
+        ChapterUploadsPreferences(AndroidPreferenceStore(shared), settings),
+        ChapterLanguagePreferences(shared, settings),
+        preferences,
+        KeptChapters(t.db, scope),
+        mockk(),
+        mockk(),
+    )
+
     private val inLibrary = manga(1)
     private val choosing = manga(2)
     private val browsed = manga(3)
@@ -80,9 +94,8 @@ class LockedFilterTest {
 
     private fun <T> withFilter(manga: Manga, filter: TriState, block: () -> T): T {
         preferences.set(manga, filter)
-        mockkObject(LockedFilterPreferences.Companion, SeriesListFilter)
-        every { LockedFilterPreferences.instance } returns preferences
-        every { SeriesListFilter.of(any()) } returns listed
+        mockkObject(SeriesLists)
+        every { SeriesLists.filter } returns lists
         return block()
     }
 
@@ -99,7 +112,7 @@ class LockedFilterTest {
     @Test
     fun `the reader skips hidden ones, but not the one opened, and only when it skips filtered`() {
         fun read(filter: TriState, skips: Boolean, id: Long = 1) = withFilter(current, filter) {
-            LockedFilter.forReader(chapters, current, id, skips).map { it.id }
+            lists.forReader(chapters, current, id, skips).map { it.id }
         }
         read(ENABLED_NOT, skips = true) shouldBe listOf(1L, 2L, 3L)
         read(ENABLED_NOT, skips = true, id = 5) shouldBe listOf(1L, 2L, 3L, 5L)

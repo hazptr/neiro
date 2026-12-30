@@ -108,7 +108,9 @@ import neiro.undo.ReadMarks
 import neiro.undo.tapMarkAsRead
 import neiro.uploads.ChapterUploadsGraph
 import neiro.uploads.ChapterUploadsPreferences
-import neiro.uploads.ShownUploads
+import neiro.uploads.SeriesListBindings
+import neiro.uploads.SeriesListFilter
+import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.ExtensionContext
@@ -290,6 +292,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         private val base = mockk<BasePreferences> {
             every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
         }
+        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, index, mangas)
+        val shown = SeriesListBindings.providesShownUploads(lists, mangas, chapters, data.db)
+        val counts = SeriesListBindings.providesChapterListCounts(lists, shown, mangas)
         val places = PlaceReader(
             data.db,
             DownloadedOnly(base, index),
@@ -298,6 +303,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             GetExcludedScanlators(mangas),
             base,
             downloads,
+            lists,
         )
         val nextChapters = GetNextChapters(getChapters, getManga, history)
         val libraryManga = GetLibraryManga(mangas)
@@ -428,6 +434,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             },
             trackPreferences = tracking,
             autoTracking = auto,
+            shown = shown,
             preferenceStore = store,
         )
 
@@ -679,16 +686,17 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             mockkObject(*objects)
             every { AutoTrackingWorker.start(any()) } returns Unit
             every { AutoTrackingWorker.isRunning(any()) } returns MutableStateFlow(false)
-            every { LockedFilterPreferences.instance } answers { app.now.lockedFilter }
-            every { ChapterUploadsPreferences.instance } answers { app.now.uploads }
             every { ChapterLanguagePreferences.instance } answers { app.now.languages }
             every { AutoTracking.instance } answers { app.now.auto }
-            every { ShownUploads.graph } answers {
+            every { SeriesLists.graph } answers {
                 mockk<ChapterUploadsGraph> {
                     every { mangaRepository } answers { app.now.mangas }
                     every { chapterRepository } answers { app.now.chapters }
-                    every { neiroDb } answers { app.data.db }
-                    every { downloadCache } answers { app.now.index }
+                    every { chapterUploadsPreferences } answers { app.now.uploads }
+                    every { lockedFilterPreferences } answers { app.now.lockedFilter }
+                    every { seriesListFilter } answers { app.now.lists }
+                    every { shownUploads } answers { app.now.shown }
+                    every { chapterListCounts } answers { app.now.counts }
                 }
             }
         }
@@ -701,12 +709,10 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         }
 
         private val objects = arrayOf(
-            LockedFilterPreferences.Companion,
-            ChapterUploadsPreferences.Companion,
             ChapterLanguagePreferences.Companion,
             AutoTracking.Companion,
             AutoTrackingWorker.Companion,
-            ShownUploads,
+            SeriesLists,
         )
 
         companion object {

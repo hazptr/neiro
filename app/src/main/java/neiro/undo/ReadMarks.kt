@@ -65,6 +65,7 @@ class ReadMarks(
     private val trackChapter: TrackChapter,
     private val trackPreferences: TrackPreferences,
     private val autoTracking: AutoTracking,
+    private val shown: ShownUploads,
     preferenceStore: PreferenceStore,
 ) {
     /** What still waits, for a start after the app was closed meanwhile. */
@@ -154,7 +155,7 @@ class ReadMarks(
             at = Clock.System.now().toEpochMilliseconds(),
         )
         if (!rest.isEmpty) synchronized(waiting) { waiting.set(waiting.get() + rest.encode()) }
-        return Mark(read, before, ShownUploads.count(before), rest)
+        return Mark(read, before, shown.count(before), rest)
     }
 
     private fun forget(rest: Rest) {

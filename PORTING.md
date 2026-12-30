@@ -226,12 +226,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Covers from a `file://` url** are read from its decoded path (`Type.File` in `MangaCoverFetcher.fetch`, one line), as the
   local source writes spaces as `%20`.
 - **Chapter uploads:** one upload per chapter by default (`neiro.uploads`).
-  `neiro.uploads.SeriesListFilter` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
-  `List<Chapter>` one moves Mihon's `filter` call to the next line) and in `ReaderViewModel.loadChapterList` ahead of
+  `neiro.uploads.SeriesListFilter` makes the settings a list goes by, of what the series and the app are set to and its kept
+  rows; nothing else reads those to say what a series shows. Classes of ours get it, `ShownUploads` or `ChapterListCounts`
+  through their constructor, Mihon's files through one static door, `neiro.uploads.SeriesLists` (`filter`, `shown`, `counts`).
+  `SeriesLists.filter.listed` runs first in each `applyFilters` of `ChapterFilter.kt` (one line each; the
+  `List<Chapter>` one moves Mihon's `filter` call to the next line) and `forReader` in `ReaderViewModel.loadChapterList` ahead of
   Mihon's skip filters (keeps the opened chapter). In `MangaViewModel`, `State.Success.listed` holds the list's choice:
   its private `applyFilters` starts with it and gives each `ChapterList.Item` its `others`, and `allChapters` leaves out
   what it hides.
-  What handles chapters outside the list asks `neiro.uploads.ShownUploads`, one call each: `SyncChaptersWithSource`'s
+  What handles chapters outside the list asks `SeriesLists.shown` (`ShownUploads`), one call each: `SyncChaptersWithSource`'s
   returned new chapters (notifications, automatic downloads), `SetReadStatus.await` (unread goes for every upload),
   `HistoryViewModel`'s two next chapters, `UpdatesViewModel`'s feed and
   `ReaderViewModel`'s download ahead. `MangaBackupCreator` and `MangaRestorer` call `UploadPickBackup`.
@@ -261,7 +264,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SyncChaptersWithSource` calls `neiro.uploads.ChapterUploadsSeeder.seed` once the chapter numbers are recognised,
   which adds blocked groups to Mihon's per-title excluded scanlators
   the first time a title lists them. `MangaViewModel`'s `scanlatorFilterActive` is a lazy, warmed in `state`'s `onEach`.
-  The library's counts go through `neiro.uploads.ChapterListCounts`
+  The library's counts go through `SeriesLists.counts` (`ChapterListCounts`)
   (around `getLibraryManga.subscribe()` in `LibraryViewModel` and `getLibraryManga.await()` in `LibraryUpdateWorker`),
   so the unread badge counts chapters as the series screen lists them.
   Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
@@ -356,7 +359,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   through `MangaViewModel`'s setters) for the page (presentation's `MangaScreen` takes it as one parameter, `chapterSheet`)
   and for its `Dialog.SettingsSheet` branch. `MangaViewModel`'s
   `mangaAndChapters` combines
-  `neiro.uploads.SeriesListFilter.settings(mangaId)` too (one flow, one lambda parameter) and carries the snapshot as
+  `neiro.uploads.SeriesLists.filter.settings(mangaId)` too (one flow, one lambda parameter) and carries the snapshot as
   `listFilter`, a field of `MangaAndChapters` and `State.Success` (two lines each); `processedChapters`
   goes by it, so a change to the title's languages, uploads mode
   or group order makes a new, unequal state (its `ChapterSettingsDialog` import goes; Mihon's
@@ -853,8 +856,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Locked filter:** the chapter sheet's Locked chip (`neiro.chapters.LockedFilter`, the same check as the downloads') is a
   series setting, `chapters_locked`, over the default `pref_neiro_chapters_locked`: `chapterFlags` is shared with Mihon and
   its forks through backups, and Mihon's default clears bits it doesn't know. It filters where Mihon's bookmarked filter
-  does and, like that, not the library's counts. Hooks: one line in each `applyFilters` (`ChapterFilter.kt` twice,
-  `MangaViewModel`), one in `ReaderViewModel.loadChapterList` after `SeriesListFilter`'s, one more condition in
+  does and, like that, not the library's counts. Hooks: one line in `MangaViewModel`'s `applyFilters` (`SeriesLists.filter` has it
+  in `ChapterFilter.kt`'s two and in `ReaderViewModel.loadChapterList`), one more condition in
   `MangaViewModel`'s `filterActive`, a `.let` around its `mangaAndChapters` that lists a chapter when its time comes. `TakesAlong`
   takes it to another source. The string `neiro_not_locked`.
 - **Download folder:** none is needed. The storage location's default is the app's own storage (one line first in
@@ -991,7 +994,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   "Show hidden" is there whether any are or not: only the lock tells. While closed, a view's series are out of sight everywhere: a series in any closed view stays hidden wherever else
   it is. `ViewLocks.publish` (started by `NeiroStartup`) writes the hidden series ids to `neiro.library.HiddenSeries`
   in `domain` (so the widgets reach it), whose flows wait for the first publish. Hooks, one each: `LibraryViewModel`'s
-  favourites read `HiddenSeries.library(getLibraryManga.subscribe())` inside its `ChapterListCounts.library`
+  favourites read `HiddenSeries.library(getLibraryManga.subscribe())` inside its `SeriesLists.counts.library`
   hook; `UpdatesViewModel`'s `getUpdates.subscribe(...)` gains `.let(HiddenSeries::updates)`; `WidgetManager` and
   `BaseUpdatesGridGlanceWidget` gain `.let(HiddenSeries::widgetUpdates)` (every locked view's series, open or not: the
   widget outlives the session); `HistoryViewModel`'s `getHistory.subscribe` gains
