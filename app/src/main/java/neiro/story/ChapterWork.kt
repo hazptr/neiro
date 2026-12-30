@@ -102,10 +102,7 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
 
     /** How many chapters there are although none is listed. */
     internal val unlisted: Int = if (state.processedChapters.isEmpty()) {
-        chaptersIn(
-            uploads,
-            state.listFilter.mode,
-        )
+        chaptersIn(uploads, state.listFilter.mode)
     } else {
         0
     }
