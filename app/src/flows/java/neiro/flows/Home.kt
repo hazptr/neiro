@@ -129,6 +129,16 @@ internal class Home(private val folder: File) {
         comic.listed,
     )
 
+    /** An extension store at [Sites.STORE], which can't be reached. */
+    fun store() = onDatabase { db ->
+        db.exec(
+            """
+            INSERT INTO extension_store(index_url, name, badge_label, signing_key, contact_website, is_legacy)
+            VALUES ('https://${Sites.STORE}/index.pb', 'Store', 'S', '', '', 0)
+            """,
+        )
+    }
+
     fun onDatabase(block: suspend (TestDatabase) -> Unit) = runBlocking {
         TestDatabase(database.apply { parentFile!!.mkdirs() }).use { block(it) }
     }

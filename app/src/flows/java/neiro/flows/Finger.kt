@@ -111,7 +111,7 @@ internal class Finger(private val clock: AppClock) {
 
     /** Those with anything in them, the one on top first. */
     private fun windows(): Sequence<View> {
-        val all = WindowInspector.getGlobalWindowViews().asReversed()
+        val all = WindowInspector.getGlobalWindowViews().asReversed().filter { it.isAttachedToWindow }
         focus(all.firstOrNull { !it.isOutOfFocus })
         return all.asSequence().filter { window -> window.all().any { it is RootForTest } }
     }
@@ -151,6 +151,7 @@ internal class Finger(private val clock: AppClock) {
             .plus(listOfNotNull(config.getOrNull(SemanticsProperties.EditableText))).joinToString(" ")
 
     private fun SemanticsNode.all(): Sequence<SemanticsNode> = sequence {
+        if (!layoutInfo.isPlaced) return@sequence
         yield(this@all)
         // What is under one that says something else in its place
         if (!config.isClearingSemantics) children.forEach { yieldAll(it.all()) }

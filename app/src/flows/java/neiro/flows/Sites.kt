@@ -350,6 +350,9 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         const val ANILIST = "graphql.anilist.co"
         const val MYANIMELIST = "api.myanimelist.net"
         const val SHELF = "shelf.invalid"
+
+        /** There is no such site, but it can be seen who asks for it. */
+        const val STORE = "store.invalid"
         private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, SHELF)
 
         /** One dot. */

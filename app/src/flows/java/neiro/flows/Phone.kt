@@ -3,6 +3,7 @@ package neiro.flows
 import android.Manifest
 import android.app.Application
 import android.app.PendingIntent
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -25,15 +26,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
+import mihon.core.metro.metroGraph
+import neiro.downloads.NotOnSourceGraph
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -62,8 +68,10 @@ internal class Phone(folder: File, val sites: Sites) {
         clock.settle()
     }
 
+    private lateinit var window: ActivityController<MainActivity>
+
     private fun open(): Finger {
-        val _ = Robolectric.buildActivity(MainActivity::class.java).setup()
+        window = Robolectric.buildActivity(MainActivity::class.java).setup()
         clock.settle()
         // The first look gives its window the focus
         return Finger(clock).also { it.screen() }
@@ -97,6 +105,15 @@ internal class Phone(folder: File, val sites: Sites) {
         // Where one was opened before, what a tap on its cover shows is still there
         if (!says("$title ›")) tap(title)
         tap("$title ›")
+    }
+
+    /** Android closes the app's window for want of memory, and the user comes back to it. */
+    fun comeBack() {
+        val kept = Bundle()
+        window.pause().stop().saveInstanceState(kept).destroy()
+        clock.pass(1.seconds)
+        window = Robolectric.buildActivity(MainActivity::class.java).setup(kept)
+        clock.settle()
     }
 
     fun hold(words: String) = finger.hold(words)
@@ -151,6 +168,11 @@ internal class Phone(folder: File, val sites: Sites) {
     fun downloads(): List<String> = app.getExternalFilesDir(null)!!.walk()
         .filter { it.isDirectory && !it.name.endsWith("_tmp") && File(it, "ComicInfo.xml").exists() }
         .map { it.name.substringBefore('_') }.sorted().toList()
+
+    /** A [chapter] was read just now, as the reader says once it is left: its pages can't be shown here. */
+    fun read(chapter: Long) = runBlocking {
+        app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(HistoryUpdate(chapter, Clock.System.now(), 60_000))
+    }
 
     /** Logs in to AniList, as its page does once the user is back from there. */
     fun logIn() {
