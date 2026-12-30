@@ -1,10 +1,13 @@
 package neiro.story
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.geometry.Rect
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.runTest
 import neiro.look.LookMotion
@@ -52,6 +55,23 @@ class StoryViewTest {
         touched.isStill() shouldBe false
         touched.touches.heard(isDown = false, isNew = false)
         touched.isStill() shouldBe true
+    }
+
+    @Test
+    fun `beside chapters neither the series nor they may be moving`() = runTest {
+        val pane = ScrollState(0)
+        var isGliding = false
+        val chapters = mockk<LazyListState> { every { isScrollInProgress } answers { isGliding } }
+        val view = StoryView(foldOpen = true).apply {
+            this.pane = pane
+            list = chapters
+            frame = Rect(0f, 100f, 100f, 500f)
+        }
+        view.isStill() shouldBe true
+        pane.scroll { view.isStill() shouldBe false }
+        view.isStill() shouldBe true
+        isGliding = true
+        view.isStill() shouldBe false
     }
 
     @Test

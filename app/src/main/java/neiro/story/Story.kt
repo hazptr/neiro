@@ -333,7 +333,8 @@ internal class StoryView(
     fun isStill(): Boolean {
         val scrolled = scrolled()
         if (scrolled == Float.MAX_VALUE) return true
-        val isScrolling = (pane ?: list)?.isScrollInProgress == true
+        // The chapters beside the series too: a banner lowers both
+        val isScrolling = listOfNotNull(list, pane).any { it.isScrollInProgress }
         return !isScrolling && !touches.isDown && scrolled <= (frame.bottom - topBarHeight).coerceAtLeast(0f)
     }
 
