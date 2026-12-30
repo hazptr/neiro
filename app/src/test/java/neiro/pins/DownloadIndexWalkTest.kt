@@ -170,8 +170,10 @@ class DownloadIndexWalkTest {
                                 .shuffled(random).take(random.nextInt(1, 4))
                             log("${how}delete $id ${rows.map { it.url }}")
                             val urls = rows.map { it.url }
-                            must = truths.filterValues { it.series == id && it.url in urls }.keys intersect before
-                            may = must
+                            may = truths.filterValues { it.series == id && it.url in urls }.keys
+                            // One in a folder that couldn't be renamed with the series isn't shown any more
+                            val folder = folder(id)
+                            must = stored.filter { it.folder == folder && it.content in may }.map { it.content }.toSet()
                             if (rows.isNotEmpty()) app.now.deleteFromSeries(id, *rows.map { it.id }.toLongArray())
                         }
 
