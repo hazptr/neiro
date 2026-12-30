@@ -8,6 +8,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 19
 ### Changed
 - Track library is now called Track automatically. After a login it shows the covers of the series it would track.
+- Series page: Status, Score and a match also close with a tap beside them, Status and Score with a tap on their title too.
+- Series page: Status and Score are smaller.
 
 ### Fixed
 - Mark as read on a notification didn't update your trackers.

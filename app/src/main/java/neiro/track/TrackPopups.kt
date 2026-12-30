@@ -1,6 +1,7 @@
 package neiro.track
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
@@ -51,6 +54,7 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import neiro.home.movingCoverColors
 import neiro.look.AlertDialog
 import neiro.look.LocalCoversFly
@@ -78,6 +82,8 @@ internal class PopupActions(
     val onStatus: (ListStatus) -> Unit,
     /** Of 10, 0 for none. */
     val onScore: (Int) -> Unit,
+    /** Changes nothing. */
+    val onClose: () -> Unit,
 )
 
 /**
@@ -120,6 +126,10 @@ internal fun TrackPopupPanel(
                 paneTitle = title
                 isTraversalGroup = true
                 heading()
+                dismiss {
+                    actions.onClose()
+                    true
+                }
             },
     ) {
         val tracked = state as? TrackState.Tracked
@@ -128,8 +138,8 @@ internal fun TrackPopupPanel(
                 val at = root?.takeIf(LayoutCoordinates::isAttached)?.localPositionOf(it) ?: return@Same
                 buttonAt = at.y + it.size.height / 2f
             }
-            is TrackPopup.Status -> Statuses(title, popup.all, tracked?.status, actions.onStatus)
-            TrackPopup.Score -> Scores(title, tracked?.points, actions.onScore)
+            is TrackPopup.Status -> Statuses(title, popup.all, tracked?.status, actions)
+            TrackPopup.Score -> Scores(title, tracked?.points, actions)
         }
     }
 }
@@ -139,10 +149,29 @@ private fun PopupTitle(text: String, modifier: Modifier = Modifier, maxLines: In
     text = text,
     modifier = modifier,
     color = lookColors.ink,
-    style = appLook.fitted(MaterialTheme.typography.titleLarge, text),
+    style = appLook.fitted(MaterialTheme.typography.titleMedium, text),
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
 )
+
+/** The first row of a popup to pick from: all of it closes that. */
+@Composable
+private fun TitleRow(title: String, onClose: () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .clickable(role = Role.Button, onClick = onClose)
+        .heightIn(min = 48.dp)
+        .padding(horizontal = appLook.margin),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    PopupTitle(title, Modifier.weight(1f))
+    Icon(
+        MaterialSymbols.Rounded.KeyboardArrowUp,
+        contentDescription = stringResource(MR.strings.neiro_sheet_collapse),
+        tint = lookColors.mid,
+        modifier = Modifier.size(20.dp),
+    )
+}
 
 /** An entry that may be the series, shown so that this can be told, and the [trackers] it would go to. */
 @Composable
@@ -212,20 +241,19 @@ internal fun EntryCover(match: Match, width: Dp, height: Dp = width * 1.5f) {
 }
 
 @Composable
-private fun Statuses(title: String, all: List<ListStatus>, now: ListStatus?, onPick: (ListStatus) -> Unit) =
-    Column(Modifier.padding(top = TRAY_PAD, bottom = 10.dp, end = RIM).selectableGroup()) {
-        val margin = appLook.margin
-        PopupTitle(title, Modifier.padding(horizontal = margin).padding(bottom = 8.dp))
+private fun Statuses(title: String, all: List<ListStatus>, now: ListStatus?, actions: PopupActions) =
+    Column(Modifier.padding(bottom = 6.dp, end = RIM).selectableGroup()) {
+        TitleRow(title, actions.onClose)
         all.forEach { status ->
             val isNow = status == now
             val label = stringResource(status.label)
-            val style = MaterialTheme.typography.bodyLarge
+            val style = MaterialTheme.typography.bodyMedium
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .selectable(isNow, role = Role.RadioButton) { onPick(status) }
+                    .selectable(isNow, role = Role.RadioButton) { actions.onStatus(status) }
                     .heightIn(min = 48.dp)
-                    .padding(start = margin, end = margin),
+                    .padding(horizontal = appLook.margin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -239,7 +267,7 @@ private fun Statuses(title: String, all: List<ListStatus>, now: ListStatus?, onP
                         MaterialSymbols.Rounded.Check,
                         contentDescription = null,
                         tint = lookColors.accent,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -247,20 +275,22 @@ private fun Statuses(title: String, all: List<ListStatus>, now: ListStatus?, onP
     }
 
 @Composable
-private fun Scores(title: String, now: Int?, onPick: (Int) -> Unit) =
-    Column(Modifier.padding(top = TRAY_PAD, bottom = 10.dp, end = RIM).selectableGroup()) {
+private fun Scores(title: String, now: Int?, actions: PopupActions) =
+    Column(Modifier.padding(bottom = 6.dp, end = RIM).selectableGroup()) {
         val margin = appLook.margin
-        PopupTitle(title, Modifier.padding(horizontal = margin).padding(bottom = 8.dp))
+        TitleRow(title, actions.onClose)
         (1..10).chunked(ACROSS).forEach { row ->
             Row(Modifier.padding(horizontal = margin - 8.dp)) {
-                row.forEach { points -> ScoreCell(points, points == now, Modifier.weight(1f)) { onPick(points) } }
+                row.forEach { points ->
+                    ScoreCell(points, points == now, Modifier.weight(1f)) { actions.onScore(points) }
+                }
             }
         }
         if (now != null) {
             Box(
                 Modifier
                     .padding(start = margin - 12.dp)
-                    .selectable(false, role = Role.RadioButton) { onPick(0) }
+                    .selectable(false, role = Role.RadioButton) { actions.onScore(0) }
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -270,15 +300,15 @@ private fun Scores(title: String, now: Int?, onPick: (Int) -> Unit) =
 
 @Composable
 private fun ScoreCell(points: Int, isNow: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
-    modifier.selectable(isNow, role = Role.RadioButton, onClick = onClick).heightIn(min = 56.dp),
+    modifier.selectable(isNow, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp),
     contentAlignment = Alignment.Center,
 ) {
     val ground = if (isNow) Modifier.background(lookColors.accent, appLook.swatchShape) else Modifier
-    Box(Modifier.size(44.dp).then(ground), contentAlignment = Alignment.Center) {
+    Box(Modifier.sizeIn(minWidth = 36.dp, minHeight = 36.dp).then(ground), contentAlignment = Alignment.Center) {
         Text(
             text = "$points".localDigits(),
             color = if (isNow) lookColors.onAccent else lookColors.ink,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
     }

@@ -305,7 +305,7 @@ internal class StoryView(
     /** Where the chapters' line starts in the list. */
     var lineAt = 0
 
-    val touches = Touches()
+    val touches = Touches { listOfNotNull(list, pane).any { it.isScrollInProgress } }
 
     /** What stands under the cover, once it does. */
     var track: TrackSlot? = null

@@ -1069,7 +1069,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   first frame, and each part of the page under it moves by its own layer until it is open. A page made anew with the popup
   open, as on a turned phone, goes up for it by `TrackSlot.raise`. Hooks: `presentation/manga/MangaScreen.kt` has one
   `TrackMessages` line (what a tracker refused) and `story.view.touches.on` on both lists: the popup opens by itself
-  only on a page nobody touched. `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
+  only on a page nobody touched, and a tap there closes an open one (`TapBeside` has what else the tap does). `ui/manga/MangaScreen.kt` waits for `isStoryKnown` with its loading check, or the row
   would push the page. `UpdateMangaFromRemote` has one `SourceLink.keepIds` line: an update without details still stores
   the source's tracker ids. After `awaitUpdateFromSource` stands `previewHooks.onDetails(manga)`: a new id is told, or that
   there is none, whatever becomes of the chapters. Before `syncChaptersWithSource`, `isAsGiven`: asked for details alone, many

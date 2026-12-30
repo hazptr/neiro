@@ -151,7 +151,7 @@ internal fun UnderCover(story: Story) {
                         cover = { (margin + HEADER_COVER / 2).toPx() },
                         share = { slot.share(page) },
                         actions = popupActions(story, popup, context),
-                        modifier = Modifier.uncovered(0.dp) { slot.share(page) },
+                        modifier = view.touches.onTray.uncovered(0.dp) { slot.share(page) },
                     )
                 }
             },
@@ -185,6 +185,7 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context) = Po
         story.tracking.tracking.setScore(it, context::sayLeft, context::sayRefused)
         story.shutPopup()
     },
+    onClose = story::shutPopup,
 )
 
 private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_private, names)
@@ -207,6 +208,13 @@ private fun Story.shutPopup() {
     if (!tracking.isOpen) return
     tracking.shut()
     foldPopup()
+}
+
+/** A tap beside the popup. Returns whether that is all it does. */
+private fun Story.tappedBeside(): Boolean {
+    val tap = TapBeside.of(tracking.isOpen, tracking.isUnasked, isSeen = view.track?.isSeen == true)
+    if (tap.closes) shutPopup()
+    return tap.isAll
 }
 
 private fun Story.foldPopup() = view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
@@ -265,6 +273,10 @@ internal fun TrackingOnPage(story: Story) {
         }
     }
     BackHandler(enabled = page.isOpen && !page.isUnasked) { story.shutPopup() }
+    SideEffect { story.view.touches.onTap = { story.tappedBeside() } }
+    // A chapter was held
+    val isAnySelected = story.state.isAnySelected
+    LaunchedEffect(isAnySelected) { if (isAnySelected) story.shutPopup() }
     page.matches?.let { list ->
         MatchSheet(
             list = list,

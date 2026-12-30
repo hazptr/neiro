@@ -21,6 +21,24 @@ import kotlinx.coroutines.withContext
 import neiro.look.ListUnfolds
 import neiro.look.UnfoldSlot
 
+/** What a tap beside the popup does: with [isAll] nothing but close it. */
+internal enum class TapBeside(val closes: Boolean, val isAll: Boolean) {
+    CLOSES(closes = true, isAll = true),
+
+    /** He asked for none, or doesn't see it: the tap does what it does too. */
+    CLOSES_TOO(closes = true, isAll = false),
+    NOTHING(closes = false, isAll = false),
+    ;
+
+    companion object {
+        fun of(isOpen: Boolean, isUnasked: Boolean, isSeen: Boolean) = when {
+            !isOpen -> NOTHING
+            isUnasked || !isSeen -> CLOSES_TOO
+            else -> CLOSES
+        }
+    }
+}
+
 /** What the popup under the cover is for. */
 sealed interface TrackPopup {
 
@@ -144,6 +162,14 @@ internal class TrackSlot(hasRow: Boolean, private val foot: () -> Float, private
 
     /** Where the slot is on the screen. */
     var at: LayoutCoordinates? = null
+
+    /** Whether any of the popup is in sight, between the bar at the screen's top and its foot. */
+    val isSeen: Boolean
+        get() {
+            val at = at?.takeIf { it.isAttached } ?: return false
+            val top = at.positionInRoot().y
+            return top + open > bar() && top + openAt < at.findRootCoordinates().size.height - foot()
+        }
 
     /** The popup, which stands over the row and pushes on what is under it. */
     inner class PopupPart(share: Float) : ListUnfolds.Part(share) {

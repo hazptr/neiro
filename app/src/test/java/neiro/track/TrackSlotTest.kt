@@ -73,6 +73,27 @@ class TrackSlotTest {
     }
 
     @Test
+    fun `it is in sight as long as any of it is between the bars`() {
+        val slot = slot(open = 300)
+        slot.isSeen shouldBe true
+        // It ends at 800, the bar at 100
+        scrolled = 699f
+        slot.isSeen shouldBe true
+        scrolled = 700f
+        slot.isSeen shouldBe false
+        // On a phone on its side it may start under the foot
+        scrolled = -280f
+        slot.isSeen shouldBe false
+    }
+
+    @Test
+    fun `it is out of sight once the header has left the list`() {
+        val slot = slot(open = 300)
+        slot.at = mockk { every { isAttached } returns false }
+        slot.isSeen shouldBe false
+    }
+
+    @Test
     fun `without a popup the page stays`() = runTest {
         raise(slot(open = 400), page(backgroundScope, isOpen = false))
         scrolled shouldBe 0f
