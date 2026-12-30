@@ -103,6 +103,7 @@ class NeiroSchemaTest {
             "neiro_home_page",
             "neiro_read_series",
             "neiro_read_sitting",
+            "neiro_download",
         )
     }
 
@@ -292,6 +293,7 @@ class NeiroSchemaTest {
             listOf(
                 "neiro_category_lock",
                 "neiro_category_parent",
+                "neiro_download",
                 "neiro_home_page",
                 "neiro_kept_chapter",
                 "neiro_open_journal",

@@ -192,9 +192,6 @@ internal fun DownloadProvider.ownFileName(chapter: Chapter, cbz: Boolean, disall
 
 private fun String.withCbz(cbz: Boolean) = if (cbz) "$this.cbz" else this
 
-/** [this] without a `.cbz` extension, as the download index names a cbz file. */
-internal val String.withoutCbz: String get() = if (isCbz) dropLast(".cbz".length) else this
-
 /** Whether the entry [name] is a cbz file. */
 internal val String.isCbz: Boolean get() = endsWith(".cbz", ignoreCase = true)
 
