@@ -402,7 +402,10 @@ class Downloader(
 
         if (chaptersToQueue.isNotEmpty()) {
             // Under the lock, as the last download may be finishing, after which nothing starts these
-            val wasEmpty = lock.withLock { areAllDownloadsFinished().also { addAllToQueue(chaptersToQueue) } }
+            val wasEmpty = lock.withLock {
+                neiroQueue.adding(queueState.value)
+                areAllDownloadsFinished().also { addAllToQueue(chaptersToQueue) }
+            }
 
             // Start downloader if needed
             if (autoStart && wasEmpty) {

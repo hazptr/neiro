@@ -825,13 +825,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `status = ERROR` in `downloadChapter`, whose block for too little space throws a `QueueWaitException`; `startLocked`
     takes `neiroQueue.toRun` and stops at none, where `editQueue` then calls `stopLocked`; `updateQueue` leaves failed
     chapters as they are; the two picks of chapters in `launchDownloaderJob` and `launchSourceJob` and
-    `areAllDownloadsFinished` ask `neiroQueue.mayRun`; `stopIfFinished` isn't cancelled; `queueChapters` starts a queue of nothing but failed ones, waits
+    `areAllDownloadsFinished` ask `neiroQueue.mayRun`; `stopIfFinished` isn't cancelled; `queueChapters` starts a queue of nothing but failed ones, asks `adding`, waits
     for the restore as `updateQueue` does, and reads `wasEmpty` as it adds, under the lock; `launchDownloadJob` calls
     `downloadChapter` in `neiroQueue.trying`, which runs it again when the connection broke; `stopLocked` puts chapters
     back as QUEUE, not ERROR; `removeFromQueue(manga)` is an `editQueue`, or the downloader never ends without its last chapter.
   - `DownloadManager`, with the same parameter: `startDownloads` leaves a paused queue alone, `startDownloadNow` ends the
     pause, and `queueStatus`, `downloadFailures`, `resumeDownloads`, `retryDownloads`, `useMobileData`, `stopMobileData`,
-    `goOn`, `staysQueued` and `holdForMove` are ours; `pauseDownloads` and `clearQueue` wait for the restore.
+    `goOn`, `staysQueued` and `holdForMove` are ours; `pauseDownloads` and `clearQueue` wait for the restore, and the latter ends the pause.
   - `DownloadWorker.start` makes its work in `request`, with a linear backoff and a tag when it is for Wi-Fi.
   - `ReaderViewModel.cancelQueuedDownloads` leaves a chapter that `staysQueued`.
   - Resume in `DownloadQueueViewModel` and `NotificationReceiver` calls `resumeDownloads`; `MangaViewModel` and
