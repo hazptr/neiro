@@ -2,7 +2,6 @@ package neiro.home
 
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.MonotonicFrameClock
-import androidx.compose.ui.layout.PinnableContainer
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute.Browse
@@ -24,7 +23,6 @@ class TabTurnTest {
 
     private val words = listOf(HomeRoute, Updates, History)
     private val turn = TabTurn(PagerState { 5 })
-    private val pins = mutableMapOf<Any, Int>()
 
     /** 16 ms a frame. */
     private class Frames : MonotonicFrameClock {
@@ -40,18 +38,9 @@ class TabTurnTest {
 
     init {
         for (tab in words + Library + Browse) {
-            turn.add(tab, container(tab), TabFill(isIn = true))
+            turn.add(tab, TabFill(isIn = true))
         }
     }
-
-    private fun container(tab: Any) = object : PinnableContainer {
-        override fun pin(): PinnableContainer.PinnedHandle {
-            pins.merge(tab, 1, Int::plus)
-            return PinnableContainer.PinnedHandle { pins.merge(tab, -1, Int::plus) }
-        }
-    }
-
-    private val pinned get() = pins.filterValues { it > 0 }.keys
 
     /** Runs it to the end; for how long. */
     private suspend fun run(to: TopLevelRoute): Long {
@@ -65,15 +54,13 @@ class TabTurnTest {
         turn.start(Library, Browse, words)
         turn.left shouldBe Library
         turn.seen shouldBe 1f
-        pinned shouldBe setOf(Library)
         run(Browse) shouldBeInRange 48L..80L
         turn.left shouldBe null
-        pinned shouldBe emptySet()
     }
 
     @Test
     fun `it stays while the new one is built, and never for long`() = runTest {
-        turn.add(Browse, container(Browse), TabFill(isIn = false))
+        turn.add(Browse, TabFill(isIn = false))
         turn.start(Library, Browse, words)
         run(Browse) shouldBeInRange 230L..300L
         turn.left shouldBe null
@@ -82,7 +69,7 @@ class TabTurnTest {
     @Test
     fun `a page built meanwhile lets go of it`() = runTest {
         val fill = TabFill(isIn = false)
-        turn.add(Browse, container(Browse), fill)
+        turn.add(Browse, fill)
         turn.start(Library, Browse, words)
         withContext(Frames()) {
             val built = async { fill.run() }
@@ -103,7 +90,16 @@ class TabTurnTest {
         turn.left shouldBe HomeRoute
         turn.seen shouldBe 0f
         turn.isGoing(HomeRoute) shouldBe true
-        pinned shouldBe setOf(HomeRoute)
+    }
+
+    @Test
+    fun `the page left is seen, and the one the pager is at`() {
+        turn.isSeen(HomeRoute, 0) shouldBe true
+        turn.isSeen(Browse, 4) shouldBe false
+        turn.start(Browse, HomeRoute, words)
+        turn.isSeen(Browse, 4) shouldBe true
+        turn.end()
+        turn.isSeen(Browse, 4) shouldBe false
     }
 
     @Test
@@ -111,7 +107,11 @@ class TabTurnTest {
         turn.remove(Library)
         turn.start(Library, Browse, words)
         turn.left shouldBe null
-        pinned shouldBe emptySet()
+
+        // Nor while it isn't built
+        turn.add(Library, TabFill(isIn = false))
+        turn.start(Library, Browse, words)
+        turn.left shouldBe null
     }
 
     @Test

@@ -1,12 +1,12 @@
 package neiro.library
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import neiro.look.TabSeenEffect
 import neiro.story.clockHeight
 import neiro.story.underClock
 
@@ -29,7 +29,7 @@ fun libraryChrome(
             onFilter = onClickFilter,
         ),
     )
-    DisposableEffect(actions) {
+    TabSeenEffect(actions) {
         LibraryChrome.register(actions)
         onDispose { LibraryChrome.unregister(actions) }
     }

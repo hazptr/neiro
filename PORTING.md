@@ -510,7 +510,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   keeps the old bar in `neiro_old_tabs` for setup's Library first.
   A tab opened over another is built after the frame of the tap (`neiro.look.TabFill`), its first list from the top down over
   several frames (`ListFill`, in Neiro's scroller). The page before stays over it until it is whole (`neiro.home.TabTurn`),
-  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. So nothing that grows with the library, the updates or the extensions is worked
+  which a page with a `LoadingScreen` isn't; what else a tab waits for says `KeepsLastTab`. A tab stays composed once it was
+  seen (`TabPager`'s `beyondViewportPageCount`), and the others are built one by one while nothing is touched
+  (`neiro.home.Quiet`). Out of sight its lifecycle is stopped: what a tab does to things outside it goes in a
+  `neiro.look.TabSeenEffect`, not a `DisposableEffect`, and it reads its flows with `collectAsStateWithLifecycle`.
+  Mihon's tabs do so far; check a changed one. A tab left while a window is open over it is built anew; one that
+  selects isn't. So nothing that grows with the library, the updates or the extensions is worked
   out while a tab is drawn, but with its state: `UpdatesViewModel.State` has `days` (one line), filled by
   `.let(neiro.updates.UpdateGrouping.instance::byDay)` in `state` (one line), and `BrowseHomeState.workOut`. `HistoryViewModel`'s
   `history` starts as null, not empty (one line), or History says it is empty until it is read; `find` gets `filterNotNull()`.
@@ -556,6 +561,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   while no window of the app is seen, and when none is in front for a second (a share sheet, a file picker). Material's
   reader menu has `modifier = neiro.messages.messagesOverThis()` on its bottom column (`ReaderAppBars`) and the page number
   has it last, so messages stand over them. `ReaderActivity.finish` cancels its two toasts last, or they would move on to the page under it.
+  `UpdatesTab` says that a library update starts or runs by `neiro.updates.UpdateNotices.say`, as `UpdateRuns` does that there is
+  nothing to update: the newer one takes the other's place.
 - **Digits** are the locale's everywhere (`neiro.look.Digits.kt`, `grouped`): `formatChapterNumber` ends in `.localDigits()` and its
   symbols are `Locale.ROOT`'s, each formatter in `UiPreferences` ends in `.withLocalDigits()`, and `LibraryBadges`' two counts
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
@@ -604,11 +611,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
     uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
     has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
-    presentation-core fade a dialog's window. Material's own `ExposedDropdownMenu` in `SelectItem` only has the scheme.
+    presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
+    before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes
+    through `neiro.look.lookMenuGround`. `MangaCoverDialog` closes by
+    `rememberWindowFade` (`close` in place of `onDismissRequest`, `close.Opens()` in the dialog): its picture is a surface.
+    `TrackInfoDialog`'s `transitionSpec` is `LookMotion`'s.
   - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads, what is under the cover and the queue's failed
     chapters (`ListUnfolds`), and trays (`TrayState`). It comes with `story.listArrives`, `story.rows`, `storyEnd`, `storyTail` and `neiro.story.unfolding(this,
     story)` before `sharedChapterItems`, so both lists in `MangaScreen` have to keep them. `TabbedDialog`'s pager has
-    `sizeOfTab(pagerState)` in place of `animateContentSize()`, or a sheet waits for that before it rises. `LibraryViewList` has its own copy of the two calls in Mihon's
+    `rememberTabHeights(pagerState)`: `sheet` in place of `animateContentSize()`, or a sheet waits for that before it rises,
+    and `of(page)` round a page's content. `LibraryViewList` has its own copy of the two calls in Mihon's
     `FastScrollLazyColumn` and `FastScrollLazyVerticalGrid`, whose modifier goes on the scroller and not on the list.
   - Selecting (`neiro.selection`): `MangaBottomActionMenu` and `LibraryBottomActionMenu` begin with `chapterActions(...)` and
     `seriesActions(...)` and return, so Mihon's bars after them go unused; a new action there goes into these too. They lie

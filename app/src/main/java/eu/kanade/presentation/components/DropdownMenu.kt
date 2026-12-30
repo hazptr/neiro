@@ -70,7 +70,7 @@ fun DropdownMenu(
     ) {
         Surface(
             shape = MenuDefaults.standaloneGroupShape,
-            color = MenuDefaults.groupStandardContainerColor,
+            color = neiro.look.lookMenuGround(MenuDefaults.groupStandardContainerColor),
             tonalElevation = MenuDefaults.TonalElevation,
             shadowElevation = MenuDefaults.ShadowElevation,
         ) {

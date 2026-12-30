@@ -200,7 +200,7 @@ class UpdateRuns(
         }
         show(session, queue)
         if (queue.isEmpty() && cause != RunCause.Automatic) {
-            withContext(Dispatchers.Main) { context.toast(MR.strings.neiro_updates_nothing) }
+            withContext(Dispatchers.Main) { UpdateNotices.say(context, MR.strings.neiro_updates_nothing) }
         }
     }
 

@@ -192,8 +192,7 @@ internal object LineParts : LookParts() {
     @Composable
     override fun menuOpening(from: () -> TransformOrigin): Reveal {
         val shape = MaterialTheme.shapes.large
-        val color = lookColors.mid
-        return remember(shape, color, from) { LineRound(shape, color, from) }
+        return remember(shape, from) { LineUncover(shape, from) }
     }
 
     @Composable

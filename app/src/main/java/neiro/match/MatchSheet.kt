@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,6 +77,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +85,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Photo
 import neiro.chapters.ChapterPicker
 import neiro.chapters.ChoiceRow
+import neiro.chapters.SCRIM_ALPHA
 import neiro.chapters.groupLabel
 import neiro.look.Checkbox
 import neiro.look.RadioButton
@@ -130,8 +135,19 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
         choices = change(choices ?: return)
     }
 
+    // How far down it still is, 1 for out of sight
+    val left = remember { Animatable(1f) }
+    val comes = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val goes = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val close: () -> Unit = {
+        scope.launch {
+            left.animateTo(1f, goes)
+            onDismiss()
+        }
+    }
+    val scrim = MaterialTheme.colorScheme.scrim
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -139,10 +155,16 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
         ),
     ) {
         SheetWindow()
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setDimAmount(0f) }
+        Box(
+            modifier = Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = SCRIM_ALPHA * (1 - left.value)) },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
             val now = shown ?: return@Box
+            LaunchedEffect(Unit) { left.animateTo(0f, comes) }
             val state = now.state
-            SheetSurface {
+            SheetSurface(left::value) {
                 val rows = sheet.input.old.size
                 SheetHeader(
                     title = data.title,
@@ -155,7 +177,7 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
                     onPick = { oldId, target -> update { it.pick(oldId, target) } },
                 )
                 SheetButtons(
-                    onCancel = onDismiss,
+                    onCancel = close,
                     matches = state.moves.size,
                     // What is shown is what matches: not while a newer pick is worked out
                     enabled = !sending && state.moves.isNotEmpty() && now.from == choices,
@@ -177,14 +199,11 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
 
 /** Neiro's sheet look, in its own window. No drag handle: it isn't dragged away. */
 @Composable
-private fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
+private fun SheetSurface(left: () -> Float, content: @Composable ColumnScope.() -> Unit) {
     val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 600.dp
-    val left = remember { Animatable(1f) }
-    val comes = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(Unit) { left.animateTo(0f, comes) }
     Surface(
         modifier = Modifier
-            .graphicsLayer { translationY = size.height * left.value }
+            .graphicsLayer { translationY = size.height * left() }
             .widthIn(max = 640.dp)
             .fillMaxWidth()
             .statusBarsPadding()
