@@ -2,9 +2,13 @@ package neiro.pins
 
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.updates.model.UpdatesWithRelations
+import kotlin.time.Instant
 
 /**
  * Which files are found for a chapter by name, by the index and on the storage: what an index of its own has to keep.
@@ -24,6 +28,21 @@ class FilesByNameTest {
         return now.provider.findDownloadedChapterIds(now.chaptersOf(id), manga, sites.getValue(manga.source))
     }
 
+    private fun Chapter.inUpdates(manga: Manga) = UpdatesWithRelations(
+        mangaId = manga.id,
+        mangaTitle = manga.title,
+        chapterId = id,
+        chapterName = name,
+        scanlator = scanlator,
+        chapterUrl = url,
+        read = read,
+        bookmark = bookmark,
+        lastPageRead = lastPageRead,
+        sourceId = manga.source,
+        dateFetch = Instant.DISTANT_PAST,
+        coverData = mockk(),
+    )
+
     /** Whether each of [names], alone in the folder, is found for the chapter 11: by the index, and on the storage. */
     private fun found(
         names: List<String>,
@@ -35,6 +54,11 @@ class FilesByNameTest {
             prepare(this)
             downloaded(OLD_FOLDER, name)
             found = (11L in now.downloaded(OLD)) to (11L in onStorage())
+            val manga = now.manga(OLD)
+            val chapter = now.chapter(11)
+            now.seriesFiles.isDownloaded(manga, chapter) shouldBe found.first
+            now.seriesFiles.isDownloaded(chapter.inUpdates(manga)) shouldBe found.first
+            now.seriesFiles.isStored(manga, chapter, sites.getValue(manga.source)) shouldBe found.second
         }
         found
     }

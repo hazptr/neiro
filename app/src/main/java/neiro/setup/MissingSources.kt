@@ -11,7 +11,6 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -37,6 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.metroGraph
 import neiro.data.db.NeiroDb
+import neiro.downloads.SeriesFiles
 import neiro.home.HomeSeries
 import neiro.library.HiddenSeries
 import tachiyomi.domain.chapter.interactor.GetChapter
@@ -82,7 +82,7 @@ data class Getting(
 @SingleIn(AppScope::class)
 class MissingSources(
     private val extensions: ExtensionManager,
-    private val downloadManager: DownloadManager,
+    private val files: SeriesFiles,
     private val getChapter: GetChapter,
     private val getManga: GetManga,
     private val db: NeiroDb,
@@ -171,8 +171,7 @@ class MissingSources(
     internal suspend fun isDownloaded(series: HomeSeries): Boolean {
         val chapter = getChapter.await(series.chapterId) ?: return false
         val manga = getManga.await(series.mangaId) ?: return false
-        return downloadManager
-            .isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.title, manga.source)
+        return files.isDownloaded(manga, chapter)
     }
 
     /** Goes on with what the app was ended over while it asked to install. */

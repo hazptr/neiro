@@ -70,6 +70,7 @@ import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
+import neiro.downloads.SeriesFiles
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
 import neiro.library.HiddenSeries
@@ -263,6 +264,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             notifier = mockk(relaxed = true),
             neiroQueue = mockk(relaxed = true),
         )
+        val seriesFiles = SeriesFiles(provider, index, downloader)
         val downloads = DownloadManager(
             context = context,
             provider = provider,
@@ -275,6 +277,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             downloader = downloader,
             pendingDeleter = DownloadPendingDeleter(context, Json),
             neiroQueue = mockk(relaxed = true),
+            seriesFiles = seriesFiles,
         )
 
         private val ends = MigrationEnds(context, getManga, updateManga, covers, messages, readingLog, lockedFilter)
@@ -283,6 +286,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             provider = provider,
             downloadCache = index,
             downloadManager = downloads,
+            seriesFiles = seriesFiles,
             storageManager = storageManager,
             sourceManager = sourceManager,
             mangaRepository = mangas,
@@ -482,6 +486,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             chapterRepository = chapters,
             db = data.db,
             files = files,
+            seriesFiles = seriesFiles,
             migrate = moveDownloads,
             storageManager = storageManager,
             messages = messages,
@@ -584,6 +589,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         override val chapterRepository get() = now.chapters
         override val mangaRepository get() = now.mangas
         override val downloadManager get() = now.downloads
+        override val seriesFiles get() = now.seriesFiles
         override val downloadProvider get() = now.provider
         override val getManga get() = GetManga(now.mangas)
         override val storageManager get() = now.storageManager

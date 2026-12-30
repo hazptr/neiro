@@ -8,7 +8,6 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.source.interactor.GetIncognitoState
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.connectivityManager
@@ -19,6 +18,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.data.cache.ChapterCache
 import neiro.downloads.NotOnSource
+import neiro.downloads.SeriesFiles
 import neiro.live.isSold
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapter
@@ -43,7 +43,7 @@ class LoadAhead(
     private val getManga: GetManga,
     private val getChapter: GetChapter,
     private val sourceManager: SourceManager,
-    private val downloadManager: DownloadManager,
+    private val files: SeriesFiles,
     chapterCache: ChapterCache,
 ) {
     private val start = ChapterStart(chapterCache)
@@ -58,13 +58,7 @@ class LoadAhead(
             unmetered = isUnmetered(),
             downloadedOnly = basePreferences.downloadedOnly.get(),
             incognito = getIncognitoState.await(manga.source),
-            stored = chapter.url in NotOnSource.kept(manga) || downloadManager.isChapterDownloadedOnDisk(
-                chapter.name,
-                chapter.scanlator,
-                chapter.url,
-                manga.title,
-                source,
-            ),
+            stored = chapter.url in NotOnSource.kept(manga) || files.isStored(manga, chapter, source),
             sold = chapter.isSold(Clock.System.now()),
         )
         if (conditions.allow) start.load(chapter, source, series.page?.top?.page)

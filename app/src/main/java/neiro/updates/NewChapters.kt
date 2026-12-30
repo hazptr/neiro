@@ -3,7 +3,6 @@ package neiro.updates
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +21,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
+import neiro.downloads.SeriesFiles
 import neiro.library.HiddenSeries
 import neiro.uploads.ShownUploads
 import tachiyomi.core.common.preference.Preference
@@ -56,11 +56,11 @@ class NewChapters internal constructor(
         libraryPreferences: LibraryPreferences,
         updatesPreferences: UpdatesPreferences,
         getUpdates: GetUpdates,
-        downloadManager: DownloadManager,
+        seriesFiles: SeriesFiles,
     ) : this(
         preferenceStore = preferenceStore,
         found = libraryPreferences.newUpdatesCount.changes(),
-        listed = { updatesPreferences.listed(getUpdates, downloadManager) },
+        listed = { updatesPreferences.listed(getUpdates, seriesFiles) },
         shown = { ShownUploads.updates(HiddenSeries.updates(it)) },
     )
 
@@ -101,7 +101,7 @@ class NewChapters internal constructor(
 /** The Updates list as `UpdatesViewModel` reads it by these filters. */
 internal fun UpdatesPreferences.listed(
     getUpdates: GetUpdates,
-    downloadManager: DownloadManager,
+    seriesFiles: SeriesFiles,
 ): Flow<List<UpdatesWithRelations>> = combine(
     listOf(
         filterDownloaded,
@@ -130,7 +130,7 @@ internal fun UpdatesPreferences.listed(
     val downloaded = filterDownloaded.get()
     items.filter {
         applyFilter(downloaded) {
-            downloadManager.isChapterDownloaded(it.chapterName, it.scanlator, it.chapterUrl, it.mangaTitle, it.sourceId)
+            seriesFiles.isDownloaded(it)
         }
     }
 }

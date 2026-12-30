@@ -25,6 +25,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.bgm.ChapterAudioSupport
+import neiro.downloads.SeriesFiles
 import neiro.uploads.isReadable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -48,9 +49,9 @@ class LiveLoaders(
     val chapterCache: ChapterCache,
     val chapterAudio: ChapterAudioSupport,
     val pageByPage: PageByPage,
+    private val files: SeriesFiles,
 ) {
-    fun isDownloaded(manga: Manga, chapter: Chapter): Boolean =
-        downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.title, manga.source)
+    fun isDownloaded(manga: Manga, chapter: Chapter): Boolean = files.isDownloaded(manga, chapter)
 }
 
 /** A series as its source has it, through the reader's own page loader. It never writes history or progress. */

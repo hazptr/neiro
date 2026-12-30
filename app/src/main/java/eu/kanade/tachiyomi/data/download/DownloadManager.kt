@@ -52,6 +52,7 @@ class DownloadManager(
     private val downloader: Downloader,
     private val pendingDeleter: DownloadPendingDeleter,
     private val neiroQueue: neiro.downloads.DownloadQueue,
+    private val seriesFiles: neiro.downloads.SeriesFiles,
 ) {
 
     val queueState
@@ -356,19 +357,7 @@ class DownloadManager(
                 return@withContext
             }
 
-            downloader.dequeue(filteredChapters)
-
-            val kept = neiro.downloads.NotOnSource.keptDeletes(manga, source, filteredChapters, provider)
-            val (mangaDir, chapterDirs) = kept.dirs ?: provider.findChapterDirs(filteredChapters, manga, source)
-            val left = chapterDirs.filterNot { it.delete() || !it.exists() }
-            cache.removeChapters(filteredChapters, manga)
-            neiro.downloads.NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
-            mangaDir?.let { neiro.migration.DownloadFolders.left(left, it, manga, cache) }
-
-            // Delete manga directory if empty
-            if (mangaDir?.listFiles()?.isEmpty() == true) {
-                deleteManga(manga, source, removeQueued = false)
-            }
+            seriesFiles.delete(manga, source, filteredChapters)
         }
     }
 
@@ -377,26 +366,10 @@ class DownloadManager(
      *
      * @param manga the manga to delete.
      * @param source the source of the manga.
-     * @param removeQueued whether to also remove queued downloads.
      */
-    suspend fun deleteManga(manga: Manga, source: Source, removeQueued: Boolean = true) {
-        neiro.migration.DownloadFolders.seriesIf(removeQueued, provider, source, manga.title, Dispatchers.IO) {
-            if (removeQueued) {
-                downloader.removeFromQueue(manga)
-            }
-            // Not when deleteChapters cleans up a folder it emptied: the user didn't delete the series' downloads
-            val kept = if (removeQueued) neiro.downloads.NotOnSource.keptDeletes(manga, source, provider) else null
-            val left = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
-            cache.removeManga(manga)
-            kept?.let { neiro.downloads.NotOnSource.onDownloadsDeleted(manga, it, cache::addChapter) }
-            left?.let { neiro.migration.DownloadFolders.left(it.listFiles().orEmpty().toList(), it, manga, cache) }
-
-            // Delete source directory if empty
-            val sourceDir = provider.findSourceDir(source)
-            if (sourceDir?.listFiles()?.isEmpty() == true) {
-                sourceDir.delete()
-                cache.removeSource(source)
-            }
+    suspend fun deleteManga(manga: Manga, source: Source) {
+        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) {
+            seriesFiles.deleteAll(manga, source)
         }
     }
 

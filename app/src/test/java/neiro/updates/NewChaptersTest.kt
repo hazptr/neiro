@@ -1,6 +1,5 @@
 package neiro.updates
 
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import neiro.downloads.SeriesFiles
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -97,9 +97,8 @@ class NewChaptersTest {
             every { subscribeAll(any(), any(), any(), any(), any(), any(), any(), any()) } returns
                 flowOf(listOf(chapter(1, 50), chapter(2, 50)))
         }
-        val downloads = mockk<DownloadManager> {
-            every { isChapterDownloaded(any(), any(), any(), any(), any()) } answers
-                { firstArg<String>() == "Chapter 2" }
+        val downloads = mockk<SeriesFiles> {
+            every { isDownloaded(any()) } answers { firstArg<UpdatesWithRelations>().chapterName == "Chapter 2" }
         }
         suspend fun listed() = filters.listed(GetUpdates(repository), downloads).first().map { it.chapterId }
         listed() shouldBe listOf(1L, 2L)

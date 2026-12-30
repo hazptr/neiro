@@ -84,6 +84,7 @@ class NotOnSourceHooksTest {
         downloader = downloader,
         pendingDeleter = pendingDeleter,
         neiroQueue = mockk(relaxed = true),
+        seriesFiles = SeriesFiles(fake.provider, cache, downloader),
     )
 
     @BeforeEach
@@ -110,6 +111,8 @@ class NotOnSourceHooksTest {
     @Test
     fun `deleting a marked chapter's download removes its row`() {
         runBlocking { downloadManager.deleteChapters(listOf(c1, c2), manga, source) }
+        // Or what is being downloaded would start again
+        coVerify(exactly = 0) { downloader.dequeue(any()) }
         fake.folderOf(c1) shouldBe null
         fake.folderOf(c2) shouldBe null
         rows shouldContainExactlyInAnyOrder listOf("/c2", "/c3", "/c4")
@@ -452,8 +455,8 @@ class NotOnSourceHooksTest {
 
     @Test
     fun `the series page counts the downloads of its excluded groups`() {
-        every { cache.isChapterDownloaded(any(), any(), any(), any(), any()) } answers {
-            fake.validNames(firstArg(), secondArg(), thirdArg()).any { it in fake.folders }
+        every { fake.cache.getDownloadedChapterIds(any(), any(), any()) } answers {
+            firstArg<List<Chapter>>().filter { fake.folderOf(it) != null }.mapTo(HashSet()) { it.id }
         }
         // 1-3 downloaded; the page lists 1 and 2 (3 and 4 by excluded groups)
         excludedDownloads(manga, fake.db.filter { it.id > 2 }) shouldBe 1

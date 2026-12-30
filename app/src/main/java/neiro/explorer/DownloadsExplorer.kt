@@ -38,6 +38,7 @@ import neiro.downloads.Listing
 import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
+import neiro.downloads.SeriesFiles
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
@@ -67,6 +68,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -112,6 +114,7 @@ class DownloadsExplorer(
     private val chapterRepository: ChapterRepository,
     private val db: NeiroDb,
     private val files: DownloadFiles,
+    private val seriesFiles: SeriesFiles,
     private val migrate: MoveDownloadsToTarget,
     private val storageManager: StorageManager,
     private val messages: MigrationMessages,
@@ -547,48 +550,39 @@ class DownloadsExplorer(
             withContext(NonCancellable) {
                 val (rows, others) = selection.items.partition { it.chapter != null && manga != null }
                 val chapters = rows.map { it.chapter!! }
-                if (manga != null && selection.whole) {
-                    files.cancelQueued(manga)
-                } else {
-                    files.cancelQueued(chapters.mapTo(HashSet()) { it.id })
-                }
-                val kept = if (manga != null && source != null && chapters.isNotEmpty()) {
-                    NotOnSource.keptDeletes(manga, source, chapters, provider)
-                } else {
-                    null
-                }
                 val asked = selection.items.mapTo(HashSet()) { collisionKey(it.file) }
-                // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter so
-                // far), and no kept file unknown: the folder goes in one call
-                val whole = (kept?.dirs?.let { it.first != null } ?: true) &&
-                    present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
-                        ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
-                if (!(whole && files.deleteFolder(ref))) {
-                    if (kept != null && manga != null && source != null) {
-                        val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
-                        files.moves.atOnce(dirs) { dir ->
-                            val name = dir.name
-                            val gone = try {
-                                dir.delete()
-                            } catch (e: Exception) {
-                                logcat(LogPriority.WARN, e) { "Couldn't delete $name" }
-                                false
+                var there: Set<String>? = null
+                val deleteFiles: suspend (KeptDeletes) -> List<UniFile> = { kept ->
+                    val left = ConcurrentLinkedQueue<UniFile>()
+                    // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter
+                    // so far), and no kept file unknown: the folder goes in one call
+                    val whole = (kept.dirs?.let { it.first != null } ?: true) &&
+                        present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
+                            ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
+                    if (!(whole && files.deleteFolder(ref))) {
+                        if (manga != null && source != null && chapters.isNotEmpty()) {
+                            val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
+                            files.moves.atOnce(dirs) { dir ->
+                                val name = dir.name
+                                val gone = seriesFiles.remove(dir)
+                                if (!gone) left += dir
+                                name?.let { mark(ExplorerEntry.of(ref, it), gone) }
                             }
-                            name?.let { mark(ExplorerEntry.of(ref, it), gone) }
                         }
+                        deleteByName(ref, others.map { it.file }, mark)
                     }
-                    deleteByName(ref, others.map { it.file }, mark)
+                    // The folder decides what went (a call that failed part way may have taken some)
+                    there = present(ref)?.also { names ->
+                        selection.items.filter { collisionKey(it.file) !in names }
+                            .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
+                    }
+                    left.toList()
                 }
-                // The folder decides what went (a call that failed part way may have taken some)
-                val there = present(ref)
-                if (there != null) {
-                    selection.items.filter { collisionKey(it.file) !in there }
-                        .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
-                }
-                if (kept != null && manga != null) {
-                    downloadCache.removeChapters(chapters, manga)
-                    NotOnSource.onDownloadsDeleted(manga, kept, downloadCache::addChapter)
-                    if (there != null && asked.any { it in there }) files.resyncFolder(ref)
+                if (manga != null && source != null) {
+                    seriesFiles.delete(manga, source, chapters, selection.whole, deleteFiles)
+                    if (chapters.isNotEmpty() && there?.any { it in asked } == true) files.resyncFolder(ref)
+                } else {
+                    val _ = deleteFiles(KeptDeletes.NONE)
                 }
                 files.removeIfEmpty(ref)
                 if (selection.whole && manga != null && source != null && files.place(ref) == null) {

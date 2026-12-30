@@ -20,8 +20,7 @@ fun <T> hiddenDownloads(all: List<T>, shown: List<T>, id: (T) -> Long, isDownloa
 
 /** How many of [manga]'s chapters [leftOut] of what the series page lists, those of its excluded groups, are downloaded. */
 fun excludedDownloads(manga: Manga, leftOut: List<Chapter>): Int = NotOnSource.guarded(0) {
-    val downloads = NotOnSource.graph().downloadManager
-    leftOut.count { downloads.isChapterDownloaded(it.name, it.scanlator, it.url, manga.title, manga.source) }
+    NotOnSource.graph().seriesFiles.downloaded(manga, leftOut).size
 }
 
 /**

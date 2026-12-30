@@ -2,6 +2,9 @@ package neiro.pins
 
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
 import neiro.downloads.Listing
@@ -195,6 +198,21 @@ class DeleteDownloadsTest {
     ) {
         downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13, 16), queue = listOf(26))
         storage.names("/Northwind (EN)") shouldBe emptyList()
+        // For the other series' one
+        storage.names("") shouldBe listOf("Northwind (EN)")
+    }
+
+    @Test
+    fun `an empty folder stays while the queue is to download into it`() = both(
+        listOf(11, 12, 13),
+        listOf(one, two, three),
+        before = {
+            chapter(16, OLD, 6)
+            now.queue(16)
+        },
+    ) {
+        storage.names("/Northwind (EN)") shouldBe listOf("Ember Peak")
+        now.downloaded(OLD) shouldBe emptySet()
     }
 
     // What the settings hold back
@@ -249,12 +267,17 @@ class DeleteDownloadsTest {
     }
 
     @Test
-    fun `a file that can't be deleted is still shown as downloaded when its folder can't be listed`() = pinned {
-        prepare()
-        now.index.awaitIndex()
-        storage.deleteFails = { it == two }
-        storage.failList[OLD_FOLDER] = 100
-        now.deleteFromSeries(OLD, 11, 12)
+    fun `a file that can't be deleted is still shown as downloaded when its folder can't be listed`() = both(
+        listOf(11, 12),
+        listOf(one, two),
+        before = {
+            now.index.awaitIndex()
+            storage.deleteFails = {
+                storage.failList[OLD_FOLDER] = 100
+                it == two
+            }
+        },
+    ) {
         storage.failList.clear()
         downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
     }
@@ -313,6 +336,22 @@ class DeleteDownloadsTest {
         downloads().files shouldBe listOf(one, two, three, file).sorted()
         downloads().rows shouldBe listOf(11, 12, 13, 14)
         downloads().records shouldBe setOf("/c14")
+    }
+
+    @Test
+    fun `a delete whose caller goes away half way tells everyone all the same`() = pinned {
+        prepare()
+        val _ = keep()
+        now.index.awaitIndex()
+        coroutineScope {
+            val caller = launch(start = CoroutineStart.LAZY) { now.deleteFromSeries(OLD, 11, 14) }
+            storage.deleteFails = {
+                caller.cancel()
+                false
+            }
+            caller.join()
+        }
+        downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
     }
 
     // How often a folder is listed, which takes long on Android

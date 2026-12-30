@@ -180,6 +180,7 @@ class DownloadQueueTest {
             downloader = downloader,
             pendingDeleter = mockk(relaxed = true),
             neiroQueue = queue,
+            seriesFiles = mockk(),
         )
 
         var isStopped = false

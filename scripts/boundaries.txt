@@ -31,11 +31,11 @@ files neiro/downloads/KeptFiles.kt com.hippo.unifile.UniFile
 files neiro/downloads/KeptPageLoader.kt com.hippo.unifile.UniFile
 files neiro/downloads/NotOnSource.kt com.hippo.unifile.UniFile
 files neiro/downloads/OwnDownloads.kt com.hippo.unifile.UniFile
+files neiro/downloads/SeriesFiles.kt com.hippo.unifile.UniFile
 files neiro/downloads/StorageWrites.kt com.hippo.unifile.UniFile
 files neiro/explorer/DownloadsExplorer.kt com.hippo.unifile.UniFile
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
 files neiro/migration/DownloadFiles.kt com.hippo.unifile.UniFile
-files neiro/migration/DownloadFolders.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
 files neiro/oldmusic/OldMusicFiles.kt com.hippo.unifile.UniFile
 files neiro/setup/OtherApps.kt com.hippo.unifile.UniFile

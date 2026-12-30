@@ -298,15 +298,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
     init's disk-cache load sets `lastRenew` only `if (diskCache.listed)`, so an index read with `listed = false` (older,
     or built while the folder was missing) is rebuilt on first use.
   - `DownloadManager`: `downloadFromChapterId` skips a kept chapter (one line); `deleteChapters` follows
-    `getChaptersToDelete` with `.let { NotOnSource.withMarked(...) }`, takes `NotOnSource.keptDeletes` before the
-    delete, finds the files as `kept.dirs ?: provider.findChapterDirs(...)` and calls
-    `NotOnSource.onDownloadsDeleted(..., cache::addChapter)` after the cache update; both deletes give what
-    they `left` back to the index with `DownloadFolders.left` (`deleteChapters` the files that failed, `deleteManga` a
-    listing of the folder); `moveQueued` is ours (called by
-    `LibraryMerger`, so the queue follows a series a source migrator moved); `deleteManga` takes
-    `keptDeletes` before (only when `removeQueued`: not `deleteChapters`' cleanup of a folder it emptied) and
-    `onDownloadsDeleted` after; `deletePendingChapters` passes
+    `getChaptersToDelete` with `.let { NotOnSource.withMarked(...) }`; `moveQueued` is ours (called by
+    `LibraryMerger`, so the queue follows a series a source migrator moved); `deletePendingChapters` passes
     `NotOnSource.withoutMarked(...)`.
+  - `DownloadManager` takes `neiro.downloads.SeriesFiles`, which has the rest of `deleteChapters` (`delete`) and
+    all of `deleteManga` (`deleteAll`, no `removeQueued`): what Mihon changes in those two goes there. The explorer's delete
+    goes through it too, so queue, records, files, index and rows have one order. Neiro's own code asks it whether a
+    chapter is downloaded, never `DownloadCache` or `DownloadProvider` by name.
   - `NotOnSource.withoutMarked` also in `Downloader.queueChapters` (after the downloaded filter),
     `DeleteDownload.awaitAll` and `NotificationReceiver.markAsRead` (the `deleteChapters` argument, not reached now).
   - `ChapterLoader.getPageLoader`: a first `when` branch, a kept chapter reads through `NotOnSource.pageLoader`.
@@ -433,8 +431,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   (`neiro.migration.DownloadFolders`), which Mihon's writers of a series folder take too: `Downloader.downloadChapter`
   wraps its `provider.getMangaDir(...)` call and its archive-or-rename plus `cache.addChapter` block in
   `DownloadFolders.series`; in `DownloadManager`, the `withContext(Dispatchers.IO)` that opens `deleteChapters`
-  (`series`), `deleteManga` (`seriesIf(removeQueued, ...)`: `deleteChapters` calls it holding the lock),
-  `renameChapter` (`series`), `renameSource` (`renamingSource`) and `renameManga` (`renamingSeries`) is replaced by that
+  (`series`), `deleteManga` (`series`), `renameChapter` (`series`), `renameSource` (`renamingSource`) and `renameManga` (`renamingSeries`) is replaced by that
   call, given `Dispatchers.IO` and labelled `withContext@`, so
   the bodies and their `return@withContext` stay Mihon's. One
   `neiro.migration.MigrationHost()` line in `MainActivity`'s `Navigator` block

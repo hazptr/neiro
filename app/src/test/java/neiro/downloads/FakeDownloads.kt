@@ -367,6 +367,7 @@ class FakeDownloads {
             }
         }
         override val downloadManager = downloadManager
+        override val seriesFiles = SeriesFiles(provider, cache, mockk())
         override val downloadProvider = provider
         override val getManga = getManga
         override val storageManager = this@FakeDownloads.storageManager

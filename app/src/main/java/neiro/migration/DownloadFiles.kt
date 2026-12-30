@@ -9,7 +9,6 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.Downloader
-import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +33,7 @@ import neiro.downloads.MoveFs
 import neiro.downloads.OpenJournal
 import neiro.downloads.OpenJournals
 import neiro.downloads.Place
+import neiro.downloads.SeriesFiles
 import neiro.downloads.collisionKey
 import neiro.downloads.validNames
 import tachiyomi.core.common.preference.Preference
@@ -91,6 +91,7 @@ class DownloadFiles(
     private val provider: DownloadProvider,
     private val downloadCache: DownloadCache,
     private val downloadManager: DownloadManager,
+    private val seriesFiles: SeriesFiles,
     private val storageManager: StorageManager,
     private val sourceManager: SourceManager,
     private val mangaRepository: MangaRepository,
@@ -260,7 +261,7 @@ class DownloadFiles(
      * downloads folder and Local source's read all of them and left nothing ([walked]), the leftovers in every series
      * folder: a move of ours is always in the index, so only 0.21.3.36's and those of a lost index are found that way.
      * Each folder is worked on under its lock. A download folder left empty is removed, and its source folder after it when that is
-     * left empty too, unless the download queue may write there ([queued]). Moves wait for it to end.
+     * left empty too, unless the download queue may write there ([SeriesFiles.isQueued]). Moves wait for it to end.
      */
     fun sweepOnce() {
         if (!swept.compareAndSet(false, true)) return
@@ -296,7 +297,7 @@ class DownloadFiles(
             val clean = uri != null && walkLeftovers(fs, uri, { FolderRef(sourceDir.name, it) }) { place ->
                 withFolders(listOf(place.ref)) {
                     recover(place)
-                    if (!queued(place.ref.source, place.ref.series) && removeIfEmptyFolder(place.uri)) {
+                    if (!seriesFiles.isQueued(place.ref.source, place.ref.series) && removeIfEmptyFolder(place.uri)) {
                         removed = true
                         logcat(LogPriority.INFO) { "Removed the emptied folder ${place.ref.series}" }
                     }
@@ -305,7 +306,7 @@ class DownloadFiles(
             whole = whole && clean
             if (removed && uri != null) {
                 locks.withFolders(listOf(FolderKey(sourceDir.name, null))) {
-                    if (!queued(sourceDir.name, null)) removeIfEmptyFolder(uri)
+                    if (!seriesFiles.isQueued(sourceDir.name, null)) removeIfEmptyFolder(uri)
                 }
             }
         }
@@ -358,19 +359,6 @@ class DownloadFiles(
         return file.delete()
     }
 
-    /**
-     * Whether the download queue holds a chapter that downloads into the source folder [sourceDirName] (and the series
-     * folder [mangaDirName], unless null).
-     */
-    private fun queued(sourceDirName: String, mangaDirName: String?): Boolean =
-        downloadManager.queueState.value.any { download ->
-            provider.getSourceDirName(download.source).equals(sourceDirName, ignoreCase = true) &&
-                (
-                    mangaDirName == null ||
-                        provider.getMangaDirName(download.manga.title).equals(mangaDirName, ignoreCase = true)
-                    )
-        }
-
     /** [dir]'s entries by name, without our own files in flight and the downloader's temporary folders. */
     internal fun listed(dir: UniFile): Map<String, UniFile>? = dir.listFiles()?.mapNotNull { file ->
         file.name?.takeIf(::isListed)?.let { it to file }
@@ -383,13 +371,8 @@ class DownloadFiles(
     private fun isListed(name: String) = !name.startsWith('.') && !name.endsWith(Downloader.TMP_DIR_SUFFIX)
 
     /** Cancels the queued downloads of the chapters [ids], which get another file now. */
-    internal suspend fun cancelQueued(ids: Set<Long>) = cancelQueued { it.chapter.id in ids }
-
-    /** Cancels all of [manga]'s queued downloads. */
-    internal suspend fun cancelQueued(manga: Manga) = cancelQueued { it.manga.id == manga.id }
-
-    private suspend fun cancelQueued(isGoing: (Download) -> Boolean) {
-        downloadManager.queueState.value.filter(isGoing)
+    internal suspend fun cancelQueued(ids: Set<Long>) {
+        downloadManager.queueState.value.filter { it.chapter.id in ids }
             .takeIf { it.isNotEmpty() }
             ?.let { downloadManager.cancelQueuedDownloads(it) }
     }
@@ -444,23 +427,23 @@ class DownloadFiles(
      * as a delete does; none the download queue is about to download into. Call holding the folder's lock.
      */
     internal suspend fun removeIfEmpty(ref: FolderRef) {
-        if (ref.isLocal || queued(ref.source, ref.series)) return
+        if (ref.isLocal || seriesFiles.isQueued(ref.source, ref.series)) return
         val at = place(ref)
         if (at != null && !removeIfEmptyFolder(at.uri)) return
         resyncFolder(ref)
         val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return
         val sourceUri = fs.child(root, ref.source) ?: return
-        if (!queued(ref.source, null) && removeIfEmptyFolder(sourceUri)) {
+        if (!seriesFiles.isQueued(ref.source, null) && removeIfEmptyFolder(sourceUri)) {
             sourcesOf(ref.source).forEach { downloadCache.removeSource(it) }
         }
     }
 
     /**
      * Deletes the folder [ref] with everything in it, in one storage call; whether it's gone. None the download queue
-     * is about to download into ([queued]): false without a call. Call holding the folder's lock.
+     * is about to download into ([SeriesFiles.isQueued]): false without a call. Call holding the folder's lock.
      */
     internal fun deleteFolder(ref: FolderRef): Boolean {
-        if (ref.isLocal || queued(ref.source, ref.series)) return false
+        if (ref.isLocal || seriesFiles.isQueued(ref.source, ref.series)) return false
         val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return false
         val sourceUri = fs.child(root, ref.source) ?: return false
         return fs.delete(sourceUri, ref.series)

@@ -47,6 +47,7 @@ interface NotOnSourceGraph {
     val chapterRepository: ChapterRepository
     val mangaRepository: MangaRepository
     val downloadManager: DownloadManager
+    val seriesFiles: SeriesFiles
     val downloadProvider: DownloadProvider
     val getManga: GetManga
     val storageManager: StorageManager
@@ -787,6 +788,7 @@ object NotOnSource {
         chapters: List<Chapter>,
         provider: DownloadProvider,
     ): KeptDeletes {
+        if (chapters.isEmpty()) return KeptDeletes.NONE
         // Without knowing which file is whose, a delete by name could take a kept file: nothing is deleted
         val nothing = KeptDeletes(dirs = null to emptyList())
         val kept = guarded(null) { keptNow(manga) } ?: return nothing
@@ -936,15 +938,9 @@ object NotOnSource {
 
     /** As [deleting], for [manga]'s [chapters] with [marked] URLs, by the download cache. */
     fun deleting(manga: Manga, chapters: List<Chapter>, marked: Set<String>): List<Pair<Chapter, Boolean>> {
-        val downloads = guarded(null) { graph().downloadManager }
+        val files = guarded(null) { graph().seriesFiles }
         return deleting(chapters, { it.url in marked }) { chapter ->
-            downloads == null || downloads.isChapterDownloaded(
-                chapter.name,
-                chapter.scanlator,
-                chapter.url,
-                manga.title,
-                manga.source,
-            )
+            files == null || files.isDownloaded(manga, chapter)
         }
     }
 

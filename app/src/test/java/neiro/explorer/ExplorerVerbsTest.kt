@@ -15,6 +15,7 @@ import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
@@ -31,6 +32,7 @@ import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
+import neiro.downloads.SeriesFiles
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
@@ -211,6 +213,11 @@ class ExplorerVerbsTest {
             chapterRepository = chapterRepository,
             db = fake.database.db,
             files = files,
+            seriesFiles = SeriesFiles(
+                fake.provider,
+                fake.cache,
+                mockk { every { queueState } returns MutableStateFlow(emptyList()) },
+            ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
             messages = messages,
