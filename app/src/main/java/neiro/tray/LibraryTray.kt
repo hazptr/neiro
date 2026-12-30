@@ -44,6 +44,7 @@ class LibraryTray(
     private val onOpenSeries: (Long) -> Unit,
 ) {
     val span: Int get() = model.state.span
+    val isOpen: Boolean get() = model.state.openId != null
     val isMoving: Boolean get() = model.state.isMoving
 
     /** While trays move, how much there is after the list's end, in pixels: the height of an item [TrayState.END]. */

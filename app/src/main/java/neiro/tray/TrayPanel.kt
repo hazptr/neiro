@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.relativeTimeSpanString
-import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import neiro.home.HomeChoice
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
@@ -64,6 +63,7 @@ import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
+import neiro.look.rememberStill
 import neiro.place.SeriesStand
 import neiro.preview.appLocale
 import neiro.preview.firstOf
@@ -410,9 +410,6 @@ private fun NoPage(
 
 /** The source is being asked. */
 @Composable
-internal fun WorkLine(modifier: Modifier) {
-    val context = LocalContext.current
-    RefreshLineIndicator(reducedMotion = remember { context.animatorDurationScale == 0f }, modifier)
-}
+internal fun WorkLine(modifier: Modifier) = RefreshLineIndicator(reducedMotion = rememberStill(), modifier)
 
 private val MOST_BUTTON = 400.dp

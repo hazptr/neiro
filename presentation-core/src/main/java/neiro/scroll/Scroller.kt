@@ -50,10 +50,12 @@ import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMaxBy
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import neiro.look.LocalBarScroll
 import neiro.look.LocalLookParts
@@ -62,6 +64,7 @@ import tachiyomi.presentation.core.components.ThumbPosition
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -228,12 +231,18 @@ private fun ScrollerOverlay(
     }
 }
 
+/** The first at once, then the latest [by] apart. Unlike `sample` it doesn't tick at rest, which each list there is would. */
+fun Flow<Unit>.spaced(by: Duration): Flow<Unit> = conflate().transform {
+    emit(it)
+    delay(by)
+}
+
 @Composable
 private fun ScrollerEffects(state: ScrollerState, scrolled: MutableSharedFlow<Unit>, thumbAllowed: () -> Boolean) {
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(state, scrolled) {
         val fade = tween<Float>(ViewConfiguration.getScrollBarFadeDuration())
-        scrolled.sample(0.1.seconds).collectLatest {
+        scrolled.spaced(0.1.seconds).collectLatest {
             if (thumbAllowed()) {
                 state.shown.snapTo(1f)
                 snapshotFlow { state.isHeld }.first { !it }

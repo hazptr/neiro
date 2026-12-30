@@ -222,10 +222,12 @@ fun LibraryTab() {
         }
     }
 
-    LaunchedEffect(state.selectionMode, state.dialog) {
-        resultBus.sendResult(
-            result = ShowBottomNavEvent(!state.selectionMode),
-        )
+    neiro.home.WhileCurrentTab(TopLevelRoute.Library) {
+        LaunchedEffect(state.selectionMode, state.dialog) {
+            resultBus.sendResult(
+                result = ShowBottomNavEvent(!state.selectionMode),
+            )
+        }
     }
 
     LaunchedEffect(state.isLoading) {

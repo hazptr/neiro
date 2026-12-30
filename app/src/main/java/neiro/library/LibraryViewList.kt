@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -56,6 +57,7 @@ import neiro.gestures.CoverAction
 import neiro.gestures.GesturePreferences
 import neiro.home.HomePreferences
 import neiro.home.LocalBeside
+import neiro.home.staysAtStart
 import neiro.look.Hold
 import neiro.look.LookMotion
 import neiro.look.appLook
@@ -123,6 +125,17 @@ internal fun LibraryViewList(
     }
     // What a search found is shown from its first on, not from where the list was
     var searched by rememberSaveable { mutableStateOf(search) }
+    DisposableEffect(items) {
+        when {
+            // The end of a search keeps to what it found
+            search != searched -> {}
+            // Nothing moves under the finger
+            selection.isNotEmpty() || tray?.isOpen == true -> {}
+            displayMode == LibraryDisplayMode.List -> listState.staysAtStart()
+            else -> gridState.staysAtStart()
+        }
+        onDispose {}
+    }
     LaunchedEffect(items) {
         if (search == searched) return@LaunchedEffect
         searched = search

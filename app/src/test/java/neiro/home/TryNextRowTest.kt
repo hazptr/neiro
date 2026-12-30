@@ -1,6 +1,7 @@
 package neiro.home
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -13,6 +14,11 @@ class TryNextRowTest {
             state.staysAtStart()
             state.firstVisibleItemIndex shouldBe index
             state.firstVisibleItemScrollOffset shouldBe offset
+
+            val grid = LazyGridState(index, offset)
+            grid.staysAtStart()
+            grid.firstVisibleItemIndex shouldBe index
+            grid.firstVisibleItemScrollOffset shouldBe offset
         }
     }
 }

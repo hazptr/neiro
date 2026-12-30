@@ -92,6 +92,7 @@ import neiro.look.RadioButton
 import neiro.look.SheetWindow
 import neiro.look.grouped
 import neiro.look.lookSheetShape
+import neiro.look.untouchedIf
 import neiro.story.numberOf
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
@@ -137,12 +138,21 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
 
     // How far down it still is, 1 for out of sight
     val left = remember { Animatable(1f) }
+    // The page is out of reach from the start, so it is dimmed before there is a sheet
+    val dim = remember { Animatable(0f) }
+    var isClosing by remember { mutableStateOf(false) }
     val comes = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val goes = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val fades = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val close: () -> Unit = {
-        scope.launch {
-            left.animateTo(1f, goes)
-            onDismiss()
+        if (!isClosing) {
+            isClosing = true
+            scope.launch {
+                val dims = launch { dim.animateTo(0f, goes) }
+                left.animateTo(1f, goes)
+                dims.join()
+                onDismiss()
+            }
         }
     }
     val scrim = MaterialTheme.colorScheme.scrim
@@ -157,12 +167,16 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
         SheetWindow()
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
+        LaunchedEffect(Unit) { dim.animateTo(1f, fades) }
         Box(
-            modifier = Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = SCRIM_ALPHA * (1 - left.value)) },
+            modifier = Modifier
+                .fillMaxSize()
+                .untouchedIf(isClosing)
+                .drawBehind { drawRect(scrim, alpha = SCRIM_ALPHA * dim.value) },
             contentAlignment = Alignment.BottomCenter,
         ) {
             val now = shown ?: return@Box
-            LaunchedEffect(Unit) { left.animateTo(0f, comes) }
+            LaunchedEffect(Unit) { if (!isClosing) left.animateTo(0f, comes) }
             val state = now.state
             SheetSurface(left::value) {
                 val rows = sheet.input.old.size

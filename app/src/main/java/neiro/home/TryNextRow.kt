@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -69,10 +70,7 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
     SectionTitle(stringResource(MR.strings.neiro_try_next), top = if (cover == null) 12.dp else 4.dp)
     val state = rememberLazyListState()
     val shown = tray.listed(row)
-    DisposableEffect(shown) {
-        state.staysAtStart()
-        onDispose {}
-    }
+    StaysAtStart(state, shown)
     LazyRow(
         modifier = Modifier
             .keepHorizontalSwipes(state)
@@ -91,8 +89,20 @@ internal fun TryNextRow(row: List<TryNextSeries>, tray: TryNextTray, actions: Tr
     TryNextTrayPanel(tray, middle, actions, saysWhy = cover != null)
 }
 
-/** At its start it stays there, whatever comes in front. It may be somewhere else before it is laid out. */
+/** While [list] is at its start it stays there as its [items] change: by itself it would keep to the one that was first. */
+@Composable
+fun StaysAtStart(list: LazyListState, items: Any) = DisposableEffect(list, items) {
+    list.staysAtStart()
+    onDispose {}
+}
+
+// They may be somewhere else before they are laid out
+
 internal fun LazyListState.staysAtStart() {
+    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) requestScrollToItem(0)
+}
+
+internal fun LazyGridState.staysAtStart() {
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) requestScrollToItem(0)
 }
 
