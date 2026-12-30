@@ -618,7 +618,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                     }
                 listOf(Page("", "/1"))
             }
-            if (downloader.queueChapters(manga, ids.map { chapter(it) }, autoStart = true)) startDownloads()
+            // The run of the download before may still go on, and takes these too
+            if (downloader.queueChapters(manga, ids.map { chapter(it) }, autoStart = true)) downloader.start()
             while (queued.any { it in ids }) {
                 failure?.let { throw it }
                 delay(1)
