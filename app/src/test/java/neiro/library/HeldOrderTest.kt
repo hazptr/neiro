@@ -106,6 +106,8 @@ class HeldOrderTest {
         shown shouldBe listOf(1L, 2, 3)
         stored.value = listOf(3L, 1, 2)
         shown shouldBe listOf(1L, 2, 3)
+        leave { stored.value = listOf(2L, 1, 3) }
+        shown shouldBe listOf(2L, 1, 3)
     }
 
     @Test

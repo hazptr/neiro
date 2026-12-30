@@ -142,7 +142,8 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         val _ = window.pause().stop()
         clock.pass(time)
         meanwhile()
-        val _ = window.restart().start().resume()
+        // It starts it too. Started twice, the app would never be left again
+        val _ = window.restart().resume()
         // A slow phone gives the window the focus only then
         clock.pass(1.seconds)
         finger.screen()

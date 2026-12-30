@@ -114,12 +114,21 @@ class HeldOrderAwayFlow : Flow() {
         update(places.last().first.url, 6)
         clock.pass(1.minutes)
         assertEquals("Moved after a return with nothing new", places, places(comics.map { it.title }))
+
+        // The third return and the fourth
+        listOf("Series 44", "Series 45").forEach { new ->
+            val held = order(comics)
+            leave(1.minutes) { update(new.url, 6) }
+            clock.pass(5.seconds)
+            see("$open ›")
+            assertEquals("The tray is elsewhere", before, height(open))
+            assertTrue("Not sorted with $new\n$this", order(comics) != held)
+        }
         back()
         seeNo("$open ›")
         repeat(4) { swipe(0.4f) }
-        until("${places.last().first}, then $first, on top") {
-            order(comics).take(2) == listOf(places.last().first, first)
-        }
+        val top = listOf("Series 45", "Series 44", places.last().first, first)
+        until("$top on top") { order(comics).take(4) == top }
     })
 
     private val String.url get() = "/${comics.indexOfFirst { it.title == this } + 1}"
