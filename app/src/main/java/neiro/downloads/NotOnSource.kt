@@ -854,7 +854,7 @@ object NotOnSource {
                 ((deletes.kept - gone.keys).values.filterNotNull() + deletes.sameNamed)
                     .filter { it.exists() }
                     .distinctBy { it.uri }
-                    .forEach { dir -> dir.name?.let { restore(it, seriesDir, manga) } }
+                    .forEach { dir -> dir.name?.let { restore(it.withoutCbz, seriesDir, manga) } }
             }
             val seriesGone = deletes.wholeSeries &&
                 if (deletes.seriesDir == null) deletes.missingIsGone else !deletes.seriesDir.exists()

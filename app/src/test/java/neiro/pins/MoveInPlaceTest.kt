@@ -1,6 +1,8 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.download.model.Download
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.first
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
@@ -107,14 +109,25 @@ class MoveInPlaceTest {
     }
 
     @Test
-    fun `the queue today keeps the old source until the next start`() = pinned {
+    fun `the queue goes on from the new source, in its order, a failed one still failed`() = pinned {
         prepare()
-        now.queue(13)
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        chapter(21, NEW, 1)
+        now.queue(13, 21, 12)
+        now.downloads.queueState.value.last().status = Download.State.ERROR
         move()
-        fun queued() = now.downloads.queueState.value.map { Triple(it.source.id, it.manga.source, it.manga.url) }
-        queued() shouldBe listOf(Triple(OLD_SOURCE, OLD_SOURCE, "/$OLD"))
+        // Restored in the background after a start
+        suspend fun queued() = now.downloads.queueState.first { it.isNotEmpty() }
+            .map { listOf(it.chapter.id, it.source.id, it.manga.source, it.manga.url) }
+        val moved = listOf(
+            listOf(13L, NEW_SOURCE, NEW_SOURCE, there),
+            listOf(21L, OLD_SOURCE, OLD_SOURCE, "/$NEW"),
+            listOf(12L, NEW_SOURCE, NEW_SOURCE, there),
+        )
+        queued() shouldBe moved
+        now.downloads.queueState.value.last().status shouldBe Download.State.ERROR
         restart()
-        queued() shouldBe listOf(Triple(NEW_SOURCE, NEW_SOURCE, there))
+        queued() shouldBe moved
     }
 
     @Test

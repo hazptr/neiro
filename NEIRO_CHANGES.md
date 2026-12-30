@@ -5,6 +5,13 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 20
+### Fixed
+- The app could hang at the start after it was closed during a migration.
+- A download that couldn't be deleted looked as if it was gone.
+- Manage downloads: deleted chapters that were queued downloaded again, and an empty folder could stay.
+- After a series moved to another source, its queued chapters still came from the old one.
+
 ## Next 19
 ### Changed
 - Menus have no outline and a lighter background.

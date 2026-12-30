@@ -161,11 +161,11 @@ class MarkReadTest {
     }
 
     @Test
-    fun `a download that can't be deleted stays, and today isn't shown as one`() = both(
+    fun `a download that can't be deleted stays, and is still shown as one`() = both(
         longArrayOf(11),
         before = { storage.deleteFails = { it == "Chapter 1" } },
     ) {
         storage.names(OLD_FOLDER).size shouldBe 4
-        now.downloaded(OLD) shouldBe setOf(12L, 13L, 14L)
+        now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L, 14L)
     }
 }

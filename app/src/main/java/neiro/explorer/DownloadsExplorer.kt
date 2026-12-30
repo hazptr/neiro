@@ -11,6 +11,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -494,7 +495,8 @@ class DownloadsExplorer(
      * delete call makes the storage rescan, so one per folder beats one per chapter), others an entry at a time, a few
      * side by side as moves run. A database series' chapters go as the app's own delete deletes them (its kept and
      * unmatched rows with their files, never a listed chapter's row), without Mihon's bookmark and category hold-back:
-     * the user picked them. Files no chapter finds, and folders without a database series, are deleted by name. A
+     * the user picked them. They leave the download queue, and with a whole series all it has there, as in the app's
+     * deletes. Files no chapter finds, and folders without a database series, are deleted by name. A
      * whole series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
      * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed.
      */
@@ -545,15 +547,22 @@ class DownloadsExplorer(
             withContext(NonCancellable) {
                 val (rows, others) = selection.items.partition { it.chapter != null && manga != null }
                 val chapters = rows.map { it.chapter!! }
+                if (manga != null && selection.whole) {
+                    files.cancelQueued(manga)
+                } else {
+                    files.cancelQueued(chapters.mapTo(HashSet()) { it.id })
+                }
                 val kept = if (manga != null && source != null && chapters.isNotEmpty()) {
                     NotOnSource.keptDeletes(manga, source, chapters, provider)
                 } else {
                     null
                 }
                 val asked = selection.items.mapTo(HashSet()) { collisionKey(it.file) }
-                // Nothing in the folder but what was listed, and no kept file unknown: the folder goes in one call
+                // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter so
+                // far), and no kept file unknown: the folder goes in one call
                 val whole = (kept?.dirs?.let { it.first != null } ?: true) &&
-                    present(ref)?.let { it.isNotEmpty() && asked.containsAll(it) } == true
+                    present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
+                        ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
                 if (!(whole && files.deleteFolder(ref))) {
                     if (kept != null && manga != null && source != null) {
                         val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
@@ -571,13 +580,15 @@ class DownloadsExplorer(
                     deleteByName(ref, others.map { it.file }, mark)
                 }
                 // The folder decides what went (a call that failed part way may have taken some)
-                present(ref)?.let { there ->
+                val there = present(ref)
+                if (there != null) {
                     selection.items.filter { collisionKey(it.file) !in there }
                         .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
                 }
                 if (kept != null && manga != null) {
                     downloadCache.removeChapters(chapters, manga)
                     NotOnSource.onDownloadsDeleted(manga, kept, downloadCache::addChapter)
+                    if (there != null && asked.any { it in there }) files.resyncFolder(ref)
                 }
                 files.removeIfEmpty(ref)
                 if (selection.whole && manga != null && source != null && files.place(ref) == null) {

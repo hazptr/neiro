@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.HttpSource
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
 import neiro.chapters.LockedFilterPreferences
@@ -74,9 +75,13 @@ class LibraryMerger(
 
     internal suspend fun apply(plan: MigrationPlan, target: Source, results: Map<Long, SManga>) {
         val left = leftBehind(plan, target)
-        store.move(target.id, plan.groups.filter { it.moved }.associate { it.keeperId to it.url })
+        val moved = plan.groups.filter { it.moved }
+        store.move(target.id, moved.associate { it.keeperId to it.url })
         // Before the rest, which may fail
         sayLeft(left)
+        if (target is HttpSource) {
+            downloadManager.moveQueued(moved.map { mangaRepository.getMangaById(it.keeperId) }, target)
+        }
         for (group in plan.groups) {
             val keeper = mangaRepository.getMangaById(group.keeperId)
             results[group.detailsFrom]?.let { updateDetails(keeper, it) }

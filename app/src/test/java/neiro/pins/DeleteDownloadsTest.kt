@@ -6,6 +6,7 @@ import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
 import neiro.downloads.Listing
 import neiro.downloads.ownFileName
+import neiro.downloads.withoutCbz
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -167,33 +168,31 @@ class DeleteDownloadsTest {
     // The queue
 
     @Test
-    fun `from the series a queued one leaves the queue, Manage downloads today leaves it there`() {
-        both(listOf(12, 13), listOf(two, three), before = { now.queue(12, 13) }) { isSeries ->
-            downloads() shouldBe Downloads(
-                files = listOf(one),
-                index = setOf(one),
-                rows = listOf(11, 12, 13),
-                queue = if (isSeries) emptyList() else listOf(12, 13),
-            )
-        }
+    fun `a queued one leaves the queue, the others stay in it`() = both(
+        listOf(12, 13),
+        listOf(two, three),
+        before = {
+            chapter(16, OLD, 6)
+            now.queue(12, 13, 16)
+        },
+    ) {
+        downloads() shouldBe Downloads(listOf(one), setOf(one), listOf(11, 12, 13, 16), queue = listOf(16))
     }
 
     @Test
-    fun `all from the series empties its queue, Manage downloads keeps the queue and the empty folder`() = both(
+    fun `all empties the series' queue and takes the folder, with what was downloaded of a chapter so far`() = both(
         emptyList(),
         emptyList(),
         before = {
+            series(NEW, OLD_SOURCE, title = "Lantern Bay")
             chapter(16, OLD, 6)
-            now.queue(16)
+            chapter(26, NEW, 6)
+            now.queue(16, 26)
+            downloaded(OLD_FOLDER, "Chapter 6_tmp")
         },
-    ) { isSeries ->
-        downloads() shouldBe Downloads(
-            files = emptyList(),
-            index = if (isSeries) null else emptySet(),
-            rows = listOf(11, 12, 13, 16),
-            queue = if (isSeries) emptyList() else listOf(16),
-        )
-        storage.names("/Northwind (EN)") shouldBe if (isSeries) emptyList() else listOf("Ember Peak")
+    ) {
+        downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13, 16), queue = listOf(26))
+        storage.names("/Northwind (EN)") shouldBe emptyList()
     }
 
     // What the settings hold back
@@ -239,13 +238,13 @@ class DeleteDownloadsTest {
     // A storage that fails
 
     @Test
-    fun `a file that can't be deleted stays, and today isn't shown as downloaded until the index is built again`() =
-        both(listOf(12), listOf(two), before = { storage.deleteFails = { it == two } }) {
-            downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, "Chapter 3"), listOf(11, 12, 13))
-            now.downloaded(OLD) shouldBe setOf(11L, 13L)
+    fun `a file that can't be deleted stays, and is still shown as downloaded`() = listOf(two, three).forEach { stuck ->
+        both(listOf(11, 12, 13), listOf(one, two, three), before = { storage.deleteFails = { it == stuck } }) {
+            downloads() shouldBe Downloads(listOf(stuck), setOf(stuck.withoutCbz), listOf(11, 12, 13))
             now.index.rebuild()
-            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+            downloads().index shouldBe setOf(stuck.withoutCbz)
         }
+    }
 
     @Test
     fun `one not on the source whose file can't be deleted stays with all it has`() {
@@ -269,7 +268,7 @@ class DeleteDownloadsTest {
     }
 
     @Test
-    fun `all of a folder that can't be deleted, of what is left today not all is shown when done from the series`() {
+    fun `all of a folder that can't be deleted, what is left is still shown as downloaded`() {
         lateinit var file: String
         both(
             emptyList(),
@@ -283,8 +282,7 @@ class DeleteDownloadsTest {
             val left = if (isSeries) listOf(two, three, file) else listOf(two, file)
             downloads() shouldBe Downloads(
                 left.sorted(),
-                // Put back are the kept one's and those of its name; chapter 3's is there too when done from the series
-                setOf(two, file),
+                left.map { it.withoutCbz }.toSet(),
                 listOf(11, 12, 13, 14),
                 setOf("/c14"),
             )
