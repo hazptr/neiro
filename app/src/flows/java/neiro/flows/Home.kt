@@ -76,13 +76,15 @@ internal class Home(private val folder: File) {
                 db.manga(id, "/$id", ShelfSource.ID, favorite = true)
                 db.exec(
                     """
-                    UPDATE manga SET remote_title = ?, remote_trackers = ?, remote_memo = CAST('{}' AS BLOB)
+                    UPDATE manga SET remote_title = ?, remote_trackers = ?, remote_memo = CAST('{}' AS BLOB),
+                        remote_language = 'en'
                     WHERE id = ?
                     """,
                     comic.title,
                     if (comic.isNamed) ids else "{}",
                     id,
                 )
+                if (comic.banner != null) db.exec("UPDATE manga SET remote_banner = ? WHERE id = ?", comic.banner, id)
                 if (comic.listed != null) {
                     track(db, id, ANILIST, comic.anilist, comic)
                     track(db, id, MYANIMELIST, comic.myanimelist, comic)
@@ -93,7 +95,7 @@ internal class Home(private val folder: File) {
                     db.exec(
                         """
                         UPDATE chapter SET remote_url = ?, remote_name = ?, remote_number = ?, remote_order = ?,
-                            remote_memo = CAST('{}' AS BLOB), user_read = ? WHERE id = ?
+                            remote_memo = CAST('{}' AS BLOB), remote_language = 'en', user_read = ? WHERE id = ?
                         """,
                         "/$id/$number",
                         "Chapter $number",

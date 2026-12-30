@@ -44,7 +44,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]:
- * how far it is read on the user's lists from the start. [readAgo]: when the user last read it.
+ * how far it is read on the user's lists from the start. [readAgo]: when the user last read it. [started] and [finished]:
+ * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source.
  */
 class Comic(
     val title: String,
@@ -55,6 +56,9 @@ class Comic(
     val isNamed: Boolean = false,
     val listed: Int? = null,
     val readAgo: Duration? = null,
+    val started: String? = null,
+    val finished: String? = null,
+    val banner: String? = null,
 )
 
 /**
@@ -74,7 +78,16 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val isNew: Boolean,
         val score: Int = 0,
         val isGone: Boolean = false,
-    )
+    ) {
+        /** The dates the list has since then. */
+        var dates: Dates = Dates()
+
+        /** Those that came with it, also one that was there. */
+        var given: Dates = Dates()
+    }
+
+    @Serializable
+    data class Dates(val start: String? = null, val end: String? = null)
 
     data class Asked(val host: String, val path: String, val at: Duration, val code: Int)
 
@@ -222,7 +235,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         fun send(id: Long, isNew: Boolean): JsonObjectBuilder.() -> Unit {
             val status = given.getValue("status").jsonPrimitive.contentOrNull!!
             val score = given["score"]?.jsonPrimitive?.int ?: 0
-            send(Sent(ANILIST, id, status, given.getValue("progress").jsonPrimitive.int, isNew, score))
+            fun date(name: String) = given[name]?.let { it as? JsonObject }?.let { date ->
+                listOf("year", "month", "day").mapNotNull { date[it]?.jsonPrimitive?.int }
+                    .joinToString("-") { "$it".padStart(2, '0') }
+            }
+            val sent = Sent(ANILIST, id, status, given.getValue("progress").jsonPrimitive.int, isNew, score)
+            send(sent, Dates(date("startedAt"), date("completedAt")))
             return { putJsonObject("SaveMediaListEntry") { put("id", id) } }
         }
         fun takeOff(id: Long): JsonObjectBuilder.() -> Unit {
@@ -279,10 +297,15 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         put("scoreRaw", entry.score)
         put("progress", entry.progress)
         put("private", false)
-        put("startedAt", JsonNull)
-        put("completedAt", JsonNull)
+        put("startedAt", parts(entry.dates.start))
+        put("completedAt", parts(entry.dates.end))
         put("media", media(comics.first { it.anilist == entry.id }))
     }
+
+    /** A year alone has no month and no day. */
+    private fun parts(date: String?): JsonElement = date?.split('-')?.map { it.toInt() }?.let { parts ->
+        buildJsonObject { listOf("year", "month", "day").forEachIndexed { at, name -> put(name, parts.getOrNull(at)) } }
+    } ?: JsonNull
 
     private fun myAnimeList(request: RecordedRequest): JsonElement? {
         // /v2/manga/<id> or /v2/manga/<id>/my_list_status
@@ -297,7 +320,8 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             val progress = form.queryParameter("num_chapters_read")!!.toInt()
             val score = form.queryParameter("score")!!.toDouble().toInt()
             val isNew = entry(MYANIMELIST, comic.myanimelist) == null
-            send(Sent(MYANIMELIST, comic.myanimelist, form.queryParameter("status")!!, progress, isNew, score))
+            val sent = Sent(MYANIMELIST, comic.myanimelist, form.queryParameter("status")!!, progress, isNew, score)
+            send(sent, Dates(form.queryParameter("start_date"), form.queryParameter("finish_date")))
             return status(comic)
         }
         return buildJsonObject {
@@ -319,8 +343,8 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             put("status", entry.status)
             put("num_chapters_read", entry.progress)
             put("score", entry.score)
-            put("start_date", JsonNull)
-            put("finish_date", JsonNull)
+            put("start_date", entry.dates.start)
+            put("finish_date", entry.dates.end)
         }
     }
 
@@ -329,11 +353,16 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val last = sent.lastOrNull { it.site == site && it.id == id }
         if (last != null) return last.takeUnless { it.isGone }
         val isAniList = site == ANILIST
-        val listed = comics.find { (if (isAniList) it.anilist else it.myanimelist) == id }?.listed ?: return null
-        return Sent(site, id, if (isAniList) "CURRENT" else "reading", listed, isNew = false)
+        val comic = comics.find { (if (isAniList) it.anilist else it.myanimelist) == id } ?: return null
+        return Sent(site, id, if (isAniList) "CURRENT" else "reading", comic.listed ?: return null, isNew = false)
+            .also { it.dates = Dates(comic.started, comic.finished) }
     }
 
-    private fun send(what: Sent) {
+    /** A date that isn't [given] stays, an empty one is taken away. */
+    private fun send(what: Sent, given: Dates = Dates()) {
+        val was = entry(what.site, what.id)?.dates ?: Dates()
+        what.given = given
+        what.dates = Dates((given.start ?: was.start)?.ifEmpty { null }, (given.end ?: was.end)?.ifEmpty { null })
         sent += what
         file.appendText(Json.encodeToString(what) + "\n")
     }
@@ -363,7 +392,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
         /** One dot. */
         private val PAGE = Base64.decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOYsGDDfwAGhALgwaQy5AAAAABJRU5ErkJggg==",
         )
         private val LOCAL = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     }

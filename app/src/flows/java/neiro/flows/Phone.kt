@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.runner.lifecycle.ApplicationLifecycleCallback
 import androidx.test.runner.lifecycle.ApplicationLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.ApplicationStage
@@ -37,6 +39,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
@@ -48,6 +51,12 @@ import kotlin.time.Duration.Companion.seconds
 internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boolean) {
     val clock = AppClock { sites.calls }
     val start: Duration = clock.now
+
+    /** How long the phone is off after this part. */
+    var isOffFor = Duration.ZERO
+
+    /** For what a flow is to know after a restart. */
+    val notes = folder
     val home = Home(File(folder, "phone"))
     private val app: Application
 
@@ -90,9 +99,16 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         }
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
+        startAppLifecycle(app)
         ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)
         connect(app, !offline.exists())
+    }
+
+    /** What tells whether the app is seen. On a phone androidx starts it from the manifest. */
+    private fun startAppLifecycle(app: Application) {
+        val _ = ProcessLifecycleOwner::class.java.declaredMethods.first { it.name.startsWith("attach") }
+            .apply { isAccessible = true }.invoke(ProcessLifecycleOwner.get(), app)
     }
 
     fun tap(words: String) = finger.tap(words)
@@ -118,11 +134,15 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     }
 
     /** The user leaves the app and comes back by a notification or shortcut with [action]. */
-    fun comeBy(action: String) {
+    fun comeBy(action: String) = leave { val _ = window.newIntent(Intent(action)) }
+
+    /** The user leaves the app for [time] and comes back; [meanwhile] at the end of it. */
+    fun leave(time: Duration = 1.seconds, meanwhile: () -> Unit) {
         finger.leave()
         val _ = window.pause().stop()
-        clock.pass(1.seconds)
-        val _ = window.newIntent(Intent(action)).restart().start().resume()
+        clock.pass(time)
+        meanwhile()
+        val _ = window.restart().start().resume()
         // A slow phone gives the window the focus only then
         clock.pass(1.seconds)
         finger.screen()
@@ -133,20 +153,25 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     fun write(text: String) = finger.write(text)
     fun says(words: String) = finger.says(words)
     fun height(words: String) = finger.height(words)
+    fun drag(by: Float, meanwhile: () -> Unit) = finger.drag(by, meanwhile)
+
+    /** Where those of [titles] that are in sight begin, in the order they are read in. */
+    fun places(titles: List<String>): List<Pair<String, Offset>> = titles.filter(::says)
+        .map { it to finger.corner(it) }.sortedWith(compareBy({ it.second.y }, { it.second.x }))
 
     /** The screen opened over the app since this was last asked. */
     fun opened(): String? = shadowOf(app).nextStartedActivity?.component?.className
 
-    /** The phone loses its connection, or has it again. */
-    fun connect(isOnline: Boolean) {
+    /** The phone loses its connection, or has it again; not [isUsable] is one that leads nowhere yet. */
+    fun connect(isOnline: Boolean, isUsable: Boolean = isOnline) {
         if (isOnline) offline.delete() else offline.createNewFile()
-        connect(app, isOnline)
+        connect(app, isOnline, isUsable)
         clock.settle()
     }
 
-    private fun connect(app: Application, isOnline: Boolean) {
-        sites.isOnline = isOnline
-        Shadow.extract<PhoneNetwork>(app.connectivityManager).connect(isOnline)
+    private fun connect(app: Application, isOnline: Boolean, isUsable: Boolean = isOnline) {
+        sites.isOnline = isUsable
+        Shadow.extract<PhoneNetwork>(app.connectivityManager).connect(isOnline, isUsable)
     }
 
     /** Has the library updated: [chapters] of the series at [url] are new. */
@@ -188,6 +213,15 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         )
     }
 
+    /** As [read], up to its end. */
+    fun readThrough(chapter: Long) {
+        val _ = runBlocking {
+            app.metroGraph<NotOnSourceGraph>().chapterRepository.update(ChapterUpdate(chapter) { read = true })
+        }
+        read(chapter)
+        clock.settle()
+    }
+
     /** Logs in to AniList, as its page does once the user is back from there. */
     fun logIn(token: String = "token") {
         see("Library")
@@ -211,7 +245,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         const val FOLDER = "${BuildConfig.APPLICATION_ID}-dataDir"
 
         private const val CHAPTERS = "${BuildConfig.APPLICATION_ID}.NotificationReceiver.EXTRA_CHAPTER_URL"
-        private val NOISE = setOf("OverlayConfig", "PackageInfo", "RealImageLoader", "WindowOnBackDispatcher")
+        private val NOISE = setOf("OverlayConfig", "PackageInfo", "WindowOnBackDispatcher")
 
         /** The app's time starts at the real one, or after what the part before it came to. */
         fun setClock(folder: File) {
