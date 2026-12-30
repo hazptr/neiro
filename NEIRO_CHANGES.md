@@ -5,19 +5,27 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
-## Next 21
+## Next 22
 ### Changed
-- Material look: menus are lighter in most dark themes, so they stand out from the page or sheet under them.
 - Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
 
 ### Fixed
 - Downloads: chapters or series with the same name no longer show, replace or delete each other's files.
 - Downloads: a chapter the source renames keeps its download, also when another one has its old name.
-- Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
-- Migrate: one that couldn't change the library after moving the downloads is finished at the next start.
 - Downloads: a folder that wrongly reads as empty no longer costs chapters the source dropped, or their read marks.
-- Downloaded chapters no longer show as not downloaded, or disappear with their read marks, when the storage fails to answer for a moment.
-- Migrating: an error or closing the app half way no longer leaves half of it.
+- Migrating: when the library couldn't be changed after the downloads moved, the next start finishes it.
+
+## Next 21
+### Changed
+- Line look: a new logo with a smoother line, in the app icon, the launch, About and notifications.
+- Line look: when the app opens, the logo's line runs out to both edges of the screen.
+- Material look: menus are lighter in most dark themes, so they stand out from the page or sheet under them.
+
+### Fixed
+- Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
+- Downloaded chapters no longer show as not downloaded when the storage fails to answer for a moment.
+- Migrating: read marks, categories and trackers move together or not at all.
+- Migrating: if the app closes while downloads move, it says what is left, and migrating again finishes it.
 - Migrating: when it doesn't work, it says so.
 - Migrating: a series you kept off a tracker or private stays so.
 - Extensions that move your series to a new source: your tracking choices come along, and one series that fails no longer holds up the rest.

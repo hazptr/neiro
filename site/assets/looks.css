@@ -11,7 +11,7 @@
     --bg: light-dark(#f5f8f7, #101615); --ink: light-dark(#14211f, #e9f0ee); --mid: light-dark(#4e605c, #9dafab);
     --panel: light-dark(#e4ecea, #1a2321); --rule: light-dark(#97a19f, #6b7573); --accent: light-dark(#00796b, #5fd3c0);
     --text: 450 17px/1.55 Line, sans-serif; --title: 750 clamp(30px, 3.4vw, 44px)/1.1 Line, sans-serif; --head: 700 20px/1.25 Line, sans-serif;
-    --round: 26px; --word: url(svg/swell/wordmark-on-tile.svg); --word-box: 215.6 / 74; --mark: none;
+    --round: 26px; --word: url(svg/swell/wordmark-on-tile.svg); --word-box: 199.5 / 65.2; --mark: none;
 }
 :root:has(#look-cut:checked) {
     --bg: light-dark(#fff, #131517); --ink: light-dark(#15181a, #f0f2f2); --mid: light-dark(#565e62, #a2aaae);

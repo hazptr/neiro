@@ -403,8 +403,7 @@ class MainActivity : BaseActivity() {
             val elapsed = startTime.elapsedNow()
             elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
         }
-        setSplashScreenExitAnimation(splashScreen)
-        neiro.app.NeiroSplash.letBrushFinish(this, splashScreen)
+        setSplashScreenExitAnimation(neiro.app.NeiroSplash.letBrushFinish(this, splashScreen))
 
         if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
             lifecycleScope.launch { chapterCache.clear() }

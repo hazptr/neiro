@@ -31,7 +31,7 @@
                 return;
             }
             /* The small mark grows into the large one, whose lines run on */
-            const grow = name === 'cut' && innerWidth > 999 ? 1.19 : 1;
+            const grow = { swell: 1.38, cut: innerWidth > 999 ? 1.19 : 1 }[name] ?? 1;
             root.classList.remove('playing');
             show.svg.animate(
                 [

@@ -16,7 +16,7 @@
     <color name="neiro_splash_line_background">#F5F8F7</color>
     <color name="neiro_splash_cut_background">#FFFFFF</color>
     <color name="neiro_splash_material_background">#FAF8FF</color>
-    <integer name="neiro_splash_line_duration">725</integer>
+    <integer name="neiro_splash_line_duration">500</integer>
     <integer name="neiro_splash_cut_duration">815</integer>
     <integer name="neiro_splash_material_duration">800</integer>
 </resources>
