@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import neiro.downloads.ChapterAddress
 import neiro.downloads.FileEntry
 import neiro.downloads.KeptChapterBackup
+import neiro.downloads.withoutCbz
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -163,5 +164,21 @@ class ReviewTest {
         now.index.rebuild()
         now.downloaded(OLD) shouldBe emptySet()
         now.downloaded(NEW) shouldBe setOf(21L)
+    }
+
+    @Test
+    fun `of an archive beside its folder the one that stays is still its chapter's`() = pinned {
+        one()
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(21, NEW, 1)
+        now.download(11)
+        val name = storage.names(OLD_FOLDER).single()
+        storage.putFile(OLD_FOLDER, "$name.cbz", "of 11".toByteArray())
+        now.index.rebuild()
+        now.migrate(OLD, NEW)
+        now.downloaded(NEW) shouldBe setOf(21L)
+        val left = storage.names(OLD_FOLDER).single { it.withoutCbz == name }
+        now.provider.neiroIndex.folder("northwind (en)/ember peak")[left]?.chapter?.series shouldBe now.manga(OLD).url
     }
 }

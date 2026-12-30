@@ -129,6 +129,8 @@ internal class DownloadMoves(
         val entries: List<MoveEntry>,
         val entryOf: List<Int?>,
         val fs: MoveFs,
+        /** What the origin folder had. */
+        val names: Set<String>,
     )
 
     /**
@@ -172,13 +174,12 @@ internal class DownloadMoves(
         val settled = finish(open, resync)
         plan.entryOf.forEachIndexed { i, entry -> if (entry != null && entry >= 0) result[i] = settled.outcomes[entry] }
         if (!keep) {
-            val (gone, left) = files.indices.partition {
-                result[it] == Outcome.PLACED && plan.entryOf[it] != IN_PLACE
-            }
+            val gone = files.indices.filter { result[it] == Outcome.PLACED && plan.entryOf[it] != IN_PLACE }
+                .mapTo(HashSet()) { files[it].original }
             // An archive and a folder have one name, and within one folder another may have it now
-            val still = left.map { files[it].original } + named.filter { origin.ref == target.ref }.map { it.name }
+            val still = plan.names - gone + named.filter { origin.ref == target.ref }.map { it.name }
             val names = still.mapTo(HashSet(), ::collisionKey)
-            owners.write(origin.ref, emptyList(), gone.map { files[it].original }.filter { collisionKey(it) !in names })
+            owners.write(origin.ref, emptyList(), gone.filter { collisionKey(it) !in names })
         }
         return result
     }
@@ -308,7 +309,7 @@ internal class DownloadMoves(
             entries += entry
             entries.size - 1
         }
-        return Plan(mode, origin, target, entries, entryOf, fs)
+        return Plan(mode, origin, target, entries, entryOf, fs, nodes.keys)
     }
 
     /**
