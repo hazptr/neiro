@@ -113,7 +113,15 @@ class DownloadFiles(
             ),
         )
 
-    internal val moves = DownloadMoves(fs, DbOpenJournals(db), MigratedRows::addRows, ends, MatchedRows::match, locals)
+    internal val moves = DownloadMoves(
+        fs,
+        DbOpenJournals(db),
+        MigratedRows::addRows,
+        ends,
+        MatchedRows::match,
+        locals,
+        awaitSources = { val _ = sourceManager.getOnlineSources() },
+    )
 
     /** The refs of the folders the running recoveries look at, by uri, for [chapterNames]. */
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, FolderRef>()
@@ -268,9 +276,6 @@ class DownloadFiles(
     }
 
     private suspend fun sweep() {
-        // Rows of a move whose record was lost ask for their source inside a transaction: the sources load by the
-        // database's stores, so they are there before
-        val _ = sourceManager.getOnlineSources()
         // Open journals first, each with both its folders, wherever they are
         moves.openJournals().forEach { entry ->
             withFolders(listOf(entry.origin, entry.target)) {

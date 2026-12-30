@@ -32,11 +32,11 @@ class MigrationCarriesTest {
     }
 
     /** Kills the app at the storage's change [at] of a Migrate, and starts it again; whether it got that far. */
-    private suspend fun PinnedApp.killedAt(at: Int): Boolean {
+    private suspend fun PinnedApp.killedAt(at: Int, sourcesLoad: Boolean = true): Boolean {
         storage.crashAt = storage.ops + at
         now.migrate(OLD, NEW)
         val isKilled = storage.ops > storage.crashAt
-        restart()
+        restart(sourcesLoad)
         return isKilled
     }
 
@@ -80,6 +80,13 @@ class MigrationCarriesTest {
             now.manga(NEW).favorite shouldBe true
             LOCKED.forEach { (name, value) -> now.settings.get(SeriesKey.of(now.manga(NEW)), name) shouldBe value }
         }
+
+    @Test
+    fun `a Migrate is finished after a kill without the sources`() = pinned {
+        prepare()
+        killedAt(7, sourcesLoad = false) shouldBe true
+        now.manga(NEW).favorite shouldBe true
+    }
 
     @Test
     fun `a move whose record is lost is finished before the sources are there`() = pinned {

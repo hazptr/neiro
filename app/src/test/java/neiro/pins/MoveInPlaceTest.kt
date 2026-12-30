@@ -131,6 +131,27 @@ class MoveInPlaceTest {
     }
 
     @Test
+    fun `the queue goes on under the title the new source gives`() = pinned {
+        prepare()
+        now.library.updateMangaTitles.set(true)
+        now.queue(13)
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, there, title = "Lantern Bay")
+        now.manga(OLD).title shouldBe "Lantern Bay"
+        now.downloads.queueState.value.map { it.source.id to it.manga.title } shouldBe
+            listOf(NEW_SOURCE to "Lantern Bay")
+    }
+
+    @Test
+    fun `a chapter that has just finished isn't queued again`() = pinned {
+        prepare()
+        now.queue(12, 13)
+        val done = now.downloads.queueState.value.first().apply { status = Download.State.DOWNLOADED }
+        move()
+        // Its own job takes that one out
+        now.downloads.queueState.value.map { it === done } shouldBe listOf(true, false)
+    }
+
+    @Test
     fun `what waits to be deleted is deleted in the old source's folder, after a restart too`() {
         listOf(false, true).forEach { restarts ->
             pinned {

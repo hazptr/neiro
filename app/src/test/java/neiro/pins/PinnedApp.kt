@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -41,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -163,6 +165,9 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
     /** Whether the app dies when it is to change the library, before anything of that is written. */
     var diesAtLibraryChange = false
 
+    /** Whether this run's extensions, once asked for, ever finish loading. */
+    private var sourcesLoad = true
+
     /** The storage has killed the app: what the code still does with the error isn't written. */
     private val isKilled get() = storage.ops > storage.crashAt
 
@@ -218,6 +223,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
 
         /** The extensions, which the app loads by the stores in its database. */
         private val loaded = scope.async(start = CoroutineStart.LAZY) {
+            if (!sourcesLoad) awaitCancellation()
             data.db.query("SELECT 1 FROM extension_store") { }
             sites
         }
@@ -283,7 +289,15 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         ).apply {
             val fs = CheckedMoveFs(storage)
             put("fs", fs)
-            put("moves", DownloadMoves(fs, DbOpenJournals(data.db), MigratedRows::addRows, ends, MatchedRows::match))
+            val moves = DownloadMoves(
+                fs,
+                DbOpenJournals(data.db),
+                MigratedRows::addRows,
+                ends,
+                MatchedRows::match,
+                awaitSources = { val _ = sourceManager.getOnlineSources() },
+            )
+            put("moves", moves)
             put("legacy", LegacyLeftovers(fs) { null })
         }
         private val moveDownloads = MoveDownloadsToTarget(
@@ -473,11 +487,15 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             settings.flush()
         }
 
-        /** A source migrator of the source [to] has [ids] at [url] there. */
-        suspend fun sourceMigrates(ids: List<Long>, to: Long, url: String) {
+        /** A source migrator of the source [to] has [ids] at [url] there, called [title] unless null. */
+        suspend fun sourceMigrates(ids: List<Long>, to: Long, url: String, title: String? = null) {
             val resolved = ids.map { id -> manga(id).let { Resolved(id, it.source, it.url, url) } }
             val held = mangas.getMangaByUrlAndSourceId(url, to)?.id
-            merger.apply(planMigration(to, resolved) { held }, sites.getValue(to), emptyMap())
+            val details = title?.let { called ->
+                val given = SManga.create().also { it.url = url }.also { it.title = called }
+                ids.associateWith { given }
+            }
+            merger.apply(planMigration(to, resolved) { held }, sites.getValue(to), details.orEmpty())
             settings.flush()
         }
 
@@ -569,10 +587,11 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
     }
 
     /** The app is killed, and started again with what is on the phone; what a move left is put right. */
-    suspend fun restart() {
+    suspend fun restart(sourcesLoad: Boolean = true) {
         now.scope.coroutineContext.job.cancelAndJoin()
         storage.crashAt = Int.MAX_VALUE
         diesAtLibraryChange = false
+        this.sourcesLoad = sourcesLoad
         now = Run()
         // Nothing has read the series settings or the sources yet. A sweep that waits for the database it holds never ends
         isStuck = withTimeoutOrNull(10.seconds) { now.files.awaitSweep() } == null

@@ -490,14 +490,14 @@ class DownloadsExplorer(
     val deleting: StateFlow<Set<ExplorerEntry>> = _deleting.asStateFlow()
 
     /**
-     * Delete: each selection's files, under its folder's lock; a whole series only the chapters it listed, so a
-     * download that came after stays. A folder holding nothing but the listed chapters goes in one storage call (each
+     * Delete: each selection's files, under its folder's lock; a whole series only the chapters it listed, so one that
+     * finished downloading after that stays. The chapters leave the download queue, with a whole series all of it that
+     * is queued. A folder holding nothing but the listed chapters goes in one storage call (each
      * delete call makes the storage rescan, so one per folder beats one per chapter), others an entry at a time, a few
      * side by side as moves run. A database series' chapters go as the app's own delete deletes them (its kept and
      * unmatched rows with their files, never a listed chapter's row), without Mihon's bookmark and category hold-back:
-     * the user picked them. They leave the download queue, and with a whole series all it has there, as in the app's
-     * deletes. Files no chapter finds, and folders without a database series, are deleted by name. A
-     * whole series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
+     * the user picked them. Files no chapter finds, and folders without a database series, are deleted by name. A whole
+     * series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
      * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed.
      */
     suspend fun delete(selections: List<ExplorerSelection>) {

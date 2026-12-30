@@ -247,6 +247,17 @@ class DeleteDownloadsTest {
     }
 
     @Test
+    fun `a file that can't be deleted is still shown as downloaded when its folder can't be listed`() = pinned {
+        prepare()
+        now.index.awaitIndex()
+        storage.deleteFails = { it == two }
+        storage.failList[OLD_FOLDER] = 100
+        now.deleteFromSeries(OLD, 11, 12)
+        storage.failList.clear()
+        downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
+    }
+
+    @Test
     fun `one not on the source whose file can't be deleted stays with all it has`() {
         lateinit var file: String
         both(

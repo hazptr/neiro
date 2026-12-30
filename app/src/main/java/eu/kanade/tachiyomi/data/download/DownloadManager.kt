@@ -334,7 +334,9 @@ class DownloadManager(
         if (queueState.value.none { it.manga.id in series }) return
         downloader.updateQueue { queue ->
             queue.map { old ->
-                series[old.manga.id]?.let { Download(source, it, old.chapter).apply { status = old.status } } ?: old
+                // One that has just finished is taken out by its own job
+                val manga = series[old.manga.id]?.takeIf { old.status != Download.State.DOWNLOADED }
+                manga?.let { Download(source, it, old.chapter).apply { status = old.status } } ?: old
             }
         }
     }
@@ -358,10 +360,10 @@ class DownloadManager(
 
             val kept = neiro.downloads.NotOnSource.keptDeletes(manga, source, filteredChapters, provider)
             val (mangaDir, chapterDirs) = kept.dirs ?: provider.findChapterDirs(filteredChapters, manga, source)
-            val left = mangaDir.takeIf { chapterDirs.count { !it.delete() } > 0 }
+            val left = chapterDirs.filterNot { it.delete() || !it.exists() }
             cache.removeChapters(filteredChapters, manga)
             neiro.downloads.NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
-            left?.let { neiro.migration.DownloadFolders.left(it, manga, cache) }
+            mangaDir?.let { neiro.migration.DownloadFolders.left(left, it, manga, cache) }
 
             // Delete manga directory if empty
             if (mangaDir?.listFiles()?.isEmpty() == true) {
@@ -387,7 +389,7 @@ class DownloadManager(
             val left = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
             cache.removeManga(manga)
             kept?.let { neiro.downloads.NotOnSource.onDownloadsDeleted(manga, it, cache::addChapter) }
-            left?.let { neiro.migration.DownloadFolders.left(it, manga, cache) }
+            left?.let { neiro.migration.DownloadFolders.left(it.listFiles().orEmpty().toList(), it, manga, cache) }
 
             // Delete source directory if empty
             val sourceDir = provider.findSourceDir(source)

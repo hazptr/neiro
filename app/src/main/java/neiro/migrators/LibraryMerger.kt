@@ -79,9 +79,6 @@ class LibraryMerger(
         store.move(target.id, moved.associate { it.keeperId to it.url })
         // Before the rest, which may fail
         sayLeft(left)
-        if (target is HttpSource) {
-            downloadManager.moveQueued(moved.map { mangaRepository.getMangaById(it.keeperId) }, target)
-        }
         for (group in plan.groups) {
             val keeper = mangaRepository.getMangaById(group.keeperId)
             results[group.detailsFrom]?.let { updateDetails(keeper, it) }
@@ -94,6 +91,10 @@ class LibraryMerger(
                     target,
                 )
             }
+        }
+        // Last, as it starts what is queued again: the folder takes the title the series has now
+        if (target is HttpSource) {
+            downloadManager.moveQueued(moved.map { mangaRepository.getMangaById(it.keeperId) }, target)
         }
     }
 

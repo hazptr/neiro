@@ -67,8 +67,8 @@ object DownloadFolders {
         ) { withContext(context, block) }
     }
 
-    /** [cache] has again what a delete left in [dir], [manga]'s folder, by the names its renewal gives. */
-    suspend fun left(dir: UniFile, manga: Manga, cache: DownloadCache) = dir.listFiles().orEmpty().forEach { file ->
+    /** [cache] has again the [files] a delete left in [dir], [manga]'s folder, by the names its renewal gives. */
+    suspend fun left(files: List<UniFile>, dir: UniFile, manga: Manga, cache: DownloadCache) = files.forEach { file ->
         val name = file.name?.takeUnless { it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX) }
         if (name != null && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
     }
