@@ -8,9 +8,6 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.chapters.LockedFilterPreferences
@@ -152,15 +149,3 @@ internal fun PreferenceStore.groupList(key: String): Preference<List<String>> = 
     serializer = GroupListFormat::encode,
     deserializer = GroupListFormat::decode,
 )
-
-internal object GroupListFormat {
-    private val serializer = ListSerializer(String.serializer())
-
-    fun encode(groups: List<String>): String = Json.encodeToString(serializer, groups)
-
-    fun decode(text: String): List<String> = try {
-        Json.decodeFromString(serializer, text)
-    } catch (_: IllegalArgumentException) {
-        emptyList()
-    }
-}

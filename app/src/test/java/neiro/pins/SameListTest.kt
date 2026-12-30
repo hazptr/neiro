@@ -145,15 +145,4 @@ class SameListTest {
             }
         }
     }
-
-    @Test
-    fun `the badge counts uploads of one number once, however it is written`() = pinned {
-        source(1, "Northwind")
-        series(OLD, 1)
-        val uploads = listOf("5" to "Alpha", "5.0" to "Beta").map { (number, group) ->
-            Chapter.create().copy(mangaId = OLD, url = "/$number", number = number, scanlators = listOf(group))
-        }
-        now.chapters.updateFromRemote(emptyList(), uploads, emptyList()).size shouldBe 2
-        now.counts.visible(now.libraryManga.await()).single().totalChapters shouldBe 1
-    }
 }

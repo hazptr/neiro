@@ -90,7 +90,7 @@ After the merge:
   built for one Kotlin version: when Mihon raises Kotlin, raise `detekt` in `gradle/neiro.versions.toml` too. `:strict` is a line in `settings.gradle.kts`.
 - **Android lint:** `./gradlew neiroLint` fails on calls in Neiro's own code that older Androids don't have (`neiroLintChecks` at the end of
   `app/build.gradle.kts`). It runs over the whole app and takes minutes, so it is a step of its own in **Strict checks**.
-- **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, `:neiro:testing` what tests share
+- **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, what counts and lists them and where the series stands, `:neiro:testing` what tests share
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.

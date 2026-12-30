@@ -26,15 +26,12 @@ import mihon.data.cache.ChapterCache
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.bgm.ChapterAudioSupport
 import neiro.downloads.SeriesFiles
-import neiro.uploads.isReadable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import kotlin.time.Instant
 
 /** What a [LiveSeries] loads with. */
 @Inject
@@ -149,26 +146,3 @@ class LiveSeries(private val mangaId: Long, private val source: Source, private 
         readerChapter = null
     }
 }
-
-/** The first of [chapters] that isn't sold, as far as its source says; when all are, the first. */
-internal fun firstFree(chapters: List<Chapter>, now: Instant): Chapter? =
-    chapters.firstOrNull { !it.isSold(now) } ?: chapters.firstOrNull()
-
-/** Whether its source says that it can't be read for free, or not yet. */
-internal fun Chapter.isSold(now: Instant): Boolean =
-    !isReadable(now) || (contentAccess == ContentAccess.Open && SOLD_MARKS.any { it in name })
-
-/**
- * What extensions put in the name of a chapter that is sold, not free yet or gone, when they have no field for it: a
- * lock, banknotes, an hourglass, clocks and no entry signs.
- */
-private val SOLD_MARKS = listOf(
-    "\uD83D\uDD12",
-    "\uD83D\uDCB4",
-    "\uD83D\uDCB5",
-    "\u23F3",
-    "\uD83D\uDD50",
-    "\uD83D\uDD51",
-    "\uD83D\uDEAB",
-    "\u26D4",
-)
