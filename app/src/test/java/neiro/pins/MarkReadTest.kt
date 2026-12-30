@@ -153,6 +153,18 @@ class MarkReadTest {
         }
 
     @Test
+    fun `it is written before a download goes, so a phone that stops there forgets nothing`() = both(
+        before = {
+            storage.deleteFails = {
+                runBlocking { data.column("SELECT id FROM chapter WHERE user_read = 1") } shouldBe listOf("11", "12")
+                false
+            }
+        },
+    ) {
+        storage.names(OLD_FOLDER) shouldBe listOf("Lantern_Chapter 2", "Chapter 3")
+    }
+
+    @Test
     fun `a chapter below what the tracker has is not told`() = both(
         longArrayOf(11),
         before = { now.tracks.upsert(Track(0, OLD, 2, 500, null, "", 2.0, 0, 1, 0.0, "", null, null, false)) },
