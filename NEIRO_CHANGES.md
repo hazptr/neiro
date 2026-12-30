@@ -15,8 +15,9 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ### Fixed
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
-- Downloaded chapters no longer show as not downloaded, or disappear with their read marks, when the storage fails to answer for a moment.
-- Migrating: an error or closing the app half way no longer leaves half of it.
+- Downloaded chapters no longer show as not downloaded when the storage fails to answer for a moment.
+- Migrating: read marks, categories and trackers move together or not at all.
+- Migrating: if the app closes while downloads move, it says what is left, and migrating again finishes it.
 - Migrating: when it doesn't work, it says so.
 - Migrating: a series you kept off a tracker or private stays so.
 - Extensions that move your series to a new source: your tracking choices come along, and one series that fails no longer holds up the rest.
