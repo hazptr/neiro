@@ -319,7 +319,7 @@ internal fun LibraryViewList(
 private fun TrayRows.staysInSight(items: List<LibraryItem>, open: Long? = null) {
     val seen = shown.filter { it.key is Long }
     val sorted = items.map { it.id }
-    val stays = HeldOrder.anchor(seen.map { it.key as Long }, sorted, open) ?: return
+    val stays = HeldOrder.anchor(seen.map { it.key as Long }, sorted, open, span) ?: return
     put(sorted.indexOf(stays), -seen.first { it.key == stays }.top)
 }
 
