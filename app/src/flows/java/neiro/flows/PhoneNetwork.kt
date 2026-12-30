@@ -13,7 +13,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowConnectivityManager
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
-/** Tells who starts listening how things are, as Android does and Robolectric doesn't: WorkManager waits for that. */
+/** Wi-Fi, or nothing. Tells who starts listening how things are, as Robolectric doesn't: WorkManager waits for that. */
 @Implements(ConnectivityManager::class)
 class PhoneNetwork : ShadowConnectivityManager() {
 
@@ -40,9 +40,26 @@ class PhoneNetwork : ShadowConnectivityManager() {
     }
 
     @Implementation
+    override fun getActiveNetwork(): Network? = if (isOnline) super.getActiveNetwork() else null
+
+    @Implementation
+    override fun getAllNetworks(): Array<Network> = listOfNotNull(activeNetwork).toTypedArray()
+
+    /** The phone loses its connection, or has it again. */
+    fun connect(isOnline: Boolean) {
+        if (isOnline == PhoneNetwork.isOnline) return
+        val network = super.getActiveNetwork()
+        PhoneNetwork.isOnline = isOnline
+        networkCallbacks.forEach { if (isOnline) tell(it, null) else it.onLost(network!!) }
+    }
+
+    @Implementation
     override fun getNetworkCapabilities(network: Network?): NetworkCapabilities? = WIFI
 
     private companion object {
+        @Volatile
+        var isOnline = true
+
         /** Hidden in Android, but every request asks for it. */
         const val NOT_VCN_MANAGED = 28
 

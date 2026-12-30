@@ -28,6 +28,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
+import okio.Buffer
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -37,21 +38,42 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.net.SocketFactory
+import kotlin.io.encoding.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** A comic as the sites know it, by its [id] on each. */
-class Comic(val title: String, val anilist: Long, val myanimelist: Long, val id: Long = anilist, val chapters: Int = 0)
+/**
+ * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]: how
+ * far it is read on the user's lists from the start. [readAgo]: when the user last read it.
+ */
+class Comic(
+    val title: String,
+    val anilist: Long,
+    val myanimelist: Long,
+    val id: Long = anilist,
+    val chapters: Int = 0,
+    val isNamed: Boolean = false,
+    val listed: Int? = null,
+    val readAgo: Duration? = null,
+)
 
 /**
- * All the web there is: MangaBaka, AniList and MyAnimeList, one server for them. The app's own client asks them, and any
+ * All the web there is: MangaBaka, AniList, MyAnimeList and the source's pages, one server for them. The app's own client asks them, and any
  * other site is unreachable. The user's lists there are what was [sent], kept in [file] while the app is dead.
  */
 internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     /** A change of the user's list on [site]. */
     @Serializable
-    data class Sent(val site: String, val id: Long, val status: String, val progress: Int, val isNew: Boolean)
+    data class Sent(
+        val site: String,
+        val id: Long,
+        val status: String,
+        val progress: Int,
+        val isNew: Boolean,
+        val score: Int = 0,
+        val isGone: Boolean = false,
+    )
 
     data class Asked(val host: String, val path: String, val at: Duration, val code: Int)
 
@@ -65,7 +87,21 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     /** Sites that can't be reached. */
     val gone: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The phone has a connection. */
+    @Volatile
+    var isOnline = true
+        set(value) {
+            field = value
+            client.connectionPool.evictAll()
+        }
+
     private val resting = ConcurrentHashMap<String, Duration>()
+
+    /** How long sites take to answer. */
+    val slow = ConcurrentHashMap<String, Duration>()
+
+    /** The source's chapters whose pages can't be had. */
+    val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val now get() = SystemClock.uptimeMillis().milliseconds
 
@@ -87,7 +123,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private lateinit var client: OkHttpClient
 
     /** Requests under way. */
-    val calls: Int get() = dispatcher?.run { runningCallsCount() + queuedCallsCount() } ?: 0
+    val calls: Int
+        get() = dispatcher?.run {
+            val running = runningCallsCount() - Waits.count
+            // Those in the queue wait for them
+            if (running == 0) 0 else running + queuedCallsCount()
+        } ?: 0
 
     private val dispatcher get() = if (::client.isInitialized) client.dispatcher else null
 
@@ -96,7 +137,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val trusted = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         client = network.client.newBuilder()
             .dns { host ->
-                if (host !in gone && host in ALL) return@dns listOf(LOCAL)
+                if (isOnline && host !in gone && host in ALL) return@dns listOf(LOCAL)
                 asked += Asked(host, "", now, 0)
                 throw UnknownHostException(host)
             }
@@ -118,11 +159,13 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     private fun answer(request: RecordedRequest): MockResponse {
         val host = request.url.host
+        slow[host]?.let(Waits::pass)
         val rest = resting[host]?.minus(now)?.takeIf { it.isPositive() }
         val answer = when (host.takeIf { rest == null }) {
             null -> null
             MANGABAKA -> mangaBaka(request)
             ANILIST -> aniList(request)
+            SHELF -> return page(request)
             else -> myAnimeList(request)
         }
         val code = when {
@@ -133,6 +176,13 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         asked += Asked(host, request.url.encodedPath, now, code)
         val headers = rest?.let { headersOf("Retry-After", "${it.inWholeSeconds}") } ?: headersOf()
         return MockResponse(code, headers, answer?.toString().orEmpty())
+    }
+
+    private fun page(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        val code = if (broken.any { path.startsWith("$it/") }) 404 else 200
+        asked += Asked(SHELF, path, now, code)
+        return MockResponse.Builder().code(code).addHeader("Content-Type", "image/png").body(Buffer().write(PAGE)).build()
     }
 
     private fun mangaBaka(request: RecordedRequest): JsonElement? {
@@ -157,12 +207,17 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     private fun aniList(request: RecordedRequest): JsonElement? {
         val body = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
-        val given = body.getValue("variables").jsonObject
+        val given = body["variables"]?.jsonObject.orEmpty()
         fun number(name: String) = given.getValue(name).jsonPrimitive.long
         fun send(id: Long, isNew: Boolean): JsonObjectBuilder.() -> Unit {
             val status = given.getValue("status").jsonPrimitive.contentOrNull!!
-            send(Sent(ANILIST, id, status, given.getValue("progress").jsonPrimitive.int, isNew))
+            val score = given["score"]?.jsonPrimitive?.int ?: 0
+            send(Sent(ANILIST, id, status, given.getValue("progress").jsonPrimitive.int, isNew, score))
             return { putJsonObject("SaveMediaListEntry") { put("id", id) } }
+        }
+        fun takeOff(id: Long): JsonObjectBuilder.() -> Unit {
+            send(entry(ANILIST, id)!!.copy(isGone = true))
+            return { putJsonObject("DeleteMediaListEntry") { put("deleted", true) } }
         }
         val data: JsonObjectBuilder.() -> Unit = when (body.getValue("operationName").jsonPrimitive.contentOrNull) {
             "AniListGetMangaDetails" -> {
@@ -174,6 +229,16 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             // The entry on the list has the comic's own number here
             "AniListAddManga" -> send(number("manga_id"), isNew = true)
             "AniListUpdateManga" -> send(number("library_id"), isNew = false)
+            "AniListDeleteManga" -> takeOff(number("library_id"))
+            "AniListGetCurrentUser" -> {
+                {
+                    putJsonObject("Viewer") {
+                        put("id", 7)
+                        put("name", "Reader")
+                        putJsonObject("mediaListOptions") { put("scoreFormat", "POINT_100") }
+                    }
+                }
+            }
             else -> return null
         }
         return buildJsonObject { putJsonObject("data", data) }
@@ -201,7 +266,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private fun listed(entry: Sent) = buildJsonObject {
         put("id", entry.id)
         put("status", entry.status)
-        put("scoreRaw", 0)
+        put("scoreRaw", entry.score)
         put("progress", entry.progress)
         put("private", false)
         put("startedAt", JsonNull)
@@ -213,11 +278,16 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         // /v2/manga/<id> or /v2/manga/<id>/my_list_status
         val id = request.url.pathSegments.getOrNull(2)?.toLongOrNull()
         val comic = comics.find { it.myanimelist == id } ?: return null
+        if (request.method == "DELETE") {
+            send(entry(MYANIMELIST, comic.myanimelist)!!.copy(isGone = true))
+            return buildJsonObject { }
+        }
         if (request.method == "PUT") {
             val form = "https://form.invalid/?${request.body!!.utf8()}".toHttpUrl()
             val progress = form.queryParameter("num_chapters_read")!!.toInt()
+            val score = form.queryParameter("score")!!.toDouble().toInt()
             val isNew = entry(MYANIMELIST, comic.myanimelist) == null
-            send(Sent(MYANIMELIST, comic.myanimelist, form.queryParameter("status")!!, progress, isNew))
+            send(Sent(MYANIMELIST, comic.myanimelist, form.queryParameter("status")!!, progress, isNew, score))
             return status(comic)
         }
         return buildJsonObject {
@@ -238,14 +308,20 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             put("is_rereading", false)
             put("status", entry.status)
             put("num_chapters_read", entry.progress)
-            put("score", 0)
+            put("score", entry.score)
             put("start_date", JsonNull)
             put("finish_date", JsonNull)
         }
     }
 
     /** How the user's list on [site] has the comic [id]. */
-    fun entry(site: String, id: Long): Sent? = sent.lastOrNull { it.site == site && it.id == id }
+    fun entry(site: String, id: Long): Sent? {
+        val last = sent.lastOrNull { it.site == site && it.id == id }
+        if (last != null) return last.takeUnless { it.isGone }
+        val isAniList = site == ANILIST
+        val listed = comics.find { (if (isAniList) it.anilist else it.myanimelist) == id }?.listed ?: return null
+        return Sent(site, id, if (isAniList) "CURRENT" else "reading", listed, isNew = false)
+    }
 
     private fun send(what: Sent) {
         sent += what
@@ -269,7 +345,13 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         const val MANGABAKA = "api.mangabaka.org"
         const val ANILIST = "graphql.anilist.co"
         const val MYANIMELIST = "api.myanimelist.net"
-        private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST)
+        const val SHELF = "shelf.invalid"
+        private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, SHELF)
+
+        /** One dot. */
+        private val PAGE = Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        )
         private val LOCAL = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     }
 }

@@ -23,15 +23,23 @@ internal class Home(private val folder: File) {
         set(appStateKey("onboarding_complete"), true)
         set(appStateKey("neiro_look"), look.name)
         set(appStateKey("last_version_code"), BuildConfig.VERSION_CODE)
+        // Packing them needs a library there is only for phones
+        set("save_chapter_as_cbz", false)
+        set("pref_download_only_over_wifi_key", false)
         ShelfSource.trusted.let { (key, value) -> set(key, value) }
     }
 
-    /** Logged in to AniList and MyAnimeList; [tracksLibrary] and [asksMangaBaka] are the answers to the two questions. */
-    fun isLoggedIn(tracksLibrary: Boolean, asksMangaBaka: Boolean) {
-        login(ANILIST, Json.encodeToString(ALOAuth("token")))
-        login(MYANIMELIST, Json.encodeToString(MALOAuth("again", "token", expiresIn = 1_000_000)))
-        set("pref_neiro_track_library", """{"$ANILIST":$tracksLibrary,"$MYANIMELIST":$tracksLibrary}""")
-        set("pref_neiro_match_mangabaka", asksMangaBaka)
+    /**
+     * Logged in to AniList and MyAnimeList, or those of them in [to]; [tracksLibrary] and [asksMangaBaka] are the answers
+     * to the two questions, null for one that wasn't asked.
+     */
+    fun isLoggedIn(tracksLibrary: Boolean?, asksMangaBaka: Boolean?, to: List<Long> = listOf(ANILIST, MYANIMELIST)) {
+        if (ANILIST in to) login(ANILIST, Json.encodeToString(ALOAuth("token")))
+        if (MYANIMELIST in to) {
+            login(MYANIMELIST, Json.encodeToString(MALOAuth("again", "token", expiresIn = 1_000_000)))
+        }
+        tracksLibrary?.let { set("pref_neiro_track_library", to.joinToString(",", "{", "}") { id -> "\"$id\":$it" }) }
+        asksMangaBaka?.let { set("pref_neiro_match_mangabaka", it) }
     }
 
     private fun login(tracker: Long, token: String) {
@@ -56,12 +64,29 @@ internal class Home(private val folder: File) {
     }
 
     /** Series in the library, from [ShelfSource], each with [chapters] of which [read] are read. */
-    fun library(vararg titles: String, chapters: Int = 5, read: Int = 3) = runBlocking {
-        TestDatabase(database.apply { parentFile!!.mkdirs() }).use { db ->
-            titles.forEachIndexed { at, title ->
+    fun library(vararg titles: String, chapters: Int = 5, read: Int = 3) =
+        library(titles.map { Comic(it, 0, 0) }, chapters, read)
+
+    fun library(comics: List<Comic>, chapters: Int = 5, read: Int = 3) = onDatabase { db ->
+        val now = System.currentTimeMillis()
+        db.database.transaction {
+            comics.forEachIndexed { at, comic ->
                 val id = at + 1L
+                val ids = """{"anilist":"${comic.anilist}","myanimelist":"${comic.myanimelist}"}"""
                 db.manga(id, "/$id", ShelfSource.ID, favorite = true)
-                db.exec("UPDATE manga SET remote_title = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?", title, id)
+                db.exec(
+                    """
+                    UPDATE manga SET remote_title = ?, remote_trackers = ?, remote_memo = CAST('{}' AS BLOB)
+                    WHERE id = ?
+                    """,
+                    comic.title,
+                    if (comic.isNamed) ids else "{}",
+                    id,
+                )
+                if (comic.listed != null) {
+                    track(db, id, ANILIST, comic.anilist, comic)
+                    track(db, id, MYANIMELIST, comic.myanimelist, comic)
+                }
                 (1..chapters).forEach { number ->
                     val chapter = id * 100 + number
                     db.chapter(chapter, id)
@@ -78,8 +103,34 @@ internal class Home(private val folder: File) {
                         chapter,
                     )
                 }
+                if (comic.readAgo != null) {
+                    db.exec(
+                        "INSERT INTO history(manga_id, chapter_id, read_at, read_duration) VALUES (?, ?, ?, 0)",
+                        id,
+                        id * 100 + read,
+                        now - comic.readAgo.inWholeMilliseconds,
+                    )
+                }
             }
         }
+    }
+
+    private suspend fun track(db: TestDatabase, series: Long, tracker: Long, entry: Long, comic: Comic) = db.exec(
+        """
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, library_id, title, last_chapter_read,
+            total_chapters, status, score)
+        VALUES (?, ?, ?, '', ?, ?, ?, 0, 1, 0)
+        """,
+        series,
+        tracker,
+        entry,
+        entry,
+        comic.title,
+        comic.listed,
+    )
+
+    fun onDatabase(block: suspend (TestDatabase) -> Unit) = runBlocking {
+        TestDatabase(database.apply { parentFile!!.mkdirs() }).use { block(it) }
     }
 
     /** What the database has for [sql]. */

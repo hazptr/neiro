@@ -28,7 +28,7 @@ class TrackAfterNoAnswerFlow : Flow() {
 
     override val parts = listOf<Phone.() -> Unit>({
         sites.reach(MANGABAKA, false)
-        openPage()
+        openPage("Moby-Dick")
         tap("Track")
         see("Couldn't reach MangaBaka")
 
@@ -47,17 +47,11 @@ class TrackAfterNoAnswerFlow : Flow() {
         clock.pass(5.minutes)
         assertSentOnce()
     }, {
-        openPage()
+        openPage("Moby-Dick")
         see("AniList, Reading")
         clock.pass(10.minutes)
         assertSentOnce()
     })
-
-    private fun Phone.openPage() {
-        tap("Library")
-        tap("Moby-Dick")
-        tap("Moby-Dick ›")
-    }
 
     private fun Phone.assertSentOnce() {
         assertEquals(lists, sites.sent.toSet())

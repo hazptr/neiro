@@ -7,6 +7,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.experimental.LazyApplication
+import org.robolectric.shadows.ShadowEnvironment
+import org.robolectric.shadows.ShadowStatFs
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
@@ -25,7 +27,7 @@ import kotlin.system.measureTimeMillis
 @Config(
     sdk = [37],
     qualifiers = "w411dp-h914dp-xhdpi",
-    shadows = [WallClock::class, PhoneNetwork::class, ExtensionClasses::class],
+    shadows = [WallClock::class, PhoneNetwork::class, ExtensionClasses::class, RateLimit::class],
     instrumentedPackages = ["kotlin.time"],
 )
 abstract class Flow {
@@ -51,6 +53,9 @@ abstract class Flow {
         }
         val place: Path = RuntimeEnvironment.getTempDirectory().createIfNotExists("place")
         Files.createSymbolicLink(place.resolveSibling(Phone.FOLDER), home.toPath())
+        val card = File(folder, "card").apply { mkdirs() }
+        ShadowEnvironment.setExternalStoragePublicDirectory(card.toPath())
+        ShadowStatFs.registerStats("/", DISK, DISK, DISK)
         val phone = Phone(folder, Sites(comics, File(folder, "sent")))
         val up = ManagementFactory.getRuntimeMXBean().uptime
         try {
@@ -74,5 +79,8 @@ abstract class Flow {
     internal companion object {
         /** `-Dneiro.flows.animated`: with the animations, which takes longer. */
         val IS_ANIMATED = System.getProperty("neiro.flows.animated") != null
+
+        /** 4 GB, in blocks. */
+        private const val DISK = 1_000_000
     }
 }

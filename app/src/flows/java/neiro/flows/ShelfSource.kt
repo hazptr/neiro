@@ -8,13 +8,13 @@ import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import android.os.Bundle
 import dalvik.system.DelegateLastClassLoader
-import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.source.online.HttpSource
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -22,6 +22,7 @@ import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
 import tachiyomi.core.common.preference.Preference.Companion.appStateKey
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Has an extension's classes come from the test: there is no APK, and the JVM has no loader for its own to ask first. */
@@ -35,31 +36,49 @@ class ExtensionClasses {
 }
 
 /** The source of the test's series. The app loads it from an installed extension, as any other. */
-class ShelfSource : Source {
+class ShelfSource : HttpSource() {
     override val id = ID
     override val name = "Shelf"
-    override val language = "en"
+    override val lang = "en"
+    override val baseUrl = "https://${Sites.SHELF}"
     override val supportsLatest = false
 
     override suspend fun getPopularManga(page: Int) = MangasPage(emptyList(), hasNextPage = false)
     override suspend fun getLatestUpdates(page: Int) = getPopularManga(page)
-    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = getPopularManga(page)
-    override suspend fun getPageList(chapter: SChapter): List<Page> = emptyList()
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) =
+        getPopularManga(page).also { asked += query }
 
-    /** What the app has already: this source names no trackers and has nothing new. */
+    override suspend fun getPageList(chapter: SChapter): List<Page> =
+        (0..1).map { Page(it, imageUrl = "$baseUrl${chapter.url}/$it.png") }
+
+    /** What the app has already, and what is [new]. */
     override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ): SMangaUpdate = SMangaUpdate(manga, chapters).also { asked += manga.url }
+    ): SMangaUpdate {
+        asked += manga.url
+        val came = new[manga.url].orEmpty().filter { number -> chapters.none { it.url == "${manga.url}/$number" } }
+        val chaptersNow = came.sortedDescending().map { number ->
+            SChapter.create().apply {
+                url = "${manga.url}/$number"
+                name = "Chapter $number"
+                chapter_number = number.toFloat()
+            }
+        }
+        return SMangaUpdate(manga, chaptersNow + chapters)
+    }
 
     companion object {
         const val ID = 4_711L
         private const val PACKAGE = "neiro.flows.shelf"
         private const val SIGNATURE = "5e1f"
 
-        /** The series whose details or chapters were asked for, each time. */
+        /** Chapters it has by now that weren't in the library at first, by the series' address. */
+        val new = ConcurrentHashMap<String, List<Int>>()
+
+        /** The series whose details or chapters were asked for, each time, and the words searched for. */
         val asked = CopyOnWriteArrayList<String>()
 
         /** The setting by which the user trusts it. */

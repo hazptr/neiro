@@ -80,7 +80,8 @@ internal class AppClock(private val calls: () -> Int) {
     /** What is still at work, by its own count: whether a thread was only just woken can't be seen from outside. */
     private fun busy(): String? {
         val coroutines = (Dispatchers.Default as ExecutorCoroutineDispatcher).executor.toString()
-        if (BUSY.containsMatchIn(coroutines)) return coroutines
+        val blocking = BLOCKING.find(coroutines)!!.groupValues[1].toInt()
+        if (BUSY.containsMatchIn(coroutines) || blocking > Waits.coroutines) return coroutines
         if (workers.activeCount > 0 || workers.queue.isNotEmpty()) return "$workers"
         if (calls() > 0) return "${calls()} requests"
         return otherThread()?.let { "${it.name}\n${it.stackTrace.joinToString("\n")}" }
@@ -95,7 +96,8 @@ internal class AppClock(private val calls: () -> Int) {
     }
 
     private companion object {
-        val BUSY = Regex("(CPUs acquired|blocking tasks|queue size) = [1-9]")
+        val BUSY = Regex("(CPUs acquired|queue size) = [1-9]")
+        val BLOCKING = Regex("blocking tasks = (\\d+)")
         val WORKING = setOf(Thread.State.RUNNABLE, Thread.State.BLOCKED)
 
         /** Those that are counted, and the server's and OkHttp's, which stand at their sockets. */
