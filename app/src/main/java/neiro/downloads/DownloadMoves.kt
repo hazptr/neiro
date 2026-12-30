@@ -585,6 +585,7 @@ internal class DownloadMoves(
         throw e
     } catch (e: Exception) {
         logcat(LogPriority.ERROR, e) { "Couldn't end the migration of journal ${entry.id}" }
+        end.run?.failure = e
         false
     }
 

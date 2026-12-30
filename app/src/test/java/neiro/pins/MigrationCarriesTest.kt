@@ -4,16 +4,20 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import neiro.downloads.Crash
 import neiro.library.SeriesKey
 import neiro.migration.MigrationRun
+import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport.encodeSet
 import neiro.track.AutoTracking.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.track.model.Track
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * What a series brings along to its row at another source: by Migrate, by Copy, by a Migrate the app was killed in and
@@ -332,6 +336,34 @@ class MigrationCarriesTest {
         lost(had, NEW) shouldBe stay
     }
 
+    /** Has [OLD] and a second one of its source with sittings of their own, both found at [NEW]. */
+    private suspend fun PinnedApp.twoToMerge() {
+        twoSources()
+        series(SECOND, OLD_SOURCE)
+        data.exec("UPDATE manga SET user_favorite_at = 1000 WHERE id = ?", NEW)
+        listOf(OLD, SECOND, NEW).forEach { id ->
+            chapter(id * 10 + 1, id, 1)
+            now.readingLog.record(id * 10 + 1, Sitting(Instant.fromEpochMilliseconds(id), 0, 5.minutes, 9, true))
+        }
+    }
+
+    @Test
+    fun `a reading log that can't be moved undoes the whole merge`() = pinned {
+        twoToMerge()
+        val before = data.rows("SELECT id, url FROM neiro_read_series", 2)
+        data.exec(
+            "CREATE TRIGGER full BEFORE DELETE ON neiro_read_series WHEN OLD.id = " +
+                "(SELECT id FROM neiro_read_series WHERE source_id = $OLD_SOURCE ORDER BY id LIMIT 1) " +
+                "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        val _ = shouldThrow<Exception> { now.sourceMigrates(listOf(OLD, SECOND), NEW_SOURCE, "/$NEW") }
+        data.rows("SELECT id, url FROM neiro_read_series", 2) shouldBe before
+        listOf(OLD, SECOND).map { now.manga(it).favorite } shouldBe listOf(true, true)
+        data.exec("DROP TRIGGER full")
+        now.sourceMigrates(listOf(OLD, SECOND), NEW_SOURCE, "/$NEW")
+        data.column("SELECT url FROM neiro_read_series") shouldBe listOf("/$NEW")
+    }
+
     @Test
     fun `a cover that can't be read is left out, and that is said`() {
         for (downloads in 0..1) {
@@ -362,6 +394,123 @@ class MigrationCarriesTest {
                 data.exec("DROP TRIGGER full")
                 restart()
                 if (downloads > 0) lost(had, NEW) shouldBe stay else belongings(NEW).keys shouldBe emptySet()
+            }
+        }
+    }
+
+    @Test
+    fun `a Migrate whose new series is gone at the recovery leaves the old one in the library`() {
+        for (isRead in listOf(true, false)) {
+            pinned {
+                prepare()
+                if (!isRead) data.exec("DELETE FROM neiro_read_sitting")
+                if (!isRead) data.exec("DELETE FROM neiro_read_series")
+                storage.crashAt = storage.ops + 7
+                now.migrate(OLD, NEW)
+                data.exec("DELETE FROM manga WHERE id = ?", NEW)
+                restart()
+                now.manga(OLD).favorite shouldBe true
+                now.messages() shouldBe 0
+                data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+            }
+        }
+    }
+
+    /** What is still to be linked for [NEW], as "2 to 78 private", once [OLD] was migrated to it. */
+    private suspend fun PinnedApp.picksMigrated(isMerge: Boolean): List<String> {
+        if (isMerge) now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW") else now.migrate(OLD, NEW)
+        return now.auto.picks(NEW).first().map {
+            "${it.trackerId} to ${it.id}" + (if (it.isPrivate) " private" else "") + if (it.hasFailed) " failed" else ""
+        }
+    }
+
+    private suspend fun PinnedApp.keptOff(id: Long, vararg from: String) =
+        now.settings.setNow(SeriesKey.of(now.manga(id)), SeriesSettings.TRACKERS_UNLINKED, encodeSet(from.toList()))
+
+    @Test
+    fun `a source migrator links nothing where the kept one was taken off, Migrate does what was picked`() {
+        for (off in listOf("2", "all")) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    keptOff(NEW, off)
+                    now.auto.track(OLD, listOf(Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe if (isMerge) emptyList() else listOf("2 to 78")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `with one of the two private what is still to be linked is private too, or not linked`() {
+        for (private in listOf(OLD, NEW)) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    keptOff(private, "public")
+                    // The first has no private entries
+                    now.auto.track(OLD, listOf(Pick(1, "77"), Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe listOf("2 to 78 private")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `with a private entry of one of the two what is still to be linked is private too, or not linked`() {
+        for (private in listOf(OLD, NEW)) {
+            for (isMerge in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    now.tracks.upsert(
+                        Track(0, private, 3, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, private = true),
+                    )
+                    now.auto.track(OLD, listOf(Pick(1, "77"), Pick(2, "78")))
+                    picksMigrated(isMerge) shouldBe listOf("2 to 78 private")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `what a tracker refused gives way to what is still to be linked`() {
+        for (isMerge in listOf(true, false)) {
+            pinned {
+                twoSources()
+                now.auto.track(OLD, listOf(Pick(2, "78")))
+                now.auto.track(NEW, listOf(Pick(2, "79", hasFailed = true)))
+                picksMigrated(isMerge) shouldBe listOf("2 to 78")
+            }
+            pinned {
+                twoSources()
+                now.auto.track(OLD, listOf(Pick(2, "78", hasFailed = true)))
+                now.auto.track(NEW, listOf(Pick(2, "79")))
+                picksMigrated(isMerge) shouldBe listOf("2 to 79")
+            }
+        }
+    }
+
+    @Test
+    fun `no tracker is shown as about to be linked where the series is linked already or kept off`() {
+        for (isMerge in listOf(true, false)) {
+            for (isLinked in listOf(true, false)) {
+                pinned {
+                    twoSources()
+                    listOf(OLD, NEW).forEach { id ->
+                        data.exec("UPDATE manga SET remote_trackers = ? WHERE id = ?", IDS, id)
+                    }
+                    now.auto.trackByIds(now.manga(OLD))
+                    now.auto.pending(OLD).first().map { it.trackerId }.toSet() shouldBe setOf(1L, 2L)
+                    if (isLinked) {
+                        now.tracks.upsert(
+                            Track(0, NEW, 2, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false),
+                        )
+                    } else {
+                        keptOff(NEW, "2")
+                    }
+                    val _ = picksMigrated(isMerge)
+                    now.auto.pending(NEW).first().map { it.trackerId } shouldBe listOf(1L)
+                }
             }
         }
     }
@@ -432,6 +581,11 @@ class MigrationCarriesTest {
     }
 
     private companion object {
+        const val SECOND = 3L
+
+        /** What a source says of an entry's ids. */
+        const val IDS = """{"myanimelist":"6","anilist":"5"}"""
+
         /** The new one's chapters as they are, and after a Migrate. */
         val UNMARKED = listOf("1", "2", "3", "4", "5")
         val MARKED = listOf("1 read", "2 read marked", "3 read", "4", "5")

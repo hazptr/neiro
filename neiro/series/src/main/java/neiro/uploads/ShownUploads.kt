@@ -104,13 +104,15 @@ class ShownUploads(
         }.associate { it.id to settingsOf(it) }
 
     /**
-     * Those of the series [mangaIds] with a chapter number that was uploaded more than once: the only ones with copies.
+     * Those of the series [mangaIds] that may have a chapter number that was uploaded more than once: the only ones with
+     * copies. SQLite doesn't see that 19a is 19.1, so one with a letter always may.
      */
     suspend fun withCopies(mangaIds: Collection<Long>): Set<Long> = mangaIds.chunked(CHUNK).flatMapTo(HashSet()) {
         db.query(
             """
             SELECT manga_id FROM chapter WHERE manga_id IN (${it.joinToString()})
             GROUP BY manga_id HAVING COUNT(remote_number) > COUNT(DISTINCT CAST(remote_number AS REAL))
+                OR MAX(remote_number GLOB '*[a-z]')
             """,
         ) { getLong(0)!! }
     }

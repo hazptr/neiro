@@ -182,7 +182,7 @@ class SeriesSettings internal constructor(
     /**
      * Gives [to] what [join] makes of its own [name] and the one [from] has, which is that one if not said. It never
      * waits for the copy in memory, so it can be part of a database transaction: once that is over the copy has it, and
-     * is read again in the background.
+     * is read again in the background. What [to] has already isn't written.
      */
     suspend fun copy(
         from: SeriesKey,
@@ -190,7 +190,9 @@ class SeriesSettings internal constructor(
         name: String,
         join: (own: String?, its: String?) -> String? = { _, its -> its },
     ) {
-        val value = join(stored(Slot(to, name)), stored(Slot(from, name)))
+        val own = stored(Slot(to, name))
+        val value = join(own, stored(Slot(from, name)))
+        if (value == own) return
         db.execute(DELETE, to.source, to.url, name)
         if (value != null) db.execute(INSERT, to.source, to.url, name, value)
         db.afterCommit {

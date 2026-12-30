@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
 import neiro.data.db.NeiroDb
@@ -75,23 +76,32 @@ class LibraryMerger(
         store.move(target.id, moved.associate { it.keeperId to it.url })
         // Before the rest, which may fail
         sayLeft(left)
+        // One that fails holds up neither the others nor the queue
+        var failure: Exception? = null
         for (group in plan.groups) {
-            val keeper = mangaRepository.getMangaById(group.keeperId)
-            results[group.detailsFrom]?.let { updateDetails(keeper, it) }
-            if (group.members.isNotEmpty()) {
-                merge(
-                    mangaRepository.getMangaById(group.keeperId),
-                    group.members.map {
-                        mangaRepository.getMangaById(it)
-                    },
-                    target,
-                )
+            try {
+                settle(group, target, results[group.detailsFrom])
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Source migrator couldn't finish entry ${group.keeperId}" }
+                failure = failure ?: e
             }
         }
         // Last, as it starts what is queued again: the folder takes the title the series has now
         if (target is HttpSource) {
             downloadManager.moveQueued(moved.map { mangaRepository.getMangaById(it.keeperId) }, target)
         }
+        failure?.let { throw it }
+    }
+
+    private suspend fun settle(group: MergeGroup, target: Source, details: SManga?) {
+        val keeper = mangaRepository.getMangaById(group.keeperId)
+        details?.let { updateDetails(keeper, it) }
+        if (group.members.isEmpty()) return
+        val members = group.members.map { mangaRepository.getMangaById(it) }
+        // Read again: with its new details
+        merge(mangaRepository.getMangaById(group.keeperId), members, target)
     }
 
     /** How many downloads the entries of [plan] have in folders other than the ones their keepers have in [target]. */

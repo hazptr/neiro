@@ -343,6 +343,9 @@ internal class FakeJournals : OpenJournals {
     var failPut = false
     var failRemove = false
 
+    /** What the entry of a migration that has ended can't be written for. */
+    var failEnd: Exception? = null
+
     override suspend fun all(): List<OpenJournal> = entries.values.toList()
 
     override suspend fun put(entry: OpenJournal): Boolean {
@@ -358,8 +361,11 @@ internal class FakeJournals : OpenJournals {
     }
 
     // Not transactional: the rows' fake keeps what the block added
-    override suspend fun putAfter(entry: OpenJournal, block: suspend () -> Boolean): Boolean =
-        !failPut && block() && put(entry)
+    override suspend fun putAfter(entry: OpenJournal, block: suspend () -> Boolean): Boolean {
+        if (failPut || !block()) return false
+        if (entry.migration == null) failEnd?.let { throw it }
+        return put(entry)
+    }
 }
 
 /** [RowSink] that records the rows added, by url, with how many times. */

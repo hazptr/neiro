@@ -1,18 +1,29 @@
 package neiro.migration
 
+import android.content.Context
+import android.database.SQLException
+import eu.kanade.tachiyomi.util.system.isOnline
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import mihon.domain.migration.models.MigrationFlag
 import neiro.downloads.MigrationEnd
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.SourceNotInstalledException
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
+import java.io.IOException
 
 class MoveDownloadsToTargetTest {
 
@@ -27,11 +38,13 @@ class MoveDownloadsToTargetTest {
             true
         }
     }
+    private val context = mockk<Context>(relaxed = true)
+    private val messages = MigrationMessages()
     private val downloadManager = mockk<eu.kanade.tachiyomi.data.download.DownloadManager>(relaxed = true)
     private val provider = mockk<eu.kanade.tachiyomi.data.download.DownloadProvider>(relaxed = true)
 
     private val move = MoveDownloadsToTarget(
-        context = mockk(relaxed = true),
+        context = context,
         preferences = mockk { every { downloads } returns mockk { every { get() } returns true } },
         uploadsPreferences = mockk(relaxed = true),
         libraryPreferences = mockk(relaxed = true),
@@ -39,7 +52,7 @@ class MoveDownloadsToTargetTest {
         downloadManager = downloadManager,
         getChaptersByMangaId = mockk(relaxed = true),
         getManga = mockk { coEvery { await(any<Long>()) } returns null },
-        messages = MigrationMessages(),
+        messages = messages,
         files = files,
         ends = ends,
         chapterRepository = mockk(relaxed = true),
@@ -95,5 +108,72 @@ class MoveDownloadsToTargetTest {
         shouldThrow<CancellationException> { runBlocking { move(planned) } }
         coVerify(exactly = 0) { ends.end(any(), any(), any(), any()) }
         coVerify(exactly = 0) { downloadManager.cancelQueuedDownloads(any()) }
+    }
+
+    /** What is said once the migration was stopped by [error]. */
+    private fun said(error: Throwable): String {
+        mockkStatic(LOCALIZE, NETWORK)
+        try {
+            every { context.stringResource(any()) } answers { WORDS.getValue(secondArg()) }
+            every { context.isOnline() } returns true
+            runBlocking { coroutineScope { move.failed(current, error) } }
+        } finally {
+            unmockkStatic(LOCALIZE, NETWORK)
+        }
+        // After that of the downloads
+        return generateSequence { messages.messages.tryReceive().getOrNull() }.last().text
+    }
+
+    @Test
+    fun `what stopped a migration is said without the names of errors`() {
+        said(NoChaptersException()) shouldBe "Old: No chapters found"
+        said(SourceNotInstalledException()) shouldBe "Old: Source not found"
+        // A source's own words
+        said(IOException("Session expired")) shouldBe "Old: Session expired"
+        said(IllegalStateException("Log in first")) shouldBe "Old: Log in first"
+        // Without words, or with the database's
+        listOf(IOException(), NullPointerException(), Exception(" "), SQLException("Error code: 13")).forEach {
+            said(it) shouldBe "Old: Unknown error"
+        }
+    }
+
+    /** What is thrown when the library change fails: with [atEnd], or after the move was written down with [inFiles]. */
+    private fun stopped(atEnd: Exception? = null, inFiles: Exception? = null): Throwable {
+        val planned = runBlocking { move.plan(current, target, replace = true) }
+        every { downloadManager.getDownloadCount(any<Manga>()) } returns 5
+        coEvery { provider.findMangaDir(any(), any()) } answers {
+            if (inFiles != null) planned.run.isWritten = true
+            throw inFiles ?: IOException("No folder")
+        }
+        coEvery { ends.end(any(), any(), any(), any()) } answers {
+            planned.run.failure = atEnd
+            false
+        }
+        return shouldThrow<Exception> { runBlocking { move(planned) } }
+    }
+
+    @Test
+    fun `a library that can't be changed is said plainly, and the log has what kept it`() {
+        val why = IllegalStateException("The library couldn't be changed")
+        stopped(atEnd = why).let {
+            it.cause shouldBe why
+            said(it) shouldBe "Old: Unknown error"
+        }
+        val lost = IOException("Couldn't list Moonrise")
+        stopped(inFiles = lost).let {
+            it.cause shouldBe lost
+            said(it) shouldBe "Old: Unknown error"
+        }
+    }
+
+    private companion object {
+        const val LOCALIZE = "tachiyomi.core.common.i18n.LocalizeKt"
+        const val NETWORK = "eu.kanade.tachiyomi.util.system.NetworkExtensionsKt"
+
+        val WORDS = mapOf(
+            MR.strings.no_chapters_error to "No chapters found",
+            MR.strings.loader_not_implemented_error to "Source not found",
+            MR.strings.unknown_error to "Unknown error",
+        )
     }
 }

@@ -98,12 +98,20 @@ class TrackFinder(
         notLeftOut(key).filterValues { !isPrivate || it.supportsPrivateTracking }
 
     private fun Map<MangaTracker, Tracker>.notLeftOut(key: SeriesKey): Map<MangaTracker, Tracker> {
-        val leftOut = leftOut(key)
-        return if (EVERYWHERE in leftOut) {
-            emptyMap()
-        } else {
-            filterValues { "${it.id}" !in leftOut && (PUBLIC !in leftOut || it.supportsPrivateTracking) }
-        }
+        val leftOut = LeftOut(leftOut(key))
+        return filterValues { it !in leftOut }
+    }
+
+    /** What keeps a series off trackers: those [named] in [SeriesSettings.TRACKERS_UNLINKED], and a private entry. */
+    class LeftOut(private val named: Set<String> = emptySet(), private val hasPrivateEntry: Boolean = false) {
+        constructor(stored: String?, hasPrivateEntry: Boolean = false) :
+            this(stored?.let(SeriesSettingsImport::decodeSet).orEmpty(), hasPrivateEntry)
+
+        /** What it is put on has to be private. */
+        val isPrivate: Boolean get() = hasPrivateEntry || PUBLIC in named
+
+        operator fun contains(tracker: Tracker): Boolean = EVERYWHERE in named || "${tracker.id}" in named ||
+            (isPrivate && !tracker.supportsPrivateTracking)
     }
 
     /**

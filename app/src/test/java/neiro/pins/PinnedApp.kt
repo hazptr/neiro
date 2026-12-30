@@ -347,6 +347,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         private fun tracker(id: Long) = mockk<BaseTracker>(relaxed = true) {
             every { this@mockk.id } returns id
             every { isLoggedIn } returns true
+            every { supportsPrivateTracking } returns (id == 2L)
         }
 
         val said = TrackingAnswers(store, trackerManager)
@@ -390,7 +391,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                 getTracks,
                 data.db,
             )
-        private val ends = MigrationEnds(context, messages, takesAlong, data.db)
+        private val ends = MigrationEnds(context, messages, takesAlong, getManga, data.db)
         val files = DownloadFiles(
             context = context,
             provider = provider,

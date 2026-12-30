@@ -82,6 +82,7 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
 
 /** What the row of [item] shows besides what Mihon passes it. */
 @Composable
@@ -122,6 +123,9 @@ internal fun creditOf(chapter: Chapter, usual: String?, isOffered: Boolean, isOn
     isOnly -> GroupCredit.ONLY
     else -> GroupCredit.NAMED
 }
+
+/** How far a chapter is read: the [page] as in every row, and only without one the [share], known where reading goes on. */
+internal fun readTo(page: String?, share: Float, locale: Locale): String? = page ?: progress(share, locale)
 
 /**
  * A chapter: its number, its name over what is worth saying about it, its download. In place of Mihon's row, inside
@@ -200,8 +204,7 @@ fun ChapterLine(
                     if (hasMarks) Marks(row, bookmark, Modifier.padding(start = 6.dp))
                 }
             }
-            // Where the share says nothing, the page
-            val share = if (row.isHere) progress(row.share, appLocale()) else null
+            val readTo = readTo(readProgress, row.share, appLocale())
             val who = scanlator?.let {
                 when (row.credit) {
                     GroupCredit.NONE -> null
@@ -212,7 +215,7 @@ fun ChapterLine(
             val picked = stringResource(MR.strings.neiro_uploads_picked).takeIf { row.isPicked }
             val group = who ?: scanlator.takeIf { row.isPicked }
             val rest =
-                listOfNotNull(picked, share ?: readProgress) +
+                listOfNotNull(picked, readTo) +
                     rowFacts(row, title, shownDate.takeIf { isNamed || row.unlocksAt == null })
             val facts = listOfNotNull(group) + rest
             if (!isNamed || facts.isNotEmpty() || row.views != null || row.likes != null) {

@@ -44,7 +44,8 @@ data class ReadDay(
  * Series of locked and hidden library views are in it. Whoever shows any of it has to leave them out, by
  * `HiddenSeries.awaitListed` with the source and url (`HiddenSeries.locked` for anything that outlives the session).
  *
- * Writes never throw: a failure is logged, and Mihon's history and the migration or delete it came with go on.
+ * Writes don't throw, but for [merge] and [restore]: a failure is logged, and Mihon's history and the delete or move it
+ * came with go on.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -117,32 +118,34 @@ class ReadingLog(private val db: NeiroDb) {
     private suspend fun dropEmptySeries() =
         db.execute("DELETE FROM $SERIES WHERE id NOT IN (SELECT series_id FROM $SITTING)")
 
-    /** Makes the sittings of the series [from] those of [to], next to the ones it has: they were migrated to it. */
+    /**
+     * Makes the sittings of the series [from] those of [to], next to the ones it has: they were migrated to it. Throws on
+     * failure, as it is part of a transaction that would otherwise be half done ([NeiroDb.transaction]).
+     */
     suspend fun merge(from: Collection<Long>, to: Long) = settle(held(from).associateWith { to })
 
     /** Runs [move], which gives the series [mangaIds] other sources or urls, and has their sittings follow. */
     suspend fun moving(mangaIds: Collection<Long>, move: suspend () -> Unit) {
-        val held = mangaIds.flatMap { id -> held(listOf(id)).map { it to id } }.toMap()
+        val held = logged("find a moving series") {
+            mangaIds.flatMap { id -> held(listOf(id)).map { it to id } }.toMap()
+        }
         move()
-        settle(held)
+        val _ = held?.let { logged("move sittings") { settle(it) } }
     }
 
     /** The rows of [SERIES] for [mangaIds], without those never read. */
-    private suspend fun held(mangaIds: Collection<Long>): List<Long> = logged("find a moving series") {
+    private suspend fun held(mangaIds: Collection<Long>): List<Long> =
         mangaIds.mapNotNull { db.queryOne(HELD, it) { getLong(0)!! } }
-    }.orEmpty()
 
     /** Gives the sittings of each row of [SERIES] in [moves] to its `manga` row's series as it is now. */
     private suspend fun settle(moves: Map<Long, Long>) {
         if (moves.isEmpty()) return
-        logged("move sittings") {
-            db.transaction {
-                // Out of the way first: two series may swap urls
-                moves.keys.forEach { db.execute("UPDATE $SERIES SET url = 'neiro-moving:' || id WHERE id = ?", it) }
-                moves.forEach { (from, mangaId) ->
-                    db.execute("UPDATE $SITTING SET series_id = ? WHERE series_id = ?", series(mangaId), from)
-                    db.execute("DELETE FROM $SERIES WHERE id = ?", from)
-                }
+        db.transaction {
+            // Out of the way first: two series may swap urls
+            moves.keys.forEach { db.execute("UPDATE $SERIES SET url = 'neiro-moving:' || id WHERE id = ?", it) }
+            moves.forEach { (from, mangaId) ->
+                db.execute("UPDATE $SITTING SET series_id = ? WHERE series_id = ?", series(mangaId), from)
+                db.execute("DELETE FROM $SERIES WHERE id = ?", from)
             }
         }
     }

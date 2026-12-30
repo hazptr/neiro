@@ -512,6 +512,28 @@ class SeriesSettingsTest {
     }
 
     @Test
+    fun `a copy that changes nothing isn't written, nor read again`() = runBlocking<Unit> {
+        val t = open()
+        t.manga(1)
+        t.manga(2)
+        val settings = t.settings()
+        settings.setNow(a, UPLOADS_MODE, "ALL_UPLOADS")
+        settings.setNow(b, UPLOADS_MODE, "ALL_UPLOADS")
+        settings.all().size shouldBe 2
+        val reads = settings.reads
+        settings.copy(a, b, UPLOADS_MODE)
+        settings.copy(a, b, CHAPTERS_LOCKED)
+        settings.flush()
+        settings.reads shouldBe reads
+        t.table().size shouldBe 2
+
+        settings.setNow(a, UPLOADS_MODE, "ONE_PER_CHAPTER")
+        settings.copy(a, b, UPLOADS_MODE)
+        settings.flush()
+        settings.get(b, UPLOADS_MODE) shouldBe "ONE_PER_CHAPTER"
+    }
+
+    @Test
     fun `a failed load is tried again at the next read, and a backup fails instead of leaving settings out`() =
         runBlocking<Unit> {
             val t = open()

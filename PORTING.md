@@ -95,12 +95,12 @@ After the merge:
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
-  It only reads imports. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
+  It only reads imports, and who asks `SeriesLists.graph`. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
   By hand only the new path of a file that moved goes in, and the writers below.
   - A file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
   - The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) import no feature.
   - What a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`
-    or `metroGraph`. `:neiro:series` has no Android, app, words or dispatchers at all.
+    or `metroGraph`, nor `SeriesLists.graph`. `:neiro:series` has no Android, app, words or dispatchers at all.
   - New rules and stores for series, chapters and downloaded files start in `:neiro:series`, their tables in `:data`.
     What needs the app (hooks, backups, screens) is a thin file in `app`.
   - A new writer of chapters (`chapters`) or place that touches download files (`files`) is a line added by hand.
@@ -296,7 +296,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `removedIds = removedChapters.deletedIds`.
   - `DownloadCache`: `chapterDirNames`, `folders`, `rootListed`, `awaitRead` and `awaitIndex`, added
     before `getTotalDownloadCount`'s KDoc; `RootDirectory` gains
-    `listed` (last field), set by the renewal job's root `listFiles()` (`.also { updatedRootDir.listed = it != null }`);
+    `listed` (last field) and `kept`. The renewal job lists the root, each source and each series with
+    `neiro.downloads.listed()`, not `listFiles()`: a folder that couldn't be listed keeps what the index `before` had of
+    it, and `listed` is false when the root couldn't be, or the index before didn't have it;
     the renewal job calls `NotOnSource.onIndexRebuilt(this@DownloadCache)` after `_isInitializing.emit(false)`. The
     init's disk-cache load sets `lastRenew` only `if (diskCache.listed)`, so an index read with `listed = false` (older,
     or built while the folder was missing) is rebuilt on first use.
@@ -664,7 +666,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
     before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes
-    through `neiro.look.lookMenuGround`, asked for before the popup, as it is lighter over a sheet. `MangaCoverDialog` closes by
+    through `neiro.look.lookMenuGround`, asked for before the popup, as it is lighter over a sheet. In Material a dark theme whose
+    icons would be too weak on it keeps its own ground (Tokyo Night). `MangaCoverDialog` closes by
     `rememberWindowFade` (`close` in place of `onDismissRequest`, `close.Opens()` in the dialog): its picture is a surface.
     `TrackInfoDialog`'s `transitionSpec` is `LookMotion`'s.
   - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads, what is under the cover and the queue's failed

@@ -13,6 +13,7 @@ import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.track.AutoTracking
+import neiro.track.TrackFinder.LeftOut
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -49,7 +50,7 @@ class TakesAlong(
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
      * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
      * tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
-     * changed.
+     * changed. When the new one is gone the old one stays as it is.
      *
      * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
      * needs the database.
@@ -57,7 +58,11 @@ class TakesAlong(
     suspend operator fun invoke(end: MigrationEnd, leaves: Boolean, keepsOwn: Boolean = false): Boolean {
         val old = getManga.await(end.current)
         val new = getManga.await(end.target)
-        val takesSettings = !keepsOwn || new?.favorite != true
+        if (new == null) {
+            logcat(LogPriority.WARN) { "${end.target} is gone, so ${end.current} stays" }
+            return true
+        }
+        val takesSettings = !keepsOwn || !new.favorite
         val isChanged = updateManga.awaitAll(
             listOfNotNull(
                 MangaUpdate(end.current) { favoriteAt = null }.takeIf { leaves },
@@ -67,19 +72,19 @@ class TakesAlong(
                         chapterFlags = end.chapterFlags
                         viewerFlags = end.viewerFlags
                     }
-                    end.notes?.takeIf { !keepsOwn || new?.notes.isNullOrBlank() }?.let { notes = it }
+                    end.notes?.takeIf { !keepsOwn || new.notes.isBlank() }?.let { notes = it }
                 },
             ),
         )
         if (!isChanged) return false
-        if (old != null && new != null) {
+        if (old != null) {
             if (takesSettings) lockedFilter.copy(old, new)
             takeTracking(old, new, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         // Last: a file, which no transaction takes back
         val takesCover = end.cover && (!keepsOwn || !coverCache.hasCustomCover(end.target))
-        if (new != null && takesCover) takeCover(end.current, new)
+        if (takesCover) takeCover(end.current, new)
         return true
     }
 
@@ -99,7 +104,12 @@ class TakesAlong(
         val from = SeriesKey.of(old)
         val to = SeriesKey.of(new)
         // Kept off a tracker, or private, on either side: so it stays
-        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED, ::both)
+        var ownLeftOut: String? = null
+        var leftOut: String? = null
+        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED) { own, its ->
+            ownLeftOut = own
+            both(own, its).also { leftOut = it }
+        }
         // It names links, and a merge has those of both
         seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
             if (keepsOwn) both(own, its) else its ?: own
@@ -107,9 +117,13 @@ class TakesAlong(
         for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
             seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
         }
-        val linked = if (keepsOwn) getTracks.await(new.id).mapTo(HashSet()) { it.trackerId } else emptySet()
+        val links = getTracks.await(new.id)
+        val linked = links.mapTo(HashSet()) { it.trackerId }
+        val isLeftOut = LeftOut(leftOut, hasPrivateEntry = links.any { it.private })
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
-        db.afterCommit { autoTracking.onMigrated(old, new, keepsOwn, linked) }
+        db.afterCommit {
+            autoTracking.onMigrated(old, new, linked, isLeftOut, LeftOut(ownLeftOut).takeIf { keepsOwn })
+        }
     }
 
     private fun both(own: String?, its: String?): String? {
