@@ -12,6 +12,7 @@ import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -40,6 +42,7 @@ import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Marks chapters read or unread with a way back. What marking brings and nothing brings back, deleting the downloads and
@@ -58,6 +61,7 @@ class ReadMarks(
     private val refreshTracks: RefreshTracks,
     private val getTracks: GetTracks,
     private val trackChapter: TrackChapter,
+    private val trackPreferences: TrackPreferences,
     private val autoTracking: AutoTracking,
     preferenceStore: PreferenceStore,
 ) {
@@ -97,14 +101,27 @@ class ReadMarks(
             val mark = written.await()
             if (mark.before.isNotEmpty()) isUndone = undo(mark.count)
         } finally {
-            appScope.launch {
-                val mark = written.await()
-                guarded { if (isUndone) takeBack(mark) else finish(mark.rest) }
-                forget(mark.rest)
-                if (read && !isUndone) autoTracking.onMarkedRead(mark.before.mapTo(HashSet()) { it.mangaId })
-            }
+            appScope.launch { end(written.await(), isUndone) }
         }
         return !isUndone
+    }
+
+    /**
+     * Marks [chapters] of one series read where there is no way back, as on a notification. Its trackers follow by the
+     * setting for marks; one that is to be asked for there would be nobody to answer. Always true, once what the mark
+     * brings is done, or takes longer than Android waits: it goes on then.
+     */
+    suspend fun markForGood(chapters: suspend () -> List<Chapter>): Boolean {
+        val track = trackPreferences.autoUpdateTrackOnMarkRead.get() == AutoTrackState.ALWAYS
+        val marking = appScope.launch { end(write(read = true, track, chapters()), isUndone = false) }
+        val _ = withTimeoutOrNull(WAITED) { marking.join() }
+        return true
+    }
+
+    private suspend fun end(mark: Mark, isUndone: Boolean) {
+        guarded { if (isUndone) takeBack(mark) else finish(mark.rest) }
+        forget(mark.rest)
+        if (mark.read && !isUndone) autoTracking.onMarkedRead(mark.before.mapTo(HashSet()) { it.mangaId })
     }
 
     /** Finishes what waited when the app was closed. */
@@ -213,6 +230,9 @@ class ReadMarks(
     }
 
     companion object {
+        /** Android ends a receiver after 60 seconds, or 10 in front. */
+        private val WAITED = 8.seconds
+
         /**
          * For [SetReadStatus], once it changed [chapters], given as they were: whether it's to leave their downloads to
          * the mark it runs in.

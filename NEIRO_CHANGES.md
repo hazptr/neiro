@@ -7,6 +7,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ## Next 19
 ### Fixed
+- Mark as read on a notification didn't update your trackers.
 - Refresh metadata was recommended for series it couldn't help with your trackers.
 - Series page: while a series isn't on your lists yet it says Tracking or Queued, not Reading, and those trackers are dimmed.
 - Home: Try next went back to its start when you came back.

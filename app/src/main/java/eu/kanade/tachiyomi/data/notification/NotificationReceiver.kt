@@ -52,6 +52,8 @@ class NotificationReceiver : BroadcastReceiver() {
 
     @Inject private lateinit var sourceManager: SourceManager
 
+    @Inject private lateinit var readMarks: neiro.undo.ReadMarks
+
     @Inject @AppCoroutineScope
     private lateinit var scope: CoroutineScope
 
@@ -167,6 +169,7 @@ class NotificationReceiver : BroadcastReceiver() {
      */
     private fun markAsRead(chapterUrls: Array<String>, mangaId: Long) {
         launchAsync {
+            if (readMarks.markForGood { chapterUrls.mapNotNull { getChapter.await(it, mangaId) } }) return@launchAsync
             val toUpdate = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
                 .map {
                     if (downloadPreferences.removeAfterMarkedAsRead.get()) {

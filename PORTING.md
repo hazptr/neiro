@@ -266,7 +266,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `onDownloadsDeleted` after; `deletePendingChapters` passes
     `NotOnSource.withoutMarked(...)`.
   - `NotOnSource.withoutMarked` also in `Downloader.queueChapters` (after the downloaded filter),
-    `DeleteDownload.awaitAll` and `NotificationReceiver.markAsRead` (the `deleteChapters` argument).
+    `DeleteDownload.awaitAll` and `NotificationReceiver.markAsRead` (the `deleteChapters` argument, not reached now).
   - `ChapterLoader.getPageLoader`: a first `when` branch, a kept chapter reads through `NotOnSource.pageLoader`.
   - `ChapterSort`: the source branch's two lines call `compareSourceOrder` (end of the file), which breaks
     source-order ties by chapter number, then fetch date.
@@ -561,7 +561,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   go through `grouped`. `Badge` with a text ends its modifier in `asOneLine`, or Arabic ones are higher than those beside them.
 - **Undo for read marks:** `neiro.undo.ReadMarks` marks and offers Undo (`offerUndo`, Home's Hide too). Deleting the
   downloads and telling the trackers waits until the bar is gone; what waited when the app was closed is finished by
-  `NeiroStartup`. `UpdatesViewModel`, `LibraryViewModel` and `MangaViewModel` have a `readMarks` parameter in place of
+  `NeiroStartup`. `NotificationReceiver.markAsRead` starts with `ReadMarks.markForGood`, which is always true: the trackers hear
+  of it as in the app, and a download is deleted once the mark is written. What Mihon does there isn't reached.
+  `UpdatesViewModel`, `LibraryViewModel` and `MangaViewModel` have a `readMarks` parameter in place of
   `setReadStatus`; `markReadSelection` takes the bar, so `LibraryTab`'s two calls launch it. One line in `SetReadStatus.await`
   ahead of the deletion (`ReadMarks.holds`). `MangaViewModel.markChaptersRead` gives it the trackers' setting: its own
   code for Always after that isn't reached, `ReadMarks.track` is a copy to compare after a merge.

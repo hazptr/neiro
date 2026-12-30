@@ -1,16 +1,25 @@
 package neiro.undo
 
+import android.content.Context
+import android.content.Intent
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
+import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.spyk
 import io.mockk.unmockkAll
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +32,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import mihon.app.di.AppGraph
+import mihon.core.metro.GraphProvider
+import neiro.downloads.NotOnSource
 import neiro.track.AutoTracking
 import neiro.uploads.ShownUploads
 import org.junit.jupiter.api.AfterEach
@@ -33,12 +46,16 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.chapter.interactor.GetChapter
+import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 
@@ -66,12 +83,15 @@ class ReadMarksTest {
 
     private val chapters = mockk<ChapterRepository> {
         coEvery { getChapterByMangaId(SERIES, any()) } answers { table.values.toList() }
+        coEvery { getChapterByUrlAndMangaId(any(), SERIES) } answers {
+            table.values.find { it.url == firstArg<String>() }
+        }
         coEvery { updateAll(any()) } answers {
             firstArg<List<ChapterUpdate>>().forEach { set(it.id, it.read, it.lastPageRead) }
         }
     }
     private val mangas = mockk<MangaRepository> {
-        coEvery { getMangaById(SERIES) } returns Manga.create().copy(id = SERIES)
+        coEvery { getMangaById(any()) } returns Manga.create().copy(id = SERIES)
     }
 
     private val deleted = ArrayList<Long>()
@@ -87,12 +107,17 @@ class ReadMarksTest {
         }
     }
 
+    private var onMark = AutoTrackState.ALWAYS
+    private val trackPreferences = mockk<TrackPreferences> {
+        every { autoUpdateTrackOnMarkRead } answers { InMemoryPreference("mark", onMark, onMark) }
+    }
+
     private val autoTracking = mockk<AutoTracking>(relaxUnitFun = true)
 
     /** One start of the app. */
     private inner class Start(removes: Boolean = true) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val preferences = mockk<DownloadPreferences> {
+        val preferences = mockk<DownloadPreferences> {
             every { removeAfterMarkedAsRead } returns InMemoryPreference("remove", removes, false)
         }
         val marks = ReadMarks(
@@ -109,6 +134,7 @@ class ReadMarksTest {
                     listOf(mockk<Track> { every { lastChapterRead } returns (tracked.lastOrNull() ?: 0.0) })
             },
             trackChapter = trackChapter,
+            trackPreferences = trackPreferences,
             autoTracking = autoTracking,
             preferenceStore = store,
         )
@@ -132,7 +158,8 @@ class ReadMarksTest {
     fun prepare() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         before.forEach { table[it.id] = it }
-        mockkObject(ShownUploads)
+        mockkObject(ShownUploads, NotOnSource)
+        every { NotOnSource.withoutMarked(any(), any()) } answers { secondArg() }
         coEvery { ShownUploads.marked(any(), any()) } answers { secondArg<Array<Chapter>>().toList() }
         coEvery { ShownUploads.count(any()) } answers { firstArg<List<Chapter>>().size }
     }
@@ -268,6 +295,93 @@ class ReadMarksTest {
         Start().marks.finishLeft()
         deleted shouldBe listOf(2L, 3L)
         coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any()) }
+    }
+
+    // From a notification
+
+    /** The receiver as Android makes it, which its constructor here can't. */
+    private fun receiver(start: Start): NotificationReceiver {
+        val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }[null]
+        val made = unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
+            .invoke(unsafe, NotificationReceiver::class.java) as NotificationReceiver
+        val injected = listOf(
+            start.scope,
+            start.marks,
+            start.preferences,
+            GetManga(mangas),
+            GetChapter(chapters),
+            UpdateChapter(chapters),
+            mockk<SourceManager> { coEvery { get(any<Long>()) } returns mockk() },
+            mockk<DownloadManager> {
+                coEvery { deleteChapters(any(), any(), any()) } answers {
+                    firstArg<List<Chapter>>().mapTo(deleted) { it.id }
+                }
+            },
+        )
+        NotificationReceiver::class.java.declaredFields.forEach { field ->
+            field.isAccessible = true
+            injected.firstOrNull(field.type::isInstance)?.let { field.set(made, it) }
+        }
+        return spyk(made) { every { goAsync() } returns mockk(relaxed = true) }
+    }
+
+    /** Taps Mark as read on the notification of the chapters [of]. */
+    private fun Start.notified(of: List<Long> = listOf(2, 3)) {
+        val app = mockk<Context>(moreInterfaces = arrayOf(GraphProvider::class)) {
+            every { (this@mockk as GraphProvider<*>).graph } returns mockk<AppGraph>(relaxed = true)
+        }
+        val context = mockk<Context> { every { applicationContext } returns app }
+        val intent = mockk<Intent> {
+            every { action } returns "${BuildConfig.APPLICATION_ID}.NotificationReceiver.MARK_AS_READ"
+            every { getIntExtra(any(), any()) } returns -1
+            every { getLongExtra(any(), any()) } returns SERIES
+            every { getStringArrayExtra(any()) } returns of.map { "/c$it" }.toTypedArray()
+        }
+        receiver(this).onReceive(context, intent)
+    }
+
+    @Test
+    fun `marked on a notification the trackers hear of it as in the app`() {
+        Start().notified()
+        now.all { it.read } shouldBe true
+        tracked shouldBe listOf(3.0)
+        deleted shouldBe listOf(2L, 3L)
+        verify(exactly = 1) { autoTracking.onMarkedRead(setOf(SERIES)) }
+    }
+
+    @Test
+    fun `on a notification nobody can be asked, and off is off`() {
+        listOf(AutoTrackState.ASK, AutoTrackState.NEVER).forEach {
+            onMark = it
+            before.forEach { chapter -> table[chapter.id] = chapter }
+            Start().notified()
+            now.all { chapter -> chapter.read } shouldBe true
+        }
+        tracked shouldBe emptyList()
+    }
+
+    @Test
+    fun `a mark on a notification goes on when a tracker takes long`() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        coEvery { trackChapter.await(any(), SERIES, any(), any()) } coAnswers {
+            answer.await()
+            tracked += thirdArg<Double>()
+        }
+        val marks = Start().marks
+        marks.markForGood { listOf(table.getValue(2)) } shouldBe true
+        now[1].read shouldBe true
+        tracked shouldBe emptyList()
+        answer.complete(Unit)
+        tracked shouldBe listOf(2.0)
+    }
+
+    @Test
+    fun `a mark on a notification that can't be written costs no download`() {
+        coEvery { chapters.updateAll(any()) } throws IllegalStateException("Full")
+        Start().notified()
+        now shouldBe before
+        deleted shouldBe emptyList()
+        tracked shouldBe emptyList()
     }
 
     private companion object {
