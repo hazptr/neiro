@@ -1,23 +1,18 @@
 package neiro.undo
 
-import android.content.Context
-import android.content.Intent
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
-import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.spyk
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
@@ -34,8 +29,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import mihon.app.di.AppGraph
-import mihon.core.metro.GraphProvider
 import neiro.downloads.NotOnSource
 import neiro.track.AutoTracking
 import neiro.uploads.ShownUploads
@@ -330,15 +323,14 @@ class ReadMarksTest {
 
     // From a notification
 
-    /** The receiver as Android makes it, which its constructor here can't. */
-    private fun receiver(start: Start): NotificationReceiver {
-        val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }[null]
-        val made = unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, NotificationReceiver::class.java) as NotificationReceiver
-        val injected = listOf(
-            start.scope,
-            start.marks,
-            start.preferences,
+    /** Taps Mark as read on the notification of the chapters [of]. */
+    private fun Start.notified(of: List<Long> = listOf(2, 3)) = tapMarkAsRead(
+        SERIES,
+        of.map { "/c$it" },
+        listOf(
+            scope,
+            marks,
+            preferences,
             GetManga(mangas),
             GetChapter(chapters),
             UpdateChapter(chapters),
@@ -348,28 +340,8 @@ class ReadMarksTest {
                     firstArg<List<Chapter>>().mapTo(deleted) { it.id }
                 }
             },
-        )
-        NotificationReceiver::class.java.declaredFields.forEach { field ->
-            field.isAccessible = true
-            injected.firstOrNull(field.type::isInstance)?.let { field.set(made, it) }
-        }
-        return spyk(made) { every { goAsync() } returns mockk(relaxed = true) }
-    }
-
-    /** Taps Mark as read on the notification of the chapters [of]. */
-    private fun Start.notified(of: List<Long> = listOf(2, 3)) {
-        val app = mockk<Context>(moreInterfaces = arrayOf(GraphProvider::class)) {
-            every { (this@mockk as GraphProvider<*>).graph } returns mockk<AppGraph>(relaxed = true)
-        }
-        val context = mockk<Context> { every { applicationContext } returns app }
-        val intent = mockk<Intent> {
-            every { action } returns "${BuildConfig.APPLICATION_ID}.NotificationReceiver.MARK_AS_READ"
-            every { getIntExtra(any(), any()) } returns -1
-            every { getLongExtra(any(), any()) } returns SERIES
-            every { getStringArrayExtra(any()) } returns of.map { "/c$it" }.toTypedArray()
-        }
-        receiver(this).onReceive(context, intent)
-    }
+        ),
+    )
 
     @Test
     fun `marked on a notification the trackers hear of it as in the app`() {

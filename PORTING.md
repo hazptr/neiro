@@ -263,7 +263,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `DownloadManager`: `downloadFromChapterId` skips a kept chapter (one line); `deleteChapters` follows
     `getChaptersToDelete` with `.let { NotOnSource.withMarked(...) }`, takes `NotOnSource.keptDeletes` before the
     delete, finds the files as `kept.dirs ?: provider.findChapterDirs(...)` and calls
-    `NotOnSource.onDownloadsDeleted(..., cache::addChapter)` after the cache update; `deleteManga` takes
+    `NotOnSource.onDownloadsDeleted(..., cache::addChapter)` after the cache update; both deletes give what
+    they `left` back to the index with `DownloadFolders.left` (`deleteChapters` the files that failed, `deleteManga` a
+    listing of the folder); `moveQueued` is ours (called by
+    `LibraryMerger`, so the queue follows a series a source migrator moved); `deleteManga` takes
     `keptDeletes` before (only when `removeQueued`: not `deleteChapters`' cleanup of a folder it emptied) and
     `onDownloadsDeleted` after; `deletePendingChapters` passes
     `NotOnSource.withoutMarked(...)`.

@@ -43,6 +43,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
     override fun close() = driver.close()
 
     /** Runs [sql] on the driver directly, without waiting for Neiro's setup. */
+    @IgnorableReturnValue
     suspend fun exec(sql: String, vararg args: Any?): Long =
         driver.execute(null, sql, args.size) {
             args.forEachIndexed { i, arg ->

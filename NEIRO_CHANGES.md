@@ -31,6 +31,10 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Local source: some EPUB files showed the date of the file, not their own.
 - WebView: sites that need a computer or a tablet no longer see a phone.
 - The back gesture's animation works on ColorOS 17.
+- The app could hang at the start after it was closed during a migration.
+- A download that couldn't be deleted looked as if it was gone.
+- Manage downloads: deleted chapters that were queued downloaded again, and an empty folder could stay.
+- After a series moved to another source, its queued chapters still came from the old one.
 
 ## Next 19
 ### Changed

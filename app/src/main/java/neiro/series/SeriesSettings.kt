@@ -58,8 +58,8 @@ import kotlin.time.Duration.Companion.seconds
  * `SharedPreferences.apply`; [flush] waits for them. The copy is read again when the table's triggers changed it (a
  * series deleted or moved, [NeiroDb.generation]) and after a preference that holds series settings arrives (a restore).
  *
- * [flush], [setNow] and [allForBackup] wait for the table's writes, so they must not be called inside a database
- * transaction.
+ * [flush], [setNow] and [allForBackup] wait for the table's writes, and a read may wait for the load, which needs the
+ * database, so none of them may be called inside a database transaction. [copy] can.
  */
 @SingleIn(AppScope::class)
 class SeriesSettings internal constructor(
@@ -177,6 +177,16 @@ class SeriesSettings internal constructor(
         val done = CompletableDeferred<Unit>()
         ops.send(Op.Update(block, done))
         withContext(NonCancellable) { done.await() }
+    }
+
+    /**
+     * Gives [to] the [name] that [from] has in the table, or none. It never waits for the copy in memory, so it can be
+     * part of a database transaction: the copy is read again in the background once that is over.
+     */
+    suspend fun copy(from: SeriesKey, to: SeriesKey, name: String) {
+        db.execute(DELETE, to.source, to.url, name)
+        db.execute(COPY, to.source, to.url, from.source, from.url, name)
+        ops.trySend(Op.Update({}, CompletableDeferred()))
     }
 
     /** [name] of [manga] as a [Preference]: [encode] returns null for a value that means "none". */
@@ -444,6 +454,10 @@ class SeriesSettings internal constructor(
         private const val INSERT =
             "INSERT OR REPLACE INTO neiro_series_setting(source_id, url, name, value) VALUES (?, ?, ?, ?)"
         private const val DELETE = "DELETE FROM neiro_series_setting WHERE source_id = ? AND url = ? AND name = ?"
+        private const val COPY = """
+            INSERT INTO neiro_series_setting(source_id, url, name, value)
+            SELECT ?, ?, name, value FROM neiro_series_setting WHERE source_id = ? AND url = ? AND name = ?
+        """
         private const val UPSERT = """
             INSERT OR REPLACE INTO neiro_series_setting(source_id, url, name, value)
             SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM manga WHERE source_id = ? AND remote_url = ?)
