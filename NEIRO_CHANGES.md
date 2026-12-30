@@ -17,6 +17,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Extensions that move your series to a new source: your tracking choices come along, and one series that fails no longer holds up the rest.
 - One per chapter: a number written in two ways, like 5 and 5.0 or 19a and 19.1, counts once in the unread badge and in Updates.
 - What didn't load because the connection dropped loads by itself, also when it dropped more than once.
+- Series page: the chapter you are at says its page like the others, not a percentage.
 - Deleting downloads: when the storage goes away meanwhile, what is still there stays in the list.
 - Deleting downloads: chapters still downloading leave no unfinished folder behind.
 - Migrating: no empty source folder stays when the app was closed half way.

@@ -16,6 +16,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
+import java.util.Locale
 
 /** What the language line and the filtered line go by. */
 class ChapterLinesTest {
@@ -122,5 +123,14 @@ class ChapterLinesTest {
         }
         chaptersIn(uploads, ChapterUploads.Mode.ONE_PER_CHAPTER) shouldBe 2
         chaptersIn(uploads, ChapterUploads.Mode.ALL_UPLOADS) shouldBe 3
+    }
+
+    @Test
+    fun `a started chapter says its page in every row, a percentage only without one`() {
+        // Where reading goes on, the one whose share is known, and another
+        readTo("Page: 4", share = 0.09f, Locale.US) shouldBe "Page: 4"
+        readTo("Page: 4", share = 0f, Locale.US) shouldBe "Page: 4"
+        readTo(null, share = 0.09f, Locale.US) shouldBe "9%"
+        readTo(null, share = 0f, Locale.US) shouldBe null
     }
 }
