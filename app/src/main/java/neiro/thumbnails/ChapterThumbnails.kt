@@ -3,10 +3,6 @@ package neiro.thumbnails
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.preference.PreferenceManager
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
@@ -15,9 +11,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import mihon.core.metro.metroGraph
-import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.setChoiceAsDefault
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -134,17 +128,6 @@ object ChapterThumbnails {
     /** The image for a chapter row: none when thumbnails are off or the chapter has none (no cover fallback). */
     fun image(sourceId: Long, thumbnail: ChapterThumbnail?, shown: Boolean): ChapterThumbnailImage? =
         thumbnail?.takeIf { shown }?.let { ChapterThumbnailImage(sourceId, it.url) }
-}
-
-/** Whether the title's chapters show thumbnails, following both settings. */
-@Composable
-fun rememberChapterThumbnailsShown(manga: Manga?): Boolean {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<ChapterThumbnailsGraph>().chapterThumbnailPreferences }
-    val key = manga?.let(SeriesKey::of)
-    val flow = remember(key) { manga?.let(preferences::shownChanges) ?: flowOf(false) }
-    val initial = remember(key) { manga != null && preferences.isShown(manga) }
-    return flow.collectAsState(initial).value
 }
 
 /**

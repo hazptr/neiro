@@ -1,6 +1,5 @@
 package neiro.look
 
-import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -45,11 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.takeOrElse
-import dev.icerock.moko.resources.PluralsResource
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.ui.keepHorizontalSwipes
-import tachiyomi.core.common.i18n.pluralStringResource
 import java.text.NumberFormat
 import kotlin.math.abs
 
@@ -281,10 +278,6 @@ private fun WordName(word: PlaceWord, selected: Boolean, style: WordStyle, shown
 
 /** [count] as it's written here, "1,502". */
 internal fun grouped(count: Int): String = NumberFormat.getIntegerInstance().format(count)
-
-/** [plural] with [count] as [grouped] writes it, a part of a result line; null for none. */
-internal fun Context.counted(plural: PluralsResource, count: Int): String? =
-    if (count > 0) pluralStringResource(plural, count, grouped(count)) else null
 
 /**
  * [beside] is at the sides of each word, [start] before the first, [foot] under them. [gap] is between the words and

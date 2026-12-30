@@ -34,12 +34,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
-import dev.zacsweers.metro.Inject
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.Preference
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
@@ -48,8 +45,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.DragHandle
-import neiro.data.db.NeiroDb
-import neiro.library.HiddenSeries
 import neiro.look.AlertDialog
 import neiro.look.Checkbox
 import neiro.look.ElevatedCard
@@ -305,23 +300,4 @@ private fun AddGroupsDialog(
             }
         },
     )
-}
-
-/** Every group credited on a chapter of a library title, but those only locked views' titles credit. */
-@Inject
-class LibraryGroups(private val db: NeiroDb) {
-
-    suspend fun all(): List<String> = withContext(Dispatchers.IO) {
-        val shown = HiddenSeries.awaitVisible(
-            db.query(
-                """
-                SELECT DISTINCT C.manga_id, S.value
-                FROM chapter C, json_each(C.remote_scanlators) S
-                WHERE C.manga_id IN (SELECT id FROM manga WHERE user_favorite_at IS NOT NULL)
-                """.trimIndent(),
-            ) { getLong(0)!! to getString(1) },
-        ) { it.first }
-        val groups = shown.mapNotNull { it.second }.distinct()
-        ChapterUploads.distinctGroups(groups).sortedWith(String.CASE_INSENSITIVE_ORDER)
-    }
 }

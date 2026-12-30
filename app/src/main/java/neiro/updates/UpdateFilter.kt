@@ -1,8 +1,5 @@
 package neiro.updates
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -19,10 +16,6 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.manga.model.applyFilter
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.TriStateItem
-import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.collectAsState
 
 /** The library's filters for series whose latest library update failed or skipped them, and with them [DetailFilter]'s. */
 @Inject
@@ -78,22 +71,4 @@ class UpdateFilter(
         combine(others, failed.changes(), skipped.changes(), details.rules) { on, failed, skipped, details ->
             on || details.states.isNotEmpty() || failed != TriState.DISABLED || skipped != TriState.DISABLED
         }
-}
-
-/** The filters' rows, for the library's filter sheet. */
-@Composable
-fun UpdateFilterItems() {
-    val filter = remember { updatesGraph().updateFilter }
-    val failed by filter.failed.collectAsState()
-    val skipped by filter.skipped.collectAsState()
-    TriStateItem(
-        label = stringResource(MR.strings.neiro_updates_filter_failed),
-        state = failed,
-        onClick = { filter.failed.set(it) },
-    )
-    TriStateItem(
-        label = stringResource(MR.strings.neiro_updates_filter_skipped),
-        state = skipped,
-        onClick = { filter.skipped.set(it) },
-    )
 }

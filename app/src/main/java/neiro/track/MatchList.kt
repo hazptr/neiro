@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
-import neiro.app.OfflineErrors
 import neiro.names.SearchByName
+import neiro.network.NetworkErrors
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Duration.Companion.seconds
@@ -108,7 +108,7 @@ class MatchList internal constructor(
     } catch (e: Throwable) {
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
-        noAnswer(OfflineErrors.isUnreached(e))
+        noAnswer(NetworkErrors.isUnreached(e))
     }
 
     private fun noAnswer(isUnreached: Boolean) =

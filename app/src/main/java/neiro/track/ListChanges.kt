@@ -13,8 +13,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
-import neiro.app.OfflineErrors
 import neiro.network.FailedAnswers
+import neiro.network.NetworkErrors
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -137,7 +137,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "${tracker.name}: not changed" }
         when (val refusal = Refusal.of(tracker, e)) {
-            null -> if (OfflineErrors.isUnreached(e)) {
+            null -> if (NetworkErrors.isUnreached(e)) {
                 MR.strings.exception_unknown_host
             } else {
                 MR.strings.neiro_tracking_not_changed

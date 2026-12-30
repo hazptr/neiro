@@ -1,27 +1,17 @@
 package neiro.track
 
-import android.app.Application
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
-import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.metro.metroGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /** Links a series to the entry its source names on a tracker, without a search. */
 @Inject
@@ -64,31 +54,6 @@ class SourceLink(private val getManga: GetManga, private val finder: TrackFinder
         /** Takes the ids of [fetched] over [to] a series whose other details stay as they are. */
         fun keepIds(fetched: SManga, to: SManga) {
             if (fetched.trackers.isNotEmpty()) to.trackers = fetched.trackers
-        }
-    }
-}
-
-/**
- * What a tap on a tracker's row does: one not linked yet is linked to the entry the source names; where there is none,
- * and for one that is linked, [search].
- */
-@Composable
-fun linkingFirst(mangaId: Long, search: (TrackItem) -> Unit): (TrackItem) -> Unit {
-    val scope = rememberCoroutineScope()
-    val running = remember { HashSet<Long>() }
-    return { item ->
-        val id = item.tracker.id
-        if (item.track != null || item.tracker is EnhancedTracker) {
-            search(item)
-        } else if (running.add(id)) {
-            scope.launch {
-                val isLinked = try {
-                    Injekt.get<Application>().metroGraph<SourceLinkGraph>().sourceLink.link(item.tracker, mangaId)
-                } finally {
-                    running -= id
-                }
-                if (!isLinked) search(item)
-            }
         }
     }
 }

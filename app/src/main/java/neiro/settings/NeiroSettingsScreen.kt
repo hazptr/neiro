@@ -247,8 +247,8 @@ data object NeiroSettingsScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.browse),
                 preferenceItems = listOf(
-                    neiro.browse.liveTitleSearchPreference(),
-                    neiro.extension.autoUpdatePreference(),
+                    liveTitleSearchPreference(),
+                    autoUpdatePreference(),
                 ),
             ),
             Preference.PreferenceGroup(

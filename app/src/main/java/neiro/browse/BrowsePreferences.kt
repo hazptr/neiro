@@ -1,23 +1,16 @@
 package neiro.browse
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.presentation.more.settings.Preference.PreferenceItem
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import mihon.core.metro.metroGraph
 import mihon.domain.extension.model.ExtensionStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getAndSet
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * What Browse remembers beyond Mihon's source settings: the order sources were pinned in (Mihon keeps pins as a set),
@@ -83,15 +76,4 @@ class BrowsePreferences(preferenceStore: PreferenceStore) {
 interface BrowseGraph {
     val browsePreferences: BrowsePreferences
     val browseLanguages: BrowseLanguages
-}
-
-/** The Neiro settings row for [BrowsePreferences.liveTitleSearch]. */
-@Composable
-fun liveTitleSearchPreference(): PreferenceItem.SwitchPreference {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<BrowseGraph>().browsePreferences }
-    return PreferenceItem.SwitchPreference(
-        preference = preferences.liveTitleSearch,
-        title = stringResource(MR.strings.neiro_browse_live_title_search),
-    )
 }

@@ -8,8 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import java.text.Normalizer
-import java.util.Locale
 
 /**
  * The filters of one [FilterList] as the sheet shows them. The tree is built once per list and never changes; each
@@ -243,26 +241,4 @@ class SortNode internal constructor(id: String, parentId: String?, filter: Filte
         val index = SavedFilters.indexOfOption(options, selection.label, selection.index) ?: return otherwise
         return Filter.Sort.Selection(index, selection.ascending)
     }
-}
-
-/**
- * Lower case without the accents of Latin letters. Marks on other scripts stay, as they tell letters apart there,
- * like the voicing marks of kana.
- */
-internal fun String.normalizeForSearch(): String {
-    val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
-    val stripped = StringBuilder(decomposed.length)
-    var latinBase = false
-    var i = 0
-    while (i < decomposed.length) {
-        val codePoint = decomposed.codePointAt(i)
-        if (Character.getType(codePoint) == Character.NON_SPACING_MARK.toInt()) {
-            if (!latinBase) stripped.appendCodePoint(codePoint)
-        } else {
-            latinBase = Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN
-            stripped.appendCodePoint(codePoint)
-        }
-        i += Character.charCount(codePoint)
-    }
-    return Normalizer.normalize(stripped, Normalizer.Form.NFC).lowercase(Locale.ROOT)
 }

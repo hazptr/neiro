@@ -4,15 +4,11 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -32,8 +28,6 @@ import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.ConcurrentHashMap
@@ -152,15 +146,4 @@ object ExtensionAutoUpdates {
             false
         }
     }
-}
-
-/** The switch on the Neiro settings screen. */
-@Composable
-fun autoUpdatePreference(): Preference.PreferenceItem.SwitchPreference {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<AutoUpdateGraph>().autoUpdatePreferences }
-    return Preference.PreferenceItem.SwitchPreference(
-        preference = preferences.enabled,
-        title = stringResource(MR.strings.neiro_browse_auto_update),
-    )
 }
