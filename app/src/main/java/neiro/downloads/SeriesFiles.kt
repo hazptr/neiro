@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.Downloader
+import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -56,42 +57,51 @@ class SeriesFiles(
     suspend fun delete(manga: Manga, source: Source, chapters: List<Chapter>) = withContext(NonCancellable) {
         var dir: UniFile? = null
         delete(manga, source, chapters, isAll = false) { kept ->
-            val (seriesDir, files) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
-            dir = seriesDir
-            files.filterNot(::remove)
+            val found = find(kept, manga, source, chapters)
+            dir = found?.first
+            found?.second?.filterNot(::remove)
         }
-        if (dir?.listFiles()?.isEmpty() != true) return@withContext
+        if (dir?.listed()?.isEmpty() != true) return@withContext
         if (isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.title))) return@withContext
         val _ = dir?.delete()
         cache.removeManga(manga)
         removeIfEmpty(source)
     }
 
+    /**
+     * [manga]'s folder and the files of [chapters] to delete, going by [kept] when it says; null when none was found as the
+     * folder can't be listed.
+     */
+    internal suspend fun find(kept: KeptDeletes, manga: Manga, source: Source, chapters: List<Chapter>) =
+        (kept.dirs ?: provider.findChapterDirs(chapters, manga, source))
+            .takeUnless { (dir, files) -> files.isEmpty() && dir != null && dir.listed() == null }
+
     /** Deletes [manga]'s folder with all in it, and the source's when that is left empty. Call holding the folder's lock. */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
-            provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }?.listFiles().orEmpty().toList()
+            val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
+            // It says false of one that is gone, too
+            if (dir == null || !dir.exists()) emptyList() else dir.listed()
         }
         removeIfEmpty(source)
     }
 
     /**
      * The steps of every delete, in the order they need: the queue (all of the series' with [isAll]), what the kept
-     * rows' records say, the [files], the index, those rows and records, and the files that are still there back in the
-     * index. [files] deletes and returns the ones it couldn't; [chapters] null is the whole folder. Not to be cancelled.
+     * rows' records say, the [files], what was downloaded so far, the index, those rows and records, and the files that
+     * are still there back in the index. [files] deletes and returns the ones it couldn't, null when that isn't known: then,
+     * and when the storage can't be read any more, index and rows stay as they are. [chapters] null is the whole folder.
+     * Not to be cancelled.
      */
     internal suspend fun delete(
         manga: Manga,
         source: Source,
         chapters: List<Chapter>?,
         isAll: Boolean,
-        files: suspend (KeptDeletes) -> List<UniFile>,
+        files: suspend (KeptDeletes) -> List<UniFile>?,
     ) {
         val ids = chapters?.mapTo(HashSet()) { it.id }.orEmpty()
-        val queued = downloader.queueState.value
-            .filter { if (isAll) it.manga.id == manga.id else it.chapter.id in ids }
-        // An edit starts what is being downloaded again
-        if (queued.isNotEmpty()) downloader.dequeue(queued.map { it.chapter })
+        val stopped = downloader.stopAndRemove { if (isAll) it.manga.id == manga.id else it.chapter.id in ids }
 
         val kept = if (chapters == null) {
             NotOnSource.keptDeletes(manga, source, provider)
@@ -99,14 +109,46 @@ class SeriesFiles(
             NotOnSource.keptDeletes(manga, source, chapters, provider)
         }
         val left = files(kept)
+        // What still runs may write there
+        if (stopped != null) removeUnfinished(manga, source, stopped, isAll)
+        if (left == null || kept.isUnknown || !NotOnSource.downloadsRootReadable()) return
         if (chapters == null) cache.removeManga(manga) else cache.removeChapters(chapters, manga)
         NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
         if (left.isNotEmpty()) provider.findMangaDir(manga.title, source)?.let { putBack(left, it, manga) }
     }
 
-    /** Whether [file] is gone. */
+    /**
+     * Deletes what was downloaded so far of the chapters of [stopped]; with [isAll] of any, unless the queue still has some
+     * for that folder.
+     */
+    private suspend fun removeUnfinished(manga: Manga, source: Source, stopped: List<Download>, isAll: Boolean) {
+        if (stopped.isEmpty() && !isAll) return
+        val dir = provider.findMangaDir(manga.title, source) ?: return
+        val sourceDir = provider.getSourceDirName(source)
+        val seriesDir = provider.getMangaDirName(manga.title)
+        val names = if (isAll && !isQueued(sourceDir, seriesDir)) {
+            null
+        } else {
+            // Another of the same name may still be downloaded
+            val others = downloader.queueState.value.filter { it.manga.title == manga.title }
+            stopped.flatMapTo(HashSet(), ::unfinishedNames) - others.flatMapTo(HashSet(), ::unfinishedNames)
+        }
+        dir.listFiles().orEmpty().filter { file ->
+            val name = file.name.orEmpty()
+            name.endsWith(Downloader.TMP_DIR_SUFFIX) && (names == null || name in names)
+        }.forEach { val _ = remove(it) }
+    }
+
+    /** What the downloader calls a chapter while it isn't whole: its folder, and the archive made of that. */
+    private fun unfinishedNames(download: Download): List<String> {
+        val chapter = download.chapter
+        val name = provider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
+        return listOf(name + Downloader.TMP_DIR_SUFFIX, "$name.cbz${Downloader.TMP_DIR_SUFFIX}")
+    }
+
+    /** Whether it deleted [file]: one that isn't there may only not be found, as the storage has gone. */
     internal fun remove(file: UniFile): Boolean = try {
-        file.delete() || !file.exists()
+        file.delete()
     } catch (e: Exception) {
         logcat(LogPriority.WARN, e) { "Couldn't delete a download" }
         false
@@ -115,12 +157,12 @@ class SeriesFiles(
     /** The index has again the [files] of [dir], [manga]'s folder, by the names its renewal gives. */
     private suspend fun putBack(files: List<UniFile>, dir: UniFile, manga: Manga) = files.forEach { file ->
         val name = file.name?.takeUnless { it.startsWith('.') || it.endsWith(Downloader.TMP_DIR_SUFFIX) }
-        if (name != null && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
+        if (name != null && file.exists() && (name.isCbz || !file.isFile)) cache.addChapter(name.withoutCbz, dir, manga)
     }
 
     private suspend fun removeIfEmpty(source: Source) {
         val dir = provider.findSourceDir(source)
-        if (dir?.listFiles()?.isEmpty() != true || isQueued(provider.getSourceDirName(source), null)) return
+        if (dir?.listed()?.isEmpty() != true || isQueued(provider.getSourceDirName(source), null)) return
         val _ = dir.delete()
         cache.removeSource(source)
     }

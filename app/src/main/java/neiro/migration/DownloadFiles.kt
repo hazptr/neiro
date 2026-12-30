@@ -338,7 +338,7 @@ class DownloadFiles(
         if (gone) walked.delete()
     }
 
-    /** Settles the open journal [entry], its folders at [places] (one may be missing). */
+    /** Settles the open journal [entry], its folders at [places] (one may be missing), and removes those left empty. */
     private suspend fun recoverIndexed(entry: OpenJournal, vararg places: Place) {
         var touched = false
         walkAgainIfGone(listOf(entry.origin, entry.target))
@@ -347,6 +347,10 @@ class DownloadFiles(
             moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
         } finally {
             places.forEach { recovering.remove(it.uri) }
+        }
+        // As the move does at its end. The cache follows by itself, as its removal would wait for the sources
+        listOf(entry.origin, entry.target).filter(::removeSeriesIfEmpty).forEach {
+            val _ = removeSourceIfEmpty(it.source)
         }
         if (touched) downloadCache.invalidateCache()
     }
@@ -427,15 +431,23 @@ class DownloadFiles(
      * as a delete does; none the download queue is about to download into. Call holding the folder's lock.
      */
     internal suspend fun removeIfEmpty(ref: FolderRef) {
-        if (ref.isLocal || seriesFiles.isQueued(ref.source, ref.series)) return
-        val at = place(ref)
-        if (at != null && !removeIfEmptyFolder(at.uri)) return
+        if (!removeSeriesIfEmpty(ref)) return
         resyncFolder(ref)
-        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return
-        val sourceUri = fs.child(root, ref.source) ?: return
-        if (!seriesFiles.isQueued(ref.source, null) && removeIfEmptyFolder(sourceUri)) {
-            sourcesOf(ref.source).forEach { downloadCache.removeSource(it) }
-        }
+        if (removeSourceIfEmpty(ref.source)) sourcesOf(ref.source).forEach { downloadCache.removeSource(it) }
+    }
+
+    /** [removeIfEmpty]'s first folder, on disk only; whether it's gone. */
+    private fun removeSeriesIfEmpty(ref: FolderRef): Boolean {
+        if (ref.isLocal || seriesFiles.isQueued(ref.source, ref.series)) return false
+        val at = place(ref) ?: return true
+        return removeIfEmptyFolder(at.uri)
+    }
+
+    /** [removeIfEmpty]'s second folder, on disk only; whether it's deleted. */
+    private fun removeSourceIfEmpty(source: String): Boolean {
+        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return false
+        val uri = fs.child(root, source) ?: return false
+        return !seriesFiles.isQueued(source, null) && removeIfEmptyFolder(uri)
     }
 
     /**

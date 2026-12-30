@@ -70,6 +70,10 @@ internal class FakeStorage : RawStorage {
 
     var createAllowed = true
 
+    /** The card was pulled: nothing is found, listed or done. */
+    @Volatile
+    var isAway = false
+
     /** Every entry deleted, as folder and name. */
     val deleted = ArrayList<Pair<String, String>>()
 
@@ -87,6 +91,7 @@ internal class FakeStorage : RawStorage {
     }
 
     fun dir(path: String): Entry.Dir? {
+        if (isAway) return null
         var at: Entry = root
         path.split('/').filter { it.isNotEmpty() }.forEach { part ->
             at = (at as? Entry.Dir)?.children?.get(part) ?: return null
@@ -182,7 +187,7 @@ internal class FakeStorage : RawStorage {
     override fun folder(ref: FolderRef): FolderAt {
         val path = "/${ref.source}/${ref.series}"
         listings += 2
-        if (failList.containsKey(path)) return FolderAt.Failed
+        if (isAway || failList.containsKey(path)) return FolderAt.Failed
         return if (dir(path) != null) FolderAt.At(path) else FolderAt.Missing
     }
 
@@ -196,6 +201,7 @@ internal class FakeStorage : RawStorage {
             }
             failList.remove(folder)
         }
+        if (isAway) return Listing.Failed
         lists.merge(folder, 1, Int::plus)
         val dir = dir(folder) ?: return Listing.Missing
         val nodes = dir.children.mapNotNull { (name, entry) ->

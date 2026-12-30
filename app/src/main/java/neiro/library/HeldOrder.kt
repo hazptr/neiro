@@ -88,15 +88,16 @@ class HeldOrder {
         }
 
         /**
-         * Which of the series in sight, [seen], stays where it is as the order becomes [sorted]: null for the first, which the list
-         * keeps to by itself. That one may be among the few that go elsewhere, and the list would go with it. With a tray it is
-         * the series that is [open].
+         * Which of the series in sight, [seen], stays where it is as the order, [span] across, becomes [sorted]: null for the
+         * first, which the list keeps to by itself. That one may be among the few that go elsewhere, and the list would go with
+         * it. With a tray it is the series that is [open], unless all in sight keep their rows.
          */
-        fun anchor(seen: List<Long>, sorted: List<Long>, open: Long? = null): Long? {
+        fun anchor(seen: List<Long>, sorted: List<Long>, open: Long? = null, span: Int = 1): Long? {
             val places = seen.map { sorted.indexOf(it) }
             if (open != null) {
-                val at = seen.indexOf(open)
-                return open.takeIf { at >= 0 && places[at] >= 0 && places[at] - at != places[0] }
+                // What is seen begins with a whole row. The first of it may be under the bar, where the list doesn't keep to it
+                val rows = places.mapIndexed { at, place -> if (place < 0) null else place / span - at / span }
+                return open.takeIf { it in sorted && it in seen && (null in rows || rows.distinct().size > 1) }
             }
             if (places.isEmpty() || places[0] < 0) return null
             val ways = places.mapIndexedNotNull { at, place -> if (place < 0) null else at to place - at }

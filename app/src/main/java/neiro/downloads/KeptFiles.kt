@@ -1,9 +1,12 @@
 package neiro.downloads
 
 import android.content.ContentResolver
+import android.content.Context
 import com.hippo.unifile.UniFile
+import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import logcat.LogPriority
+import neiro.migration.SafStorage
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import java.util.TreeMap
@@ -130,13 +133,29 @@ internal class SeriesFolder private constructor(val dir: UniFile, private val en
         /** Null when the folder can't be read or listed. */
         fun of(dir: UniFile): SeriesFolder? {
             if (!dir.exists() || !dir.canRead()) return null
-            val files = dir.listFiles() ?: return null
+            val files = dir.listed() ?: return null
             val entries = TreeMap<String, UniFile>(String.CASE_INSENSITIVE_ORDER)
             files.forEach { file -> file.name?.let { entries[it] = file } }
             return SeriesFolder(dir, entries)
         }
     }
 }
+
+/** Tells an empty folder from one whose listing failed, for which [UniFile.listFiles] has no files either. */
+@Inject
+class FolderListing(context: Context) {
+    private val storage = SafStorage(context, root = { null })
+
+    fun isEmpty(folder: UniFile): Boolean =
+        (storage.list(folder.uri.toString()) as? Listing.Listed)?.nodes?.isEmpty() == true
+}
+
+/**
+ * What is in this folder, null when that couldn't be read. In place of [UniFile.listFiles] wherever something is deleted, or
+ * taken for gone, by what isn't there.
+ */
+internal fun UniFile.listed(): List<UniFile>? =
+    listFiles()?.toList()?.takeIf { it.isNotEmpty() || NotOnSource.graph().folderListing.isEmpty(this) }
 
 /**
  * Renames this file in its folder to [name], the one rename of a download in place (chapter refresh, migration). False

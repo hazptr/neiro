@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import neiro.names.SearchByName
+import neiro.network.Connection
 import neiro.network.NetworkErrors
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -42,7 +43,7 @@ class MatchList internal constructor(
         data class Found(val matches: List<Match>) : Results
         data object NoMatch : Results
 
-        /** [isUnreached]: it couldn't be reached, else something else went wrong. [isOffline]: nothing can be. */
+        /** [isUnreached]: it couldn't be reached, else something else went wrong. [isOffline]: for want of a connection. */
         data class NoAnswer(val isUnreached: Boolean, val isOffline: Boolean = false) : Results
     }
 
@@ -93,26 +94,26 @@ class MatchList internal constructor(
         }
     }
 
-    private suspend fun find(asked: State): Results = try {
+    private suspend fun find(asked: State, connection: Connection = Connection(app.context)): Results = try {
         val manga = app.getManga.await(mangaId)
         when {
-            manga == null || !app.context.isOnline() -> noAnswer(isUnreached = true)
+            manga == null || !app.context.isOnline() -> noAnswer(isUnreached = true, connection)
 
             else -> withTimeoutOrNull(PATIENCE) {
                 val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
                 if (found.isEmpty()) Results.NoMatch else Results.Found(found)
-            } ?: noAnswer(isUnreached = true)
+            } ?: noAnswer(isUnreached = true, connection)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
         // Mihon's trackers throw errors too, for a status they don't know
         logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
-        noAnswer(NetworkErrors.isUnreached(e))
+        noAnswer(NetworkErrors.isUnreached(e), connection)
     }
 
-    private fun noAnswer(isUnreached: Boolean) =
-        Results.NoAnswer(isUnreached, isOffline = isUnreached && !app.context.isOnline())
+    private fun noAnswer(isUnreached: Boolean, connection: Connection) =
+        Results.NoAnswer(isUnreached, isOffline = isUnreached && connection.isLost())
 
     /** What can be tracked, the comics of that name first and novels last. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {

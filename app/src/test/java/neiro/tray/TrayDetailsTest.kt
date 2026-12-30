@@ -1,6 +1,8 @@
 package neiro.tray
 
 import android.content.Context
+import android.net.Network
+import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.isOnline
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -23,6 +25,7 @@ class TrayDetailsTest {
 
     private val context = mockk<Context>()
     private var isOnline = false
+    private var network = mockk<Network>()
     private var asked = 0
     private val series = mockk<LiveSeries>(relaxed = true) {
         coEvery { prepare(any()) } answers {
@@ -35,6 +38,7 @@ class TrayDetailsTest {
     fun setUp() {
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
         every { context.isOnline() } answers { isOnline }
+        every { context.connectivityManager } returns mockk { every { activeNetwork } answers { network } }
     }
 
     @AfterEach
@@ -50,6 +54,21 @@ class TrayDetailsTest {
         advanceTimeBy(1)
         details.state shouldBe TrayDetails.State.There
         asked shouldBe 2
+    }
+
+    @Test
+    fun `a connection that went and came back is to blame, one that stays isn't`() = runTest {
+        isOnline = true
+        coEvery { series.prepare(any()) } answers {
+            if (asked++ == 0) network = mockk()
+            CompletableDeferred(Result.failure(IOException()))
+        }
+        val details = TrayDetails({ series }, context, backgroundScope)
+        advanceTimeBy(1_000)
+        details.state shouldBe TrayDetails.State.Failed(offline = true)
+        details.load()
+        advanceTimeBy(1)
+        details.state shouldBe TrayDetails.State.Failed(offline = false)
     }
 
     @Test

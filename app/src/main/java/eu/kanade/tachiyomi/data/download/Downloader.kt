@@ -48,12 +48,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZoneContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import neiro.bgm.ChapterAudioSupport
+import neiro.downloads.listed
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
@@ -732,10 +734,11 @@ class Downloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
+        val files = tmpDir.listed() ?: throw Exception("Couldn't list ${tmpDir.name}")
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
             ?: throw Exception(context.stringResource(MR.strings.download_cbz_create_error))
         ZipWriter(context, zip).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
+            files.forEach { file ->
                 writer.write(file)
             }
         }
@@ -873,6 +876,26 @@ class Downloader(
         removeFromQueue(chapters)
     }
 
+    /**
+     * Removes what [isGone] says from the queue, if there is any, and waits until it isn't being downloaded any more.
+     * Returns what it was, null if the downloads didn't stop.
+     */
+    suspend fun stopAndRemove(isGone: (Download) -> Boolean): List<Download>? {
+        if (lock.withLock { queueState.value.none(isGone) }) return emptyList()
+        var removed = emptyList<Download>()
+        var stopped: Job? = null
+        editQueue {
+            stopped = downloaderJob
+            removed = queueState.value.filter(isGone)
+            removeFromQueueIf(isGone)
+        }
+        // Without the lock, which a job takes at its end
+        return withTimeoutOrNull(STOPS_WITHIN) {
+            stopped?.join()
+            removed
+        }
+    }
+
     private suspend inline fun editQueue(edit: () -> Unit) = lock.withLock {
         val wasRunning = isRunning
         if (wasRunning) pauseLocked()
@@ -892,6 +915,7 @@ class Downloader(
         const val TMP_DIR_SUFFIX = "_tmp"
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
+        private val STOPS_WITHIN = 10.seconds
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
 }

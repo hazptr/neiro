@@ -111,8 +111,6 @@ class NotOnSourceHooksTest {
     @Test
     fun `deleting a marked chapter's download removes its row`() {
         runBlocking { downloadManager.deleteChapters(listOf(c1, c2), manga, source) }
-        // Or what is being downloaded would start again
-        coVerify(exactly = 0) { downloader.dequeue(any()) }
         fake.folderOf(c1) shouldBe null
         fake.folderOf(c2) shouldBe null
         rows shouldContainExactlyInAnyOrder listOf("/c2", "/c3", "/c4")

@@ -552,8 +552,9 @@ class DownloadsExplorer(
                 val chapters = rows.map { it.chapter!! }
                 val asked = selection.items.mapTo(HashSet()) { collisionKey(it.file) }
                 var there: Set<String>? = null
-                val deleteFiles: suspend (KeptDeletes) -> List<UniFile> = { kept ->
+                val deleteFiles: suspend (KeptDeletes) -> List<UniFile>? = { kept ->
                     val left = ConcurrentLinkedQueue<UniFile>()
+                    var isFound = true
                     // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter
                     // so far), and no kept file unknown: the folder goes in one call
                     val whole = (kept.dirs?.let { it.first != null } ?: true) &&
@@ -561,8 +562,9 @@ class DownloadsExplorer(
                             ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
                     if (!(whole && files.deleteFolder(ref))) {
                         if (manga != null && source != null && chapters.isNotEmpty()) {
-                            val (_, dirs) = kept.dirs ?: provider.findChapterDirs(chapters, manga, source)
-                            files.moves.atOnce(dirs) { dir ->
+                            val found = seriesFiles.find(kept, manga, source, chapters)
+                            isFound = found != null
+                            files.moves.atOnce(found?.second.orEmpty()) { dir ->
                                 val name = dir.name
                                 val gone = seriesFiles.remove(dir)
                                 if (!gone) left += dir
@@ -576,7 +578,7 @@ class DownloadsExplorer(
                         selection.items.filter { collisionKey(it.file) !in names }
                             .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
                     }
-                    left.toList()
+                    left.toList().takeIf { isFound }
                 }
                 if (manga != null && source != null) {
                     seriesFiles.delete(manga, source, chapters, selection.whole, deleteFiles)

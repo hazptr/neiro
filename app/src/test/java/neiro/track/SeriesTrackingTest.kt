@@ -542,19 +542,31 @@ class SeriesTrackingTest {
         lookup() shouldBe Lookup.Offline
         world.asked shouldHaveSize 1
 
+        // Gone and back before the answer
+        world.isOnline = true
+        world.byName = {
+            world.network = mockk()
+            throw UnknownHostException()
+        }
+        page.lookAgain()
+        after(1)
+        lookup() shouldBe Lookup.Offline
+        after(60_000)
+        world.asked shouldHaveSize 2
+
         // MangaBaka is down: that isn't the connection's fault
         world.isOnline = true
         world.byName = { throw UnknownHostException() }
         page.lookAgain()
         after(60_000)
         lookup() shouldBe Lookup.None
-        world.asked shouldHaveSize 2
+        world.asked shouldHaveSize 3
 
         world.byName = { listOf(world.entry(aniList = 5)) }
         page.lookAgain()
         after(1)
         lookup().shouldBeInstanceOf<Lookup.One>()
-        world.asked shouldHaveSize 3
+        world.asked shouldHaveSize 4
     }
 
     // The list and the rest
@@ -573,6 +585,11 @@ class SeriesTrackingTest {
                 "x" -> throw IOException()
 
                 "y" -> throw IOException(UnknownHostException())
+
+                "z" -> {
+                    world.network = mockk()
+                    throw UnknownHostException()
+                }
 
                 else -> emptyList()
             }
@@ -593,6 +610,9 @@ class SeriesTrackingTest {
         list.search("y")
         after(1)
         results() shouldBe MatchList.Results.NoAnswer(isUnreached = true)
+        list.search("z")
+        after(1)
+        results() shouldBe MatchList.Results.NoAnswer(isUnreached = true, isOffline = true)
         world.isOnline = false
         list.retry()
         after(1)

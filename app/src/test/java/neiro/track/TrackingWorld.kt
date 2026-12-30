@@ -1,6 +1,7 @@
 package neiro.track
 
 import android.content.Context
+import android.net.Network
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.TrackPreferences
@@ -8,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.isOnline
 import io.mockk.coEvery
 import io.mockk.every
@@ -59,6 +61,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val lastRead = HashMap<Long, Instant>()
     val incognito = MutableStateFlow(false)
     var isOnline = true
+
+    /** The connection there is: another one after it went and came back. */
+    var network = mockk<Network>()
 
     /** The user's lists: how each entry stands there, by tracker and id. */
     val lists = HashMap<Long, MutableMap<Long, DbTrack>>()
@@ -291,6 +296,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         every { AutoTrackingWorker.isRunning(any()) } returns isRunning
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
         every { context.isOnline() } answers { isOnline }
+        every { context.connectivityManager } returns mockk { every { activeNetwork } answers { network } }
     }
 
     override fun close() {

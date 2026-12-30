@@ -114,13 +114,45 @@ class HeldOrderAwayFlow : Flow() {
         update(places.last().first.url, 6)
         clock.pass(1.minutes)
         assertEquals("Moved after a return with nothing new", places, places(comics.map { it.title }))
+
+        // The third return and the fourth
+        listOf("Series 44", "Series 45").forEach { new ->
+            val held = order(comics)
+            leave(1.minutes) { update(new.url, 6) }
+            clock.pass(5.seconds)
+            see("$open ›")
+            assertEquals("The tray is elsewhere", before, height(open))
+            assertTrue("Not sorted with $new\n$this", order(comics) != held)
+        }
         back()
         seeNo("$open ›")
         repeat(4) { swipe(0.4f) }
-        until("${places.last().first}, then $first, on top") {
-            order(comics).take(2) == listOf(places.last().first, first)
-        }
+        val top = listOf("Series 45", "Series 44", places.last().first, first)
+        until("$top on top") { order(comics).take(4) == top }
     })
 
     private val String.url get() = "/${comics.indexOfFirst { it.title == this } + 1}"
+}
+
+/** One new before those in sight while the app is left: the open one goes from the end of its row to the next, its tray stays. */
+class HeldOrderRowFlow : Flow() {
+    override val comics = (10..45).map { Comic("Series $it", 0, 0) }
+
+    override fun fill(home: Home) = home.isSortedByUpdate(comics)
+
+    override val parts = listOf<Phone.() -> Unit>({
+        tap("Library")
+        see("Series 10")
+        repeat(2) { swipe(-0.4f) }
+        val rows = places(comics.map { it.title }).groupBy { it.second.y }.values.toList()
+        val open = rows[rows.size / 2].last().first
+        tap(open)
+        see("$open ›")
+        clock.pass(1.minutes)
+        val before = height(open)
+        leave(1.minutes) { update("/${comics.size}", 6) }
+        clock.pass(5.seconds)
+        see("$open ›")
+        assertEquals("The tray is in another row", before, height(open))
+    })
 }

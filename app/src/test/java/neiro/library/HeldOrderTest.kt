@@ -106,6 +106,8 @@ class HeldOrderTest {
         shown shouldBe listOf(1L, 2, 3)
         stored.value = listOf(3L, 1, 2)
         shown shouldBe listOf(1L, 2, 3)
+        leave { stored.value = listOf(2L, 1, 3) }
+        shown shouldBe listOf(2L, 1, 3)
     }
 
     @Test
@@ -137,9 +139,25 @@ class HeldOrderTest {
     @Test
     fun `with a tray the list keeps to its series`() {
         HeldOrder.anchor(listOf(5, 6, 7), listOf(5L, 1, 2, 3, 4, 6, 7, 8), open = 7) shouldBe 7
-        HeldOrder.anchor(listOf(5, 6, 7), listOf(6L, 7, 1, 2, 5), open = 5) shouldBe null
+        HeldOrder.anchor(listOf(5, 6, 7), listOf(6L, 7, 1, 2, 5), open = 5) shouldBe 5
         HeldOrder.anchor(listOf(5, 6, 7), listOf(1L, 5, 6, 7), open = 6) shouldBe null
         HeldOrder.anchor(listOf(5, 6, 7), listOf(1L, 5, 6), open = 7) shouldBe null
+    }
+
+    @Test
+    fun `in a grid it keeps to it when one in sight goes to another row`() {
+        val seen = listOf<Long>(4, 5, 6, 7, 8, 9)
+        fun anchor(open: Long, vararg before: Long) = HeldOrder.anchor(seen, before.toList() + seen, open, span = 3)
+        anchor(open = 9, 1, 2, 3) shouldBe null
+        // One more before them: the last of a row goes to the next
+        anchor(open = 9, 10, 1, 2, 3) shouldBe 9
+        anchor(open = 6, 10, 1, 2, 3) shouldBe 6
+        anchor(open = 8, 10, 1, 2, 3) shouldBe 8
+        anchor(open = 9, 12, 11, 10, 1, 2, 3) shouldBe null
+        // The first under the bar and the open one keep their rows, the one the list keeps to goes to the top
+        HeldOrder.anchor(seen, listOf(7L, 1, 2, 3, 4, 5, 6, 8, 9), open = 8, span = 3) shouldBe 8
+        // The first is gone
+        HeldOrder.anchor(seen, listOf(1L, 2, 3) + seen.drop(1), open = 7, span = 3) shouldBe 7
     }
 
     @Test

@@ -38,6 +38,18 @@ class ConnectionTest {
     }
 
     @Test
+    fun `one that is there but leads nowhere yet is waited for`() = runTest {
+        isThere = true
+        val usable = async { awaitUsable(changes, ::isThere, ::isUsable) }
+        runCurrent()
+        usable.isCompleted shouldBe false
+        isUsable = true
+        changes.emit(Unit)
+        usable.await()
+        currentTime shouldBe 0
+    }
+
+    @Test
     fun `a network the system can't tell about is tried all the same`() = runTest {
         val returned = async { awaitReturn() }
         runCurrent()

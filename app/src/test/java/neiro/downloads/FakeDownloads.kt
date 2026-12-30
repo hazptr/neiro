@@ -324,17 +324,15 @@ class FakeDownloads {
         }
     }
 
+    private val rootDir = mockk<UniFile> {
+        every { exists() } returns true
+        every { canRead() } returns true
+        every { listFiles() } returns emptyArray()
+    }
+
     val storageManager = mockk<StorageManager> {
         every { getDownloadsDirectory() } answers {
-            if (!rootReadable) {
-                null
-            } else {
-                mockk {
-                    every { exists() } returns true
-                    every { canRead() } returns true
-                    every { listFiles() } returns emptyArray()
-                }
-            }
+            rootDir.takeIf { rootReadable }
         }
     }
 
@@ -379,6 +377,12 @@ class FakeDownloads {
         }
         override val sourceManager = mockk<tachiyomi.domain.source.service.SourceManager>(relaxed = true)
         override val historyRepository = this@FakeDownloads.historyRepository
+        override val folderListing = mockk<FolderListing> {
+            // The downloads folder reads as empty
+            every { isEmpty(any()) } answers {
+                firstArg<UniFile>() === rootDir || (seriesFolderReadable && folders.isEmpty())
+            }
+        }
     }
 }
 

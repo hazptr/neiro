@@ -1,9 +1,18 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.download.model.Download
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
@@ -16,6 +25,8 @@ import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.history.model.HistoryUpdate
+import java.lang.reflect.InvocationTargetException
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Instant
 
 /**
@@ -338,6 +349,93 @@ class DeleteDownloadsTest {
         downloads().records shouldBe setOf("/c14")
     }
 
+    /** After its last chapter's file is gone, or before anything is, [folder] can't be listed any more. */
+    private fun unlisted(folder: String, isFirst: Boolean = false, delete: suspend PinnedApp.() -> Unit) = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        downloaded("/Northwind (EN)/Lantern Bay", one)
+        now.index.awaitIndex()
+        if (isFirst) {
+            storage.failList[folder] = 100
+        } else {
+            storage.deleteFails = {
+                storage.failList[folder] = 100
+                false
+            }
+        }
+        delete()
+        storage.failList.clear()
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf(one)
+    }
+
+    @Test
+    fun `a series folder that can't be listed isn't empty`() {
+        unlisted(OLD_FOLDER) {
+            now.deleteFromSeries(OLD, 11)
+            downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
+        }
+        unlisted(OLD_FOLDER) {
+            now.deleteInManage(one)
+            storage.names(OLD_FOLDER) shouldBe listOf(two, three)
+        }
+    }
+
+    @Test
+    fun `a source folder that can't be listed isn't empty`() {
+        unlisted("/Northwind (EN)") { now.deleteAllFromSeries(OLD) }
+        unlisted("/Northwind (EN)") { now.deleteFromSeries(OLD, 11, 12, 13) }
+        unlisted("/Northwind (EN)") { now.deleteInManage() }
+    }
+
+    @Test
+    fun `what is left of a folder that can't be listed is still shown as downloaded`() = unlisted(OLD_FOLDER) {
+        storage.deleteFails = {
+            storage.failList[OLD_FOLDER] = 100
+            it == two
+        }
+        now.deleteAllFromSeries(OLD)
+        downloads().index shouldBe setOf(one, two, "Chapter 3")
+    }
+
+    @Test
+    fun `while a series folder can't be listed all in it is still shown as downloaded`() =
+        listOf(false, true).forEach { hasKept ->
+            unlisted(OLD_FOLDER, isFirst = true) {
+                if (hasKept) records("/gone" to KeptRow())
+                // So many are looked for in a listing
+                (21L..80).forEach { chapter(it, OLD, it.toInt()) }
+                now.deleteFromSeries(OLD, 11, 12, *(21L..80).toList().toLongArray())
+                val there = downloads()
+                there.index.orEmpty().intersect(there.files.map { it.withoutCbz }.toSet()) shouldBe
+                    there.files.map { it.withoutCbz }.toSet()
+                there.files shouldBe listOf(one, two, three)
+            }
+        }
+
+    @Test
+    fun `a folder that is gone though its delete failed isn't shown any more`() = pinned {
+        prepare()
+        // Or the source's folder goes from the index, and it with that
+        val _ = storage.mkdirs("/Northwind (EN)/Lantern")
+        now.index.awaitIndex()
+        storage.deleteFails = {
+            val _ = storage.dir("/Northwind (EN)")!!.children.remove("Ember Peak")
+            true
+        }
+        now.deleteAllFromSeries(OLD)
+        downloads().index.orEmpty() shouldBe emptySet()
+    }
+
+    @Test
+    fun `pages that can't be listed don't go for an archive without them`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 6_tmp")
+        storage.failList["$OLD_FOLDER/Chapter 6_tmp"] = 100
+        shouldThrow<InvocationTargetException> { now.archive("Chapter 6") }
+        // Nor is one begun
+        storage.names(OLD_FOLDER) shouldBe listOf(one, two, three, "Chapter 6_tmp")
+    }
+
     @Test
     fun `a delete whose caller goes away half way tells everyone all the same`() = pinned {
         prepare()
@@ -352,6 +450,123 @@ class DeleteDownloadsTest {
             caller.join()
         }
         downloads() shouldBe Downloads(listOf(two, three), setOf(two, "Chapter 3"), listOf(11, 12, 13))
+    }
+
+    /** The storage goes away as [at] is deleted, and is back later. */
+    private fun goneAt(at: String, delete: suspend PinnedApp.() -> Unit) = pinned {
+        prepare()
+        val file = keep()
+        now.index.awaitIndex()
+        storage.deleteFails = {
+            storage.isAway = it == at
+            storage.isAway
+        }
+        delete()
+        storage.isAway = false
+        val files = downloads().files
+        withClue("$at: $files") {
+            (file in files) shouldBe true
+            downloads().rows shouldBe listOf(11, 12, 13, 14)
+            downloads().records shouldBe setOf("/c14")
+            files.forEach { (it.withoutCbz in downloads().index.orEmpty()) shouldBe true }
+            data.column("SELECT chapter_id FROM history") shouldBe listOf("14")
+        }
+    }
+
+    @Test
+    fun `what isn't found as the storage went away during a delete isn't deleted`() {
+        val last = "Chapter 2_${hashOf("/c14")}"
+        listOf(one, last).forEach { at ->
+            goneAt(at) { now.deleteFromSeries(OLD, 11, 14) }
+            goneAt(at) { now.deleteInManage(one, last) }
+        }
+        goneAt("Ember Peak") { now.deleteAllFromSeries(OLD) }
+        goneAt("Ember Peak") { now.deleteInManage() }
+    }
+
+    @Test
+    fun `what can't be read from the start is still shown as downloaded`() = listOf(false, true).forEach { isAll ->
+        pinned {
+            prepare()
+            now.index.awaitIndex()
+            storage.isAway = true
+            if (isAll) now.deleteAllFromSeries(OLD) else now.deleteFromSeries(OLD, 11)
+            storage.isAway = false
+            downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, two, "Chapter 3"), listOf(11, 12, 13))
+        }
+    }
+
+    // What is being downloaded
+
+    /** Chapter 16, queued after the three. */
+    private suspend fun PinnedApp.prepareQueued() {
+        prepare()
+        chapter(16, OLD, 6)
+        now.index.awaitIndex()
+        now.queue(16)
+    }
+
+    private suspend fun PinnedApp.inManage(): ExplorerSeries {
+        now.explorer.scan() shouldBe true
+        return now.explorer.load(emptySet()).single()
+    }
+
+    @Test
+    fun `all goes with what was downloaded so far, also when a chapter was finished meanwhile`() = pinned {
+        prepareQueued()
+        val listed = inManage()
+        downloaded(OLD_FOLDER, "Chapter 5", "Chapter 6_tmp")
+        now.explorer.delete(listOf(ExplorerSelection(listed)))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5")
+    }
+
+    @Test
+    fun `chapters go with what was downloaded of them so far, not of others`() = pinned {
+        prepareQueued()
+        downloaded(OLD_FOLDER, "Chapter 6_tmp", "Chapter 6.cbz_tmp", "Chapter 7_tmp")
+        now.deleteFromSeries(OLD, 11, 16)
+        storage.names(OLD_FOLDER) shouldBe listOf(two, three, "Chapter 7_tmp")
+    }
+
+    @Test
+    fun `a delete waits for what is being downloaded to stop`() = pinned {
+        prepareQueued()
+        val listed = inManage()
+        downloaded(OLD_FOLDER, "Chapter 5")
+        val begins = CompletableDeferred<Unit>()
+        val goesOn = CountDownLatch(1)
+        storage.beforeOp = { _, _, name, _ ->
+            if (name == "Chapter 6_tmp") {
+                begins.complete(Unit)
+                goesOn.await()
+            }
+        }
+        now.startDownloads()
+        begins.await()
+        coroutineScope {
+            launch(Dispatchers.IO) { now.explorer.delete(listOf(ExplorerSelection(listed))) }
+            val _ = now.downloads.queueState.first { it.isEmpty() }
+            goesOn.countDown()
+        }
+        now.scope.coroutineContext.job.cancelAndJoin()
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5")
+    }
+
+    @Test
+    fun `a delete of others leaves what is being downloaded alone`() = pinned {
+        prepareQueued()
+        val asked = CompletableDeferred<Unit>()
+        coEvery { sites.getValue(OLD_SOURCE).getPageList(any()) } coAnswers {
+            // Once only
+            asked.complete(Unit) shouldBe true
+            awaitCancellation()
+        }
+        now.startDownloads()
+        asked.await()
+        now.deleteFromSeries(OLD, 11)
+        now.downloads.queueState.value.single().status shouldBe Download.State.QUEUE
+        storage.names(OLD_FOLDER) shouldBe listOf(two, three, "Chapter 6_tmp")
+        now.queued shouldBe listOf(16L)
     }
 
     // How often a folder is listed, which takes long on Android
@@ -390,8 +605,8 @@ class DeleteDownloadsTest {
         }
         from shouldBe listOf(
             // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
-            listOf(1, 2, 3, 1) to listOf(15, 16, 17),
-            listOf(3, 3, 4, 3) to listOf(17, 17, 19),
+            listOf(2, 3, 6, 3) to listOf(16, 17, 18),
+            listOf(4, 4, 8, 6) to listOf(18, 18, 21),
         )
     }
 

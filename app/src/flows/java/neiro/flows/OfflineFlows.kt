@@ -7,9 +7,9 @@ import org.junit.Assert.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private val SHELF_OF_3 = listOf("Emma", "Dracula", "Carmilla").mapIndexed { at, title ->
-    Comic(title, 101L + at, 201L + at)
-}
+private fun shelf(vararg titles: String) = titles.mapIndexed { at, title -> Comic(title, 101L + at, 201L + at) }
+
+private val SHELF_OF_3 = shelf("Emma", "Dracula", "Carmilla")
 
 private fun Phone.asks(site: String) = sites.asked.count { it.host == site }
 
@@ -21,6 +21,16 @@ private fun Phone.comesAndGoes() {
         connect(false)
         clock.pass(20.seconds)
     }
+    connect(true)
+}
+
+/** A connection that goes while [site] is asked, and is back before the request ends without an answer. */
+private fun Phone.breaksAsking(site: String) {
+    sites.slow[site] = 10.seconds
+    connect(true)
+    clock.pass(3.seconds)
+    connect(false)
+    clock.pass(1.seconds)
     connect(true)
 }
 
@@ -68,12 +78,20 @@ class OfflineRowFillsFlow : Flow() {
         // One of its name asks by itself
         see("via MangaBaka")
         assertEquals(1, asks(MANGABAKA))
+    }, {
+        connect(false)
+        openPage("Dracula")
+        see("Track")
+        clock.pass(1.minutes)
+        breaksAsking(MANGABAKA)
+        see("via MangaBaka")
+        assertEquals(2, asks(MANGABAKA))
     })
 }
 
 /** The list of matches says that nothing can be reached, and searches once there is a connection. */
 class OfflineMatchListFlow : Flow() {
-    override val comics = SHELF_OF_3
+    override val comics = shelf("Emma", "Dracula", "Carmilla", "Frankenstein")
 
     override fun fill(home: Home) {
         home.isSetUp()
@@ -98,9 +116,17 @@ class OfflineMatchListFlow : Flow() {
         assertEquals(2, asks(MANGABAKA))
         repeat(2) { back() }
 
+        openOffline("Dracula")
+        breaksAsking(MANGABAKA)
+        see("None of these")
+        assertQuiet(MANGABAKA)
+        assertEquals(4, asks(MANGABAKA))
+        repeat(2) { back() }
+        sites.slow.clear()
+
         // Down, with a connection
         sites.reach(MANGABAKA, false)
-        openPage("Dracula")
+        openPage("Frankenstein")
         tap("Track")
         see(UNREACHED)
         assertQuiet(MANGABAKA)
@@ -126,7 +152,7 @@ class OfflineMatchListFlow : Flow() {
 
 /** The page in a tray says Offline, and comes once there is a connection. */
 class OfflineTrayFlow : Flow() {
-    override val comics = SHELF_OF_3
+    override val comics = shelf("Emma", "Dracula", "Carmilla", "Persuasion")
 
     override fun fill(home: Home) {
         home.isSetUp()
@@ -148,6 +174,13 @@ class OfflineTrayFlow : Flow() {
         comes()
         assertEquals(again + 1, asks(SHELF))
         tap("Carmilla")
+
+        openOffline("Persuasion")
+        clock.pass(1.minutes)
+        breaksAsking(SHELF)
+        comes()
+        tap("Persuasion")
+        sites.slow.clear()
 
         // Down, with a connection
         sites.reach(SHELF, false)

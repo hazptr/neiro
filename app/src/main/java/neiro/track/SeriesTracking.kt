@@ -290,8 +290,9 @@ class SeriesTracking internal constructor(
             asked.join()
             delay(SHOWN - since.elapsedNow())
         }
-        val found = asked.await()?.let { resultOf(manga, basis, it) }
-        emit(found ?: if (app.context.isOnline()) Lookup.None else Lookup.Offline)
+        val answer = asked.await()
+        val found = answer.matches?.let { resultOf(manga, basis, it) }
+        emit(found ?: if (answer.isLost) Lookup.Offline else Lookup.None)
     }
 
     private fun resultOf(manga: Manga, basis: Basis.Unnamed, found: List<Match>): Lookup {
