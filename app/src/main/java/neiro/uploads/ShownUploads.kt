@@ -108,7 +108,7 @@ object ShownUploads {
         graph.neiroDb.query(
             """
             SELECT manga_id FROM chapter WHERE manga_id IN (${it.joinToString()})
-            GROUP BY manga_id HAVING COUNT(remote_number) > COUNT(DISTINCT remote_number)
+            GROUP BY manga_id HAVING COUNT(remote_number) > COUNT(DISTINCT CAST(remote_number AS REAL))
             """,
         ) { getLong(0)!! }
     }
