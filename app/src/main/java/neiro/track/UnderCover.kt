@@ -508,7 +508,8 @@ private fun StatusWord(status: TrackedWord, said: String, onAsk: () -> Unit) {
     var hasQueued by remember { mutableStateOf(false) }
     if (status.isWaiting && !status.isWorking) SideEffect { hasQueued = true }
     Box(
-        Modifier.semantics {
+        // Else it is part of the header, which opens something else
+        Modifier.semantics(mergeDescendants = true) {
             contentDescription = said
             // Another try is no news
             if (!status.isWorking || !hasQueued) liveRegion = LiveRegionMode.Polite

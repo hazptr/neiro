@@ -11,6 +11,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - What said Offline loads by itself once the connection is back.
 - Material look: Not now was hard to read in light colours.
 - Black theme: menus stand out from the tracking sheet under them.
+- Series page: with TalkBack a double tap on the status opens it, not About.
 
 ## Next 19
 ### Changed
