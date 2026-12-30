@@ -1,10 +1,13 @@
 package neiro.track
 
+import androidx.lifecycle.viewModelScope
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -25,13 +28,17 @@ class TrackingQuestionsTest {
     @BeforeEach
     fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
 
+    private val models = ArrayList<TrackingQuestionsModel>()
+
     @AfterEach
     fun tearDown() {
+        // One that still counts would need the main thread later, and fail whichever test runs then
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         world.close()
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackingQuestionsModel(world.auto, said)
+    private fun model() = TrackingQuestionsModel(world.auto, said).also { models += it }
 
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
