@@ -1,0 +1,319 @@
+package neiro.pins
+
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import neiro.downloads.HiddenRow
+import neiro.downloads.KeptRow
+import neiro.downloads.Listing
+import neiro.downloads.ownFileName
+import neiro.library.SeriesKey
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import tachiyomi.domain.history.model.HistoryUpdate
+import kotlin.time.Instant
+
+/**
+ * A delete's files, index, records, rows and queue: from the series, and from Manage downloads, whose delete is one of
+ * its own.
+ */
+@ExtendWith(PinnedApp.Phone::class)
+class DeleteDownloadsTest {
+
+    private val one = "Chapter 1"
+    private val two = "Chapter 2"
+    private val three = "Chapter 3.cbz"
+
+    /** Three chapters with downloads, without any that aren't on the source. */
+    private suspend fun PinnedApp.prepare() {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        (1..3).forEach { chapter(10L + it, OLD, it) }
+        downloaded(OLD_FOLDER, one, two, three)
+    }
+
+    /** Chapter 14 isn't on the source any more, called as chapter 12 is; its download has the name only it can have. */
+    @IgnorableReturnValue
+    private suspend fun PinnedApp.keep(record: KeptRow = KeptRow()): String {
+        val chapter = chapter(14, OLD, 2)
+        val file = now.provider.ownFileName(chapter, cbz = false, disallowNonAscii = false)
+        downloaded(OLD_FOLDER, file)
+        records(chapter.url to record)
+        now.history.upsertHistory(HistoryUpdate(chapter.id, Instant.fromEpochMilliseconds(1), 1))
+        return file
+    }
+
+    private suspend fun PinnedApp.records(vararg records: Pair<String, KeptRow>) {
+        val _ = now.kept.update(SeriesKey.of(now.manga(OLD))) { it + records }
+    }
+
+    /** What is there after either delete of the chapters [ids], whose files are [names]; without any of all. */
+    private fun both(
+        ids: List<Long>,
+        names: List<String>,
+        before: suspend PinnedApp.() -> Unit = {},
+        after: suspend PinnedApp.(isSeries: Boolean) -> Unit,
+    ) = listOf(true, false).forEach { isSeries ->
+        pinned {
+            prepare()
+            before()
+            when {
+                !isSeries -> now.deleteInManage(*names.toTypedArray())
+                ids.isEmpty() -> now.deleteAllFromSeries(OLD)
+                else -> now.deleteFromSeries(OLD, *ids.toLongArray())
+            }
+            withClue(if (isSeries) "From the series" else "In Manage downloads") { after(isSeries) }
+        }
+    }
+
+    @Test
+    fun `one goes with its file and index entry, its row stays`() = both(listOf(13), listOf(three)) {
+        downloads() shouldBe Downloads(listOf(one, two), setOf(one, two), listOf(11, 12, 13))
+    }
+
+    @Test
+    fun `the last ones take the folders with them`() = both(listOf(11, 12, 13), listOf(one, two, three)) {
+        downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13))
+        storage.names("") shouldBe emptyList()
+    }
+
+    @Test
+    fun `all go, and the source's folder stays while another series is in it`() = both(
+        emptyList(),
+        emptyList(),
+        before = { val _ = storage.mkdirs("/Northwind (EN)/Lantern") },
+    ) {
+        downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13))
+        storage.names("/Northwind (EN)") shouldBe listOf("Lantern")
+    }
+
+    @Test
+    fun `a file no chapter has goes with all, and stays when the chapters go one by one`() {
+        val stray = "Something else"
+        both(emptyList(), emptyList(), before = { downloaded(OLD_FOLDER, stray) }) {
+            storage.names("") shouldBe emptyList()
+        }
+        both(listOf(11, 12, 13), listOf(one, two, three), before = { downloaded(OLD_FOLDER, stray) }) {
+            downloads() shouldBe Downloads(listOf(stray), setOf(stray), listOf(11, 12, 13))
+        }
+    }
+
+    // Not on the source
+
+    @Test
+    fun `one not on the source goes with its row, record and history, the one of the same name stays`() {
+        lateinit var file: String
+        both(
+            listOf(14),
+            listOf("Chapter 2_${hashOf("/c14")}"),
+            before = { file = keep() },
+        ) {
+            file shouldBe "Chapter 2_${hashOf("/c14")}"
+            downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, two, "Chapter 3"), listOf(11, 12, 13))
+            data.column("SELECT chapter_id FROM history") shouldBe emptyList()
+        }
+    }
+
+    @Test
+    fun `the one of the same name on the source goes alone`() {
+        lateinit var file: String
+        both(listOf(12), listOf(two), before = { file = keep() }) {
+            downloads() shouldBe
+                Downloads(
+                    listOf(one, three, file).sorted(),
+                    setOf(one, "Chapter 3", file),
+                    listOf(11, 12, 13, 14),
+                    setOf("/c14"),
+                )
+            now.downloaded(OLD) shouldBe setOf(11L, 13L, 14L)
+        }
+    }
+
+    @Test
+    fun `all go with the rows not on the source, the hidden ones' records too`() = both(
+        emptyList(),
+        emptyList(),
+        before = {
+            keep()
+            records("/hidden" to KeptRow(hidden = HiddenRow("Chapter 7")))
+        },
+    ) {
+        downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13))
+    }
+
+    @Test
+    fun `one after the other the hidden ones' records stay, though the folder goes`() = both(
+        listOf(11, 12, 13),
+        listOf(one, two, three),
+        before = { records("/hidden" to KeptRow(hidden = HiddenRow("Chapter 7"))) },
+    ) {
+        downloads() shouldBe Downloads(emptyList(), null, listOf(11, 12, 13), setOf("/hidden"))
+    }
+
+    // Same names
+
+    @Test
+    fun `two on the source with one name have one file, which goes with either`() = both(
+        listOf(15),
+        listOf(two),
+        before = {
+            chapter(15, OLD, 2)
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L, 15L)
+        },
+    ) {
+        downloads() shouldBe Downloads(listOf(one, three), setOf(one, "Chapter 3"), listOf(11, 12, 13, 15))
+        now.downloaded(OLD) shouldBe setOf(11L, 13L)
+    }
+
+    // The queue
+
+    @Test
+    fun `from the series a queued one leaves the queue, Manage downloads today leaves it there`() {
+        both(listOf(12, 13), listOf(two, three), before = { now.queue(12, 13) }) { isSeries ->
+            downloads() shouldBe Downloads(
+                files = listOf(one),
+                index = setOf(one),
+                rows = listOf(11, 12, 13),
+                queue = if (isSeries) emptyList() else listOf(12, 13),
+            )
+        }
+    }
+
+    @Test
+    fun `all from the series empties its queue, Manage downloads keeps the queue and the empty folder`() = both(
+        emptyList(),
+        emptyList(),
+        before = {
+            chapter(16, OLD, 6)
+            now.queue(16)
+        },
+    ) { isSeries ->
+        downloads() shouldBe Downloads(
+            files = emptyList(),
+            index = if (isSeries) null else emptySet(),
+            rows = listOf(11, 12, 13, 16),
+            queue = if (isSeries) emptyList() else listOf(16),
+        )
+        storage.names("/Northwind (EN)") shouldBe if (isSeries) emptyList() else listOf("Ember Peak")
+    }
+
+    // What the settings hold back
+
+    @Test
+    fun `a bookmarked one stays when deleted from the series but not with all, and goes in Manage downloads`() {
+        val bookmark: suspend PinnedApp.() -> Unit = {
+            data.exec("UPDATE chapter SET user_bookmark = 1 WHERE id = 12")
+        }
+        both(listOf(11, 12), listOf(one, two), before = bookmark) { isSeries ->
+            storage.names(OLD_FOLDER) shouldBe if (isSeries) listOf(two, three) else listOf(three)
+        }
+        both(emptyList(), emptyList(), before = bookmark) { storage.names("") shouldBe emptyList() }
+    }
+
+    @Test
+    fun `read ones of a category that is left out stay when deleted from the series, and go in Manage downloads`() =
+        both(
+            listOf(11, 12),
+            listOf(one, two),
+            before = {
+                data.category(5)
+                now.mangas.setMangaCategories(OLD, listOf(5))
+                now.downloading.removeExcludeCategories.set(setOf("5"))
+                data.exec("UPDATE chapter SET user_read = 1 WHERE id = 12")
+            },
+        ) { isSeries ->
+            storage.names(OLD_FOLDER) shouldBe if (isSeries) listOf(two, three) else listOf(three)
+        }
+
+    @Test
+    fun `one not on the source goes though it is bookmarked`() = both(
+        listOf(14),
+        listOf("Chapter 2_${hashOf("/c14")}"),
+        before = {
+            keep()
+            data.exec("UPDATE chapter SET user_bookmark = 1 WHERE id = 14")
+        },
+    ) {
+        downloads().rows shouldBe listOf(11, 12, 13)
+    }
+
+    // A storage that fails
+
+    @Test
+    fun `a file that can't be deleted stays, and today isn't shown as downloaded until the index is built again`() =
+        both(listOf(12), listOf(two), before = { storage.deleteFails = { it == two } }) {
+            downloads() shouldBe Downloads(listOf(one, two, three), setOf(one, "Chapter 3"), listOf(11, 12, 13))
+            now.downloaded(OLD) shouldBe setOf(11L, 13L)
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+        }
+
+    @Test
+    fun `one not on the source whose file can't be deleted stays with all it has`() {
+        lateinit var file: String
+        both(
+            listOf(14),
+            listOf("Chapter 2_${hashOf("/c14")}"),
+            before = {
+                file = keep()
+                storage.deleteFails = { it == file }
+            },
+        ) {
+            downloads() shouldBe Downloads(
+                listOf(one, two, three, file).sorted(),
+                setOf(one, two, "Chapter 3", file),
+                listOf(11, 12, 13, 14),
+                setOf("/c14"),
+            )
+            data.column("SELECT chapter_id FROM history") shouldBe listOf("14")
+        }
+    }
+
+    @Test
+    fun `all of a folder that can't be deleted, of what is left today not all is shown when done from the series`() {
+        lateinit var file: String
+        both(
+            emptyList(),
+            emptyList(),
+            before = {
+                file = keep()
+                storage.deleteFails = { it == file || it == two }
+            },
+        ) { isSeries ->
+            // One storage call takes what it can, in the folder's order, until the first that fails
+            val left = if (isSeries) listOf(two, three, file) else listOf(two, file)
+            downloads() shouldBe Downloads(
+                left.sorted(),
+                // Put back are the kept one's and those of its name; chapter 3's is there too when done from the series
+                setOf(two, file),
+                listOf(11, 12, 13, 14),
+                setOf("/c14"),
+            )
+        }
+    }
+
+    @Test
+    fun `while the storage can't be read, one not on the source keeps its row and its file`() = pinned {
+        prepare()
+        val file = keep()
+        now.index.awaitIndex()
+        storage.failList[OLD_FOLDER] = 100
+        now.deleteFromSeries(OLD, 14)
+        storage.failList.clear()
+        downloads().files shouldBe listOf(one, two, three, file).sorted()
+        downloads().rows shouldBe listOf(11, 12, 13, 14)
+        downloads().records shouldBe setOf("/c14")
+    }
+
+    // Later
+
+    @Test
+    fun `what waits to be deleted is deleted after a restart too, by the names it had`() = pinned {
+        prepare()
+        now.downloads.enqueueChaptersToDelete(listOf(now.chapter(12)), now.manga(OLD))
+        restart()
+        now.index.awaitIndex()
+        now.downloads.deletePendingChapters()
+        downloads() shouldBe Downloads(listOf(one, three), setOf(one, "Chapter 3"), listOf(11, 12, 13))
+        (now.files.fs.list(OLD_FOLDER) as Listing.Listed).nodes.size shouldBe 2
+    }
+}

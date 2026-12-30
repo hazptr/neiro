@@ -1,0 +1,279 @@
+package neiro.pins
+
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport.encodeSet
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+
+/**
+ * What a series brings along to its row at another source: by Migrate, by Copy, by a Migrate the app was killed in and
+ * finished at the next start, and by a source migrator that finds the series there already.
+ */
+@ExtendWith(PinnedApp.Phone::class)
+class MigrationCarriesTest {
+
+    /** No way takes these along. */
+    private val stay = SETTINGS.keys + BY_ROW + setOf("groups left out", "history")
+
+    /** The old series with four chapters, read up to 1 and 3, and the new one with five. */
+    private suspend fun PinnedApp.prepare(downloads: Int = 1) {
+        twoSources()
+        chapter(11, OLD, 1) { copy(read = true) }
+        chapter(12, OLD, 2) { copy(bookmark = true) }
+        chapter(13, OLD, 3) { copy(read = true) }
+        chapter(14, OLD, 4) { copy(lastPageRead = 5) }
+        (1..5).forEach { chapter(20L + it, NEW, it) }
+        fill(OLD)
+        downloaded(OLD_FOLDER, *(1..downloads).map { "Chapter $it" }.toTypedArray())
+    }
+
+    /** Kills the app at the storage's change [at] of a Migrate, and starts it again; whether it got that far. */
+    private suspend fun PinnedApp.killedAt(at: Int): Boolean {
+        storage.crashAt = storage.ops + at
+        now.migrate(OLD, NEW)
+        val isKilled = storage.ops > storage.crashAt
+        restart()
+        return isKilled
+    }
+
+    @Test
+    fun `Migrate takes along all but eleven settings, groups left out, history and what is of the source`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        now.migrate(OLD, NEW)
+        lost(had, NEW) shouldBe stay
+        now.manga(OLD).favorite shouldBe false
+    }
+
+    @Test
+    fun `Copy takes along the same but the reading log, and is new in the library`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        now.migrate(OLD, NEW, isCopy = true)
+        lost(had, NEW) shouldBe stay + setOf("library since", "reading log")
+        now.manga(NEW).favorite shouldBe true
+        lost(had, OLD) shouldBe emptySet()
+    }
+
+    @Test
+    fun `a Migrate finished after a kill today loses the tracking part`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        // Once the file is there, and before the library is changed
+        killedAt(7) shouldBe true
+        storage.names(NEW_FOLDER) shouldBe listOf("Chapter 1")
+        lost(had, NEW) shouldBe stay + TRACKING.keys
+        now.manga(OLD).favorite shouldBe false
+        now.messages() shouldBe 1
+    }
+
+    @Test
+    fun `a source migrator's merge today takes along neither the tracking part nor list settings of a series there`() =
+        pinned {
+            prepare()
+            data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
+            val had = belongings(OLD)
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            lost(had, NEW) shouldBe stay + TRACKING.keys + LOCKED.keys +
+                setOf("library since", "list settings", "reader settings")
+            now.manga(OLD).favorite shouldBe false
+        }
+
+    @Test
+    fun `a source migrator's merge onto a row outside the library takes list settings along too`() = pinned {
+        prepare()
+        val had = belongings(OLD)
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        lost(had, NEW) shouldBe stay + TRACKING.keys
+    }
+
+    @Test
+    fun `what the new one has of its own is written over by Migrate and kept by a source migrator`() {
+        val own = setOf("notes", "cover", "categories")
+        suspend fun PinnedApp.ownThings() {
+            prepare()
+            data.category(8)
+            now.mangas.setMangaCategories(NEW, listOf(8))
+            data.exec("UPDATE manga SET user_notes = 'Its own' WHERE id = ?", NEW)
+            now.cover(NEW, "own")
+        }
+        pinned {
+            ownThings()
+            now.migrate(OLD, NEW)
+            belongings(NEW).filterKeys { it in own } shouldBe
+                mapOf("notes" to "A note", "cover" to "cover", "categories" to "5, 6")
+        }
+        pinned {
+            ownThings()
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            belongings(NEW).filterKeys { it in own } shouldBe
+                mapOf("notes" to "Its own", "cover" to "own", "categories" to "5, 6, 8")
+        }
+    }
+
+    @Test
+    fun `Migrate marks everything up to the last one read, and drops the page and marks of the new one`() {
+        listOf(false, true).forEach { isCopy ->
+            pinned {
+                prepare()
+                data.exec("UPDATE chapter SET user_bookmark = 1 WHERE id IN (21, 25)")
+                now.migrate(OLD, NEW, isCopy)
+                marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5 marked")
+                now.chaptersOf(NEW).associate { it.id to it.dateFetch.toEpochMilliseconds() } shouldBe
+                    mapOf(21L to 11L, 22L to 12L, 23L to 13L, 24L to 14L, 25L to 25L)
+                marks(OLD) shouldBe listOf("1 read", "2 marked", "3 read", "4 p5")
+            }
+        }
+    }
+
+    @Test
+    fun `a source migrator marks chapter by chapter, with the page`() = pinned {
+        prepare()
+        data.exec("UPDATE chapter SET user_bookmark = 1 WHERE id IN (21, 25)")
+        now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+        marks(NEW) shouldBe listOf("1 read marked", "2 marked", "3 read", "4 p5", "5 marked")
+    }
+
+    @Test
+    fun `Migrate takes the downloads, Copy copies them, a source migrator leaves them behind`() {
+        pinned {
+            prepare(downloads = 2)
+            now.migrate(OLD, NEW)
+            storage.names(NEW_FOLDER) shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
+            storage.names("") shouldBe listOf("Moonrise (EN)")
+            now.downloaded(NEW) shouldBe setOf(21L, 22L)
+            now.downloaded(OLD) shouldBe emptySet()
+        }
+        pinned {
+            prepare(downloads = 2)
+            now.migrate(OLD, NEW, isCopy = true)
+            now.downloaded(NEW) shouldBe setOf(21L, 22L)
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+        }
+        pinned {
+            prepare(downloads = 2)
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2")
+            now.downloaded(NEW) shouldBe emptySet()
+            now.messages() shouldBe 1
+        }
+    }
+
+    /**
+     * Killed at each change of the storage in turn: every download is with one of the two and none is lost. Until the
+     * move is written down nothing finishes the migration, whose marks, links and categories are there already; from
+     * then on the new one is in the library, with the old one while that has downloads.
+     */
+    @Test
+    fun `killed at any point the files are whole, today with half a migration or without the tracking part`() {
+        val ends = ArrayList<String>()
+        var isKilled = true
+        while (isKilled) {
+            val at = ends.size
+            pinned {
+                prepare(downloads = 2)
+                isKilled = killedAt(at)
+                withClue("Killed at $at") {
+                    val files = storage.snapshot().values.filter { it.startsWith("Chapter") }
+                    files shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
+                    data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+                    storage.snapshot().keys.filter { ".neiro" in it } shouldBe emptyList()
+                    marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
+                    val left = now.downloaded(OLD).size
+                    left + now.downloaded(NEW).size shouldBe 2
+                    now.manga(OLD).favorite shouldBe (left > 0)
+                    val isTracked = belongings(NEW).keys.any { it in TRACKING }
+                    isTracked shouldBe !isKilled
+                    ends += when {
+                        !now.manga(NEW).favorite -> "half"
+                        left > 0 -> "both, $left with the old one"
+                        !isTracked -> "without the tracking part"
+                        else -> "whole"
+                    }
+                }
+            }
+        }
+        // In this order, however many there are of each
+        ends.distinct() shouldBe listOf(
+            "half",
+            "both, 2 with the old one",
+            "both, 1 with the old one",
+            "without the tracking part",
+            "whole",
+        )
+    }
+
+    @Test
+    fun `killed without downloads, today nothing finishes the migration`() = pinned {
+        prepare(downloads = 0)
+        diesAtLibraryChange = true
+        now.migrate(OLD, NEW)
+        restart()
+        now.manga(OLD).favorite shouldBe true
+        now.manga(NEW).favorite shouldBe false
+        marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
+        belongings(NEW).keys shouldBe setOf("categories", "links", "cover")
+    }
+
+    @Test
+    fun `a cover that can't be read today stops a migration half way, without a word`() = pinned {
+        prepare(downloads = 0)
+        // There, but no file to read
+        now.covers.getCustomCoverFile(OLD).apply { val _ = delete() }.mkdirs()
+        now.migrate(OLD, NEW)
+        now.manga(OLD).favorite shouldBe true
+        now.manga(NEW).favorite shouldBe false
+        belongings(NEW).keys shouldBe setOf("categories", "links")
+        now.messages() shouldBe 0
+    }
+
+    @Test
+    fun `an unmatched download becomes a row named after the old source`() = pinned {
+        prepare(downloads = 0)
+        chapter(16, OLD, 9) { copy(read = true, lastPageRead = 2) }
+        downloaded(OLD_FOLDER, "Chapter 9")
+        now.migrate(OLD, NEW)
+        val row = now.chaptersOf(NEW).single { it.number == "9" }
+        row.url shouldBe "/c16#$OLD_SOURCE"
+        row.read shouldBe true
+        now.kept.shown(now.manga(NEW)).mapValues { it.value.origin } shouldBe mapOf(row.url to "Northwind")
+        now.downloaded(NEW) shouldBe setOf(row.id)
+        now.chaptersOf(OLD).size shouldBe 5
+    }
+
+    @Test
+    fun `the new one's group order comes from the downloads, not from the old one's`() = pinned {
+        prepare(downloads = 0)
+        chapter(16, OLD, 6, "Tideway")
+        chapter(26, NEW, 6, "Tideway")
+        downloaded(OLD_FOLDER, "Tideway_Chapter 6")
+        now.migrate(OLD, NEW)
+        belongings(NEW)[SeriesSettings.UPLOADS_GROUP_ORDER] shouldBe
+            encodeSet(listOf("Tideway"))
+    }
+
+    @Test
+    fun `Migrate empties the queue of the old one, Copy and a source migrator leave it`() {
+        pinned {
+            prepare()
+            now.queue(14)
+            now.migrate(OLD, NEW)
+            now.queued shouldBe emptyList()
+        }
+        pinned {
+            prepare()
+            now.queue(14)
+            now.migrate(OLD, NEW, isCopy = true)
+            now.queued shouldBe listOf(14L)
+        }
+        pinned {
+            prepare()
+            now.queue(14)
+            now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
+            now.queued shouldBe listOf(14L)
+        }
+    }
+}
