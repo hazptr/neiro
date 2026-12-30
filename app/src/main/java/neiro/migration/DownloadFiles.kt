@@ -255,10 +255,12 @@ class DownloadFiles(
             if (fs.folder(to) != FolderAt.Missing || chapterFiles.isShared(manga)) {
                 return@withFolders moveSeries(manga, source, title, place, files)
             }
-            block()
-            if (fs.folder(to) !is FolderAt.At) return@withFolders
             val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it.source, it.series) }
-            provider.neiroIndex.foldersRenamed { key -> new.takeIf { key == old } }
+            provider.neiroIndex.renamingFolders({ key -> new.takeIf { key == old } }) {
+                block()
+                fs.folder(to) is FolderAt.At
+            }
+            if (fs.folder(to) !is FolderAt.At) return@withFolders
             moves.renamed { ref ->
                 val same = ref.source.equals(from.source, ignoreCase = true) &&
                     ref.series.equals(from.series, ignoreCase = true)
@@ -302,26 +304,26 @@ class DownloadFiles(
     }
 
     /** As [renamingSeries], for a source folder [from] renamed to [to]: every series folder in it first. */
-    internal suspend fun <T> renamingSource(from: String, to: String, block: suspend () -> T): T {
+    internal suspend fun renamingSource(from: String, to: String, block: suspend () -> Unit) {
         val inSource = moves.openJournals().flatMap { listOf(it.origin, it.target) }
             .filter { it.source.equals(from, ignoreCase = true) }
         val others = inSource.flatMap { ref -> moves.partners(listOf(ref)) }
             .filterNot { it.source.equals(from, ignoreCase = true) }
         val keys = listOf(FolderKey(from, null), FolderKey(to, null)) + others.map(::key)
-        return locks.withFolders(keys) {
+        locks.withFolders(keys) {
             sourceFolder(from)?.let { uri -> walkLeftovers(fs, uri, { FolderRef(from, it) }) { recover(it) } }
-            val isNew = sourceFolder(from) != null && sourceFolder(to) == null
-            val result = block()
+            val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it, "") }
+            // Onto one that is there it isn't renamed
+            val isRenaming = sourceFolder(from) != null && sourceFolder(to) == null
+            provider.neiroIndex.renamingFolders(
+                { key -> if (isRenaming && key.startsWith(old)) new + key.removePrefix(old) else null },
+            ) {
+                block()
+                sourceFolder(to) != null
+            }
             if (from != to) {
-                if (isNew && sourceFolder(to) != null) {
-                    val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it, "") }
-                    provider.neiroIndex.foldersRenamed { key ->
-                        if (key.startsWith(old)) new + key.removePrefix(old) else null
-                    }
-                }
                 moves.renamed { ref -> if (ref.source.equals(from, ignoreCase = true)) ref.copy(source = to) else ref }
             }
-            result
         }
     }
 

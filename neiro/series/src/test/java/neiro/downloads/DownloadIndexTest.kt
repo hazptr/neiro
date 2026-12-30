@@ -122,7 +122,12 @@ class DownloadIndexTest {
         )
         all(index) shouldBe after
         val to = DownloadIndex.folderKey("Source", "New title")
-        index.foldersRenamed { if (it == folder) to else null }
+        index.renamingFolders({ if (it == folder) to else null }) { false }
+        all(index) shouldBe after
+        index.renamingFolders({ if (it == folder) to else null }) {
+            index.folder(to).all.size shouldBe 4
+            true
+        }
         all(index) shouldBe emptyMap()
         index.folder(to).all.associate { it.name to it.chapter } shouldBe after
     }

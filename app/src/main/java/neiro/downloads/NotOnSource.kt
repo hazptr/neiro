@@ -587,11 +587,16 @@ object NotOnSource {
             val name = to(original.isCbz)
             // Looked up on the storage too: a storage provider renames onto a taken name as "name (1)"
             if (find(name) != null || dir.findFile(name) != null) return false
+            val entries = graph.downloadProvider.neiroIndex
+            entries.change(key, mapOf(name to manga.address(chapter)))
             // Landed under another name, which no chapter finds: undone
-            if (!found.renameExactly(name)) return false
+            if (!found.renameExactly(name)) {
+                entries.change(key, remove = listOf(name))
+                return false
+            }
             keeping(chapter, file) {
                 graph.downloadCache.removeChapter(chapter, manga)
-                graph.downloadProvider.neiroIndex.change(key, mapOf(name to manga.address(chapter)), listOf(file))
+                entries.change(key, remove = listOf(file))
                 graph.downloadCache.addChapter(name, dir, manga)
             }
             return true

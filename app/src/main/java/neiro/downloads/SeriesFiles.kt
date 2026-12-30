@@ -65,15 +65,25 @@ class SeriesFiles(
         val file = namesOf(provider, source, manga.title, old.name, old.scanlator, old.url)
             .firstNotNullOfOrNull(dir::findFile) ?: return
         val from = file.name ?: return
-        val isNamed =
-            from.withoutCbz == name || file.renameExactly(if (file.isFile && from.isCbz) "$name.cbz" else name)
-        if (!isNamed) return logcat(LogPriority.ERROR) { "Couldn't rename a downloaded chapter" }
+        val key = provider.folderKey(manga, source)
+        val isNew = !from.withoutCbz.equals(name, ignoreCase = true)
+        // Before the file has it: one renamed as the app ends is known then
+        if (isNew) provider.neiroIndex.change(key, mapOf(name to manga.address(new)))
+        if (from.withoutCbz != name && !file.renameExactly(name.withCbz(file.isFile && from.isCbz))) {
+            if (isNew) provider.neiroIndex.change(key, remove = listOf(name))
+            return logcat(LogPriority.ERROR) { "Couldn't rename a downloaded chapter" }
+        }
 
         val before = cache.chapterDirNames(manga.title, manga.source).orEmpty()
         cache.removeChapter(old, manga)
-        val key = provider.folderKey(manga, source)
         val files = provider.neiroIndex.folder(key).of(old.url, SeriesKey.of(manga)) + name
-        provider.neiroIndex.change(key, files.associateWith { manga.address(new) }, remove = listOf(from))
+        provider.neiroIndex.change(
+            key,
+            files.associateWith {
+                manga.address(new)
+            },
+            remove = listOf(from).filter { isNew },
+        )
         cache.addChapter(name, dir, manga)
         // Others that name may mean, too
         val left = before - cache.chapterDirNames(manga.title, manga.source).orEmpty() - from.withoutCbz

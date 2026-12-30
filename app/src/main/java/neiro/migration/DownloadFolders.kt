@@ -48,13 +48,13 @@ object DownloadFolders {
     }
 
     /** Mihon's rename of [oldSource]'s download folder to [newSource]'s, as [block]; not cancelled, as [renamingSeries]. */
-    suspend fun <T> renamingSource(
+    suspend fun renamingSource(
         provider: DownloadProvider,
         oldSource: Source,
         newSource: Source,
         context: CoroutineContext = EmptyCoroutineContext,
-        block: suspend CoroutineScope.() -> T,
-    ): T = withContext(NonCancellable) {
+        block: suspend CoroutineScope.() -> Unit,
+    ) = withContext(NonCancellable) {
         migrationGraph().downloadFiles.renamingSource(
             provider.getSourceDirName(oldSource),
             provider.getSourceDirName(newSource),

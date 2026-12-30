@@ -117,20 +117,20 @@ class DownloadIndex(private val db: NeiroDb) {
         val _ = folders.compute(folder) { _, files -> change(files ?: FolderFiles.NONE).takeUnless { it.isEmpty } }
     }
 
-    /** Follows the folders whose keys [renames] gives a new one for. */
-    suspend fun foldersRenamed(renames: (String) -> String?) {
+    /**
+     * Runs [rename], which says whether it renamed the folders [to] gives a new key for. The files are known in the new
+     * ones before, for the app may end in between.
+     */
+    suspend fun renamingFolders(to: (String) -> String?, rename: suspend () -> Boolean) {
         load()
-        val changed = folders.keys.mapNotNull { from -> renames(from)?.takeIf { it != from }?.let { from to it } }
-        if (changed.isEmpty()) return
+        val renames = folders.keys.mapNotNull { from -> to(from)?.takeIf { it != from }?.let { from to it } }
         db.transaction {
-            changed.forEach { (from, to) ->
-                db.execute("UPDATE OR REPLACE neiro_download SET folder = ? WHERE folder = ?", to, from)
-            }
-            db.afterCommit {
-                changed.forEach { (from, to) ->
-                    val files = folders.remove(from) ?: return@forEach
-                    update(to) { it.with(emptyList(), files.all, isNew = false) }
-                }
+            renames.forEach { (from, new) -> change(new, put = folder(from).all.associate { it.name to it.chapter }) }
+        }
+        val isRenamed = rename()
+        db.transaction {
+            renames.forEach { (from, new) ->
+                change(if (isRenamed) from else new, remove = folder(from).all.map { it.name })
             }
         }
     }
