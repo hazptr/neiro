@@ -1083,7 +1083,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.10, which wins over Mihon's 60 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 60.11, which wins over Mihon's 60 and loses to
   61. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting

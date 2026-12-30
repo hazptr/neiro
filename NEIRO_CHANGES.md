@@ -18,6 +18,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Home: Try next went back to its start when you came back.
 - Browse: opening the filters of a search says when some couldn't be applied.
 - Series page: could stall for a moment when you deleted downloads.
+- Reader: animated pages kept playing and using battery after you left the app or turned the screen off.
 
 ## Next 18
 ### Added
