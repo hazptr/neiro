@@ -7,6 +7,8 @@ import neiro.downloads.KeptRow
 import neiro.downloads.Listing
 import neiro.downloads.ownFileName
 import neiro.downloads.withoutCbz
+import neiro.explorer.ExplorerSelection
+import neiro.explorer.ExplorerSeries
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -311,6 +313,47 @@ class DeleteDownloadsTest {
         downloads().files shouldBe listOf(one, two, three, file).sorted()
         downloads().rows shouldBe listOf(11, 12, 13, 14)
         downloads().records shouldBe setOf("/c14")
+    }
+
+    // How often a folder is listed, which takes long on Android
+
+    /** How many listings [act] takes, with 502 chapters downloaded, the last of them not on the source if [isKept]. */
+    private fun listings(isKept: Boolean = false, act: suspend PinnedApp.(ExplorerSeries) -> Unit): Int {
+        var listings = 0
+        pinned {
+            source(OLD_SOURCE, "Northwind")
+            series(OLD, OLD_SOURCE)
+            (1..502).forEach { chapter(it.toLong(), OLD, it) }
+            downloaded(OLD_FOLDER, *(1..501).map { "Chapter $it" }.toTypedArray())
+            if (isKept) records("/c502" to KeptRow())
+            downloaded(OLD_FOLDER, now.provider.ownFileName(now.chapter(502), cbz = false, disallowNonAscii = false))
+            now.index.awaitIndex()
+            now.explorer.scan() shouldBe true
+            val series = now.explorer.load(emptySet()).single()
+            storage.listings = 0
+            act(series)
+            listings = storage.listings
+        }
+        return listings
+    }
+
+    @Test
+    fun `opening a series lists no folder, a delete only a few times`() {
+        listings { now.downloaded(OLD).size shouldBe 502 } shouldBe 0
+        val from = listOf(false, true).map { isKept ->
+            val series = listOf(1, 500, 502).map { count ->
+                listings(isKept) { now.deleteFromSeries(OLD, *LongArray(count) { it + 1L }) }
+            } + listings(isKept) { now.deleteAllFromSeries(OLD) }
+            val manage = listOf(1, 500, null).map { count ->
+                listings(isKept) { now.explorer.delete(listOf(ExplorerSelection(it, count?.let(it.chapters::take)))) }
+            }
+            series to manage
+        }
+        from shouldBe listOf(
+            // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
+            listOf(1, 2, 3, 1) to listOf(15, 16, 17),
+            listOf(3, 3, 4, 3) to listOf(17, 17, 19),
+        )
     }
 
     // Later

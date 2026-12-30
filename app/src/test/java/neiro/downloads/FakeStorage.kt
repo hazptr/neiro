@@ -53,6 +53,9 @@ internal class FakeStorage : RawStorage {
     /** How many times each folder was listed. */
     val lists = HashMap<String, Int>()
 
+    /** How many folders were listed, for Mihon's parts too. To find a folder by its name lists the two above it. */
+    var listings = 0
+
     /** A sync throws for names this matches. */
     var syncFails: (String) -> Boolean = { false }
 
@@ -178,12 +181,14 @@ internal class FakeStorage : RawStorage {
     @Synchronized
     override fun folder(ref: FolderRef): FolderAt {
         val path = "/${ref.source}/${ref.series}"
+        listings += 2
         if (failList.containsKey(path)) return FolderAt.Failed
         return if (dir(path) != null) FolderAt.At(path) else FolderAt.Missing
     }
 
     @Synchronized
     override fun list(folder: String): Listing {
+        listings++
         failList[folder]?.let { left ->
             if (left > 0) {
                 failList[folder] = left - 1
