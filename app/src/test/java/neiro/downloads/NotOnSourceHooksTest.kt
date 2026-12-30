@@ -18,9 +18,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -318,7 +319,7 @@ class NotOnSourceHooksTest {
             runBlocking { real.queueChapters(manga, listOf(c4, c5), autoStart = false) }
             real.queueState.value.map { it.chapter.url } shouldBe listOf("/c5")
         } finally {
-            scope.cancel()
+            runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             Dispatchers.resetMain()
         }
     }

@@ -15,9 +15,10 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -85,7 +86,7 @@ class TitleSearchTest {
         val state = withTimeout(10.seconds) {
             state.first { it.items.size == count && it.progress == count }
         }
-        viewModelScope.cancel()
+        viewModelScope.coroutineContext.job.cancelAndJoin()
         state.items.entries.associate { (source, result) ->
             source.id to (result as? SearchItemResult.Success)?.result?.size
         }
