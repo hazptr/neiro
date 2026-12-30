@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
+import kotlinx.datetime.TimeZoneContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.presentation.core.util.isTabletUi
@@ -224,6 +225,7 @@ private fun FoundCovers(
         snapshotFlow { grid.isScrollInProgress }.collect { if (it) focus.clearFocus() }
     }
     val day = rememberReadDay()
+    val zone = TimeZoneContext.System.currentTimeZone()
     // Large text gets wider covers, or the day under them is cut
     val width = (if (isTabletUi()) 104.dp else 78.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
     FastScrollLazyVerticalGrid(
@@ -237,7 +239,7 @@ private fun FoundCovers(
         items(found.shown, key = { it.item.mangaId }, contentType = { "cover" }) { row ->
             FoundCover(
                 row = row,
-                day = row.item.readAt?.let { day(it.toLocalDate()) }.orEmpty(),
+                day = row.item.readAt?.let { day(it.toLocalDate(zone)) }.orEmpty(),
                 onOpen = { onOpen(row.item.mangaId) },
                 modifier = Modifier.animateItem(),
             )

@@ -2,7 +2,7 @@ package neiro.home
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import neiro.place.Place
@@ -30,8 +30,8 @@ data class Away(val count: Int, val unit: Unit) {
     enum class Unit { WEEKS, MONTHS, YEARS }
 }
 
-/** When its next chapter is expected, of a series that goes on. */
-val Manga.nextChapter: Instant?
+/** The day its next chapter is expected, of a series that goes on. */
+val Manga.nextChapter: LocalDate?
     get() = nextUpdate?.takeIf { status in HomeChoice.GOING_ON }
 
 /** Which series Home shows, and where. Times are in epoch milliseconds. */
@@ -93,11 +93,10 @@ object HomeChoice {
         return if (older.size > BEHIND) emptyList() else fresh
     }
 
-    /** When a chapter is expected soon: today and the days after it, in epoch milliseconds. */
-    fun soon(now: Long, zone: TimeZone = TimeZone.currentSystemDefault()): LongRange {
-        val today = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).date
-        val end = LocalDate.fromEpochDays(today.toEpochDays() + SOON)
-        return today.atStartOfDayIn(zone).toEpochMilliseconds()..<end.atStartOfDayIn(zone).toEpochMilliseconds()
+    /** When a chapter is expected soon: today and the days after it, in epoch days. */
+    fun soon(now: Long, zone: TimeZone = TimeZoneContext.System.currentTimeZone()): LongRange {
+        val today = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).date.toEpochDays()
+        return today..<today + SOON
     }
 
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
@@ -106,7 +105,7 @@ object HomeChoice {
             candidate.place.next == null &&
             candidate.place.anchor != null &&
             (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
-            candidate.manga.nextChapter?.toEpochMilliseconds()?.let { it in soon } == true
+            candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
 
     /**
      * The minutes the chapter to go on with still takes at the [Place.pace], [share] of it read. Null when that can't be
@@ -149,7 +148,7 @@ object HomeChoice {
             (candidate.lastRead == null || candidate.lastRead < now - STOPPED.inWholeMilliseconds)
 
     /** The day it is here, counted from 1970. */
-    fun today(): Long = Clock.System.todayIn(TimeZone.currentSystemDefault()).toEpochDays()
+    fun today(): Long = Clock.System.todayIn(TimeZoneContext.System.currentTimeZone()).toEpochDays()
 
     /** The place of the series [mangaId] among those that wait: another on each [day], whatever the others are. */
     fun turn(mangaId: Long, day: Long): Int = Random(mangaId * 31 + day).nextInt()

@@ -48,6 +48,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
@@ -92,6 +93,7 @@ class Downloader(
     private val chapterAudio: ChapterAudioSupport,
     private val store: DownloadStore,
     private val notifier: DownloadNotifier,
+    private val timeZoneContext: TimeZoneContext,
     private val neiroQueue: neiro.downloads.DownloadQueue,
 ) {
     /**
@@ -765,6 +767,7 @@ class Downloader(
             urls,
             categories,
             source.name,
+            timeZoneContext.currentTimeZone(),
         ).copy(music = music)
 
         // Remove the old file

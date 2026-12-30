@@ -6,12 +6,30 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 20
+### Added
+- Trackers that keep times: pick the time of a start or finish date, not only the day.
+
+### Changed
+- New translations from Mihon.
+- High quality reader: shaders can measure a whole page first, for example its brightness.
+
 ### Fixed
 - Library: covers stay where they are while you select some or have a tray open, also when an update finds new chapters.
 - What said Offline loads by itself once the connection is back.
 - Material look: Not now was hard to read in light colours.
 - Black theme: menus stand out from the tracking sheet under them.
 - Series page: with TalkBack a double tap on the status opens it, not About.
+- The tracker sheet opens without a delay.
+- Trackers: the start date is set at whichever chapter you begin with, also when you set the chapter by hand, and one you picked stays.
+- Trackers: a series set to Completed gets its finish date.
+- Trackers: a series you had finished here is Completed when you add a tracker, with the day you last read it.
+- Trackers: chapters read offline get the day you read them, not the day you were back online.
+- Trackers: dates no longer move by a day in another time zone, and the date picker always offers today.
+- The next expected update no longer moves by a day in another time zone, and its days are counted right.
+- Reading time and the app lock's delay were off when the device's clock changed.
+- Local source: some EPUB files showed the date of the file, not their own.
+- WebView: sites that need a computer or a tablet no longer see a phone.
+- The back gesture's animation works on ColorOS 17.
 
 ## Next 19
 ### Changed

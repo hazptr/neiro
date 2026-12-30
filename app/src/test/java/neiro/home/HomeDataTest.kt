@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.toLocalDateTime
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
@@ -134,11 +136,14 @@ class HomeDataTest {
         )
     }
 
+    private fun dayIn(days: Int) =
+        (Instant.fromEpochMilliseconds(now) + days.days).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
+
     /** A series as [series] makes it, read to its end, with its next chapter [due] days from now. */
     private suspend fun caughtUp(id: Long, lastRead: Int, due: Int, change: (Manga) -> Manga = { it }) {
-        val next = Instant.fromEpochMilliseconds(now) + due.days
+        val next = dayIn(due)
         series(id, lastRead) { change(it.copy(nextUpdate = next)) }
-        test.exec("UPDATE manga SET state_chapter_next_update = ? WHERE id = ?", next.toEpochMilliseconds(), id)
+        test.exec("UPDATE manga SET state_chapter_next_update = ? WHERE id = ?", next.toEpochDays(), id)
         val end = Chapter.create().copy(id = id * 100 + 10, number = "10", read = true)
         places[id] = Place(anchor = end, readCount = 10)
     }
@@ -278,7 +283,7 @@ class HomeDataTest {
         home.reading.map { it.isUpToDate } shouldBe listOf(false, false, true, true, true)
         home.reading.last().let {
             it.chapterId shouldBe 110
-            it.expected shouldBe now + 4.days.inWholeMilliseconds
+            it.expected shouldBe dayIn(4)
             it.left shouldBe 0
         }
     }

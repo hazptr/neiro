@@ -47,11 +47,11 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 class SittingRecorderTest {
 
@@ -204,7 +204,7 @@ class SittingRecorderTest {
             open.initError?.let { throw it }
             reader.onPageSelected(open.viewerChapters!!.currChapter.pages!!.last())
             ReaderViewModel::class.java.getDeclaredField("chapterReadStartTime").apply { isAccessible = true }
-                .set(reader, Clock.System.now() - 60.seconds)
+                .set(reader, TimeSource.Monotonic.markNow() - 60.seconds)
             reader.saveHistory()
             val written = sittings()
             t.column("SELECT count(*) FROM history") shouldBe listOf(if (incognito) "0" else "1")

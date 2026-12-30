@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -51,8 +53,12 @@ data class UpdateDays(val bySeries: Boolean = true, val days: List<UpdateDay> = 
 data class UpdateDay(val date: LocalDate, val cards: List<UpdateCardItems>) {
     companion object {
         /** [items], newest first, by day and, when [bySeries], by series within it: each where its newest chapter is. */
-        fun of(items: List<UpdatesItem>, bySeries: Boolean): List<UpdateDay> = items
-            .groupBy { it.update.dateFetch.toLocalDate() }
+        fun of(
+            items: List<UpdatesItem>,
+            bySeries: Boolean,
+            zone: TimeZone = TimeZoneContext.System.currentTimeZone(),
+        ): List<UpdateDay> = items
+            .groupBy { it.update.dateFetch.toLocalDate(zone) }
             .map { (date, ofDay) ->
                 val cards = if (bySeries) ofDay.groupBy { it.update.mangaId }.values else ofDay.map(::listOf)
                 UpdateDay(date, cards.map { UpdateCardItems(date, it) })

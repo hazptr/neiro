@@ -38,6 +38,7 @@ import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import eu.kanade.presentation.more.settings.widget.highlightBackground
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.util.lang.toTimestampString
+import kotlinx.datetime.TimeZoneContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
@@ -184,7 +185,9 @@ fun historyRow(
         },
     ) {
         val readAt = remember(timeFormatter, history.readAt) {
-            history.readAt?.toTimestampString(timeFormatter)?.takeIf { it.isNotEmpty() }
+            history.readAt?.toTimestampString(timeFormatter, TimeZoneContext.System.currentTimeZone())?.takeIf {
+                it.isNotEmpty()
+            }
         }
         val chapter = if (history.chapterNumber > -1) {
             stringResource(MR.strings.display_mode_chapter, formatChapterNumber(history.chapterNumber))

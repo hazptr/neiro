@@ -8,12 +8,14 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerializationException
 import neiro.network.Refused
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.TrackDate
 import tachiyomi.i18n.MR
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -120,14 +122,15 @@ class ListChangesTest {
 
     @Test
     fun `what was changed on the site since goes along`() = runBlocking<Unit> {
+        val startDate = TrackDate.Day(LocalDate(2026, 12, 5))
         there.last_chapter_read = 80.0
         there.status = 11
-        there.started_reading_date = 5
+        there.started_reading_date = startDate
         there.private = true
         there.library_id = 70
         changes.setScore(manga, 8) shouldBe emptyMap()
         sent.map { listOf(it.last_chapter_read, it.status, it.started_reading_date, it.private, it.library_id) }
-            .toSet() shouldBe setOf(listOf(80.0, 11L, 5L, true, 70L))
+            .toSet() shouldBe setOf(listOf(80.0, 11L, startDate, true, 70L))
         // The app thought it had 50
         sent.map { it.total_chapters }.toSet() shouldBe setOf(0L)
         there.total_chapters = 90

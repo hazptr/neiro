@@ -46,11 +46,12 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.track.TrackInfoItemMenu
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
-import eu.kanade.tachiyomi.util.lang.toJavaLocalDate
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.datetime.toJavaLocalDate
+import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
@@ -66,6 +67,7 @@ import neiro.look.lookMotion
 import neiro.story.Quiet
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.LocalSheetOpened
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.format.DateTimeFormatter
 
@@ -88,10 +90,15 @@ fun TrackInfoDialogHome(
     matched: Set<Long> = matchedOf(trackItems.firstNotNullOfOrNull { it.track?.mangaId }),
 ) {
     val look = appLook
+    val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
     val name = stringResource(MR.strings.manga_tracking_tab)
     val isTablet = isTabletUi()
     Column(
-        modifier = Modifier.animateContentSize(lookMotion.slide()).fillMaxWidth().semantics { paneTitle = name },
+        modifier = Modifier
+            // Before the sheet is open each change of size starts its way up again
+            .then(if (LocalSheetOpened.current) Modifier.animateContentSize(lookMotion.slide()) else Modifier)
+            .fillMaxWidth()
+            .semantics { paneTitle = name },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The other looks have theirs on every sheet
@@ -155,11 +162,15 @@ fun TrackInfoDialogHome(
                                 ) { onScoreClick(item) }.takeIf { hasScore },
                                 Fact(
                                     MR.strings.label_started,
-                                    track.startDate?.let { dateFormat.format(it.toJavaLocalDate()) },
+                                    track.startDate?.let {
+                                        dateFormat.format(it.toLocalDate(timeZone).toJavaLocalDate())
+                                    },
                                 ) { onStartDateEdit(item) }.takeIf { hasDates },
                                 Fact(
                                     MR.strings.neiro_track_finished,
-                                    track.finishDate?.let { dateFormat.format(it.toJavaLocalDate()) },
+                                    track.finishDate?.let {
+                                        dateFormat.format(it.toLocalDate(timeZone).toJavaLocalDate())
+                                    },
                                 ) { onEndDateEdit(item) }.takeIf { hasDates },
                             ),
                         )
