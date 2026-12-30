@@ -14,7 +14,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Deleting a download no longer takes the whole series or source when the storage fails to answer for a moment.
 - Library: in a grid the open tray stays in its place when you come back to new chapters.
 - Migrating: the app closed or an error half way no longer leaves half of it, and your tracking choices come along.
-- Migrating: when it doesn't work, it says why.
+- Migrating: when it doesn't work, it says so.
 - Extensions that move your series to a new source: your tracking choices come along.
 
 ## Next 20

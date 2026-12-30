@@ -1,6 +1,7 @@
 package neiro.migration
 
 import android.content.Context
+import android.database.SQLException
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.source.service.SourcePreferences
@@ -42,6 +43,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
@@ -185,7 +187,20 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
 
     /** Has the current migration, that of [title], or its bulk run, say when it ends that [error] stopped it. */
     suspend fun failed(title: String, error: Throwable) = register {
-        fail("$title: ${with(context) { error.formattedMessage }}")
+        fail("$title: ${reason(error)}")
+    }
+
+    /** What [error] is in the app's words or the source's own, never the name of an error. */
+    private fun reason(error: Throwable): String {
+        val unknown = context.stringResource(MR.strings.unknown_error)
+        if (error is NoChaptersException) return context.stringResource(MR.strings.no_chapters_error)
+        if (error is NotEnded || error is SQLException) return unknown
+        val text = with(context) { error.formattedMessage }
+        return if (text.startsWith("${error::class.simpleName}")) {
+            error.message?.takeIf { it.isNotBlank() } ?: unknown
+        } else {
+            text.ifBlank { unknown }
+        }
     }
 
     private suspend fun register(add: Summary.() -> Unit) {
@@ -283,6 +298,9 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
     }
 }
 
+/** The library change that ends a migration couldn't be made, for [cause], which is for the log. */
+internal class NotEnded(cause: Exception?) : IllegalStateException(cause)
+
 /**
  * Takes the old entry's downloads along when the user chose to ([MigrateDownloadsPreferences.downloads]), without a
  * question: each download that is exactly one of the new entry's chapters ([MigrationPlan]) and has no download there
@@ -365,8 +383,8 @@ class MoveDownloadsToTarget(
      * Does the file work when there are downloads to take, and ends the migration ([MigrationEnd]: marks and all else to
      * the new entry, that into the library, and, migrating, the old one out unless downloads stay with it). Until the
      * move is written down nothing has changed, and a cancel, a kill or an error leaves nothing behind; from then on the
-     * file work ends the migration once its files settle, or the recovery after the app stopped does. Throws what kept
-     * the migration from ending.
+     * file work ends the migration once its files settle, or the recovery after the app stopped does. Throws [NotEnded]
+     * when that didn't happen.
      */
     suspend operator fun invoke(planned: PlannedDownloads) {
         moveFiles(planned)
@@ -374,7 +392,7 @@ class MoveDownloadsToTarget(
         if (!run.isWritten) {
             val _ = ends.end(planned.end, planned.counts.placed, planned.counts.failed, recovered = false)
         }
-        if (!run.isEnded) throw run.failure ?: IOException()
+        if (!run.isEnded) throw NotEnded(run.failure)
     }
 
     /**
@@ -411,6 +429,7 @@ class MoveDownloadsToTarget(
                 if (e is CancellationException && moved == null) throw e
                 if (e !is CancellationException) {
                     logcat(LogPriority.ERROR, e) { "Failed to move downloads of ${current.title}" }
+                    planned.run.failure = planned.run.failure ?: e
                 }
             }
             if (moved?.isSuccess != true) counts.failed = maxOf(counts.failed, total - counts.placed, 1)

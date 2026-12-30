@@ -869,6 +869,17 @@ class DownloadMovesTest {
         }
     }
 
+    @Test
+    fun `a migration knows why its end couldn't be written`() {
+        val run = MigrationRunning()
+        val world = World().apply {
+            migration = MigrationEnd(current = 1, target = 2, replace = true, favoriteAt = 5, run = run)
+            journals.failEnd = IOException("full")
+        }
+        runBlocking { world.move() }
+        run.failure shouldBe world.journals.failEnd
+    }
+
     /** A full Copy of [downloads] already made, as a later Migrate of the same series finds it. */
     private fun copiedBefore(crossVolume: Boolean = false, sameFolder: Boolean = false): World {
         val world = World(keep = true, crossVolume = crossVolume, sameFolder = sameFolder, downloads = copyThenMove)
