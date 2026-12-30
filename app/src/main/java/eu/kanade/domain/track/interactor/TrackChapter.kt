@@ -17,6 +17,7 @@ import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 import tachiyomi.domain.track.model.TrackDate
 import kotlin.time.Clock
+import kotlin.time.Instant
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 @Inject
@@ -27,7 +28,13 @@ class TrackChapter(
     private val delayedTrackingStore: DelayedTrackingStore,
 ) {
 
-    suspend fun await(context: Context, mangaId: Long, chapterNumber: Double, setupJobOnFailure: Boolean = true) {
+    suspend fun await(
+        context: Context,
+        mangaId: Long,
+        chapterNumber: Double,
+        setupJobOnFailure: Boolean = true,
+        readAt: Instant = Clock.System.now(),
+    ) {
         coroutineScope {
             val tracks = getTracks.await(mangaId)
             if (tracks.isEmpty()) return@coroutineScope
@@ -46,7 +53,7 @@ class TrackChapter(
                     val readDate = waitingItem
                         ?.takeIf { it.lastChapterRead == chapterNumber.toFloat() }
                         ?.lastReadDate
-                        ?: service.toTrackDate(Clock.System.now())
+                        ?: service.toTrackDate(readAt)
                     runCatching {
                         try {
                             val refreshedTrack = service.refresh(track.toDbTrack())
@@ -104,7 +111,8 @@ class TrackChapter(
         if (isStarting && track.started_reading_date == null) {
             track.started_reading_date = startDate
         }
-        if (isFinishing) {
+        // Neiro: nor one the user has
+        if (isFinishing && track.finished_reading_date == null) {
             track.finished_reading_date = readDate
         }
     }

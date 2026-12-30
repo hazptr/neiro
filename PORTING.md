@@ -1048,6 +1048,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
     - `AnilistApi` and `MyAnimeListApi`: `neiro.track.SiteDates` knows the dates the site gave, and only one changed here is
       sent (a year alone was lost or became 1 January). So `$startedAt` and `$completedAt` in `AniListUpdateManga.graphql`
       aren't required. An entry it doesn't know yet is sent with its dates, those it has none of too.
+      `AnilistUtils.toTrack` reads a year alone as 1 January, as `MyAnimeListApi.parseDate` does (test: `AnilistApiTest`): read
+      as none, the day of the next chapter took its place on the list.
+    - `TrackChapter.setReadingDates` and `BaseTracker.setRemoteLastChapterRead`: a finish date that is there isn't replaced
+      (tests: `TrackChapterTest`, `BaseTrackerTest`). `TrackChapter.await` has a `readAt` for `ReadMarks`, whose marks may
+      be finished a start of the app later.
     - `MyAnimeList.refresh` throws instead of adding an entry that was taken off the list on the site.
     - `MUListItem.copyTo`: a wish-list entry has chapter 0 only where the site says 1, which it gives each new one; more is kept.
     - `HikkaApi.addUserManga`: its PUT replaces the whole entry, so note, volumes and dates (`SiteDates`) not changed here go

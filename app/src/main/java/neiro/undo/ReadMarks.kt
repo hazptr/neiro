@@ -42,7 +42,9 @@ import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * Marks chapters read or unread with a way back. What marking brings and nothing brings back, deleting the downloads and
@@ -149,6 +151,7 @@ class ReadMarks(
         val rest = Rest(
             delete = if (read && downloadPreferences.removeAfterMarkedAsRead.get()) before.bySeries() else emptyMap(),
             track = if (read && track) chapters.bySeries() else emptyMap(),
+            at = Clock.System.now().toEpochMilliseconds(),
         )
         if (!rest.isEmpty) synchronized(waiting) { waiting.set(waiting.get() + rest.encode()) }
         return Mark(read, before, ShownUploads.count(before), rest)
@@ -181,17 +184,17 @@ class ReadMarks(
             deleteDownload.awaitAll(mangaRepository.getMangaById(mangaId), *chapters.toTypedArray())
         }
         val last = now(rest.track).filter { it.read }.maxByOrNull { it.chapterNumber } ?: return
-        track(last.mangaId, last.chapterNumber)
+        track(last.mangaId, last.chapterNumber, rest.at?.let(Instant::fromEpochMilliseconds) ?: Clock.System.now())
     }
 
     /** What the series page does in Mihon, which stops when the page closes. */
-    private suspend fun track(mangaId: Long, number: Double) {
+    private suspend fun track(mangaId: Long, number: Double, readAt: Instant) {
         refreshTracks.await(mangaId).forEach { (tracker, e) ->
             logcat(LogPriority.ERROR, e) { "Failed to refresh track data mangaId=$mangaId for service ${tracker?.id}" }
             tracker?.let { toast(context.stringResource(MR.strings.track_error, it.name, e.message.orEmpty())) }
         }
         if (getTracks.await(mangaId).none { number > it.lastChapterRead }) return
-        trackChapter.await(context, mangaId, number)
+        trackChapter.await(context, mangaId, number, readAt = readAt)
         toast(context.stringResource(MR.strings.trackers_updated_summary, number.toInt()))
     }
 
@@ -215,9 +218,12 @@ class ReadMarks(
         val rest: Rest,
     )
 
-    /** The chapters whose downloads are to go, and those the trackers are to hear of: ids by series. */
+    /**
+     * The chapters whose downloads are to go, and those the trackers are to hear of: ids by series. [at] is when they were
+     * marked, null for one an older version stored.
+     */
     @Serializable
-    private data class Rest(val delete: Map<Long, Set<Long>>, val track: Map<Long, Set<Long>>) {
+    private data class Rest(val delete: Map<Long, Set<Long>>, val track: Map<Long, Set<Long>>, val at: Long? = null) {
         val isEmpty get() = delete.isEmpty() && track.isEmpty()
 
         fun encode() = Json.encodeToString(serializer(), this)

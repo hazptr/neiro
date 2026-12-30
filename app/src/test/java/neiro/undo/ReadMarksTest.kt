@@ -58,6 +58,9 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadMarksTest {
@@ -101,9 +104,11 @@ class ReadMarksTest {
         }
     }
     private val tracked = ArrayList<Double>()
+    private val readAt = ArrayList<Instant>()
     private val trackChapter = mockk<TrackChapter> {
-        coEvery { await(any(), SERIES, any(), any()) } answers {
+        coEvery { await(any(), SERIES, any(), any(), any()) } answers {
             tracked += thirdArg<Double>()
+            readAt += arg<Instant>(4)
         }
     }
 
@@ -294,7 +299,33 @@ class ReadMarksTest {
         tracked shouldBe listOf(3.0)
         Start().marks.finishLeft()
         deleted shouldBe listOf(2L, 3L)
-        coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { trackChapter.await(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `the trackers get the time of the mark, also from the next start`() = runBlocking<Unit> {
+        mockkObject(Clock.System)
+        every { Clock.System.now() } returns DAY
+        val start = Start()
+        val screen = launch(Dispatchers.Unconfined) { start.mark(track = true) { awaitCancellation() } }
+        start.scope.cancel()
+        screen.cancelAndJoin()
+
+        every { Clock.System.now() } returns DAY + 3.days
+        Start().marks.finishLeft()
+        readAt shouldBe listOf(DAY)
+    }
+
+    @Test
+    fun `a mark an older version left is finished as of now`() = runBlocking<Unit> {
+        mockkObject(Clock.System)
+        every { Clock.System.now() } returns DAY
+        set(3, read = true, page = 0)
+        store.getStringSet(Preference.appStateKey("neiro_marks_waiting"), emptySet())
+            .set(setOf("""{"delete":{},"track":{"1":[3]}}"""))
+        Start().marks.finishLeft()
+        tracked shouldBe listOf(3.0)
+        readAt shouldBe listOf(DAY)
     }
 
     // From a notification
@@ -363,7 +394,7 @@ class ReadMarksTest {
     @Test
     fun `a mark on a notification goes on when a tracker takes long`() = runTest {
         val answer = CompletableDeferred<Unit>()
-        coEvery { trackChapter.await(any(), SERIES, any(), any()) } coAnswers {
+        coEvery { trackChapter.await(any(), SERIES, any(), any(), any()) } coAnswers {
             answer.await()
             tracked += thirdArg<Double>()
         }
@@ -386,5 +417,6 @@ class ReadMarksTest {
 
     private companion object {
         const val SERIES = 1L
+        val DAY = Instant.parse("2026-12-20T12:00:00Z")
     }
 }

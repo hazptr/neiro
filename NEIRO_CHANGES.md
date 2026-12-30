@@ -21,7 +21,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Series page: with TalkBack a double tap on the status opens it, not About.
 - The tracker sheet opens without a delay.
 - Trackers: the start date is set at whichever chapter you begin with, also when you set the chapter by hand, and one you picked stays.
-- Trackers: a series set to Completed gets its finish date.
+- Trackers: a series set to Completed gets its finish date, and one you picked stays.
 - Trackers: a series you had finished here is Completed when you add a tracker, with the day you last read it.
 - Trackers: chapters read offline get the day you read them, not the day you were back online.
 - Trackers: dates no longer move by a day in another time zone, and the date picker always offers today.

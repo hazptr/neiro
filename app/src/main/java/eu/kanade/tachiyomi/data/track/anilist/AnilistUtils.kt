@@ -44,20 +44,13 @@ internal fun AniListGetLibMangaQuery.MediaList.toTrack(trackId: Long): Track {
             score = mediaList.scoreRaw ?: 0.0
             last_chapter_read = mediaList.progress?.toDouble() ?: 0.0
 
-            started_reading_date = mediaList.startedAt.let {
-                if (it == null || it.year == null || it.month == null || it.day == null) {
-                    null
-                } else {
-                    TrackDate.Day(LocalDate(it.year, it.month, it.day))
-                }
+            // Neiro: a year alone is a date too, or another one takes its place
+            started_reading_date = mediaList.startedAt?.run {
+                year?.let { TrackDate.Day(LocalDate(it, month ?: 1, day ?: 1)) }
             }
 
-            finished_reading_date = mediaList.completedAt.let {
-                if (it == null || it.year == null || it.month == null || it.day == null) {
-                    null
-                } else {
-                    TrackDate.Day(LocalDate(it.year, it.month, it.day))
-                }
+            finished_reading_date = mediaList.completedAt?.run {
+                year?.let { TrackDate.Day(LocalDate(it, month ?: 1, day ?: 1)) }
             }
 
             private = mediaList.private ?: false

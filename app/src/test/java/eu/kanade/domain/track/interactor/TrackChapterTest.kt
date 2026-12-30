@@ -58,6 +58,13 @@ class TrackChapterTest {
     }
 
     @Test
+    fun `reading the last chapter again keeps the finish date`() = runTest {
+        read(entry(REREADING, progress = 8.0).apply { finished_reading_date = earlierDay }, chapter = 9.0)
+
+        tracker.sentTracks.single().finishDate shouldBe earlierDay
+    }
+
+    @Test
     fun `reading another chapter sets no finish date`() = runTest {
         read(entry(READING, progress = 7.0), chapter = 8.0)
 

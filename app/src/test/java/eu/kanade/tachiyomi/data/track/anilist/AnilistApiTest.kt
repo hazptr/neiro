@@ -10,6 +10,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.jsonObject
+import okio.Buffer
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.track.model.TrackDate
 
@@ -50,6 +51,30 @@ class AnilistApiTest {
         track.finished_reading_date shouldBe finishDate
     }
 
+    @Test
+    fun `a year alone is a date, and isn't sent back`() = runTest {
+        val server = FakeTrackerServer { request ->
+            val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+            if ("UpdateManga" in body) UPDATED else found(YEAR, """{"year": 2020, "month": 5, "day": null}""")
+        }
+        val api = api(server)
+
+        val track = api.findLibManga(entry(), userId = 1)!!
+        track.started_reading_date shouldBe TrackDate.Day(LocalDate(2019, 1, 1))
+        track.finished_reading_date shouldBe TrackDate.Day(LocalDate(2020, 5, 1))
+        track.last_chapter_read = 2.0
+        val _ = api.updateLibManga(track)
+
+        server.sentVariable("startedAt") shouldBe null
+        server.sentVariable("completedAt") shouldBe null
+
+        track.finished_reading_date = finishDate
+        val _ = api.updateLibManga(track)
+
+        server.sentVariable("startedAt") shouldBe null
+        server.sentVariable("completedAt") shouldBe json("""{"year": 2026, "month": 12, "day": 24}""")
+    }
+
     private fun api(server: FakeTrackerServer): AnilistApi {
         return AnilistApi(2, server.client, mockk(), timeZoneContext(KIRITIMATI))
     }
@@ -62,6 +87,7 @@ class AnilistApiTest {
     private fun json(text: String) = trackerJson.parseToJsonElement(text)
 
     private companion object {
+        const val YEAR = """{"year": 2019, "month": null, "day": null}"""
         const val UPDATED = """{"data": {"SaveMediaListEntry": {"__typename": "MediaList", "id": 5}}}"""
 
         fun found(startedAt: String, completedAt: String) =
