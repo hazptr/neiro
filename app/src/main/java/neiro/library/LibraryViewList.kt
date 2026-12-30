@@ -126,9 +126,11 @@ internal fun LibraryViewList(
     // What a search found is shown from its first on, not from where the list was
     var searched by rememberSaveable { mutableStateOf(search) }
     DisposableEffect(items) {
-        // The end of a search keeps to what it found
         when {
+            // The end of a search keeps to what it found
             search != searched -> {}
+            // Nothing moves under the finger
+            selection.isNotEmpty() || tray?.isOpen == true -> {}
             displayMode == LibraryDisplayMode.List -> listState.staysAtStart()
             else -> gridState.staysAtStart()
         }

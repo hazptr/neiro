@@ -176,7 +176,7 @@ internal fun MatchSheet(data: MatchSheetData, onMatch: (List<DownloadMove>) -> U
             contentAlignment = Alignment.BottomCenter,
         ) {
             val now = shown ?: return@Box
-            LaunchedEffect(Unit) { left.animateTo(0f, comes) }
+            LaunchedEffect(Unit) { if (!isClosing) left.animateTo(0f, comes) }
             val state = now.state
             SheetSurface(left::value) {
                 val rows = sheet.input.old.size
