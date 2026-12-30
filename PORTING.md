@@ -618,7 +618,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
     before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes
-    through `neiro.look.lookMenuGround`. `MangaCoverDialog` closes by
+    through `neiro.look.lookMenuGround`, asked for before the popup, as it is lighter over a sheet. `MangaCoverDialog` closes by
     `rememberWindowFade` (`close` in place of `onDismissRequest`, `close.Opens()` in the dialog): its picture is a surface.
     `TrackInfoDialog`'s `transitionSpec` is `LookMotion`'s.
   - What unfolds in a page (`neiro.look.Unfold`): the read chapters, a chapter's uploads, what is under the cover and the queue's failed

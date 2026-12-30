@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -122,14 +123,22 @@ fun Modifier.untouchedIf(isClosing: Boolean): Modifier = if (!isClosing) {
     }
 }
 
-/** What a menu lies on, in place of the [standard]: lighter than a dark page, where there is next to no shadow. */
+/**
+ * What a menu lies on, in place of the [standard]: lighter than a dark page, where there is next to no shadow, and lighter
+ * still over a sheet's groups. To be asked for outside the menu, whose own window doesn't tell what is under it.
+ */
 @Composable
-fun lookMenuGround(standard: Color): Color =
-    if (isMenuLifted(LocalLook.current, MaterialTheme.colorScheme.surface)) {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    } else {
-        standard
-    }
+fun lookMenuGround(standard: Color): Color {
+    val look = LocalLook.current
+    val scheme = MaterialTheme.colorScheme
+    if (!isMenuLifted(look, scheme.surface)) return standard
+    val isOverSheet = LocalView.current.parent is DialogWindowProvider
+    return liftedMenuGround(look, scheme.surfaceContainerHighest, scheme.onSurface, isOverSheet)
+}
+
+/** [ground], a step nearer to the [ink] over a sheet. Line has no groups there that it could be taken for. */
+fun liftedMenuGround(look: Look, ground: Color, ink: Color, isOverSheet: Boolean): Color =
+    if (isOverSheet && look != Look.LINE) lerp(ground, ink, 0.08f) else ground
 
 /** Whether a menu over a [page] is lighter than it. Material's own does with its theme's colours unless that is black. */
 fun isMenuLifted(look: Look, page: Color): Boolean =

@@ -9,6 +9,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ### Fixed
 - Library: covers stay where they are while you select some or have a tray open, also when an update finds new chapters.
 - What said Offline loads by itself once the connection is back.
+- Material look: Not now was hard to read in light colours.
+- Black theme: menus stand out from the tracking sheet under them.
 
 ## Next 19
 ### Changed
