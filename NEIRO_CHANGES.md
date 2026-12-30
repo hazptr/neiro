@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 21
+### Fixed
+- What said Offline also loads when the connection went off and on several times.
+- Migrating: no empty source folder stays when the app was closed halfway.
+- Deleting downloads: chapters still downloading leave no unfinished folder behind.
+- Deleting downloads: when the storage goes away meanwhile, what is still there stays in the list.
+- Library: in a grid the open tray stays in its place when you come back to new chapters.
+
 ## Next 20
 ### Added
 - Trackers that keep times: pick the time of a start or finish date, not only the day.
