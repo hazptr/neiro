@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -469,7 +470,8 @@ private fun MaterialButton(
 }
 
 /** What is under the page's own ink: that isn't meant to be read on a container of another colour. */
-internal fun secondGroundOf(scheme: ColorScheme): Color = scheme.surfaceVariant
+internal fun secondGroundOf(scheme: ColorScheme): Color =
+    scheme.onBackground.copy(alpha = 0.12f).compositeOver(scheme.background)
 
 /** Where a picture's foot turns into the page. */
 private val PictureFade = 48.dp

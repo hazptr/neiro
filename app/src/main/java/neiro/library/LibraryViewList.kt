@@ -131,7 +131,9 @@ internal fun LibraryViewList(
         // The end of a search keeps to what it found
         if (search == searched) {
             val isAtStart = if (isList) listState.staysAtStart() else gridState.staysAtStart()
-            if (!isAtStart && sort == sorted) TrayRows.of(if (isList) listState else gridState).staysInSight(items)
+            // A tray in the list counts as a place too
+            val isPlain = sort == sorted && tray?.isThere != true
+            if (!isAtStart && isPlain) TrayRows.of(if (isList) listState else gridState).staysInSight(items)
         }
         sorted = sort
         onDispose {}

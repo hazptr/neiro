@@ -154,6 +154,7 @@ fun libraryViewContent(
             onOpenSeries = onClickManga,
         )
         metroViewModel<LibraryViewModel>().heldOrder.Follow(tray)
+        LaunchedEffect(tray, items) { tray.keepTo(items) }
         tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
         // Beside the list a series opens as its page
         if (LocalBeside.current == null) tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)

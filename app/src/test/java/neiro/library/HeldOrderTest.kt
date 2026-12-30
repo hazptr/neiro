@@ -44,9 +44,19 @@ class HeldOrderTest {
     @Test
     fun `it holds as long as any is selected`() = runTest {
         val selection = MutableStateFlow(emptySet<Long>())
-        order.holds(selection).first() shouldBe false
+        val isSeen = MutableStateFlow(true)
+        order.holds(selection, isSeen).first() shouldBe false
         selection.value = setOf(1)
-        order.holds(selection).first() shouldBe true
+        order.holds(selection, isSeen).first() shouldBe true
+        isSeen.value = false
+        order.holds(selection, isSeen).first() shouldBe true
+    }
+
+    @Test
+    fun `a tray left open holds it only while the app is seen`() = runTest {
+        order.hasTray.value = true
+        order.holds(MutableStateFlow(emptySet()), MutableStateFlow(true)).first() shouldBe true
+        order.holds(MutableStateFlow(emptySet()), MutableStateFlow(false)).first() shouldBe false
     }
 
     @Test

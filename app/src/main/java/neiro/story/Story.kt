@@ -445,7 +445,7 @@ fun rememberStory(
     val list = work.list(view.isFoldListed)
     SideEffect { view.keepPlace(list) }
     // On a phone on its side it would take a third of the chapters' height
-    val banner = rememberBanner(state.manga).takeUnless { hasColumns() && isLow() }
+    val banner = rememberBanner(state.manga, view::untilStill).takeUnless { hasColumns() && isLow() }
     val atEnd by HomePreferences.instance.seriesAtEnd.collectAsState()
     val isAtEnd = atEnd && hasColumns()
     val story = Story(work, actions, sheet, list, model, related, view, banner, isAtEnd)

@@ -2,6 +2,7 @@ package neiro.preview
 
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
@@ -47,14 +48,25 @@ internal class Banner(val image: ChapterThumbnailImage) {
 
 /** The banner of [manga]; null without one, or once it turns out not to load. */
 @Composable
-internal fun rememberBanner(manga: Manga): Banner? = rememberBanner(manga.source, manga.shownBanner)
+internal fun rememberBanner(manga: Manga, untilStill: suspend () -> Unit): Banner? =
+    rememberBanner(manga.source, manga.shownBanner, untilStill)
 
-/** The one at [url], from [source]. */
+/** The one at [url], from [source]. As the connection returns it comes in after [untilStill]. */
 @Composable
-internal fun rememberBanner(source: Long, url: String?): Banner? {
+internal fun rememberBanner(source: Long, url: String?, untilStill: suspend () -> Unit = {}): Banner? {
     if (url == null) return null
     val banner = remember(source, url) { Banner(ChapterThumbnailImage(source, url)) }
-    if (Banner.isOffline(banner.image)) key(banner) { OnReturn { Banner.online(banner.image) } }
+    if (Banner.isOffline(banner.image)) {
+        key(banner) {
+            val context = LocalContext.current
+            // At once on a page that opens, before it is seen
+            LaunchedEffect(Unit) { if (context.isOnline()) Banner.online(banner.image) }
+            OnReturn {
+                untilStill()
+                Banner.online(banner.image)
+            }
+        }
+    }
     return banner.takeIf { Banner.isThere(it.image) }
 }
 

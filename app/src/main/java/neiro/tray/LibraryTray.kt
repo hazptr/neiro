@@ -110,6 +110,12 @@ class LibraryTray(
         model.state.clear()
     }
 
+    /** Takes it away when its series is no longer among [items], which it would be open over unseen. */
+    fun keepTo(items: List<LibraryItem>) {
+        val id = model.state.openId ?: return
+        if (items.none { it.id == id }) clear()
+    }
+
     fun close(rows: TrayRows, items: List<LibraryItem>) {
         if (model.state.openId == null) return
         model.stop()

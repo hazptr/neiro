@@ -4,11 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import neiro.tray.LibraryTray
 import tachiyomi.domain.category.model.Category
@@ -21,11 +24,14 @@ import kotlin.math.abs
 @Inject
 class HeldOrder {
 
-    private val hasTray = MutableStateFlow(false)
+    internal val hasTray = MutableStateFlow(false)
 
-    /** Whether the order is to stay, going by the [selection] and the trays. */
-    fun holds(selection: Flow<Set<Long>>): Flow<Boolean> =
-        combine(selection, hasTray) { selected, hasTray -> selected.isNotEmpty() || hasTray }.distinctUntilChanged()
+    /** Whether the order is to stay, going by the [selection] and the trays. A tray left open keeps it only while the app [isSeen]. */
+    fun holds(selection: Flow<Set<Long>>, isSeen: Flow<Boolean> = isAppSeen()): Flow<Boolean> =
+        combine(selection, hasTray, isSeen) { selected, hasTray, isSeen ->
+            selected.isNotEmpty() || (hasTray && isSeen)
+        }
+            .distinctUntilChanged()
 
     /** Tells of the trays in the library. The covers go to their places only when the last has closed. */
     @Composable
@@ -54,6 +60,9 @@ class HeldOrder {
     }
 
     internal companion object {
+        private fun isAppSeen(): Flow<Boolean> =
+            ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+
         /** The [sorted] ones in the order [shown], with new ones at the end. */
         fun kept(shown: List<Long>, sorted: List<Long>): List<Long> {
             if (shown == sorted) return sorted

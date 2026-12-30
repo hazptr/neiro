@@ -58,6 +58,10 @@ class SecondGroundTest {
             YinYangColorScheme.darkScheme,
             YotsubaColorScheme.darkScheme,
         )
-        for (scheme in schemes) contrast(scheme.onBackground, secondGroundOf(scheme)) shouldBeGreaterThan 4.5f
+        for (scheme in schemes) {
+            contrast(scheme.onBackground, secondGroundOf(scheme)) shouldBeGreaterThan 4.5f
+            // And seen as a button
+            contrast(scheme.background, secondGroundOf(scheme)) shouldBeGreaterThan 1.15f
+        }
     }
 }

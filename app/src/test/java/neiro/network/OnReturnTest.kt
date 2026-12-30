@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleRegistry
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ class OnReturnTest {
                 val wasGone = !isOnline.value
                 val _ = isOnline.first { it }
                 wasGone
-            }) { tries++ }
+            }, { isOnline.value }) { tries++ }
         }
         block()
         job.cancel()
@@ -53,6 +54,20 @@ class OnReturnTest {
         isOnline.value = false
         isOnline.value = true
         tries shouldBe 1
+    }
+
+    @Test
+    fun `one that is gone again at once doesn't use up the try`() = runTest(UnconfinedTestDispatcher()) {
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val returns = Channel<Boolean>()
+        var isStillThere = false
+        val job = launch { owner.lifecycle.onReturn({ returns.receive() }, { isStillThere }) { tries++ } }
+        returns.send(true)
+        tries shouldBe 0
+        isStillThere = true
+        returns.send(true)
+        tries shouldBe 1
+        job.cancel()
     }
 
     @Test
