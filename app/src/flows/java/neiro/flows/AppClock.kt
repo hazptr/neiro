@@ -72,7 +72,7 @@ internal class AppClock(private val calls: () -> Int) {
                 continue
             }
             quiet = 0
-            check(System.nanoTime() - since < LONGEST_WORK) { "Still at work: $busy" }
+            check(System.nanoTime() - since < LONGEST_WORK) { "Still at work: $busy\n${stacks()}" }
             LockSupport.parkNanos(50_000)
         }
     }
@@ -86,6 +86,11 @@ internal class AppClock(private val calls: () -> Int) {
         if (calls() > 0) return "${calls()} requests"
         return otherThread()?.let { "${it.name}\n${it.stackTrace.joinToString("\n")}" }
     }
+
+    /** Where the coroutines' threads are that aren't out of work. */
+    private fun stacks() = Thread.getAllStackTraces().filter { (thread, calls) ->
+        thread.name.startsWith("DefaultDispatcher") && calls.none { it.methodName == "tryPark" }
+    }.values.joinToString("\n\n") { it.joinToString("\n") }
 
     private fun otherThread(): Thread? {
         val threads = arrayOfNulls<Thread>(Thread.activeCount() * 2)

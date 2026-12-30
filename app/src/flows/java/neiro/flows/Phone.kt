@@ -43,6 +43,9 @@ internal class Phone(folder: File, val sites: Sites) {
     val start: Duration = clock.now
     val home = Home(File(folder, "phone"))
     private val app: Application
+
+    /** There while the phone has no connection, also over a restart. */
+    private val offline = File(folder, "offline")
     private val finger by lazy { open() }
     val graph: AppGraph get() = app.appGraph
 
@@ -80,6 +83,7 @@ internal class Phone(folder: File, val sites: Sites) {
         shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
         ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)
+        connect(app, !offline.exists())
     }
 
     fun tap(words: String) = finger.tap(words)
@@ -106,9 +110,14 @@ internal class Phone(folder: File, val sites: Sites) {
 
     /** The phone loses its connection, or has it again. */
     fun connect(isOnline: Boolean) {
+        if (isOnline) offline.delete() else offline.createNewFile()
+        connect(app, isOnline)
+        clock.settle()
+    }
+
+    private fun connect(app: Application, isOnline: Boolean) {
         sites.isOnline = isOnline
         Shadow.extract<PhoneNetwork>(app.connectivityManager).connect(isOnline)
-        clock.settle()
     }
 
     /** Has the library updated: [chapters] of the series at [url] are new. */

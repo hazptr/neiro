@@ -144,6 +144,11 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             .socketFactory(ToServer(InetSocketAddress(LOCAL, server.port)))
             .sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager)
             .hostnameVerifier { _, _ -> true }
+            // Here, where it is known whose thread waits
+            .addInterceptor { chain ->
+                slow[chain.request().url.host]?.let(Waits::pass)
+                chain.proceed(chain.request())
+            }
             .build()
         NetworkHelper::class.java.getDeclaredField("client\$delegate").apply { isAccessible = true }
             .set(network, lazyOf(client))
@@ -159,7 +164,6 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     private fun answer(request: RecordedRequest): MockResponse {
         val host = request.url.host
-        slow[host]?.let(Waits::pass)
         val rest = resting[host]?.minus(now)?.takeIf { it.isPositive() }
         val answer = when (host.takeIf { rest == null }) {
             null -> null

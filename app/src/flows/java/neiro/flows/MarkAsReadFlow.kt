@@ -46,8 +46,9 @@ class MarkAsReadFlow : Flow() {
         clock.pass(10.minutes)
         assertEquals(2, sites.sent.count { it.progress > 6 })
     }, {
-        listsAre(at = 8)
         see("Library")
+        connect(true)
+        listsAre(at = 8)
         goesNowhere(AutoTrackState.ASK, 9)
         goesNowhere(AutoTrackState.NEVER, 10)
     })
