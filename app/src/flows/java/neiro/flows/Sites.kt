@@ -190,7 +190,8 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val path = request.url.encodedPath
         val code = if (broken.any { path.startsWith("$it/") }) 404 else 200
         asked += Asked(SHELF, path, now, code)
-        return MockResponse.Builder().code(code).addHeader("Content-Type", "image/png").body(Buffer().write(PAGE)).build()
+        return MockResponse.Builder().code(code).addHeader("Content-Type", "image/png")
+            .body(Buffer().write(PAGE)).build()
     }
 
     private fun mangaBaka(request: RecordedRequest): JsonElement? {

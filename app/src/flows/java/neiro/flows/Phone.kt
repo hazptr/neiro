@@ -183,7 +183,9 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
 
     /** A [chapter] was read just now, as the reader says once it is left: its pages can't be shown here. */
     fun read(chapter: Long) = runBlocking {
-        app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(HistoryUpdate(chapter, Clock.System.now(), 60_000))
+        app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(
+            HistoryUpdate(chapter, Clock.System.now(), 60_000),
+        )
     }
 
     /** Logs in to AniList, as its page does once the user is back from there. */
