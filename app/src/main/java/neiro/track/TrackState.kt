@@ -48,7 +48,7 @@ sealed interface Lookup {
     /** Nothing to say, or no answer. */
     data object None : Lookup
 
-    /** Nothing asked, as there is no connection ([SeriesTracking.lookAgain]). */
+    /** Nothing asked or no answer, as there was no connection ([SeriesTracking.lookAgain]). */
     data object Offline : Lookup
     data object Searching : Lookup
 

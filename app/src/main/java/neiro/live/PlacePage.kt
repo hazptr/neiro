@@ -25,6 +25,7 @@ import logcat.LogPriority
 import neiro.home.PageCrop
 import neiro.home.PageImages
 import neiro.home.SavedPage
+import neiro.network.Connection
 import neiro.place.SeriesStand
 import okio.Buffer
 import tachiyomi.core.common.util.system.logcat
@@ -87,6 +88,7 @@ class PlacePages(
         if (!asked && savesData(manga, chapter)) return show(PlacePage.Ask)
         show(PlacePage.Loading(asking = true))
         val series = LiveSeries(manga.id, sourceManager.getOrStub(manga.source), loaders)
+        val connection = Connection(loaders.context)
         try {
             val (page, count) = series.page(scope, chapter.id, stand.page)
             val image = decodeStrips(loaders.context, page.stream!!, width)
@@ -97,7 +99,7 @@ class PlacePages(
             throw e
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "[live] ${manga.id} no page at its place" }
-            show(PlacePage.None(offline = !loaders.context.isOnline(), error = e))
+            show(PlacePage.None(offline = connection.isLost(), error = e))
         } finally {
             series.stop()
         }

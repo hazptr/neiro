@@ -5,7 +5,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +14,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import neiro.live.LiveSeries
+import neiro.network.Connection
 import kotlin.time.Duration.Companion.milliseconds
 
 /** The details and chapters of a series only a list told of, asked for once its tray stays open. */
@@ -55,10 +55,11 @@ class TrayDetails internal constructor(
             // Going through series asks no source
             delay(wait)
             val series = asked ?: series().also { asked = it }
+            val connection = Connection(context)
             state = if (series.prepare(this).await().isSuccess) {
                 State.There
             } else {
-                State.Failed(offline = !context.isOnline())
+                State.Failed(offline = connection.isLost())
             }
         }
     }

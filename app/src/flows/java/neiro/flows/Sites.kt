@@ -34,9 +34,11 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
@@ -106,8 +108,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     var isOnline = true
         set(value) {
             field = value
+            if (!value) losses.incrementAndGet()
             client.connectionPool.evictAll()
         }
+
+    /** How often the connection went: a request under way then gets no answer. */
+    private val losses = AtomicInteger()
 
     private val resting = ConcurrentHashMap<String, Duration>()
 
@@ -163,7 +169,13 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             .hostnameVerifier { _, _ -> true }
             // Here, where it is known whose thread waits
             .addInterceptor { chain ->
-                slow[chain.request().url.host]?.let(Waits::pass)
+                val before = losses.get()
+                val host = chain.request().url.host
+                slow[host]?.let(Waits::pass)
+                if (losses.get() != before) {
+                    asked += Asked(host, "", now, 0)
+                    throw SocketException("Software caused connection abort")
+                }
                 chain.proceed(chain.request())
             }
             .build()

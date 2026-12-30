@@ -36,11 +36,7 @@ class OnReturnTest {
     private fun test(block: () -> Unit) = runTest(UnconfinedTestDispatcher()) {
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
         val job = launch {
-            owner.lifecycle.onReturn({
-                val wasGone = !isOnline.value
-                val _ = isOnline.first { it }
-                wasGone
-            }, { isOnline.value }) { tries++ }
+            owner.lifecycle.onReturn({ val _ = isOnline.first { it } }, { isOnline.value }) { tries++ }
         }
         block()
         job.cancel()
@@ -59,13 +55,13 @@ class OnReturnTest {
     @Test
     fun `one that is gone again at once doesn't use up the try`() = runTest(UnconfinedTestDispatcher()) {
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
-        val returns = Channel<Boolean>()
+        val returns = Channel<Unit>()
         var isStillThere = false
         val job = launch { owner.lifecycle.onReturn({ returns.receive() }, { isStillThere }) { tries++ } }
-        returns.send(true)
+        returns.send(Unit)
         tries shouldBe 0
         isStillThere = true
-        returns.send(true)
+        returns.send(Unit)
         tries shouldBe 1
         job.cancel()
     }

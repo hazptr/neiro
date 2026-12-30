@@ -11,6 +11,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowConnectivityManager
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** Wi-Fi, or nothing. Tells who starts listening how things are, as Robolectric doesn't: WorkManager waits for that. */
@@ -40,7 +41,7 @@ class PhoneNetwork : ShadowConnectivityManager() {
     }
 
     @Implementation
-    override fun getActiveNetwork(): Network? = if (isOnline) super.getActiveNetwork() else null
+    override fun getActiveNetwork(): Network? = if (isOnline) network else null
 
     @Implementation
     override fun getAllNetworks(): Array<Network> = listOfNotNull(activeNetwork).toTypedArray()
@@ -48,10 +49,12 @@ class PhoneNetwork : ShadowConnectivityManager() {
     /** The phone loses its connection, or has it again: [isUsable] once Android has reached the internet with it. */
     fun connect(isOnline: Boolean, isUsable: Boolean) {
         if (isOnline == PhoneNetwork.isOnline && isUsable == PhoneNetwork.isUsable) return
-        val network = super.getActiveNetwork()
+        val lost = network
+        // Off and on again it is another one
+        if (isOnline && !PhoneNetwork.isOnline) network = ShadowNetwork.newInstance(++count)
         PhoneNetwork.isOnline = isOnline
         PhoneNetwork.isUsable = isUsable
-        networkCallbacks.forEach { if (isOnline) tell(it, null) else it.onLost(network!!) }
+        networkCallbacks.forEach { if (isOnline) tell(it, null) else it.onLost(lost) }
     }
 
     @Implementation
@@ -63,6 +66,11 @@ class PhoneNetwork : ShadowConnectivityManager() {
 
         @Volatile
         var isUsable = true
+
+        private var count = 100
+
+        @Volatile
+        var network: Network = ShadowNetwork.newInstance(count)
         val capabilities get() = if (isUsable) WIFI else NEW_WIFI
 
         /** Hidden in Android, but every request asks for it. */

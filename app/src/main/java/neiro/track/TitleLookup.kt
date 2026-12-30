@@ -21,6 +21,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.names.SeriesName
+import neiro.network.Connection
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -89,7 +90,10 @@ class TitleLookup(
     )
 
     /** The lookups under way, by series id. */
-    private val looking = HashMap<Long, Deferred<List<Match>?>>()
+    private val looking = HashMap<Long, Deferred<Answer>>()
+
+    /** The [matches], null without an answer: then with [isLost] for want of a connection. */
+    class Answer(val matches: List<Match>?, val isLost: Boolean)
 
     /** What is asked of sources now, by series id. */
     private val asking = HashMap<Long, Deferred<Unit>>()
@@ -102,13 +106,14 @@ class TitleLookup(
         fresh()[manga.id]?.takeIf { it.name == SeriesName.key(manga.title) }?.matches
 
     /**
-     * The comics MangaBaka has under the name of [manga]; null when it doesn't answer. It goes on when nobody waits for
+     * The comics MangaBaka has under the name of [manga]. It goes on when nobody waits for
      * it any more: the page was left, and has it at once the next time.
      */
-    fun find(manga: Manga): Deferred<List<Match>?> = synchronized(looking) {
+    fun find(manga: Manga): Deferred<Answer> = synchronized(looking) {
         looking.getOrPut(manga.id) {
             appScope.async {
-                try {
+                val connection = Connection(context)
+                val matches = try {
                     known(manga) ?: withTimeoutOrNull(PATIENCE) {
                         keep(manga, catalog.search(manga.title))
                     }
@@ -120,6 +125,7 @@ class TitleLookup(
                 } finally {
                     synchronized(looking) { looking -= manga.id }
                 }
+                Answer(matches, isLost = matches == null && connection.isLost())
             }
         }
     }
