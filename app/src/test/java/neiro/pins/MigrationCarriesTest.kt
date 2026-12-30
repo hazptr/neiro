@@ -31,11 +31,15 @@ class MigrationCarriesTest {
         downloaded(OLD_FOLDER, *(1..downloads).map { "Chapter $it" }.toTypedArray())
     }
 
+    /** Whether the last [killedAt] left the move written down. */
+    private var isOpen = false
+
     /** Kills the app at the storage's change [at] of a Migrate, and starts it again; whether it got that far. */
     private suspend fun PinnedApp.killedAt(at: Int, sourcesLoad: Boolean = true): Boolean {
         storage.crashAt = storage.ops + at
         now.migrate(OLD, NEW)
         val isKilled = storage.ops > storage.crashAt
+        isOpen = data.column("SELECT entry FROM neiro_open_journal").isNotEmpty()
         restart(sourcesLoad)
         return isKilled
     }
@@ -213,6 +217,9 @@ class MigrationCarriesTest {
                     data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
                     storage.snapshot().keys.filter { ".neiro" in it } shouldBe emptyList()
                     marks(NEW) shouldBe listOf("1 read", "2 read marked", "3 read", "4", "5")
+                    // Killed once it is no longer written down, only folders already empty can stay
+                    if (isOpen && now.downloaded(OLD).isEmpty()) storage.names("") shouldBe listOf("Moonrise (EN)")
+                    if (!isKilled) storage.names("") shouldBe listOf("Moonrise (EN)")
                     val left = now.downloaded(OLD).size
                     left + now.downloaded(NEW).size shouldBe 2
                     now.manga(OLD).favorite shouldBe (left > 0)
