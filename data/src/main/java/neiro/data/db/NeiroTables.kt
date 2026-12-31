@@ -329,6 +329,31 @@ object NeiroTables {
         onNewVersion = NewVersion.Migrate { },
     )
 
+    /**
+     * Which chapter a downloaded file is, `neiro.downloads.DownloadIndex`: `folder` is "source/series" in lower case,
+     * `name` without `.cbz` and `key` that in lower case, `known` how it is known. The three address columns are null
+     * for a name that fits several chapters or none. No refs: files outlive the rows of their chapters, and an address
+     * brings them back.
+     */
+    val Download = NeiroTable(
+        name = "neiro_download",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_download(
+                folder TEXT NOT NULL,
+                key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                known INTEGER NOT NULL,
+                source_id INTEGER,
+                url TEXT,
+                chapter_url TEXT,
+                PRIMARY KEY(folder, key)
+            ) WITHOUT ROWID
+        """.trimIndent(),
+        // What the names of files don't tell
+        onNewVersion = NewVersion.Migrate { },
+    )
+
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
     val all: List<NeiroTable> = listOf(
         SourceMigrator,
@@ -347,6 +372,7 @@ object NeiroTables {
         HomePage,
         ReadSeries,
         ReadSitting,
+        Download,
     )
 
     /** Tables of older builds, dropped at setup. */

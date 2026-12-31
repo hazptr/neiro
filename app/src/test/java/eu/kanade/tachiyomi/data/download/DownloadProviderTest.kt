@@ -17,7 +17,7 @@ class DownloadProviderTest {
         val preferences = LibraryPreferences(InMemoryPreferenceStore())
         preferences.disallowNonAsciiFilenames.set(disallowNonAscii)
         preferences.enableChapterNameHash.set(true)
-        return DownloadProvider(mockk(relaxed = true), mockk(relaxed = true), preferences)
+        return DownloadProvider(mockk(relaxed = true), mockk(relaxed = true), preferences, mockk())
     }
 
     private fun dirNameBefore0210(name: String, scanlator: String?, url: String, disallowNonAscii: Boolean): String {

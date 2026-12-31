@@ -39,6 +39,7 @@ class DownloadProvider(
     private val context: Context,
     private val storageManager: StorageManager,
     private val libraryPreferences: LibraryPreferences,
+    internal val neiroIndex: neiro.downloads.DownloadIndex,
 ) {
 
     private val downloadsDir: UniFile?
@@ -109,18 +110,18 @@ class DownloadProvider(
      *
      * @param chapterName the name of the chapter to query.
      * @param chapterScanlator scanlator of the chapter to query
-     * @param mangaTitle the title of the manga to query.
+     * @param manga the manga of the chapter.
      * @param source the source of the chapter.
      */
     suspend fun findChapterDir(
         chapterName: String,
         chapterScanlator: String?,
         chapterUrl: String,
-        mangaTitle: String,
+        manga: Manga,
         source: Source,
     ): UniFile? = withContext(Dispatchers.IO) {
-        val mangaDir = findMangaDir(mangaTitle, source)
-        getValidChapterDirNames(chapterName, chapterScanlator, chapterUrl).asSequence()
+        val mangaDir = findMangaDir(manga.sourceTitle, source)
+        neiro.downloads.namesOf(this@DownloadProvider, manga, source, chapterName, chapterScanlator, chapterUrl)
             .mapNotNull { mangaDir?.findFile(it) }
             .firstOrNull()
     }

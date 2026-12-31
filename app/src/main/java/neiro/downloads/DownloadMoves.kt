@@ -38,9 +38,10 @@ internal enum class Outcome {
 internal data class Place(val ref: FolderRef, val uri: String)
 
 /**
- * A download to move: [original] in the origin folder, [final] in the target one, becoming [row] (null: a listed
- * chapter's download). [asRow]: what it becomes instead when [final] is taken there. [copies]: names in the target
- * that may hold this download already (an earlier run's copy); one with the same bytes makes it done, in place.
+ * A download to move: [original] in the origin folder, [final] in the target one, becoming [row] (null: the download of
+ * the listed [chapter], by its url; null too: whose isn't known, or it is unclear, as [known] says). [asRow]: what it
+ * becomes instead when [final] is taken there. [copies]: names in the target that may hold this download already (an
+ * earlier run's copy); one with the same bytes makes it done, in place.
  * [match]: a migrated row's download going onto its listed chapter, matched once placed.
  */
 internal class MoveFile(
@@ -50,6 +51,8 @@ internal class MoveFile(
     val asRow: MoveFile? = null,
     val copies: List<String> = emptyList(),
     val match: MatchedRow? = null,
+    val chapter: String? = null,
+    val known: Known = Known.SAID,
 )
 
 /** Each entry's outcome, and the entries placed whose original is still to delete ([pending]). */
@@ -68,6 +71,8 @@ internal class Open(
     val fs: MoveFs,
     /** Found by a recovery, not started by this process's move. */
     val recovered: Boolean = false,
+    /** The origin folder was removed: its last file had moved. */
+    val isOriginGone: Boolean = false,
 )
 
 /**
@@ -104,6 +109,7 @@ internal class DownloadMoves(
     private val ends: MigrationSink = MigrationSink { _, _, _, _ -> true },
     private val matches: MatchSink = MatchSink { _, _, _, _ -> true },
     private val locals: LocalSink = LocalSink { _, _, _ -> true },
+    private val owners: OwnerSink = OwnerSink { _, _, _ -> },
     /** Returns once the sources are loaded, which needs the database: never called inside a transaction. */
     private val awaitSources: suspend () -> Unit = {},
     private val newId: () -> String = ::randomId,
@@ -123,6 +129,8 @@ internal class DownloadMoves(
         val entries: List<MoveEntry>,
         val entryOf: List<Int?>,
         val fs: MoveFs,
+        /** What the origin folder had. */
+        val names: Set<String>,
     )
 
     /**
@@ -155,6 +163,8 @@ internal class DownloadMoves(
             notPlanned = plan.entryOf.count { it == null },
             planned = plan.entries.size,
         )
+        val named = if (series == null) emptyList() else plan.owners(files, series)
+        if (named.isNotEmpty()) owners.write(target.ref, named, emptyList())
         val open = if (plan.entries.isEmpty()) null else start(plan, series, end, local)
         if (open == null) {
             if (plan.entries.isEmpty()) end?.let { endUnmoved(it) }
@@ -163,7 +173,24 @@ internal class DownloadMoves(
         run(open) { onEach(it, plan.entries.size) }
         val settled = finish(open, resync)
         plan.entryOf.forEachIndexed { i, entry -> if (entry != null && entry >= 0) result[i] = settled.outcomes[entry] }
+        if (!keep) {
+            val gone = files.indices.filter { result[it] == Outcome.PLACED && plan.entryOf[it] != IN_PLACE }
+                .mapTo(HashSet()) { files[it].original }
+            // An archive and a folder have one name, and within one folder another may have it now
+            val still = plan.names - gone + named.filter { origin.ref == target.ref }.map { it.name }
+            val names = still.mapTo(HashSet(), ::collisionKey)
+            owners.write(origin.ref, emptyList(), gone.filter { collisionKey(it) !in names })
+        }
         return result
+    }
+
+    /** Whose each of the [files] this plan brings to the target is, for [series]; one that is there already is known. */
+    private fun Plan.owners(files: List<MoveFile>, series: SeriesRef): List<FileEntry> = files.indices.mapNotNull { i ->
+        val entry =
+            entryOf[i]?.takeIf { it >= 0 }?.let(entries::get)?.takeUnless { it.copied } ?: return@mapNotNull null
+        val chapter = entry.row?.url ?: entry.match?.chapter ?: files[i].chapter
+        val address = chapter?.let { ChapterAddress(series.sourceId, series.url, it) }
+        FileEntry(entry.final, address, files[i].known).takeIf { address != null || it.isUnclear }
     }
 
     /**
@@ -282,7 +309,7 @@ internal class DownloadMoves(
             entries += entry
             entries.size - 1
         }
-        return Plan(mode, origin, target, entries, entryOf, fs)
+        return Plan(mode, origin, target, entries, entryOf, fs, nodes.keys)
     }
 
     /**
@@ -727,8 +754,10 @@ internal class DownloadMoves(
         val indexed = entry?.copy(target = place.ref)
             ?: OpenJournal(id, journal.origin, place.ref, restored = true)
         if (indexed != entry && !index.put(indexed)) return
-        val origin = (fs.folder(indexed.origin) as? FolderAt.At)?.uri
-        val open = Open(journal, noteName, place.uri, origin, indexed, fs.batch(), recovered = true)
+        val origin = fs.folder(indexed.origin)
+        val uri = (origin as? FolderAt.At)?.uri
+        val isGone = origin == FolderAt.Missing
+        val open = Open(journal, noteName, place.uri, uri, indexed, fs.batch(), recovered = true, isGone)
         logcat(LogPriority.INFO) { "Recovering journal $id in ${place.ref}" }
         finish(open) { resync(journal) }
     }
@@ -766,6 +795,7 @@ internal class DownloadMoves(
         private val same = o != null && fs.sameFolder(o, t)
         private val tMap = listed(t)
         private val oMap = if (same) tMap else o?.let(::listed)
+        private val isOriginGone = open.isOriginGone
 
         /** Second listings, taken only to confirm an absence where the provider can't be asked for one name. */
         private val relisted = HashMap<String, Set<String>?>()
@@ -786,7 +816,10 @@ internal class DownloadMoves(
 
         private fun entry(k: Int, e: MoveEntry): Pair<Outcome, Boolean> {
             val tm = tMap ?: return Outcome.UNKNOWN to false
-            val om = oMap ?: return Outcome.UNKNOWN to false
+            val om = oMap ?: run {
+                val isPlaced = isOriginGone && tm[e.final]?.let { matches(t, it, e) } == true
+                return (if (isPlaced) Outcome.PLACED else Outcome.UNKNOWN) to false
+            }
             val origin = checkNotNull(o)
             val hidden = inFlightName(journal.id, k)
             val inT = tm.keys.firstOrNull { isInFlightName(it, journal.id, k) }

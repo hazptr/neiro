@@ -283,6 +283,26 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `a library change refused after the files moved is made at the next start`() = pinned {
+        prepare(downloads = 2)
+        data.exec(
+            "CREATE TRIGGER full BEFORE UPDATE ON manga WHEN old.id = $OLD BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        now.migrate(OLD, NEW)
+        data.exec("DROP TRIGGER full")
+        // The old folder is gone with its last file
+        storage.names("") shouldBe listOf("Moonrise (EN)")
+        now.manga(OLD).favorite shouldBe true
+        restart()
+        now.manga(OLD).favorite shouldBe false
+        now.manga(NEW).favorite shouldBe true
+        marks(NEW) shouldBe MARKED
+        now.downloaded(NEW) shouldBe setOf(21L, 22L)
+        data.column("SELECT entry FROM neiro_open_journal") shouldBe emptyList()
+        storage.names(NEW_FOLDER) shouldContainExactlyInAnyOrder listOf("Chapter 1", "Chapter 2")
+    }
+
+    @Test
     fun `killed without downloads nothing of the migration is there`() = pinned {
         prepare(downloads = 0)
         diesAtLibraryChange = true
@@ -549,6 +569,24 @@ class MigrationCarriesTest {
         now.kept.shown(now.manga(NEW)).mapValues { it.value.origin } shouldBe mapOf(row.url to "Northwind")
         now.downloaded(NEW) shouldBe setOf(row.id)
         now.chaptersOf(OLD).size shouldBe 5
+    }
+
+    @Test
+    fun `a download that may be of two stays where it is, one onto a name of two gets its own`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 9")
+        chapter(18, OLD, 9)
+        chapter(19, OLD, 9)
+        chapter(28, NEW, 7) { copy(name = "Chapter 1") }
+        now.migrate(OLD, NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 9")
+        storage.names(NEW_FOLDER) shouldBe listOf("Chapter 1_${hashOf("/c21")}")
+        now.downloaded(NEW) shouldBe setOf(21L)
+        // What nobody knows the chapter of holds nothing back
+        now.manga(OLD).favorite shouldBe false
+        restart()
+        now.index.rebuild()
+        now.downloaded(NEW) shouldBe setOf(21L)
     }
 
     @Test

@@ -81,20 +81,33 @@ class BackupKeptChapter(
 }
 
 /**
- * The kept rows in backups: written with the chapters ([fill], from Mihon's manga backup), restored after the series and
+ * A download of a series in a backup, [BackupManga.neiroFiles] (field 9600): the [chapter] in the file [name], by URL, null
+ * when that is unclear. Only those a look at the names would get wrong ([ChapterFiles]); the rest it finds again.
+ */
+@Serializable
+class BackupFile(
+    @ProtoNumber(1) var name: String = "",
+    @ProtoNumber(2) var chapter: String? = null,
+    /** The user leaves it unclear. */
+    @ProtoNumber(3) var isLeft: Boolean = false,
+)
+
+/**
+ * The kept rows in backups, and whose the downloads are ([BackupFile]): written with the chapters ([fill], from Mihon's manga backup), restored after the series and
  * their chapters ([restoring] before Mihon's manga restore, [KeptRestore.restore] at its end). Keyed by the series' source and URL and the chapter's
  * URL, never by ids.
  */
 object KeptChapterBackup {
 
-    /** Sets each of [backups]' kept rows, [mangas] being the series they were made from, in the same order. */
+    /** Sets each of [backups]' kept rows and files, [mangas] being the series they were made from, in the same order. */
     suspend fun fill(mangas: List<Manga>, backups: List<BackupManga>) {
         val records = NotOnSource.store.all()
-        if (records.isEmpty()) return
-        mangas.zip(backups) { manga, backup ->
+        mangas.zip(backups).forEach { (manga, backup) ->
             backup.neiroKeptChapters = records[SeriesKey.of(manga)].orEmpty()
                 .map { (url, row) -> BackupKeptChapter.of(url, row) }
         }
+        NotOnSource.graph().chapterFiles.exceptions(mangas, backups).zip(backups)
+            .forEach { (files, backup) -> backup.neiroFiles = files }
     }
 
     /**
@@ -104,7 +117,7 @@ object KeptChapterBackup {
      */
     suspend fun restoring(backups: List<BackupManga>): KeptRestore {
         val store = NotOnSource.store
-        val withRecords = backups.filter { it.neiroKeptChapters.isNotEmpty() }
+        val withRecords = backups.filter { it.neiroKeptChapters.isNotEmpty() || it.neiroFiles.isNotEmpty() }
         val before = withRecords.associate { backup ->
             val key = SeriesKey(backup.source, backup.url)
             key to store.chapterUrls(key)
@@ -121,7 +134,7 @@ class KeptRestore internal constructor(
     /**
      * Adds the kept rows to their series, after Mihon restored them: only for chapters the restore brought (no chapter
      * at the URL before), a series' current record for a URL winning over the backup's, and a hidden one only where
-     * the series has no chapter at its URL now.
+     * the series has no chapter at its URL now. Then whose their files are, unless that is known here.
      */
     suspend fun restore() {
         val store = NotOnSource.store
@@ -133,5 +146,11 @@ class KeptRestore internal constructor(
                 store.restore(key, rows)
             }
         }
+        val graph = NotOnSource.graph()
+        backups.filter { it.neiroFiles.isNotEmpty() }.forEach { backup ->
+            graph.mangaRepository.getMangaByUrlAndSourceId(backup.url, backup.source)
+                ?.let { graph.chapterFiles.restore(it, backup.neiroFiles) }
+        }
+        graph.chapterFiles.lookAgain()
     }
 }

@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.delay
@@ -147,9 +148,8 @@ class KeptChaptersTest {
         val manga = w.series(1)
         w.store.shownSoFar(manga) shouldBe null
         w.store.update(SeriesKey.of(manga)) { mapOf("/a" to KeptRow(), "/h" to KeptRow(hidden = HiddenRow("H"))) }
-        withTimeout(5_000) {
-            while (w.store.shownSoFar(manga) == null) delay(10)
-        }
+        // Waits until it is read again
+        w.store.shown(manga).size shouldBe 1
         w.store.shownSoFar(manga) shouldBe mapOf("/a" to KeptRow())
     }
 
@@ -180,6 +180,11 @@ class KeptChaptersTest {
         NotOnSource.asks(this, null, listOf(kept), { error("asked") }, { error("deleted") }) shouldBe false
     }
 
+    private fun restored(world: World) = mockk<NotOnSourceGraph> {
+        every { keptChapters } returns world.store
+        every { chapterFiles } returns mockk(relaxed = true)
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun `backups carry the records, restored after their series, the current ones winning`() = runBlocking<Unit> {
@@ -203,7 +208,15 @@ class KeptChaptersTest {
             "/listed" to KeptRow(hidden = HiddenRow("Listed")),
         )
         old.store.update(SeriesKey.of(manga)) { records }
-        NotOnSource.graph = { mockk { every { keptChapters } returns old.store } }
+        NotOnSource.graph = {
+            mockk {
+                every { keptChapters } returns old.store
+                every { chapterFiles } returns
+                    mockk {
+                        coEvery { exceptions(any(), any()) } answers { firstArg<List<Manga>>().map { emptyList() } }
+                    }
+            }
+        }
         val backups = listOf(BackupManga(source = 1, url = "/m/1"), BackupManga(source = 1, url = "/m/none"))
         KeptChapterBackup.fill(listOf(manga, manga.copy(url = "/m/none")), backups)
         val bytes = ProtoBuf.encodeToByteArray(ListSerializer(BackupManga.serializer()), backups)
@@ -212,7 +225,7 @@ class KeptChaptersTest {
 
         // A fresh install: Mihon restored the series and its chapters, one of them at a hidden record's URL
         val fresh = World(open())
-        NotOnSource.graph = { mockk { every { keptChapters } returns fresh.store } }
+        NotOnSource.graph = { restored(fresh) }
         val first = KeptChapterBackup.restoring(restored + BackupManga(source = 1, url = "/m/missing"))
         val again = fresh.series(5, url = "/m/1")
         fresh.chapter(again, "/a")
@@ -242,7 +255,7 @@ class KeptChaptersTest {
                     BackupKeptChapter.of("/d", KeptRow(origin = "Northwind")),
                 )
             }
-            NotOnSource.graph = { mockk { every { keptChapters } returns w.store } }
+            NotOnSource.graph = { restored(w) }
             val restore = KeptChapterBackup.restoring(listOf(backup))
             // Mihon's restore brings /d, a chapter this library didn't have
             w.chapter(manga, "/d")

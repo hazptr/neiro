@@ -98,6 +98,7 @@ class Downloader(
     private val notifier: DownloadNotifier,
     private val timeZoneContext: TimeZoneContext,
     private val neiroQueue: neiro.downloads.DownloadQueue,
+    private val chapterFiles: neiro.downloads.ChapterFiles,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -271,8 +272,10 @@ class Downloader(
 
                 // A source runs several of its chapters at once, so a removed one is stopped by itself
                 launch {
-                    queueState.collect { queue ->
-                        downloadJobs.keys.filter { it !in queue }.forEach { downloadJobs.remove(it)?.cancel() }
+                    queueState.collect {
+                        // As it is now: one queued since this value may already have been started
+                        downloadJobs.keys.filter { it !in queueState.value }
+                            .forEach { downloadJobs.remove(it)?.cancel() }
                     }
                 }
 
@@ -388,7 +391,7 @@ class Downloader(
         val source = sourceManager.get(manga.source) as? HttpSource ?: return false
         neiroQueue.awaitRestored()
         val chaptersToQueue = withContext(Dispatchers.IO) {
-            val downloadedChapterIds = provider.findDownloadedChapterIds(chapters, manga, source)
+            val downloadedChapterIds = chapterFiles.stored(manga, source, chapters)
             val queuedChapterIds = queueState.value.mapTo(HashSet()) { it.chapter.id }
             chapters
                 // Filter out those already downloaded.
@@ -460,11 +463,7 @@ class Downloader(
             throw neiro.downloads.QueueWaitException(neiro.downloads.QueueWait.SPACE)
         }
 
-        val chapterDirname = provider.getChapterDirName(
-            download.chapter.name,
-            download.chapter.scanlator,
-            download.chapter.url,
-        )
+        val chapterDirname = chapterFiles.expect(download)
 
         // Being stopped after the download is moved into place but before it's indexed leaves a finished download
         // on disk that is still queued, and downloading it again would save a second copy next to it

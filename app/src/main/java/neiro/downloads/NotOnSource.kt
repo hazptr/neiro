@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
@@ -40,7 +41,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.util.TreeSet
 
 @ContributesTo(AppScope::class)
 interface NotOnSourceGraph {
@@ -57,44 +57,27 @@ interface NotOnSourceGraph {
     val sourceManager: SourceManager
     val historyRepository: HistoryRepository
     val folderListing: FolderListing
+    val chapterFiles: ChapterFiles
 }
 
-/** What a delete the user asked for does with a title's kept rows, worked out before anything is deleted. */
+/** What a delete the user asked for takes, and what becomes of its series' kept rows, worked out before it begins. */
 class KeptDeletes internal constructor(
-    /**
-     * The series folder and the files to delete, as [KeptFiles] gives them (a listed chapter never takes a kept file);
-     * null when the title has no kept rows, and Mihon's lookup decides.
-     */
-    val dirs: Pair<UniFile?, List<UniFile>>?,
-    /** Each kept chapter being deleted with its file, null when it has none. */
-    internal val kept: Map<Chapter, UniFile?> = emptyMap(),
-    /**
-     * The folders named as a deleted chapter may name its download, which Mihon's cache update drops by name, so they
-     * go back into the cache while they are there.
-     */
-    internal val sameNamed: List<UniFile> = emptyList(),
     internal val seriesDir: UniFile? = null,
+    /**
+     * The files of the chapters to delete, with all of the series of its kept rows; null when it couldn't be read which
+     * file is whose, so none is deleted.
+     */
+    internal val files: Map<Chapter, List<UniFile>>? = emptyMap(),
+    /** The kept ones of the chapters. */
+    internal val kept: List<Chapter> = emptyList(),
     /** Whether a chapter without a file surely has no download: the storage could be read. */
     internal val missingIsGone: Boolean = false,
     /** All the series' downloads go, and with them the hidden rows. */
     internal val wholeSeries: Boolean = false,
 ) {
-    /** Which file is whose couldn't be read, so none is deleted. */
-    internal val isUnknown: Boolean get() = dirs != null && dirs.first == null && !missingIsGone
-
     /** As these, for the kept chapters [ids] alone: any other keeps its row, whatever became of its file. */
-    internal fun only(ids: Set<Long>) = KeptDeletes(
-        dirs,
-        kept.filterKeys { it.id in ids },
-        sameNamed,
-        seriesDir,
-        missingIsGone,
-        wholeSeries,
-    )
-
-    companion object {
-        val NONE = KeptDeletes(dirs = null)
-    }
+    internal fun only(ids: Set<Long>) =
+        KeptDeletes(seriesDir, files, kept.filter { it.id in ids }, missingIsGone, wholeSeries)
 }
 
 /**
@@ -105,8 +88,8 @@ class KeptDeletes internal constructor(
 class RemovedChapters(chapters: List<Chapter>, val deletedIds: List<Long>) : List<Chapter> by chapters
 
 /**
- * One chapter refresh's kept rows, made by [NotOnSource.refresh] before Mihon's rename loop, which asks [holdsBack];
- * [removed] takes Mihon's removed chapters after the loop.
+ * One chapter refresh's kept rows, made by [NotOnSource.refresh] before Mihon's rename loop; [removed] takes Mihon's
+ * removed chapters after it.
  */
 class KeptRefresh internal constructor(
     private val manga: Manga,
@@ -118,12 +101,7 @@ class KeptRefresh internal constructor(
     private val kept: Map<Chapter, KeptRow> = emptyMap(),
     /** The URLs of the rows kept before this refresh. */
     private val previous: Set<String> = emptySet(),
-    /** The download index after the refresh's renames, when a pending kept row has a file there. */
-    private val files: KeptFiles? = null,
-    private val provider: DownloadProvider? = null,
     private val local: Boolean = false,
-    /** The URLs of kept rows the source lists again whose own download couldn't take the name Mihon finds. */
-    private val held: Set<String> = emptySet(),
     /**
      * The download index wasn't built from a listing of the downloads folder (storage unreadable), so it can't tell
      * which removed rows have a download: none leaves the database, and the next refresh decides.
@@ -135,26 +113,6 @@ class KeptRefresh internal constructor(
      */
     private val merged: Map<String, Chapter> = emptyMap(),
 ) {
-    /**
-     * Whether Mihon's rename of [old]'s download to [new]'s name waits: it would move a pending kept row's file, or
-     * land on one, or [old] is a kept row listed again whose lookup finds another chapter's file. Without a pending or
-     * relisted kept row, Mihon's renames are its own.
-     */
-    fun holdsBack(old: Chapter, new: Chapter): Boolean {
-        if (old.url in held) {
-            logcat(LogPriority.WARN) { "Download rename held back for a relisted kept chapter: ${new.name}" }
-            return true
-        }
-        val files = files ?: return false
-        val provider = provider ?: return false
-        // Mihon's lookup: the first valid name that exists
-        val file = files.mihonFile(old)
-        val held = files.isKept(file) ||
-            (file?.let { listOf(it.isCbz) } ?: listOf(false, true)).any { files.isKept(provider.fileName(new, it)) }
-        if (held) logcat(LogPriority.WARN) { "Download rename held back for a kept chapter: ${new.name}" }
-        return held
-    }
-
     /** The records [removed] worked out, written with the refresh's chapter rows ([writing]) or by [removed]. */
     private var records: ((Map<String, KeptRow>) -> Map<String, KeptRow>)? = null
 
@@ -333,19 +291,15 @@ object NotOnSource {
      * (only [onIndexRebuilt] compares with the storage), does the refresh's file work while every download still has
      * the name of its row in the database, then returns what the loop and the rest of the refresh need.
      *
-     * A row kept before stays: only an index rebuild hides it. A row the source drops now stays when the index has a
-     * download for it, as [KeptFiles] gives it; a listed chapter's file is its own, and the old row goes as in Mihon. A
-     * kept download whose exact chapter ([ChapterIdentity.pairs]) the source lists without a download (re-uploaded
-     * under a new URL, or listed again after a migration brought the row) is renamed onto that chapter when nothing
-     * else has or takes that name, and its row goes: a queued download of that chapter is cancelled first, and the
-     * chapter takes the row's read state, bookmark, progress and history (one listed before by [carry], one new to the
-     * list as it is inserted, [KeptRefresh.writing]). Every other kept download takes the name
-     * only its own URL gives ([ownName]), by one lookup of that file, so no later chapter of the same name can share,
-     * take or overwrite it; a rename that can't happen now (storage unreadable, name taken) is pending, and tried again
-     * on each refresh. A kept row the source lists again is a listed chapter, its download handed back to Mihon's
-     * lookup by [relist]. An empty source list never gets here (Mihon throws first), and a short one adds nothing to
-     * rename onto, so it can only keep rows, never move files. While the index wasn't built from a listing of the
-     * downloads folder, no removed row leaves the database.
+     * A row kept before stays: only an index rebuild hides it. A row the source drops now stays when it has a download, by
+     * the [DownloadIndex]. One whose exact chapter ([ChapterIdentity.pairs]) the source lists without a download
+     * (re-uploaded under a new URL, or listed again after a migration brought the row) hands it over, and goes: a queued
+     * download of that chapter is cancelled first, and the chapter takes the row's read state, bookmark, progress and
+     * history (one listed before by [carry], one new to the list as it is inserted, [KeptRefresh.writing]). Every other
+     * kept download takes the name only its own URL gives, so its name tells whose it is; a rename that can't happen now
+     * (storage unreadable, name taken) is pending, and tried again on each refresh. An empty source list never gets here
+     * (Mihon throws first), and a short one adds nothing to hand over to, so it can only keep rows, never move files. While
+     * the downloads folder wasn't listed ([ChapterFiles.isListed]), no removed row leaves the database.
      */
     suspend fun refresh(manga: Manga, source: Source, dbChapters: List<Chapter>, listed: List<Chapter>): KeptRefresh {
         if (source.isLocal()) return KeptRefresh(manga, dbChapters, listed, local = true)
@@ -361,59 +315,60 @@ object NotOnSource {
         val graph = graph()
         val provider = graph.downloadProvider
         graph.downloadCache.awaitIndex()
-        val deferred = !graph.downloadCache.rootListed
+        val deferred = !graph.chapterFiles.isListed(manga)
         if (deferred) logcat(LogPriority.WARN) { "Downloads not indexed, removed chapters wait: ${manga.title}" }
-        val index = TitleIndex(manga, source, graph)
         val rows = dbChapters.associateBy { it.url }
-        val mihonNames = mihonNames(rows, listed, provider)
-        val held = relist(relisted, mihonNames, index, graph)
-
-        // Listed chapters as their downloads are named before Mihon's loop: their row, or the new chapter
-        val named = listed.map { rows[it.url] ?: it }
-        val files = index.keptFiles(named, removed.associateWith { previous[it.url] })
-        val downloaded = removed.mapNotNull { chapter -> files.fileOf(chapter)?.let { chapter to it } }.toMap()
+        val names = graph.downloadCache.chapterDirNames(manga.sourceTitle, manga.source).orEmpty()
+        if (!deferred) dividing(manga, names, removed, graph)
+        val filesOf = graph.chapterFiles.filesOf(manga, names)
+        val downloaded = removed.filterTo(HashSet()) { filesOf(it).isNotEmpty() }
 
         // Any listed chapter without a download takes its exact match, so a chapter listed again merges
-        val pairs = ChapterIdentity.pairs(downloaded.keys.toList(), listed)
-            .filterValues { new -> files.mihonFile(new) == null && rows[new.url]?.let(files::mihonFile) == null }
-            // Mihon's rename takes the first file it finds by name, which may be a listed chapter's
-            .filterKeys { old -> files.mihonFile(old).equals(downloaded.getValue(old), ignoreCase = true) }
-        val newNames = pairs.mapValues { (_, new) -> provider.fileName(new, cbz = false) }
+        val exact = ChapterIdentity.pairs(removed.filter { it in downloaded }, listed)
+            .filterValues { filesOf(it).isEmpty() }
+        // And one just dropped the only one its file is called like: its address has changed with more
+        val byName = listed.filter { it !in exact.values && filesOf(it).isEmpty() }
+            .flatMap { new -> provider.validNames(new).toSet().map { it to new } }
+            .groupBy({ it.first }, { it.second })
+        val pairs = exact + removed.filter { it in downloaded && it !in exact && it.url !in previous }
+            .mapNotNull { old -> byName[filesOf(old).first()]?.singleOrNull()?.let { old to it } }
+            .filter { (old, new) -> old.chapterNumber == new.chapterNumber }
         val renamed = HashSet<Chapter>()
         val merged = HashMap<String, Chapter>()
-        // Nor onto a name Mihon's loop renames a listed chapter's download to
-        for (old in NotOnSourcePlan.withoutCollisions(newNames, index.names + mihonNames)) {
-            val oldName = downloaded.getValue(old)
-            val listedRow = rows[pairs.getValue(old).url]
-            // Its download would land on the file, or fail on it
+        pairs.forEach { (old, new) ->
+            val listedRow = rows[new.url]
+            // Its download would be a second one
             listedRow?.let { graph.downloadManager.getQueuedDownloadOrNull(it.id) }
                 ?.let { graph.downloadManager.cancelQueuedDownloads(listOf(it)) }
-            index.keeping(old, oldName) {
-                graph.downloadManager.renameChapter(source, manga, old, pairs.getValue(old))
-            }
-            // Mihon's rename changes the index only when it worked; a move it waited for may have taken the file away
-            if (index.find(oldName) != null || index.find(newNames.getValue(old)) == null) continue
+            if (!guarded(false) { graph.downloadManager.renameChapter(source, manga, old, new) }) return@forEach
             renamed += old
-            if (listedRow != null) {
-                guarded(Unit) { carry(manga, old, listedRow, graph) }
-            } else {
-                merged[pairs.getValue(old).url] = old
-            }
+            if (listedRow != null) guarded(Unit) { carry(manga, old, listedRow, graph) } else merged[new.url] = old
         }
+
+        // Files in another folder, as after a source migrator, are the chapters' that are listed now, too
+        val elsewhere = ChapterIdentity.pairs(removed.filter { it !in downloaded && !deferred }, listed)
+        provider.neiroIndex
+            .chaptersMoved(SeriesKey.of(manga), elsewhere.entries.associate { (old, new) -> old.url to new.url })
 
         val kept = HashMap<Chapter, KeptRow>()
         removed.filter { it !in renamed && (it.url in previous || it in downloaded) }.forEach { chapter ->
             val record = previous[chapter.url]
-            val file = downloaded[chapter]
             // Kept before but not in the index: as it was, until an index rebuild
-            val pending = if (file == null) record?.pending == true else !ownName(manga, chapter, file, index, graph)
+            val pending = if (chapter !in downloaded) {
+                record?.pending == true
+            } else {
+                !guarded(false) {
+                    DownloadFolders.series(provider, source, manga.sourceTitle) {
+                        graph.seriesFiles.rename(manga, source, chapter, chapter, isOwn = true)
+                    }
+                }
+            }
             // A file under a name not its own ([KeptRow.file]) has its own name once renamed
             kept[chapter] = (record ?: KeptRow()).copy(
                 pending = pending,
-                file = record?.file?.takeIf { file == null || pending },
+                file = record?.file?.takeIf { chapter !in downloaded || pending },
             )
         }
-        val after = if (kept.values.any { it.pending }) index.keptFiles(named, kept) else null
         return KeptRefresh(
             manga,
             dbChapters,
@@ -421,12 +376,33 @@ object NotOnSource {
             stored,
             kept,
             previous.keys,
-            after,
-            provider,
-            held = held,
             deferred = deferred,
             merged = merged,
         )
+    }
+
+    /**
+     * Gives each unclear file whose chapters all are in [removed], what [manga]'s source drops now, to one of them, one with
+     * marks if there is, with the state of those of the same number: else none of them would have a file, and all their
+     * marks would go.
+     */
+    private suspend fun dividing(manga: Manga, names: Set<String>, removed: List<Chapter>, graph: NotOnSourceGraph) {
+        val files = graph.chapterFiles.look(manga, names)
+        val stored = names.mapTo(HashSet()) { it.lowercase() }
+        files.all.filter { it.isUnclear && it.name.lowercase() in stored }.forEach { file ->
+            val chapters = graph.chapterFiles.near(manga, file.name)
+            val rows = removed.filter { manga.address(it) in chapters }
+            if (rows.isEmpty() || rows.size < chapters.size) return@forEach
+            val without = rows.filter { files.of(manga.address(it), names).isEmpty() }
+            val onto = without.firstOrNull { it.read || it.bookmark || it.lastPageRead > 0 }
+                ?: without.firstOrNull() ?: rows.first()
+            graph.chapterFiles.give(manga, file.name, onto, Known.NAME)
+            val ofNumber = (without - onto).filter {
+                onto.isRecognizedNumber && it.chapterNumber == onto.chapterNumber &&
+                    ChapterIdentity.sameVolume(it, onto)
+            }
+            ofNumber.forEach { carry(manga, it, onto, graph) }
+        }
     }
 
     /**
@@ -454,152 +430,6 @@ object NotOnSource {
         }
     }
 
-    /** The names Mihon's loop renames listed chapters' downloads to, without `.cbz`, [rows] being the database's. */
-    private fun mihonNames(rows: Map<String, Chapter>, listed: List<Chapter>, provider: DownloadProvider) =
-        listed.mapNotNullTo(HashSet()) { new ->
-            val row = rows[new.url] ?: return@mapNotNullTo null
-            if (provider.isChapterDirNameChanged(row, new)) provider.fileName(new, cbz = false) else null
-        }
-
-    /**
-     * Kept rows the source lists again ([relisted]) are listed chapters from now on, whose download Mihon finds by its
-     * first valid name. One under its own name (chapter name hashing since turned off) moves to that name when the
-     * index has none of its shared names and Mihon's loop renames nothing onto it; otherwise the lookup would find
-     * another chapter's file, so Mihon's rename of it waits. Returns the URLs whose rename waits.
-     */
-    private suspend fun relist(
-        relisted: List<Chapter>,
-        mihonNames: Set<String>,
-        index: TitleIndex,
-        graph: NotOnSourceGraph,
-    ): Set<String> {
-        val provider = graph.downloadProvider
-        val held = HashSet<String>()
-        for (chapter in relisted) {
-            val own = provider.ownNames(chapter)
-            if (provider.validNames(chapter).first() in own) continue
-            val file = own.firstNotNullOfOrNull(index::find) ?: continue
-            val shared = provider.validNames(chapter).filterNot { it in own }
-            val name = provider.fileName(chapter, cbz = false)
-            val free = name !in mihonNames && shared.none { index.find(it) != null }
-            if (!free || !index.rename(chapter, file) { cbz -> provider.fileName(chapter, cbz) }) {
-                logcat(LogPriority.WARN) { "Relisted kept download keeps its own name: $file" }
-                held += chapter.url
-            }
-        }
-        return held
-    }
-
-    /**
-     * Gives [chapter]'s kept download [file] (as the index names it) the name only its URL gives (chapter name hashing
-     * on, `.cbz` kept), with the index updated; true when it has such a name now. False when it couldn't move: never
-     * onto an existing file, and the next refresh tries again.
-     */
-    private suspend fun ownName(
-        manga: Manga,
-        chapter: Chapter,
-        file: String,
-        index: TitleIndex,
-        graph: NotOnSourceGraph,
-    ): Boolean {
-        val provider = graph.downloadProvider
-        if (provider.ownNames(chapter).any { it.equals(file, ignoreCase = true) }) return true
-        val disallowNonAscii = graph.libraryPreferences.disallowNonAsciiFilenames.get()
-        val moved = index.rename(chapter, file) { cbz -> provider.ownFileName(chapter, cbz, disallowNonAscii) }
-        if (!moved) logcat(LogPriority.WARN) { "Kept download not renamed yet: $file of ${manga.title}" }
-        return moved
-    }
-
-    /**
-     * One title's download index as a refresh reads and changes it. The storage is touched only by renames: the series
-     * folder and the renamed file are looked up by name, never listed.
-     */
-    private class TitleIndex(
-        private val manga: Manga,
-        private val source: Source,
-        private val graph: NotOnSourceGraph,
-    ) {
-        /** The indexed names, a cbz file's without `.cbz`. */
-        var names: Set<String> = emptySet()
-            private set
-        private var lookup: (String) -> String? = { null }
-        private var dir: UniFile? = null
-        private var dirLooked = false
-
-        init {
-            reread()
-        }
-
-        private fun reread() {
-            names = graph.downloadCache.chapterDirNames(manga.sourceTitle, manga.source).orEmpty()
-                .mapTo(HashSet()) { it.withoutCbz }
-            lookup = nameLookup(names)
-        }
-
-        /** The index's name for [name] in any case, `.cbz` left out, or null. */
-        fun find(name: String): String? = lookup(name.withoutCbz)
-
-        fun keptFiles(listed: List<Chapter>, kept: Map<Chapter, KeptRow?>) =
-            KeptFiles(listed, kept, graph.downloadProvider, ::find)
-
-        private suspend fun dir(): UniFile? {
-            if (!dirLooked) {
-                dirLooked = true
-                dir = guarded(null) { graph.downloadProvider.findMangaDir(manga.sourceTitle, source) }
-            }
-            return dir
-        }
-
-        /**
-         * Renames [chapter]'s download [file] (an indexed name) to [to] of whether it is a cbz file, when nothing has
-         * that name; true when it did, the index updated. Holds the series' folder lock: a move plans its files' names
-         * and counts on nothing else changing them.
-         */
-        suspend fun rename(chapter: Chapter, file: String, to: (cbz: Boolean) -> String): Boolean = guarded(false) {
-            DownloadFolders.series(graph.downloadProvider, source, manga.sourceTitle) {
-                renameLocked(chapter, file, to)
-            }
-        }
-
-        private suspend fun renameLocked(chapter: Chapter, file: String, to: (cbz: Boolean) -> String): Boolean {
-            val dir = dir() ?: return false
-            val folder = dir.findFile(file)
-            val cbz = dir.findFile("$file.cbz")
-            // The index has one name for both, so which one is the chapter's isn't known
-            if (folder != null && cbz != null) return false
-            val found = folder ?: cbz ?: return false
-            val original = found.name ?: return false
-            val name = to(original.isCbz)
-            // Looked up on the storage too: a storage provider renames onto a taken name as "name (1)"
-            if (find(name) != null || dir.findFile(name) != null) return false
-            // Landed under another name, which no chapter finds: undone
-            if (!found.renameExactly(name)) return false
-            keeping(chapter, file) {
-                graph.downloadCache.removeChapter(chapter, manga)
-                graph.downloadCache.addChapter(name, dir, manga)
-            }
-            return true
-        }
-
-        /**
-         * Runs [change], which updates the index as Mihon's cache does (taking out every name [chapter] may have), then
-         * puts back the names it took out other than [gone], which are other files' ([change] may have waited for a
-         * move, which took names out as their files went: those stay out).
-         */
-        suspend fun keeping(chapter: Chapter, gone: String, change: suspend () -> Unit) {
-            val before = names
-            change()
-            reread()
-            val dropped = graph.downloadProvider.validNames(chapter).map { it.withoutCbz }.distinct()
-                .filter { it in before && it !in names && !it.equals(gone.withoutCbz, ignoreCase = true) }
-            if (dropped.isEmpty()) return
-            val dir = dir() ?: return
-            dropped.filter { dir.findFile(it) != null || dir.findFile("$it.cbz") != null }
-                .forEach { graph.downloadCache.addChapter(it, dir, manga) }
-            reread()
-        }
-    }
-
     /**
      * Called once the download index has been rebuilt from the storage, the one place kept rows are compared with it:
      * a kept row whose file the index doesn't have leaves its chapter list, its record kept hidden (read, bookmark,
@@ -609,8 +439,13 @@ object NotOnSource {
      * recovery, a download finishing): the index may have listed it half way, and the next rebuild looks again. Each
      * title's records and rows are read under its folder lock, after any such work ended.
      */
-    suspend fun onIndexRebuilt(cache: DownloadCache) = guarded(Unit) {
+    suspend fun onIndexRebuilt(cache: DownloadCache, scope: CoroutineScope, changed: () -> Unit) = guarded(Unit) {
         val graph = graph()
+        graph.chapterFiles.onRebuilt()
+        // Apart, as nothing is to wait for it; each folder something works with is looked at then
+        val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            guarded(Unit) { if (graph.chapterFiles.lookAtAll()) changed() }
+        }
         graph.keptChapters.all().keys.forEach { title ->
             guarded(Unit) {
                 // Records go with their title (the table's triggers), so one without it is a restore still running
@@ -634,11 +469,10 @@ object NotOnSource {
     /**
      * [onIndexRebuilt] for one title, [records] being its kept rows, [chapters] its rows and [names] its indexed files.
      *
-     * Each shown record with a row is decided by whether that row has a file, as [KeptFiles] gives it: without one the
-     * row goes and the record is hidden, in one transaction. A hidden record without a row comes back when the index has
-     * a file for it that no shown row has: under its own name, or, rename still pending, under a shared one no listed
-     * chapter finds; the row and the shown record are written together. A shown record without a row (restored from a
-     * backup whose chapters didn't have it) is left as it is; counts skip it ([markedCount]).
+     * Each shown record with a row is decided by whether that row has a file: without one the row goes and the record is
+     * hidden, in one transaction. A hidden record without a row comes back when the index has a file for it; the row and
+     * the shown record are written together. A shown record without a row (restored from a backup whose chapters didn't
+     * have it) is left as it is; counts skip it ([markedCount]).
      */
     private suspend fun reconcile(
         manga: Manga,
@@ -649,25 +483,12 @@ object NotOnSource {
     ) {
         names ?: return
         val urls = chapters.mapTo(HashSet()) { it.url }
-        val provider = graph.downloadProvider
-        val find = nameLookup(names.map { it.withoutCbz })
-        val lookup = { name: String -> find(name.withoutCbz) }
-        val listed = chapters.filter { it.url !in records }
-        val withRows = chapters.filter { it.url in records }
-        val files = KeptFiles(listed, withRows.associateWith { records[it.url] }, provider, lookup)
-        val (stay, gone) = withRows.partition { files.fileOf(it) != null }
-        val taken = stay.mapNotNullTo(TreeSet(String.CASE_INSENSITIVE_ORDER)) { files.fileOf(it) }
-        val hidden = records.mapNotNull { (url, row) ->
-            row.hidden?.takeIf { url !in urls }?.let { it.chapter(manga.id, url) to row }
-        }
-        // A pending one takes a file as a row dropped just now does
-        val back = KeptFiles(
-            listed,
-            hidden.associate { (chapter, row) -> chapter to row.takeUnless { it.pending } },
-            provider,
-            lookup,
-        )
-        val returning = hidden.map { it.first }.filter { chapter -> back.fileOf(chapter)?.let { it !in taken } == true }
+        val filesOf = graph.chapterFiles.filesOf(manga, names)
+        val gone = chapters.filter { it.url in records && filesOf(it).isEmpty() }
+        val returning = records.filterKeys {
+            it !in urls
+        }.mapNotNull { (url, row) -> row.hidden?.chapter(manga.id, url) }
+            .filter { filesOf(it).isNotEmpty() }
         val key = SeriesKey.of(manga)
         val store = graph.keptChapters
 
@@ -724,47 +545,10 @@ object NotOnSource {
         return KeptPageLoader(context, file, chapterAudio)
     }
 
-    /** A marked [chapter]'s download, as [KeptFiles] gives it. */
+    /** A marked [chapter]'s download. */
     internal suspend fun download(manga: Manga, source: Source, chapter: Chapter): UniFile? {
-        val graph = graph()
-        val kept = keptNow(manga)
-        val folder = graph.downloadProvider.findMangaDir(manga.sourceTitle, source)?.let { SeriesFolder.of(it) }
-            ?: return null
-        val files = folder.keptFiles(
-            graph.chapterRepository.getChapterByMangaId(manga.id),
-            kept,
-            graph.downloadProvider,
-        )
-        return files.fileOf(chapter)?.let(folder::find)
-    }
-
-    /** [rows] split as [KeptFiles] takes them: the listed ones, and the kept ones with their records. */
-    private fun SeriesFolder.keptFiles(rows: List<Chapter>, kept: Map<String, KeptRow>, provider: DownloadProvider) =
-        keptFiles(
-            rows.filterNot {
-                it.url in kept
-            },
-            rows.filter { it.url in kept }.associateWith { kept[it.url] },
-            provider,
-        )
-
-    /**
-     * [manga]'s files as [KeptFiles] gives them, for migration: [rows] are its chapters, [names] its series folder's
-     * entries, [kept] its kept rows when they were read already.
-     */
-    internal suspend fun files(
-        manga: Manga,
-        rows: List<Chapter>,
-        names: Collection<String>,
-        kept: Map<String, KeptRow>? = null,
-    ): KeptFiles {
-        val kept = kept ?: keptNow(manga)
-        return KeptFiles(
-            listed = rows.filterNot { it.url in kept },
-            kept = rows.filter { it.url in kept }.associateWith { kept[it.url] },
-            provider = graph().downloadProvider,
-            find = nameLookup(names),
-        )
+        val dir = graph().downloadProvider.findMangaDir(manga.sourceTitle, source) ?: return null
+        return graph().chapterFiles.find(manga, listOf(chapter), dir)?.get(chapter)?.first()
     }
 
     /** [chapters] without the marked ones: for downloads to queue and for deletions the user didn't ask for. */
@@ -785,56 +569,25 @@ object NotOnSource {
         return chapters.filter { it.id in ids || it.url in kept }
     }
 
-    /**
-     * Before the user deletes [chapters]' downloads: their files as [KeptFiles] gives them when [manga] has kept rows,
-     * for the delete and [onDownloadsDeleted].
-     */
-    suspend fun keptDeletes(
-        manga: Manga,
-        source: Source,
-        chapters: List<Chapter>,
-        provider: DownloadProvider,
-    ): KeptDeletes {
-        if (chapters.isEmpty()) return KeptDeletes.NONE
-        // Without knowing which file is whose, a delete by name could take a kept file: nothing is deleted
-        val nothing = KeptDeletes(dirs = null to emptyList())
-        val kept = guarded(null) { keptNow(manga) } ?: return nothing
-        if (kept.isEmpty()) return KeptDeletes.NONE
-        return guarded(nothing) { deletes(manga, source, chapters, kept, provider) }
-    }
-
-    /** Before the user deletes all of [manga]'s downloads: its kept rows' files, and its hidden rows. */
-    suspend fun keptDeletes(manga: Manga, source: Source, provider: DownloadProvider): KeptDeletes =
-        guarded(KeptDeletes.NONE) {
-            val records = store.of(SeriesKey.of(manga))
-            if (records.isEmpty()) return@guarded KeptDeletes.NONE
-            val kept = records.filterValues { it.hidden == null }
-            val chapters = graph().chapterRepository.getChapterByMangaId(manga.id).filter { it.url in kept }
-            deletes(manga, source, chapters, kept, provider, wholeSeries = true)
+    /** Before the user deletes the downloads of [chapters], or with null all of [manga]'s. */
+    suspend fun deletes(manga: Manga, source: Source, chapters: List<Chapter>?): KeptDeletes {
+        if (chapters?.isEmpty() == true) return KeptDeletes()
+        return guarded(KeptDeletes(files = null)) {
+            val graph = graph()
+            val kept = keptNow(manga)
+            val dir = graph.downloadProvider.findMangaDir(manga.sourceTitle, source)
+            val all = chapters ?: graph.chapterRepository.getChapterByMangaId(manga.id).filter { it.url in kept }
+            val files = if (dir == null || all.isEmpty()) emptyMap() else graph.chapterFiles.find(manga, all, dir)
+            val marked = all.filter { it.url in kept && it.mangaId == manga.id }
+            KeptDeletes(
+                seriesDir = dir,
+                files = files,
+                kept = marked,
+                // Without a folder a marked chapter has no download only if the storage could be read
+                missingIsGone = (marked.isNotEmpty() || dir == null) && files != null && downloadsRootReadable(),
+                wholeSeries = chapters == null,
+            )
         }
-
-    private suspend fun deletes(
-        manga: Manga,
-        source: Source,
-        chapters: List<Chapter>,
-        kept: Map<String, KeptRow>,
-        provider: DownloadProvider,
-        wholeSeries: Boolean = false,
-    ): KeptDeletes {
-        val seriesDir = provider.findMangaDir(manga.sourceTitle, source)
-        val folder = seriesDir?.let { SeriesFolder.of(it) }
-        val files = folder?.keptFiles(graph().chapterRepository.getChapterByMangaId(manga.id), kept, provider)
-        fun fileOf(chapter: Chapter) = files?.fileOf(chapter)?.let(folder::find)
-        return KeptDeletes(
-            dirs = seriesDir to chapters.mapNotNull(::fileOf).distinctBy { it.uri },
-            kept = chapters.filter { it.url in kept && it.mangaId == manga.id }.associateWith(::fileOf),
-            sameNamed = folder?.let { chapters.flatMap(provider::validNames).mapNotNull(it::find) }.orEmpty()
-                .distinctBy { it.uri },
-            seriesDir = seriesDir,
-            // Without a folder a marked chapter has no download only if the storage could be read
-            missingIsGone = (seriesDir == null || folder != null) && downloadsRootReadable(),
-            wholeSeries = wholeSeries,
-        )
     }
 
     internal fun downloadsRootReadable(): Boolean {
@@ -845,36 +598,26 @@ object NotOnSource {
     /**
      * The user deleted downloads: the kept chapters in [deletes] whose file is now gone, or that had none while the
      * storage could be read, have nothing left to show, so their rows and records go too, and with all of the series'
-     * downloads gone the hidden rows' records as well. A file that is still there (a failed delete) keeps its row and
-     * goes back into the download cache through [restore], so the row still shows as downloaded, as do other chapters'
-     * files of the same name. A row whose file moved hands its history to the chapter it [became] (row id to chapter,
-     * of any series) as it goes.
+     * downloads gone the hidden rows' records as well. One with a file still there (a failed delete) keeps its row. A row
+     * whose file moved hands its history to the chapter it [became] (row id to chapter, of any series) as it goes.
      */
-    suspend fun onDownloadsDeleted(
-        manga: Manga,
-        deletes: KeptDeletes,
-        restore: suspend (name: String, seriesDir: UniFile, manga: Manga) -> Unit,
-        became: Map<Long, Chapter> = emptyMap(),
-    ) {
-        if (deletes.kept.isEmpty() && deletes.sameNamed.isEmpty() && !deletes.wholeSeries) return
+    suspend fun onDownloadsDeleted(manga: Manga, deletes: KeptDeletes, became: Map<Long, Chapter> = emptyMap()) {
+        if (deletes.kept.isEmpty() && !deletes.wholeSeries) return
         guarded(Unit) {
-            val gone = deletes.kept.filter { (_, dir) -> if (dir == null) deletes.missingIsGone else !dir.exists() }
-            deletes.seriesDir?.let { seriesDir ->
-                ((deletes.kept - gone.keys).values.filterNotNull() + deletes.sameNamed)
-                    .filter { it.exists() }
-                    .distinctBy { it.uri }
-                    .forEach { dir -> dir.name?.let { restore(it.withoutCbz, seriesDir, manga) } }
+            val gone = deletes.kept.filter { row ->
+                val files = deletes.files?.get(row).orEmpty()
+                if (files.isEmpty()) deletes.missingIsGone else files.none { it.exists() }
             }
             val seriesGone = deletes.wholeSeries &&
                 if (deletes.seriesDir == null) deletes.missingIsGone else !deletes.seriesDir.exists()
             // Where nothing can be read any more nothing is found either
             if ((gone.isEmpty() && !seriesGone) || !downloadsRootReadable()) return@guarded
-            val urls = gone.keys.mapTo(HashSet()) { it.url }
+            val urls = gone.mapTo(HashSet()) { it.url }
             store.transaction {
                 store.update(SeriesKey.of(manga)) { stored ->
                     stored.filter { (url, row) -> url !in urls && !(seriesGone && row.hidden != null) }
                 }
-                val carried = gone.keys.mapNotNull { row -> became[row.id]?.let { row.id to it } }.toMap()
+                val carried = gone.mapNotNull { row -> became[row.id]?.let { row.id to it } }.toMap()
                 if (carried.isNotEmpty()) {
                     val history = (carried.values.map { it.mangaId } + manga.id).distinct()
                         .flatMap { graph().historyRepository.getHistoryByMangaId(it) }
@@ -882,8 +625,8 @@ object NotOnSource {
                 }
                 // The repository has no other call that deletes rows
                 if (gone.isNotEmpty()) {
-                    graph().chapterRepository.updateFromRemote(
-                        removedIds = gone.keys.map { it.id },
+                    val _ = graph().chapterRepository.updateFromRemote(
+                        removedIds = gone.map { it.id },
                         added = emptyList(),
                         updated = emptyList(),
                     )

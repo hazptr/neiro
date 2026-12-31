@@ -2,16 +2,13 @@ package neiro.match
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,12 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.archive.archiveReader
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.details.sourceTitle
+import neiro.downloads.FilePages
 import neiro.downloads.FolderRef
-import neiro.downloads.KeptFiles
 import neiro.downloads.KeptRow
 import neiro.downloads.MatchedFile
 import neiro.downloads.MatchedRow
@@ -36,8 +32,8 @@ import neiro.downloads.MoveFile
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
-import neiro.downloads.fileName
 import neiro.downloads.isCbz
+import neiro.downloads.withCbz
 import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadFiles
@@ -47,8 +43,6 @@ import neiro.migration.MoveKind
 import neiro.migration.MoveProgress
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.storage.extension
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -59,10 +53,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
-import java.io.InputStream
-import kotlin.math.min
 import kotlin.time.TimeSource
-import ca.mpreg.imagedecoder.ImageDecoder as NativeImageDecoder
 
 /**
  * What the Match sheet of series [mangaId] shows: its [title] ("Match downloads from X", the series' title when its rows
@@ -137,7 +128,7 @@ internal object MatchPlan {
 
     /**
      * [pairs] against the series' [chapters] and its shown kept rows [kept] (by URL), [fileOf] giving each chapter's
-     * download as [neiro.downloads.KeptFiles] does, [fileName] the name a chapter's download takes.
+     * download, [fileName] the name a chapter's download takes.
      */
     fun of(
         pairs: List<Pair<Long, Long>>,
@@ -191,13 +182,13 @@ class MatchDownloads(
         val entries: Map<String, UniFile>,
         val shown: List<Chapter>,
         val kept: Map<String, KeptRow>,
-        val keptFiles: KeptFiles,
+        val fileOf: (Chapter) -> String?,
     ) {
-        fun unmatched(chapter: Chapter) = isUnmatched(chapter, kept, keptFiles.fileOf(chapter) != null)
+        fun unmatched(chapter: Chapter) = isUnmatched(chapter, kept, fileOf(chapter) != null)
 
         /** The listed chapters a row may go onto, in list order, and which of them are downloaded. */
         val targets: List<Chapter> get() = shown.filter { it.url !in kept }
-        val downloaded: Set<Long> get() = targets.filterTo(HashSet()) { keptFiles.fileOf(it) != null }
+        val downloaded: Set<Long> get() = targets.filterTo(HashSet()) { fileOf(it) != null }
             .mapTo(HashSet()) { it.id }
     }
 
@@ -206,7 +197,6 @@ class MatchDownloads(
         val source = sourceManager.getOrStub(manga.source)
         val dir = provider.findMangaDir(manga.sourceTitle, source) ?: return null
         val entries = files.listed(dir) ?: return null
-        val all = chapterRepository.getChapterByMangaId(manga.id)
         val shown = chapterRepository.getChapterByMangaId(manga.id, applyScanlatorFilter = true)
             .sortedBy { it.sourceOrder }
         return Series(
@@ -215,8 +205,13 @@ class MatchDownloads(
             entries,
             shown,
             NotOnSource.keptNow(manga),
-            NotOnSource.files(manga, all, entries.keys),
+            fileOf(manga, entries.keys),
         )
+    }
+
+    private suspend fun fileOf(manga: Manga, names: Set<String>): (Chapter) -> String? {
+        val filesOf = NotOnSource.graph().chapterFiles.filesOf(manga, names)
+        return { filesOf(it).firstOrNull() }
     }
 
     private inline fun <T> reading(what: String, block: () -> T?): T? = try {
@@ -254,7 +249,7 @@ class MatchDownloads(
                 sheet = withContext(Dispatchers.Default) { SeriesSheet(input) },
                 preview = { chapter ->
                     withContext(Dispatchers.IO) {
-                        series.keptFiles.fileOf(chapter)?.let(series.entries::get)?.let(::firstPage)
+                        series.fileOf(chapter)?.let(series.entries::get)?.let(::firstPage)
                     }
                 },
             )
@@ -332,13 +327,13 @@ class MatchDownloads(
         files.recover(place)
         val entries = files.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
         val chapters = chapterRepository.getChapterByMangaId(manga.id)
-        val keptFiles = NotOnSource.files(manga, chapters, entries.keys)
+        val nameOf = NotOnSource.graph().chapterFiles.namer(manga)
         val planned = MatchPlan.of(
             pairs = pairs,
             chapters = chapters,
             kept = NotOnSource.keptNow(manga),
-            fileOf = keptFiles::fileOf,
-            fileName = { chapter, cbz -> provider.fileName(chapter, cbz) },
+            fileOf = fileOf(manga, entries.keys),
+            fileName = { chapter, cbz -> nameOf(chapter, null).withCbz(cbz) },
         )
         if (planned.files.isEmpty()) return 0 to planned.notMatched
         // A download of a chapter that gets a file now would land on it, or fail on it
@@ -378,38 +373,9 @@ class MatchDownloads(
         if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
     }
 
-    /** [file]'s first page, as the reader orders them; null when it can't be read. */
-    private fun firstPage(file: UniFile): FirstPage? = try {
-        if (file.isDirectory) {
-            val images = file.listFiles().orEmpty()
-                .filter { it.isFile && ImageUtil.isImage(it.name) }
-                .sortedWith { a, b -> a.name.orEmpty().compareToCaseInsensitiveNaturalOrder(b.name.orEmpty()) }
-            FirstPage(images.firstOrNull()?.openInputStream()?.use(::decodeThumb))
-        } else if (file.extension.equals("cbz", ignoreCase = true)) {
-            file.archiveReader(context).use { reader ->
-                val names = reader.useEntries { entries ->
-                    entries.filter { it.isFile && ImageUtil.isImage(it.name) }.map { it.name }.toList()
-                }.sortedWith { a, b -> a.compareToCaseInsensitiveNaturalOrder(b) }
-                FirstPage(names.firstOrNull()?.let { reader.getInputStream(it)?.use(::decodeThumb) })
-            }
-        } else {
-            null
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logcat(LogPriority.WARN, e) { "Couldn't read the first page of ${file.name}" }
-        null
-    }
-
-    /** The top of a page as tall as a 3:4 cover (a long strip's first screen), at least [THUMB_WIDTH] wide. */
-    private fun decodeThumb(stream: InputStream): ImageBitmap? = NativeImageDecoder.open(stream).use { decoder ->
-        val width = decoder.width
-        val height = decoder.height
-        if (width <= 0 || height <= 0) return null
-        var sample = 1
-        while (width / (sample * 2) >= THUMB_WIDTH) sample *= 2
-        decoder.decodeToBitmap(Rect(0, 0, width, min(height, width * 4 / 3)), sample).asImageBitmap()
+    /** [file]'s first page; null when it can't be read. */
+    private fun firstPage(file: UniFile): FirstPage? = reading("the first page of ${file.name}") {
+        FirstPage(FilePages(context, file).page(0, THUMB_WIDTH))
     }
 
     private companion object {

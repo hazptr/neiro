@@ -600,7 +600,7 @@ class ReaderViewModel(
                 dbChapter.name,
                 dbChapter.scanlator,
                 dbChapter.url,
-                manga.sourceTitle,
+                manga,
                 source,
             )
             if (isDownloaded) {

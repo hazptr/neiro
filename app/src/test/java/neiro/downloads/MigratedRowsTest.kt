@@ -37,7 +37,9 @@ class MigratedRowsTest {
 
     private val downloadManager = mockk<DownloadManager>(relaxed = true) {
         every { getQueuedDownloadOrNull(any()) } returns null
-        coEvery { renameChapter(any(), any(), any(), any()) } answers { fake.rename(thirdArg(), arg(3)) }
+        coEvery { renameChapter(any(), any(), any(), any()) } coAnswers {
+            fake.rename(firstArg(), secondArg(), thirdArg(), arg(3))
+        }
         every { isChapterDownloaded(any(), any(), any(), any(), any()) } answers {
             fake.validNames(firstArg(), secondArg(), thirdArg()).any { it in fake.folders }
         }
@@ -221,10 +223,7 @@ class MigratedRowsTest {
         fake.kept(manga).keys shouldBe setOf(rowUrl(21))
         row(rowUrl(21)).scanlators shouldBe listOf("Alpha")
         row("/old/21").scanlators shouldBe listOf("AlphaXYZ")
-        // Alpha's own chapter 21 under that URL is the exact chapter: the row merges onto it, once Mihon's rename of
-        // that chapter's own download name (its group changed) is done
-        refresh(*listing(s("/old/21", 21, "Alpha")))
-        fake.renames.shouldBeEmpty()
+        // Alpha's own chapter 21 under that URL is the exact chapter: the row merges onto it
         refresh(*listing(s("/old/21", 21, "Alpha")))
         fake.renames shouldBe listOf(rowUrl(21) to "/old/21")
         fake.kept(manga) shouldBe emptyMap()
@@ -416,7 +415,7 @@ class MigratedRowsTest {
 
     /** What a match's rename does: the row of old chapter [number]'s download now under [chapter]'s name. */
     private fun renameOnto(number: Int, chapter: Chapter): String {
-        val name = fake.provider.fileName(chapter, cbz = false)
+        val name = fake.provider.validNames(chapter).first()
         fake.folders[name] = fake.folders.remove(rowFile(number))!!
         return name
     }
@@ -433,7 +432,7 @@ class MigratedRowsTest {
             asked++
             false
         }
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
         asked shouldBe 1
         fake.kept(manga).keys shouldBe setOf(rowUrl(21), rowUrl(22))
         fake.hidden(manga) shouldBe emptyMap()
@@ -446,7 +445,7 @@ class MigratedRowsTest {
             block()
             true
         }
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
         fake.kept(manga).keys shouldBe setOf(rowUrl(22))
         row(rowUrl(22)).read shouldBe true
         row("/c21").read shouldBe true
@@ -458,7 +457,7 @@ class MigratedRowsTest {
         migrate(old(21, read = true))
         renameOnto(21, row("/c21"))
         fake.index = null
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
         // What the guard prevents: the row hidden, its state out of the list
         fake.hidden(manga).keys shouldBe setOf(rowUrl(21))
     }
@@ -475,13 +474,11 @@ class MigratedRowsTest {
         fake.kept(manga).getValue(rowUrl(21)).file shouldBe placed
         // The next rebuild keeps the row: it owns that file
         fake.index = null
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
         fake.hidden(manga) shouldBe emptyMap()
         val kept = row(rowUrl(21))
         kept.read shouldBe true
-        val files = runBlocking { NotOnSource.files(manga, fake.db, fake.folders.keys) }
-        files.fileOf(kept) shouldBe placed
-        files.isKept(placed) shouldBe true
+        fake.fileOf(manga, kept) shouldBe placed
         // A refresh gives it the name only its own URL gives, and the record no longer names a file
         refresh(*listing().filterNot { it.url == "/c21" }.toTypedArray())
         fake.kept(manga).getValue(rowUrl(21)).file shouldBe null

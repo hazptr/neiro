@@ -1,5 +1,8 @@
 package neiro.story
 
+import eu.kanade.presentation.util.formatChapterNumber
+import tachiyomi.domain.chapter.model.Chapter
+
 /** [title] without the "Chapter 12" it starts with, which the row shows as [number]; empty when it is only that. */
 internal fun titleWithout(title: String, number: String?): String {
     if (number == null) return title
@@ -9,5 +12,8 @@ internal fun titleWithout(title: String, number: String?): String {
     val found = start.find(title) ?: return title
     return title.substring(found.range.last + 1).trim { it.isWhitespace() || it in "-–—:.·,|" }
 }
+
+internal fun numberOf(chapter: Chapter): String? =
+    chapter.chapterNumber.takeIf { chapter.isRecognizedNumber }?.let(::formatChapterNumber)
 
 private const val WORDS = "chapter|chap|ch|episode|ep|#"

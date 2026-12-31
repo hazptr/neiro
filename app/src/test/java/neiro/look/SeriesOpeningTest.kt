@@ -2,6 +2,7 @@ package neiro.look
 
 import android.view.View
 import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
@@ -288,4 +289,18 @@ class SeriesOpeningTest {
         go(Shelf, first)
         page(first).arrival.isIn shouldBe true
     }
+
+    @Test
+    fun `the clock goes by the banner of a page that didn't move, asked for before it was there`() =
+        opening(MaterialOpening(Color.Black)) {
+            listOf(first, second).forEach { route ->
+                SeriesOpening.follow(listOf(Shelf, route), front = route.mangaId)
+                SeriesOpening.isClockOnBanner shouldBe false
+                // As between two frames
+                Snapshot.sendApplyNotifications()
+                page(route).isClockOnBanner = true
+                SeriesOpening.isClockOnBanner shouldBe true
+                Snapshot.sendApplyNotifications()
+            }
+        }
 }

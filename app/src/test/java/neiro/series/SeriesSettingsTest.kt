@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.data.db.NeiroTables
 import neiro.db.TestDatabase
+import neiro.downloads.DownloadIndex
 import neiro.library.SeriesKey
 import neiro.migrators.MigratorStore
 import neiro.readinglog.ReadingLog
@@ -151,7 +152,7 @@ class SeriesSettingsTest {
             // A row left at the target key, as a restore can leave before its series comes
             t.exec("INSERT INTO neiro_series_setting VALUES (2, '/n/1', 'uploads_mode', 'ALL_UPLOADS')")
 
-            MigratorStore(t.db, ReadingLog(t.db)).move(2, mapOf(1L to "/n/1", 2L to "/n/2"))
+            MigratorStore(t.db, ReadingLog(t.db), DownloadIndex(t.db)).move(2, mapOf(1L to "/n/1", 2L to "/n/2"))
             settings.flush()
 
             t.table() shouldBe listOf(
@@ -163,7 +164,7 @@ class SeriesSettingsTest {
             settings.get(a, UPLOADS_MODE) shouldBe null
 
             // Swapping two series' urls in place
-            MigratorStore(t.db, ReadingLog(t.db)).move(2, mapOf(1L to "/n/2", 2L to "/n/1"))
+            MigratorStore(t.db, ReadingLog(t.db), DownloadIndex(t.db)).move(2, mapOf(1L to "/n/2", 2L to "/n/1"))
             settings.flush()
             settings.get(SeriesKey(2, "/n/2"), UPLOADS_MODE) shouldBe "ONE_PER_CHAPTER"
             settings.get(SeriesKey(2, "/n/1"), UPLOADS_GROUP_ORDER) shouldBe "[\"y\"]"
@@ -498,7 +499,7 @@ class SeriesSettingsTest {
         settings.reads shouldBe reads
 
         // A source migrator's move carries a row
-        MigratorStore(t.db, ReadingLog(t.db)).move(1, mapOf(2L to "/m/moved"))
+        MigratorStore(t.db, ReadingLog(t.db), DownloadIndex(t.db)).move(1, mapOf(2L to "/m/moved"))
         settings.flush()
         settings.reads shouldBe reads + 1
         settings.get(SeriesKey(1, "/m/moved"), UPLOADS_MODE) shouldBe "ALL_UPLOADS"

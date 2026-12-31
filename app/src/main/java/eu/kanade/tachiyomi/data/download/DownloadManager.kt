@@ -240,13 +240,7 @@ class DownloadManager(
      * @param chapter the downloaded chapter.
      */
     suspend fun getPageFiles(source: Source, manga: Manga, chapter: Chapter): List<UniFile> {
-        val chapterDir = provider.findChapterDir(
-            chapter.name,
-            chapter.scanlator,
-            chapter.url,
-            manga.sourceTitle,
-            source,
-        )
+        val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, source)
         val files = withContext(Dispatchers.IO) {
             chapterDir?.listFiles().orEmpty()
                 .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
@@ -266,7 +260,7 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      */
     fun getDownloadedChapterIds(chapters: List<Chapter>, manga: Manga): Set<Long> {
-        return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source)
+        return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source, manga.url)
     }
 
     /**
@@ -292,17 +286,17 @@ class DownloadManager(
      *
      * @param chapterName the name of the chapter to query.
      * @param chapterScanlator scanlator of the chapter to query
-     * @param mangaTitle the title of the manga to query.
+     * @param manga the manga of the chapter.
      * @param source the source of the chapter.
      */
     suspend fun isChapterDownloadedOnDisk(
         chapterName: String,
         chapterScanlator: String?,
         chapterUrl: String,
-        mangaTitle: String,
+        manga: Manga,
         source: Source,
     ): Boolean {
-        return provider.findChapterDir(chapterName, chapterScanlator, chapterUrl, mangaTitle, source) != null
+        return provider.findChapterDir(chapterName, chapterScanlator, chapterUrl, manga, source) != null
     }
 
     /**
@@ -439,9 +433,8 @@ class DownloadManager(
      * @param newTitle the new manga title.
      */
     suspend fun renameManga(manga: Manga, newTitle: String) = neiro.migration.DownloadFolders.renamingSeries(
-        provider,
         sourceManager.getOrStub(manga.source),
-        manga.sourceTitle,
+        manga,
         newTitle,
         Dispatchers.IO,
     ) withContext@{
@@ -479,33 +472,8 @@ class DownloadManager(
      * @param newChapter the target chapter with the new name.
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) =
-        neiro.migration.DownloadFolders.series(provider, source, manga.sourceTitle, Dispatchers.IO) withContext@{
-            val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
-            val mangaDir = provider.getMangaDir(manga.sourceTitle, source).getOrElse { e ->
-                logcat(LogPriority.ERROR, e) {
-                    "Manga download folder doesn't exist. Skipping renaming after source sync"
-                }
-                return@withContext
-            }
-
-            // Assume there's only 1 version of the chapter name formats present
-            val oldDownload = oldNames.asSequence()
-                .mapNotNull { mangaDir.findFile(it) }
-                .firstOrNull() ?: return@withContext
-
-            var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
-            if (oldDownload.isFile && oldDownload.extension == "cbz") {
-                newName += ".cbz"
-            }
-
-            if (oldDownload.name == newName) return@withContext
-
-            if (oldDownload.renameTo(newName)) {
-                cache.removeChapter(oldChapter, manga)
-                cache.addChapter(newName, mangaDir, manga)
-            } else {
-                logcat(LogPriority.ERROR) { "Could not rename downloaded chapter: ${oldNames.joinToString()}" }
-            }
+        neiro.migration.DownloadFolders.series(provider, source, manga.sourceTitle, Dispatchers.IO) {
+            seriesFiles.rename(manga, source, oldChapter, newChapter)
         }
 
     private suspend fun getChaptersToDelete(chapters: List<Chapter>, manga: Manga): List<Chapter> {

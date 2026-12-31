@@ -178,7 +178,7 @@ data object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_invalidate_download_cache),
                     subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
                     onClick = {
-                        context.appGraph.downloadCache.invalidateCache()
+                        neiro.downloads.NotOnSource.graph().chapterFiles.reindex()
                         context.toast(MR.strings.download_cache_invalidated)
                     },
                 ),

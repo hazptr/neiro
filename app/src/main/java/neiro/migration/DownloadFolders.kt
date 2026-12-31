@@ -7,7 +7,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
-import neiro.downloads.FolderRef
+import tachiyomi.domain.manga.model.Manga
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -33,32 +33,28 @@ object DownloadFolders {
     ): T = locks.withFolders(listOf(key(provider, source, title))) { withContext(context, block) }
 
     /**
-     * Mihon's rename of [source]'s folder for [title] to the one for [newTitle], as [block]. It follows a title already
-     * saved, so it isn't cancelled with its caller, also while it waits for a move of the folder to finish.
+     * Mihon's rename of [source]'s folder for [manga], by its old title, to the one for [newTitle], as [block]. It
+     * follows a title already saved, so it isn't cancelled with its caller, also while it waits for a move of the folder
+     * to finish.
      */
-    suspend fun <T> renamingSeries(
-        provider: DownloadProvider,
+    suspend fun renamingSeries(
         source: Source,
-        title: String,
+        manga: Manga,
         newTitle: String,
         context: CoroutineContext = EmptyCoroutineContext,
-        block: suspend CoroutineScope.() -> T,
-    ): T = withContext(NonCancellable) {
-        val sourceName = provider.getSourceDirName(source)
-        migrationGraph().downloadFiles.renamingSeries(
-            FolderRef(sourceName, provider.getMangaDirName(title)),
-            FolderRef(sourceName, provider.getMangaDirName(newTitle)),
-        ) { withContext(context, block) }
+        block: suspend CoroutineScope.() -> Unit,
+    ) = withContext(NonCancellable) {
+        migrationGraph().downloadFiles.renamingSeries(manga, source, newTitle) { withContext(context, block) }
     }
 
     /** Mihon's rename of [oldSource]'s download folder to [newSource]'s, as [block]; not cancelled, as [renamingSeries]. */
-    suspend fun <T> renamingSource(
+    suspend fun renamingSource(
         provider: DownloadProvider,
         oldSource: Source,
         newSource: Source,
         context: CoroutineContext = EmptyCoroutineContext,
-        block: suspend CoroutineScope.() -> T,
-    ): T = withContext(NonCancellable) {
+        block: suspend CoroutineScope.() -> Unit,
+    ) = withContext(NonCancellable) {
         migrationGraph().downloadFiles.renamingSource(
             provider.getSourceDirName(oldSource),
             provider.getSourceDirName(newSource),

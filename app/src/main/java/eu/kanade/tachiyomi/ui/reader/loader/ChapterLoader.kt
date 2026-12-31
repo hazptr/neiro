@@ -14,7 +14,6 @@ import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import mihon.data.cache.ChapterCache
 import neiro.bgm.ChapterAudioSupport
-import neiro.details.sourceTitle
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -94,7 +93,7 @@ class ChapterLoader(
             dbChapter.name,
             dbChapter.scanlator,
             dbChapter.url,
-            manga.sourceTitle,
+            manga,
             source,
         )
         return when {

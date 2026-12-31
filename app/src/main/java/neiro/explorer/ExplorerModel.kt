@@ -3,6 +3,7 @@ package neiro.explorer
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptRow
+import neiro.downloads.Known
 import neiro.match.isUnmatched
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -48,6 +49,8 @@ data class ExplorerChapter(
     val status: ExplorerStatus,
     val bytes: Long,
     val leaves: Boolean = false,
+    /** Null unless it may be one of several chapters: then [Known.LEFT] once the user doesn't want to be asked. */
+    val unclear: Known? = null,
 ) {
     /** What the list shows: the chapter's name, else the file's without `.cbz`. */
     val title: String get() = chapter?.name ?: file.removeSuffix(".cbz")
@@ -66,15 +69,29 @@ data class ExplorerSeries(
     val status: ExplorerStatus,
     val chapters: List<ExplorerChapter>,
 ) {
+    /** What the list and its selection know it by: several series may have a row for one folder. */
+    val key: String get() = "${ref.source}/${ref.series}/${manga?.id ?: ""}"
+
     /** The known sizes added up. */
-    val bytes: Long get() = chapters.sumOf { it.bytes.coerceAtLeast(0) }
+    val bytes: Long = chapters.sumOf { it.bytes.coerceAtLeast(0) }
 
     /** Every chapter's size is known. */
-    val sizeKnown: Boolean get() = chapters.all { it.bytes >= 0 }
+    val sizeKnown: Boolean = chapters.all { it.bytes >= 0 }
 
     /** The series reads in the app: in the library, with its source installed. */
     val opens: Boolean get() = !status.orphan && manga != null
 }
+
+/**
+ * A chapter of [manga] an unclear file may be, whether it [isDownloaded] already, and the numbered chapter [before] it in
+ * the series, of another number than its own.
+ */
+data class UnclearChoice(
+    val manga: Manga,
+    val chapter: Chapter,
+    val isDownloaded: Boolean,
+    val before: Chapter? = null,
+)
 
 /** The explorer's sort orders. */
 enum class ExplorerSort { SIZE, NAME }
@@ -138,4 +155,22 @@ object ExplorerModel {
             ExplorerSort.NAME -> chapters.sortedWith(byTitle)
         }
     }
+
+    /** The numbered chapter before the one [at] in [chapters], newest first, of another number than its own. */
+    fun before(chapters: List<Chapter>, at: Int): Chapter? = chapters.subList(at + 1, chapters.size)
+        .firstOrNull { it.isRecognizedNumber && it.chapterNumber != chapters[at].chapterNumber }
+
+    /** The unclear files of [series] to ask about, by series and name. */
+    fun unclear(series: List<ExplorerSeries>): List<Pair<ExplorerSeries, ExplorerChapter>> =
+        sorted(series, ExplorerSort.NAME).flatMap { one ->
+            sortedChapters(
+                one.chapters.filter {
+                    it.unclear != null && it.unclear != Known.LEFT
+                },
+                ExplorerSort.NAME,
+            ).map {
+                one to
+                    it
+            }
+        }
 }

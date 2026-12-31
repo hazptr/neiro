@@ -2,7 +2,6 @@ app/src/main/java/neiro/app/EdgeToEdge.kt KotlinWarning EdgeToEdge$setDecorFitsS
 app/src/main/java/neiro/app/NewIntents.kt LambdaParameterInRestartableEffect take: (Intent) -> Unit
 app/src/main/java/neiro/bgm/MusicDataSource.kt ForbiddenMethodCall MusicDataSource$runBlocking { request() }
 app/src/main/java/neiro/bgm/ReaderBgmMuteButton.kt UnusedPrivateFunction @PreviewLightDark @Composable private fun ReaderBgmMuteButtonPreview
-app/src/main/java/neiro/browse/BrowseFound.kt LambdaParameterInRestartableEffect work: () -> T
 app/src/main/java/neiro/browse/BrowseHome.kt UnusedImport import tachiyomi.presentation.core.components.material.padding
 app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedImport import kotlinx.coroutines.flow.map
 app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedPrivateProperty BrowseHomeViewModel$val
@@ -41,7 +40,6 @@ app/src/main/java/neiro/downloads/FailedChapters.kt UnusedImport import androidx
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import androidx.compose.runtime.remember
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.ChapterList
 app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
-app/src/main/java/neiro/downloads/KeptChapterBackup.kt KotlinWarning KeptChapterBackup$mangas.zip(backups) { manga, backup -> backup.neiroKeptChapters = records[SeriesKey.of(manga)].orEmpty() .map { (url, row) -> BackupKeptChapte
 app/src/main/java/neiro/downloads/KeptChapters.kt ForbiddenMethodCall KeptChapters$runBlocking { read() }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange("manga") { reloads.trySend(Unit) }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange(TABLE) { commits.incrementAndGet() reloads.trySend(Unit) }
@@ -57,7 +55,6 @@ app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$fs.
 app/src/main/java/neiro/downloads/MoveToFolder.kt KotlinWarning MoveToFolder$raw.delete(parent, it)
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh$NotOnSource.graph().keptChapters.update(SeriesKey.of(manga), change)
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning KeptRefresh.<no name provided>$store.update(SeriesKey.of(manga), change)
-app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph().chapterRepository.updateFromRemote( removedIds = gone.keys.map { it.id }, added = emptyList(), updated = emptyList(), )
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$graph.chapterRepository.updateFromRemote(ids, emptyList(), emptyList())
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(SeriesKey.of(manga)) { stored -> stored.filter { (url, row) -> url !in urls && !(seriesGone && row.hidden != null) } }
 app/src/main/java/neiro/downloads/NotOnSource.kt KotlinWarning NotOnSource$store.update(key) { stored -> ids.clear() stored + gone.mapNotNull { chapter -> stored[chapter.url]?.takeIf { it.hidden == null }?.let { ids += chap
@@ -68,7 +65,6 @@ app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExp
 app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExplorer$files.recover(origin, targetPlace)
 app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
 app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
-app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning list.orEmpty()
 app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$filterSheet.tree?.let { tree.restore(it.saved()) }
 app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.pluralStringResource( MR.plurals.neiro_filters_not_found, event.count, event.count, event.savedSearch.name, ), )
 app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.stringResource(MR.strings.neiro_filters_duplicated, event.name), )
@@ -155,7 +151,6 @@ app/src/main/java/neiro/match/MatchEntryPoints.kt UnusedImport import eu.kanade.
 app/src/main/java/neiro/match/MatchSheet.kt LambdaParameterInRestartableEffect preview: suspend (Chapter) -> FirstPage?
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(all, refs) { touched = true }
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
-app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$place(from)?.let { recover(it) }
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(it)
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$recover(place)
@@ -246,9 +241,7 @@ app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTes
 app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.await() }
 app/src/test/java/neiro/downloads/DownloadQueueTest.kt RealWait DownloadQueueTest$withTimeout(5.seconds) { work.run() }
 app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
-app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$delay(10)
 app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shown(manga).isNotEmpty()) delay(10) }
-app/src/test/java/neiro/downloads/KeptChaptersTest.kt RealWait KeptChaptersTest$withTimeout(5_000) { while (w.store.shownSoFar(manga) == null) delay(10) }
 app/src/test/java/neiro/downloads/NotOnSourceHooksTest.kt RealWait NotOnSourceHooksTest$delay(200)
 app/src/test/java/neiro/downloads/NotOnSourceSyncTest.kt RealWait NotOnSourceSyncTest$delay(200)
 app/src/test/java/neiro/downloads/OwnDownloadsTest.kt KotlinWarning/tests OwnDownloadsTest$this@mockk

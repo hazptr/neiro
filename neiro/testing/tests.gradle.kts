@@ -39,4 +39,14 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     // They end before the slower compiler pays off
     jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
+    // -Pneiro.proof=1: long random runs and times, with how many runs and the first or only seed
+    providers.gradleProperty("neiro.proof").orNull?.let { proof ->
+        systemProperty("neiro.proof", proof)
+        listOf("neiro.runs", "neiro.first", "neiro.seed").forEach { name ->
+            providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+        }
+        maxHeapSize = "3g"
+        testLogging.showStandardStreams = true
+        outputs.upToDateWhen { false }
+    }
 }

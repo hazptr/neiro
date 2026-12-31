@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,8 @@ internal fun BrowseHomeState.isNamedBy(query: String): Boolean = startsAName(
 
 /** [work] of [keys], off the main thread: the last keys' until it is done, null before the first. */
 @Composable
-internal fun <T : Any> worked(vararg keys: Any?, work: () -> T): T? {
-    val done by produceState<T?>(null, *keys) { value = withContext(Dispatchers.Default) { work() } }
+internal fun <T : Any> worked(vararg keys: Any?, work: () -> T?): T? {
+    val latest by rememberUpdatedState(work)
+    val done by produceState<T?>(null, *keys) { value = withContext(Dispatchers.Default) { latest() } }
     return done
 }

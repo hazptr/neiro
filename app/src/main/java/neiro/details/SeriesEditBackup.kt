@@ -4,7 +4,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import tachiyomi.domain.manga.model.Manga
 
 /**
- * What the user changed of the series in a backup, [BackupManga.neiroEdits] (field 9600): beside Mihon's fields, which
+ * What the user changed of the series in a backup, [BackupManga.neiroEdits] (field 9700): beside Mihon's fields, which
  * hold what the sources say, so that Mihon restores those.
  */
 object SeriesEditBackup {

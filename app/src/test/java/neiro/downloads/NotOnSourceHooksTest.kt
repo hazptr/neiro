@@ -6,7 +6,6 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadPendingDeleter
 import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.online.HttpSource
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -84,7 +83,7 @@ class NotOnSourceHooksTest {
         downloader = downloader,
         pendingDeleter = pendingDeleter,
         neiroQueue = mockk(relaxed = true),
-        seriesFiles = SeriesFiles(fake.provider, cache, downloader),
+        seriesFiles = SeriesFiles(fake.provider, cache, downloader, fake.chapterFiles),
     )
 
     @BeforeEach
@@ -181,7 +180,7 @@ class NotOnSourceHooksTest {
         fake.folders.keys shouldContainExactlyInAnyOrder
             listOf("Alpha_Chapter 1_/c1", "Alpha_Chapter 2_/c2", "Alpha_Chapter 3_/c3", "Alpha_Chapter 5")
         rows shouldContainExactlyInAnyOrder listOf("/c1", "/c2", "/c3", "/c4", "/c5")
-        coVerify { cache.addChapter("Alpha_Chapter 5", any(), manga) }
+        fake.fileOf(manga, listed5) shouldBe "Alpha_Chapter 5"
 
         // A second marked "Chapter 5" without a folder of its own: its row goes, the listed folder stays
         val other5 = chapter(7, "/c5-older").copy(name = "Chapter 5", number = "5")
@@ -235,7 +234,7 @@ class NotOnSourceHooksTest {
         fake.seriesFolderPresent = true
         fake.folders["Extra_/h1"] = mockk()
         fake.mangas += manga
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
         fake.db.single { it.url == "/h1" }.read shouldBe true
         marked shouldContain "/h1"
     }
@@ -316,6 +315,7 @@ class NotOnSourceHooksTest {
                 store = mockk(relaxed = true) { coEvery { restore() } returns emptyList() },
                 notifier = mockk(relaxed = true),
                 neiroQueue = mockk(relaxed = true),
+                chapterFiles = fake.chapterFiles,
                 timeZoneContext = TimeZoneContext.System,
             )
             val c5 = chapter(5, "/c5")
@@ -341,7 +341,7 @@ class NotOnSourceHooksTest {
         runBlocking { downloadManager.deleteChapters(listOf(hashed), manga, source) }
         fake.folders.keys shouldContain "Alpha_Extra"
         rows shouldContain "/x2"
-        coVerify { cache.addChapter("Alpha_Extra", any(), manga) }
+        fake.fileOf(manga, plain) shouldBe "Alpha_Extra"
     }
 
     @Test
@@ -380,25 +380,19 @@ class NotOnSourceHooksTest {
     @Test
     fun `migration takes only a kept chapter's own file, and never a kept file for a listed chapter`() {
         val (kept5, listed5) = sameNamed()
-        val files = fake.validNames(kept5.name, kept5.scanlator, kept5.url)
-            .filter { it in fake.folders }
-            .map { name -> mockk<com.hippo.unifile.UniFile> { every { this@mockk.name } returns name } }
-        files.map { it.name } shouldBe listOf("Alpha_Chapter 5", "Alpha_Chapter 5_/c5-old")
-        fun keptFiles() = runBlocking { NotOnSource.files(manga, fake.db, fake.folders.keys) }
-        keptFiles().files(kept5, files) { it.name }.map { it.name } shouldBe listOf("Alpha_Chapter 5_/c5-old")
-        keptFiles().files(kept5, files.map { it.name!! }) { it } shouldBe listOf("Alpha_Chapter 5_/c5-old")
-        // The listed one keeps migration's own lookup, less the kept file
-        keptFiles().files(listed5, files) { it.name }.map { it.name } shouldBe listOf("Alpha_Chapter 5")
+        fake.fileOf(manga, kept5) shouldBe "Alpha_Chapter 5_/c5-old"
+        fake.fileOf(manga, listed5) shouldBe "Alpha_Chapter 5"
         // While its rename is pending, its own file still first
+        fake.forget(manga)
         fake.keep(manga, marked, setOf("/c5-old"))
-        keptFiles().files(kept5, files) { it.name }.map { it.name } shouldBe listOf("Alpha_Chapter 5_/c5-old")
+        fake.fileOf(manga, kept5) shouldBe "Alpha_Chapter 5_/c5-old"
         // A pending row of a different chapter takes the shared file, which the listed one then doesn't
         fake.folders.remove("Alpha_Chapter 5_/c5-old")
         val other = kept5.copy(name = "Chapter 5", number = "-1")
         fake.db = fake.db.map { if (it.id == other.id) other else it }
-        val left = files.filter { it.name in fake.folders }
-        keptFiles().files(other, left) { it.name }.map { it.name } shouldBe listOf("Alpha_Chapter 5")
-        keptFiles().files(listed5, left) { it.name }.shouldBeEmpty()
+        fake.forget(manga)
+        fake.fileOf(manga, other) shouldBe "Alpha_Chapter 5"
+        fake.fileOf(manga, listed5) shouldBe null
     }
 
     /** A kept "Chapter 5" whose rename is pending on the plain name, and a different, listed "Chapter 5". */
@@ -424,7 +418,7 @@ class NotOnSourceHooksTest {
         runBlocking { downloadManager.deleteChapters(listOf(listed5), manga, source) }
         fake.folders.keys shouldContain "Alpha_Chapter 5"
         rows shouldContain "/c5-old"
-        coVerify { cache.addChapter("Alpha_Chapter 5", any(), manga) }
+        fake.fileOf(manga, fake.db.single { it.url == "/c5-old" }) shouldBe "Alpha_Chapter 5"
         // Once the kept download has its own name, the listed chapter's own download goes as usual
         fake.folders["Alpha_Chapter 5_/c5-old"] = fake.folders.remove("Alpha_Chapter 5")!!
         fake.keep(manga, marked)
@@ -438,6 +432,7 @@ class NotOnSourceHooksTest {
     fun `the reader takes a pending kept row's shared file, and a kept row with its own name never does`() {
         val (kept5, _) = pendingKept()
         runBlocking { NotOnSource.download(manga, source, kept5) }?.name shouldBe "Alpha_Chapter 5"
+        fake.forget(manga)
         fake.keep(manga, marked)
         runBlocking { NotOnSource.download(manga, source, kept5) } shouldBe null
     }
@@ -453,7 +448,7 @@ class NotOnSourceHooksTest {
 
     @Test
     fun `the series page counts the downloads of its excluded groups`() {
-        every { fake.cache.getDownloadedChapterIds(any(), any(), any()) } answers {
+        every { fake.cache.getDownloadedChapterIds(any(), any(), any(), any()) } answers {
             firstArg<List<Chapter>>().filter { fake.folderOf(it) != null }.mapTo(HashSet()) { it.id }
         }
         // 1-3 downloaded; the page lists 1 and 2 (3 and 4 by excluded groups)

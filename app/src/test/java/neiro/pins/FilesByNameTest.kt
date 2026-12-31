@@ -1,9 +1,14 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.details.sourceTitle
+import neiro.downloads.KeptChapterBackup
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.chapter.model.Chapter
@@ -26,7 +31,7 @@ class FilesByNameTest {
     /** The chapters of [id] found on the storage itself. */
     private suspend fun PinnedApp.onStorage(id: Long = OLD): Set<Long> {
         val manga = now.manga(id)
-        return now.provider.findDownloadedChapterIds(now.chaptersOf(id), manga, sites.getValue(manga.source))
+        return now.chapterFiles.stored(manga, sites.getValue(manga.source), now.chaptersOf(id))
     }
 
     private fun Chapter.inUpdates(manga: Manga) = UpdatesWithRelations(
@@ -81,8 +86,7 @@ class FilesByNameTest {
             "Chapter 1.cbz" to both,
             "Chapter 1_$hash" to both,
             "Chapter 1_$hash.cbz" to both,
-            // Android's storage has no case, the index has
-            "chapter 1" to (false to true),
+            "chapter 1" to both,
             "Chapter 1.zip" to none,
             "Chapter 1 (1)" to none,
             "Chapter 1_tmp" to none,
@@ -139,22 +143,23 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `several uploads of a chapter have a file each, those of one group or none share one`() = pinned {
+    fun `several uploads of a chapter have a file each, one that may be of either of two is neither's`() = pinned {
         oneSeries()
         chapter(11, OLD, 1, "Harbour")
         chapter(12, OLD, 1, "Lantern")
         chapter(13, OLD, 1, "Lantern")
         chapter(14, OLD, 1)
         downloaded(OLD_FOLDER, "Lantern_Chapter 1")
-        now.downloaded(OLD) shouldBe setOf(12L, 13L)
-        onStorage() shouldBe setOf(12L, 13L)
-        downloaded(OLD_FOLDER, "Chapter 1")
+        now.downloaded(OLD) shouldBe emptySet()
+        onStorage() shouldBe emptySet()
+        downloaded(OLD_FOLDER, "Chapter 1", "Harbour_Chapter 1")
         now.index.rebuild()
-        now.downloaded(OLD) shouldBe setOf(12L, 13L, 14L)
+        now.downloaded(OLD) shouldBe setOf(11L, 14L)
+        onStorage() shouldBe setOf(11L, 14L)
     }
 
     @Test
-    fun `same names with the url's hash are told apart, but a file without one is still everyone's`() = pinned {
+    fun `same names with the url's hash are told apart, and a file without one is nobody's`() = pinned {
         oneSeries()
         now.library.enableChapterNameHash.set(true)
         chapter(11, OLD, 1)
@@ -163,8 +168,8 @@ class FilesByNameTest {
         now.downloaded(OLD) shouldBe setOf(11L)
         downloaded(OLD_FOLDER, "Chapter 1")
         now.index.rebuild()
-        now.downloaded(OLD) shouldBe setOf(11L, 12L)
-        onStorage() shouldBe setOf(11L, 12L)
+        now.downloaded(OLD) shouldBe setOf(11L)
+        onStorage() shouldBe setOf(11L)
     }
 
     // Renames
@@ -201,9 +206,9 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `renamed onto the name of another's file, today the file is lost to it and the other has it`() {
+    fun `renamed onto the name of another's file, the file gets the name only its url gives`() {
         renamed(listOf("Harbour_Chapter 1", "Harbour_Chapter 2")) { copy(name = "Chapter 2") } shouldBe
-            (listOf("Harbour_Chapter 2", "Harbour_Chapter 2 (1)") to setOf(11L, 12L))
+            (listOf("Harbour_Chapter 2", "Harbour_Chapter 2_$hash") to setOf(11L, 12L))
     }
 
     @Test
@@ -247,37 +252,140 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `a series renamed onto another's folder today leaves its own under a name nobody finds`() = pinned {
+    fun `a backup has the files whose names say something else, and a new install knows them by it`() {
+        lateinit var backup: BackupManga
+        val names = arrayOf("Chapter 1", "Chapter 3", "Chapter 1_${hashOf("/c12")}")
+        pinned {
+            oneSeries()
+            chapter(11, OLD, 1)
+            downloaded(OLD_FOLDER, *names)
+            now.downloaded(OLD) shouldBe setOf(11L)
+            chapter(12, OLD, 1)
+            chapter(13, OLD, 3)
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+            val written = backedUp(now.manga(OLD))
+            KeptChapterBackup.fill(listOf(now.manga(OLD)), listOf(written))
+            written.neiroFiles.map { it.name to it.chapter } shouldBe listOf("Chapter 1" to "/c11")
+            backup = ProtoBuf.decodeFromByteArray(ProtoBuf.encodeToByteArray(written))
+        }
+        pinned {
+            oneSeries()
+            listOf(11L to 1, 12L to 1, 13L to 3).forEach { (id, number) -> chapter(id, OLD, number) }
+            downloaded(OLD_FOLDER, *names)
+            now.downloaded(OLD) shouldBe setOf(12L, 13L)
+            KeptChapterBackup.restoring(listOf(backup)).restore()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+        }
+    }
+
+    /** Renames the series [id], as when its source calls it [title] now. */
+    private suspend fun PinnedApp.renameSeries(id: Long, title: String) {
+        val manga = now.manga(id)
+        data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
+        now.downloads.renameManga(manga, title)
+    }
+
+    @Test
+    fun `a series renamed onto another's folder brings its files there, and each has its own`() = pinned {
         oneSeries()
         series(NEW, OLD_SOURCE, title = "Lantern Bay")
         chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
         chapter(21, NEW, 1)
-        downloaded(OLD_FOLDER, "Chapter 1")
-        downloaded("/Northwind (EN)/Lantern Bay", "Chapter 5")
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2.cbz", "Notes")
+        downloaded("/Northwind (EN)/Lantern Bay", "Chapter 1", "Chapter 5")
         now.index.awaitIndex()
-        now.downloads.renameManga(now.manga(OLD), "Lantern Bay")
-        data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", OLD)
-        storage.names("/Northwind (EN)") shouldBe listOf("Lantern Bay", "Lantern Bay (1)")
-        now.index.rebuild()
-        now.downloaded(OLD) shouldBe emptySet()
+        renameSeries(OLD, "Lantern Bay")
+        repeat(2) {
+            storage.names("/Northwind (EN)") shouldBe listOf("Lantern Bay")
+            storage.names("/Northwind (EN)/Lantern Bay").toSet() shouldBe
+                setOf("Chapter 1", "Chapter 5", "Chapter 1_$hash", "Chapter 2.cbz", "Notes")
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            now.downloaded(NEW) shouldBe setOf(21L)
+            now.index.rebuild()
+        }
     }
+
+    @Test
+    fun `a series renamed out of a folder it shares takes only its own files`() = pinned {
+        oneSeries()
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
+        chapter(21, NEW, 1)
+        chapter(23, NEW, 3)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
+        now.index.awaitIndex()
+        // The one in the background may still go on, and see the new title before the rename
+        val _ = now.chapterFiles.lookAtAll()
+        renameSeries(OLD, "Lantern Bay")
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")
+        now.downloaded(OLD) shouldBe setOf(12L)
+        now.downloaded(NEW) shouldBe setOf(23L)
+    }
+
+    @Test
+    fun `chapters of one name get a file each, and each deletes its own`() = pinned {
+        oneSeries()
+        chapter(11, OLD, 1)
+        now.download(11)
+        chapter(12, OLD, 1)
+        chapter(13, OLD, 1)
+        now.download(12, 13)
+        storage.names(OLD_FOLDER).toSet() shouldBe
+            setOf("Chapter 1", "Chapter 1_${hashOf("/c12")}", "Chapter 1_${hashOf("/c13")}")
+        restart()
+        now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L)
+        now.deleteFromSeries(OLD, 11)
+        now.deleteFromSeries(OLD, 13)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1_${hashOf("/c12")}")
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(12L)
+        onStorage() shouldBe setOf(12L)
+        // The source dropped the one with a file, so it is the other's now
+        now.refresh(OLD, listOf(now.chapter(11)))
+        now.downloaded(OLD) shouldBe setOf(11L)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1_$hash")
+    }
+
+    @Test
+    fun `a file stays its chapter's when the source lists another of its name, or it is seen in another series`() =
+        pinned {
+            oneSeries()
+            chapter(11, OLD, 1)
+            downloaded(OLD_FOLDER, "Chapter 1")
+            now.downloaded(OLD) shouldBe setOf(11L)
+            chapter(12, OLD, 1)
+            series(NEW, OLD_SOURCE)
+            chapter(21, NEW, 1)
+            restart()
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L)
+            now.downloaded(NEW) shouldBe emptySet()
+            onStorage() shouldBe setOf(11L)
+            now.downloads.getDownloadCount(now.manga(NEW)) shouldBe 0
+        }
 
     // One folder
 
     @Test
-    fun `two series of one title at a source today share a folder, and deleting one's downloads takes the other's`() =
+    fun `two series of one title at a source share a folder, and deleting one's downloads leaves the other's`() =
         pinned {
             oneSeries()
             series(NEW, OLD_SOURCE)
             chapter(11, OLD, 1)
+            chapter(13, OLD, 3)
             chapter(21, NEW, 1)
             chapter(22, NEW, 2)
-            downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
-            now.downloaded(OLD) shouldBe setOf(11L)
-            now.downloaded(NEW) shouldBe setOf(21L, 22L)
+            downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
+            now.downloaded(OLD) shouldBe setOf(13L)
+            now.downloaded(NEW) shouldBe setOf(22L)
             now.deleteAllFromSeries(OLD)
-            now.downloaded(NEW) shouldBe emptySet()
-            storage.names("") shouldBe emptyList()
+            now.downloaded(OLD) shouldBe emptySet()
+            now.downloaded(NEW) shouldBe setOf(22L)
+            storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2")
         }
 
     @Test

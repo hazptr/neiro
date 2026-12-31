@@ -11,21 +11,6 @@ import kotlin.math.abs
 internal object NotOnSourcePlan {
 
     /**
-     * The renames that may go ahead: [newNames] maps each pair's old chapter to the folder name its download would get,
-     * and a name that two pairs would take or that [existing] (the series folder's entries, any case) already has drops
-     * the pair, so a rename never lands on another download.
-     */
-    fun withoutCollisions(newNames: Map<Chapter, String>, existing: Set<String>): Set<Chapter> {
-        val taken = newNames.values.groupingBy { it.lowercase() }.eachCount()
-        val existingLower = existing.mapTo(HashSet()) { it.lowercase() }
-        return newNames.filter { (_, name) ->
-            taken.getValue(name.lowercase()) == 1 &&
-                name.lowercase() !in existingLower
-        }
-            .keys
-    }
-
-    /**
      * The source order a kept chapter takes: that of the listed chapter nearest to it by number (same volume when any
      * listed chapter shares it), so it sits next to that chapter; ties within an order are settled by number. Null
      * when it has no number or nothing listed has one.

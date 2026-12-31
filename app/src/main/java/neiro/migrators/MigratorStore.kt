@@ -5,6 +5,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.downloads.DownloadIndex
+import neiro.library.SeriesKey
 import neiro.readinglog.ReadingLog
 
 /**
@@ -14,7 +16,11 @@ import neiro.readinglog.ReadingLog
  */
 @Inject
 @SingleIn(AppScope::class)
-class MigratorStore(private val db: NeiroDb, private val readingLog: ReadingLog) {
+class MigratorStore(
+    private val db: NeiroDb,
+    private val readingLog: ReadingLog,
+    private val downloads: DownloadIndex,
+) {
 
     /** The library's entries, the oldest first. */
     suspend fun entries(): List<OfferCandidate> =
@@ -49,13 +55,19 @@ class MigratorStore(private val db: NeiroDb, private val readingLog: ReadingLog)
 
     /**
      * Moves entry rows to their url in [sourceId], as one transaction. Each goes through a placeholder url first, so
-     * entries swapping urls don't clash on Mihon's unique (source, url) key. Their sittings follow ([ReadingLog]). What
+     * entries swapping urls don't clash on Mihon's unique (source, url) key. Their sittings follow ([ReadingLog]), and
+     * whose the files in the download folders are ([DownloadIndex]). What
      * another source had no tracker id for ([NeiroTables.SourceAsked]) is asked about again.
      */
     suspend fun move(sourceId: Long, urls: Map<Long, String>) {
         if (urls.isEmpty()) return
         readingLog.moving(urls.keys) {
             db.transaction {
+                val from = db.query(
+                    "SELECT id, source_id, remote_url FROM manga WHERE id IN (${urls.keys.joinToString { "?" }})",
+                    *urls.keys.toTypedArray(),
+                ) { getLong(0)!! to SeriesKey(getLong(1)!!, getString(2)!!) }
+                downloads.seriesMoved(from.associate { (id, key) -> key to SeriesKey(sourceId, urls.getValue(id)) })
                 urls.keys.forEach { id ->
                     db.execute("UPDATE manga SET remote_url = ? WHERE id = ?", "neiro-migrating:$id", id)
                 }

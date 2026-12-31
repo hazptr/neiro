@@ -11,9 +11,18 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Edit details: Load details fills in what is blank from the trackers a series is on and MangaBaka, and offers the rest under each field.
 - Edit details: pick a cover or banner from all there are, with their sizes.
 - Edit details: select several series in the library to go through them one after another.
+- Manage downloads: a file that could be several chapters is under Unclear, which shows its pages beside theirs. Tap the right one, leave it or delete it.
 
 ### Changed
 - Cover menu: Delete is Reset now.
+- Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
+
+### Fixed
+- Downloads: chapters or series with the same name no longer show, replace or delete each other's files.
+- Downloads: a chapter the source renames keeps its download, also when another one has its old name.
+- Downloads: a folder that wrongly reads as empty no longer costs chapters the source dropped, or their read marks.
+- Migrating: when the library couldn't be changed after the downloads moved, the next start finishes it.
+- Material look, light: a series opened from a link, shortcut or notification has a light clock over its dark banner.
 
 ## 0.21.3.49
 ### Fixed

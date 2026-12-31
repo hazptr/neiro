@@ -52,7 +52,7 @@ class DeleteDownloadsTest {
     @IgnorableReturnValue
     private suspend fun PinnedApp.keep(record: KeptRow = KeptRow()): String {
         val chapter = chapter(14, OLD, 2)
-        val file = now.provider.ownFileName(chapter, cbz = false, disallowNonAscii = false)
+        val file = now.provider.ownFileName(chapter, cbz = false)
         downloaded(OLD_FOLDER, file)
         records(chapter.url to record)
         now.history.upsertHistory(HistoryUpdate(chapter.id, Instant.fromEpochMilliseconds(1), 1))
@@ -169,15 +169,16 @@ class DeleteDownloadsTest {
     // Same names
 
     @Test
-    fun `two on the source with one name have one file, which goes with either`() = both(
+    fun `a file that two on the source may have goes with neither, but where it is picked itself`() = both(
         listOf(15),
         listOf(two),
         before = {
             chapter(15, OLD, 2)
-            now.downloaded(OLD) shouldBe setOf(11L, 12L, 13L, 15L)
+            now.downloaded(OLD) shouldBe setOf(11L, 13L)
         },
-    ) {
-        downloads() shouldBe Downloads(listOf(one, three), setOf(one, "Chapter 3"), listOf(11, 12, 13, 15))
+    ) { isSeries ->
+        val left = if (isSeries) listOf(one, two, three) else listOf(one, three)
+        downloads() shouldBe Downloads(left, left.toSet() - three + "Chapter 3", listOf(11, 12, 13, 15))
         now.downloaded(OLD) shouldBe setOf(11L, 13L)
     }
 
@@ -478,7 +479,8 @@ class DeleteDownloadsTest {
         val last = "Chapter 2_${hashOf("/c14")}"
         listOf(one, last).forEach { at ->
             goneAt(at) { now.deleteFromSeries(OLD, 11, 14) }
-            goneAt(at) { now.deleteInManage(one, last) }
+            // It deletes side by side: the kept one could go before the storage does
+            goneAt(at) { now.deleteInManage(*listOf(one, last).take(if (at == one) 1 else 2).toTypedArray()) }
         }
         goneAt("Ember Peak") { now.deleteAllFromSeries(OLD) }
         goneAt("Ember Peak") { now.deleteInManage() }
@@ -595,7 +597,7 @@ class DeleteDownloadsTest {
             (1..502).forEach { chapter(it.toLong(), OLD, it) }
             downloaded(OLD_FOLDER, *(1..501).map { "Chapter $it" }.toTypedArray())
             if (isKept) records("/c502" to KeptRow())
-            downloaded(OLD_FOLDER, now.provider.ownFileName(now.chapter(502), cbz = false, disallowNonAscii = false))
+            downloaded(OLD_FOLDER, now.provider.ownFileName(now.chapter(502), cbz = false))
             now.index.awaitIndex()
             now.explorer.scan() shouldBe true
             val series = now.explorer.load(emptySet()).single()
@@ -620,8 +622,8 @@ class DeleteDownloadsTest {
         }
         from shouldBe listOf(
             // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
-            listOf(2, 3, 6, 3) to listOf(16, 17, 18),
-            listOf(4, 4, 8, 6) to listOf(18, 18, 21),
+            listOf(3, 3, 6, 5) to listOf(17, 17, 23),
+            listOf(3, 3, 8, 7) to listOf(17, 17, 25),
         )
     }
 

@@ -46,7 +46,9 @@ class NotOnSourceSyncTest {
 
     private val downloadManager = mockk<DownloadManager>(relaxed = true) {
         every { getQueuedDownloadOrNull(any()) } returns null
-        coEvery { renameChapter(any(), any(), any(), any()) } answers { fake.rename(thirdArg(), arg(3)) }
+        coEvery { renameChapter(any(), any(), any(), any()) } coAnswers {
+            fake.rename(firstArg(), secondArg(), thirdArg(), arg(3))
+        }
         every { isChapterDownloaded(any(), any(), any(), any(), any()) } answers {
             fake.validNames(firstArg(), secondArg(), thirdArg()).any { it in fake.folders }
         }
@@ -146,12 +148,13 @@ class NotOnSourceSyncTest {
             fake.update(manga) { emptyMap() }
             start()
             val taken = fake.folderOf(row("/c2"))!!
-            coEvery { downloadManager.renameChapter(any(), any(), any(), any()) } answers { fake.folders.remove(taken) }
-            coEvery { fake.provider.getMangaDirName(any()) } returns "Orbit Tales"
+            coEvery { downloadManager.renameChapter(any(), any(), any(), any()) } coAnswers {
+                fake.rename(firstArg(), secondArg(), thirdArg(), arg(3))
+            }
             runBlocking(Dispatchers.Default) {
                 val listed = listOfNotNull(s("/c3", 3), s("/c2-new", 2).takeIf { again }, s("/c1", 1))
                 lateinit var refresh: Job
-                DownloadFolders.locks.withFolders(listOf(FolderKey("", "Orbit Tales"))) {
+                DownloadFolders.locks.withFolders(listOf(FolderKey("Source", "Orbit Tales"))) {
                     refresh = launch { sync.await(listed, manga, source) }
                     delay(200)
                     fake.folders.remove(taken)
@@ -315,16 +318,15 @@ class NotOnSourceSyncTest {
     }
 
     @Test
-    fun `renames that would take one folder name are not made`() {
+    fun `renames that would take one folder name take their own`() {
         // Downloaded with hashing on, which is off now: both re-uploads would be "Alpha_Chapter 1"
         refresh(s("/v1", 1, volume = "1"), s("/v2", 1, volume = "2"))
         download("/v1")
         download("/v2")
         fake.hashing = false
         refresh(s("/v1-new", 1, volume = "1"), s("/v2-new", 1, volume = "2"))
-        fake.renames.shouldBeEmpty()
-        marked shouldBe setOf("/v1", "/v2")
-        fake.folders.keys shouldBe setOf("Alpha_Chapter 1_/v1", "Alpha_Chapter 1_/v2")
+        marked.shouldBeEmpty()
+        fake.folders.keys shouldBe setOf("Alpha_Chapter 1_/v1-new", "Alpha_Chapter 1_/v2-new")
     }
 
     @Test
@@ -341,7 +343,6 @@ class NotOnSourceSyncTest {
         )
         db.map { it.url } shouldContainExactlyInAnyOrder listOf("/v2/c3", "/v2/c2", "/v2/c1")
         marked.shouldBeEmpty()
-        fake.renames.shouldBeEmpty()
         fake.folders shouldBe folders
         fake.folderOf(row("/v2/c2")) shouldBe "Alpha_Chapter 2"
         row("/v2/c2").read shouldBe true
@@ -458,7 +459,7 @@ class NotOnSourceSyncTest {
     }
 
     @Test
-    fun `a relisted kept row whose plain name another chapter's download has keeps its own file`() {
+    fun `a relisted kept row's rename takes its own file, not the one of its plain name`() {
         fake.hashing = false
         refresh(s("/c2", 2), unnumbered("/x1", "Extra"), s("/c1", 1))
         download("/x1")
@@ -468,24 +469,23 @@ class NotOnSourceSyncTest {
         download("/x3")
         val listed = fake.folders.getValue("Alpha_Extra")
         fake.renames.clear()
-        // Listed again, renamed by the site: Mihon's rename would take the other chapter's file
+        // Listed again, renamed by the site
         refresh(s("/c2", 2), unnumbered("/x3", "Extra"), unnumbered("/x1", "Extra (fixed)"), s("/c1", 1))
-        (fake.folders["Alpha_Extra_/x1"] === kept) shouldBe true
+        (fake.folders["Alpha_Extra (fixed)"] === kept) shouldBe true
         (fake.folders["Alpha_Extra"] === listed) shouldBe true
-        fake.renames.shouldBeEmpty()
         marked.shouldBeEmpty()
     }
 
     @Test
-    fun `a relisted kept row's own file goes back to the plain name when it's free`() {
+    fun `a relisted kept row keeps its own file`() {
         fake.hashing = false
         refresh(s("/c2", 2), unnumbered("/x1", "Extra"), s("/c1", 1))
         download("/x1")
         refresh(s("/c2", 2), s("/c1", 1))
         val kept = fake.folders.getValue("Alpha_Extra_/x1")
         refresh(s("/c2", 2), unnumbered("/x1", "Extra"), s("/c1", 1))
-        fake.folders.keys shouldBe setOf("Alpha_Extra")
-        (fake.folders["Alpha_Extra"] === kept) shouldBe true
+        fake.folders shouldBe mapOf("Alpha_Extra_/x1" to kept)
+        fake.fileOf(manga, row("/x1")) shouldBe "Alpha_Extra_/x1"
         marked.shouldBeEmpty()
         fake.allRecords().shouldBeEmpty()
     }
@@ -602,20 +602,17 @@ class NotOnSourceSyncTest {
     }
 
     @Test
-    fun `a re-upload rename that throws fails the refresh, and the next one hands the download over`() {
+    fun `a re-upload whose rename throws gets the download with the next refresh`() {
         start()
         fake.db = db.map { if (it.url == "/c3") it.copy(read = true) else it }
         var calls = 0
-        coEvery { downloadManager.renameChapter(any(), any(), any(), any()) } answers {
+        coEvery { downloadManager.renameChapter(any(), any(), any(), any()) } coAnswers {
             if (++calls == 2) error("storage gone")
-            fake.rename(thirdArg(), arg(3))
+            fake.rename(firstArg(), secondArg(), thirdArg(), arg(3))
         }
-        val before = db
-        shouldThrow<IllegalStateException> { refresh(s("/c3-new", 3), s("/c2-new", 2), s("/c1", 1)) }
-        db shouldBe before
-        fake.allRecords().shouldBeEmpty()
+        refresh(s("/c3-new", 3), s("/c2-new", 2), s("/c1", 1))
         fake.renames shouldBe listOf("/c3" to "/c3-new")
-        // The next refresh: the old row's download has the re-upload's name, which takes it and the read state
+        marked shouldBe setOf("/c2")
         refresh(s("/c3-new", 3), s("/c2-new", 2), s("/c1", 1))
         db.none { it.url == "/c3" } shouldBe true
         fake.folderOf(row("/c3-new")) shouldBe "Alpha_Chapter 3_/c3-new"
@@ -769,12 +766,11 @@ class NotOnSourceSyncTest {
         // "Extra" dropped while the listed "Bonus" is renamed to "Extra" in the same refresh
         refresh(s("/c2", 2), unnumbered("/y", "Extra"))
         marked shouldBe setOf("/x1")
-        fake.folders.keys shouldBe setOf("Alpha_Extra_/x1", "Alpha_Extra")
+        // The name both could have is neither's
+        fake.folders.keys shouldBe setOf("Alpha_Extra_/x1", "Alpha_Extra_/y")
         (fake.folders["Alpha_Extra_/x1"] === extra) shouldBe true
-        (fake.folders["Alpha_Extra"] === bonus) shouldBe true
-        // The kept download took its own name before Mihon's loop, which then renamed "Bonus" as it does
+        (fake.folders["Alpha_Extra_/y"] === bonus) shouldBe true
         fake.renames shouldBe listOf("/y" to "/y")
-        fake.folderOf(row("/y")) shouldBe "Alpha_Extra"
     }
 
     @Test
@@ -877,7 +873,7 @@ class NotOnSourceSyncTest {
     private fun rebuildIndex(live: Boolean = true) {
         if (live) fake.index = null
         if (manga !in fake.mangas) fake.mangas += manga
-        runBlocking { NotOnSource.onIndexRebuilt(fake.cache) }
+        runBlocking { NotOnSource.onIndexRebuilt(fake.cache, this) { } }
     }
 
     @Test
@@ -1108,15 +1104,13 @@ class NotOnSourceSyncTest {
         download("/c3")
         // A kept chapter of the same name next to them
         refresh(s("/c3", 3, "alpha"), s("/c2", 2, "alpha"), s("/c1", 1, "alpha"), s("/k2", 2, "Alpha"))
-        fake.download(row("/k2").copy(url = "/k2"))
-        fake.folders.remove("Alpha_Chapter 2")
         fake.folders["Alpha_Chapter 2_/k2"] = mockk()
         refresh(s("/c3", 3, "alpha"), s("/c2", 2, "alpha"), s("/c1", 1, "alpha"))
         marked shouldBe setOf("/k2")
         fake.renames.clear()
         refresh(s("/c3", 3, "Alpha"), s("/c2", 2, "Alpha"), s("/c1", 1, "Alpha"))
         fake.renames shouldContainExactlyInAnyOrder listOf("/c3" to "/c3", "/c2" to "/c2")
-        fake.folders.keys shouldBe setOf("Alpha_Chapter 3", "Alpha_Chapter 2", "Alpha_Chapter 2_/k2")
+        fake.folders.keys shouldBe setOf("Alpha_Chapter 3", "Alpha_Chapter 2_/c2", "Alpha_Chapter 2_/k2")
         marked shouldBe setOf("/k2")
     }
 
@@ -1154,10 +1148,10 @@ class NotOnSourceSyncTest {
         marked shouldBe setOf("/c1")
         pending.shouldBeEmpty()
         (fake.folders["Alpha_Chapter 1_/c1"] === f1) shouldBe true
-        // Mihon's two renames, as without a kept chapter: 3 onto 2's name while 2 is still there fails, as in Mihon
         fake.renames shouldBe listOf("/c3" to "/c3", "/c2" to "/c2")
-        (fake.folders["Alpha_Chapter 1"] === f2) shouldBe true
-        (fake.folders["Alpha_Chapter 3"] === f3) shouldBe true
+        // 1 has the one name as well, and 2 still had the other then
+        (fake.folders["Alpha_Chapter 1_/c2"] === f2) shouldBe true
+        (fake.folders["Alpha_Chapter 2_/c3"] === f3) shouldBe true
         fake.folders.size shouldBe 3
     }
 
@@ -1170,8 +1164,7 @@ class NotOnSourceSyncTest {
         fake.renameWorks = false
         refresh(s("/c3", 2), s("/c2", 1))
         pending shouldBe setOf("/c1")
-        // 2 onto the kept file's name is held back; 3 onto 2's name is Mihon's (its rename fails as 2's file is there)
-        fake.renames shouldBe listOf("/c3" to "/c3")
+        fake.renames.shouldBeEmpty()
         (fake.folders["Alpha_Chapter 1"] === f1) shouldBe true
         (fake.folders["Alpha_Chapter 2"] === f2) shouldBe true
         (fake.folders["Alpha_Chapter 3"] === f3) shouldBe true

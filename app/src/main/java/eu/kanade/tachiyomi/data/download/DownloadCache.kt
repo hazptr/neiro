@@ -46,6 +46,8 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.details.sourceTitle
+import neiro.downloads.filesOf
+import neiro.downloads.folderKey
 import neiro.downloads.listed
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
@@ -119,6 +121,7 @@ class DownloadCache(
         // Attempt to read cache file
         initJob = scope.launch(Dispatchers.IO) {
             rootDownloadsDirMutex.withLock {
+                provider.neiroIndex.load()
                 try {
                     if (diskCacheFile.baseFile.exists()) {
                         val diskCache = diskCacheFile.openRead().use {
@@ -147,17 +150,14 @@ class DownloadCache(
      * @param mangaTitle the title of the manga to query.
      * @param sourceId the id of the source of the chapters.
      */
-    fun getDownloadedChapterIds(chapters: List<Chapter>, mangaTitle: String, sourceId: Long): Set<Long> {
+    fun getDownloadedChapterIds(chapters: List<Chapter>, mangaTitle: String, sourceId: Long, url: String): Set<Long> {
         renewCache()
 
         val mangaDir = rootDownloadsDir.sourceDirs[sourceId]?.mangaDirs?.get(provider.getMangaDirName(mangaTitle))
         if (mangaDir == null || mangaDir.chapterDirs.isEmpty()) return emptySet()
 
         return chapters
-            .filter { chapter ->
-                provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
-                    .any { it in mangaDir.chapterDirs }
-            }
+            .filter { provider.filesOf(it, sourceId, url, mangaDir.neiroKey, mangaDir.chapterDirs).isNotEmpty() }
             .mapTo(HashSet()) { it.id }
     }
 
@@ -183,11 +183,9 @@ class DownloadCache(
         if (sourceDir != null) {
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(mangaTitle)]
             if (mangaDir != null) {
-                return provider.getValidChapterDirNames(
-                    chapterName,
-                    chapterScanlator,
-                    chapterUrl,
-                ).any { it in mangaDir.chapterDirs }
+                return with(mangaDir) {
+                    provider.filesOf(chapterName, chapterScanlator, chapterUrl, sourceId, null, neiroKey, chapterDirs)
+                }.isNotEmpty()
             }
         }
         return false
@@ -204,6 +202,10 @@ class DownloadCache(
     /** Whether the index has every download: each folder could be listed, or was in the index before (Neiro). */
     val rootListed: Boolean
         get() = rootDownloadsDir.listed
+
+    /** What was in the downloads folder when it was last listed, hidden files too (Neiro). */
+    val rootNames: Set<String>
+        get() = rootDownloadsDir.names
 
     /** Waits until the index has been read from disk, if there is one (Neiro). */
     suspend fun awaitRead() = initJob.join()
@@ -241,7 +243,7 @@ class DownloadCache(
         if (sourceDir != null) {
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)]
             if (mangaDir != null) {
-                return mangaDir.chapterDirs.size
+                return provider.neiroIndex.count(mangaDir.neiroKey, mangaDir.chapterDirs, manga)
             }
         }
         return 0
@@ -264,7 +266,7 @@ class DownloadCache(
             } else {
                 mangaDirs[provider.getMangaDirName(it.sourceTitle)]
             }
-            it.id to (mangaDir?.chapterDirs?.size ?: 0)
+            it.id to (mangaDir?.run { provider.neiroIndex.count(neiroKey, chapterDirs, it) } ?: 0)
         }
     }
 
@@ -290,7 +292,7 @@ class DownloadCache(
             val mangaDirName = provider.getMangaDirName(manga.sourceTitle)
             var mangaDir = sourceDir.mangaDirs[mangaDirName]
             if (mangaDir == null) {
-                mangaDir = MangaDirectory(mangaUniFile)
+                mangaDir = MangaDirectory(mangaUniFile, neiroKey = folderKey(sourceDir.dir, mangaDirName))
                 sourceDir.mangaDirs += mangaDirName to mangaDir
             }
 
@@ -311,8 +313,7 @@ class DownloadCache(
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)] ?: return
-            mangaDir.chapterDirs -=
-                provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url).toSet()
+            mangaDir.run { chapterDirs -= provider.filesOf(chapter, manga.source, manga.url, neiroKey, chapterDirs) }
         }
 
         notifyChanges()
@@ -329,7 +330,7 @@ class DownloadCache(
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
             val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)] ?: return
             mangaDir.chapterDirs -= chapters
-                .flatMap { provider.getValidChapterDirNames(it.name, it.scanlator, it.url) }
+                .flatMap { mangaDir.run { provider.filesOf(it, manga.source, manga.url, neiroKey, chapterDirs) } }
                 .toSet()
         }
 
@@ -375,7 +376,7 @@ class DownloadCache(
             val newMangaDirName = provider.getMangaDirName(newTitle)
             var mangaDir = sourceDir.mangaDirs[newMangaDirName]
             if (mangaDir == null) {
-                mangaDir = MangaDirectory(mangaUniFile)
+                mangaDir = MangaDirectory(mangaUniFile, neiroKey = folderKey(sourceDir.dir, newMangaDirName))
                 sourceDir.mangaDirs += newMangaDirName to mangaDir
             }
 
@@ -396,10 +397,10 @@ class DownloadCache(
         notifyChanges()
     }
 
-    fun invalidateCache() {
+    fun invalidateCache(deleteDiskCache: Boolean = true) {
         lastRenew = null
         renewalJob?.cancel()
-        renewCache(deleteDiskCache = true)
+        renewCache(deleteDiskCache)
     }
 
     /**
@@ -437,6 +438,7 @@ class DownloadCache(
                 val before = rootDownloadsDir
                 val rootFiles = updatedRootDir.dir?.listed()
                 updatedRootDir.listed = rootFiles != null
+                updatedRootDir.names = rootFiles.orEmpty().mapNotNullTo(HashSet()) { it.name }
 
                 updatedRootDir.sourceDirs = rootFiles.orEmpty()
                     .filter { it.isDirectory && !it.name.isNullOrBlank() }
@@ -460,7 +462,7 @@ class DownloadCache(
                         }
                         sourceDir.mangaDirs = files
                             .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                            .associate { it.name!! to MangaDirectory(it) }
+                            .associate { it.name!! to MangaDirectory(it, neiroKey = folderKey(sourceDir.dir, it.name)) }
 
                         sourceDir.mangaDirs.forEach { (name, mangaDir) ->
                             val chapterFiles = mangaDir.dir?.listed()
@@ -494,7 +496,7 @@ class DownloadCache(
             }
 
             _isInitializing.emit(false)
-            neiro.downloads.NotOnSource.onIndexRebuilt(this@DownloadCache)
+            neiro.downloads.NotOnSource.onIndexRebuilt(this@DownloadCache, scope, ::notifyChanges)
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
                 if (exception != null && exception !is CancellationException) {
@@ -553,6 +555,9 @@ private class RootDirectory(
     // Neiro: see DownloadCache.rootListed
     @Volatile
     var listed: Boolean = false,
+    // Neiro: see DownloadCache.rootNames
+    @Volatile
+    var names: Set<String> = emptySet(),
 ) {
     /** [known], what the index [before] had of a folder that can't be listed. Without it this one isn't complete (Neiro). */
     fun <T> kept(known: T?, before: RootDirectory): T? {
@@ -582,6 +587,8 @@ private class MangaDirectory(
     // Replaced rather than changed in place, so the lock-free lookups always read a consistent set
     @Volatile
     var chapterDirs: Set<String> = emptySet(),
+    // Neiro: the folder in its own index
+    val neiroKey: String? = null,
 )
 
 private class UniFileAsStringSerializer(private val context: Context) : KSerializer<UniFile?> {

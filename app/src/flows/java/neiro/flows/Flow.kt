@@ -29,7 +29,7 @@ import kotlin.system.measureTimeMillis
     qualifiers = "w411dp-h914dp-xhdpi",
     shadows = [
         WallClock::class, PhoneNetwork::class, ExtensionClasses::class, RateLimit::class, PageDecoder::class,
-        PageKind::class,
+        PageKind::class, PageTops::class,
     ],
     instrumentedPackages = ["kotlin.time"],
 )

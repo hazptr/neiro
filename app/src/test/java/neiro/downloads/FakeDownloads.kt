@@ -5,6 +5,7 @@ import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.source.Source
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -12,7 +13,10 @@ import io.mockk.mockkObject
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
+import neiro.migration.DownloadFolders
+import neiro.series.FakeSharedPreferences
 import neiro.uploads.SeriesLists
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -22,6 +26,7 @@ import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import java.util.concurrent.ConcurrentSkipListMap
 
@@ -41,6 +46,9 @@ class FakeDownloads {
     val folders: MutableMap<String, Uri> = ConcurrentSkipListMap()
 
     var hashing = true
+
+    /** The folders of the sources, by id; "Source" for any other. */
+    var sourceDirs = emptyMap<Long, String>()
 
     /** The series folder is there (false: storage not mounted, folder moved). */
     var seriesFolderPresent = true
@@ -88,6 +96,17 @@ class FakeDownloads {
     /** Mihon's database, for the kept rows' table. */
     val database = TestDatabase()
     val keptChapters = KeptChapters(database.db)
+    val owners = DownloadIndex(database.db)
+
+    /** The file of [chapter], after a look at the folder. */
+    fun fileOf(manga: Manga, chapter: Chapter): String? =
+        runBlocking { chapterFiles.filesOf(manga, folders.keys.toSet())(chapter) }.firstOrNull()
+
+    /** Nothing is known any more of whose the files of [manga]'s folder are. */
+    fun forget(manga: Manga) = runBlocking {
+        val folder = DownloadIndex.folderKey("Source", manga.title)
+        owners.change(folder, remove = owners.folder(folder).all.map { it.name })
+    }
 
     /** Sets [manga]'s kept rows: [urls], of them [pending] still pending. */
     fun keep(manga: Manga, urls: Set<String>, pending: Set<String> = emptySet()) = update(manga) {
@@ -147,8 +166,16 @@ class FakeDownloads {
         dirName(name, scanlator, url, hash).let { listOf(it, "$it.cbz") }
     }
 
+    /** The app has downloaded [chapter]. */
     fun download(chapter: Chapter, cbz: Boolean = false) {
-        folders[dirName(chapter.name, chapter.scanlator, chapter.url) + if (cbz) ".cbz" else ""] = mockk()
+        val name = dirName(chapter.name, chapter.scanlator, chapter.url)
+        folders[name + if (cbz) ".cbz" else ""] = mockk()
+        runBlocking {
+            owners.change(
+                "source/orbit tales",
+                listOf(FileEntry(name, ChapterAddress(5, "/series/orbit", chapter.url))),
+            )
+        }
     }
 
     fun folderOf(chapter: Chapter): String? = validNames(chapter.name, chapter.scanlator, chapter.url)
@@ -223,24 +250,21 @@ class FakeDownloads {
             }
         }
 
+    private val libraryPreferences = mockk<LibraryPreferences> {
+        every { disallowNonAsciiFilenames } returns mockk { every { get() } returns false }
+        every { enableChapterNameHash } returns mockk { every { get() } answers { hashing } }
+    }
+
     val provider = mockk<DownloadProvider>(relaxed = true) {
+        every { neiroIndex } returns this@FakeDownloads.owners
+        every { getSourceDirName(any()) } answers { sourceDirs[firstArg<Source>().id] ?: "Source" }
+        every { getMangaDirName(any()) } answers { firstArg() }
         coEvery { findMangaDir(any(), any()) } answers {
             mangaDirLookups++
             if (seriesFolderPresent) seriesDir else null
         }
         coEvery { findChapterDir(any(), any(), any(), any(), any()) } answers {
             findDir(firstArg(), secondArg(), thirdArg())
-        }
-        coEvery { findDownloadedChapterIds(any(), any(), any()) } answers {
-            firstArg<List<Chapter>>().filter { findDir(it.name, it.scanlator, it.url) != null }.map { it.id }.toSet()
-        }
-        coEvery { findChapterDirs(any(), any(), any()) } answers {
-            val chapters = firstArg<List<Chapter>>()
-            if (!seriesFolderPresent) {
-                null to emptyList()
-            } else {
-                seriesDir to chapters.mapNotNull { findDir(it.name, it.scanlator, it.url) }
-            }
         }
         every { getChapterDirName(any(), any(), any(), any(), any()) } answers {
             dirName(firstArg(), secondArg(), thirdArg(), arg(4))
@@ -253,18 +277,16 @@ class FakeDownloads {
             val new = secondArg<Chapter>()
             dirName(old.name, old.scanlator, old.url) != dirName(new.name, new.scanlator, new.url)
         }
+    }.also {
+        // The defaults of its parameters read it
+        DownloadProvider::class.java.getDeclaredField("libraryPreferences").apply { isAccessible = true }
+            .set(it, libraryPreferences)
     }
 
-    fun rename(old: Chapter, new: Chapter) {
-        renames += old.url to new.url
-        val from = validNames(old.name, old.scanlator, old.url).firstOrNull { it in folders } ?: return
-        val to = dirName(new.name, new.scanlator, new.url) + if (from.endsWith(".cbz")) ".cbz" else ""
-        // As a folder of images: never onto another one (the chapter refresh holds back renames onto kept downloads)
-        if (!renameWorks || (taken(to) != null && taken(to) != from)) return
-        folders[to] = folders.remove(from)!!
-        // Mihon's cache update
-        index = index?.let { it - validNames(old.name, old.scanlator, old.url).map(::indexed).toSet() + indexed(to) }
-    }
+    /** Mihon's `renameChapter`. */
+    suspend fun rename(source: Source, manga: Manga, old: Chapter, new: Chapter): Boolean =
+        DownloadFolders.series(provider, source, manga.title) { seriesFiles.rename(manga, source, old, new) }
+            .also { if (it) renames += old.url to new.url }
 
     private fun indexed(name: String) = name.removeSuffix(".cbz")
 
@@ -346,17 +368,41 @@ class FakeDownloads {
                 index ?: folders.keys.mapTo(HashSet()) { it.removeSuffix(".cbz") }
             }
         }
+        every { folders() } returns emptyMap()
+        every { rootNames } returns emptySet()
         every { rootListed } answers { this@FakeDownloads.rootListed }
         // A fixed index changes as Mihon's does; one following the folders needs nothing
         coEvery { removeChapter(any(), any()) } answers {
             val chapter = firstArg<Chapter>()
-            index = index?.minus(validNames(chapter.name, chapter.scanlator, chapter.url).map(::indexed).toSet())
+            val manga = secondArg<Manga>()
+            index = index?.let { names ->
+                names - provider.filesOf(chapter, manga.source, manga.url, "source/${manga.title}".lowercase(), names)
+            }
         }
         coEvery { addChapter(any(), any(), any()) } answers { index = index?.plus(indexed(firstArg())) }
     }
 
     /** The titles in the database, for the download index hook. */
     val mangas = mutableListOf<Manga>()
+
+    private val sourceManager = mockk<SourceManager>(relaxed = true) {
+        coEvery { getOrStub(any()) } answers {
+            val id = firstArg<Long>()
+            mockk<Source>(relaxed = true).also { every { it.id } returns id }
+        }
+    }
+
+    val chapterFiles = ChapterFiles(
+        provider,
+        cache,
+        sourceManager,
+        repository,
+        keptChapters,
+        database.db,
+        AndroidPreferenceStore(FakeSharedPreferences()),
+    )
+
+    private val seriesFiles = SeriesFiles(provider, cache, mockk(), chapterFiles)
 
     fun graph(downloadManager: DownloadManager, getManga: GetManga = mockk()) = object : NotOnSourceGraph {
         override val keptChapters = this@FakeDownloads.keptChapters
@@ -367,16 +413,15 @@ class FakeDownloads {
             }
         }
         override val downloadManager = downloadManager
-        override val seriesFiles = SeriesFiles(provider, cache, mockk())
+        override val seriesFiles = this@FakeDownloads.seriesFiles
         override val downloadProvider = provider
         override val getManga = getManga
         override val storageManager = this@FakeDownloads.storageManager
         override val downloadCache = cache
-        override val libraryPreferences = mockk<LibraryPreferences> {
-            every { disallowNonAsciiFilenames } returns mockk { every { get() } returns false }
-        }
-        override val sourceManager = mockk<tachiyomi.domain.source.service.SourceManager>(relaxed = true)
+        override val libraryPreferences = this@FakeDownloads.libraryPreferences
+        override val sourceManager = this@FakeDownloads.sourceManager
         override val historyRepository = this@FakeDownloads.historyRepository
+        override val chapterFiles = this@FakeDownloads.chapterFiles
         override val folderListing = mockk<FolderListing> {
             // The downloads folder reads as empty
             every { isEmpty(any()) } answers {

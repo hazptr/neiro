@@ -32,10 +32,11 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
-import neiro.downloads.fileName
+import neiro.downloads.folderKey
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
 import neiro.downloads.validNames
+import neiro.downloads.withCbz
 import neiro.library.SeriesKey
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
@@ -46,7 +47,6 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.repository.ChapterRepository
-import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -54,7 +54,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import java.io.IOException
 import java.text.NumberFormat
-import java.util.TreeMap
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -317,7 +316,6 @@ class MoveDownloadsToTarget(
     private val context: Context,
     private val preferences: MigrateDownloadsPreferences,
     private val uploadsPreferences: ChapterUploadsPreferences,
-    private val libraryPreferences: LibraryPreferences,
     private val provider: DownloadProvider,
     private val downloadManager: DownloadManager,
     private val getChaptersByMangaId: GetChaptersByMangaId,
@@ -468,7 +466,13 @@ class MoveDownloadsToTarget(
         val oldChapters = chapterRepository.getChapterByMangaId(current.id).sortedBy { it.sourceOrder }
         val oldFiles = files.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
         val old = downloads(current, oldChapters, oldFiles.keys)
-        if (old.isEmpty()) throw IOException("None of the downloads of ${current.title} found in ${oldPlace.ref}")
+        if (old.isEmpty()) {
+            files.removeIfEmpty(targetPlace.ref)
+            // What nobody knows the chapter of stays, and holds nothing back
+            val count = provider.neiroIndex.count(provider.folderKey(current, currentSource), oldFiles.keys, current)
+            if (oldFiles.isNotEmpty() && count == 0) return
+            throw IOException("None of the downloads of ${current.title} found in ${oldPlace.ref}")
+        }
         val origin = DownloadOrigin(
             place = oldPlace,
             title = current.title,
@@ -540,11 +544,11 @@ class MoveDownloadsToTarget(
             files.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
         }
         val targetKept = NotOnSource.keptNow(target)
-        val targetFiles = NotOnSource.files(target, targetChapters, targetNames)
+        val filesOf = NotOnSource.graph().chapterFiles.filesOf(target, targetNames)
         val oldNames = old.values.mapTo(HashSet()) { it.lowercase() }
         val targetDownloaded = targetChapters.filterTo(HashSet()) { chapter ->
             // In a folder both entries share, a file the old entry's downloads use is theirs
-            targetFiles.fileOf(chapter)?.let { !(shared && it.lowercase() in oldNames) } == true
+            filesOf(chapter).any { !(shared && it.lowercase() in oldNames) }
         }.mapTo(HashSet()) { it.id }
         val listedTargets = targetChapters.filter { it.url !in targetKept }.sortedBy { it.sourceOrder }
 
@@ -562,15 +566,15 @@ class MoveDownloadsToTarget(
             origin.sourceId,
         )
         val oldList = old.keys.toList()
-        val disallowNonAscii = libraryPreferences.disallowNonAsciiFilenames.get()
         val targetByUrl = targetChapters.associateBy { it.url }
 
         // Where an earlier run, stopped or finished, may have put this download: its exact chapter's download, or the
         // rows earlier migrations from this source made of it
         fun copiesOf(chapter: Chapter): List<String> {
             val earlier = MigratedRows.earlier(chapter, targetByUrl.keys, origin.sourceId).mapNotNull(targetByUrl::get)
-            return (listOfNotNull(plan.onDownloaded[chapter]) + earlier).mapNotNull(targetFiles::fileOf)
+            return (listOfNotNull(plan.onDownloaded[chapter]) + earlier).flatMap(filesOf)
         }
+        val nameOf = NotOnSource.graph().chapterFiles.namer(target)
         fun asRow(chapter: Chapter, name: String): MoveFile {
             val row = MigratedRows.row(
                 old = chapter,
@@ -582,7 +586,7 @@ class MoveDownloadsToTarget(
             )
             return MoveFile(
                 original = name,
-                final = provider.ownFileName(row, name.isCbz, disallowNonAscii),
+                final = provider.ownFileName(row, name.isCbz),
                 // A row the old entry got from a migration keeps its label
                 row = MovedRow(row.url, origin.kept[chapter.url]?.origin ?: origin.label, HiddenRow.of(row)),
                 copies = copiesOf(chapter),
@@ -591,8 +595,9 @@ class MoveDownloadsToTarget(
         val going = old.filterValues { it in origin.names }.toList()
         val moves = going.map { (chapter, name) ->
             val row = asRow(chapter, name)
-            plan.merges[chapter]?.let { MoveFile(name, provider.fileName(it, name.isCbz), null, row, row.copies) }
-                ?: row
+            plan.merges[chapter]?.let {
+                MoveFile(name, nameOf(it, null).withCbz(name.isCbz), null, row, row.copies, chapter = it.url)
+            } ?: row
         }
         // Names the new entry's chapters read as their downloads: never a row's
         val reserved = listedTargets.flatMap { provider.validNames(it) }
@@ -631,30 +636,14 @@ class MoveDownloadsToTarget(
         return MovedDownloads(plan, rowUrls, going.map { (chapter, _) -> chapter.id }.zip(outcomes).toMap())
     }
 
-    /**
-     * [manga]'s downloads among its folder's [names], as the app finds them ([NotOnSource.files]): chapter to file
-     * name. A file two chapters find goes with the one whose names fit it best, then the first in list order.
-     */
+    /** [manga]'s downloads among its folder's [names]: chapter to file name. */
     internal suspend fun downloads(
         manga: Manga,
         chapters: List<Chapter>,
         names: Collection<String>,
-        kept: Map<String, KeptRow>? = null,
-    ): Map<Chapter, String> {
-        val files = NotOnSource.files(manga, chapters, names, kept)
-        val byFile = TreeMap<String, Chapter>(String.CASE_INSENSITIVE_ORDER)
-        chapters.forEach { chapter ->
-            val file = files.fileOf(chapter) ?: return@forEach
-            val other = byFile[file]
-            if (other == null || fit(chapter, file) < fit(other, file)) byFile[file] = chapter
-        }
-        return byFile.entries.associate { (file, chapter) -> chapter to file }
-            .toList().sortedBy { it.first.sourceOrder }.toMap()
-    }
-
-    private fun fit(chapter: Chapter, file: String): Int =
-        provider.validNames(chapter).indexOfFirst { it.equals(file, ignoreCase = true) }.let {
-            if (it < 0) Int.MAX_VALUE else it
+    ): Map<Chapter, String> =
+        NotOnSource.graph().chapterFiles.chapterOf(manga, chapters, names).entries.associate { (file, it) ->
+            it to file
         }
 
     /**

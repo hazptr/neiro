@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
@@ -48,6 +49,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -57,14 +59,19 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZoneContext
+import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.chapters.LockedFilterPreferences
 import neiro.db.TestDatabase
+import neiro.details.asGiven
+import neiro.details.sourceTitle
+import neiro.downloads.ChapterFiles
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
+import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
@@ -118,6 +125,7 @@ import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.ExtensionContext
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
@@ -261,8 +269,13 @@ internal class PinnedApp(
             every { changes } returns MutableSharedFlow()
         }
 
-        val provider = DownloadProvider(context, storageManager, library)
+        val provider = DownloadProvider(context, storageManager, library, DownloadIndex(data.db))
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
+        val chapterFiles = ChapterFiles(provider, index, sourceManager, chapters, kept, data.db, store)
+
+        /** What stopped a download. */
+        @Volatile
+        private var failure: Throwable? = null
 
         /** Lets every chapter be downloaded, once. */
         private val queueRules = mockk<DownloadQueue>(relaxed = true) {
@@ -270,6 +283,7 @@ internal class PinnedApp(
             every { isPending(any()) } answers { firstArg<Download>().status != Download.State.ERROR }
             every { toRun(any()) } answers { firstArg() }
             coEvery { trying(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() }
+            coEvery { failed(any(), any<Throwable>()) } answers { failure = secondArg() }
         }
         private val downloader = Downloader(
             timeZoneContext = TimeZoneContext.System,
@@ -280,15 +294,18 @@ internal class PinnedApp(
             sourceManager = sourceManager,
             chapterCache = mockk(relaxed = true),
             downloadPreferences = downloading,
-            xml = mockk(),
+            xml = mockk {
+                every { encodeToString(any<SerializationStrategy<ComicInfo>>(), any<ComicInfo>()) } returns ""
+            },
             getCategories = categories,
             getTracks = getTracks,
             chapterAudio = mockk(relaxed = true),
             store = DownloadStore(context, sourceManager, Json, getManga, getChapter),
             notifier = mockk(relaxed = true),
             neiroQueue = queueRules,
+            chapterFiles = chapterFiles,
         )
-        val seriesFiles = SeriesFiles(provider, index, downloader)
+        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles)
         val downloads = DownloadManager(
             context = context,
             provider = provider,
@@ -389,6 +406,7 @@ internal class PinnedApp(
             downloadCache = index,
             downloadManager = downloads,
             seriesFiles = seriesFiles,
+            chapterFiles = chapterFiles,
             storageManager = storageManager,
             sourceManager = sourceManager,
             mangaRepository = mangas,
@@ -407,6 +425,9 @@ internal class PinnedApp(
                 MigratedRows::addRows,
                 ends,
                 MatchedRows::match,
+                owners = { folder, named, gone ->
+                    provider.neiroIndex.change(DownloadIndex.folderKey(folder.source, folder.series), named, gone)
+                },
                 awaitSources = { val _ = sourceManager.getOnlineSources() },
             )
             put("moves", moves)
@@ -416,7 +437,6 @@ internal class PinnedApp(
             context = context,
             preferences = MigrateDownloadsPreferences(store),
             uploadsPreferences = uploads,
-            libraryPreferences = library,
             provider = provider,
             downloadManager = downloads,
             getChaptersByMangaId = getChapters,
@@ -503,7 +523,7 @@ internal class PinnedApp(
             },
             moveDownloadsToTarget = moveDownloads,
         )
-        val migrators = MigratorStore(data.db, readingLog)
+        val migrators = MigratorStore(data.db, readingLog, provider.neiroIndex)
         private val merger = LibraryMerger(
             store = migrators,
             mangaRepository = mangas,
@@ -593,6 +613,31 @@ internal class PinnedApp(
             downloader.start() shouldBe true
         }
 
+        /** Downloads the chapters [ids], of one series, one [page] each, as folders. */
+        suspend fun download(vararg ids: Long, page: ByteArray = byteArrayOf(1)) {
+            downloading.saveChaptersAsCBZ.set(false)
+            failure = null
+            val manga = manga(chapter(ids.first()).mangaId)
+            val source = sites.getValue(manga.source)
+            val folder = "/${provider.getSourceDirName(source)}/${provider.getMangaDirName(manga.sourceTitle)}"
+            coEvery { source.getPageList(any()) } answers {
+                // They are there already
+                storage.names(folder).filter { it.endsWith(Downloader.TMP_DIR_SUFFIX) }
+                    .forEach { dir ->
+                        listOf("001.jpg", ".nomedia").forEach { storage.putFile("$folder/$dir", it, page) }
+                    }
+                listOf(Page("", "/1"))
+            }
+            // The run of the download before may still go on, and takes these too
+            if (downloader.queueChapters(manga, ids.map { chapter(it) }, autoStart = true)) downloader.start()
+            while (queued.any { it in ids }) {
+                failure?.let { throw it }
+                delay(1)
+                // Nor did it take these if that one was just ending
+                if (!downloader.isRunning) downloader.start()
+            }
+        }
+
         /** Makes the archive [name] of what was downloaded so far, the last step of a download. */
         fun archive(name: String) {
             val dir = StoredFile(storage, OLD_FOLDER, scheme)
@@ -606,6 +651,8 @@ internal class PinnedApp(
         /** The chapters of [mangaId] the lists show as downloaded. */
         suspend fun downloaded(mangaId: Long): Set<Long> {
             index.awaitIndex()
+            // As after the look that comes with a rebuild
+            val _ = chapterFiles.of(manga(mangaId))
             return downloads.getDownloadedChapterIds(chaptersOf(mangaId), manga(mangaId))
         }
 
@@ -636,7 +683,7 @@ internal class PinnedApp(
         suspend fun refresh(mangaId: Long, chapters: List<Chapter>) {
             index.awaitIndex()
             val manga = manga(mangaId)
-            val _ = sync.await(chapters.map { it.toSChapter() }, manga, sites.getValue(manga.source))
+            val _ = sync.await(chapters.map { it.toSChapter() }, manga.asGiven(), sites.getValue(manga.source))
         }
 
         fun messages(): Int = generateSequence { messages.messages.tryReceive().getOrNull() }.count()
@@ -668,6 +715,7 @@ internal class PinnedApp(
         override val libraryPreferences get() = now.library
         override val sourceManager get() = now.sourceManager
         override val historyRepository get() = now.history
+        override val chapterFiles get() = now.chapterFiles
         override val folderListing = mockk<FolderListing> {
             every { isEmpty(any()) } answers {
                 (storage.list(firstArg<UniFile>().uri.toString()) as? Listing.Listed)?.nodes?.isEmpty() == true
@@ -676,9 +724,11 @@ internal class PinnedApp(
     }
 
     /** The app is killed, and started again with what is on the phone; what a move left is put right. */
-    suspend fun restart(sourcesLoad: Boolean = true) {
+    suspend fun restart(sourcesLoad: Boolean = true, clearsCache: Boolean = false) {
         now.scope.coroutineContext.job.cancelAndJoin()
+        if (clearsCache) folder.listFiles().orEmpty().filter { it.name.startsWith("dl_index") }.forEach { it.delete() }
         storage.crashAt = Int.MAX_VALUE
+        storage.diesAfter = false
         diesAtLibraryChange = false
         this.sourcesLoad = sourcesLoad
         now = Run()
@@ -689,7 +739,8 @@ internal class PinnedApp(
     }
 
     override fun close() {
-        now.scope.cancel()
+        // What still runs uses the database, and what the next app has in the objects there is one of
+        if (isStuck) now.scope.cancel() else runBlocking { now.scope.coroutineContext.job.cancelAndJoin() }
         if (!isStuck) data.close()
         HiddenSeries.reset()
         Dispatchers.resetMain()

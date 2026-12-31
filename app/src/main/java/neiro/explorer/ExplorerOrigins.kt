@@ -14,7 +14,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
  *
  * Its downloads are its database series' downloads as a migration finds them ([dbDownloads]), plus a chapter made from
  * its name ([FolderChapters]) for each of its other chapter entries, so nothing stays behind; only those [selected]
- * (by name, `.cbz` and case aside; null: all). Rows are labelled with the source's name ([sourceName], null when the
+ * (by name, `.cbz` and case aside). Rows are labelled with the source's name ([sourceName], null when the
  * app doesn't know the source: the folder's name without its language tag), told apart by its id ([sourceId], else
  * one made from the folder's name).
  */
@@ -25,7 +25,7 @@ internal object ExplorerOrigins {
         title: String,
         entries: Collection<String>,
         dbDownloads: Map<Chapter, String>,
-        selected: Collection<String>?,
+        selected: Collection<String>,
         sourceName: String?,
         sourceId: Long?,
         sourceLanguage: String?,
@@ -36,8 +36,8 @@ internal object ExplorerOrigins {
         val claimed = dbDownloads.values.mapTo(HashSet(), ::collisionKey)
         val others = entries.filter { collisionKey(it) !in claimed }
         val made = FolderChapters.chapters(title, others, language)
-        val wanted = selected?.mapTo(HashSet(), ::collisionKey)
-        val downloads = (dbDownloads + made).filterValues { wanted == null || collisionKey(it) in wanted }
+        val wanted = selected.mapTo(HashSet(), ::collisionKey)
+        val downloads = (dbDownloads + made).filterValues { collisionKey(it) in wanted }
         return DownloadOrigin(
             place = place,
             title = title,

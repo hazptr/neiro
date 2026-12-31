@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -42,6 +43,7 @@ fun AdaptiveSheet(
     enableImplicitDismiss: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 460.dp,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -76,7 +78,7 @@ fun AdaptiveSheet(
             ) {
                 Surface(
                     modifier = Modifier
-                        .widthIn(max = 460.dp)
+                        .widthIn(max = maxWidth)
                         .clickable(
                             interactionSource = null,
                             indication = null,
@@ -111,7 +113,7 @@ fun AdaptiveSheet(
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
-            sheetMaxWidth = 460.dp,
+            sheetMaxWidth = maxWidth,
             sheetGesturesEnabled = enableImplicitDismiss,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             dragHandle = null,

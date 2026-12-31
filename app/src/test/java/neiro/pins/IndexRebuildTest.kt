@@ -1,5 +1,6 @@
 package neiro.pins
 
+import android.util.AtomicFile
 import com.hippo.unifile.StoredFile
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -7,6 +8,7 @@ import io.mockk.every
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.history.model.HistoryUpdate
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Instant
 
 /** The download index built while a folder can't be listed: the downloads folder, a source's or a series'. */
@@ -44,8 +46,47 @@ class IndexRebuildTest {
         }
 
     @Test
+    fun `the first look leaves the index on disk for a start that comes before its end`() = pinned {
+        prepare()
+        val deletes = AtomicInteger()
+        every { anyConstructed<AtomicFile>().delete() } answers { deletes.incrementAndGet() }
+        storage.failList[""] = 100
+        now.index.awaitIndex()
+        storage.failList.clear()
+        now.chapterFiles.goOnLooking()
+        now.index.awaitIndex()
+        now.downloaded(OLD) shouldBe setOf(11L, 12L)
+        deletes.get() shouldBe 0
+        now.index.rebuild()
+        deletes.get() shouldBe 1
+    }
+
+    @Test
     fun `the index keeps what it had`() = failing { hadIndex ->
         if (hadIndex) downloads().index shouldBe setOf(one, two)
+    }
+
+    @Test
+    fun `whose the files are stays as it was known`() = listOf("", "/Northwind (EN)", OLD_FOLDER).forEach { folder ->
+        pinned {
+            prepare()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            suspend fun table() = data.rows("SELECT name, chapter_url FROM neiro_download ORDER BY name", 2)
+            val known = table()
+            // By its name alone the file could be either's from now on
+            chapter(15, OLD, 1)
+            storage.failList[folder] = 100
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            restart()
+            storage.failList[folder] = 100
+            now.index.rebuild()
+            table() shouldBe known
+            storage.failList.clear()
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L, 12L)
+            table() shouldBe known
+        }
     }
 
     @Test

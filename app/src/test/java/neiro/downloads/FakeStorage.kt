@@ -26,6 +26,9 @@ internal class FakeStorage : RawStorage {
     var ops = 0
     var crashAt = Int.MAX_VALUE
 
+    /** It dies once a rename, move or delete is done, not before it. */
+    var diesAfter = false
+
     /** A rename or move onto a taken name lands as `name (1)` (Android's unique name), else it fails. */
     var dedupe = true
 
@@ -86,9 +89,11 @@ internal class FakeStorage : RawStorage {
 
     private fun tick(): Int {
         val op = ops++
-        if (op >= crashAt) throw Crash()
+        if (op > crashAt || (op == crashAt && !diesAfter)) throw Crash()
         return op
     }
+
+    private fun <T> T.orDied(): T = also { if (ops > crashAt) throw Crash() }
 
     fun dir(path: String): Entry.Dir? {
         if (isAway) return null
@@ -248,7 +253,7 @@ internal class FakeStorage : RawStorage {
 
     override fun rename(folder: String, name: String, newName: String): String? {
         beforeOp("rename", folder, name, newName)
-        return synchronized(this) { renameNow(folder, name, newName) }
+        return synchronized(this) { renameNow(folder, name, newName).orDied() }
     }
 
     private fun renameNow(folder: String, name: String, newName: String): String? {
@@ -264,7 +269,7 @@ internal class FakeStorage : RawStorage {
 
     override fun moveInto(from: String, name: String, to: String): String? {
         beforeOp("moveInto", from, name, null)
-        return synchronized(this) { moveNow(from, name, to) }
+        return synchronized(this) { moveNow(from, name, to).orDied() }
     }
 
     private fun moveNow(from: String, name: String, to: String): String? {
@@ -333,7 +338,7 @@ internal class FakeStorage : RawStorage {
         tick()
         dir.children.remove(name)
         deleted += folder to name
-        return true
+        return true.orDied()
     }
 }
 

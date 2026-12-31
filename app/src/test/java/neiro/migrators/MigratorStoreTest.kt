@@ -12,6 +12,7 @@ import mihon.data.database.DatabaseRepositoryImpl
 import neiro.db.TestDatabase
 import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_VERSIONS
+import neiro.downloads.DownloadIndex
 import neiro.readinglog.ReadingLog
 import neiro.track.SourceAsked
 import org.junit.jupiter.api.AfterEach
@@ -30,7 +31,7 @@ class MigratorStoreTest {
 
     private fun open(t: TestDatabase = TestDatabase()) = t.also { opened += it }
 
-    private fun TestDatabase.store() = MigratorStore(db, ReadingLog(db))
+    private fun TestDatabase.store() = MigratorStore(db, ReadingLog(db), DownloadIndex(db))
 
     @AfterEach
     fun tearDown() = opened.forEach { it.close() }
