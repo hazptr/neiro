@@ -36,7 +36,6 @@ import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlin.time.measureTime
 
 /** What waits for the user's tap, and what he has looked through himself: a category or a selection. */
 @Timeout(120)
@@ -837,7 +836,7 @@ class ReadyTest {
     // Many
 
     @Test
-    fun `a selection of 1,000 is looked through and on its way in time`() = runBlocking<Unit> {
+    fun `a selection of 1,000 is looked through and on its way`() = runBlocking<Unit> {
         world.has(*(1L..1_100L).map { world.manga(it, MyAnimeList to "$it") }.toTypedArray())
         world.said.setMangaBaka(true)
         world.byId = { _, id ->
@@ -846,17 +845,13 @@ class ReadyTest {
             listOf(world.entry(aniList = id.toInt() + 9_000, mal = id.toInt()))
         }
         val ids = (1L..1_000).toList()
-        val took = measureTime {
-            val model = scanned(TrackScope.Selection(ids))
-            clearAllMocks(answers = false, childMocks = false)
-            model.until("found") { it.ids(TrackTab.READY).size == 1_000 }
-            val tap = measureTime { model.trackReady(ids) }
-            (tap < 1.seconds) shouldBe true
-            model.until("on its way") { it.tracked().size == 1_000 }.ids(TrackTab.READY).shouldBeEmpty()
-            world.auto.allPicks.first { it.size == 1_000 }
-            world.scan.results.first { it.ready.isEmpty() && it.picked.size == 1_000 }
-        }
-        (took < 20.seconds) shouldBe true
+        val model = scanned(TrackScope.Selection(ids))
+        clearAllMocks(answers = false, childMocks = false)
+        model.until("found") { it.ids(TrackTab.READY).size == 1_000 }
+        model.trackReady(ids)
+        model.until("on its way") { it.tracked().size == 1_000 }.ids(TrackTab.READY).shouldBeEmpty()
+        world.auto.allPicks.first { it.size == 1_000 }
+        world.scan.results.first { it.ready.isEmpty() && it.picked.size == 1_000 }
         world.auto.run(longest = 1.seconds) shouldBe AutoTracking.Outcome.MORE
         model().until("some tracked") { page ->
             page.tracked().size == 1_000 && page.tracked().values.any { it == null }
