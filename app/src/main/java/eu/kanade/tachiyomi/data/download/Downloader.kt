@@ -269,6 +269,7 @@ class Downloader(
             supervisorScope {
                 val sourceJobs = mutableMapOf<HttpSource, Job>()
                 val downloadJobs = ConcurrentHashMap<Download, Job>()
+                val endedJobs = MutableStateFlow(0)
 
                 // A source runs several of its chapters at once, so a removed one is stopped by itself
                 launch {
@@ -289,7 +290,7 @@ class Downloader(
 
                     val sourcesToStart = activeSources.filter { it !in sourceJobs }
                     sourcesToStart.forEach { source ->
-                        sourceJobs[source] = launchSourceJob(source, downloadJobs, owner)
+                        sourceJobs[source] = launchSourceJob(source, downloadJobs, endedJobs, owner)
                     }
                 }
             }
@@ -304,12 +305,14 @@ class Downloader(
     private fun CoroutineScope.launchSourceJob(
         source: HttpSource,
         downloadJobs: MutableMap<Download, Job>,
+        endedJobs: MutableStateFlow<Int>,
         owner: Job,
     ) = launch(Dispatchers.IO) {
         val slots = Semaphore(downloadPreferences.parallelPageLimit.get())
         while (true) {
             // A canceled job can mark a chapter as downloading after it's been reset, so that counts as waiting too
-            val download = queueState
+            // Looks again when a job ends too: a chapter still in downloadJobs then may be one to start again
+            val download = combine(queueState, endedJobs) { queue, _ -> queue }
                 .map { queue ->
                     queue.firstOrNull {
                         it.source == source &&
@@ -324,6 +327,7 @@ class Downloader(
             downloadJobs[download] = job
             job.invokeOnCompletion {
                 downloadJobs.remove(download, job)
+                endedJobs.update { it + 1 }
                 // A job canceled before it starts never reaches its finally block
                 pagesStarted.complete(Unit)
             }
