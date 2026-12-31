@@ -11,7 +11,6 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Track page: every series by title, what was tracked and where, and what wasn't and why, with Undo, Choose, Search or Retry.
 - Check: matches MangaBaka found by title, your cover beside theirs. Nothing is tracked before you tap Track.
 - Track a category (hold it) or selected series (⋮). You see what goes on your lists first, and pick the series and trackers.
-- The question after a login has Choose series.
 - Ask to track: a series you open asks once if it should be tracked. Skip, or turn it off in Settings > Tracking.
 - Edit details: change a series' title, author, tags, summary, status, cover, banner and more, from the series' menu or About. Undo, or reset to the source's.
 - Edit details: Load details fills in what is blank from the trackers a series is on and MangaBaka, and offers the rest under each field.
@@ -20,7 +19,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Manage downloads: a file that could be several chapters is under Unclear, which shows its pages beside theirs. Tap the right one, leave it or delete it.
 
 ### Changed
-- After a login, No is Ask first now: only series you say yes to are tracked.
+- After a login: Ask first in place of Not now, or choose the series yourself.
 - Cover menu: Delete is Reset now.
 - Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
 
