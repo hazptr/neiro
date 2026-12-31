@@ -1369,6 +1369,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   further along (`HttpPageLoaderTest`). Only the page a chapter opens on (`openedIndex`) loads alone, until it is
   turned. On a merge that
   changes those two functions, compare what they fix and keep ours if it isn't the same thing.
+- **The next chapter's first pages:** once the chapter being read is in, `ReaderViewModel.preloadNextChapterAfter` calls
+  `neiro.reader.loadStartOf`, which has the next one's `HttpPageLoader` load its first ten (`loadStart`) through the same
+  `plan` as `loadAround`, and stop (`stopStart`) while a page of the one being read is missing. The first
+  page loads alone, and one that fails ends it, so a site's check is tried once, as for the page list (`hasFailedAhead`). It
+  goes back to the queue instead of showing an error, unless a viewer asked for it (`asked`).
 - **Crash logs:** `CrashScreen` and `SettingsAdvancedScreen` open `neiro.settings.crashLogExport` (Save or Share) instead
   of calling `CrashLogUtil.dumpLogs`, which gains `saveTo` and writes `neiro_crash_logs.txt` (`FILE_NAME`).
 - **Installed by a store:** `neiro.app.isFromStore`, asked where `updaterEnabled` is, in `MainActivity` and `AboutScreen`: with

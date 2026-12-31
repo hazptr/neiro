@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +37,11 @@ internal class HttpPageLoader(
     private val canLoadAhead: () -> Boolean,
     /** Whether the viewer reads pages while they download. */
     private val streamsPages: () -> Boolean,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val planLock = Any()
     private var planJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
@@ -51,6 +53,13 @@ internal class HttpPageLoader(
     /** The page the chapter opened on. It has the connection to itself while it's read, so it shows sooner. */
     @Volatile
     private var openedIndex = -1
+
+    /** The pages a viewer asked for. */
+    private val asked = ConcurrentHashMap.newKeySet<Int>()
+
+    /** Whether a page failed before he came to the chapter. Its others then wait for him too. */
+    @Volatile
+    private var hasFailedAhead = false
 
     override var isLocal: Boolean = false
 
@@ -78,10 +87,16 @@ internal class HttpPageLoader(
      * Loads a page through the queue. Handles re-enqueueing pages if they were evicted from the cache.
      */
     override suspend fun loadPage(page: ReaderPage) {
-        withContext(Dispatchers.IO) {
+        asked += page.index
+        withContext(dispatcher) {
             requeueIfNeeded(page)
             awaitOpenedPage()
-            launchLoadOnce(page)
+            val job = launchLoadOnce(page)
+            if (!isBeingRead()) {
+                // Loaded ahead, it may have stopped just before it was asked for
+                job?.join()
+                if (page.status is Page.State.Queue && !isBeingRead()) launchLoadOnce(page)
+            }
         }
     }
 
@@ -124,17 +139,44 @@ internal class HttpPageLoader(
         // Not removed: a cancelled download keeps its page's status until it ends, so a new one queues behind it
         downloadJobs.filterKeys { it !in nearest }.values.forEach { it.cancel() }
 
-        planJob = scope.launch {
-            awaitOpenedPage()
-            val running = downloadJobs.values.filterTo(mutableSetOf()) { !it.isCancelled }
-            for (page in order) {
-                // Left for another chapter, which gets the bandwidth
-                if (!isBeingRead()) break
-                while (running.size >= PARALLEL_PAGES) {
-                    select { running.forEach { job -> job.onJoin { running -= job } } }
-                }
-                launchLoadOnce(page)?.let { running += it }
+        // Until he leaves for another chapter, which gets the bandwidth
+        planJob = plan(order, isBeingRead)
+    }
+
+    /**
+     * Loads the start of the chapter while the one before it is still read, its first page alone as when it's opened. The
+     * rest waits for [loadAround].
+     */
+    fun loadStart(): Unit = synchronized(planLock) {
+        if (isBeingRead() || hasFailedAhead || !canLoadAhead()) return
+        planJob?.cancel()
+        val pages = chapter.pages.orEmpty().take(START_PAGES)
+        selectedIndex = 0
+        openedIndex = 0
+        launchLoadOnce(pages.first())
+        planJob = plan(pages) { canLoadAhead() && !hasFailedAhead }
+    }
+
+    /** Stops [loadStart], as pages of the chapter being read are missing again. */
+    fun stopStart(): Unit = synchronized(planLock) {
+        if (isBeingRead()) return
+        planJob?.cancel()
+        downloadJobs.filterKeys { it !in asked }.values.forEach { it.cancel() }
+    }
+
+    private fun plan(pages: List<ReaderPage>, goesOn: () -> Boolean) = scope.launch {
+        awaitOpenedPage()
+        val running = downloadJobs.values.filterTo(mutableSetOf()) { !it.isCancelled }
+        for (page in pages) {
+            while (running.size >= PARALLEL_PAGES) {
+                select { running.forEach { job -> job.onJoin { running -= job } } }
             }
+            if (!goesOn()) break
+            synchronized(planLock) {
+                // A newer plan may have cancelled this one just now, which a wait that is over doesn't notice
+                ensureActive()
+                launchLoadOnce(page)
+            }?.let { running += it }
         }
     }
 
@@ -292,7 +334,9 @@ internal class HttpPageLoader(
                 currentCoroutineContext().ensureActive()
                 throw e
             }
-            page.status = Page.State.Error(e)
+            val isRead = isBeingRead()
+            if (!isRead) hasFailedAhead = true
+            page.status = if (isRead || page.index in asked) Page.State.Error(e) else Page.State.Queue
         }
     }
 }
@@ -300,3 +344,6 @@ internal class HttpPageLoader(
 private const val LIMITED_PAGES_AHEAD = 4
 private const val PARALLEL_PAGES = 5
 private const val NEAREST_PAGES = 12
+
+/** Of the next chapter. Fewer than [NEAREST_PAGES], or opening it would drop some of them. */
+private const val START_PAGES = 10

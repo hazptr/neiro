@@ -563,8 +563,8 @@ class ReaderViewModel(
      * pages being read. Skipped when loading ahead isn't allowed on this network.
      */
     private fun preloadNextChapterAfter(chapters: ViewerChapters) {
-        val nextChapter = chapters.nextChapter ?: return
         nextChapterPreloadJob?.cancel()
+        val nextChapter = chapters.nextChapter ?: return
         nextChapterPreloadJob = viewModelScope.launch(Dispatchers.IO) {
             if (!canLoadAhead()) return@launch
             val current = chapters.currChapter
@@ -575,6 +575,7 @@ class ReaderViewModel(
                 }
             }
             preload(nextChapter)
+            neiro.reader.loadStartOf(nextChapter, after = current)
         }
     }
 
