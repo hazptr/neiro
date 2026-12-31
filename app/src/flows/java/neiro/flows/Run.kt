@@ -66,6 +66,8 @@ object Run {
 
     private fun start(name: String, part: Int, folder: File, log: File): Int = ProcessBuilder(
         "java", "-Xmx1500m", "-XX:TieredStopAtLevel=1", "--enable-native-access=ALL-UNNAMED",
+        // Robolectric reads pictures from files through it
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
         // All waits stand on the main thread, see AppClock
         "-Dkotlinx.coroutines.main.delay=true",
         // No other site can be found

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -29,6 +30,8 @@ import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import okio.Buffer
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -39,6 +42,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.ImageIO
 import javax.net.SocketFactory
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
@@ -47,7 +51,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]:
  * how far it is read on the user's lists from the start. [readAgo]: when the user last read it. [started] and [finished]:
- * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source.
+ * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source. [told]: what a
+ * site says of it besides, by the site.
  */
 class Comic(
     val title: String,
@@ -61,7 +66,11 @@ class Comic(
     val started: String? = null,
     val finished: String? = null,
     val banner: String? = null,
+    val told: Map<String, Told> = emptyMap(),
 )
+
+/** What a site says of a comic, its cover so many pixels wide. */
+class Told(val author: String, val tags: List<String>, val summary: String, val cover: Int)
 
 /**
  * All the web there is: MangaBaka, AniList, MyAnimeList and the source's pages, one server for them. The app's own
@@ -214,27 +223,64 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
 
     private fun page(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
+        path.substringAfter("/covers/", "").toIntOrNull()?.let { return cover(it) }
         val code = if (broken.any { path.startsWith("$it/") }) 404 else 200
         asked += Asked(SHELF, path, now, code)
         return MockResponse.Builder().code(code).addHeader("Content-Type", "image/png")
             .body(Buffer().write(PAGE)).build()
     }
 
+    private fun cover(width: Int): MockResponse {
+        val bytes = ByteArrayOutputStream()
+        val _ = ImageIO.write(BufferedImage(width, width * 3 / 2, BufferedImage.TYPE_INT_RGB), "png", bytes)
+        return MockResponse.Builder().addHeader("Content-Type", "image/png")
+            .body(Buffer().write(bytes.toByteArray())).build()
+    }
+
+    private fun coverOf(told: Told) = "https://$SHELF/covers/${told.cover}"
+
+    /** What it says of one series, by its own number or the one on [ANILIST]. */
     private fun mangaBaka(request: RecordedRequest): JsonElement? {
-        if (!request.url.encodedPath.endsWith("/series/search")) return null
+        val path = request.url.pathSegments
+        if ("source" in path) {
+            val comic = comics.find { "${it.anilist}" == path.last() && "anilist" in path } ?: return null
+            return buildJsonObject {
+                putJsonObject("data") { putJsonArray("series") { val _ = addJsonObject { entry(comic) } } }
+            }
+        }
+        if (path.last() == "search") return found(request)
+        val comic = comics.find { "${it.id}" == path.last() } ?: return null
+        return buildJsonObject { putJsonObject("data") { entry(comic) } }
+    }
+
+    private fun JsonObjectBuilder.entry(comic: Comic) {
+        put("id", comic.id)
+        put("type", "manga")
+        put("title", comic.title)
+        putJsonObject("source") {
+            putJsonObject("anilist") { put("id", comic.anilist) }
+            putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
+        }
+        val told = comic.told[MANGABAKA] ?: return
+        putJsonArray("authors") { add(told.author) }
+        put("description", told.summary)
+        putJsonArray("tags_v2") {
+            told.tags.forEach { tag ->
+                addJsonObject {
+                    put("name", tag)
+                    put("is_genre", true)
+                }
+            }
+        }
+        putJsonObject("cover") { putJsonObject("raw") { put("url", coverOf(told)) } }
+    }
+
+    private fun found(request: RecordedRequest): JsonElement {
         val words = request.url.queryParameter("q").orEmpty()
         return buildJsonObject {
             putJsonArray("data") {
                 comics.filter { it.title.contains(words, ignoreCase = true) }.forEach { comic ->
-                    addJsonObject {
-                        put("id", comic.id)
-                        put("type", "manga")
-                        put("title", comic.title)
-                        putJsonObject("source") {
-                            putJsonObject("anilist") { put("id", comic.anilist) }
-                            putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
-                        }
-                    }
+                    addJsonObject { entry(comic) }
                 }
             }
         }
@@ -262,6 +308,10 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val data: JsonObjectBuilder.() -> Unit = when (body.getValue("operationName").jsonPrimitive.contentOrNull) {
             "AniListGetMangaDetails" -> {
                 { page("media", comics.filter { it.anilist == number("manga_id") }.map(::media)) }
+            }
+
+            "NeiroAniListDetails" -> {
+                { page("media", comics.filter { it.anilist == number("id") }.map(::details)) }
             }
 
             "AniListGetLibManga" -> {
@@ -309,6 +359,25 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         put("averageScore", JsonNull)
     }
 
+    private fun details(comic: Comic) = buildJsonObject {
+        val told = comic.told[ANILIST]
+        put("__typename", "Media")
+        putJsonObject("title") { put("userPreferred", comic.title) }
+        put("status", "FINISHED")
+        put("description", told?.summary)
+        putJsonObject("coverImage") { put("extraLarge", told?.let(::coverOf)) }
+        putJsonArray("genres") { told?.tags.orEmpty().forEach { add(it) } }
+        put("averageScore", 81)
+        putJsonObject("staff") {
+            putJsonArray("edges") {
+                addJsonObject {
+                    put("role", "Story & Art")
+                    putJsonObject("node") { putJsonObject("name") { put("userPreferred", told?.author) } }
+                }
+            }
+        }
+    }
+
     private fun listed(entry: Sent) = buildJsonObject {
         put("id", entry.id)
         put("status", entry.status)
@@ -346,7 +415,10 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             put("id", comic.myanimelist)
             put("title", comic.title)
             put("num_chapters", comic.chapters)
-            put("main_picture", JsonNull)
+            val told = comic.told[MYANIMELIST]
+            put("main_picture", told?.let { buildJsonObject { put("large", coverOf(it)) } } ?: JsonNull)
+            if (told != null) put("synopsis", told.summary)
+            putJsonArray("genres") { told?.tags.orEmpty().forEach { addJsonObject { put("name", it) } } }
             put("status", "currently_publishing")
             put("media_type", "manga")
             put("start_date", JsonNull)
