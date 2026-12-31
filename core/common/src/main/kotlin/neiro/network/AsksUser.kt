@@ -15,22 +15,32 @@ import kotlin.time.TimeSource
 
 /**
  * Something the user does and looks at, like a page he opened. Only requests made in its [context] may ask him to pass a
- * site's check: any other one fails there. Once a check wasn't passed, nothing of the same asks him again.
+ * site's check: any other one fails there. Once a check wasn't passed, nothing of the same asks him again. Nor does what
+ * he hasn't [seen] yet, like a chapter loaded ahead.
  */
-class AsksUser {
+class AsksUser(@Volatile private var isSeen: Boolean = true) {
 
     @Volatile
     var isTurnedDown = false
         private set
 
+    val mayAsk: Boolean get() = isSeen && !isTurnedDown
+
     val context: CoroutineContext get() = here.asContextElement(this)
 
     fun turnDown() {
-        isTurnedDown = true
+        // Not before he could
+        isTurnedDown = isSeen
     }
 
-    /** He wants it once more. */
+    /** He has come to it. What he turned down stays so. */
+    fun seen() {
+        isSeen = true
+    }
+
+    /** He opens it, or wants it once more. */
     fun again() {
+        isSeen = true
         isTurnedDown = false
     }
 

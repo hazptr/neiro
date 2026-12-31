@@ -29,6 +29,9 @@ data class ReaderChapter(private val loadedChapter: Chapter) {
 
     var requestedPage: Int = 0
 
+    /** Neiro: its pages may ask the user for a site's check once he is at this chapter, not while it's loaded ahead. */
+    val asker = neiro.network.AsksUser(isSeen = false)
+
     private var references = 0
 
     fun update(transform: (Chapter) -> Chapter) {

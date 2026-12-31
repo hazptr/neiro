@@ -461,8 +461,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
     check that wasn't passed. Unmarked requests (updates, downloads, scans, covers) fail as before. `followAsker()` in
     `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
     `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
-    `neiro.track.SeriesTracking`, and the reader: `ReaderViewModel.asker` goes through `ChapterLoader` to `HttpPageLoader`,
-    `again()` on another chapter or Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s).
+    `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
+    `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
+    (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
+    is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
   - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of `latch.await` (ends with the request, and OkHttp's time
     limit stands still), `turnDown` when it wasn't passed, and a WebView without isolated worlds isn't put in the queue.
     A check he was shown gets no toast about an outdated WebView (`isUnseen`): what he did says that it failed.

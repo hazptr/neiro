@@ -325,9 +325,6 @@ class ReaderViewModel(
             .map(::ReaderChapter)
     }
 
-    /** Neiro: a site's check turned down isn't shown again for the pages after it, but for another chapter or Retry. */
-    val asker = neiro.network.AsksUser()
-
     private var incognitoMode: Boolean = false
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
@@ -405,7 +402,6 @@ class ReaderViewModel(
                     manga,
                     source,
                     streamsPages = basePreferences.highQualityRenderer::get,
-                    asker = asker,
                 )
 
                 chapterList = loadChapterList()
@@ -428,7 +424,7 @@ class ReaderViewModel(
         loader: ChapterLoader,
         chapter: ReaderChapter,
     ): ViewerChapters {
-        asker.again()
+        chapter.asker.again()
         loader.loadChapter(chapter)
         neiroFirstOpening.opened(
             manga = manga!!,
@@ -531,7 +527,7 @@ class ReaderViewModel(
                 val chapter = list.first { it.chapter.id == chapterId }
                 chapter.ref()
                 loading = chapter
-                asker.again()
+                chapter.asker.again()
                 loader.loadChapter(chapter)
                 val opensAt = page(chapter.pages!!.size)
                 chapter.requestedPage = opensAt
@@ -654,6 +650,7 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
+        selectedChapter.asker.seen()
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed

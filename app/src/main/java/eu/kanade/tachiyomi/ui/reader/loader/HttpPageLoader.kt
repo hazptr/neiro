@@ -39,11 +39,7 @@ internal class HttpPageLoader(
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
-    /** The reader's, if it is made for that: its pages may ask for a check then. */
-    private val asker = neiro.network.AsksUser.here()
-    private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + (asker?.context ?: kotlin.coroutines.EmptyCoroutineContext),
-    )
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + chapter.asker.context)
     private val planLock = Any()
     private var planJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
@@ -163,7 +159,7 @@ internal class HttpPageLoader(
      * Retries a page. This method is only called from user interaction on the viewer.
      */
     override fun retryPage(page: ReaderPage) {
-        asker?.again()
+        chapter.asker.again()
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }

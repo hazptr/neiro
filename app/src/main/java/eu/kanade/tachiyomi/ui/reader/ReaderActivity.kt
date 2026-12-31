@@ -966,9 +966,10 @@ class ReaderActivity : BaseActivity() {
         viewModel.onPageSelected(page, selectMusic)
     }
 
-    /** Called from the viewer when a chapter transition is selected instead of a page. */
-    fun onTransitionSelected() {
+    /** Called from the viewer when the transition [to] a chapter is selected instead of a page. */
+    fun onTransitionSelected(vararg to: ReaderChapter?) {
         viewModel.bgm.onChapterEnd()
+        to.forEach { it?.asker?.seen() }
     }
 
     /** Called from the viewer when the music of [page] is to play, for the long strip, which selects it apart. */
@@ -994,7 +995,7 @@ class ReaderActivity : BaseActivity() {
 
     /** Neiro: [requestPreloadChapter] as the user asks for it, who may be shown a site's check again. */
     fun retryChapter(chapter: ReaderChapter) {
-        viewModel.asker.again()
+        chapter.asker.again()
         requestPreloadChapter(chapter)
     }
 

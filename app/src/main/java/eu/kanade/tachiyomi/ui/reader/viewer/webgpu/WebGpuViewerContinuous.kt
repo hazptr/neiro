@@ -166,7 +166,12 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
             readThrough is TransitionPage -> topPage?.takeIf { it.chapter == readThrough.nextChapter }
             else -> (readerPageFor(readThrough) ?: topPage)?.takeIf { it.chapter == topPage?.chapter }
         }
-        scope.launch { if (page != null) activity.onMusicPageSelected(page) else activity.onTransitionSelected() }
+        // Read through downwards, or at the top of the screen on the way up
+        val next = (readThrough as? TransitionPage)?.nextChapter
+        val previous = (top as? ViewerTransitionPage)?.prevChapter
+        scope.launch {
+            if (page != null) activity.onMusicPageSelected(page) else onTransitionSelected(previous, next)
+        }
     }
 
     private fun readerPageFor(imagePage: ImagePage): ReaderPage? {

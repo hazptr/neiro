@@ -35,7 +35,7 @@ class CloudflareChallengeQueue(
     }
 
     /** Whether a check would be shown to the user for [asker]. */
-    fun canAsk(asker: AsksUser?): Boolean = asker != null && !asker.isTurnedDown &&
+    fun canAsk(asker: AsksUser?): Boolean = asker?.mayAsk == true &&
         preferences.showCloudflareChallenges.get() && _challenges.subscriptionCount.value > 0
 
     /** The user doesn't want [challenge], nor what else the same waits for. */

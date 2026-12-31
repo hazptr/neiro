@@ -2105,7 +2105,7 @@ open class WebGpuViewer(
                         if (settledPage != null) {
                             activity.onPageSelected(settledPage.page)
                         } else {
-                            activity.onTransitionSelected()
+                            onTransitionSelected(settled.prevChapter, settled.nextChapter)
                         }
                     }
                     preloadPages(settled)
@@ -2134,6 +2134,12 @@ open class WebGpuViewer(
         moveToPage(getSpreadAnchor(getPage(page)))
     }
 
+    /** He may be asked for a site's check now, so [chapters] whose pages couldn't be listed ahead are tried again. */
+    protected fun onTransitionSelected(vararg chapters: ReaderChapter?) {
+        activity.onTransitionSelected(*chapters)
+        chapters.forEach { if (it?.state is ReaderChapter.State.Error) activity.requestPreloadChapter(it) }
+    }
+
     private fun moveToPage(newPage: ViewerPage) {
         val previousPage = currentPage
         // Before preloadPages below trims the cache - see [pinnedFromPage].
@@ -2143,7 +2149,11 @@ open class WebGpuViewer(
 
         currentPage = newPage
         val selectedPage = progressPage(newPage)
-        if (selectedPage != null) activity.onPageSelected(selectedPage.page) else activity.onTransitionSelected()
+        if (selectedPage != null) {
+            activity.onPageSelected(selectedPage.page)
+        } else {
+            onTransitionSelected(newPage.prevChapter, newPage.nextChapter)
+        }
         preloadPages(newPage)
 
         (newPage as? ViewerTransitionPage)?.let { ViewerTransitionPage ->
