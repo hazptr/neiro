@@ -10,7 +10,6 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.domain.ui.UiPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +30,10 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import kotlin.time.Instant
 
-/** Asks which chapter unclear files are, one after another, as long as the screen it is on. */
+/**
+ * Asks which chapter unclear files are, one after another, as long as the screen it is on. What the user does comes with
+ * the question it was meant for, and is nothing once another is asked: the old one is still seen as it goes.
+ */
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
@@ -57,8 +59,6 @@ class UnclearViewModel(
     private val mutableState = MutableStateFlow(State())
     internal val state: StateFlow<State> = mutableState.asStateFlow()
 
-    private var working: Job? = null
-
     init {
         viewModelScope.launch {
             HiddenSeries.hidden.collect { hidden ->
@@ -67,34 +67,39 @@ class UnclearViewModel(
         }
     }
 
-    internal fun ask(files: List<UnclearFile>) = work { next(UnclearRound(files)) }
+    internal fun ask(files: List<UnclearFile>) = work(asked = null) { next(UnclearRound(files)) }
 
-    internal fun give(choice: UnclearChoice) =
-        answer(UnclearAnswer.MATCHED) { series, file -> explorer.give(series, file, choice) }
+    internal fun give(asked: UnclearQuestion, choice: UnclearChoice) =
+        answer(asked, UnclearAnswer.MATCHED) { series, file -> explorer.give(series, file, choice) }
 
-    fun leave() = answer(UnclearAnswer.LEFT, explorer::leave)
+    internal fun leave(asked: UnclearQuestion) = answer(asked, UnclearAnswer.LEFT, explorer::leave)
 
-    fun delete() = answer(UnclearAnswer.DELETED) { series, file ->
+    internal fun delete(asked: UnclearQuestion) = answer(asked, UnclearAnswer.DELETED) { series, file ->
         explorer.delete(listOf(ExplorerSelection(series, listOf(file))), isQuiet = true)
     }
 
-    fun undo() = undo(state.value.round)
+    internal fun undo(asked: UnclearQuestion) = undo(asked, state.value.round)
 
     /** The rest is asked about another time. */
     fun close() = mutableState.update { State(isWorking = it.isWorking) }
 
-    private fun answer(answer: UnclearAnswer, store: suspend (ExplorerSeries, ExplorerChapter) -> Boolean) = work {
-        val (round, asked) = state.value
-        val (series, file) = round.file ?: return@work
+    private fun answer(
+        asked: UnclearQuestion,
+        answer: UnclearAnswer,
+        store: suspend (ExplorerSeries, ExplorerChapter) -> Boolean,
+    ) = work(asked) {
+        val round = state.value.round
+        val (series, file) = asked.file
         val isStored = store(series, file)
         // Closed meanwhile
         if (state.value.question !== asked) return@work
-        if (isStored) next(round.answered(answer)) else mutableState.update { it.copy(hasFailed = true) }
+        // What it was asked with may no longer be so
+        if (isStored) next(round.answered(answer)) else next(round, hasFailed = true)
     }
 
-    private fun undo(round: UnclearRound) = work {
+    /** [asked]: null once the round was over. */
+    private fun undo(asked: UnclearQuestion?, round: UnclearRound) = work(asked) {
         if (!round.canUndo) return@work
-        val asked = state.value.question
         val back = round.undone()
         val isStored = putBack(back) ?: return@work
         when {
@@ -113,18 +118,21 @@ class UnclearViewModel(
         return explorer.askAgain(series, file)
     }
 
-    /** One thing after another. What has begun is brought to its end, also when the screen goes. */
-    private fun work(block: suspend () -> Unit) {
-        if (working?.isActive == true) return
+    /** One thing after another, while [asked] is. What has begun is brought to its end, also when the screen goes. */
+    private fun work(asked: UnclearQuestion?, block: suspend () -> Unit) {
+        if (state.value.isWorking || state.value.question !== asked) return
         mutableState.update { it.copy(isWorking = true, hasFailed = false) }
-        working = viewModelScope.launch {
+        val _ = viewModelScope.launch {
             withContext(NonCancellable) { block() }
             mutableState.update { it.copy(isWorking = false) }
         }
     }
 
-    /** Asks about the file [from] is at, or the first after it that still may be a chapter; without any it is over. */
-    private suspend fun next(from: UnclearRound) {
+    /**
+     * Asks about the file [from] is at, or the first after it that is still unclear; without any it is over. [hasFailed]:
+     * the answer to it wasn't stored.
+     */
+    private suspend fun next(from: UnclearRound, hasFailed: Boolean = false) {
         val before = state.value.question
         var round = from
         while (true) {
@@ -141,17 +149,21 @@ class UnclearViewModel(
 
                 question == null -> round = round.skipped()
 
-                else -> return mutableState.update { it.copy(round = round, question = question) }
+                else -> return mutableState.update {
+                    it.copy(round = round, question = question, hasFailed = hasFailed && round === from)
+                }
             }
         }
         close()
         say(round)
     }
 
+    /** Null once [file] isn't unclear any more. Without a chapter it could be, it can still be left or deleted. */
     private suspend fun question(file: UnclearFile, hidden: Set<Long>): UnclearQuestion? =
         withContext(Dispatchers.Default) {
             val (series, chapter) = file
-            val choices = explorer.choices(series, chapter, hidden).ifEmpty { return@withContext null }
+            if (!explorer.isUnclear(series, chapter)) return@withContext null
+            val choices = explorer.choices(series, chapter, hidden)
             val dates = choices.associateWith { it.chapter.dateUpload?.let(::date) }
             val titles = ChoiceTitle.of(choices, dates::get)
             val hasNames = choices.distinctBy { it.chapter.name }.size > 1
@@ -164,7 +176,7 @@ class UnclearViewModel(
                         title = title,
                         name = choice.chapter.name.takeIf { hasNames && title !is ChoiceTitle.Name },
                         date = dates[choice],
-                        pages = pages.of(choice, series),
+                        pages = pages.of(choice, isOneOfMany = choices.size > FEW),
                     )
                 },
             )
@@ -185,11 +197,14 @@ class UnclearViewModel(
             context.counted(MR.plurals.neiro_unclear_deleted, round.count(UnclearAnswer.DELETED)),
         ).dotted().ifEmpty { return }
         val undo = MigrationMessage.Action(context.stringResource(MR.strings.neiro_action_undo)) {
-            if (viewModelScope.isActive) undo(round) else explorer.start { putBack(round.undone()) }
+            if (viewModelScope.isActive) undo(asked = null, round) else explorer.start { putBack(round.undone()) }
         }
         val _ = messages.messages.trySend(MigrationMessage(text, undo.takeIf { round.canUndo }))
     }
 }
+
+/** Chapters that are mostly all on screen at once. */
+private const val FEW = 6
 
 /** Whether it shows anything of the series [hidden]. */
 private fun UnclearQuestion.isOf(hidden: Set<Long>): Boolean =

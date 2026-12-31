@@ -14,19 +14,27 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.data.cache.ChapterCache
 import neiro.downloads.FilePages
 import neiro.downloads.PageThumb
+import neiro.live.isSold
 import neiro.migration.DownloadFiles
 import neiro.network.Connection
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.source.service.SourceManager
 import java.io.IOException
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /** One file asked about: its series and itself, its pages, and the chapters it may be with theirs. */
@@ -45,10 +53,12 @@ internal class UnclearQuestion(val file: UnclearFile, val pages: ShownPages, val
     fun shown(page: Int): Int = page.coerceAtMost(pages.count ?: page).coerceAtLeast(1)
 }
 
-/** The page of a file or chapter that is shown. It loads while [follow] runs. */
+/** The page of a file or chapter that is shown. It loads while [follow] runs, and has no picture after that. */
 @Stable
 internal class ShownPages(
     private val reader: Reader?,
+    /** How long it is to stay on screen before it loads. */
+    private val rest: Duration = Duration.ZERO,
     /** For pages from a site: what tells whether the connection is to blame. */
     private val connect: () -> Connection? = { null },
 ) {
@@ -86,7 +96,8 @@ internal class ShownPages(
     val hasFailed: Boolean get() = picture is Picture.Failed
     val canRetry: Boolean get() = hasFailed && reader != null
 
-    private val loaded = HashMap<Int, ImageBitmap>()
+    /** The last pages shown, for a way back without waiting. */
+    private val loaded = LinkedHashMap<Int, ImageBitmap>()
 
     fun retry() {
         if (!canRetry) return
@@ -97,20 +108,27 @@ internal class ShownPages(
     /** Shows the page [pages] says last, the first being 1. */
     suspend fun follow(pages: Flow<Int>) {
         val reader = reader ?: return
-        if (count == null) load { count = reader.open() }
-        val count = count ?: return
-        pages.collectLatest { page ->
-            loaded[page]?.let {
-                picture = Picture.Shown(it)
-                return@collectLatest
+        try {
+            delay(rest)
+            if (count == null) load { count = reader.open() }
+            val count = count ?: return
+            pages.collectLatest { page ->
+                loaded[page]?.let {
+                    picture = Picture.Shown(it)
+                    return@collectLatest
+                }
+                picture = Picture.None
+                if (page > count) return@collectLatest
+                load {
+                    val image = reader.page(page - 1) ?: throw IOException("No picture")
+                    if (loaded.size == KEPT) loaded.remove(loaded.keys.first())
+                    loaded[page] = image
+                    picture = Picture.Shown(image)
+                }
             }
-            picture = Picture.None
-            if (page > count) return@collectLatest
-            load {
-                val image = reader.page(page - 1) ?: throw IOException("No picture")
-                loaded[page] = image
-                picture = Picture.Shown(image)
-            }
+        } finally {
+            loaded.clear()
+            if (picture is Picture.Shown) picture = Picture.None
         }
     }
 
@@ -128,6 +146,10 @@ internal class ShownPages(
             isLoading = false
         }
     }
+
+    private companion object {
+        const val KEPT = 3
+    }
 }
 
 /** Finds the pages of unclear files and of the chapters they may be. */
@@ -141,48 +163,72 @@ class UnclearPages(
 ) {
     private val width = (PICTURE_WIDTH * context.resources.displayMetrics.density).toInt()
 
-    internal fun of(file: UnclearFile): ShownPages = ShownPages(FileReader(file.first, file.second.file))
+    /** A few pages at a time are asked for at the sources. */
+    private val asking = Semaphore(3)
 
-    /** Of a chapter that [series] has a file of, that one's; else the source's, if it is still there. */
-    internal suspend fun of(choice: UnclearChoice, series: ExplorerSeries): ShownPages {
-        val own = series.chapters.takeIf { choice.isDownloaded }?.firstOrNull { it.chapter?.id == choice.chapter.id }
-        if (own != null) return ShownPages(FileReader(series, own.file))
-        val source = sourceManager.get(choice.manga.source) as? HttpSource ?: return ShownPages(null)
-        return ShownPages(SourceReader(source, choice)) { Connection(context) }
+    internal fun of(file: UnclearFile): ShownPages {
+        val (series, chapter) = file
+        return ShownPages(
+            FileReader {
+                val source = sourceManager.getOrStub(series.manga!!.source)
+                val folder = provider.findMangaDir(series.manga.title, source)?.let(files::listed).orEmpty()
+                (folder[chapter.file] ?: folder["${chapter.file}.cbz"])?.let { FilePages(context, it) }
+            },
+        )
     }
 
-    private inner class FileReader(private val series: ExplorerSeries, private val name: String) : ShownPages.Reader {
+    /**
+     * Of a downloaded chapter its file's; else the source's, if it is still there and the chapter isn't sold.
+     * [isOneOfMany]: they scroll by, and are only loaded where the list comes to rest.
+     */
+    internal suspend fun of(choice: UnclearChoice, isOneOfMany: Boolean): ShownPages {
+        val (manga, chapter) = choice
+        val rest = if (isOneOfMany) 300.milliseconds else Duration.ZERO
+        if (choice.isDownloaded) {
+            val find = FileReader {
+                val source = sourceManager.getOrStub(manga.source)
+                provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, source)
+                    ?.let { FilePages(context, it) }
+            }
+            return ShownPages(find, rest)
+        }
+        val source = sourceManager.get(manga.source) as? HttpSource
+        if (source == null || chapter.isSold(Clock.System.now())) return ShownPages(null)
+        return ShownPages(SourceReader(source, chapter), rest) { Connection(context) }
+    }
+
+    private inner class FileReader(private val find: suspend () -> FilePages?) : ShownPages.Reader {
         private var pages: FilePages? = null
-        override var date: Instant? = null
-            private set
+        override val date: Instant? get() = pages?.date
 
         override suspend fun open(): Int = withContext(Dispatchers.IO) {
-            val source = sourceManager.getOrStub(series.manga!!.source)
-            val folder = provider.findMangaDir(series.manga.title, source)?.let(files::listed).orEmpty()
-            val file = folder[name] ?: folder["$name.cbz"] ?: throw IOException("$name is gone")
-            date = file.lastModified().takeIf { it > 0 }?.let(Instant::fromEpochMilliseconds)
-            FilePages(context, file).also { pages = it }.count
+            val file = find() ?: throw IOException("The file is gone")
+            pages = file
+            file.count
         }
 
         override suspend fun page(at: Int): ImageBitmap? = withContext(Dispatchers.IO) { pages!!.page(at, width) }
     }
 
-    private inner class SourceReader(private val source: HttpSource, private val choice: UnclearChoice) :
+    private inner class SourceReader(private val source: HttpSource, private val chapter: Chapter) :
         ShownPages.Reader {
         private var pages = emptyList<Page>()
 
-        override suspend fun open(): Int = withContext(Dispatchers.IO) {
-            pages = cache.getPageList(choice.chapter) ?: source.getPageList(choice.chapter.toSChapter())
+        override suspend fun open(): Int = asked {
+            pages = cache.getPageList(chapter) ?: source.getPageList(chapter.toSChapter())
             if (pages.isEmpty()) throw IOException("No pages")
             pages.size
         }
 
-        override suspend fun page(at: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        override suspend fun page(at: Int): ImageBitmap? = asked {
             val page = pages[at]
             val url = page.imageUrl?.ifEmpty { null } ?: source.getImageUrl(page).also { page.imageUrl = it }
             val file = cache.getImageFile(url) ?: cache.putImage(url, source.getImage(page))
             file.inputStream().use { PageThumb.of(it, width) }
         }
+
+        private suspend fun <T> asked(block: suspend () -> T): T =
+            asking.withPermit { withContext(Dispatchers.IO) { block() } }
     }
 }
 

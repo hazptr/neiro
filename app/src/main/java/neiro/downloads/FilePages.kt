@@ -4,12 +4,15 @@ import android.content.Context
 import android.graphics.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.scale
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import mihon.core.archive.archiveReader
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.InputStream
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.Instant
 import ca.mpreg.imagedecoder.ImageDecoder as NativeImageDecoder
 
 /** The pages of the downloaded chapter [file], in the reader's order. Reads the storage, and throws when that fails. */
@@ -28,6 +31,8 @@ internal class FilePages(private val context: Context, private val file: UniFile
 
     val count: Int get() = pages.size
 
+    val date: Instant? = file.lastModified().takeIf { it > 0 }?.let(Instant::fromEpochMilliseconds)
+
     /** The top of page [at], for a picture [width] pixels wide; null without one, or when it is no picture. */
     fun page(at: Int, width: Int): ImageBitmap? {
         val (name, image) = pages.getOrNull(at) ?: return null
@@ -40,13 +45,16 @@ internal class FilePages(private val context: Context, private val file: UniFile
 
 /** Small pictures of pages. */
 internal object PageThumb {
-    /** The top of a page (a long strip's first screen), at least [width] pixels wide where it has them. */
+    /** The top of a page (a long strip's first screen), [width] pixels wide or less. */
     fun of(page: InputStream, width: Int): ImageBitmap? = NativeImageDecoder.open(page).use { decoder ->
         val whole = decoder.width
         val height = decoder.height
         if (whole <= 0 || height <= 0) return null
         var sample = 1
         while (whole / (sample * 2) >= width) sample *= 2
-        decoder.decodeToBitmap(Rect(0, 0, whole, min(height, whole * 3 / 2)), sample).asImageBitmap()
+        val top = decoder.decodeToBitmap(Rect(0, 0, whole, min(height, whole * 3 / 2)), sample)
+        // Many are in memory at once
+        val small = if (top.width > width) top.scale(width, max(1, top.height * width / top.width)) else top
+        small.asImageBitmap()
     }
 }

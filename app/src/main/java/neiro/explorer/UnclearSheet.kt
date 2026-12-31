@@ -1,5 +1,6 @@
 package neiro.explorer
 
+import android.os.SystemClock
 import android.text.format.Formatter
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -111,7 +113,7 @@ internal fun UnclearSheet(model: UnclearViewModel) {
             state = state,
             date = model::date,
             onPick = model::give,
-            onDelete = { isDeleting = true },
+            onDelete = { isDeleting = it === question },
             onLeave = model::leave,
             onUndo = model::undo,
         )
@@ -119,7 +121,7 @@ internal fun UnclearSheet(model: UnclearViewModel) {
     if (isDeleting) {
         DeleteDialog(question.file.second, onDismiss = { isDeleting = false }) {
             isDeleting = false
-            model.delete()
+            model.delete(question)
         }
     }
 }
@@ -142,17 +144,26 @@ private fun DeleteDialog(file: ExplorerChapter, onDismiss: () -> Unit, onDelete:
     )
 }
 
-/** A file's page over the same page of every chapter it may be; a tap on one is the answer. */
+/**
+ * A file's page over the same page of every chapter it may be; a tap on one is the answer. What is done says which
+ * question it was meant for: the last one can still be touched while the next takes its place.
+ */
 @Composable
 internal fun UnclearContent(
     state: UnclearViewModel.State,
     date: (Instant) -> String,
-    onPick: (UnclearChoice) -> Unit,
-    onDelete: () -> Unit,
-    onLeave: () -> Unit,
-    onUndo: () -> Unit,
+    onPick: (UnclearQuestion, UnclearChoice) -> Unit,
+    onDelete: (UnclearQuestion) -> Unit,
+    onLeave: (UnclearQuestion) -> Unit,
+    onUndo: (UnclearQuestion) -> Unit,
 ) {
     val question = state.question ?: return
+    // Everything is where it was for the last file: a second tap isn't one to the question that just came
+    val since = remember(question) { SystemClock.uptimeMillis() }
+    val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    fun ifSeen(act: () -> Unit) {
+        if (SystemClock.uptimeMillis() - since >= twice) act()
+    }
     // The first page is often a group's own, or the same cover each time
     var page by rememberSaveable { mutableIntStateOf(2) }
     val title = stringResource(MR.strings.neiro_unclear_which)
@@ -166,16 +177,20 @@ internal fun UnclearContent(
             .semantics { paneTitle = title },
     ) {
         if (isTablet) Spacer(Modifier.height(12.dp)) else MaterialHandle()
-        Head(title, state, onUndo)
+        Head(title, state) { ifSeen { onUndo(question) } }
         Crossfade(
             question,
             Modifier.weight(1f, fill = false),
             animationSpec = lookMotion.swap,
             label = "file",
         ) { shown ->
-            Question(shown, page, { page = it }, date, onPick)
+            Question(shown, page, { page = it }, date) { ifSeen { onPick(shown, it) } }
         }
-        Foot(isWorking = state.isWorking || question.isLoading(), onDelete, onLeave)
+        Foot(
+            isWorking = state.isWorking || question.isLoading(),
+            onDelete = { ifSeen { onDelete(question) } },
+            onLeave = { ifSeen { onLeave(question) } },
+        )
     }
 }
 

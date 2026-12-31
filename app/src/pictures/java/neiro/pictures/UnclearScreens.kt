@@ -126,7 +126,7 @@ private fun Asked(
             hasFailed = hasFailed,
         )
     }
-    UnclearContent(state, date = { "3/6/25" }, onPick = {}, onDelete = {}, onLeave = {}, onUndo = {})
+    UnclearContent(state, date = { "3/6/25" }, onPick = { _, _ -> }, onDelete = {}, onLeave = {}, onUndo = {})
 }
 
 private val drawn = Drawing(1, 18, Shelf.now)

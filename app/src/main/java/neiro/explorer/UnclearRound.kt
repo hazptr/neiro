@@ -33,7 +33,7 @@ internal data class UnclearRound(
 
     fun answered(answer: UnclearAnswer) = copy(at = at + 1, answers = answers + (at to answer))
 
-    /** No chapter is left that the file could be. */
+    /** The file isn't unclear any more. */
     fun skipped() = copy(at = at + 1)
 
     fun undone() = copy(at = answers.last().first, answers = answers.dropLast(1))
