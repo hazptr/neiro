@@ -4,7 +4,6 @@ import neiro.preview.isWebUrl
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
-import tachiyomi.domain.manga.model.MangaStatus
 
 /** One of a series' details that has a single value. */
 internal class OneField<T>(

@@ -118,6 +118,7 @@ internal fun EditDetailsContent(
         focus,
     )
     val title = stringResource(page.title)
+    val languages = rememberLanguages(draft.series, isNear = page.behind != null && page != EditPage.TAGS)
     val isTablet = isTabletUi()
     val most = if (isTablet) 720.dp else underClock()
 
@@ -164,9 +165,12 @@ internal fun EditDetailsContent(
                     listOf(MR.strings.name, MR.strings.neiro_edit_value),
                 ) { isWriting = it }
 
-                EditPage.ORIGINAL_LANGUAGE -> EditLanguagePage(form, OneField.OriginalLanguage) { isWriting = it }
+                EditPage.ORIGINAL_LANGUAGE -> EditLanguagePage(form, OneField.OriginalLanguage, languages) {
+                    isWriting =
+                        it
+                }
 
-                EditPage.LANGUAGE -> EditLanguagePage(form, OneField.Language) { isWriting = it }
+                EditPage.LANGUAGE -> EditLanguagePage(form, OneField.Language, languages) { isWriting = it }
             }
         }
         if (!page.isList && live == null && session.isEdited) {

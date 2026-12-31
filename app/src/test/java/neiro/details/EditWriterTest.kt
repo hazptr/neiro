@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
@@ -51,9 +52,8 @@ class EditWriterTest {
     fun `a pause stores what is typed`() = runBlocking<Unit> {
         series(1)
         writer.write(1, SeriesEdits(author = Edit("Me")))
-        kotlinx.coroutines.withTimeout(5_000) {
-            while (t.edits.edits().isEmpty()) kotlinx.coroutines.delay(20)
-        }
+        val stored = t.edits.observe(1).first { !it.edits.isEmpty }
+        stored.edits shouldBe SeriesEdits(author = Edit("Me"))
     }
 
     @Test

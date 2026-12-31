@@ -14,30 +14,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.awaitSuccess
 import neiro.look.AlertDialog
-import okhttp3.Call
-import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.IOException
-
-/** The picture at [link], for a series' own cover. Throws when there is none. */
-suspend fun Call.Factory.coverAt(
-    link: HttpUrl,
-    isImage: (ByteArray) -> Boolean = { bytes -> ImageUtil.findImageType { bytes.inputStream() } != null },
-): ByteArray = newCall(GET(link, refererOf(link))).awaitSuccess().use { response ->
-    val source = response.body.source()
-    if (source.request(MOST_BYTES + 1)) throw IOException("Too large")
-    source.readByteArray().also { if (!isImage(it)) throw IOException("Not an image") }
-}
-
-/** Many sites give their pictures only to pages of their own. */
-private fun refererOf(link: HttpUrl) = Headers.headersOf("Referer", "${link.scheme}://${link.host}/")
 
 /** Asks for the link of a cover, or what else [title] says. */
 @Composable
@@ -78,6 +59,3 @@ fun CoverLinkDialog(
     )
     LaunchedEffect(focus) { focus.requestFocus() }
 }
-
-/** More than any cover has. */
-private const val MOST_BYTES = 32L * 1024 * 1024

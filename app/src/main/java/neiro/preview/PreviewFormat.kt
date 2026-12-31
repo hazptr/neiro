@@ -3,7 +3,6 @@ package neiro.preview
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.CompactDecimalFormat.CompactStyle
 import android.icu.text.DisplayContext
-import android.icu.text.LocaleDisplayNames
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.RelativeDateTimeFormatter.Direction
 import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
@@ -67,15 +66,3 @@ internal fun timeUntil(at: Long, now: Long, locale: Locale): String {
 /** [count] shortened for [locale], e.g. `1.2K` or `3.4M`. */
 internal fun compactCount(count: Long, locale: Locale): String =
     CompactDecimalFormat.getInstance(locale, CompactStyle.SHORT).format(count)
-
-/**
- * `Latin American Spanish` for `es-419`, `Simplified Chinese` for `zh-Hans`: CLDR's dialect name in [locale]'s
- * language, else the language with its script or region in brackets; the tag itself when ICU doesn't know it.
- */
-internal fun languageName(tag: String, locale: Locale): String = LocaleDisplayNames.getInstance(
-    ULocale.forLocale(locale),
-    DisplayContext.DIALECT_NAMES,
-    DisplayContext.CAPITALIZATION_FOR_STANDALONE,
-).localeDisplayName(Locale.forLanguageTag(tag))
-    .takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
-    ?: tag

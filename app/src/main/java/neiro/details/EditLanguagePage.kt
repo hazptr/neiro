@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,20 +21,32 @@ import neiro.preview.appLocale
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** A language for [field]: the source's, none, or any other. */
+/** All the languages for a series, null until they are named, which takes a while. Begins once [isNear]. */
 @Composable
-internal fun EditLanguagePage(form: EditForm, field: OneField<String>, onWriting: (Boolean) -> Unit) = Column {
+internal fun rememberLanguages(series: EditedSeries, isNear: Boolean): List<EditLanguage>? {
     val locale = appLocale()
+    val its = listOf(OneField.OriginalLanguage, OneField.Language)
+        .flatMap { listOf(it.given(series.given), it.shown(series)) }.distinct()
+    var languages by remember { mutableStateOf<List<EditLanguage>?>(null) }
+    LaunchedEffect(locale, its, isNear) {
+        if (isNear) languages = withContext(Dispatchers.Default) { EditLanguage.all(locale, its) }
+    }
+    return languages
+}
+
+/** One of the [languages] for [field]: the source's, none, or any other. */
+@Composable
+internal fun EditLanguagePage(
+    form: EditForm,
+    field: OneField<String>,
+    languages: List<EditLanguage>?,
+    onWriting: (Boolean) -> Unit,
+) = Column {
     val given = field.given(form.series.given)
     val shown = field.shown(form.series)
-    val focus = LocalFocusManager.current
     var text by remember(form.session.id) { mutableStateOf("") }
-    var languages by remember { mutableStateOf<List<EditLanguage>?>(null) }
     val source = stringResource(MR.strings.neiro_chapters_source)
     val none = stringResource(MR.strings.none)
-    LaunchedEffect(locale, given, shown) {
-        languages = withContext(Dispatchers.Default) { EditLanguage.all(locale, listOf(given, shown)) }
-    }
 
     TopField(
         text = text,
