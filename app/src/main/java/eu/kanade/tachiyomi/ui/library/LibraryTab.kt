@@ -74,6 +74,7 @@ fun LibraryTab() {
         started
     }
 
+    val editor = neiro.details.rememberDetailsEditor()
     Scaffold(
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
@@ -122,6 +123,10 @@ fun LibraryTab() {
                     val selection = state.selection
                     viewModel.clearSelection()
                     navigator.push(MigrationConfigRoute(selection.toList()))
+                },
+                onEditDetailsClicked = {
+                    editor.open(state.selection.toList())
+                    viewModel.clearSelection()
                 },
             )
         },

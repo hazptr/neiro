@@ -3,6 +3,7 @@ package neiro.preview
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import neiro.details.details
 import neiro.downloads.KeptRow
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -59,6 +60,9 @@ class PreviewMetaTest {
         manga.shownTrackers shouldBe listOf(ExternalLink("AniList", "https://anilist.co/manga/30002"))
         manga.shownExtraInfo shouldBe listOf(ExtraInfo("Publisher", "P"), ExtraInfo("Year", "2001"))
         manga.copy(banner = "content://x").shownBanner shouldBe null
+        // A file is only the user's to give
+        manga.copy(source = 1, banner = "file:///x").shownBanner shouldBe null
+        manga.copy(banner = "file:///x", given = manga.details).shownBanner shouldBe "file:///x"
         manga.copy(banner = "https://example.test/Landing Page_BG.jpg").shownBanner shouldBe
             "https://example.test/Landing Page_BG.jpg"
         manga.copy(language = "not a tag").shownLanguage shouldBe null

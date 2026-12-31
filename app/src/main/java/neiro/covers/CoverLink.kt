@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import neiro.look.AlertDialog
@@ -38,15 +39,19 @@ suspend fun Call.Factory.coverAt(
 /** Many sites give their pictures only to pages of their own. */
 private fun refererOf(link: HttpUrl) = Headers.headersOf("Referer", "${link.scheme}://${link.host}/")
 
-/** Asks for the link of a cover. */
+/** Asks for the link of a cover, or what else [title] says. */
 @Composable
-fun CoverLinkDialog(onLink: (HttpUrl) -> Unit, onDismissRequest: () -> Unit) {
+fun CoverLinkDialog(
+    onLink: (HttpUrl) -> Unit,
+    title: StringResource = MR.strings.action_edit_cover,
+    onDismissRequest: () -> Unit,
+) {
     val state = rememberTextFieldState()
     val link = state.text.toString().trim().toHttpUrlOrNull()
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(stringResource(MR.strings.action_edit_cover)) },
+        title = { Text(stringResource(title)) },
         text = {
             OutlinedTextField(
                 state = state,

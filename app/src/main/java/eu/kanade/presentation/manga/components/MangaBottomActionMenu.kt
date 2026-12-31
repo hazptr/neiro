@@ -242,6 +242,7 @@ fun LibraryBottomActionMenu(
     onDownloadClicked: ((DownloadAction) -> Unit)?,
     onDeleteClicked: () -> Unit,
     onMigrateClicked: () -> Unit,
+    onEditDetailsClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val own = neiro.selection.seriesActions(
@@ -253,6 +254,7 @@ fun LibraryBottomActionMenu(
         onDownloadClicked,
         onDeleteClicked,
         onMigrateClicked,
+        onEditDetailsClicked,
     )
     if (own) return
     AnimatedVisibility(

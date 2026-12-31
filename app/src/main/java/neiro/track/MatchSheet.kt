@@ -138,7 +138,6 @@ fun MatchScreen(route: TrackerSearchRoute, onDone: () -> Unit) {
  * Which entry [manga] is: what was found for its name, which can be changed, and a tap on one tracks it, on
  * [trackersOf] it. Without [onSearchOn] and [onNone] there is only the one tracker.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MatchContent(
     state: MatchList.State?,
@@ -165,12 +164,7 @@ internal fun MatchContent(
             )
             .semantics { paneTitle = title },
     ) {
-        // The other looks have theirs on every sheet
-        if (!isTablet && LocalLook.current == Look.MATERIAL) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                BottomSheetDefaults.DragHandle(Modifier.clearAndSetSemantics {})
-            }
-        }
+        if (!isTablet) MaterialHandle()
         Head(title, manga, Modifier.padding(top = if (isTablet) 20.dp else 4.dp))
         TitleField(state?.words ?: manga?.title.orEmpty(), onSearch)
         updateTransition(state to results, label = "results").Crossfade(
@@ -205,9 +199,19 @@ internal fun MatchContent(
     }
 }
 
+/** Material's handle of a phone's sheet. The other looks have theirs on every sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MaterialHandle() {
+    if (LocalLook.current != Look.MATERIAL) return
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BottomSheetDefaults.DragHandle(Modifier.clearAndSetSemantics {})
+    }
+}
+
 /** How high a sheet can be without going up under the clock, some of the page over it. */
 @Composable
-private fun underClock(): Dp {
+internal fun underClock(): Dp {
     val clock = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     return with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } - clock - SHEET_OVER
 }

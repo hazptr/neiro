@@ -5,6 +5,14 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 22
+### Added
+- Edit details: change a series' title, author, tags, summary, status, cover, banner and more, from the series' menu or About. Undo, or reset to the source's.
+- Edit details: select several series in the library to go through them one after another.
+
+### Changed
+- Cover menu: Delete is Reset now.
+
 ## Next 21
 ### Changed
 - Line look: a new logo with a smoother line, in the app icon, the launch, About and notifications.

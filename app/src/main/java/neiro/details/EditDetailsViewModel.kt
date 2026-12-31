@@ -1,0 +1,190 @@
+package neiro.details
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.binding
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import neiro.details.EditSession.Companion.with
+import neiro.library.HiddenSeries
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetFavorites
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+
+/** The editor of series' details, as long as the screen it is on. What it changes is stored at once. */
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+class EditDetailsViewModel(
+    private val context: Context,
+    private val store: SeriesEditStore,
+    private val writer: EditWriter,
+    private val pictures: SeriesPictures,
+    private val getFavorites: GetFavorites,
+    private val getManga: GetManga,
+    private val trackerManager: TrackerManager,
+) : ViewModel(),
+    EditActions {
+
+    /** The [session] of the series being edited, null for none. [tags]: those of the library, the most used first. */
+    internal data class State(val session: EditSession? = null, val tags: List<String> = emptyList())
+
+    private val mutableState = MutableStateFlow(State())
+    internal val state: StateFlow<State> = mutableState.asStateFlow()
+
+    private var opening: Job? = null
+
+    init {
+        viewModelScope.launch { follow() }
+        viewModelScope.launch {
+            HiddenSeries.hidden.collect { hidden ->
+                if (state.value.session?.ids.orEmpty().any { it in hidden }) close()
+            }
+        }
+    }
+
+    fun open(ids: List<Long>) {
+        if (ids.isEmpty() || opening?.isActive == true) return
+        opening = viewModelScope.launch {
+            val first = load(ids.first()) ?: return@launch
+            mutableState.update { it.copy(session = EditSession(ids).loaded(ids.first(), first)) }
+            launch { mutableState.update { it.copy(tags = tagsOfLibrary()) } }
+            loadNext()
+        }
+    }
+
+    override fun close() {
+        val _ = opening?.cancel()
+        if (state.value.session == null) return
+        mutableState.update { it.copy(session = null) }
+        writer.flush()
+        pictures.forgetReplaced()
+    }
+
+    override fun onCleared() = close()
+
+    /** The app may be gone soon. */
+    fun stopped() = writer.flush()
+
+    /** Stored after a pause, or with the next step. */
+    override fun typed(change: (EditedSeries) -> SeriesEdits) = change(isTyping = true) { it.typed(change) }
+    override fun picked(change: (EditedSeries) -> SeriesEdits) = change { it.picked(change) }
+    override fun done(change: (EditedSeries) -> SeriesEdits) = change { it.done(change) }
+    override fun left() = change { it.left() }
+    override fun undo() = change { it.undone() }
+    override fun reset() = change { it.reset() }
+    override fun resetCover() = change { session -> session.left().stepped(session.id) { it.copy(cover = null) } }
+
+    /** On to the next series. */
+    override fun next() {
+        val session = state.value.session ?: return
+        val next = session.ids.getOrNull(session.at + 1) ?: return
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            if (next !in session.drafts) keep(next, load(next) ?: return@launch)
+            // Pressed twice, or closed meanwhile
+            if (state.value.session?.at != session.at) return@launch
+            change { it.next() }
+            loadNext()
+        }
+    }
+
+    override fun setCover(from: PictureFrom) = take({
+        pictures.cover(from)
+    }) { draft, cover -> draft.copy(cover = cover, hadCover = true) }
+
+    override fun setBanner(from: PictureFrom) = take({ pictures.banner(from) }) { draft, banner ->
+        draft.with(OneField.Banner.set(draft.series, banner))
+    }
+
+    /** Gives the series that is shown now what [get] brings, also when it takes until another is or the editor is closed. */
+    private fun <T> take(get: suspend () -> T, give: (SeriesDraft, T) -> SeriesDraft) {
+        val id = state.value.session?.id ?: return
+        val _ = viewModelScope.launch {
+            withContext(NonCancellable) {
+                try {
+                    val picture = get()
+                    if (state.value.session?.drafts?.containsKey(id) == true) {
+                        change { session -> session.stepped(id) { give(it, picture) } }
+                    } else {
+                        load(id)?.let { store(id, it, give(it, picture)) }
+                        writer.flush()
+                    }
+                } catch (e: Exception) {
+                    logcat(LogPriority.WARN, e) { "A picture for a series didn't load" }
+                    context.toast(MR.strings.neiro_live_failed)
+                }
+            }
+        }
+    }
+
+    /** What stands after a field's name when its value is [edit]ed: whose it is. */
+    override fun nameOf(origin: Origin?): String? = origin?.key?.removePrefix("tracker:")?.toLongOrNull()
+        ?.let { trackerManager.get(it)?.name }
+
+    private fun change(isTyping: Boolean = false, change: (EditSession) -> EditSession) {
+        val before = state.value.session ?: return
+        val after = change(before)
+        mutableState.update { it.copy(session = after) }
+        after.drafts.forEach { (id, now) -> before.drafts[id]?.let { store(id, it, now) } }
+        if (!isTyping) writer.flush()
+    }
+
+    private fun store(id: Long, old: SeriesDraft, now: SeriesDraft) {
+        if (now.series.edits != old.series.edits) writer.write(id, now.series.edits)
+        if (now.cover != old.cover) pictures.setCover(id, now.cover)
+    }
+
+    private suspend fun load(id: Long): SeriesDraft? {
+        if (HiddenSeries.awaitIsHidden(id)) return null
+        writer.settle()
+        val source = getManga.await(id)?.asMangaCover() ?: return null
+        val cover = pictures.coverOf(id)
+        return SeriesDraft(store.observe(id).first(), source, cover, hadCover = cover != null)
+    }
+
+    /** So that Next doesn't wait. */
+    private suspend fun loadNext() {
+        val session = state.value.session ?: return
+        val next = session.ids.getOrNull(session.at + 1)?.takeIf { it !in session.drafts } ?: return
+        load(next)?.let { keep(next, it) }
+    }
+
+    private fun keep(id: Long, draft: SeriesDraft) = mutableState.update { state ->
+        state.copy(session = state.session?.let { if (id in it.drafts) it else it.loaded(id, draft) })
+    }
+
+    /** What the source of the series shown says from now on. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun follow() = state.map { it.session?.id }.distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) emptyFlow() else store.observe(id).map { id to it.given } }
+        .collect { (id, given) -> mutableState.update { it.copy(session = it.session?.given(id, given)) } }
+
+    private suspend fun tagsOfLibrary(): List<String> = withContext(Dispatchers.Default) {
+        getFavorites.await().flatMap { it.genre.orEmpty() }.map(String::trim).filter(String::isNotEmpty)
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+            .distinctBy(String::lowercase)
+    }
+}

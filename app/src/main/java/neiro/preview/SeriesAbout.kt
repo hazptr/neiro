@@ -51,6 +51,8 @@ import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Search
 import neiro.look.SuggestionChip
+import neiro.look.lookColors
+import neiro.story.Word
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.ExternalLink
@@ -120,6 +122,7 @@ internal fun SeriesAboutSheet(
     onTagSearch: (String) -> Unit,
     onCopyTag: (String) -> Unit,
     onDismissRequest: () -> Unit,
+    onEdit: (() -> Unit)?,
     head: @Composable () -> Unit,
     foot: @Composable () -> Unit,
 ) {
@@ -128,6 +131,9 @@ internal fun SeriesAboutSheet(
     TitledSheet(
         title = stringResource(MR.strings.preview_about),
         onDismissRequest = onDismissRequest,
+        action = onEdit?.let {
+            { Word(stringResource(MR.strings.action_edit), it, color = lookColors.accent) }
+        },
     ) {
         Column(
             modifier = Modifier

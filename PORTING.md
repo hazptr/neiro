@@ -290,6 +290,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `ChapterFilter`, `ChapterFilterDownloaded` and `SyncChaptersWithSource`. After a merge `scripts/check-boundaries` names those that are missing.
   - Backups: `BackupManga.neiroEdits` (proto 9600) through `neiro.details.SeriesEditBackup`, one line each at the end of
     `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get the store in their constructors.
+  - The editor: `EditDetailsSheet` on `EditDetailsViewModel`; `EditSession` has the steps, `EditWriter` stores what is typed once it pauses, is left or the
+    app is. Hooks: `rememberDetailsEditor()` in `ui/manga/MangaScreen.kt` and `LibraryTab`, `onEditDetailsClicked` in `presentation/manga/MangaScreen.kt`
+    and `LibraryBottomActionMenu`.
+  - Pictures (`SeriesPictures`): a cover is Mihon's custom cover. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
+    value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names.
 - **Series settings:** a series' own Neiro settings are rows of `neiro_series_setting`
   (`NeiroTables.SeriesSetting`), keyed by Mihon's
   `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and
@@ -1231,7 +1236,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SettingsReaderScreen` hides what the reader in use ignores (`isHighQuality`). Mihon's pull request 4195 does most of
   this its own way: once it's in, take that and keep the colors.
 - **Cover from a link, copy the cover:** `neiro.covers` (`CoverLink.kt`, `CopyCover.kt`). Hooks: `EditCoverAction.LINK`, the edit
-  menu in `MangaCoverDialog` (always opens now: File, Link, Delete), `MangaCoverViewModel.editCover(HttpUrl)` with
+  menu in `MangaCoverDialog` (always opens now: File, Link, and Reset for Mihon's Delete), `MangaCoverViewModel.editCover(HttpUrl)` with
   `network` in its constructor, and `CoverLinkDialog` after `MangaCoverDialog` in `ui/manga/MangaScreen.kt`.
 - **Back closes the keyboard first:** `neiro.ui.BackHidesKeyboard()`, one line after `MigrationHost` in `MainActivity`; a sheet with a
   search of its own is another window and needs its own (`FilterSheet`).

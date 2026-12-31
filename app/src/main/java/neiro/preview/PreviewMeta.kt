@@ -19,15 +19,16 @@ internal val Manga.shownAltTitles: List<String>
         .distinctBy(String::lowercase)
         .filterNot { it.equals(title, ignoreCase = true) }
 
-/** The banner, when it is a web URL. */
+/** The banner, when it is a web URL, or a file the user gave it. */
 internal val Manga.shownBanner: String?
-    get() = banner?.trim()?.takeIf(::isWebUrl)
+    get() = banner?.trim()?.takeIf { isWebUrl(it) || (bannerSource == NO_SOURCE && it.startsWith("file:")) }
 
 /** Whose client loads [shownBanner]: none's for one the user gave, which is on another site. */
 internal val Manga.bannerSource: Long
     get() = if (given.let { it == null || it.banner == banner }) source else NO_SOURCE
 
-private const val NO_SOURCE = -1L
+/** For a picture of the user's, which no source's client loads. */
+internal const val NO_SOURCE = -1L
 
 /** The source's links with a label and a web URL, one per URL. */
 internal val Manga.shownLinks: List<ExternalLink>

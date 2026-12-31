@@ -175,7 +175,7 @@ fun MangaCoverDialog(
                                     )
                                     if (isCustomCover) {
                                         DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_delete)) },
+                                            text = { Text(text = stringResource(MR.strings.action_reset)) },
                                             icon = MaterialSymbols.Rounded.Delete,
                                             onClick = {
                                                 onEditClick(EditCoverAction.DELETE)

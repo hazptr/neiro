@@ -60,6 +60,7 @@ class StoryActions(
     val onLibrary: () -> Unit,
     val onDownload: ((DownloadAction) -> Unit)?,
     val onCategories: (() -> Unit)?,
+    val onEdit: (() -> Unit)?,
     val onTracking: () -> Unit,
     val onWebView: (() -> Unit)?,
     val onCopyLink: (() -> Unit)?,

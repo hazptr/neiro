@@ -69,11 +69,19 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
         if (!edits.isEmpty) change(to) { own -> if (keepsOwn) own.or(edits) else edits.or(own) }
     }
 
-    /** The stored edits of [mangaIds], in the library or not, for a backup; without those that have none. */
+    /**
+     * The stored edits of [mangaIds], in the library or not, for a backup; without those that have none, and without a
+     * banner that is a file of this phone.
+     */
     suspend fun encoded(mangaIds: List<Long>): Map<Long, String> = db.query(
-        "SELECT manga_id, edits FROM $TABLE WHERE manga_id IN (SELECT value FROM json_each(?))",
+        "SELECT manga_id, iif(($BANNER) LIKE 'file:%', json_remove(edits, '$.banner'), edits) FROM $TABLE " +
+            "WHERE manga_id IN (SELECT value FROM json_each(?))",
         Json.encodeToString(mangaIds),
     ) { getLong(0)!! to getString(1)!! }.toMap()
+
+    /** The banners that are files of this phone. */
+    suspend fun bannerFiles(): Set<String> =
+        db.query("SELECT DISTINCT $BANNER FROM $TABLE WHERE ($BANNER) LIKE 'file:%'") { getString(0)!! }.toSet()
 
     /** Adds the [encoded] edits of a backup to the series [url] of [source]; what the user edited here stays. */
     suspend fun restore(source: Long, url: String, encoded: String) {
@@ -167,6 +175,7 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
 
     private companion object {
         const val TABLE = "neiro_series_edit"
+        const val BANNER = "CASE WHEN json_valid(edits) THEN json_extract(edits, '$.banner.value') END"
         const val OF_LIBRARY =
             "FROM $TABLE e JOIN manga m ON m.id = e.manga_id WHERE m.user_favorite_at IS NOT NULL"
     }

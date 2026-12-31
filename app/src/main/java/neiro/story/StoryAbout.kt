@@ -56,6 +56,7 @@ internal fun StoryAbout(story: Story, onDismissRequest: () -> Unit) {
         onTagSearch = { tag -> away { actions.onTag(tag) }() },
         onCopyTag = actions.onCopy,
         onDismissRequest = onDismissRequest,
+        onEdit = actions.onEdit?.let(::away),
         head = { Names(story, ::away) },
     ) {
         actions.onInterval?.let { onInterval ->

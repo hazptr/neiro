@@ -44,6 +44,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.UpIcon
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
+import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.EditNote
 import mihon.icons.materialsymbols.rounded.HourglassEmpty
 import mihon.icons.materialsymbols.rounded.Public
@@ -219,6 +220,9 @@ private fun menu(story: Story, beside: Boolean): List<AppBar.OverflowAction> {
                 MaterialSymbols.AutoMirroredRounded.Label,
                 it,
             )
+        },
+        actions.onEdit?.let {
+            AppBar.OverflowAction(stringResource(MR.strings.neiro_edit_details), MaterialSymbols.Rounded.Edit, it)
         },
         actions.onMigrate?.let {
             AppBar.OverflowAction(stringResource(MR.strings.action_migrate), MaterialSymbols.Rounded.SwapCalls, it)

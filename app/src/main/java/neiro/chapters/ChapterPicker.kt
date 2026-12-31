@@ -119,6 +119,7 @@ internal fun ChoiceRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     color: Color = Color.Unspecified,
+    maxLines: Int = 2,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +136,7 @@ internal fun ChoiceRow(
                 text = title,
                 color = color,
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {

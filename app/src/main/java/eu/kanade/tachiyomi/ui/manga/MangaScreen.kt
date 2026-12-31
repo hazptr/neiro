@@ -109,6 +109,7 @@ fun MangaScreen(
     }
 
     val chapterSheet = neiro.chapters.rememberChapterSheetModel(viewModel, chapterWork)
+    val editor = neiro.details.rememberDetailsEditor()
     MangaScreen(
         state = successState,
         snackbarHostState = viewModel.snackbarHostState,
@@ -165,6 +166,7 @@ fun MangaScreen(
         onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
         onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
         onEditCategoryClicked = viewModel::showChangeCategoryDialog.takeIf { successState.manga.favorite },
+        onEditDetailsClicked = { editor.open(listOf(successState.manga.id)) }.takeIf { successState.manga.favorite },
         onEditFetchIntervalClicked = viewModel::showSetFetchIntervalDialog.takeIf {
             successState.manga.favorite
         },

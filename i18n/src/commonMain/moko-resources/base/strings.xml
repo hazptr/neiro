@@ -679,6 +679,17 @@
     <string name="neiro_sheet_handle">Drag handle</string>
     <string name="neiro_sheet_expand">Expand</string>
     <string name="neiro_sheet_collapse">Collapse</string>
+    <string name="neiro_edit_details">Edit details</string>
+    <string name="neiro_edit_edited">Edited</string>
+    <string name="neiro_edit_from">from %1$s</string>
+    <string name="neiro_edit_reset_all">Reset all</string>
+    <string name="neiro_edit_next">Next</string>
+    <string name="neiro_edit_tags">Tags</string>
+    <string name="neiro_edit_banner">Banner</string>
+    <string name="neiro_edit_banner_link">Edit banner</string>
+    <string name="neiro_edit_info">Info</string>
+    <string name="neiro_edit_value">Value</string>
+    <string name="neiro_edit_votes">Votes</string>
     <string name="neiro_not_on_source">Not on source</string>
     <string name="neiro_not_on_source_delete_title">Delete %1$s?</string>
     <string name="neiro_not_on_source_delete_one">It will leave the list.</string>
