@@ -374,6 +374,8 @@ class AutoTracking(
             isInLibrary = manga.favorite,
             isPrivate = isPrivate,
             only = only,
+            isThoughHidden = finder.isHidden(manga),
+            accounts = finder.own().values.mapNotNull { one -> accountOf(one)?.let { one.id to it } }.toMap(),
         )
         lineUp(mapOf(manga.id to line.copy(expected = namedOf(manga, missing(manga, line)))))
     }
@@ -426,12 +428,22 @@ class AutoTracking(
     /** The trackers [manga] is to be put on as [line] says; by itself on none while that [is left to him][isLeftToHim]. */
     private suspend fun missing(manga: Manga, line: InLine): Map<MangaTracker, Tracker> {
         if (line.isByHand) {
-            return finder.missing(manga, isByHand = true).filterValues { line.only == null || it.id in line.only }
+            val to = wanted(manga, line)
+            return if (to.isEmpty()) to else finder.missing(manga, isByHand = true).filterKeys { it in to }
         }
         if (said.trackedOn().isEmpty() || isLeftToHim(manga.id, line)) return emptyMap()
         if (getChapters.await(manga.id).none { it.read }) return emptyMap()
         val not = pickedOn(manga.id) + turnedOff(manga.id)
         return finder.missing(manga).filterValues { it.id !in not }
+    }
+
+    /** The trackers [manga] may still go on as he had it tracked with [line]: he may have it in incognito since. */
+    private suspend fun wanted(manga: Manga, line: InLine): Map<MangaTracker, Tracker> {
+        if (!line.isThoughHidden && finder.isHidden(manga)) return emptyMap()
+        return finder.wanted(manga).filterValues { tracker ->
+            val account = line.accounts[tracker.id]
+            (line.only == null || tracker.id in line.only) && (account == null || account == accountOf(tracker))
+        }
     }
 
     /**
@@ -449,12 +461,15 @@ class AutoTracking(
         choices.now.value.to.off.ifEmpty { null }?.takeIf { store.wasReady(mangaId) }.orEmpty()
 
     /**
-     * Whether [manga] may still go on [tracker] by itself, as [line] says: the user may have unticked that, taken the
-     * series off, picked its entry there or asked to pick it since.
+     * Whether [manga] may still go on [tracker], as [line] says: the user may have unticked that, taken the series off,
+     * picked its entry there or asked to pick it since.
      */
-    private suspend fun isLeftToUs(manga: Manga, tracker: Tracker, line: InLine): Boolean =
+    private suspend fun isStillWanted(manga: Manga, tracker: Tracker, line: InLine): Boolean = if (line.isByHand) {
+        tracker in wanted(manga, line).values
+    } else {
         tracker.id in said.trackedOn() && tracker.id !in pickedOn(manga.id) + turnedOff(manga.id) &&
             tracker in finder.open(manga).values && !isLeftToHim(manga.id, line)
+    }
 
     // The work
 
@@ -603,7 +618,7 @@ class AutoTracking(
         val isPrivate =
             given.isPrivate || (!given.isByHand && choices.now.value.to.isPrivate && store.wasReady(manga.id))
         val line = given.copy(isPrivate = isPrivate)
-        val followed = track(manga, line, { isWanted() && (line.isByHand || isLeftToUs(manga, it, line)) }, asks)
+        val followed = track(manga, line, { isWanted() && isStillWanted(manga, it, line) }, asks)
         if (!followed.isDone) return followed
         // One that isn't to be tracked any more, as in incognito, hasn't failed
         val hasFailed = !finder.isTracked(manga) && missing(manga, line).isNotEmpty()
@@ -741,27 +756,43 @@ class AutoTracking(
     private suspend fun link(mangaId: Long, pick: Pick): Boolean {
         val tracker = finder.loggedIn(pick.trackerId)
         val manga = getManga.await(mangaId)?.takeIf { it.favorite || !pick.isInLibrary }
+        var barred: Barred? = null
         val link = when {
             // Nothing to link any more
             manga == null -> Link.Made
 
             tracker == null -> Link.Refused(Refusal.LoggedOut)
 
-            // He is somebody else there by now: on that list only what he says again
-            pick.account != null && pick.account != accountOf(tracker) -> {
-                if (pick.isKept) store.offer(mangaId, tracker.id, Clock.System.now().toEpochMilliseconds())
-                Link.Unwanted
+            else -> {
+                barred = barred(manga, tracker, pick)
+                if (barred != null) {
+                    Link.Unwanted
+                } else {
+                    answerOf(tracker) {
+                        val entry = finder.entry(tracker, pick.id) ?: return@answerOf Link.None
+                        // He may want it private since
+                        val isPrivate = pick.isPrivate || (pick.isKept && finder.isPrivate(manga))
+                        link(tracker, pick.copy(isPrivate = isPrivate), entry, mangaId, isByHand = true, {
+                            barred = barred(manga, tracker, pick)
+                            barred == null && pick in picked.get()[mangaId].orEmpty()
+                        })
+                    }
+                }
             }
-
-            else -> answerOf(tracker) {
-                val entry = finder.entry(tracker, pick.id) ?: return@answerOf Link.None
-                link(tracker, pick, entry, mangaId, isByHand = true, { pick in picked.get()[mangaId].orEmpty() })
-            }
+        }
+        if (pick.isKept && (barred == Barred.ACCOUNT || barred == Barred.HIDDEN)) {
+            store.offer(mangaId, pick.trackerId, Clock.System.now().toEpochMilliseconds())
         }
         val failed = when (link) {
             Link.Later -> return false
-            Link.Made, Link.Unwanted -> null
+
+            Link.Made -> null
+
+            // On its page he is told
+            Link.Unwanted -> pick.copy(hasFailed = true).takeIf { barred == Barred.HIDDEN && !pick.isKept }
+
             Link.None -> pick.copy(hasFailed = true)
+
             is Link.Refused -> pick.refusedFor(link.why)
         }
         if (pick.isKept && failed?.needsLogin == true) {
@@ -769,6 +800,26 @@ class AutoTracking(
         }
         change(mangaId) { all -> all.mapNotNull { if (it == pick) failed else it } }
         return true
+    }
+
+    /** What came between since the user picked an entry. */
+    private enum class Barred {
+        /** He is somebody else on the tracker by now: on that list only what he says again. */
+        ACCOUNT,
+
+        /** The series is locked or in incognito by now. */
+        HIDDEN,
+
+        /** He left it out there, tracked it himself, or has it private where that can't be. */
+        SETTLED,
+    }
+
+    /** Why [pick] isn't to go on [tracker] any more, null if it is. One of Ready or Check goes only where [manga] is open. */
+    private suspend fun barred(manga: Manga, tracker: Tracker, pick: Pick): Barred? = when {
+        pick.account != null && pick.account != accountOf(tracker) -> Barred.ACCOUNT
+        !pick.isThoughHidden && finder.isHidden(manga) -> Barred.HIDDEN
+        pick.isKept && tracker !in finder.open(manga, isPrivate = pick.isPrivate).values -> Barred.SETTLED
+        else -> null
     }
 
     /**
@@ -910,8 +961,9 @@ class AutoTracking(
      */
     suspend fun undoTracked(mangaId: Long): List<Long> {
         val manga = getManga.await(mangaId) ?: return emptyList()
+        val pending = pendingNow(mangaId).map { it.trackerId }
         return withoutLinking(mangaId) {
-            val left = takeBack(manga, store.made(mangaId))
+            val left = takeBack(manga, store.made(mangaId), pending)
             store.undone(mangaId)
             left
         }
@@ -1029,7 +1081,8 @@ class AutoTracking(
      * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
      * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
      * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
-     * log in. It is for the [account] he had there, if that is known.
+     * log in. It is for the [account] he had there, if that is known. [isThoughHidden]: he picked it while the series was
+     * locked or in incognito.
      */
     @Serializable
     data class Pick(
@@ -1044,6 +1097,7 @@ class AutoTracking(
         val needsLogin: Boolean = false,
         val isKept: Boolean = false,
         val account: Int? = null,
+        val isThoughHidden: Boolean = false,
     ) {
         internal fun anew() = copy(hasFailed = false, said = null, needsLogin = false)
 
@@ -1055,7 +1109,8 @@ class AutoTracking(
      * A series in line: [expected] are the trackers its source names an entry on, by their ids, [isByHand] that the
      * user had it tracked, [isInLibrary] that it is dropped if it leaves the library, [isPrivate] that its new entries are
      * private. [on] are the trackers it is put on because the library is, by their ids, and [only] those he had it tracked
-     * on, null for all. [isRead]: he read of it.
+     * on, null for all. [isRead]: he read of it. What he had tracked goes only to the [accounts] he had then, by the
+     * trackers' ids, and [isThoughHidden] if the series was locked or in incognito already.
      */
     @Serializable
     private data class InLine(
@@ -1066,6 +1121,8 @@ class AutoTracking(
         val on: List<Long> = emptyList(),
         val only: Set<Long>? = null,
         val isRead: Boolean = false,
+        val isThoughHidden: Boolean = false,
+        val accounts: Map<Long, Int> = emptyMap(),
     ) {
         fun with(old: InLine?) = copy(
             isByHand = isByHand || old?.isByHand == true,
@@ -1077,6 +1134,8 @@ class AutoTracking(
                 else -> old.only?.let { only?.plus(it) }
             },
             isRead = isRead || old?.isRead == true,
+            isThoughHidden = isThoughHidden || old?.isThoughHidden == true,
+            accounts = old?.accounts.orEmpty() + accounts,
         )
     }
 

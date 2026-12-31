@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import neiro.library.HiddenSeries
 import neiro.network.Refused
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -282,6 +283,50 @@ class CheckTest {
         model.until("in line") { it.tracked() == mapOf(1L to Say.Queued) }
         world.work()
         model.until("tracked") { it.tracked() == mapOf(1L to null) }
+    }
+
+    /** He had it tracked, the login was gone, and [meanwhile] he did something before he had one again. */
+    private suspend fun afterLogin(meanwhile: suspend () -> Unit): TrackPageModel {
+        world.loggedIn.value = listOf(world.aniList)
+        val model = found(1)
+        model.answer(setOf(1))
+        world.loggedOut += 2
+        world.work()
+        model.until("logged out") { it.missed().keys == setOf(1L) }
+        meanwhile()
+        world.loggedOut -= 2
+        world.begun { world.trackPreferences.trackPassword(world.aniList).set("another") }
+        world.work()
+        return model
+    }
+
+    @Test
+    fun `one in incognito by the new login isn't tracked, and is to check after`() = runBlocking<Unit> {
+        val model = afterLogin { world.incognito.value = true }
+        world.tries.shouldBeEmpty()
+        world.incognito.value = false
+        world.scanAll()
+        world.work()
+        world.tries.shouldBeEmpty()
+        model.until("to check") { it.toCheck() == listOf(1L) }
+    }
+
+    @Test
+    fun `nor one that is locked by then`() = runBlocking<Unit> {
+        val _ = afterLogin { HiddenSeries.publish(hidden = setOf(1), locked = setOf(1)) }
+        world.tries.shouldBeEmpty()
+    }
+
+    @Test
+    fun `nor one he skipped meanwhile`() = runBlocking<Unit> {
+        val _ = afterLogin { world.auto.skip(world.series.value.getValue(1), setOf(2)) }
+        world.tries.shouldBeEmpty()
+    }
+
+    @Test
+    fun `one he wants private by the new login is private`() = runBlocking<Unit> {
+        val _ = afterLogin { world.finder.keepPrivate(world.series.value.getValue(1)) }
+        world.links.value.map { it.remoteId to it.private } shouldContainExactly listOf(11L to true)
     }
 
     @Test

@@ -228,14 +228,17 @@ internal class TrackPageModel(
     /** Where those of Ready and Check go from now on. */
     fun setTo(to: TrackTo) = app.choices.setTo(to)
 
-    /** The trackers [manga] may go on from here right now, by their ids; where he left it out only if he says so [again][isAgain]. */
-    private suspend fun open(manga: Manga, isAgain: Boolean): Set<Long> {
-        val (off, isPrivate) = choices.value.to
+    /**
+     * The trackers [manga] may go on from here right now, by their ids, as he had them go [to] then; where he left it out
+     * only if he says so [again][isAgain].
+     */
+    private suspend fun open(manga: Manga, to: TrackTo, isAgain: Boolean): Set<Long> {
+        val (off, isPrivate) = to
         val open = app.finder.open(manga, isAgain, isPrivate).values.mapTo(HashSet()) { it.id }
         return open - off - app.auto.pickedOn(manga.id)
     }
 
-    private suspend fun isPrivate(manga: Manga): Boolean = choices.value.to.isPrivate || app.finder.isPrivate(manga)
+    private suspend fun isPrivate(manga: Manga, to: TrackTo): Boolean = to.isPrivate || app.finder.isPrivate(manga)
 
     /** Has the ready ones with [mangaIds] tracked, those the button counted. */
     fun trackReady(mangaIds: Collection<Long>) {
@@ -270,23 +273,25 @@ internal class TrackPageModel(
         val open = open(TrackTab.CHECK, mangaIds).filter { it.on.isNotEmpty() }
         if (open.isEmpty()) return
         val answers = open.associate { it.series.id to it.isTicked(choices.value) }
+        // Its turn may come once he has the next ones go elsewhere
+        val to = choices.value.to
         settle(answers)
         answer {
             open.forEach { row ->
                 val manga = app.getManga.await(row.series.id) ?: return@forEach
-                if (answers.getValue(manga.id)) track(manga, row) else app.noneOfThese(manga)
+                if (answers.getValue(manga.id)) track(manga, row, to) else app.noneOfThese(manga)
             }
         }
     }
 
     /** Has [manga] tracked on those of the trackers its [row] named that it may still go on by itself. */
-    private suspend fun track(manga: Manga, row: TrackItem.Row) {
+    private suspend fun track(manga: Manga, row: TrackItem.Row, to: TrackTo) {
         // Where he said no he is left alone, and what he did on its own page since holds
-        val only = open(manga, isAgain = false).filter { it in row.on }
+        val only = open(manga, to, isAgain = false).filter { it in row.on }
         val isTracked = !app.finder.isTracked(manga) && app.track(
             manga = manga,
             match = row.match!!,
-            isPrivate = isPrivate(manga),
+            isPrivate = isPrivate(manga, to),
             only = only,
             isKept = true,
         )
@@ -330,13 +335,14 @@ internal class TrackPageModel(
             val manga = app.getManga.await(mangaId)?.takeUnless { app.finder.isHidden(it) } ?: return@launch
             // Once more, or tapped before the app was closed: he lets it in by now
             val before = tried.value[mangaId]
-            val open = open(manga, isAgain = true)
+            val to = choices.value.to
+            val open = open(manga, to, isAgain = true)
             val on = app.finder.readyAgain(manga).filterValues { before?.contains(it.id) == true }
                 .ifEmpty { app.finder.leftOutOf(manga) }
                 .ifEmpty { app.finder.ready(manga) }
                 .values.map { it.id }.filterTo(LinkedHashSet()) { it in open }
                 .ifEmpty { return@launch search(manga, isKnownEmpty = false) }
-            app.auto.trackByIds(manga, isPrivate = isPrivate(manga), only = on)
+            app.auto.trackByIds(manga, isPrivate = isPrivate(manga, to), only = on)
             tried.update { it + (mangaId to on) }
         }
     }

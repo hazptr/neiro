@@ -363,6 +363,56 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `nor is what he had tracked by its ids, but where the library is tracked`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.logIn(world.aniList, "one")
+        world.has(world.manga(1, AniList to "5", MyAnimeList to "6"))
+        world.broken += listOf(1, 2)
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        world.broken.clear()
+        world.logIn(world.aniList, "two")
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(1L to 6L)
+        yes(2)
+        read()
+        world.linked().keys shouldBe setOf(1L, 2L)
+    }
+
+    @Test
+    fun `what waits isn't sent once it is in incognito, but what he tracks there is`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "5"), world.manga(2, AniList to "6"), world.manga(3), world.manga(4))
+        fun track() = runBlocking {
+            auto.trackByIds(page(1))
+            world.app.of(3, world.appScope).track(Match.of(world.entry(aniList = 7)))
+            world.app.of(4, world.appScope).trackOn(2, Match.of(world.entry(aniList = 8)))
+        }
+        track()
+        world.incognito.value = true
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.tries.shouldBeEmpty()
+        // Its page says so
+        failuresOf(auto.picks(3).first()) shouldBe mapOf(Failure.NotTracked to listOf(2L))
+        track()
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.listed shouldBe mapOf(2L to setOf(5L, 7L, 8L))
+    }
+
+    @Test
+    fun `incognito turned on while MangaBaka is asked stops what he had tracked`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.said.setMangaBaka(true)
+        world.has(world.manga(1, AniList to "5"))
+        world.byId = { _, _ ->
+            world.incognito.value = true
+            listOf(world.entry(aniList = 5, mal = 6))
+        }
+        auto.trackByIds(page())
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.linked() shouldBe mapOf(2L to 5L)
+    }
+
+    @Test
     fun `undo leaves what was linked before, and nothing can be undone on the next visit`() = runBlocking<Unit> {
         yes(2, 1)
         world.loggedIn.value = listOf(world.aniList, world.mal)

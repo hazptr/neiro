@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Timeout
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaTracker.AniList
+import tachiyomi.domain.manga.model.MangaTracker.Kitsu
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -190,6 +191,62 @@ class ReadyTest {
         world.work()
         world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
             listOf(Triple(1L, 1L, false), Triple(2L, 2L, true))
+    }
+
+    @Test
+    fun `one in incognito by the new login isn't tracked, and is ready again after`() = runBlocking<Unit> {
+        has(1)
+        val model = scanned(picked(1))
+        model.trackReady(setOf(1))
+        world.loggedOut += listOf(1, 2)
+        world.work()
+        world.incognito.value = true
+        world.loggedOut.clear()
+        world.begun { world.trackPreferences.trackPassword(world.aniList).set("another") }
+        world.begun { world.trackPreferences.trackPassword(world.mal).set("another") }
+        world.work()
+        world.tries.shouldBeEmpty()
+        world.incognito.value = false
+        model.until("back") { page ->
+            page.rows(TrackTab.READY).map { it.series.id to it.on.keys } == listOf(1L to setOf(2L, 1L))
+        }
+    }
+
+    @Test
+    fun `taken back while it waits for its turn it stays off, also where it is on another`() = runBlocking<Unit> {
+        has(1)
+        world.links.value = listOf(world.link(1, 2, 11))
+        world.storeLinks()
+        world.said.setLibrary(listOf(1), true)
+        val model = scanned(picked(1))
+        model.trackReady(setOf(1))
+        world.auto.undoTracked(1)
+        world.read(1)
+        world.work()
+        world.linked() shouldBe mapOf(2L to 11L)
+    }
+
+    @Test
+    fun `Check goes where he had it go at the tap, also when its turn comes later`() = runBlocking<Unit> {
+        world.has(world.manga(1, MyAnimeList to "11"), world.manga(2, called = "Minato"))
+        world.said.setMangaBaka(true)
+        world.byId = { _, _ -> listOf(world.entry(aniList = 11, mal = 11)) }
+        world.byName = { listOf(world.entry(aniList = 12, called = it)) }
+        val model = scanned(picked(1, 2))
+        model.until("both") { it.ids(TrackTab.READY) == listOf(1L) && it.ids(TrackTab.CHECK) == listOf(2L) }
+        model.setTo(TrackTo(isPrivate = true))
+        model.until("private") { it.to.isPrivate }
+        // MangaBaka takes its time over the ready one
+        val answer = CompletableDeferred<Unit>()
+        world.has(world.manga(1, MyAnimeList to "11", Kitsu to "3"))
+        world.byId = { _, _ -> answer.await().let { listOf(world.entry(aniList = 11, mal = 11)) } }
+        model.trackReady(setOf(1))
+        model.answer(setOf(2))
+        model.setTo(TrackTo())
+        answer.complete(Unit)
+        val _ = world.auto.allPicks.first { it.size == 2 }
+        world.work()
+        world.links.value.associate { it.mangaId to it.private } shouldBe mapOf(1L to true, 2L to true)
     }
 
     @Test

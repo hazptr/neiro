@@ -1225,6 +1225,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     One that can go nowhere any more is under Not tracked with its reason (`ScanStore.leadsNowhere`).
   - `TrackFinder.open` alone says where a series may go right now (locked, incognito, left out, private): Check, Ready, Retry,
     the page's Track and what goes by itself all ask it when they are about to, never what a row or the scan knew before.
+    What waits is asked about again when it is linked (`AutoTracking.barred` for what he picked, `wanted` for what he had
+    tracked by its ids): it doesn't go to another account, nor once the series is in incognito or locked, unless it was when
+    he tapped Track on its own page. From Ready or Check it is offered again; on its page he is told.
   - `ReadyChoices` has what he unticked in Ready and Check, the trackers he turned off there and Track privately, for both
     lists: in a preference, not in backups, until he has a series tracked or a scan of it begins that he asked for. Reading
     goes by it too. Unreadable, all are unticked and private.

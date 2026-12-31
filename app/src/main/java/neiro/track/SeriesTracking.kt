@@ -109,6 +109,8 @@ class SeriesTrackings(
             if (matching.isNotEmpty()) onLeft(matching.values.map { it.name })
             return false
         }
+        // By a list it has to be open, on its own page he sees it
+        val isHidden = !isKept && finder.isHidden(manga)
         val picks = trackers.map { (site, tracker) ->
             AutoTracking.Pick(
                 trackerId = tracker.id,
@@ -118,6 +120,7 @@ class SeriesTrackings(
                 isMatched = match.isFromCatalog,
                 isInLibrary = manga.favorite,
                 isKept = isKept,
+                isThoughHidden = isHidden,
             )
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
@@ -635,6 +638,7 @@ class SeriesTracking internal constructor(
             isPrivate = isPrivate,
             isChange = isChange,
             isInLibrary = manga.favorite,
+            isThoughHidden = app.finder.isHidden(manga),
         )
         app.auto.track(mangaId, listOf(pick))
     }
