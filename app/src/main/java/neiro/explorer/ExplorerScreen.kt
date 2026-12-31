@@ -2,6 +2,7 @@ package neiro.explorer
 
 import android.text.format.Formatter
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,14 +40,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -91,15 +96,54 @@ data class ExplorerSeriesRoute(val source: String, val series: String, val manga
  * sizes filled in once known.
  */
 @Composable
-private fun rememberExplorerSeries(explorer: DownloadsExplorer): State<List<ExplorerSeries>?> {
+private fun rememberExplorerSeries(explorer: DownloadsExplorer): State<Explored?> {
     val changes by explorer.changes.collectAsState()
     val hidden by remember { HiddenSeries.hidden }.collectAsState(initial = null)
-    return produceState<List<ExplorerSeries>?>(null, changes, hidden) {
+    return produceState<Explored?>(null, changes, hidden) {
         val shownOnly = hidden ?: return@produceState
         val list = explorer.load(shownOnly)
-        value = list
-        if (explorer.measureMissing(list)) value = explorer.load(shownOnly)
+        value = Explored.of(list)
+        if (explorer.measureMissing(list)) value = Explored.of(explorer.load(shownOnly))
     }
+}
+
+/** The [series] folders, with the unclear files of [all] of them and [bySeries]. */
+private class Explored(
+    val series: List<ExplorerSeries>,
+    private val all: UnclearFiles?,
+    private val bySeries: Map<Long?, UnclearFiles>,
+) {
+    /** The unclear files of the series [only]; of all for null. */
+    fun unclear(only: Long?): UnclearFiles? = if (only == null) all else bySeries[only]
+
+    companion object {
+        suspend fun of(series: List<ExplorerSeries>): Explored = withContext(Dispatchers.Default) {
+            val files = ExplorerModel.unclear(series)
+            Explored(
+                series = series,
+                all = files.takeIf { it.isNotEmpty() }?.let(::UnclearFiles),
+                bySeries = files.groupBy { it.first.manga?.id }.mapValues { UnclearFiles(it.value) },
+            )
+        }
+    }
+}
+
+/** What the row over the list says: "12 files · 2 series · 104 MB". */
+@Composable
+internal fun UnclearRow(unclear: UnclearFiles, isBusy: Boolean, onClick: () -> Unit) {
+    val files = unclear.files.size
+    ExplorerRow(
+        title = stringResource(MR.strings.neiro_unclear),
+        supporting = listOf(
+            pluralStringResource(MR.plurals.neiro_unclear_files, files, files),
+            pluralStringResource(MR.plurals.neiro_restore_series, unclear.series, unclear.series),
+            size(unclear.bytes, unclear.isSizeKnown),
+        ).dotted(),
+        status = null,
+        selected = false,
+        modifier = Modifier.clickable(enabled = !isBusy, role = Role.Button, onClick = onClick),
+        busy = isBusy,
+    )
 }
 
 @Composable
@@ -130,7 +174,8 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
     val busy = deleting.mapTo(HashSet()) { it.ref }
-    val list = all
+    val list = all?.series
+    val unclear = metroViewModel<UnclearViewModel>()
     val shown = list?.let { series ->
         ExplorerModel.sorted(
             ExplorerModel.filtered(series, ExplorerModel.activeStatuses(statuses, series))
@@ -153,6 +198,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
 
+    UnclearSheet(unclear)
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -204,7 +250,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
             return@Scaffold
         }
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
+            // One item, so that the row coming in doesn't stay above what is seen
             item(key = "chips") {
+                val files = all?.unclear(only)
+                if (files != null) UnclearRow(files, isBusy = selected.isNotEmpty()) { unclear.ask(files.files) }
                 Chips(
                     sort = sort,
                     onSort = { sort = it },
@@ -227,7 +276,19 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                 val key = series.key
                 val isSelected = key in selected
                 val isBusy = series.ref in busy
-                Row(
+                ExplorerRow(
+                    title = series.title,
+                    supporting = listOf(
+                        series.sourceName,
+                        pluralStringResource(
+                            MR.plurals.neiro_explorer_chapters,
+                            series.chapters.size,
+                            series.chapters.size,
+                        ),
+                        size(series.bytes, series.sizeKnown),
+                    ).dotted(),
+                    status = statusLabel(series.status),
+                    selected = isSelected,
                     modifier = Modifier.selectable(
                         enabled = !isBusy,
                         onClick = {
@@ -241,23 +302,8 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                         },
                         onLongClick = { selected = if (isSelected) selected - key else selected + key },
                     ),
-                ) {
-                    ExplorerRow(
-                        title = series.title,
-                        supporting = listOf(
-                            series.sourceName,
-                            pluralStringResource(
-                                MR.plurals.neiro_explorer_chapters,
-                                series.chapters.size,
-                                series.chapters.size,
-                            ),
-                            size(series.bytes, series.sizeKnown),
-                        ).dotted(),
-                        status = statusLabel(series.status),
-                        selected = isSelected,
-                        busy = isBusy,
-                    )
-                }
+                    busy = isBusy,
+                )
             }
         }
     }
@@ -272,7 +318,8 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.NAME) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
-    val series = all?.firstOrNull {
+    val unclear = metroViewModel<UnclearViewModel>()
+    val series = all?.series?.firstOrNull {
         it.ref.source.equals(route.source, ignoreCase = true) &&
             it.ref.series.equals(route.series, ignoreCase = true) && it.manga?.id == route.mangaId
     }
@@ -286,6 +333,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
         selected = selected.filterTo(HashSet()) { it in present && it !in busy }
     }
 
+    UnclearSheet(unclear)
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -355,23 +403,27 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                 val key = collisionKey(chapter.file)
                 val isSelected = key in selected
                 val isBusy = key in busy
-                Row(
+                ExplorerRow(
+                    title = chapter.title,
+                    supporting = size(chapter.bytes, chapter.bytes >= 0),
+                    status = if (chapter.unclear != null) {
+                        stringResource(MR.strings.neiro_unclear)
+                    } else {
+                        statusLabel(chapter.status)
+                    },
+                    selected = isSelected,
                     modifier = Modifier.selectable(
                         enabled = !isBusy,
                         onClick = {
-                            if (selected.isNotEmpty()) selected = if (isSelected) selected - key else selected + key
+                            when {
+                                selected.isNotEmpty() -> selected = if (isSelected) selected - key else selected + key
+                                chapter.unclear != null -> unclear.ask(listOf(series to chapter))
+                            }
                         },
                         onLongClick = { selected = if (isSelected) selected - key else selected + key },
                     ),
-                ) {
-                    ExplorerRow(
-                        title = chapter.title,
-                        supporting = size(chapter.bytes, chapter.bytes >= 0),
-                        status = statusLabel(chapter.status),
-                        selected = isSelected,
-                        busy = isBusy,
-                    )
-                }
+                    busy = isBusy,
+                )
             }
         }
     }
@@ -386,7 +438,14 @@ private fun Modifier.selectable(onClick: () -> Unit, onLongClick: () -> Unit, en
  * animation per row redraws the screen all through a delete and slowed one down fivefold on the emulator.
  */
 @Composable
-private fun ExplorerRow(title: String, supporting: String, status: String?, selected: Boolean, busy: Boolean = false) {
+internal fun ExplorerRow(
+    title: String,
+    supporting: String,
+    status: String?,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
     ListItem(
         headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -399,7 +458,7 @@ private fun ExplorerRow(title: String, supporting: String, status: String?, sele
                 )
             }
         },
-        modifier = (if (busy) Modifier.alpha(DISABLED_ALPHA) else Modifier).pickedRow(selected),
+        modifier = modifier.alpha(if (busy) DISABLED_ALPHA else 1f).pickedRow(selected),
         // The mark is behind it
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )

@@ -82,8 +82,16 @@ data class ExplorerSeries(
     val opens: Boolean get() = !status.orphan && manga != null
 }
 
-/** A chapter of [manga] an unclear file may be, and whether it [isDownloaded] already. */
-data class UnclearChoice(val manga: Manga, val chapter: Chapter, val isDownloaded: Boolean)
+/**
+ * A chapter of [manga] an unclear file may be, whether it [isDownloaded] already, and the numbered chapter [before] it in
+ * the series, of another number than its own.
+ */
+data class UnclearChoice(
+    val manga: Manga,
+    val chapter: Chapter,
+    val isDownloaded: Boolean,
+    val before: Chapter? = null,
+)
 
 /** The explorer's sort orders. */
 enum class ExplorerSort { SIZE, NAME }
@@ -147,6 +155,10 @@ object ExplorerModel {
             ExplorerSort.NAME -> chapters.sortedWith(byTitle)
         }
     }
+
+    /** The numbered chapter before the one [at] in [chapters], newest first, of another number than its own. */
+    fun before(chapters: List<Chapter>, at: Int): Chapter? = chapters.subList(at + 1, chapters.size)
+        .firstOrNull { it.isRecognizedNumber && it.chapterNumber != chapters[at].chapterNumber }
 
     /** The unclear files of [series] to ask about, by series and name. */
     fun unclear(series: List<ExplorerSeries>): List<Pair<ExplorerSeries, ExplorerChapter>> =

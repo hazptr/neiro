@@ -78,6 +78,27 @@ class SharedFolderTest {
     }
 
     @Test
+    fun `an unclear one that has become another's isn't given, left or deleted any more`() = pinned {
+        prepare()
+        chapter(12, OLD, 7)
+        chapter(23, NEW, 7)
+        downloaded(OLD_FOLDER, "Chapter 7")
+        now.index.rebuild()
+        val (series, file) = ExplorerModel.unclear(load()).single()
+        val (own, other) = now.explorer.choices(series, file, emptySet()).sortedBy { it.manga.id != series.manga?.id }
+        now.explorer.give(series, file, other) shouldBe true
+        now.explorer.give(series, file, own) shouldBe false
+        now.explorer.leave(series, file) shouldBe false
+        now.explorer.delete(listOf(ExplorerSelection(series, listOf(file))), isQuiet = true) shouldBe false
+        now.downloaded(other.manga.id).contains(other.chapter.id) shouldBe true
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2", "Chapter 7")
+        now.explorer.askAgain(series, file) shouldBe true
+        now.explorer.choices(series, file, setOf(series.manga!!.id)) shouldBe emptyList()
+        now.explorer.give(series, file, own) shouldBe true
+        now.downloaded(own.manga.id).contains(own.chapter.id) shouldBe true
+    }
+
+    @Test
     fun `Delete takes its row's files`() = pinned {
         prepare()
         now.explorer.delete(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })))

@@ -285,7 +285,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. Each entry says how it is
   known (`Known`): by the name, said by the app or the user, left unclear by the user, or fitting nobody. The last goes by Mihon's names, as
   does a file without an entry. One that fits several chapters is unclear: shown for none, and only deleted when picked itself
-  (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them). Files keep Mihon's
+  (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them, `UnclearSheet` asks about them from Manage downloads). Files keep Mihon's
   names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What
   writes, renames or moves a file enters it before and takes the old entry out after. Nothing takes entries out because a file is missing.
   Files are always asked for by series and chapter, never by a chapter url alone; Mihon's `isChapterDownloaded` with five arguments has only a
@@ -687,8 +687,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     left the page it goes back to faded out for good, as that one was leaving when the gesture began. Mihon has it too.
   - Sheets, menus and dialogs: Material's parts take `LookMotion.scheme`, which has no springs for what moves
     (`LookTheme`). `AlertDialog` is imported from `neiro.look` instead of `androidx.compose.material3` in every file that
-    uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. A tablet's `AdaptiveSheet`
-    has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
+    uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. `AdaptiveSheet` in
+    presentation-core takes a `maxWidth` in place of its two 460.dp; a tablet's has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
     before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes

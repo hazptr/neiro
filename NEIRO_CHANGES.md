@@ -6,6 +6,9 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 22
+### Added
+- Manage downloads: a file that could be several chapters is under Unclear, which shows its pages beside theirs. Tap the right one, leave it or delete it.
+
 ### Changed
 - Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
 
@@ -14,6 +17,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Downloads: a chapter the source renames keeps its download, also when another one has its old name.
 - Downloads: a folder that wrongly reads as empty no longer costs chapters the source dropped, or their read marks.
 - Migrating: when the library couldn't be changed after the downloads moved, the next start finishes it.
+- Material look, light: a series opened from a link, shortcut or notification has a light clock over its dark banner.
 
 ## Next 21
 ### Changed

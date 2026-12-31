@@ -837,6 +837,11 @@
     <string name="neiro_explorer_deleting">Deleting downloads</string>
     <string name="neiro_explorer_deleted_size">Deleted %1$s</string>
     <string name="neiro_explorer_empty">No downloads</string>
+    <string name="neiro_unclear">Unclear</string>
+    <string name="neiro_unclear_which">Which chapter?</string>
+    <string name="neiro_unclear_after">After chapter %1$s</string>
+    <string name="neiro_unclear_page">Page %1$d</string>
+    <string name="neiro_unclear_read">Read</string>
     <string name="neiro_old_music_convert">Convert</string>
     <string name="neiro_old_music_converting">Converting %1$d of %2$d</string>
     <string name="neiro_old_music_running">Converting music</string>

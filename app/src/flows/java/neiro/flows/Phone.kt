@@ -207,6 +207,16 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         .filter { it.isDirectory && !it.name.endsWith("_tmp") && File(it, "ComicInfo.xml").exists() }
         .map { it.name.substringBefore('_') }.sorted().toList()
 
+    /** The user puts a downloaded chapter of [series] of [ShelfSource] there, two pages of half a megabyte. */
+    fun putDownload(series: String, chapter: String) = repeat(2) { page ->
+        File(downloaded(series, chapter), "$page.png").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(500_000))
+    }
+
+    fun hasDownload(series: String, chapter: String): Boolean = downloaded(series, chapter).exists()
+
+    private fun downloaded(series: String, chapter: String) =
+        File(app.getExternalFilesDir(null), "downloads/Shelf (EN)/$series/$chapter")
+
     /** A [chapter] was read just now, as the reader says once it is left: its pages can't be shown here. */
     fun read(chapter: Long) = runBlocking {
         app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(
