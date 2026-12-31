@@ -435,17 +435,27 @@ class ChapterFiles(
         return (files.series + folder(manga).chapters.keys).any { it != own }
     }
 
+    /** Whether a series that was only looked at has the folder of [manga] too: what nobody has there may be its. */
+    suspend fun isBrowsed(manga: Manga): Boolean {
+        val key = keyOf(manga)
+        return ownersOf(setOf(key), manga, isBrowsed = true).getValue(key).size > 1
+    }
+
     /** [manga] with the address it has now: what waited to be deleted while its series moved has the old one. */
     suspend fun current(manga: Manga): Manga =
         db.queryOne("SELECT source_id, remote_url FROM manga WHERE id = ?", manga.id) {
             manga.copy(source = getLong(0)!!, url = getString(1)!!)
         } ?: manga
 
-    /** The series each of the folders [keys] may hold files of, and [manga] in any case; [isLibrary]: only the library's. */
+    /**
+     * The series each of the folders [keys] may hold files of, and [manga] in any case; [isLibrary]: only the library's,
+     * [isBrowsed]: the others too where some are.
+     */
     private suspend fun ownersOf(
         keys: Set<String>,
         manga: Manga? = null,
         isLibrary: Boolean = false,
+        isBrowsed: Boolean = false,
     ): Map<String, List<Owner>> {
         if (keys.isEmpty()) return emptyMap()
         val names = db.query("SELECT DISTINCT source_id FROM manga") { getLong(0)!! }
@@ -464,8 +474,12 @@ class ChapterFiles(
         // By its title here, as after a rename its row has the new one already
         val own = manga?.let { mapOf(keyOf(it) to listOf(Owner(it.id, SeriesKey.of(it)))) }.orEmpty()
         val library = read("IS NOT NULL")
-        val others = if (isLibrary || keys.all { it in library || it in own }) emptyMap() else read("IS NULL")
-        return keys.associateWith { (library[it] ?: others[it]).orEmpty() + own[it].orEmpty() }
+        val isEnough = isLibrary || (!isBrowsed && keys.all { it in library || it in own })
+        val others = if (isEnough) emptyMap() else read("IS NULL")
+        return keys.associateWith {
+            val known = if (isBrowsed) library[it].orEmpty() + others[it].orEmpty() else library[it] ?: others[it]
+            known.orEmpty() + own[it].orEmpty()
+        }
     }
 
     private fun SeriesKey.address(chapter: Chapter) = ChapterAddress(source, url, chapter.url)

@@ -113,7 +113,7 @@ class SeriesFiles(
 
     /**
      * Deletes [manga]'s folder with all in it, and the source's when that is left empty. In one it shares with other series
-     * only the files known to be its own go. Call holding the folder's lock.
+     * only the files known to be its own go, also when the other was only looked at. Call holding the folder's lock.
      */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
@@ -121,7 +121,7 @@ class SeriesFiles(
             val folder = SeriesFolder.of(dir) ?: return@delete null
             val names = folder.names()
             val files = chapterFiles.look(manga, names)
-            val isShared = chapterFiles.isShared(manga, files)
+            val isShared = chapterFiles.isShared(manga, files) || chapterFiles.isBrowsed(manga)
             if (isShared) {
                 names.filter { files[it]?.chapter?.of == SeriesKey.of(manga) }.mapNotNull(folder::find)
                     .forEach { val _ = remove(it) }
