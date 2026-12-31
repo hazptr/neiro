@@ -103,5 +103,7 @@ internal fun languageNamed(name: String?): String? = when (name) {
     "Vietnamese" -> "vi"
     "Indonesian" -> "id"
     "Arabic" -> "ar"
+    "Ukrainian" -> "uk"
+    "Czech" -> "cs"
     else -> null
 }

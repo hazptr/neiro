@@ -14,7 +14,11 @@ internal object SiteText {
             false,
         ).withoutHtml() // Some of it was escaped
         return withoutLinkLists(untagged.lines())
-            .joinToString("\n") { it.withoutMarkdown() }
+            .joinToString("\n") { it.replace(RULE, "").replace(LINK, "$1").replace(TITLE, "") }
+            // These go on over the end of a line
+            .replace(BOLD, "$2")
+            .replace(ITALIC, "$2")
+            .replace(ESCAPED, "$1")
             .replace(CREDIT, "")
             .lines()
             .map { line -> line.trim { it.isWhitespace() || it == '\u200B' } }
@@ -40,12 +44,6 @@ internal object SiteText {
 
     private fun String.withoutHtml(): String = replace(BREAK, "\n").replace(HTML, "")
 
-    private fun String.withoutMarkdown(): String = replace(RULE, "")
-        .replace(LINK, "$1")
-        .replace(TITLE, "")
-        .replace(BOLD, "$2")
-        .replace(ITALIC, "$2")
-
     private fun String.isCredit(): Boolean = length <= LONGEST_CREDIT &&
         (startsWith("——") || SOURCE_LINE.matches(this) || PUBLISHER_LINE.matches(this))
 
@@ -66,8 +64,12 @@ internal object SiteText {
     private val HEADING = Regex("""\*\*[^*]+\*\*:?""")
     private val RULE = Regex("""^\s*(?:-{3,}|\*{3,}|_{3,})\s*$""")
     private val TITLE = Regex("""^#{1,6} """)
-    private val BOLD = Regex("""(\*\*|__)(\S(?:.*?\S)?)\1""")
-    private val ITALIC = Regex("""(?<![\w*])([*_])(\S(?:.*?\S)?)\1(?![\w*])""")
+
+    /** As little as there is, up to its end. */
+    private const val PARAGRAPH = """(?:(?!\n\s*\n)[\s\S])*?"""
+    private val BOLD = Regex("""(?<!\\)(\*\*|__)(\S(?:$PARAGRAPH\S)?)\1""")
+    private val ITALIC = Regex("""(?<![\w*\\])([*_])(\S(?:$PARAGRAPH\S)?)(?<!\\)\1(?![\w*])""")
+    private val ESCAPED = Regex("""\\([-*_#\[\]().!>~+`|])""")
     private val CREDIT = Regex("""\(Sources?:[^)\n]*\)|\[Written by [^\]\n]*\]""", RegexOption.IGNORE_CASE)
     private val SOURCE_LINE = Regex("""Sources?:.*|(?:Source|Джерело|Источник):? [^.!?]*""", RegexOption.IGNORE_CASE)
     private val PUBLISHER_LINE = Regex("""From [^:]*:""")
