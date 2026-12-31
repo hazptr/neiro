@@ -2,19 +2,18 @@
 
 What changed in each Neiro release, on top of the Mihon version it is built on. The release
 workflow publishes the section for the tagged version as the release notes, which is also what the
-in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
+in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in at most 12 words.
+A Next has at most 8 bullets, a stable 12.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 23
 ### Added
-- Backups: a cover from a tracker, MangaBaka, another source or a link comes back after a restore. One from an older version has to be set again first.
-- Backups: details and covers edited in Komikku or TachiyomiSY come along, and go back there.
+- Backups keep the covers you picked
+- Backups keep edits from Komikku and TachiyomiSY
 
 ### Fixed
-- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once it is passed or gone. Open it, or log out, from Settings > Tracking.
-- Downloads: a chapter queued just as the last one ends no longer waits forever.
-- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
-- Tracking: a status or score that couldn't be set says so again.
+- Anime-Planet no longer logs you out
+- Downloads that got stuck or retried forever
 
 ## Next 22
 ### Added

@@ -354,7 +354,7 @@ class Downloader(
             // The source's job is canceled once its last chapter failed
             withContext(NonCancellable) { stopIfFinished(owner) }
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             logcat(LogPriority.ERROR, e)
             failed(download, e, owner)
         } finally {
