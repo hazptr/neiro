@@ -12,6 +12,7 @@ class SiteTextTest {
             "One two three 2 * 3 * 4 snake_case_word\n\nFour"
         SiteText.plain("[b]One[/b] [url=https://a]two[/url] [sic]") shouldBe "One two [sic]"
         SiteText.plain("5 < 6 and 7 > 6") shouldBe "5 < 6 and 7 > 6"
+        SiteText.plain("A &lt;i&gt;road&lt;/i&gt;.&lt;br&gt;Long &lt;3") shouldBe "A road.\nLong <3"
     }
 
     @Test

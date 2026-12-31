@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import neiro.network.Refused
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
@@ -100,7 +101,7 @@ class AnimePlanetApi(
 
     /** The page of the series at [url], which needs no login; null when there is none. */
     suspend fun page(url: String): Document? = try {
-        document(GET(url)).takeIf { it.selectFirst("h1[itemprop=name]") != null }
+        url.toHttpUrlOrNull()?.let { document(GET(it)) }?.takeIf { it.selectFirst("h1[itemprop=name]") != null }
     } catch (e: HttpException) {
         if (e.code == NOT_FOUND) null else throw e
     }

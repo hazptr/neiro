@@ -91,10 +91,21 @@ class EditsBackupTest {
         val backup = backup()
         data.edits.change(OLD) { SeriesEdits(title = Edit("Mine")) }
         restore(backup)
-        stored() shouldBe SeriesEdits(title = Edit("Mine")).or(edits).encoded()
+        stored() shouldBe edits.copy(title = Edit("Mine")).encoded()
 
         restore(backup.also { it.neiroEdits = null })
-        stored() shouldBe SeriesEdits(title = Edit("Mine")).or(edits).encoded()
+        stored() shouldBe edits.copy(title = Edit("Mine")).encoded()
         given()[0] shouldBe "Ember Peak"
+    }
+
+    @Test
+    fun `what a newer version backed up comes along, unread`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        data.edits.change(OLD) { SeriesEdits(author = Edit("Me")) }
+        val newer = """{"title":{"value":"Lamp Road"},"score":{"value":"8.5"},"mood":{"value":"calm"}}"""
+        restore(backup().also { it.neiroEdits = newer })
+        stored() shouldBe newer.dropLast(1) + ""","author":{"value":"Me"}}"""
+        now.manga(OLD).run { title to author } shouldBe ("Lamp Road" to "Me")
     }
 }

@@ -146,9 +146,13 @@ class SeriesEditsTest {
     }
 
     @Test
-    fun `the fields of one win, the other's fill in`() {
-        val own = SeriesEdits(author = Edit("Me"), genre = ListEdit(out = setOf("drama")))
-        own.or(every) shouldBe every.copy(author = Edit("Me"), genre = ListEdit(out = setOf("drama")))
+    fun `a field in a form this version can't read loses only itself, and is stored on`() {
+        val later = """{"title":{"value":"Lamp Road","seen":3},"score":{"value":"8.5"},"mood":{"value":"calm"}}"""
+        val stored = SeriesEdits.fields(later)
+        SeriesEdits.decoded(later) shouldBe SeriesEdits(title = Edit("Lamp Road"))
+        SeriesEdits.decoded(later).over(stored) shouldBe stored
+        val typed = SeriesEdits(author = Edit("Me"), score = Edit(70)).over(stored)
+        typed.toString() shouldBe """{"mood":{"value":"calm"},"author":{"value":"Me"},"score":{"value":70}}"""
     }
 
     @Test

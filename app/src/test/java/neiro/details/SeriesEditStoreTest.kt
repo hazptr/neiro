@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -207,5 +209,56 @@ class SeriesEditStoreTest {
         mangas.getMangaById(1).title shouldBe "Lantern Road"
         mangas.getLibraryManga().single().manga.title shouldBe "Lantern Road"
         history.getHistory("").first().shouldBeEmpty()
+    }
+
+    private suspend fun put(id: Long, text: String) {
+        val _ = t.exec("INSERT INTO neiro_series_edit(manga_id, edits) VALUES (?, ?)", id, text)
+    }
+
+    private suspend fun row(id: Long) = t.column("SELECT edits FROM neiro_series_edit WHERE manga_id = $id").single()
+
+    @Test
+    fun `a change keeps what a newer version stored`() = runBlocking<Unit> {
+        series(1)
+        put(1, """{"title":{"value":"Mine"},"subtitle":{"value":"Newer"},"score":{"value":"8.5"}}""")
+        mangas.getMangaById(1).title shouldBe "Mine"
+        edits.change(1) { it.copy(author = Edit("Me")) }
+        row(1) shouldBe
+            """{"title":{"value":"Mine"},"subtitle":{"value":"Newer"},"score":{"value":"8.5"},"author":{"value":"Me"}}"""
+        edits.change(1) { SeriesEdits.NONE } shouldBe SeriesEdits(title = Edit("Mine"), author = Edit("Me"))
+        row(1) shouldBe """{"subtitle":{"value":"Newer"},"score":{"value":"8.5"}}"""
+    }
+
+    @Test
+    fun `a broken row costs the others neither titles nor statuses`() = runBlocking<Unit> {
+        listOf(
+            """{"title":{"val""",
+            "",
+            "[]",
+            """{"title":{"value":{"en":"A"}},"status":{"value":"done"}}""",
+        ).forEachIndexed { at, text ->
+            series(at + 2L)
+            put(at + 2L, text)
+        }
+        series(1)
+        edits.change(1) { it.copy(title = Edit("Mine"), status = Edit(MangaStatus.Completed)) }
+        t.chapter(10, 1)
+        t.exec("INSERT INTO history(manga_id, chapter_id, read_at, read_duration) VALUES (1, 10, 5, 0)")
+        edits.titles() shouldBe mapOf(1L to "Mine")
+        edits.statuses() shouldBe mapOf(1L to MangaStatus.Completed)
+        history.getHistory("").first().map { it.title } shouldBe listOf("Mine")
+        mangas.getFavorites().first { it.id == 1L }.title shouldBe "Mine"
+        edits.edits().size shouldBe 5
+    }
+
+    @Test
+    fun `changes at the same time all count`() = runBlocking<Unit> {
+        series(1)
+        (1..40).map { n ->
+            async(Dispatchers.IO) {
+                edits.change(1) { it.copy(genre = ListField.Genre.add(emptyList(), it.genre, listOf("Tag $n"))) }
+            }
+        }.awaitAll()
+        edits.observe(1).first().edits.genre.own.size shouldBe 40
     }
 }

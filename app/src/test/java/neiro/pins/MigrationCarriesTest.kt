@@ -6,6 +6,8 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import neiro.details.Edit
+import neiro.details.SeriesEdits
 import neiro.downloads.Crash
 import neiro.library.SeriesKey
 import neiro.migration.MigrationRun
@@ -312,6 +314,27 @@ class MigrationCarriesTest {
                 marks(NEW) shouldBe MARKED
             }
         }
+    }
+
+    @Test
+    fun `details reset at the new source stay reset after migrating back`() = pinned {
+        twoSources()
+        data.edits.change(OLD) { SeriesEdits(author = Edit("Typed")) }
+        now.migrate(OLD, NEW)
+        now.manga(NEW).author shouldBe "Typed"
+        data.edits.change(NEW) { SeriesEdits.NONE }
+        now.migrate(NEW, OLD)
+        now.manga(OLD).author shouldBe null
+    }
+
+    @Test
+    fun `a series in the library there keeps the details the old one hasn't edited`() = pinned {
+        twoSources()
+        data.exec("UPDATE manga SET user_favorite_at = 2000 WHERE id = ?", NEW)
+        data.edits.change(OLD) { SeriesEdits(author = Edit("Old")) }
+        data.edits.change(NEW) { SeriesEdits(author = Edit("New"), artist = Edit("New")) }
+        now.migrate(OLD, NEW)
+        now.manga(NEW).run { author to artist } shouldBe ("Old" to "New")
     }
 
     @Test

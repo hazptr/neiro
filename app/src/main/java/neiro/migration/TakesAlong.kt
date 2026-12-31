@@ -51,8 +51,9 @@ class TakesAlong(
     /**
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
      * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, edited details, notes, links
-     * and tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
-     * changed. When the new one is gone the old one stays as it is.
+     * and tracking, and its list and reader settings if it is in the library already. One that isn't in the library gets
+     * the old one's edited details and keeps none of an earlier stay. False when the library couldn't be changed. When
+     * the new one is gone the old one stays as it is.
      *
      * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
      * needs the database.
@@ -82,7 +83,7 @@ class TakesAlong(
         if (old != null) {
             if (takesSettings) lockedFilter.copy(old, new)
             takeTracking(old, new, keepsOwn)
-            seriesEdits.copy(old.id, new.id, keepsOwn)
+            seriesEdits.copy(old.id, new.id, wasInLibrary = new.favorite, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         // Last: a file, which no transaction takes back

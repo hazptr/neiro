@@ -17,6 +17,7 @@ import neiro.track.Refusal
 import neiro.trackers.SiteHttp.Companion.asNeiro
 import okhttp3.Dns
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -113,11 +114,12 @@ class TrackerDetails(
         failed(e)
     }
 
-    /** Null when it isn't there to be asked: its source is gone. */
+    /** Null when it isn't there to be asked: its source is gone, or has no server's address. */
     private suspend fun site(trackerId: Long, sourceId: Long): DetailsSite? {
         sites[trackerId]?.let { return it }
         val source = sources.get(sourceId) as? HttpSource ?: return null
         val url = source.baseUrl.trimEnd('/')
+        if (url.toHttpUrlOrNull() == null) return null
         return when (trackerId) {
             trackers.komga.id -> KomgaDetails(url, SiteHttp(source.client, source.headers))
             trackers.suwayomi.id -> SuwayomiDetails(url, source.client)
