@@ -308,6 +308,8 @@ class LibraryScan(
         val last = kept.get()
         if (isRunning && !isRenewed && last.isLibrary && last.said == answers) return@withLock
         val keepsDoors = isRunning || !isAsked
+        // Where he has them go, and as privately, holds only for what he taps
+        if (keepsDoors) store.hold(isHeld = choices.now.value.to != TrackTo())
         val atDoors = if (keepsDoors) store.atDoors() else emptySet()
         val series = series(atDoors) { it.hasStarted || it.id in atDoors }.sortedBy { it.mangaId !in atDoors }
         if (!isAsked && series.none { it.step != null }) return@withLock

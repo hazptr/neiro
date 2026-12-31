@@ -452,13 +452,13 @@ class AutoTracking(
      */
     private suspend fun isLeftToHim(mangaId: Long, line: InLine): Boolean {
         val (ticks, _, isLost) = choices.now.value
-        val isTicked = ticks[mangaId] ?: !(isLost && store.wasReady(mangaId))
+        val isTicked = ticks[mangaId] ?: !(isLost && store.wasOffered(mangaId))
         return !isTicked || if (line.isRead) store.isComing(mangaId) else store.isAwaited(mangaId)
     }
 
     /** The trackers the user turned off for what is ready, if the series [mangaId] was that. */
     private suspend fun turnedOff(mangaId: Long): Set<Long> =
-        choices.now.value.to.off.ifEmpty { null }?.takeIf { store.wasReady(mangaId) }.orEmpty()
+        choices.now.value.to.off.ifEmpty { null }?.takeIf { store.wasOffered(mangaId) }.orEmpty()
 
     /**
      * Whether [manga] may still go on [tracker], as [line] says: the user may have unticked that, taken the series off,
@@ -616,7 +616,7 @@ class AutoTracking(
     ): Followed {
         // What he wants private of what is ready is that however it comes about
         val isPrivate =
-            given.isPrivate || (!given.isByHand && choices.now.value.to.isPrivate && store.wasReady(manga.id))
+            given.isPrivate || (!given.isByHand && choices.now.value.to.isPrivate && store.wasOffered(manga.id))
         val line = given.copy(isPrivate = isPrivate)
         val followed = track(manga, line, { isWanted() && isStillWanted(manga, it, line) }, asks)
         if (!followed.isDone) return followed

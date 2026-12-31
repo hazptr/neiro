@@ -198,7 +198,17 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         changed()
     }
 
-    /** The series asked for by a [TrackDoor]. */
+    /**
+     * What waits in Ready or Check is the user's to pick, as if he had asked for it by a [TrackDoor]: a scan that begins by
+     * itself doesn't track it. With [isHeld] that goes for all there is now, else for what was held before and still waits.
+     */
+    suspend fun hold(isHeld: Boolean) = change(
+        "UPDATE $SERIES SET door = CASE WHEN step IS NOT NULL OR $IS_OFFERED THEN $HELD END " +
+            "WHERE door = $HELD OR (? AND door IS NULL AND $IS_OFFERED)",
+        isHeld,
+    )
+
+    /** The series asked for by a [TrackDoor], and those on [hold]. */
     suspend fun atDoors(): Set<Long> =
         db.query("SELECT manga_id FROM $SERIES WHERE door IS NOT NULL") { getLong(0)!! }.toHashSet()
 
@@ -210,16 +220,14 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     /** Whether [isComing], or he has it to pick. */
     suspend fun isAwaited(mangaId: Long): Boolean = db.queryOne(
-        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND door IS NOT NULL AND (step IS NOT NULL OR result = ?)",
+        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND door IS NOT NULL AND (step IS NOT NULL OR $IS_OFFERED)",
         mangaId,
-        ScanResult.READY.name,
     ) { } != null
 
-    /** Whether the last scan had [mangaId] ready for the user to pick. */
-    suspend fun wasReady(mangaId: Long): Boolean = db.queryOne(
-        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND result = ?",
+    /** Whether the last scan had [mangaId] in Ready or Check, where the user's choices go for it. */
+    suspend fun wasOffered(mangaId: Long): Boolean = db.queryOne(
+        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND $IS_OFFERED",
         mangaId,
-        ScanResult.READY.name,
     ) { } != null
 
     /** [mangaId] was ready and can go on no tracker any more, for [reason], which is about [trackerId]. */
@@ -732,6 +740,9 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         val KEPT = 30.days
         const val MOST_KEPT = 500
 
+        /** In the place of a door's time, for what waits without one. */
+        const val HELD = 0
+
         /** What `series()` reads. */
         const val SHOWN =
             "m.id, m.remote_title, m.source_id, m.remote_cover, m.state_cover_last_modified, m.user_favorite_at"
@@ -740,6 +751,10 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
         /** What MangaBaka has now under the title of one to check. */
         const val MATCHES = "LEFT JOIN neiro_title_match x ON x.manga_id = s.manga_id AND s.result = 'CHECK'"
+
+        /** In Ready, where one tracked elsewhere can be too, or in Check. */
+        val IS_OFFERED = "(result IN ('READY', 'CHECK') OR EXISTS (SELECT 1 FROM $TRACKER o " +
+            "WHERE o.manga_id = $SERIES.manga_id AND o.state = 'READY'))"
 
         /** One he left out that he can pick again isn't. */
         const val NOT_LEFT_OUT = "(reason IS NULL OR reason NOT IN ('REMOVED', 'SKIPPED') OR result IS 'READY')"

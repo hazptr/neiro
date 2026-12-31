@@ -1233,7 +1233,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     he tapped Track on its own page. From Ready or Check it is offered again; on its page he is told.
   - `ReadyChoices` has what he unticked in Ready and Check, the trackers he turned off there and Track privately, for both
     lists: in a preference, not in backups, until he has a series tracked or a scan of it begins that he asked for. Reading
-    goes by it too. Unreadable, all are unticked and private.
+    goes by it too. Unreadable, all are unticked and private. Trackers off or Track privately hold for what he taps: when a
+    scan begins by itself, what then waits in Ready and Check is left to him as behind a door (`ScanStore.hold`).
   - There is one scan: a door opened while one runs has its series go first in that.
     `ReadyTab.kt` draws the list and what the trackers are picked in.
   - The line over the tabs is `Need.Unlinked` (`Untracked`, until answered once), then `Need.Scan`.

@@ -341,6 +341,80 @@ class ReadyTest {
         }
 
     @Test
+    fun `a scan that begins by itself leaves him what waits where he changed how it goes`() = runBlocking<Unit> {
+        has(2)
+        val own = mapOf(1L to setOf(1L, 2L), 2L to setOf(1L, 2L))
+        for (to in listOf(TrackTo(isPrivate = true), TrackTo(off = setOf(1)))) {
+            world.said.setLibrary(listOf(1, 2), false)
+            world.scanAll()
+            val model = model()
+            model.until("ready") { it.ids(TrackTab.READY).size == 2 }
+            model.setTo(to)
+            // A yes to the library, one to MangaBaka and a login, each before the last is through
+            world.begun { world.scan.trackLibrary(listOf(1, 2), true) }
+            world.read(1)
+            world.begun { world.scan.matchWithMangaBaka(true) }
+            world.work()
+            world.scanned()
+            world.begun { world.scan.trackLibrary(listOf(1, 2), true) }
+            world.scanned()
+            world.tries.shouldBeEmpty()
+            val page = model.until("still his") { it.scan is ScanState.Over && it.ids(TrackTab.READY).size == 2 }
+            page.to shouldBe to
+            world.scans.results(System.currentTimeMillis()).ready.associate {
+                it.series.id to it.trackerIds.toSet()
+            } shouldBe
+                own
+            world.said.setMangaBaka(false)
+        }
+        val model = model()
+        model.until("there") { it.ids(TrackTab.READY).size == 2 }
+        model.setTo(TrackTo(isPrivate = true))
+        model.trackReady(setOf(1, 2))
+        world.work()
+        world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+            listOf(Triple(1L, 2L, true), Triple(2L, 2L, true))
+    }
+
+    @Test
+    fun `nor one to check that has an id by now, nor the rest of one that is tracked`() = runBlocking<Unit> {
+        world.has(world.manga(1, called = "Minato"), world.manga(2, AniList to "12", MyAnimeList to "12"))
+        world.said.setLibrary(listOf(2), true)
+        world.said.setMangaBaka(true)
+        world.byName = { listOf(world.entry(aniList = 11, mal = 11, called = it)) }
+        world.scanAll()
+        val model = model()
+        model.until("both") { it.ids(TrackTab.CHECK) == listOf(1L) && it.ids(TrackTab.READY) == listOf(2L) }
+        listed() shouldBe mapOf(2L to setOf(12L))
+        model.setTo(TrackTo(off = setOf(1)))
+        world.has(world.manga(1, MyAnimeList to "11", called = "Minato"))
+        world.begun { world.scan.trackLibrary(listOf(1), true) }
+        world.scanned()
+        listed() shouldBe mapOf(2L to setOf(12L))
+        model.until("ready") { it.ids(TrackTab.READY).toSet() == setOf(1L, 2L) }
+
+        // Once he has it scanned himself all goes by the ticks again
+        world.scanAll()
+        listed() shouldBe mapOf(2L to setOf(12L), 1L to setOf(11L, 12L))
+    }
+
+    @Test
+    fun `one to check whose source names an id later goes as privately as he wants it there`() = runBlocking<Unit> {
+        world.has(world.manga(1, called = "Minato"))
+        world.said.setLibrary(listOf(1, 2), true)
+        world.said.setMangaBaka(true)
+        world.byName = { listOf(world.entry(aniList = 11, mal = 11, called = it)) }
+        world.scanAll()
+        val model = model()
+        model.until("to check") { it.ids(TrackTab.CHECK) == listOf(1L) }
+        model.setTo(TrackTo(isPrivate = true))
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "11", called = "Minato"))
+        world.begun { world.auto.onNewId(1) }
+        world.work()
+        world.links.value.map { it.trackerId to it.private } shouldContainExactly listOf(2L to true)
+    }
+
+    @Test
     fun `what can't be read any more is private and unticked`() = runBlocking<Unit> {
         world.preferences.edit().putString(Preference.appStateKey("neiro_tracking_choices"), "{").commit()
         val choices = ReadyChoices(world.store)
