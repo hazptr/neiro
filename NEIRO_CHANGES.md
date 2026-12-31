@@ -8,6 +8,8 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 22
 ### Added
 - Edit details: change a series' title, author, tags, summary, status, cover, banner and more, from the series' menu or About. Undo, or reset to the source's.
+- Edit details: Load details fills in what is blank from the trackers a series is on and MangaBaka, and offers the rest under each field.
+- Edit details: pick a cover or banner from all there are, with their sizes.
 - Edit details: select several series in the library to go through them one after another.
 
 ### Changed

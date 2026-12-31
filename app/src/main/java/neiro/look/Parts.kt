@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -227,7 +228,7 @@ internal abstract class Parts {
 
     /** One of a list's words the user edits, [isOwn] or the source's; one that isn't [isOn] is taken out. */
     @Composable
-    abstract fun editedWord(text: String, isOn: Boolean, isOwn: Boolean)
+    abstract fun editedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean)
 
     /** Goes on a row of [chip]s over a list, each on or off by itself: what they stand on. */
     @Composable

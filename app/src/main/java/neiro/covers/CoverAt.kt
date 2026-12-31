@@ -11,8 +11,9 @@ import java.io.IOException
 /** The picture at [link], for a series' own cover. Throws when there is none. */
 suspend fun Call.Factory.coverAt(
     link: HttpUrl,
+    headers: Headers = refererOf(link),
     isImage: (ByteArray) -> Boolean = { bytes -> ImageUtil.findImageType { bytes.inputStream() } != null },
-): ByteArray = newCall(GET(link, refererOf(link))).awaitSuccess().use { response ->
+): ByteArray = newCall(GET(link, headers)).awaitSuccess().use { response ->
     val source = response.body.source()
     if (source.request(MOST_BYTES + 1)) throw IOException("Too large")
     source.readByteArray().also { if (!isImage(it)) throw IOException("Not an image") }

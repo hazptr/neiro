@@ -89,7 +89,7 @@ class EditSessionTest {
 
     @Test
     fun `a picture that comes late is a step of its series, and what is typed goes on`() {
-        val cover = File("cover")
+        val cover = OwnCover(File("cover"))
         val late = session(1, 2).next().type(TypedField.TITLE, "Tw").stepped(1) { it.copy(cover = cover) }
         late.id shouldBe 2
         late.type(TypedField.TITLE, "Two").left().undone().let {
@@ -107,7 +107,9 @@ class EditSessionTest {
 
     @Test
     fun `Reset all is one step, with the cover`() {
-        val edited = session(1).type(TypedField.TITLE, "One").left().stepped(1) { it.copy(cover = File("cover")) }
+        val edited = session(1).type(TypedField.TITLE, "One").left().stepped(1) {
+            it.copy(cover = OwnCover(File("cover")))
+        }
         val reset = edited.reset()
         reset.isEdited shouldBe false
         reset.undone().draft shouldBe edited.draft

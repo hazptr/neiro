@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -512,7 +513,7 @@ internal object AppCutParts : AppLookParts() {
     override fun chip(chip: LookChip) = CutChip(chip)
 
     @Composable
-    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = CutEditedWord(text, isOn, isOwn)
+    override fun editedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean) = CutEditedWord(text, isOn, isOwn)
 
     @Composable
     override fun opening() = CutOpening

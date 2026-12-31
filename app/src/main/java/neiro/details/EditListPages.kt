@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -103,8 +104,14 @@ internal fun EditTagsPage(form: EditForm, library: List<String>, onWriting: (Boo
                             .padding(horizontal = WORD_EDGE / 2),
                         contentAlignment = Alignment.Center,
                     ) {
-                        appLook.editedWord(line.value, line.isOn, line.own != null)
+                        appLook.editedWord(AnnotatedString(line.value), line.isOn, line.own != null)
                     }
+                }
+            }
+            OfferedLines(form, tags, settled) { those, onAdd ->
+                OfferedWords(those) {
+                    focus.clearFocus()
+                    onAdd(it)
                 }
             }
         }
@@ -254,6 +261,18 @@ internal fun <T> EditLinesPage(
                 )
             }
         }
+        OfferedLines(form, field, settled) { those, onAdd ->
+            those.forEach { line ->
+                val add = { if (finish()) onAdd(line) }
+                Line(
+                    field.parts(line),
+                    ListLine(line, isOn = true, own = null),
+                    onWrite = add,
+                    onToggle = add,
+                    isOffered = true,
+                )
+            }
+        }
     }
 }
 
@@ -321,17 +340,24 @@ private fun <T> LineFields(
 }
 
 @Composable
-private fun <T> Line(parts: List<String>, line: ListLine<T>, onWrite: () -> Unit, onToggle: () -> Unit) = Row(
+private fun <T> Line(
+    parts: List<String>,
+    line: ListLine<T>,
+    onWrite: () -> Unit,
+    onToggle: () -> Unit,
+    isOffered: Boolean = false,
+) = Row(
     Modifier.padding(start = appLook.margin, end = appLook.margin - WORD_EDGE),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val struck = if (line.isOn) null else TextDecoration.LineThrough
+    val isIn = line.isOn && !isOffered
     Column(
         Modifier
             .weight(1f)
             .clickable(
                 enabled = line.isOn,
-                onClickLabel = stringResource(MR.strings.action_edit),
+                onClickLabel = stringResource(if (isOffered) MR.strings.action_add else MR.strings.action_edit),
                 role = Role.Button,
                 onClick = onWrite,
             )
@@ -360,12 +386,12 @@ private fun <T> Line(parts: List<String>, line: ListLine<T>, onWrite: () -> Unit
             )
         }
     }
-    val name = stringResource(if (line.isOn) MR.strings.action_remove else MR.strings.action_add)
+    val name = stringResource(if (isIn) MR.strings.action_remove else MR.strings.action_add)
     IconButton(onClick = onToggle, Modifier.semantics { contentDescription = "$name, ${parts.first()}" }) {
         Icon(
-            if (line.isOn) MaterialSymbols.Rounded.Close else MaterialSymbols.Rounded.Add,
+            if (isIn) MaterialSymbols.Rounded.Close else MaterialSymbols.Rounded.Add,
             contentDescription = null,
-            tint = if (line.isOn) lookColors.mid else lookColors.accent,
+            tint = if (isIn) lookColors.mid else lookColors.accent,
         )
     }
 }

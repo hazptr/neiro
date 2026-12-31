@@ -49,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.data.track.Tracker
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import neiro.look.appLook
@@ -72,6 +73,20 @@ interface EditActions {
     fun setCover(from: PictureFrom)
     fun resetCover()
     fun setBanner(from: PictureFrom)
+    fun choose(kind: PictureKind, choice: PictureChoice)
+
+    /** Asks the trackers about the series, and from then on about each that comes next. */
+    fun load()
+
+    /** What MangaBaka says of its [entry], which the user picked. */
+    fun load(entry: Long)
+    fun retry()
+    fun retry(who: Long)
+
+    /** Has a look at the pictures there are of a [kind]. */
+    fun look(kind: PictureKind)
+    fun search(words: String)
+    fun takeAll(who: Long)
 
     /** The next series, where there is one. */
     fun next()
@@ -79,6 +94,7 @@ interface EditActions {
 
     /** Who [origin] is, null for the user. */
     fun nameOf(origin: Origin?): String?
+    fun tracker(id: Long): Tracker?
 }
 
 /** A page of the editor as it is now. */

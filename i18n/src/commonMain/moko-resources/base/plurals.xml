@@ -385,4 +385,12 @@
         <item quantity="one">%1$s vote</item>
         <item quantity="other">%1$s votes</item>
     </plurals>
+    <plurals name="neiro_edit_covers">
+        <item quantity="one">%d cover</item>
+        <item quantity="other">%d covers</item>
+    </plurals>
+    <plurals name="neiro_edit_banners">
+        <item quantity="one">%d banner</item>
+        <item quantity="other">%d banners</item>
+    </plurals>
 </resources>

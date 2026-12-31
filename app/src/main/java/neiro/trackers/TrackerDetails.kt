@@ -104,8 +104,12 @@ class TrackerDetails(
     }
 
     /** The same for a series that isn't tracked there. */
-    internal suspend fun of(trackerId: Long, at: Place): Answer? = try {
-        if (canAnswer(trackerId)) site(trackerId, at.sourceId)?.details(at)?.let(Answer::Found) ?: Answer.None else null
+    internal suspend fun of(trackerId: Long, at: Place): Answer? = of(trackerId) { at }
+
+    /** The same where its place has to be asked for first; null for none. */
+    internal suspend fun of(trackerId: Long, find: suspend () -> Place?): Answer? = try {
+        val at = if (canAnswer(trackerId)) find() else return null
+        at?.let { site(trackerId, it.sourceId)?.details(it) }?.let(Answer::Found) ?: Answer.None
     } catch (e: IOException) {
         failed(e)
     } catch (e: HttpException) {

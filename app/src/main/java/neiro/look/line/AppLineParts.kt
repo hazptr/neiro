@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -337,7 +338,7 @@ internal object AppLineParts : AppLookParts() {
     override fun chip(chip: LookChip) = LineChip(chip)
 
     @Composable
-    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = LineEditedWord(text, isOn, isOwn)
+    override fun editedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean) = LineEditedWord(text, isOn, isOwn)
 
     @Composable
     override fun chipRow(): Modifier {

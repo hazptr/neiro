@@ -1,6 +1,7 @@
 package neiro.details
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.net.toUri
 import dev.zacsweers.metro.AppScope
@@ -10,6 +11,8 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +24,11 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.covers.coverAt
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.source.service.SourceManager
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -47,6 +52,7 @@ class SeriesPictures(
     private val getManga: GetManga,
     private val updateManga: UpdateManga,
     private val network: NetworkHelper,
+    private val sources: SourceManager,
     private val edits: SeriesEditStore,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
@@ -92,13 +98,40 @@ class SeriesPictures(
     /** What the user picked, as a banner: what its edit says. */
     internal suspend fun banner(from: PictureFrom): String = kept(from, banners).toUri().toString()
 
+    /** The picture [from] somewhere, to be looked at until the editor is closed; null when it doesn't load. */
+    internal suspend fun picture(from: PictureFrom): Picture? = try {
+        withContext(Dispatchers.IO) {
+            val file = (from as? PictureFrom.Kept)?.file ?: cover(from)
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, size)
+            Picture(file, size.outWidth.takeIf { it > 0 }, size.outHeight.takeIf { it > 0 })
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // An extension's client throws what it likes
+        logcat(LogPriority.WARN, e) { "A picture for a series didn't load" }
+        null
+    }
+
     private suspend fun kept(from: PictureFrom, folder: File): File = withContext(Dispatchers.IO) {
         val bytes = when (from) {
-            is PictureFrom.Phone -> context.contentResolver.openInputStream(from.uri)?.use { it.readBytes() }
+            is PictureFrom.Phone -> read(from.uri)
             is PictureFrom.Web -> network.client.coverAt(from.link)
+            is PictureFrom.Source -> ofSource(from)
+            is PictureFrom.Kept -> from.file.readBytes()
         }
         if (bytes == null || ImageUtil.findImageType { bytes.inputStream() } == null) throw IOException("Not an image")
         newFile(folder).apply { writeBytes(bytes) }
+    }
+
+    private fun read(uri: Uri): ByteArray? = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+
+    private suspend fun ofSource(from: PictureFrom.Source): ByteArray? {
+        coverCache.getCoverFile(from.address)?.takeIf { it.exists() }?.let { return it.readBytes() }
+        val link = from.address.toHttpUrlOrNull() ?: return read(from.address.toUri())
+        val source = sources.get(from.sourceId) as? HttpSource ?: return network.client.coverAt(link)
+        return source.client.coverAt(link, headers = source.headers)
     }
 
     /** Deletes the banners no series has any more. One just given may not be stored yet. */
@@ -123,4 +156,16 @@ class SeriesPictures(
 sealed interface PictureFrom {
     data class Phone(val uri: Uri) : PictureFrom
     data class Web(val link: HttpUrl) : PictureFrom
+
+    /** At a source or the user's own server, whose client has the login. Its address goes nowhere else. */
+    data class Source(val address: String, val sourceId: Long) : PictureFrom
+    data class Kept(val file: File) : PictureFrom
+
+    companion object {
+        /** The banner an edit has at [address], null for none. */
+        fun at(address: String): PictureFrom? = when {
+            address.startsWith("file:") -> address.toUri().path?.let { Kept(File(it)) }
+            else -> address.toHttpUrlOrNull()?.let(::Web)
+        }
+    }
 }

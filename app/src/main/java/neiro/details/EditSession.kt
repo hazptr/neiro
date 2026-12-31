@@ -1,20 +1,30 @@
 package neiro.details
 
 import androidx.compose.runtime.Immutable
+import neiro.track.MatchList
 import tachiyomi.domain.manga.model.MangaCover
 import java.io.File
+
+/** A cover the user gave a series, and whose it was; that is only known until the editor is closed. */
+@Immutable
+internal data class OwnCover(val file: File, val from: Origin? = null)
 
 /** A series in the editor; [cover] is the user's own, null for the [source]'s. It [hadCover] when it has or had one. */
 @Immutable
 internal data class SeriesDraft(
     val series: EditedSeries,
     val source: MangaCover,
-    val cover: File? = null,
+    val cover: OwnCover? = null,
     val hadCover: Boolean = false,
+    /** Who can be asked about it, in the order that blanks are filled in. */
+    val asks: List<Long> = emptyList(),
+    val load: DetailsLoad? = null,
+    /** The search for its entry, once one was begun. */
+    val search: MatchList.State? = null,
 ) {
     /** What to show. The source's is the source's again before the user's is deleted. */
     val picture: MangaCover
-        get() = if (hadCover) source.copy(url = cover?.path ?: source.url, isMangaFavorite = false) else source
+        get() = if (hadCover) source.copy(url = cover?.file?.path ?: source.url, isMangaFavorite = false) else source
 }
 
 /**
@@ -34,7 +44,7 @@ internal data class EditSession(
     val revision: Int = 0,
 ) {
     @Immutable
-    internal data class Step(val id: Long, val edits: SeriesEdits, val cover: File?)
+    internal data class Step(val id: Long, val edits: SeriesEdits, val cover: OwnCover?)
 
     val id: Long get() = ids[at]
 
@@ -44,6 +54,8 @@ internal data class EditSession(
     /** The series without what is being typed. */
     val settled: EditedSeries? get() = draft?.series?.let { if (before == null) it else it.copy(edits = before) }
 
+    val lastStep: Step? get() = steps.lastOrNull()
+
     val isTyping: Boolean get() = before != null
     val isRun: Boolean get() = ids.size > 1
     val isLast: Boolean get() = at == ids.lastIndex
@@ -51,6 +63,10 @@ internal data class EditSession(
     val isEdited: Boolean get() = draft?.let { it.cover != null || !it.series.edits.isEmpty } == true
 
     fun loaded(id: Long, draft: SeriesDraft) = copy(drafts = drafts + (id to draft))
+
+    /** Something about series [id] that is none of its details changed. */
+    fun about(id: Long, change: (SeriesDraft) -> SeriesDraft): EditSession =
+        drafts[id]?.let { copy(drafts = drafts + (id to change(it))) } ?: this
 
     /** The source of series [id] says something else now. */
     fun given(id: Long, given: SeriesDetails): EditSession {
@@ -100,6 +116,33 @@ internal data class EditSession(
             drafts = drafts + (id to if (typedFrom == null) to else change(now)),
             steps = steps + Step(id, from.series.edits, from.cover),
             before = if (typedFrom == null) before else to.series.edits,
+            // A field that waits for its first letter shows what came in
+            revision = if (before == null) revision + 1 else revision,
+        )
+    }
+
+    /**
+     * What [told] have for series [id], as one step: in the place of blanks and of what came from them before, or with
+     * [isAll] of all but numbers. What is being typed is no blank.
+     */
+    fun filled(id: Long, told: List<Reply.Told>, isAll: Boolean = false): EditSession {
+        val now = drafts[id]?.series ?: return this
+        val takes = takes(now, told, isAll)
+        return stepped(id) { draft ->
+            draft.with(takes.fold(draft.series) { series, take -> series.copy(edits = take(series)) }.edits)
+        }
+    }
+
+    /** The cover that belongs to [step], once it is there; not when that was taken back or another one given since. */
+    fun joined(step: Step, change: (SeriesDraft) -> SeriesDraft): EditSession {
+        val at = steps.indexOfFirst { it === step }
+        val draft = drafts[step.id]?.takeIf { at >= 0 && it.cover == step.cover } ?: return this
+        val now = change(draft)
+        return copy(
+            drafts = drafts + (step.id to now),
+            steps = steps.mapIndexed { i, one ->
+                if (i > at && one.id == step.id && one.cover == step.cover) one.copy(cover = now.cover) else one
+            },
         )
     }
 

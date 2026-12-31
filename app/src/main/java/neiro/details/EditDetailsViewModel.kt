@@ -8,6 +8,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class EditDetailsViewModel(
     private val getFavorites: GetFavorites,
     private val getManga: GetManga,
     private val trackerManager: TrackerManager,
+    private val asker: DetailsAsker,
 ) : ViewModel(),
     EditActions {
 
@@ -56,6 +58,15 @@ class EditDetailsViewModel(
     internal val state: StateFlow<State> = mutableState.asStateFlow()
 
     private var opening: Job? = null
+
+    private val loading = EditLoading(
+        viewModelScope,
+        session = { state.value.session },
+        change = { change(change = it) },
+        ask = asker::ask,
+        look = pictures::picture,
+        find = asker::search,
+    )
 
     init {
         viewModelScope.launch { follow() }
@@ -69,7 +80,7 @@ class EditDetailsViewModel(
     fun open(ids: List<Long>) {
         if (ids.isEmpty() || opening?.isActive == true) return
         opening = viewModelScope.launch {
-            val first = load(ids.first()) ?: return@launch
+            val first = draftOf(ids.first()) ?: return@launch
             mutableState.update { it.copy(session = EditSession(ids).loaded(ids.first(), first)) }
             launch { mutableState.update { it.copy(tags = tagsOfLibrary()) } }
             loadNext()
@@ -79,6 +90,7 @@ class EditDetailsViewModel(
     override fun close() {
         val _ = opening?.cancel()
         if (state.value.session == null) return
+        loading.close()
         mutableState.update { it.copy(session = null) }
         writer.flush()
         pictures.forgetReplaced()
@@ -103,7 +115,7 @@ class EditDetailsViewModel(
         val session = state.value.session ?: return
         val next = session.ids.getOrNull(session.at + 1) ?: return
         viewModelScope.launch(Dispatchers.Main.immediate) {
-            if (next !in session.drafts) keep(next, load(next) ?: return@launch)
+            if (next !in session.drafts) keep(next, draftOf(next) ?: return@launch)
             // Pressed twice, or closed meanwhile
             if (state.value.session?.at != session.at) return@launch
             change { it.next() }
@@ -111,25 +123,70 @@ class EditDetailsViewModel(
         }
     }
 
-    override fun setCover(from: PictureFrom) = take({
-        pictures.cover(from)
-    }) { draft, cover -> draft.copy(cover = cover, hadCover = true) }
+    override fun setCover(from: PictureFrom) = take({ OwnCover(pictures.cover(from)) }, { draft, cover ->
+        draft.copy(cover = cover, hadCover = true)
+    })
 
-    override fun setBanner(from: PictureFrom) = take({ pictures.banner(from) }) { draft, banner ->
+    override fun setBanner(from: PictureFrom) = take({ pictures.banner(from) }, { draft, banner ->
         draft.with(OneField.Banner.set(draft.series, banner))
+    })
+
+    override fun choose(kind: PictureKind, choice: PictureChoice) {
+        if (choice.isShown) return
+        if (kind == PictureKind.BANNER) {
+            val address = (choice.from as? PictureFrom.Web)?.link?.toString()
+            done { OneField.Banner.set(it, address ?: OneField.Banner.given(it.given), choice.origin) }
+        } else if (choice.isSource) {
+            resetCover()
+        } else {
+            val file = state.value.session?.draft?.load?.pictures?.get(choice.from)?.file ?: return
+            val cover = OwnCover(file, choice.origin)
+            change { session -> session.left().stepped(session.id) { it.copy(cover = cover, hadCover = true) } }
+        }
     }
 
-    /** Gives the series that is shown now what [get] brings, also when it takes until another is or the editor is closed. */
-    private fun <T> take(get: suspend () -> T, give: (SeriesDraft, T) -> SeriesDraft) {
+    override fun load() = loading.load()
+    override fun load(entry: Long) = loading.load(asker.mangaBaka, entry)
+    override fun retry() = loading.retry()
+    override fun retry(who: Long) = loading.retry(who)
+    override fun look(kind: PictureKind) =
+        loading.look(state.value.session?.draft?.choices(kind).orEmpty().map { it.from })
+    override fun search(words: String) = loading.search(words)
+
+    override fun takeAll(who: Long) {
+        val session = state.value.session ?: return
+        val told = session.draft?.load?.told?.find { it.who == who } ?: return
+        val step = loading.take(session.id, listOf(told), isAll = true)
+        val from = told.cover ?: return
+        val shown = session.draft?.shownCover
+        take({
+            pictures.picture(from)?.takeIf { shown == null || it.isLargerThan(pictures.picture(shown)) }
+                ?.let { OwnCover(it.file, told.origin) }
+        }, { draft, cover ->
+            if (cover == null) draft else draft.copy(cover = cover, hadCover = true)
+        }, step)
+    }
+
+    /**
+     * Gives the series that is shown now what [get] brings, also when it takes until another is or the editor is closed;
+     * as a step of its own, or its cover as part of [step].
+     */
+    private fun <T> take(get: suspend () -> T, give: (SeriesDraft, T) -> SeriesDraft, step: EditSession.Step? = null) {
         val id = state.value.session?.id ?: return
         val _ = viewModelScope.launch {
             withContext(NonCancellable) {
                 try {
                     val picture = get()
                     if (state.value.session?.drafts?.containsKey(id) == true) {
-                        change { session -> session.stepped(id) { give(it, picture) } }
+                        change { session ->
+                            if (step == null) {
+                                session.stepped(id) { give(it, picture) }
+                            } else {
+                                session.joined(step) { give(it, picture) }
+                            }
+                        }
                     } else {
-                        load(id)?.let { store(id, it, give(it, picture)) }
+                        draftOf(id)?.let { store(id, it, give(it, picture)) }
                         writer.flush()
                     }
                 } catch (e: Exception) {
@@ -144,32 +201,44 @@ class EditDetailsViewModel(
     override fun nameOf(origin: Origin?): String? = origin?.key?.removePrefix("tracker:")?.toLongOrNull()
         ?.let { trackerManager.get(it)?.name }
 
+    override fun tracker(id: Long): Tracker? = trackerManager.get(id)
+
     private fun change(isTyping: Boolean = false, change: (EditSession) -> EditSession) {
         val before = state.value.session ?: return
         val after = change(before)
         mutableState.update { it.copy(session = after) }
         after.drafts.forEach { (id, now) -> before.drafts[id]?.let { store(id, it, now) } }
         if (!isTyping) writer.flush()
+        if (after.id != before.id) {
+            loading.left(before.id)
+            loading.shown(isNext = after.at > before.at)
+        }
     }
 
     private fun store(id: Long, old: SeriesDraft, now: SeriesDraft) {
         if (now.series.edits != old.series.edits) writer.write(id, now.series.edits)
-        if (now.cover != old.cover) pictures.setCover(id, now.cover)
+        if (now.cover != old.cover) pictures.setCover(id, now.cover?.file)
     }
 
-    private suspend fun load(id: Long): SeriesDraft? {
+    private suspend fun draftOf(id: Long): SeriesDraft? {
         if (HiddenSeries.awaitIsHidden(id)) return null
         writer.settle()
-        val source = getManga.await(id)?.asMangaCover() ?: return null
-        val cover = pictures.coverOf(id)
-        return SeriesDraft(store.observe(id).first(), source, cover, hadCover = cover != null)
+        val manga = getManga.await(id) ?: return null
+        val cover = pictures.coverOf(id)?.let(::OwnCover)
+        return SeriesDraft(
+            store.observe(id).first(),
+            manga.asMangaCover(),
+            cover,
+            hadCover = cover != null,
+            asks = asker.whom(manga),
+        )
     }
 
     /** So that Next doesn't wait. */
     private suspend fun loadNext() {
         val session = state.value.session ?: return
         val next = session.ids.getOrNull(session.at + 1)?.takeIf { it !in session.drafts } ?: return
-        load(next)?.let { keep(next, it) }
+        draftOf(next)?.let { keep(next, it) }
     }
 
     private fun keep(id: Long, draft: SeriesDraft) = mutableState.update { state ->

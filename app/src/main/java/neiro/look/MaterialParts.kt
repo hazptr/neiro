@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -314,7 +315,8 @@ internal object MaterialParts : AppLookParts() {
     override fun chip(chip: LookChip) = MaterialChip(chip)
 
     @Composable
-    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = MaterialEditedWord(text, isOn, isOwn)
+    override fun editedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean) =
+        MaterialEditedWord(text, isOn, isOwn)
 
     @Composable
     override fun sheetGroup(isFirst: Boolean): Modifier = Modifier

@@ -1,5 +1,6 @@
 package neiro.track
 
+import android.content.Context
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -94,26 +95,11 @@ class MatchList internal constructor(
         }
     }
 
-    private suspend fun find(asked: State, connection: Connection = Connection(app.context)): Results = try {
-        val manga = app.getManga.await(mangaId)
-        when {
-            manga == null || !app.context.isOnline() -> noAnswer(isUnreached = true, connection)
-
-            else -> withTimeoutOrNull(PATIENCE) {
-                val found = asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
-                if (found.isEmpty()) Results.NoMatch else Results.Found(found)
-            } ?: noAnswer(isUnreached = true, connection)
+    private suspend fun find(asked: State): Results = results(app.context) {
+        app.getManga.await(mangaId)?.let { manga ->
+            asked.trackerId?.let { on(manga, it, asked.words) } ?: inCatalog(manga, asked.words)
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        // Mihon's trackers throw errors too, for a status they don't know
-        logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
-        noAnswer(NetworkErrors.isUnreached(e), connection)
     }
-
-    private fun noAnswer(isUnreached: Boolean, connection: Connection) =
-        Results.NoAnswer(isUnreached, isOffline = isUnreached && connection.isLost())
 
     /** What can be tracked, the comics of that name first and novels last. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
@@ -122,8 +108,7 @@ class MatchList internal constructor(
         if (words == manga.title) app.titles.searched(manga, all)
         val found = all
             .filter { entry -> entry.mergedWith == null && entry.ids.keys.any { it in own } }
-        val named = SameSeries.named(words, found).toSet()
-        return found.sortedWith(compareBy({ it !in named }, { "novel" in it.type })).map(Match::of)
+        return ordered(words, found)
     }
 
     private suspend fun on(manga: Manga, trackerId: Long, words: String): List<Match> {
@@ -132,7 +117,36 @@ class MatchList internal constructor(
         return SameSeries.ordered(manga, found).map { Match.of(TrackFinder.trackerOf(trackerId)!!, it) }
     }
 
-    private companion object {
-        val PATIENCE = 20.seconds
+    companion object {
+        private val PATIENCE = 20.seconds
+
+        /** What [find] gives, null for no answer, and what keeps it from that. */
+        internal suspend fun results(
+            context: Context,
+            connection: Connection = Connection(context),
+            find: suspend () -> List<Match>?,
+        ): Results = try {
+            val found = if (context.isOnline()) withTimeoutOrNull(PATIENCE) { find() } else null
+            when {
+                found == null -> noAnswer(isUnreached = true, connection)
+                found.isEmpty() -> Results.NoMatch
+                else -> Results.Found(found)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Mihon's trackers throw errors too, for a status they don't know
+            logcat(LogPriority.WARN, e) { "Tracking: no answer to a search" }
+            noAnswer(NetworkErrors.isUnreached(e), connection)
+        }
+
+        private fun noAnswer(isUnreached: Boolean, connection: Connection) =
+            Results.NoAnswer(isUnreached, isOffline = isUnreached && connection.isLost())
+
+        /** What the catalog [found] for [words]: the comics of that name first and novels last. */
+        internal fun ordered(words: String, found: List<MangaBakaCatalog.Entry>): List<Match> {
+            val named = SameSeries.named(words, found).toSet()
+            return found.sortedWith(compareBy({ it !in named }, { "novel" in it.type })).map(Match::of)
+        }
     }
 }

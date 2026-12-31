@@ -63,7 +63,6 @@ import eu.kanade.tachiyomi.util.system.launchOrToast
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
-import neiro.chapters.ChoiceRow
 import neiro.covers.CoverLinkDialog
 import neiro.look.LookLabelText
 import neiro.look.appLook
@@ -79,6 +78,7 @@ import neiro.story.Quiet
 import neiro.story.Word
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
 
@@ -124,22 +124,28 @@ private fun CoverAndStatus(form: EditForm) = Row(
     horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     val picker = rememberPicturePicker(MR.strings.action_edit_cover, form.actions::setCover)
+    val choices = form.choices(PictureKind.COVER)
     val name = stringResource(MR.strings.manga_cover)
     appLook.cover(
         form.draft.picture,
         TypedField.TITLE.shown(form.series),
         Modifier.width(COVER).semantics { contentDescription = name }.clickable(
             role = Role.Button,
-            onClickLabel = stringResource(MR.strings.neiro_cover_file),
-            onClick = picker.onFile,
+            onClickLabel = choices ?: stringResource(MR.strings.neiro_cover_file),
+            onClick = if (choices == null) picker.onFile else ({ form.open(EditPage.COVER) }),
         ),
     )
     Column(Modifier.weight(1f).heightIn(min = COVER * 1.5f), verticalArrangement = Arrangement.SpaceBetween) {
         Column {
-            val isOwn = form.draft.cover != null
-            val mark = if (isOwn) form.markOf(origin = null) else null
-            LookLabelText(name, mark = mark?.text)
-            PictureWords(picker, onNone = null, onReset = form.actions::resetCover.takeIf { isOwn })
+            val own = form.draft.cover
+            val mark = own?.let { form.markOf(it.from) }
+            LookLabelText(name, mark = mark?.text, spokenMark = mark?.spoken)
+            val onReset = form.actions::resetCover.takeIf { own != null }
+            if (choices == null) {
+                PictureWords(picker, onNone = null, onReset)
+            } else {
+                PictureWords(choices, { form.open(EditPage.COVER) }, onNone = null, onReset)
+            }
         }
         MenuField(
             form,
@@ -161,6 +167,24 @@ internal fun PictureWords(picker: PicturePicker, onNone: (() -> Unit)?, onReset:
         onNone?.let { Word(stringResource(MR.strings.none), it, color = accent) }
         onReset?.let { Word(stringResource(MR.strings.action_reset), it) }
     }
+
+/** The way to the pictures there are, [choices] being how many. */
+@Composable
+internal fun PictureWords(choices: String, onOpen: () -> Unit, onNone: (() -> Unit)?, onReset: (() -> Unit)?) =
+    FlowRow(Modifier.offset(x = -WORD_EDGE)) {
+        Word(choices, onOpen, color = lookColors.accent)
+        onNone?.let { Word(stringResource(MR.strings.none), it, color = lookColors.accent) }
+        onReset?.let { Word(stringResource(MR.strings.action_reset), it) }
+    }
+
+/** How many pictures of a [kind] there are, null while a tracker has none to add. */
+@Composable
+internal fun EditForm.choices(kind: PictureKind): String? {
+    val count = remember(draft, kind) { if (draft.load?.told.isNullOrEmpty()) 0 else draft.choices(kind).size }
+    if (count < 2) return null
+    val words = if (kind == PictureKind.COVER) MR.plurals.neiro_edit_covers else MR.plurals.neiro_edit_banners
+    return pluralStringResource(words, count, count)
+}
 
 internal class PicturePicker(val onFile: () -> Unit, val onLink: () -> Unit)
 
@@ -222,7 +246,9 @@ internal fun <T> MenuField(
         modifier = Modifier.width(with(LocalDensity.current) { width.toDp() }),
         offset = DpOffset(0.dp, 4.dp),
     ) {
+        val voices = remember(form.draft, field) { field.voices(form.draft) }
         values.forEach { value ->
+            val voice = voices.find { it.value == value }
             DropdownMenuItem(
                 text = {
                     Text(
@@ -231,14 +257,10 @@ internal fun <T> MenuField(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 },
-                trailingIcon = if (value == field.given(form.series.given)) {
-                    { Quiet(stringResource(MR.strings.neiro_chapters_source)) }
-                } else {
-                    null
-                },
+                trailingIcon = voice?.let { { Quiet(form.namesOf(it)) } },
                 onClick = {
                     isOpen = false
-                    form.actions.done { field.set(it, value) }
+                    form.actions.done { field.set(it, value, voice?.who?.first()) }
                 },
                 modifier = Modifier.semantics { selected = value == shown },
             )
@@ -368,7 +390,7 @@ private fun summaryLines(): Int = if (wholeWindow().height < 700.dp) 4 else 8
 
 /** A number as it is read. */
 @Composable
-private fun TypedField.figure(digits: String): String {
+internal fun TypedField.figure(digits: String): String {
     val locale = appLocale()
     return remember(this, digits, locale) {
         val number = digits.takeIf { isNumber }?.toLongOrNull()
@@ -376,39 +398,6 @@ private fun TypedField.figure(digits: String): String {
             number == null -> digits
             this == TypedField.RATING -> percent(number.toInt(), locale)
             else -> NumberFormat.getIntegerInstance(locale).format(number)
-        }
-    }
-}
-
-/** A value to take for a field, and [who] has it; [from] is kept with it. */
-private class Offer(val text: String, val who: String?, val from: Origin? = null)
-
-/** What the field being typed in could be: a tap takes it. */
-@Composable
-private fun Offers(form: EditForm, field: TypedField) {
-    if (field != form.live) return
-    val series = form.series
-    val source = stringResource(MR.strings.neiro_chapters_source)
-    val offers = remember(series, field, source) {
-        buildList {
-            field.given(series).takeIf(String::isNotEmpty)?.let { add(Offer(it, source)) }
-            if (field == TypedField.TITLE) ManyField.Titles.shown(series).forEach { add(Offer(it, who = null)) }
-        }.distinctBy { it.text }
-    }
-    val now = field.shown(series)
-    Column(Modifier.padding(top = 3.dp)) {
-        offers.forEach { offer ->
-            ChoiceRow(
-                selected = offer.text == now,
-                title = field.figure(offer.text),
-                onClick = {
-                    form.actions.picked { field.set(it, offer.text, offer.from) }
-                    form.goOn()
-                },
-                modifier = Modifier.padding(horizontal = appLook.margin, vertical = 6.dp),
-                subtitle = offer.who,
-                maxLines = 3,
-            )
         }
     }
 }

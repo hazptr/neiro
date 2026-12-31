@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,7 +163,7 @@ internal fun MaterialSeriesLink(
 
 /** A chip while it is on, the user's own filled. */
 @Composable
-internal fun MaterialEditedWord(text: String, isOn: Boolean, isOwn: Boolean) {
+internal fun MaterialEditedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean) {
     val colors = MaterialTheme.colorScheme
     val shape = FilterChipDefaults.shape
     val ground = when {

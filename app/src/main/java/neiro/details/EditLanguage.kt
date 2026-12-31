@@ -29,17 +29,18 @@ internal data class EditLanguage(val tag: String, val name: String, val note: St
                 .sortedWith { one, other -> byName.compare(one.name, other.name) }
         }
 
-        /** What the source has [given] first, then none and the one [shown], then the others of [all]. */
+        /** Those someone has first, [voices] saying who, then none and the one [shown], then the others of [all]. */
         fun rows(
             all: List<EditLanguage>,
-            given: String,
+            voices: Map<String, String>,
             shown: String,
-            source: String,
             none: String,
         ): List<EditLanguage> {
-            val (its, others) = all.partition { it.tag == given }
+            val (its, others) = all.partition { it.tag in voices }
             val (picked, rest) = others.partition { it.tag == shown }
-            return its.map { it.copy(note = source) } + EditLanguage("", none, null) + picked + rest
+            val had = its.associateBy { it.tag }
+            return voices.mapNotNull { (tag, who) -> had[tag]?.copy(note = who) } +
+                EditLanguage("", none, null) + picked + rest
         }
     }
 }

@@ -153,7 +153,6 @@ internal fun MatchContent(
     val title = stringResource(MR.strings.action_track)
     val isTablet = isTabletUi()
     val results = state?.results ?: MatchList.Results.Searching
-    if ((results as? MatchList.Results.NoAnswer)?.isOffline == true) OnReturn(onRetry)
     Column(
         Modifier
             // As high whatever it finds
@@ -166,34 +165,67 @@ internal fun MatchContent(
     ) {
         if (!isTablet) MaterialHandle()
         Head(title, manga, Modifier.padding(top = if (isTablet) 20.dp else 4.dp))
-        TitleField(state?.words ?: manga?.title.orEmpty(), onSearch)
-        updateTransition(state to results, label = "results").Crossfade(
-            Modifier.weight(1f).fillMaxWidth(),
-            animationSpec = lookMotion.swap,
-            contentKey = { (state, results) -> Triple(state?.trackerId, results::class, state?.words) },
-        ) { (state, results) ->
-            val on = state?.trackerId?.let(tracker)
-            when (results) {
-                MatchList.Results.Searching -> Searching(on)
-
-                is MatchList.Results.Found -> Found(results.matches, on, trackersOf, onPick)
-
-                MatchList.Results.NoMatch, is MatchList.Results.NoAnswer -> Nothing(
-                    state = state!!,
-                    tracker = on,
-                    firstTracker = tracker(state.firstTracker)?.name.orEmpty(),
-                    noAnswer = results as? MatchList.Results.NoAnswer,
-                    onRetry = onRetry,
-                    onSearchOn = onSearchOn,
-                )
-            }
-        }
+        MatchResults(
+            state,
+            words = state?.words ?: manga?.title.orEmpty(),
+            pickLabel = title,
+            onSearch,
+            onRetry,
+            onPick,
+            Modifier.weight(1f),
+            tracker,
+            trackersOf,
+            onSearchOn,
+        )
         if (onNone != null && results is MatchList.Results.Found) {
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(lookColors.rule))
             Word(
                 stringResource(MR.strings.neiro_tracking_none),
                 onNone,
                 Modifier.fillMaxWidth().heightIn(min = 60.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The field for the [words] searched for and what was found for them; a tap on one is [onPick], called [pickLabel].
+ * [trackersOf] one it can be tracked on with a long press.
+ */
+@Composable
+internal fun MatchResults(
+    state: MatchList.State?,
+    words: String,
+    pickLabel: String,
+    onSearch: (String) -> Unit,
+    onRetry: () -> Unit,
+    onPick: (Match, isPrivate: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    tracker: (Long) -> Tracker? = { null },
+    trackersOf: (Match) -> List<Tracker> = { emptyList() },
+    onSearchOn: ((Long?) -> Unit)? = null,
+) = Column(modifier) {
+    val now = state?.results ?: MatchList.Results.Searching
+    if ((now as? MatchList.Results.NoAnswer)?.isOffline == true) OnReturn(onRetry)
+    TitleField(words, onSearch)
+    updateTransition(state to now, label = "results").Crossfade(
+        Modifier.weight(1f).fillMaxWidth(),
+        animationSpec = lookMotion.swap,
+        contentKey = { (state, results) -> Triple(state?.trackerId, results::class, state?.words) },
+    ) { (state, results) ->
+        val on = state?.trackerId?.let(tracker)
+        when (results) {
+            MatchList.Results.Searching -> Searching(on)
+
+            is MatchList.Results.Found -> Found(results.matches, on, pickLabel, trackersOf, onPick)
+
+            MatchList.Results.NoMatch, is MatchList.Results.NoAnswer -> Nothing(
+                state = state!!,
+                tracker = on,
+                firstTracker = tracker(state.firstTracker)?.name.orEmpty(),
+                noAnswer = results as? MatchList.Results.NoAnswer,
+                onRetry = onRetry,
+                onSearchOn = onSearchOn,
             )
         }
     }
@@ -317,24 +349,25 @@ private fun Searching(tracker: Tracker?) = Column(
 private fun Found(
     matches: List<Match>,
     tracker: Tracker?,
+    pickLabel: String,
     trackersOf: (Match) -> List<Tracker>,
     onPick: (Match, isPrivate: Boolean) -> Unit,
 ) = ScrollbarLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
     item { Source(tracker, Modifier.padding(horizontal = appLook.margin).padding(bottom = 9.dp)) }
     itemsIndexed(matches) { _, match ->
         HoldToTrack(remember(match) { trackersOf(match) }, onTrack = { onPick(match, true) }) { hold ->
-            FoundRow(match, hold) { onPick(match, false) }
+            FoundRow(match, pickLabel, hold) { onPick(match, false) }
         }
     }
 }
 
 @Composable
-private fun FoundRow(match: Match, hold: Hold?, onClick: () -> Unit) = Row(
+private fun FoundRow(match: Match, pickLabel: String, hold: Hold?, onClick: () -> Unit) = Row(
     Modifier
         .fillMaxWidth()
         .combinedClickable(
             role = Role.Button,
-            onClickLabel = stringResource(MR.strings.action_track),
+            onClickLabel = pickLabel,
             onLongClickLabel = hold?.label,
             onLongClick = hold?.run,
             onClick = onClick,

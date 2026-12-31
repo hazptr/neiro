@@ -240,6 +240,20 @@ class TrackFinder(
         return catalogIds(manga, if (byLinked) linked + named else named, named + linked) + named
     }
 
+    /**
+     * The ids that lead to [manga]: of the entries the user linked, on whatever tracker, then those the source names.
+     */
+    suspend fun allIds(manga: Manga): Map<MangaTracker, String> = linked(manga).let { named(manga, it) + it }
+
+    /** The catalog's id of [manga], null when it has none by any of its [ids]. The user has said that it may be asked. */
+    suspend fun onCatalog(manga: Manga, ids: Map<MangaTracker, String>): Long? = catalogIds(
+        manga,
+        ids.filterKeys {
+            it in MangaBakaCatalog.ASKED_BY
+        },
+        ids,
+    )[MangaTracker.MangaBaka]?.toLongOrNull()
+
     /** The ids the source of [manga] names. */
     fun named(manga: Manga): Map<MangaTracker, String> = manga.trackers.mapValues { (site, id) ->
         MangaBakaCatalog.idOn(site, id.trim())

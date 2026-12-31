@@ -110,6 +110,7 @@ import neiro.browse.languageSheetTitle
 import neiro.chapters.ChapterSheetActions
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.GroupsSummary
+import neiro.details.PictureKind
 import neiro.discover.TryNextSeries
 import neiro.downloads.QueueStatus
 import neiro.downloads.QueueWait
@@ -400,6 +401,26 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "edit-links" to { Sheet { Editor("LINKS", isEdited = true) } },
     "edit-info" to { Sheet { Editor("INFO", isEdited = true) } },
     "edit-language" to { Sheet { Editor("ORIGINAL_LANGUAGE", isEdited = true) } },
+    "edit-load-loading" to { Sheet { EditorLoading() } },
+    "edit-load-filled" to { Sheet { EditorFilled("MAIN") } },
+    "edit-load-filled-more" to { Sheet { EditorFilled("MORE") } },
+    "edit-load-offered" to { Sheet { EditorOffered("MAIN") } },
+    "edit-load-offered-more" to { Sheet { EditorOffered("MORE") } },
+    "edit-load-tags" to { Sheet { EditorOffered("TAGS") } },
+    "edit-load-titles" to { Sheet { EditorOffered("TITLES") } },
+    "edit-load-links" to { Sheet { EditorOffered("LINKS") } },
+    "edit-load-language" to { Sheet { EditorOffered("ORIGINAL_LANGUAGE") } },
+    "edit-load-rows" to { Sheet { EditorOffers() } },
+    "edit-load-unlinked" to { Sheet { EditorUnlinked() } },
+    "edit-load-search" to { Sheet { EditorSearch(isFound = true) } },
+    "edit-load-search-none" to { Sheet { EditorSearch(isFound = false) } },
+    "edit-load-offline" to { Sheet { EditorFailed(isOffline = true) } },
+    "edit-load-failed" to { Sheet { EditorFailed(isOffline = false) } },
+    "edit-load-not-found" to { Sheet { EditorNotFound() } },
+    "edit-load-row" to { Sheet { EditorNextLoading() } },
+    "edit-covers" to { Sheet { EditorPictures(PictureKind.COVER) } },
+    "edit-covers-loading" to { Sheet { EditorPictures(PictureKind.COVER, isLoading = true) } },
+    "edit-banners" to { Sheet { EditorPictures(PictureKind.BANNER) } },
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -169,7 +170,7 @@ internal fun CutLink(label: String, onClick: () -> Unit, modifier: Modifier) {
 
 /** On a panel while it is on, the user's own in the accent. */
 @Composable
-internal fun CutEditedWord(text: String, isOn: Boolean, isOwn: Boolean) {
+internal fun CutEditedWord(text: AnnotatedString, isOn: Boolean, isOwn: Boolean) {
     val colors = lookColors
     Text(
         text = text,
@@ -187,7 +188,7 @@ internal fun CutEditedWord(text: String, isOn: Boolean, isOwn: Boolean) {
             isOwn -> colors.onAccent
             else -> colors.ink
         },
-        style = MaterialTheme.typography.labelLarge.fitted(text),
+        style = MaterialTheme.typography.labelLarge.fitted(text.text),
         textDecoration = if (isOn) null else TextDecoration.LineThrough,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

@@ -4,11 +4,14 @@ import neiro.preview.isWebUrl
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
+import tachiyomi.domain.manga.model.MangaStatus
 
 /** One of a series' details that has a single value. */
 internal class OneField<T>(
     val given: (SeriesDetails) -> T,
     val edit: (SeriesEdits) -> Edit<T>?,
+    /** What it says while nothing is known. */
+    val blank: T,
     private val with: (SeriesEdits, Edit<T>?) -> SeriesEdits,
 ) {
     fun shown(series: EditedSeries): T = edit(series.edits).let { if (it == null) given(series.given) else it.value }
@@ -18,8 +21,11 @@ internal class OneField<T>(
         with(series.edits, Edit(value, from).takeIf { value != given(series.given) })
 
     companion object {
-        val Status = OneField(SeriesDetails::status, SeriesEdits::status) { edits, edit -> edits.copy(status = edit) }
-        val ContentRating = OneField<ContentRating?>(SeriesDetails::contentRating, SeriesEdits::contentRating) {
+        val Status =
+            OneField(SeriesDetails::status, SeriesEdits::status, MangaStatus.Unknown) { edits, edit ->
+                edits.copy(status = edit)
+            }
+        val ContentRating = OneField<ContentRating?>(SeriesDetails::contentRating, SeriesEdits::contentRating, null) {
                 edits,
                 edit,
             ->
@@ -38,7 +44,7 @@ internal class OneField<T>(
             given: (SeriesDetails) -> String?,
             edit: (SeriesEdits) -> Edit<String>?,
             with: (SeriesEdits, Edit<String>?) -> SeriesEdits,
-        ) = OneField({ given(it).orEmpty().trim() }, edit, with)
+        ) = OneField({ given(it).orEmpty().trim() }, edit, blank = "", with)
 
         /** Its digits; blank for none, which 0 is too. */
         internal fun digits(
@@ -50,6 +56,7 @@ internal class OneField<T>(
             return OneField(
                 { written(given(it)) },
                 { edits -> edit(edits)?.let { Edit(written(it.value), it.from) } },
+                blank = "",
                 { edits, edit -> with(edits, edit?.let { Edit(it.value.toLongOrNull(), it.from) }) },
             )
         }
@@ -57,7 +64,7 @@ internal class OneField<T>(
 }
 
 /** A detail that is typed where it stands; a number, up to [most], in digits. */
-internal enum class TypedField(private val field: OneField<String>, private val most: Long? = null) {
+internal enum class TypedField(val field: OneField<String>, private val most: Long? = null) {
     TITLE(OneField.words(SeriesDetails::title, SeriesEdits::title) { edits, edit -> edits.copy(title = edit) }),
     AUTHOR(OneField.words(SeriesDetails::author, SeriesEdits::author) { edits, edit -> edits.copy(author = edit) }),
     ARTIST(OneField.words(SeriesDetails::artist, SeriesEdits::artist) { edits, edit -> edits.copy(artist = edit) }),
@@ -135,6 +142,12 @@ internal class ManyField<T>(
     fun shown(series: EditedSeries): List<T> = list.shown(given(series.given), edit(series.edits))
 
     fun isEdited(edits: SeriesEdits): Boolean = edit(edits) != ListEdit<T>()
+
+    /** What the list lacks of the one in [told]; of names, not the one the series goes by. */
+    fun missing(series: EditedSeries, told: SeriesDetails): List<T> {
+        val title = TypedField.TITLE.shown(series)
+        return list.missing(given(series.given), edit(series.edits), given(told).filter { it != title })
+    }
 
     /** Whose the list is, where it filled a blank one. */
     fun origin(series: EditedSeries): Origin? =

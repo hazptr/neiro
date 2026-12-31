@@ -107,12 +107,16 @@ private fun BannerField(form: EditForm) = Column(Modifier.padding(horizontal = a
     ) {
         if (banner != null) BannerPicture(banner, Modifier.fillMaxSize())
     }
-    PictureWords(
-        rememberPicturePicker(MR.strings.neiro_edit_banner_link, form.actions::setBanner),
-        onNone = { form.actions.done { OneField.Banner.set(it, "") } }.takeIf { address.isNotEmpty() },
-        onReset = { form.actions.done { OneField.Banner.set(it, OneField.Banner.given(it.given)) } }
-            .takeIf { edit != null },
-    )
+    val choices = form.choices(PictureKind.BANNER)
+    val picker = rememberPicturePicker(MR.strings.neiro_edit_banner_link, form.actions::setBanner)
+    val onNone = { form.actions.done { OneField.Banner.set(it, "") } }.takeIf { address.isNotEmpty() }
+    val onReset = { form.actions.done { OneField.Banner.set(it, OneField.Banner.given(it.given)) } }
+        .takeIf { edit != null }
+    if (choices == null) {
+        PictureWords(picker, onNone, onReset)
+    } else {
+        PictureWords(choices, { form.open(EditPage.BANNER) }, onNone, onReset)
+    }
 }
 
 @Composable

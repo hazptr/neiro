@@ -47,6 +47,19 @@ class ListFieldTest {
     }
 
     @Test
+    fun `what is missing leaves out what was taken out, unless all was cleared`() {
+        val theirs = listOf("drama", "Night", " night ", "", "Slow")
+        field.missing(given, none, theirs) shouldBe listOf("Night")
+        field.missing(given, field.takeOut(given, none, "Slow"), theirs) shouldBe listOf("Night")
+        field.missing(given, field.clear(given, none), theirs) shouldBe listOf("drama", "Night", "Slow")
+        // The source's fact, taken out by its name, isn't offered with another value
+        val info = ListField.Info
+        val year = listOf(ExtraInfo("Year", "1904"))
+        info.missing(year, info.takeOut(year, ListEdit(), year[0]), listOf(ExtraInfo("Year", "1905"))) shouldBe
+            emptyList()
+    }
+
+    @Test
     fun `once cleared only the user's choice counts, for later ones too`() {
         val cleared = field.clear(given, field.add(given, none, listOf("Night")))
         page(cleared) shouldBe "(Night*) (Drama) (Slow) (Quiet)"

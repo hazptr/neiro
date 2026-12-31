@@ -2,7 +2,6 @@ package neiro.details
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -48,6 +47,7 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.story.Quiet
 import neiro.story.Word
+import neiro.track.MANGABAKA
 import neiro.track.MaterialHandle
 import neiro.track.underClock
 import neiro.ui.BackHidesKeyboard
@@ -58,6 +58,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal enum class EditPage(val title: StringResource, val behind: EditPage?) {
     MAIN(MR.strings.neiro_edit_details, null),
     MORE(MR.strings.label_more, MAIN),
+    COVER(MR.strings.manga_cover, MAIN),
+    SEARCH(MR.strings.neiro_edit_load_from, MAIN),
+    BANNER(MR.strings.neiro_edit_banner, MORE),
     TAGS(MR.strings.neiro_edit_tags, MAIN),
     TITLES(MR.strings.preview_other_titles, MORE),
     LINKS(MR.strings.preview_links, MORE),
@@ -117,8 +120,8 @@ internal fun EditDetailsContent(
         onPage,
         focus,
     )
-    val title = stringResource(page.title)
-    val languages = rememberLanguages(draft.series, isNear = page.behind != null && page != EditPage.TAGS)
+    val title = if (page == EditPage.SEARCH) stringResource(page.title, MANGABAKA) else stringResource(page.title)
+    val languages = rememberLanguages(draft, isNear = page.behind == EditPage.MORE || page == EditPage.MORE)
     val isTablet = isTabletUi()
     val most = if (isTablet) 720.dp else underClock()
 
@@ -149,6 +152,12 @@ internal fun EditDetailsContent(
 
                 EditPage.MORE -> EditMorePage(form)
 
+                EditPage.COVER -> EditPicturesPage(form, PictureKind.COVER)
+
+                EditPage.BANNER -> EditPicturesPage(form, PictureKind.BANNER)
+
+                EditPage.SEARCH -> EditSearchPage(form)
+
                 EditPage.TAGS -> EditTagsPage(form, tags) { isWriting = it }
 
                 EditPage.TITLES -> EditLinesPage(form, ManyField.Titles, listOf(MR.strings.name)) { isWriting = it }
@@ -173,11 +182,7 @@ internal fun EditDetailsContent(
                 EditPage.LANGUAGE -> EditLanguagePage(form, OneField.Language, languages) { isWriting = it }
             }
         }
-        if (!page.isList && live == null && session.isEdited) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = appLook.margin - WORD_EDGE), Arrangement.End) {
-                Word(stringResource(MR.strings.neiro_edit_reset_all), actions::reset)
-            }
-        }
+        if (!page.isList && live == null) EditFoot(form)
     }
 }
 

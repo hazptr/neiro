@@ -23,10 +23,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** All the languages for a series, null until they are named, which takes a while. Begins once [isNear]. */
 @Composable
-internal fun rememberLanguages(series: EditedSeries, isNear: Boolean): List<EditLanguage>? {
+internal fun rememberLanguages(draft: SeriesDraft, isNear: Boolean): List<EditLanguage>? {
     val locale = appLocale()
     val its = listOf(OneField.OriginalLanguage, OneField.Language)
-        .flatMap { listOf(it.given(series.given), it.shown(series)) }.distinct()
+        .flatMap { field -> field.voices(draft).map { it.value } + field.shown(draft.series) }.distinct()
     var languages by remember { mutableStateOf<List<EditLanguage>?>(null) }
     LaunchedEffect(locale, its, isNear) {
         if (isNear) languages = withContext(Dispatchers.Default) { EditLanguage.all(locale, its) }
@@ -42,10 +42,10 @@ internal fun EditLanguagePage(
     languages: List<EditLanguage>?,
     onWriting: (Boolean) -> Unit,
 ) = Column {
-    val given = field.given(form.series.given)
+    val voices = remember(form.draft, field) { field.voices(form.draft) }
+    val whose = voices.associate { it.value to form.namesOf(it) }
     val shown = field.shown(form.series)
     var text by remember(form.session.id) { mutableStateOf("") }
-    val source = stringResource(MR.strings.neiro_chapters_source)
     val none = stringResource(MR.strings.none)
 
     TopField(
@@ -56,8 +56,8 @@ internal fun EditLanguagePage(
         onKey = { form.goOn() },
         onFocus = onWriting,
     )
-    val rows = remember(languages, text, given, shown, source, none) {
-        languages?.let { EditLanguage.rows(it, given, shown, source, none).filter { row -> row.has(text) } }.orEmpty()
+    val rows = remember(languages, text, whose, shown, none) {
+        languages?.let { EditLanguage.rows(it, whose, shown, none).filter { row -> row.has(text) } }.orEmpty()
     }
     LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
         items(rows, key = { it.tag }) { row ->
@@ -66,7 +66,8 @@ internal fun EditLanguagePage(
                 title = row.name,
                 subtitle = row.note,
                 onClick = {
-                    form.actions.picked { field.set(it, row.tag) }
+                    val from = voices.find { it.value == row.tag }?.who?.first()
+                    form.actions.picked { field.set(it, row.tag, from) }
                     form.goOn { form.open(EditPage.MORE) }
                 },
                 modifier = Modifier.padding(horizontal = appLook.margin, vertical = 6.dp),

@@ -64,6 +64,13 @@ class ListField<T> private constructor(
         )
     }
 
+    /** Those of [lines] that [edit]ed list lacks, each once: none that was taken out, but after [clear] any again. */
+    fun missing(given: List<T>, edit: ListEdit<T>, lines: List<T>): List<T> {
+        val known = shown(given, edit).mapTo(HashSet(), key)
+        if (!edit.onlyMine) known += edit.out
+        return lines.mapNotNull(clean).filter { name?.invoke(it) !in known && known.add(key(it)) }
+    }
+
     /** [edit] with [line] struck out. */
     fun takeOut(given: List<T>, edit: ListEdit<T>, line: T): ListEdit<T> {
         // An own line that the source has too is the source's again

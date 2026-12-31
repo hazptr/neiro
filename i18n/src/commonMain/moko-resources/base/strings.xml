@@ -690,6 +690,17 @@
     <string name="neiro_edit_info">Info</string>
     <string name="neiro_edit_value">Value</string>
     <string name="neiro_edit_votes">Votes</string>
+    <string name="neiro_edit_load">Load details</string>
+    <string name="neiro_edit_load_from">Load from %1$s</string>
+    <string name="neiro_edit_loading">Loading</string>
+    <string name="neiro_edit_not_found">Not found</string>
+    <string name="neiro_edit_take_all">Take all</string>
+    <string name="neiro_edit_add_all">Add all</string>
+    <string name="neiro_edit_year">Year</string>
+    <string name="neiro_edit_publisher">Publisher</string>
+    <string name="neiro_edit_magazine">Magazine</string>
+    <!-- Read out for the size of a picture, width by height -->
+    <string name="neiro_edit_size">%1$d by %2$d</string>
     <string name="neiro_not_on_source">Not on source</string>
     <string name="neiro_not_on_source_delete_title">Delete %1$s?</string>
     <string name="neiro_not_on_source_delete_one">It will leave the list.</string>
