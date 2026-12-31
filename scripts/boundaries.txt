@@ -18,7 +18,6 @@ draws neiro/home/HomeViewModel.kt neiro.library.AddSeries
 draws neiro/library/LibraryControlsData.kt neiro.preview.contentRatingLabel
 draws neiro/messages/Messages.kt neiro.look.PageMove
 draws neiro/migrators/LibraryMerger.kt neiro.explorer.DownloadsExplorerRoute
-draws neiro/reader/OpeningBars.kt neiro.look.LookMotion
 draws neiro/setup/Restore.kt neiro.look.LookDraft
 draws neiro/story/SeriesModels.kt neiro.related.SeriesRelatedViewModel
 draws neiro/track/SeriesTracking.kt neiro.story.StoryTrack
