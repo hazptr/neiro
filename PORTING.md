@@ -444,10 +444,28 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
   A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
   empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
-  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent, as does the first answer once the check is gone by itself. Hooks: the user's name in
+  Chapters wait in Mihon's `DelayedTrackingStore`. Once the check is gone, passed in the dialog (below) or on the site's page or by itself,
+  `AnimePlanet.sendWaiting` has them, automatic tracking and an open library scan go on, once. What the user does himself doesn't wait
+  the 15 minutes as long as he can be shown the check. A change of his that failed for it is told by `tellOfCheck` alone: hook in
+  `BaseTracker.updateRemote`, `if (neiro.track.isToldOfCheck(this, e)) return`, before its toast. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and Mihon's `TrackingLogoutDialog` in
   `SettingsTrackingScreen` begins with `if (neiro.track.checkDialog(...)) return`, which offers the site's page beside logging out.
   `WebViewScreenContent` hands out a loaded page (`onHtml`): `SignInCheck` says when Cloudflare lets that in and not the app.
+- **Cloudflare check in a dialog:** Mihon's open pull request `mihonapp/mihon#4351` by AwkwardPeak7, picked in two commits
+  under his name. **Once Mihon has merged it, take Mihon's version of all he touched** (`CloudflareInterceptor`,
+  `CloudflareChallengeQueue`, `CloudflareChallengeDialog`, the switch in `SettingsAdvancedScreen`, the `cloudflare_challenge_*`
+  strings) and put back only ours, which is:
+  - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
+    unused. Shows nothing while the app is locked or not in front; the queue then refuses.
+  - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
+    check that wasn't passed. Unmarked requests (updates, downloads, scans, covers) fail as before. `followAsker()` in
+    `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
+    `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
+    `neiro.track.SeriesTracking`, and the reader: `ReaderViewModel.asker` goes through `ChapterLoader` to `HttpPageLoader`,
+    `again()` on another chapter or Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s).
+  - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of `latch.await` (ends with the request, and OkHttp's time
+    limit stands still), `turnDown` when it wasn't passed, and a WebView without isolated worlds isn't put in the queue.
+    A check he was shown gets no toast about an outdated WebView (`isUnseen`): what he did says that it failed.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into

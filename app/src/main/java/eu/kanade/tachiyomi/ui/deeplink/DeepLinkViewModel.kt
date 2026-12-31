@@ -46,7 +46,7 @@ class DeepLinkViewModel(
     }
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + neiro.network.AsksUser().context) {
             val source = sourceManager.getAll()
                 .firstOrNull { it is ResolvableSource && it.isResolvable(query) }
             val resource = (source as? ResolvableSource)?.let { runCatching { it.resolve(query) }.getOrNull() }

@@ -37,6 +37,8 @@ class ChapterLoader(
     private val manga: Manga,
     private val source: Source,
     private val streamsPages: () -> Boolean = { false },
+    /** Whom its chapters are loaded for; without one no check is asked of the user. */
+    private val asker: neiro.network.AsksUser? = null,
 ) {
 
     /**
@@ -49,7 +51,7 @@ class ChapterLoader(
         }
 
         chapter.state = ReaderChapter.State.Loading
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + (asker?.context ?: kotlin.coroutines.EmptyCoroutineContext)) {
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
                 val loader = getPageLoader(chapter)

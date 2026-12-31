@@ -2,7 +2,6 @@ package neiro.track
 
 import android.content.Context
 import android.webkit.CookieManager
-import eu.kanade.domain.track.service.DelayedTrackingUpdateWorker
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.GET
@@ -45,6 +44,8 @@ class AnimePlanetApi(
     private val json: Json,
     private val context: Context,
     private val time: TimeSource = TimeSource.Monotonic,
+    /** Whether a check in the way of the request made now would be shown to the user. */
+    private val canAsk: () -> Boolean = { false },
 ) {
 
     private val apiHeaders = Headers.Builder()
@@ -200,14 +201,16 @@ class AnimePlanetApi(
 
     /**
      * After a check that wasn't passed nothing is asked for a while, unless the user [isOnPage]: then the check is his,
-     * and a WebView beside it would throw away what he gets for it.
+     * and a WebView beside it would throw away what he gets for it. Nor does that hold for what he does himself, as long as
+     * he can be shown the check.
      */
     private suspend fun fetch(request: Request, isOnPage: Boolean = false): String = asking.withLock {
-        if (!isOnPage && stoppedAt?.let { it.elapsedNow() < REST } == true) throw checkNeeded()
+        val canAsk = canAsk()
+        if (!isOnPage && !canAsk && stoppedAt?.let { it.elapsedNow() < REST } == true) throw checkNeeded()
         val call = (if (isOnPage && tracker.isStopped.get()) plainClient else client).newCall(request)
         asked = call
         try {
-            withContext(Dispatchers.IO) { call.await().use(::read) }
+            withContext(Dispatchers.IO) { call.await().use { read(it, isOnPage) } }
         } catch (e: IOException) {
             if (e.message != context.stringResource(MR.strings.information_cloudflare_bypass_failure)) throw e
             throw stopped()
@@ -216,13 +219,13 @@ class AnimePlanetApi(
         }
     }
 
-    private fun read(response: Response): String {
+    private fun read(response: Response, isOnPage: Boolean): String {
         if (response.header("cf-mitigated") == "challenge") throw stopped()
         stoppedAt = null
         if (tracker.isStopped.get()) {
             tracker.isStopped.set(false)
-            // Its worker may have given up on the chapters read meanwhile
-            DelayedTrackingUpdateWorker.setupTask(context)
+            // On the page the login comes first
+            if (!isOnPage) tracker.sendWaiting()
         }
         if (!response.isSuccessful) throw HttpException(response.code)
         return response.body.string()

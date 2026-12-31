@@ -198,6 +198,7 @@ abstract class BaseTracker(
         } catch (e: Exception) {
             neiro.network.FailedAnswers.pass(e)
             logcat(LogPriority.ERROR, e) { "Failed to update remote track data id=$id" }
+            if (neiro.track.isToldOfCheck(this@BaseTracker, e)) return@withContext
             withContext(Dispatchers.Main) {
                 context.toast(e.message)
             }

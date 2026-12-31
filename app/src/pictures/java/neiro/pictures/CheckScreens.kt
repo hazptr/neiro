@@ -1,0 +1,101 @@
+package neiro.pictures
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import neiro.network.CheckText
+import neiro.network.CheckTitle
+import neiro.network.FullCheck
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialogContent
+import tachiyomi.presentation.core.components.material.TextButton
+import tachiyomi.presentation.core.i18n.stringResource
+
+/** The dialog for a site's check, over a series; [isFound]: the box on its page. */
+@Composable
+internal fun Check(host: String, isFound: Boolean) {
+    Reading()
+    Box(
+        Modifier.fillMaxSize().background(DrawerDefaults.scrimColor).safeDrawingPadding(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            // As wide as Android has it on a small phone
+            modifier = Modifier.widthIn(max = 324.dp),
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+        ) {
+            val page = drawnPage()
+            AlertDialogContent(
+                title = { CheckTitle {} },
+                text = {
+                    CheckText(host, page, page.box.takeIf { isFound }, !isFound, LocalWindowInfo.current.containerSize)
+                },
+                buttons = { TextButton(onClick = {}) { Text(stringResource(MR.strings.action_cancel)) } },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CheckInFull() = FullCheck("harbour.example", drawnPage()) {}
+
+@Composable
+private fun drawnPage(): DrawnPage {
+    val context = LocalContext.current
+    val isDark = isSystemInDarkTheme()
+    val density = LocalDensity.current.density
+    return remember(context) { DrawnPage(context, isDark, density) }
+}
+
+/** The site's page with the box to tick, as the WebView would show it. */
+private class DrawnPage(context: Context, private val isDark: Boolean, private val density: Float) : View(context) {
+    val box = Rect(px(16), px(180), px(316), px(245))
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun px(dp: Int) = (dp * density).toInt()
+
+    override fun onDraw(canvas: Canvas) {
+        val ink = if (isDark) Color.rgb(217, 217, 217) else Color.rgb(49, 49, 49)
+        canvas.drawColor(if (isDark) Color.rgb(34, 34, 34) else Color.WHITE)
+        fun write(words: String, size: Int, x: Int, y: Int) {
+            paint.style = Paint.Style.FILL
+            paint.color = ink
+            paint.textSize = px(size).toFloat()
+            canvas.drawText(words, px(x).toFloat(), px(y).toFloat(), paint)
+        }
+        write("harbour.example", 26, 16, 90)
+        write("Performing security verification", 18, 16, 140)
+        paint.color = if (isDark) Color.rgb(35, 35, 35) else Color.rgb(250, 250, 250)
+        canvas.drawRect(box, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.color = if (isDark) Color.rgb(121, 121, 121) else Color.rgb(224, 224, 224)
+        canvas.drawRect(box, paint)
+        paint.strokeWidth = 2 * density
+        paint.color = ink
+        canvas.drawRect(Rect(px(32), px(200), px(56), px(224)), paint)
+        write("Verify you are human", 14, 68, 217)
+    }
+}

@@ -162,7 +162,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     /** Requests under way. */
     val calls: Int
         get() = dispatcher?.run {
-            val running = runningCallsCount() - Waits.count
+            val running = runningCallsCount() - Waits.count - CheckPages.waiting
             // Those in the queue wait for them
             if (running == 0) 0 else running + queuedCallsCount()
         } ?: 0
@@ -240,6 +240,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         // /api/list/<op>/manga/<id>/<value>/<token>
         val (op, _, id, value) = path.removePrefix("/api/list/").split("/")
         val progress = sent.lastOrNull { it.site == ANIMEPLANET && it.id == id.toLong() }?.progress ?: 0
+        if (op == "status") return MockResponse(200, headersOf(), """{"success":true}""")
         if (op == "update") {
             send(Sent(ANIMEPLANET, id.toLong(), "2", value.toInt(), isNew = false))
             return MockResponse(200, headersOf(), """{"success":true,"amountRead":$value}""")

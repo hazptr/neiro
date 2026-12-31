@@ -9,9 +9,11 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ### Added
 - Backups: a cover from a tracker, MangaBaka, another source or a link comes back after a restore. One from an older version has to be set again first.
 - Backups: details and covers edited in Komikku or TachiyomiSY come along, and go back there.
+- A Cloudflare check that needs a tap shows in a dialog where you are, also in full screen. Turn it off in Settings > Advanced. By AwkwardPeak7.
 
 ### Fixed
 - Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once it is passed or gone. Open it, or log out, from Settings > Tracking.
+- Tracking: a status or score that couldn't be set says so again.
 - Downloads: a chapter queued just as the last one ends no longer waits forever.
 
 ## Next 22

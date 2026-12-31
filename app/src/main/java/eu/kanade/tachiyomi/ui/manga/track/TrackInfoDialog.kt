@@ -274,7 +274,7 @@ class TrackInfoDialogHomeViewModel(
 
     fun registerEnhancedTracking(item: TrackItem) {
         val enhancedTracker = item.tracker as EnhancedTracker
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             val manga = getManga.await(mangaId) ?: return@launch
             try {
                 val matchResult = enhancedTracker.match(manga) ?: throw Exception()
@@ -307,7 +307,7 @@ class TrackInfoDialogHomeViewModel(
     }
 
     fun togglePrivate(item: TrackItem) {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             item.tracker.setRemotePrivate(item.track!!.toDbTrack(), !item.track.private)
         }
     }
@@ -383,7 +383,7 @@ class TrackStatusSelectorViewModel(
     }
 
     fun setStatus() {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             val track = neiro.track.withReadHere(
                 tracker,
                 this@TrackStatusSelectorViewModel.track,
@@ -460,7 +460,7 @@ class TrackChapterSelectorViewModel(
     }
 
     fun setChapter() {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             tracker.setRemoteLastChapterRead(neiro.track.asListed(tracker, track).toDbTrack(), state.value.selection)
         }
     }
@@ -531,7 +531,7 @@ class TrackScoreSelectorViewModel(
     }
 
     fun setScore() {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             tracker.setRemoteScore(neiro.track.asListed(tracker, track).toDbTrack(), state.value.selection)
         }
     }
@@ -685,7 +685,7 @@ class TrackDateSelectorViewModel(
     }
 
     fun setDate(date: TrackDate) {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             if (start) {
                 tracker.setRemoteStartDate(neiro.track.asListed(tracker, track).toDbTrack(), date)
             } else {
@@ -786,7 +786,7 @@ class TrackDateRemoverViewModel(
     fun getServiceName() = tracker.name
 
     fun removeDate() {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             if (start) {
                 tracker.setRemoteStartDate(neiro.track.asListed(tracker, track).toDbTrack(), null)
             } else {
@@ -881,7 +881,7 @@ class TrackerSearchViewModel(
 
     fun trackingSearch(query: String) {
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
+        searchJob = viewModelScope.launch(neiro.network.AsksUser().context) {
             // To show loading state
             state.update { it.copy(queryResult = null, selected = null) }
 
@@ -904,7 +904,7 @@ class TrackerSearchViewModel(
     }
 
     fun registerTracking(item: TrackSearch) {
-        appScope.launch { tracker.register(item, mangaId) }
+        appScope.launch(neiro.network.AsksUser().context) { tracker.register(item, mangaId) }
     }
 
     fun updateSelection(selected: TrackSearch) {
@@ -1021,7 +1021,7 @@ class TrackerRemoveViewModel(
     fun isDeletable() = tracker is DeletableTracker
 
     fun deleteMangaFromService() {
-        appScope.launch {
+        appScope.launch(neiro.network.AsksUser().context) {
             try {
                 (tracker as DeletableTracker).delete(track)
             } catch (e: Exception) {

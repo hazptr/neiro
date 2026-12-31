@@ -147,7 +147,7 @@ abstract class SearchViewModel(
 
         searchJob?.cancel()
 
-        searchJob = viewModelScope.launch(Dispatchers.IO) {
+        searchJob = viewModelScope.launch(Dispatchers.IO + neiro.network.AsksUser().context) {
             val sources = getSelectedSources()
             val defaults = neiro.filters.DefaultFilters.load()
 

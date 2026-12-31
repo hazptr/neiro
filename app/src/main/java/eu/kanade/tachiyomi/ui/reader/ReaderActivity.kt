@@ -84,6 +84,7 @@ import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.presentation.util.LEGACY_STORAGE_PERMISSION
 import eu.kanade.presentation.util.hasLegacyStoragePermission
+import eu.kanade.presentation.webview.CloudflareChallengeDialog
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -388,6 +389,8 @@ class ReaderActivity : BaseActivity() {
                 }
                 null -> {}
             }
+
+            CloudflareChallengeDialog()
         }
 
         if (!viewModel.hasValidArgs) {
@@ -987,6 +990,12 @@ class ReaderActivity : BaseActivity() {
      */
     fun requestPreloadChapter(chapter: ReaderChapter) {
         lifecycleScope.launch(Dispatchers.IO) { viewModel.preload(chapter) }
+    }
+
+    /** Neiro: [requestPreloadChapter] as the user asks for it, who may be shown a site's check again. */
+    fun retryChapter(chapter: ReaderChapter) {
+        viewModel.asker.again()
+        requestPreloadChapter(chapter)
     }
 
     /**
