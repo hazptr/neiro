@@ -82,8 +82,6 @@ class LookMotion(
         /** A tab's page, off the next one. */
         const val PAGE_MS = 60f
 
-        /** The status bar, once the reader has slid in under it. */
-        const val BARS_MS = 120L
         private const val FOLD_MS = 160
 
         /** A menu is uncovered. */
