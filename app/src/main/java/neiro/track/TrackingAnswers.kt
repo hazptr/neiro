@@ -6,9 +6,13 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -34,6 +38,11 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
 
     /** Whether the popup about a series may come by itself. */
     val asksToTrack: Preference<Boolean> = preferences.getBoolean("pref_neiro_ask_to_track", true)
+
+    private val mutableChosen = MutableStateFlow(0)
+
+    /** How often he picked series himself in place of an answer to the first question. */
+    val chosen: StateFlow<Int> = mutableChosen.asStateFlow()
 
     /** Something of all this is another now. */
     val changes: Flow<Unit> =
@@ -84,6 +93,13 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
 
     /** Those the user is logged in to, without the ones that link by themselves. */
     fun ownTrackers(): List<Tracker> = trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) != null }
+
+    /** He picked series himself where the question was, which is Ask first to that. */
+    internal fun choseSeries() {
+        setLibrary(openNow().trackers, false)
+        asksToTrack.set(true)
+        mutableChosen.update { it + 1 }
+    }
 
     internal fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
         library.set(library.get() + trackers.associateWith { isTracked })

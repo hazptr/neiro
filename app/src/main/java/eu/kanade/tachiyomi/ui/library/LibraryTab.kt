@@ -75,6 +75,7 @@ fun LibraryTab() {
     }
 
     val editor = neiro.details.rememberDetailsEditor()
+    val track = neiro.track.trackDoor()
     Scaffold(
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
@@ -127,6 +128,13 @@ fun LibraryTab() {
                 onEditDetailsClicked = {
                     editor.open(state.selection.toList())
                     viewModel.clearSelection()
+                },
+                onTrackClicked = track?.let { open ->
+                    {
+                        val selection = state.selection
+                        viewModel.clearSelection()
+                        open(neiro.track.TrackScope.Selection(selection.toList()))
+                    }
                 },
             )
         },

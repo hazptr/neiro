@@ -273,7 +273,8 @@ object NeiroTables {
     /**
      * The series of the last scan of the library (`neiro.track.ScanStore`), in their order (`turn`): the `step` one is
      * at, or, once that is null, its `result` with the `reason`, the tracker that is about and that one's `words`.
-     * `source_failed_at`: when its source last gave no answer.
+     * `source_failed_at`: when its source last gave no answer. `door`: what the user asked for it by, a
+     * `neiro.track.TrackDoor`.
      */
     val ScanSeries = NeiroTable(
         name = "neiro_scan_series",
@@ -287,7 +288,8 @@ object NeiroTables {
                 reason TEXT,
                 tracker_id INTEGER,
                 words TEXT,
-                source_failed_at INTEGER
+                source_failed_at INTEGER,
+                door INTEGER
             )
         """.trimIndent(),
         refs = listOf(Ref.Manga("manga_id")),

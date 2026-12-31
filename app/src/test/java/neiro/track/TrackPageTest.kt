@@ -49,11 +49,12 @@ class TrackPageTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() =
-        TrackPageModel(world.scan, world.app, TimeZone.UTC, { "Source $it" }, Dispatchers.Unconfined).also {
-            models +=
-                it
-        }
+    private fun model() = TrackPageModel(world.scan, world.app, TimeZone.UTC, {
+        "Source $it"
+    }, dispatcher = Dispatchers.Unconfined).also {
+        models +=
+            it
+    }
 
     private fun TrackList.rows() = items.filterIsInstance<TrackItem.Row>()
 
@@ -136,16 +137,16 @@ class TrackPageTest {
         world.refusing[2] = { Refused("Too many chapters") }
         yes(2, mangaBaka = true)
         world.scanAll()
-        val page = model().until("known") { it.missed().size == 4 }
+        val page = model().until("known") { it.missed().size == 3 }
         page.missed() shouldBe mapOf(
-            3L to (Say.Ready to Act.TRACK),
             1L to (why(NotTracked.SEVERAL_MATCHES) to Act.CHOOSE),
             2L to (why(NotTracked.REFUSED, "AniList", "Too many chapters") to Act.RETRY),
             5L to (why(NotTracked.NO_MATCH) to Act.SEARCH),
         )
-        page.rows(TrackTab.NOT_TRACKED).first().series.id shouldBe 3L
+        page.rows(TrackTab.READY).map { it.series.id to it.on } shouldContainExactly
+            listOf(3L to mapOf(1L to OnTracker.READY))
         page.rows(TrackTab.CHECK).map { it.series.id to it.match?.title } shouldContainExactly listOf(4L to "Minato")
-        page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.CHECK, TrackTab.NOT_TRACKED)
+        page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.READY, TrackTab.CHECK, TrackTab.NOT_TRACKED)
         page.isWithoutMangaBaka.shouldBeFalse()
     }
 
@@ -324,27 +325,23 @@ class TrackPageTest {
     fun `under Not tracked new ones come in at the end`() {
         fun missed(id: Long, reason: NotTracked) = ScanResults.Missed(series(id), reason)
         val lists = TrackLists(listOf(2), TimeZone.UTC) { "AniList" }
-        fun now(ready: List<ScanResults.Ready>, vararg missed: ScanResults.Missed) = TrackNow(
+        fun now(vararg missed: ScanResults.Missed) = TrackNow(
             scan = ScanState.Running(1, 9),
-            results = ScanResults(emptyList(), ready, emptyList(), missed.toList()),
+            results = ScanResults(emptyList(), emptyList(), emptyList(), missed.toList()),
             today = LocalDate(1970, 1, 3),
         )
         fun TrackList.ids() = rows().map { it.series.id }
         val before = lists.notTracked(
-            now(emptyList(), missed(4, NotTracked.NO_MATCH), missed(5, NotTracked.NO_LINKS)),
+            now(missed(4, NotTracked.NO_MATCH), missed(5, NotTracked.NO_LINKS)),
             emptyList(),
         )
         before.ids() shouldContainExactly listOf(4L, 5L)
-        val ready = listOf(ScanResults.Ready(series(1), listOf(2)))
         val after = lists.notTracked(
-            now(ready, missed(3, NotTracked.NO_MATCH), missed(5, NotTracked.REMOVED)),
+            now(missed(3, NotTracked.NO_MATCH), missed(5, NotTracked.REMOVED)),
             before.rows(),
         )
-        after.ids() shouldContainExactly listOf(5L, 1L, 3L)
+        after.ids() shouldContainExactly listOf(5L, 3L)
         after.rows().first().act shouldBe Act.TRACK
-        // Opened anew, those that only wait for him are first
-        lists.notTracked(now(ready, missed(3, NotTracked.NO_MATCH)), emptyList()).ids() shouldContainExactly
-            listOf(1L, 3L)
     }
 
     @Test

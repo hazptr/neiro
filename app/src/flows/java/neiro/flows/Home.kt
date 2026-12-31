@@ -124,6 +124,12 @@ internal class Home(private val folder: File) {
         }
     }
 
+    /** A category with the series in these places of the library, the first being 1. */
+    fun category(id: Long, name: String, vararg series: Long) = onDatabase { db ->
+        db.category(id, name)
+        series.forEach { db.exec("INSERT INTO manga_category(manga_id, category_id) VALUES (?, ?)", it, id) }
+    }
+
     private suspend fun track(db: TestDatabase, series: Long, tracker: Long, entry: Long, comic: Comic) = db.exec(
         """
         INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, library_id, title, last_chapter_read,

@@ -58,16 +58,19 @@ class CheckTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() =
-        TrackPageModel(world.scan, world.app, TimeZone.UTC, { "Source $it" }, Dispatchers.Unconfined).also {
-            models +=
-                it
-        }
+    private fun model() = TrackPageModel(world.scan, world.app, TimeZone.UTC, {
+        "Source $it"
+    }, dispatcher = Dispatchers.Unconfined).also {
+        models +=
+            it
+    }
 
     private fun TrackPageState.rows(tab: TrackTab) =
         lists.find { it.tab == tab }?.items.orEmpty().filterIsInstance<TrackItem.Row>()
 
     private fun TrackPageState.tracked() = rows(TrackTab.TRACKED).associate { it.series.id to it.say }
+
+    private fun TrackPageModel.row(tab: TrackTab, id: Long) = state.value!!.rows(tab).single { it.series.id == id }
 
     private fun TrackPageState.toCheck() = rows(TrackTab.CHECK).map { it.series.id }
 
@@ -94,14 +97,14 @@ class CheckTest {
         world.work()
         world.tries.shouldBeEmpty()
 
-        model.tick(2, false)
+        model.tick(model.row(TrackTab.CHECK, 2), false)
         model.answer(setOf(1, 2))
         // At once, before anything is asked
         val page = model.until("answered") { it.toCheck() == listOf(3L) && it.missed().isNotEmpty() }
         page.tracked() shouldBe mapOf(1L to Say.Queued)
         page.rows(TrackTab.TRACKED).single().on shouldBe mapOf(1L to OnTracker.READY, 2L to OnTracker.READY)
         page.missed() shouldBe mapOf(2L to (Say.Why(NotTracked.NO_MATCH) to Act.SEARCH))
-        model.unticked.value.shouldBeEmpty()
+        model.turned.value.shouldBeEmpty()
 
         world.work()
         model.until("tracked") { it.tracked() == mapOf(1L to null) }.toCheck() shouldContainExactly listOf(3L)
@@ -190,7 +193,7 @@ class CheckTest {
         // It is on the other
         page.tracked().keys shouldBe setOf(1L)
         page.rows(TrackTab.TRACKED).single().on shouldBe mapOf(1L to OnTracker.TRACKED, 2L to OnTracker.REFUSED)
-        page.scan shouldBe ScanState.Over(0, 0, 0)
+        page.scan shouldBe ScanState.Over(1, 0, 0)
 
         world.refusing.clear()
         model.retry(1)

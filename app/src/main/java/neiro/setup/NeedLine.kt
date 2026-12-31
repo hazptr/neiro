@@ -157,7 +157,7 @@ private fun settling(need: Need?): () -> Unit {
             is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
 
             is Need.Scan -> {
-                navigator.push(TrackPageRoute)
+                navigator.push(TrackPageRoute())
                 if (need.news.state is ScanState.Over) tracking.libraryScan.seen()
             }
 
@@ -165,7 +165,7 @@ private fun settling(need: Need?): () -> Unit {
 
             is Need.Unlinked -> {
                 tracking.libraryScan.start()
-                navigator.push(TrackPageRoute)
+                navigator.push(TrackPageRoute())
             }
         }
     }

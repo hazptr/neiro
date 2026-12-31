@@ -30,6 +30,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
+import neiro.category.CategoryParents
+import neiro.category.NestRow
 import neiro.data.db.NeiroDb
 import neiro.db.TestDatabase
 import neiro.details.Edit
@@ -75,6 +77,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val links = MutableStateFlow<List<Track>>(emptyList())
     val unread = HashSet<Long>()
     val lastRead = HashMap<Long, Instant>()
+
+    /** The categories of a series, by its id. */
+    val categories = HashMap<Long, List<Long>>()
 
     /** How far the user has read a series, by its id. */
     val readTo = HashMap<Long, Double>()
@@ -207,7 +212,22 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     private val getLibrary = mockk<GetLibraryManga> {
         coEvery { await() } answers {
             series.value.values.filter { it.favorite }.map {
-                LibraryManga(it, emptyList(), 10, if (it.id in unread) 0 else 1, 0, null, null, lastRead[it.id])
+                LibraryManga(
+                    it,
+                    categories[it.id] ?: listOf(0),
+                    10,
+                    if (it.id in
+                        unread
+                    ) {
+                        0
+                    } else {
+                        1
+                    },
+                    0,
+                    null,
+                    null,
+                    lastRead[it.id],
+                )
             }
         }
     }
@@ -221,11 +241,14 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         coEvery { upsert(any()) } coAnswers {
             val new = firstArg<Track>()
             links.value = links.value.filterNot { it.mangaId == new.mangaId && it.trackerId == new.trackerId } + new
-            storeLinks()
+            base.db.transaction {
+                dropLink(new.mangaId, new.trackerId)
+                putLink(new)
+            }
         }
         coEvery { delete(any(), any()) } coAnswers {
             links.value = links.value.filterNot { it.mangaId == firstArg<Long>() && it.trackerId == secondArg<Long>() }
-            storeLinks()
+            base.db.transaction { dropLink(firstArg(), secondArg()) }
         }
     }
     val settings = mockk<SeriesSettings> {
@@ -347,6 +370,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         every { context.connectivityManager } returns mockk { every { activeNetwork } answers { network } }
     }
 
+    private val parents = CategoryParents(base.db)
+
     /** Made last, as it looks at once whether one is to go on. */
     var scan = scan()
         private set
@@ -362,6 +387,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         auto = auto,
         store = scans,
         untracked = untracked,
+        parents = parents,
         preferenceStore = store,
     )
 
@@ -420,18 +446,21 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     /** Has the app's table say what [links] does, also where a test set those. */
     suspend fun storeLinks() = base.db.transaction {
         base.exec("DELETE FROM manga_track")
-        links.value.forEach {
-            base.exec(
-                """
-                INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-                    total_chapters, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
-                """,
-                it.mangaId,
-                it.trackerId,
-                it.remoteId,
-            )
-        }
+        links.value.forEach { putLink(it) }
     }
+
+    private suspend fun putLink(link: Track) = base.exec(
+        """
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
+            total_chapters, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
+        """,
+        link.mangaId,
+        link.trackerId,
+        link.remoteId,
+    )
+
+    private suspend fun dropLink(mangaId: Long, trackerId: Long) =
+        base.exec("DELETE FROM manga_track WHERE manga_id = ? AND tracker_id = ?", mangaId, trackerId)
 
     /** An entry of MangaBaka's. */
     fun entry(
@@ -466,10 +495,20 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     /** Scans the library, from start to end. */
     suspend fun scanAll(): AutoTracking.Outcome {
-        val others = appScope.coroutineContext.job.children.toSet()
-        scan.start()
-        (appScope.coroutineContext.job.children.toSet() - others).forEach { it.join() }
+        begun { scan.start() }
         return scanned()
+    }
+
+    /** What [start] gives, once the scan it asked for has begun. */
+    suspend fun <T> begun(start: () -> T): T {
+        val others = appScope.coroutineContext.job.children.toSet()
+        return start().also { (appScope.coroutineContext.job.children.toSet() - others).forEach { it.join() } }
+    }
+
+    /** Puts the categories [under] the one with the id [parent]. */
+    suspend fun nest(parent: Long, vararg under: Long) {
+        (listOf(parent) + under.toList()).forEach { base.category(it) }
+        check(parents.store(listOf(NestRow(parent, null)) + under.map { NestRow(it, parent) }))
     }
 
     private companion object {

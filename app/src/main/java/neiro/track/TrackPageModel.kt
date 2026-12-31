@@ -6,9 +6,11 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,25 +19,35 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
-/** The page about the scan: what it shows, and what its buttons do. [sourceName] is asked by a source's id. */
+/**
+ * The page about the scan: what it shows, and what its buttons do. It is for what is behind the door [opened], or without
+ * one for all. [isAnswer]: the user came from the question whether his library is tracked. [sourceName] is asked by a
+ * source's id.
+ */
 internal class TrackPageModel(
     private val scan: LibraryScan,
     private val app: SeriesTrackings,
     private val zone: TimeZone,
     private val sourceName: suspend (Long) -> String,
+    opened: TrackDoor? = null,
+    private val isAnswer: Boolean = false,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    private val door = MutableStateFlow(opened)
     private val undoing = MutableStateFlow(emptySet<Long>())
     private val isHeld = MutableStateFlow(false)
     private val sources = HashMap<Long, String>()
@@ -43,14 +55,25 @@ internal class TrackPageModel(
     /** The series he had tracked by their ids from here, with the names of those trackers. */
     private val tried = MutableStateFlow(emptyMap<Long, String>())
 
-    /** What he settled in Check until the scan has it so, by whether it is to be tracked. */
+    /** What he settled in Ready or Check until the scan has it so, by whether it is to be tracked. */
     private val answered = MutableStateFlow(emptyMap<Long, Boolean>())
     private var answering: Job? = null
 
-    private val mutableUnticked = MutableStateFlow(emptySet<Long>())
+    private val mutableTurned = MutableStateFlow(emptySet<Long>())
 
-    /** The series in Check that aren't what was found for them. */
-    val unticked: StateFlow<Set<Long>> = mutableUnticked.asStateFlow()
+    /** The series whose tick he changed: mostly those he doesn't want tracked, as all are ticked but a few. */
+    val turned: StateFlow<Set<Long>> = mutableTurned.asStateFlow()
+
+    private val to = MutableStateFlow(TrackTo())
+
+    /** How far he is with the ready ones: only asked anew for them once he reads on. */
+    private val readTo = HashMap<Long, ReadTo>()
+    private val readings = app.scans.readings().transform {
+        emit(Any())
+        // A library update writes all the time
+        delay(BETWEEN_READINGS)
+    }
+    private var readAt: Any? = null
 
     /** The rows of each list as they were shown last. */
     private var shown = emptyMap<TrackTab, List<TrackItem.Row>>()
@@ -64,16 +87,33 @@ internal class TrackPageModel(
         combine(app.said.trackedOn, app.said.matches) { _, _ -> },
     ) { atWork, isWorking, tried, _ -> Triple(atWork, isWorking, tried) }
 
+    /** What there is of the [view] the page is about. */
+    private class Seen(val view: TrackView, val scan: ScanState, val results: ScanResults)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val seen = combine(scan.state, scan.results, door.flatMapLatest(scan::view)) { state, all, view ->
+        val door = view?.door ?: return@combine view?.let { Seen(it, state, all) }
+        val results = all.of(door)
+        // What else the scan went through isn't of this page
+        val over = (state as? ScanState.Over)?.let {
+            val tracked = results.tracked.filter { it.at.toEpochMilliseconds() >= view.since }.map { it.series.id }
+            val coming = results.picked.filter { one -> one.picks.any { !it.hasFailed } }.map { it.series.id }
+            ScanState.Over((tracked + coming).toSet().size, results.ready.size, results.toCheck.size)
+        }
+        Seen(view, over ?: state, results)
+    }
+
     /** Null until it is known. */
     val state: StateFlow<TrackPageState?> = combine(
-        scan.state,
-        scan.results,
+        seen,
         tracking,
         combine(undoing, answered) { undoing, answered -> undoing to answered },
-        isHeld,
-    ) { scan, results, (atWork, isWorking, tried), (undoing, answered), isHeld ->
-        TrackNow(
-            scan = scan,
+        combine(isHeld, to, ::Pair),
+        readings,
+    ) { seen, (atWork, isWorking, tried), (undoing, answered), (isHeld, to), reading ->
+        val results = seen?.results ?: return@combine null
+        seen.view to TrackNow(
+            scan = seen.scan,
             results = results,
             today = Clock.System.now().toLocalDateTime(zone).date,
             undoing = undoing,
@@ -82,30 +122,55 @@ internal class TrackPageModel(
             tried = tried,
             answered = answered,
             sources = sourcesOf(results),
+            readTo = readTo(results, reading),
+            to = to,
             isHeld = isHeld,
         )
-    }.conflate().map(::stateOf).flowOn(dispatcher)
+    }.conflate().map { it?.let { (view, now) -> stateOf(view, now) } }.flowOn(dispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STAYS_MS), null)
 
-    private fun stateOf(now: TrackNow): TrackPageState {
-        val lists = TrackLists(app.finder.own().values.map { it.id }, zone, app.finder::nameOf)
+    private suspend fun readTo(results: ScanResults, reading: Any): Map<Long, ReadTo> {
+        if (readAt !== reading) readTo.clear()
+        readAt = reading
+        readTo += app.scans.readTo(results.ready.map { it.series.id } - readTo.keys)
+        return readTo.toMap()
+    }
+
+    private fun stateOf(view: TrackView, now: TrackNow): TrackPageState {
+        val own = app.finder.own().values
+        val private = own.filter { it.supportsPrivateTracking }.mapTo(HashSet()) { it.id }
+        val lists = TrackLists(own.map { it.id }, zone, private, app.finder::nameOf)
         val tracked = lists.tracked(now, shown[TrackTab.TRACKED].orEmpty())
         val check = lists.check(now, shown[TrackTab.CHECK].orEmpty())
+        val ready = lists.ready(now, shown[TrackTab.READY].orEmpty())
         val notTracked = lists.notTracked(now, shown[TrackTab.NOT_TRACKED].orEmpty())
-        val all = listOf(tracked, check, notTracked)
+        // Where he came to pick, that is first
+        val first = if (view.door == null) listOf(tracked, ready) else listOf(ready, tracked)
+        val all = first + listOf(check, notTracked)
         // One that another scan still has to find again comes back to its place
         shown = all.associate { it.tab to it.items.filterIsInstance<TrackItem.Row>() }
             .mapValues { (tab, rows) ->
                 if (tab == TrackTab.CHECK) (shown[tab].orEmpty() + rows).distinctBy { it.series.id } else rows
             }
-        val toCheck = now.results.toCheck.mapTo(HashSet()) { it.series.id }
-        answered.update { all -> all.filterKeys { it in toCheck || it in undoing.value } }
+        val open = (
+            now.results.toCheck.map {
+                it.series
+            } + now.results.ready.map { it.series }
+            ).mapTo(HashSet()) { it.id }
+        answered.update { all -> all.filterKeys { it in open || it in undoing.value } }
         // There from the start where the scan fills it
-        val fills = now.scan is ScanState.Running && app.said.trackedOn().isNotEmpty()
+        val filled = when {
+            now.scan !is ScanState.Running -> null
+            view.door != null -> ready
+            else -> tracked.takeIf { app.said.trackedOn().isNotEmpty() }
+        }
         return TrackPageState(
+            view = view,
             scan = now.scan,
-            lists = all.filter { it.count > 0 || (it === tracked && fills) },
+            lists = all.filter { it.count > 0 || it === filled },
             isWithoutMangaBaka = !app.finder.asksCatalog,
+            readyOn = lists.readyOn(now),
+            to = now.to,
         )
     }
 
@@ -145,19 +210,62 @@ internal class TrackPageModel(
         }
     }
 
-    fun tick(mangaId: Long, isTicked: Boolean) = mutableUnticked.update { if (isTicked) it - mangaId else it + mangaId }
+    fun tick(row: TrackItem.Row, isTicked: Boolean) =
+        mutableTurned.update { if (isTicked == row.isLeftOut) it + row.series.id else it - row.series.id }
+
+    /** Those of [tab] with [mangaIds] that aren't settled yet. */
+    private fun open(tab: TrackTab, mangaIds: Collection<Long>): List<TrackItem.Row> {
+        val ids = mangaIds.toSet() - answered.value.keys
+        return state.value?.lists?.find { it.tab == tab }?.items.orEmpty()
+            .filterIsInstance<TrackItem.Row>().filter { it.series.id in ids }
+    }
+
+    private fun settle(answers: Map<Long, Boolean>) {
+        if (isAnswer && answers.values.any { it }) app.said.choseSeries()
+        answered.update { it + answers }
+        mutableTurned.update { it - answers.keys }
+    }
+
+    /** Where the ready ones go from now on. */
+    fun setTo(to: TrackTo) {
+        this.to.value = to
+    }
+
+    /** Has the ready ones with [mangaIds] tracked, those the button counted. */
+    fun trackReady(mangaIds: Collection<Long>) {
+        val on = open(TrackTab.READY, mangaIds).associate {
+            it.series.id to it.on.keys
+        }.filterValues { it.isNotEmpty() }
+        if (on.isEmpty()) return
+        val isPrivate = to.value.isPrivate
+        settle(on.mapValues { true })
+        answer {
+            // Ready again
+            var putOff: Set<Long> = on.keys
+            try {
+                putOff = app.trackReady(on, isPrivate)
+            } finally {
+                answered.update { it - putOff }
+            }
+        }
+    }
+
+    /** Also when he leaves the page, and one after the other. */
+    private fun answer(block: suspend () -> Unit) {
+        val before = answering
+        answering = app.appScope.launch(dispatcher) {
+            before?.join()
+            block()
+        }
+    }
 
     /** The user saw those of Check with [mangaIds]: the ticked ones are tracked, the others are none of what was found. */
     fun answer(mangaIds: Collection<Long>) {
-        val open = state.value?.lists?.find { it.tab == TrackTab.CHECK }?.items.orEmpty()
-            .filterIsInstance<TrackItem.Row>().filter { it.series.id in mangaIds && it.series.id !in answered.value }
+        val open = open(TrackTab.CHECK, mangaIds)
         if (open.isEmpty()) return
-        val none = unticked.value
-        val answers = open.associate { it.series.id to (it.series.id !in none) }
-        answered.update { it + answers }
-        mutableUnticked.update { it - answers.keys }
-        // Also when he leaves the page
-        answering = app.appScope.launch(dispatcher) {
+        val answers = open.associate { it.series.id to it.isTicked(turned.value) }
+        settle(answers)
+        answer {
             open.forEach { row ->
                 val manga = app.getManga.await(row.series.id) ?: return@forEach
                 if (answers.getValue(manga.id)) track(manga, row.match!!) else app.noneOfThese(manga)
@@ -238,7 +346,11 @@ internal class TrackPageModel(
         }
     }
 
-    fun start() = scan.start()
+    /** Has the last scan's door opened again, or the library scanned. */
+    fun start() {
+        val last = door.value
+        if (last == null) scan.start() else door.value = scan.open(last.scope)
+    }
 
     fun cancel() = scan.cancel()
 
@@ -251,5 +363,6 @@ internal class TrackPageModel(
     private companion object {
         /** Over a turn of the phone, and another page for a moment. */
         const val STAYS_MS = 5_000L
+        val BETWEEN_READINGS = 1.seconds
     }
 }

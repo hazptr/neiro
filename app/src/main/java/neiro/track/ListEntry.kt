@@ -102,9 +102,12 @@ class ListEntry(
             if (entry.total_chapters > 0) minOf(place, entry.total_chapters.toDouble()) else place
 
         /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
-        fun placeOf(chapters: List<Chapter>): Double = chapters
-            .filter { it.isRecognizedNumber }
-            .groupBy({ it.chapterNumber }, { it.read })
+        fun placeOf(chapters: List<Chapter>): Double = placeIn(chapters.map { it.chapterNumber to it.read })
+
+        /** [placeOf] chapters by their numbers, each with whether it is read. */
+        fun placeIn(chapters: List<Pair<Double, Boolean>>): Double = chapters
+            .filter { (number, _) -> number >= 0 }
+            .groupBy({ it.first }, { it.second })
             .toSortedMap()
             .entries
             .takeWhile { (_, read) -> true in read }

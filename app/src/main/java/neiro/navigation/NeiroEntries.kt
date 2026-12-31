@@ -72,7 +72,7 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
         TrackingQuestionsScreen()
     }
     entry<TrackPageRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
-        TrackPageScreen()
+        TrackPageScreen(it)
     }
     entry<MangaBakaQuestionRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
         MangaBakaQuestionScreen()

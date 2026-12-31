@@ -36,6 +36,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
+import neiro.category.CategoryParents
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.network.networkChanges
@@ -172,6 +173,7 @@ class ScanSourcesTest {
         auto = auto,
         store = ScanStore(base.db, base.edits),
         untracked = untracked,
+        parents = CategoryParents(base.db),
         preferenceStore = store,
     )
 

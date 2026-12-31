@@ -135,6 +135,51 @@ class SeriesTrackings(
         return picks.isNotEmpty()
     }
 
+    /**
+     * Has series that a scan left [ready] tracked by their ids, each on those of the trackers it has here. With [isPrivate]
+     * only where entries can be private, and as such. One MangaBaka has to be asked about anew, without an answer, stays.
+     */
+    internal suspend fun trackReady(ready: Map<Long, Set<Long>>, isPrivate: Boolean): Set<Long> =
+        ready.entries.chunked(AT_ONCE).flatMapTo(HashSet()) { some ->
+            val picks = some.mapNotNull { (id, on) ->
+                getManga.await(id)?.let { manga -> picksOf(manga, on, isPrivate) }?.let { id to it }
+            }.toMap()
+            auto.trackAll(picks.filterValues { it.isNotEmpty() })
+            scans.taken(picks.keys)
+            some.map { it.key } - picks.keys
+        }
+
+    private suspend fun picksOf(manga: Manga, on: Set<Long>, isPrivate: Boolean): List<AutoTracking.Pick>? {
+        val isKeptPrivate = isPrivate || finder.isPrivate(manga)
+        val trackers = finder.unlinked(manga).filterValues {
+            it.id in on && it.id !in auto.pickedOn(manga.id) && (!isKeptPrivate || it.supportsPrivateTracking)
+        }
+        val ids = try {
+            finder.ids(manga, trackers.keys)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "A ready series put off" }
+            return null
+        }
+        val bySource = finder.sourceIds(manga)
+        val picks = trackers.mapNotNull { (site, tracker) ->
+            AutoTracking.Pick(
+                trackerId = tracker.id,
+                id = ids[site] ?: return@mapNotNull null,
+                isPrivate = isKeptPrivate,
+                isMatched = site !in bySource,
+                isInLibrary = true,
+                isKept = true,
+            )
+        }
+        val to = picks.mapTo(HashSet()) { it.trackerId }
+        finder.letIn(manga, to)
+        if (isPrivate) finder.keepPrivate(manga)
+        setAsked(manga, to.map(Long::toString))
+        return picks
+    }
+
     /** As [SeriesTracking.noneOfThese], for [manga]. */
     internal suspend fun noneOfThese(manga: Manga) {
         setAsked(manga, listOf(TitleLookup.NO_MATCH))
@@ -146,6 +191,11 @@ class SeriesTrackings(
         SeriesSettings.TRACKING_ASKED,
         SeriesSettingsImport.encodeSet(titles.asked(manga) + what),
     )
+
+    private companion object {
+        /** So many are on their way before more are gone through: what is, is tracked though the app is closed. */
+        const val AT_ONCE = 100
+    }
 }
 
 /**

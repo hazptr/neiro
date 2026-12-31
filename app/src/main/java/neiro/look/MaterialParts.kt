@@ -435,13 +435,12 @@ private fun MaterialButton(
     modifier: Modifier,
     padding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
-    val colors = ButtonDefaults.buttonColors(containerColor = button.container, contentColor = button.content)
     // Material's own can't be held
     Surface(
         modifier = modifier.heightIn(min = 56.dp),
         shape = MaterialTheme.shapes.large,
-        color = if (button.enabled) colors.containerColor else colors.disabledContainerColor,
-        contentColor = if (button.enabled) colors.contentColor else colors.disabledContentColor,
+        color = button.ground,
+        contentColor = button.ink,
     ) {
         Box(
             modifier = Modifier

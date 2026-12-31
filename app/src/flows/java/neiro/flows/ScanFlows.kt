@@ -187,7 +187,8 @@ class CheckFlow : Flow() {
         see("Harbour, Tracking removed")
     }, {
         openTracking()
-        see("Nothing new")
+        // What he settled in Check counts too
+        see("1 tracked")
         tap("Scan")
         see("Not tracked")
         clock.pass(1.minutes)
@@ -329,5 +330,141 @@ class EditedTrackFlow : Flow() {
         see("Mine, MyAnimeList, AniList")
         assertEquals(setOf(101L, 201L), sites.sent.map { it.id }.toSet())
         assertEquals(listOf(listOf("Emma")), home.rows("SELECT remote_title FROM manga"))
+    })
+}
+
+/**
+ * A category from its menu, where one tracker is ticked and the other isn't: nothing is on a list until he says so. One is
+ * taken out, the rest tracked, and one of those taken back. Asked for again both are there, but not ticked.
+ */
+class TrackCategoryFlow : Flow() {
+    override val comics = shelf
+
+    override fun fill(home: Home) {
+        home.isSetUp()
+        home.isLoggedIn(tracksLibrary = true, asksMangaBaka = true, to = listOf(Home.ANILIST))
+        home.isLoggedIn(tracksLibrary = null, asksMangaBaka = null, to = listOf(Home.MYANIMELIST))
+        home.set("pref_neiro_track_library", """{"${Home.ANILIST}":true,"${Home.MYANIMELIST}":false}""")
+        home.library(comics)
+        home.category(1, "Reading", 1, 2, 3)
+        home.category(2, "Later", 4, 5, 6)
+    }
+
+    override val parts = listOf<Phone.() -> Unit>({
+        tap("Library")
+        hold("Reading")
+        tap("Track")
+        see("Reading")
+        see("Tale 1, Reading · Ch. 3")
+        see("Track 3")
+        assertTrue("$this", !says("Emma") && !says("Harbour"))
+        clock.pass(5.minutes)
+        assertTrue("$this", sites.sent.isEmpty())
+
+        tapEnd("Carmilla")
+        tap("Track 2")
+        // The one he took out keeps its list in front
+        tap("Tracked")
+        see("Tale 1, MyAnimeList, AniList")
+        see("Tale 2, MyAnimeList, AniList")
+        until("on both lists") { sites.sent.count { it.isNew } == 4 }
+        assertEquals(setOf(101L, 201L, 102L, 202L), sites.sent.filter { it.isNew }.map { it.id }.toSet())
+        clock.pass(1.seconds)
+        tapEnd("Tale 2")
+        seeNo("Tale 2")
+        until("off both lists") { sites.sent.count { it.isGone } == 2 }
+        tap("Not tracked")
+        see("Tale 2, Tracking removed")
+        tap("Ready")
+        see("Carmilla")
+    }, {
+        tap("Library")
+        hold("Reading")
+        tap("Track")
+        see("Track 1")
+        see("Tale 2, Reading · Ch. 3")
+        assertTrue("$this", !says("Tale 1") && !says("Track 2"))
+        tapEnd("Tale 2")
+        tap("Track 2")
+        until("on both lists") { sites.sent.count { it.isNew } == 8 }
+        assertTrue("$this", sites.sent.none { it.id == 104L })
+    })
+}
+
+/** What he selected, one of it not started, only on AniList: the dialog takes MyAnimeList out of it. */
+class TrackSelectionFlow : Flow() {
+    override val comics = shelf
+
+    override fun fill(home: Home) {
+        home.isSetUp()
+        home.isLoggedIn(tracksLibrary = false, asksMangaBaka = false)
+        home.neverAsksToTrack()
+        home.library(comics, read = 0)
+    }
+
+    override val parts = listOf<Phone.() -> Unit>({
+        tap("Library")
+        hold("Tale 1")
+        tap("Tale 2")
+        tap("Emma")
+        tap("More")
+        tap("Track")
+        see("3 series")
+        see("Tale 1, Plan to read")
+        see("Track 2")
+        tap("Trackers, MyAnimeList, AniList")
+        tap("MyAnimeList")
+        tap("OK")
+        see("Trackers, AniList")
+        assertTrue("$this", sites.sent.isEmpty())
+        tap("Track 2")
+        // Nothing is left of the list, and the next opens
+        see("Tale 1, AniList")
+        until("on the list") { sites.sent.count { it.isNew } == 2 }
+        tap("Not tracked")
+        see("Emma, No tracker links")
+        tap("Tracked")
+        tapEnd("Tale 1")
+        seeNo("Tale 1")
+        until("off the list") { sites.sent.count { it.isGone } == 1 }
+        tap("Not tracked")
+        see("Tale 1, Tracking removed")
+        assertEquals("$this", setOf(ANILIST), sites.sent.map { it.site }.toSet())
+        back()
+        // Nothing is selected any more
+        see("Home")
+    }, {
+        openTracking()
+        see("1 tracked")
+    })
+}
+
+/** In place of an answer he picks from his library: back from there the question is as it was, and tracking is one. */
+class ChooseSeriesFlow : Flow() {
+    override val comics = shelf
+
+    override fun fill(home: Home) {
+        home.isSetUp()
+        home.isLoggedIn(tracksLibrary = null, asksMangaBaka = false)
+        home.library(comics)
+    }
+
+    override val parts = listOf<Phone.() -> Unit>({
+        tap("Set up")
+        tap("Choose series")
+        see("Track 3")
+        back()
+        see("Ask first")
+        assertTrue("$this", sites.sent.isEmpty())
+        tap("Choose series")
+        see("Track 3")
+        tapEnd("Tale 1")
+        tap("Track 2")
+        until("on the lists") { sites.sent.count { it.isNew } == 3 }
+        back()
+        seeNo("Ask first")
+        see("Home")
+        clock.pass(10.minutes)
+        assertTrue("$this", !says("Set up") && sites.sent.none { it.id == 101L })
     })
 }

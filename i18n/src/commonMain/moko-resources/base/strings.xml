@@ -590,6 +590,9 @@
     <string name="neiro_track_count">Track %1$d</string>
     <string name="neiro_scan_nothing">Nothing new</string>
     <string name="neiro_scan_ready_one">Ready</string>
+    <string name="neiro_track_chapter">Ch. %1$s</string>
+    <string name="neiro_track_hidden">%1$d locked or incognito</string>
+    <string name="neiro_tracking_choose">Choose series</string>
     <string name="neiro_not_tracked">Not tracked</string>
     <string name="neiro_not_tracked_several">Several matches</string>
     <string name="neiro_not_tracked_no_match">No match</string>

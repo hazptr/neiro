@@ -1,29 +1,20 @@
 package neiro.track
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -38,23 +29,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.delay
-import neiro.look.Checkbox
-import neiro.look.HorizontalDivider
-import neiro.look.MainButton
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.story.Quiet
@@ -68,10 +48,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun CheckRows(
     rows: List<TrackItem.Row>,
-    unticked: Set<Long>,
+    turned: Set<Long>,
     sight: CheckSight,
     onOpen: (TrackItem.Row) -> Unit,
-    onTick: (mangaId: Long, isTicked: Boolean) -> Unit,
+    onTick: (TrackItem.Row, isTicked: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) = Column(modifier.fillMaxSize()) {
     LaunchedEffect(sight, sight.rows, sight.isPressed) {
@@ -101,7 +81,7 @@ internal fun CheckRows(
                 Row {
                     across.forEach { row ->
                         key(row.series.id) {
-                            val isTicked = row.series.id !in unticked
+                            val isTicked = row.isTicked(turned)
                             CheckRow(row, isTicked, onOpen, onTick, Modifier.weight(1f).height(height))
                         }
                     }
@@ -127,33 +107,15 @@ private fun CheckRow(
     row: TrackItem.Row,
     isTicked: Boolean,
     onOpen: (TrackItem.Row) -> Unit,
-    onTick: (mangaId: Long, isTicked: Boolean) -> Unit,
+    onTick: (TrackItem.Row, isTicked: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val match = row.match ?: return
     val facts = factsOf(match)
     val said = listOf(row.series.title, "$MANGABAKA: ${match.title}", facts).filter { it.isNotEmpty() }.joinToString()
-    val open = stringResource(MR.strings.neiro_explorer_open)
-    val tick = { onTick(row.series.id, !isTicked) }
+    val tick = { onTick(row, !isTicked) }
     Row(
-        modifier
-            .clearAndSetSemantics {
-                contentDescription = said
-                role = Role.Checkbox
-                toggleableState = ToggleableState(isTicked)
-                onClick {
-                    tick()
-                    true
-                }
-                customActions = listOf(
-                    CustomAccessibilityAction(open) {
-                        onOpen(row)
-                        true
-                    },
-                )
-            }
-            .clickable { onOpen(row) }
-            .padding(start = appLook.margin),
+        modifier.ticked(said, isTicked, tick) { onOpen(row) }.padding(start = appLook.margin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -177,14 +139,7 @@ private fun CheckRow(
                 }
             }
         }
-        Box(
-            Modifier
-                .toggleable(isTicked) { tick() }
-                .fillMaxHeight()
-                .widthIn(min = 48.dp)
-                .padding(start = 12.dp, end = appLook.margin),
-            Alignment.Center,
-        ) { Checkbox(isTicked, onCheckedChange = null) }
+        RowTick(isTicked, tick, Modifier.fillMaxHeight())
     }
 }
 
@@ -192,60 +147,38 @@ private fun CheckRow(
 @Composable
 internal fun CheckFoot(
     sight: CheckSight,
-    unticked: Set<Long>,
+    turned: Set<Long>,
     tracker: (Long) -> Tracker?,
     onAnswer: (Collection<Long>) -> Unit,
 ) {
     val ready = sight.ready
     // Until then it says what it will do
     val about = sight.rows.filter { ready.isEmpty() || it.series.id in ready }
-    val count = about.count { it.series.id !in unticked }
-    val label = if (count >
-        0
-    ) {
-        stringResource(MR.strings.neiro_track_count, count)
-    } else {
-        stringResource(MR.strings.neiro_tracking_none)
-    }
-    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(sides), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalDivider()
-        Row(Modifier.widthIn(max = 720.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.padding(start = appLook.margin, end = 8.dp).clearAndSetSemantics {},
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                sight.rows.flatMapTo(LinkedHashSet()) { it.on.keys }.mapNotNull(tracker)
-                    .forEach { ListLogo(it, isListed = true, 22.dp) }
+    val count = about.count { it.isTicked(turned) }
+    TrackFoot(
+        on = sight.rows.flatMapTo(LinkedHashSet()) { it.on.keys }.mapNotNull(tracker),
+        label = if (count > 0) {
+            stringResource(MR.strings.neiro_track_count, count)
+        } else {
+            stringResource(MR.strings.neiro_tracking_none)
+        },
+        isReady = ready.isNotEmpty(),
+        onClick = { onAnswer(if (sight.isPressed) sight.ready else sight.forTap()) },
+        button = Modifier.pointerInput(sight) {
+            awaitEachGesture {
+                val _ = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                sight.press(true)
+                try {
+                    do {
+                        // Its click comes before that
+                        val now = awaitPointerEvent(PointerEventPass.Final)
+                    } while (now.changes.any { it.pressed })
+                } finally {
+                    sight.press(false)
+                }
             }
-            val button = MainButton(
-                label = label,
-                number = null,
-                together = label,
-                container = lookColors.accent,
-                content = lookColors.onAccent,
-                onClick = { onAnswer(if (sight.isPressed) sight.ready else sight.forTap()) },
-                enabled = ready.isNotEmpty(),
-            )
-            appLook.mainButton(
-                button,
-                Modifier.weight(1f).pointerInput(sight) {
-                    awaitEachGesture {
-                        val _ = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        sight.press(true)
-                        try {
-                            do {
-                                // Its click comes before that
-                                val now = awaitPointerEvent(PointerEventPass.Final)
-                            } while (now.changes.any { it.pressed })
-                        } finally {
-                            sight.press(false)
-                        }
-                    }
-                },
-            )
-        }
-    }
+        },
+    )
 }
 
 private val COVER = 64.dp

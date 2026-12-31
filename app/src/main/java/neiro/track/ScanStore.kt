@@ -8,7 +8,9 @@ import kotlinx.serialization.json.Json
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.SeriesEditStore
+import tachiyomi.domain.chapter.model.toChapterNumber
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.MangaStatus
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -42,6 +44,18 @@ enum class OnTracker { TRACKED, READY, MISSING, UNREACHED, LOGGED_OUT, REFUSED }
 /** Who named the entry a series was linked to. */
 enum class Basis { SOURCE, MANGABAKA }
 
+/** How far the user has read a series here, which is what a new entry of it gets. */
+@Immutable
+sealed interface ReadTo {
+    data object Nothing : ReadTo
+
+    /** Up to the one with this [number], 0 where they have none. */
+    data class Chapter(val number: Double) : ReadTo
+
+    /** All there is and will be. */
+    data object End : ReadTo
+}
+
 /** What the page about the scan shows of a series. */
 @Immutable
 data class ScannedSeries(val id: Long, val title: String, val cover: MangaCover)
@@ -57,9 +71,20 @@ data class ScanResults(
     val ready: List<Ready>,
     val toCheck: List<ToCheck>,
     val notTracked: List<Missed>,
-    /** What he had tracked of what was left [toCheck] and isn't on each tracker yet, in the order he did. */
+    /** What he had tracked of what was [ready] or [toCheck] and isn't on each tracker yet, in the order he did. */
     val picked: List<Picked> = emptyList(),
+    /** Which [TrackDoor] a series was asked for by, by its id. */
+    val doors: Map<Long, Long> = emptyMap(),
 ) {
+    /** Those that were asked for by the [door]. */
+    fun of(door: Long) = ScanResults(
+        tracked = tracked.filter { doors[it.series.id] == door },
+        ready = ready.filter { doors[it.series.id] == door },
+        toCheck = toCheck.filter { doors[it.series.id] == door },
+        notTracked = notTracked.filter { doors[it.series.id] == door },
+        picked = picked.filter { doors[it.series.id] == door },
+    )
+
     /** [trackers] by their ids. [isTracking]: it is being put on those not [OnTracker.TRACKED] yet. */
     @Immutable
     data class Tracked(
@@ -69,8 +94,9 @@ data class ScanResults(
         val isTracking: Boolean = false,
     )
 
+    /** [isLeftOut]: the user took it off, or skipped it. */
     @Immutable
-    data class Ready(val series: ScannedSeries, val trackerIds: List<Long>)
+    data class Ready(val series: ScannedSeries, val trackerIds: List<Long>, val isLeftOut: Boolean = false)
 
     @Immutable
     data class ToCheck(val series: ScannedSeries, val match: Match)
@@ -101,9 +127,10 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     data class Start(val mangaId: Long, val step: ScanStep?, val leftOut: NotTracked? = null)
 
     /**
-     * A scan goes through [series] in this order. What was tracked by the one that still runs stays when it [goesOn].
+     * A scan goes through [series] in this order. What was tracked by the one that still runs stays when it [goesOn]. Those
+     * of a [TrackDoor] stay that, or with [endsDoors] don't.
      */
-    suspend fun begin(series: List<Start>, goesOn: Boolean) = db.transaction {
+    suspend fun begin(series: List<Start>, goesOn: Boolean, endsDoors: Boolean = false) = db.transaction {
         val ids = Json.encodeToString(series.map { it.mangaId })
         // Until it is through again: when its source failed is still of use
         db.execute(
@@ -112,14 +139,8 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             goesOn,
             ScanResult.TRACKED.name,
         )
-        db.execute(
-            """
-            DELETE FROM $TRACKER WHERE state = ? OR
-                manga_id NOT IN (SELECT manga_id FROM $TRACKER WHERE state = ?)
-            """,
-            OnTracker.READY.name,
-            OnTracker.TRACKED.name,
-        )
+        if (endsDoors) db.execute("UPDATE $SERIES SET door = NULL")
+        forgetFound()
         series.withIndex().groupBy { (_, one) -> one.step to one.leftOut }.forEach { (begins, those) ->
             val (step, leftOut) = begins
             db.execute(
@@ -137,6 +158,61 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         }
         changed()
     }
+
+    /** What a scan found stands until the next: only what was tracked stays. */
+    private suspend fun forgetFound() {
+        db.execute(
+            "DELETE FROM $TRACKER WHERE state = ? OR manga_id NOT IN (SELECT manga_id FROM $TRACKER WHERE state = ?)",
+            OnTracker.READY.name,
+            OnTracker.TRACKED.name,
+        )
+    }
+
+    /**
+     * The [series] the user asked for by the [door] are gone through first, in their order: by the scan that runs, which has
+     * the results for those it is through with, or, unless it [goesOn], by one of their own.
+     */
+    suspend fun join(series: List<Start>, door: Long, goesOn: Boolean) = db.transaction {
+        if (!goesOn) {
+            db.execute("DELETE FROM $SERIES")
+            forgetFound()
+        }
+        val first = (db.queryOne("SELECT MIN(turn) FROM $SERIES") { getLong(0) } ?: 0) - series.size
+        series.withIndex().groupBy { it.value.step }.forEach { (step, those) ->
+            db.execute(
+                """
+                INSERT INTO $SERIES(manga_id, turn, step, door)
+                SELECT value ->> 0, value ->> 1, ?, ? FROM json_each(?) WHERE true
+                ON CONFLICT(manga_id) DO UPDATE SET turn = excluded.turn, door = excluded.door,
+                    step = CASE WHEN $NOT_LEFT_OUT THEN step ELSE excluded.step END,
+                    result = CASE WHEN $NOT_LEFT_OUT THEN result END,
+                    reason = CASE WHEN $NOT_LEFT_OUT THEN reason END
+                """,
+                step!!.ordinal,
+                door,
+                Json.encodeToString(those.map { (turn, one) -> listOf(one.mangaId, first + turn) }),
+            )
+        }
+        changed()
+    }
+
+    /** The series asked for by a [TrackDoor]. */
+    suspend fun atDoors(): Set<Long> =
+        db.query("SELECT manga_id FROM $SERIES WHERE door IS NOT NULL") { getLong(0)!! }.toHashSet()
+
+    /** Whether the user asked for [mangaId] by a [TrackDoor] and has it still to come or to pick. */
+    suspend fun isAwaited(mangaId: Long): Boolean = db.queryOne(
+        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND door IS NOT NULL AND (step IS NOT NULL OR result = ?)",
+        mangaId,
+        ScanResult.READY.name,
+    ) { } != null
+
+    /** The user had those of the series [mangaIds] tracked that were ready, wherever he wanted. */
+    suspend fun taken(mangaIds: Collection<Long>) = change(
+        "DELETE FROM $TRACKER WHERE state = ? AND manga_id IN (SELECT value FROM json_each(?))",
+        OnTracker.READY.name,
+        Json.encodeToString(mangaIds),
+    )
 
     /** The series still to go through at [step], in their order. */
     suspend fun open(step: ScanStep): List<Long> =
@@ -401,21 +477,27 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     /** Emits at once and after each change of what [standing] and [results] give. */
     fun changes(): Flow<Unit> = db.followed(SERIES, TRACKER, NeiroTables.TitleMatch.name, "manga", "manga_track")
 
-    /** A series of the last scan: done with once it has a [result]. [isReady]: for some tracker. */
-    class Standing(val mangaId: Long, val result: ScanResult?, val isReady: Boolean)
+    /**
+     * A series of the last scan: done with once it has a [result]. [isReady]: for some tracker. [isTracked]: by itself, or
+     * as the scan left it to the user, [since][standing] then.
+     */
+    class Standing(val mangaId: Long, val result: ScanResult?, val isReady: Boolean, val isTracked: Boolean)
 
     /**
      * All but those the user left out. One that isn't in the library any more, or he tracked himself, came to nothing, and
      * so did one to check that has another title by now, and under that not one match.
      */
-    suspend fun standing(): List<Standing> = db.query(
+    suspend fun standing(since: Long = 0): List<Standing> = db.query(
         """
         SELECT s.manga_id, s.result, m.user_favorite_at, $LINKED,
             EXISTS (SELECT 1 FROM $TRACKER r WHERE r.manga_id = s.manga_id AND r.state = ? AND $NOT_LINKED),
-            json_array_length(x.matches)
+            json_array_length(x.matches),
+            EXISTS (SELECT 1 FROM $TRACKER t WHERE t.manga_id = s.manga_id AND t.state = ? AND t.at >= ?)
         FROM $SERIES s JOIN manga m ON m.id = s.manga_id $MATCHES WHERE $NOT_LEFT_OUT
         """,
         OnTracker.READY.name,
+        OnTracker.TRACKED.name,
+        since,
     ) {
         val result = getString(1)?.let(ScanResult::valueOf)
         val isInLibrary = getLong(2) != null
@@ -424,6 +506,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             mangaId = getLong(0)!!,
             result = result?.let { if (holds) it else ScanResult.NOTHING },
             isReady = isInLibrary && getLong(4) == 1L,
+            isTracked = isInLibrary && (result == ScanResult.TRACKED || getLong(6) == 1L),
         )
     }
 
@@ -438,9 +521,15 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         Json.encodeToString(without),
     ) { series().cover }
 
-    suspend fun series(mangaId: Long): ScannedSeries? =
-        titled(db.query("SELECT $SHOWN FROM manga m WHERE m.id = ?", mangaId) { series() }, { it }) { _, one -> one }
-            .singleOrNull()
+    /** The series with [mangaIds], by those. */
+    suspend fun series(mangaIds: Collection<Long>): Map<Long, ScannedSeries> {
+        if (mangaIds.isEmpty()) return emptyMap()
+        val ids = Json.encodeToString(mangaIds)
+        val series = db.query("SELECT $SHOWN FROM manga m WHERE m.id IN (SELECT value FROM json_each(?))", ids) {
+            series()
+        }
+        return titled(series, { it }) { _, one -> one }.associateBy { it.id }
+    }
 
     /** [rows] with the titles the user gave their [series]. */
     private suspend fun <T> titled(
@@ -468,6 +557,11 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             )
         }
         val trackers = titled(linked, { it.first }) { row, series -> row.copy(first = series) }.groupBy { it.first }
+        val offered = db.query(
+            "SELECT manga_id, turn, reason, door FROM $SERIES WHERE result = 'READY' OR door IS NOT NULL",
+        ) {
+            Offered(getLong(0)!!, getLong(1)!!, isLeftOut = getString(2) in LEFT_OUT, getLong(3))
+        }.associateBy { it.mangaId }
         val seen = db.query(
             """
             SELECT $SHOWN, s.result, s.reason, s.tracker_id, s.words, $LINKED, x.matches
@@ -506,15 +600,51 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
                 }.sortedByDescending { it.at },
             ready = trackers.mapNotNull { (series, rows) ->
                 val ids = rows.map { it.second }.filter { it.second == OnTracker.READY }.map { it.first }
-                if (ids.isEmpty()) null else ScanResults.Ready(series, ids)
-            },
+                if (ids.isEmpty()) null else ScanResults.Ready(series, ids, offered[series.id]?.isLeftOut == true)
+            }.sortedBy { offered[it.series.id]?.turn ?: Long.MAX_VALUE },
             toCheck = titled(seen.filterIsInstance<ScanResults.ToCheck>(), { it.series }) { row, series ->
                 row.copy(series = series)
             },
             notTracked = titled(seen.filterIsInstance<ScanResults.Missed>(), { it.series }) { row, series ->
                 row.copy(series = series)
             },
+            doors = offered.values.mapNotNull { one -> one.door?.let { one.mangaId to it } }.toMap(),
         )
+    }
+
+    private class Offered(val mangaId: Long, val turn: Long, val isLeftOut: Boolean, val door: Long?)
+
+    // How far the user is
+
+    /** Emits at once and after each change of what [readTo] gives. */
+    fun readings(): Flow<Unit> = db.followed("chapter")
+
+    /** How far the user has read the series [mangaIds]. */
+    suspend fun readTo(mangaIds: Collection<Long>): Map<Long, ReadTo> {
+        if (mangaIds.isEmpty()) return emptyMap()
+        val counts = db.query(
+            """
+            SELECT m.id, m.remote_status, COUNT(c.id), TOTAL(c.user_read) FROM manga m
+            LEFT JOIN chapter c ON c.manga_id = m.id
+            WHERE m.id IN (SELECT value FROM json_each(?)) GROUP BY m.id
+            """,
+            Json.encodeToString(mangaIds),
+        ) {
+            val all = getLong(2)!!
+            val read = getDouble(3)!!.toLong()
+            getLong(0)!! to when {
+                read == 0L -> ReadTo.Nothing
+                read == all && getLong(1) == MangaStatus.Completed.code.toLong() -> ReadTo.End
+                else -> ReadTo.Chapter(0.0)
+            }
+        }.toMap()
+        val begun = counts.filterValues { it is ReadTo.Chapter }.keys
+        val places = db.query(
+            "SELECT manga_id, remote_number, user_read FROM chapter WHERE manga_id IN (SELECT value FROM json_each(?))",
+            Json.encodeToString(begun),
+        ) { Triple(getLong(0)!!, getString(1).toChapterNumber(), getLong(2) == 1L) }
+            .groupBy({ it.first }, { it.second to it.third })
+        return counts + places.mapValues { (_, chapters) -> ReadTo.Chapter(ListEntry.placeIn(chapters)) }
     }
 
     private fun SqlCursor.series(): ScannedSeries {
@@ -553,7 +683,10 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
         /** What MangaBaka has now under the title of one to check. */
         const val MATCHES = "LEFT JOIN neiro_title_match x ON x.manga_id = s.manga_id AND s.result = 'CHECK'"
-        const val NOT_LEFT_OUT = "(reason IS NULL OR reason NOT IN ('REMOVED', 'SKIPPED'))"
+
+        /** One he left out that he can pick again isn't. */
+        const val NOT_LEFT_OUT = "(reason IS NULL OR reason NOT IN ('REMOVED', 'SKIPPED') OR result IS 'READY')"
+        val LEFT_OUT = setOf(NotTracked.REMOVED.name, NotTracked.SKIPPED.name)
         const val NOT_LINKED = "NOT EXISTS (SELECT 1 FROM manga_track t " +
             "WHERE t.manga_id = r.manga_id AND t.tracker_id = r.tracker_id)"
     }

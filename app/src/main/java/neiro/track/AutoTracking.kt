@@ -205,8 +205,8 @@ class AutoTracking(
 
     /** Puts those of [onNewId] in line now: whoever found them is done, and the app may be closed. */
     suspend fun lineUpNew() {
-        // Those of a scan have their turn there
-        val new = newIds.getAndUpdate { emptySet() }.filterNot { store.isOpen(it) }
+        // Those of a scan have their turn there, or wait for the user
+        val new = newIds.getAndUpdate { emptySet() }.filterNot { store.isOpen(it) || store.isAwaited(it) }
         lineUp(new.mapNotNull { id -> lineOf(id)?.let { id to it } }.toMap())
     }
 
@@ -314,6 +314,16 @@ class AutoTracking(
         AutoTrackingWorker.start(context)
     }
 
+    /** Links many series to what was picked for each, after what the user picks on their pages. */
+    fun trackAll(picks: Map<Long, List<Pick>>) {
+        if (picks.isEmpty()) return
+        synchronized(picked) {
+            val all = picked.get()
+            picked.set(all + picks.mapValues { (id, those) -> all[id].orEmpty().replacedBy(those) })
+        }
+        AutoTrackingWorker.start(context)
+    }
+
     /** Those of these that can be private, and as such. */
     private fun List<Pick>.privately(): List<Pick> =
         filter { finder.tracker(it.trackerId)?.supportsPrivateTracking == true }.map { it.copy(isPrivate = true) }
@@ -417,12 +427,16 @@ class AutoTracking(
         var isRefused = false
         try {
             while (true) {
-                for ((id, picks) in picked.get()) {
+                // Hundreds may have been picked at once from a scan
+                for ((id, picks) in picked.get().entries.sortedBy { (_, picks) -> picks.all { it.isKept } }) {
+                    isLong = tried.isNotEmpty() && began.elapsedNow() > longest
+                    if (isLong) break
                     for (pick in picks) {
                         if (pick.hasFailed || !tried.add(id to pick)) continue
                         if (link(id, pick)) hasLinked = true
                     }
                 }
+                if (isLong) break
                 val open = picked.get().filterValues { picks -> picks.any { !it.hasFailed } }.keys
                 val (id, line) = waiting.get().entries.filter { it.key !in tried && it.key !in open }
                     .minByOrNull { (_, line) -> !line.isByHand } ?: break

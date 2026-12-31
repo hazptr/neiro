@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -320,15 +321,19 @@ internal class MainButton(
     val label: String,
     val number: String?,
     val together: String,
-    val container: Color,
-    val content: Color,
+    private val container: Color,
+    private val content: Color,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     /** Null where holding does nothing. */
     val hold: Hold? = null,
     /** Before the words of a [Parts.secondButton]. */
     val leading: (@Composable () -> Unit)? = null,
-)
+) {
+    /** What it stands on and what its words are in: grey while there is nothing to press. */
+    val ground: Color @Composable get() = if (enabled) container else lerp(lookColors.bg, lookColors.ink, 0.12f)
+    val ink: Color @Composable get() = if (enabled) content else lookColors.rule
+}
 
 /**
  * The middle of the cover a tray is of and of the tray's button, if it has one, in pixels from the start and the top. The

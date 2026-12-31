@@ -6,15 +6,26 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 /** The lists of the page about the scan, in their order. */
-internal enum class TrackTab { TRACKED, CHECK, NOT_TRACKED }
+internal enum class TrackTab { TRACKED, READY, CHECK, NOT_TRACKED }
+
+/**
+ * Where the ready ones go: on their trackers but those that are [off], by their ids. [isPrivate]: only where entries can be
+ * private, and as such.
+ */
+@Immutable
+internal data class TrackTo(val off: Set<Long> = emptySet(), val isPrivate: Boolean = false)
 
 /** What the page shows. Compared by what it is, not by what is in it: that may be thousands of rows. */
 @Immutable
 internal class TrackPageState(
+    val view: TrackView,
     val scan: ScanState,
     val lists: List<TrackList>,
     /** The user doesn't let MangaBaka look for the others. */
     val isWithoutMangaBaka: Boolean,
+    /** The trackers that some of the ready ones could go on, by their ids. */
+    val readyOn: List<Long> = emptyList(),
+    val to: TrackTo = TrackTo(),
 )
 
 /** [count]: with those that don't stand in the [items] yet. */
@@ -27,7 +38,8 @@ internal sealed interface TrackItem {
 
     /**
      * A series, how it [stands][on] with trackers by their ids, what there is to [say] of it and what its button does,
-     * null while it has none. [isBusy]: that is being done. One to check is to be compared with its [match].
+     * null while it has none. [isBusy]: that is being done. One to check is to be compared with its [match]. A ready one
+     * is only ticked by the user himself if he took it off or skipped it before ([isLeftOut]).
      */
     @Immutable
     data class Row(
@@ -38,14 +50,20 @@ internal sealed interface TrackItem {
         val day: LocalDate? = null,
         val isBusy: Boolean = false,
         val match: Match? = null,
-    ) : TrackItem
+        val isLeftOut: Boolean = false,
+    ) : TrackItem {
+        /** Whether it is ticked, where the user changed that for the series [turned]. */
+        fun isTicked(turned: Set<Long>): Boolean = (series.id in turned) == isLeftOut
+    }
 }
 
 /** The words of a row. */
 internal sealed interface Say {
     data object Tracking : Say
     data object Queued : Say
-    data object Ready : Say
+
+    /** How it will stand on the lists. */
+    data class Will(val read: ReadTo) : Say
 
     /** [of]: who the [reason] is about, by name; [words] are its own. */
     data class Why(val reason: NotTracked, val of: String = "", val words: String? = null) : Say
@@ -60,7 +78,8 @@ internal enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
  * All the lists go by. [undoing] and [atWork] are series by their ids: their tracking is being taken back, or they are
  * being put on trackers or in line for it. [isWorking]: the line moves. [tried]: those the user had tracked from here,
  * with the trackers they were to be on, null where their ids led nowhere. [answered]: those he settled in Check, by
- * whether they are to be tracked. [sources]: their names. While [isHeld] nothing in Tracked moves but to close up.
+ * whether they are to be tracked, and so for Ready. [sources]: their names. [readTo]: how far he is with the ready ones,
+ * which go [to] these trackers. While [isHeld] nothing in Tracked moves but to close up.
  */
 internal class TrackNow(
     val scan: ScanState,
@@ -72,13 +91,19 @@ internal class TrackNow(
     val tried: Map<Long, String?> = emptyMap(),
     val answered: Map<Long, Boolean> = emptyMap(),
     val sources: Map<Long, String> = emptyMap(),
+    val readTo: Map<Long, ReadTo> = emptyMap(),
+    val to: TrackTo = TrackTo(),
     val isHeld: Boolean = false,
 )
 
-/** Makes the lists, each from [TrackNow] and the rows shown until then. [trackers] are the user's, in their order. */
+/**
+ * Makes the lists, each from [TrackNow] and the rows shown until then. [trackers] are the user's, in their order, of which
+ * the [private] ones can have private entries.
+ */
 internal class TrackLists(
     private val trackers: List<Long>,
     private val zone: TimeZone,
+    private val private: Set<Long> = emptySet(),
     private val nameOf: (Long) -> String,
 ) {
     fun tracked(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
@@ -112,14 +137,17 @@ internal class TrackLists(
         return TrackList(TrackTab.TRACKED, rows.size, items)
     }
 
-    /** What he had tracked in Check and isn't yet, the last first: so each has its place already once it is. */
+    /** What he had tracked in Ready or Check and isn't yet, the last first: so each has its place already once it is. */
     private fun coming(now: TrackNow): List<TrackItem.Row> {
         val on = now.results.tracked.associate { it.series.id to it.trackers }
         val picked = now.results.picked.mapNotNull { one ->
             val open = one.picks.filterNot { it.hasFailed }.ifEmpty { return@mapNotNull null }
             one.series to on[one.series.id].orEmpty() + open.associate { it.trackerId to OnTracker.READY }
         }
-        val about = now.results.toCheck.filter { now.answered[it.series.id] == true }
+        val ids = picked.mapTo(HashSet()) { (series, _) -> series.id }
+        val ready = now.results.ready.filter { now.answered[it.series.id] == true && it.series.id !in ids }
+            .map { one -> one.series to goesOn(one, now.to).associateWith { OnTracker.READY } }
+        val about = ready + now.results.toCheck.filter { now.answered[it.series.id] == true }
             .map { it.series to trackersOf(it.match) }
         return (picked + about).asReversed().map { (series, trackers) ->
             TrackItem.Row(
@@ -132,6 +160,10 @@ internal class TrackLists(
             )
         }
     }
+
+    /** Where it goes with Track: nowhere if he has all it could go on off. */
+    private fun goesOn(one: ScanResults.Ready, to: TrackTo): List<Long> =
+        one.trackerIds.filter { it !in to.off && (!to.isPrivate || it in private) }
 
     private fun trackersOf(match: Match): Map<Long, OnTracker> =
         trackers.filter { TrackFinder.trackerOf(it) in match.ids }.associateWith { OnTracker.READY }
@@ -153,6 +185,27 @@ internal class TrackLists(
 
     private fun placeOf(tracker: Long): Int = trackers.indexOf(tracker).let { if (it < 0) trackers.size else it }
 
+    /** What only waits for his tap, those that would go nowhere too. The rows stand as in [check]. */
+    fun ready(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
+        val rows = now.results.ready.filterNot {
+            it.series.id in now.answered || it.series.id in now.undoing
+        }.map { one ->
+            TrackItem.Row(
+                series = one.series,
+                on = inOrder(goesOn(one, now.to).associateWith { OnTracker.READY }),
+                say = now.readTo[one.series.id]?.let(Say::Will),
+                isLeftOut = one.isLeftOut,
+            )
+        }
+        return TrackList(TrackTab.READY, rows.size, standing(shown, rows))
+    }
+
+    /** The trackers that some of the ready ones could go on. */
+    fun readyOn(now: TrackNow): List<Long> {
+        val on = now.results.ready.flatMapTo(HashSet()) { it.trackerIds }
+        return trackers.filter { it in on }
+    }
+
     /** What the user has to compare. What stands there stays where it is, and new ones come in at the end. */
     fun check(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val rows = now.results.toCheck.filterNot { it.series.id in now.answered || it.series.id in now.undoing }
@@ -168,10 +221,6 @@ internal class TrackLists(
         val rows = buildList {
             results.picked.mapNotNullTo(this) { one ->
                 one.picks.takeIf { all -> all.all { it.hasFailed } }?.let { failed(one.series, it) }
-            }
-            results.ready.mapTo(this) { one ->
-                val on = one.trackerIds.sortedBy(::placeOf).associateWith { OnTracker.READY }
-                TrackItem.Row(one.series, on, Say.Ready, Act.TRACK)
             }
             results.notTracked.mapTo(this) { one ->
                 val of = when (one.reason) {

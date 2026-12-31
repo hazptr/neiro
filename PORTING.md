@@ -1190,7 +1190,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   has their sources name ids, `AutoTracking.follow` follows ids, and `TitleLookup` has MangaBaka look for the rest by title.
   Which series those are is settled when it begins, so its total never grows. A match by title is only to be checked,
   and without a tick an id only makes a series ready.
-  What the user skipped or took off (`TrackFinder.leftOutAs`) is only listed, never gone through. What he does on a series'
+  What the user skipped or took off (`TrackFinder.leftOutAs`) is only listed, never gone through, but behind a door. What he does on a series'
   page is told to `ScanStore` at once (`keptOff`, `noneOf`), and an entry he picked is left to that
   (`AutoTracking.pickedOn`), so that scan and popup never have the same thing. `asksToTrack` is only for the popup.
   - `ScanStore` has where each series is (`neiro_scan_series`) and what was linked by itself (`neiro_scan_tracker`, for 30
@@ -1214,6 +1214,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
     library update, the series' page (`TitleLookup.askSource`) nor a scan has them asked again. `MigratorStore.move` takes out
     a series that gets another source.
   - What MangaBaka answered to a title is in `neiro_title_match` for 30 days, what it answered to an id in `TrackFinder`.
+  - What he wants to pick from himself (`LibraryScan.open`) is a `TrackDoor` for a `TrackScope`: a category, from
+    `ViewMenu`; a selection, from `seriesActions` (`onTrackClicked` of `LibraryBottomActionMenu`, one line in `LibraryTab`'s
+    call); or the library, from the question after a login. `trackDoor()` gives what opens one. It has what isn't started, and
+    what he left out before (`TrackFinder.readyAgain`). Those series (`neiro_scan_series.door`) are never tracked by
+    themselves, ticked or not, also by what else finds their ids (`ScanStore.isAwaited`): they are Ready until
+    `TrackPageModel.trackReady`. There is one scan: a door opened while one runs has its series go first in that.
+    `ReadyTab.kt` draws the list and what the trackers are picked in.
   - The line over the tabs is `Need.Unlinked` (`Untracked`, until answered once), then `Need.Scan`.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and

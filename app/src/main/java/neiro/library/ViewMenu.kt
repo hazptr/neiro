@@ -49,8 +49,11 @@ import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Shuffle
+import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
+import neiro.track.TrackScope
+import neiro.track.trackDoor
 import tachiyomi.domain.category.interactor.DeleteCategory
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.RenameCategory
@@ -157,7 +160,7 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
                 style = MaterialTheme.typography.titleSmall,
             )
         }
-        ViewActions(view, close)
+        ViewActions(view, isLocked = graph.viewLocks.current.isLockable(view.id), close)
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         if (view.id != LibraryViews.ALL_ID) {
             Text(
@@ -229,9 +232,12 @@ internal fun ViewMenu(host: ViewMenuHost, view: Category, place: ViewMenuPlace) 
     }
 }
 
-/** What can be done with [view]'s series: update them, or open one at random, of those a search or filter leaves. */
+/**
+ * What can be done with [view]'s series: update them, open one at random, of those a search or filter leaves, or pick what
+ * to track, unless it [isLocked], open or not.
+ */
 @Composable
-private fun ViewActions(view: Category, close: () -> Unit) {
+private fun ViewActions(view: Category, isLocked: Boolean, close: () -> Unit) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val library = metroViewModel<LibraryViewModel>()
@@ -265,6 +271,16 @@ private fun ViewActions(view: Category, close: () -> Unit) {
                     navigator.push(MangaRoute(series.id))
                 }
             }
+        },
+    )
+    val track = trackDoor()
+    if (track == null || isLocked) return
+    DropdownMenuItem(
+        text = { Text(stringResource(MR.strings.action_track)) },
+        icon = MaterialSymbols.Rounded.Sync,
+        onClick = {
+            close()
+            track(if (category == null) TrackScope.Library else TrackScope.Category(category.id))
         },
     )
 }

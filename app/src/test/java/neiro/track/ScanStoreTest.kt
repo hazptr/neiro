@@ -13,6 +13,7 @@ import neiro.track.ScanStep.SOURCE
 import neiro.track.ScanStep.TITLE
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.MangaStatus
 import kotlin.time.Duration.Companion.days
 
 /** What a scan keeps, over the app's own tables. */
@@ -211,6 +212,33 @@ class ScanStoreTest {
             Triple(1L, NotTracked.TRACKER_UNREACHED, 4L),
         )
         store.standing().first { it.mangaId == 3L }.result shouldBe ScanResult.TRACKED
+    }
+
+    @Test
+    fun `how far he is goes by the chapters, whoever they are by`() = runBlocking<Unit> {
+        has(1L..5L)
+        suspend fun chapter(id: Long, mangaId: Long, number: String, isRead: Boolean) {
+            base.chapter(id, mangaId)
+            base.exec(
+                "UPDATE chapter SET remote_number = ?, user_read = ? WHERE id = ?",
+                number,
+                if (isRead) 1 else 0,
+                id,
+            )
+        }
+        chapter(1, 1, "1", isRead = false)
+        // The second of it is by others, and he left out the third
+        listOf("1" to true, "2" to false, "2" to true, "3" to false, "4" to true)
+            .forEachIndexed { at, (number, isRead) -> chapter(10L + at, 2, number, isRead) }
+        listOf(3L, 4L).forEach { chapter(it * 100, it, "7.5", isRead = true) }
+        base.exec("UPDATE manga SET remote_status = ? WHERE id = 3", MangaStatus.Completed.code)
+        store.readTo((1L..5L).toList()) shouldBe mapOf(
+            1L to ReadTo.Nothing,
+            2L to ReadTo.Chapter(2.0),
+            3L to ReadTo.End,
+            4L to ReadTo.Chapter(7.5),
+            5L to ReadTo.Nothing,
+        )
     }
 
     @Test

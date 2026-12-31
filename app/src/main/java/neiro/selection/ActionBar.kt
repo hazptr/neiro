@@ -55,6 +55,7 @@ import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.RemoveDone
 import mihon.icons.materialsymbols.rounded.SwapCalls
+import mihon.icons.materialsymbols.rounded.Sync
 import neiro.look.ActionStyle
 import neiro.look.LookIcon
 import neiro.look.appLook
@@ -127,6 +128,7 @@ fun seriesActions(
     onDelete: () -> Unit,
     onMigrate: () -> Unit,
     onEdit: () -> Unit,
+    onTrack: (() -> Unit)?,
 ): Boolean {
     val symbols = MaterialSymbols.Rounded
     val actions = if (!isOn) {
@@ -134,6 +136,7 @@ fun seriesActions(
     } else {
         val migrate = PickAction(stringResource(MR.strings.migrate), symbols.SwapCalls, onMigrate)
         val delete = PickAction(stringResource(MR.strings.action_delete), symbols.Delete, onDelete)
+        val track = onTrack?.let { PickAction(stringResource(MR.strings.action_track), symbols.Sync, it) }
         val edit = PickAction(stringResource(MR.strings.neiro_edit_details), symbols.Edit, onEdit)
         listOf(
             PickAction(
@@ -144,7 +147,7 @@ fun seriesActions(
             PickAction(stringResource(MR.strings.action_mark_as_read), symbols.DoneAll, onRead),
             PickAction(stringResource(MR.strings.action_mark_as_unread), symbols.RemoveDone, onUnread),
         ) + if (onDownload == null) {
-            listOf(edit, migrate, delete)
+            listOfNotNull(track, edit, migrate, delete)
         } else {
             listOf(
                 PickAction(
@@ -164,7 +167,7 @@ fun seriesActions(
                     icon = symbols.MoreVert,
                     menu = { isOpen, close ->
                         DropdownMenu(isOpen, close, offset = DpOffset.Zero) {
-                            listOf(edit, migrate, delete).forEach {
+                            listOfNotNull(track, edit, migrate, delete).forEach {
                                 DropdownMenuItem(
                                     text = { Text(it.title) },
                                     onClick = {

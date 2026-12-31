@@ -49,6 +49,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +67,7 @@ import neiro.look.titleSize
 import neiro.setup.SecondButton
 import neiro.setup.SetupFrame
 import neiro.setup.StartButton
+import neiro.story.Word
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -115,11 +117,17 @@ internal class TrackingQuestionsModel(
         },
     )
 
-    /** Null when there was nothing to ask. The last one stays. */
+    /** Null when there was nothing to ask, or he picked series himself instead. The last one stays. */
     val question: StateFlow<TrackingQuestion?> = mutableQuestion.asStateFlow()
 
     init {
         if (question.value is TrackingQuestion.Library) count()
+        viewModelScope.launch {
+            answers.chosen.drop(1).collect {
+                isOver = true
+                mutableQuestion.value = null
+            }
+        }
     }
 
     /** Returns whether that was the last question. */
@@ -192,14 +200,21 @@ internal fun TrackingQuestionsScreen(isAgain: Boolean = false) {
     val question by model.question.collectAsStateWithLifecycle()
     LaunchedEffect(question == null) { if (question == null) navigator.pop() }
     BackHandler { if (model.back()) navigator.pop() }
+    val choose = trackDoor(isAnswer = true)
     question?.let {
-        TrackingQuestionPage(it) { isYes -> if (model.answer(isYes)) navigator.pop() }
+        TrackingQuestionPage(it, onChoose = {
+            choose?.invoke(TrackScope.Library)
+        }) { isYes -> if (model.answer(isYes)) navigator.pop() }
     }
 }
 
-/** One [question] on setup's page. */
+/** One [question] on setup's page. [onChoose]: the user picks the series of his library himself. */
 @Composable
-internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: Boolean) -> Unit) {
+internal fun TrackingQuestionPage(
+    question: TrackingQuestion,
+    onChoose: () -> Unit = {},
+    onAnswer: (isYes: Boolean) -> Unit,
+) {
     val title = titleOf(question)
     val pages = pageMotion()
     // The answers are in the same place each time: a second tap isn't one to the question that just came
@@ -219,7 +234,7 @@ internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: 
                 transitionSpec = { pages.step(isNext = targetState is TrackingQuestion.Library) },
                 contentKey = { it::class },
                 label = "question",
-            ) { Words(it) }
+            ) { Words(it, onChoose) }
         },
         foot = {
             StartButton(stringResource(MR.strings.neiro_tracking_yes)) { answer(true) }
@@ -233,7 +248,7 @@ internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: 
 }
 
 @Composable
-private fun Words(question: TrackingQuestion) = Column(Modifier.fillMaxWidth()) {
+private fun Words(question: TrackingQuestion, onChoose: () -> Unit) = Column(Modifier.fillMaxWidth()) {
     val sides = Modifier.padding(horizontal = appLook.margin)
     if (question == TrackingQuestion.MangaBaka) MangaBakaFace(56.dp, sides.padding(top = 20.dp))
     Title(titleOf(question), sides.padding(top = 12.dp))
@@ -256,7 +271,15 @@ private fun Words(question: TrackingQuestion) = Column(Modifier.fillMaxWidth()) 
             }
         }
     }
-    if (question is TrackingQuestion.Library) Covers(question.found?.first.orEmpty(), sides.padding(top = 16.dp))
+    if (question is TrackingQuestion.Library) {
+        Covers(question.found?.first.orEmpty(), sides.padding(top = 16.dp))
+        Word(
+            text = stringResource(MR.strings.neiro_tracking_choose) + " ›",
+            onClick = onChoose,
+            modifier = Modifier.padding(horizontal = appLook.margin - 12.dp),
+            color = lookColors.accent,
+        )
+    }
 }
 
 @Composable

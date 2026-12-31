@@ -38,12 +38,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.category.CategoryParents
 import neiro.details.sourceTitle
 import neiro.library.HiddenSeries
+import neiro.library.LibraryViewUpdate
 import neiro.network.networkChanges
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
@@ -84,6 +87,9 @@ data class ScanNews(val state: ScanState, val cover: MangaCover?)
  * weren't asked for ([ScanSources]), follows the ids ([AutoTracking.follow]), and has MangaBaka look for the others by
  * title. Where the library is tracked a series with an id is tracked at once; else it is ready to be, and one found by
  * title is for the user to check. What came of each is in [ScanStore], where a scan also goes on after the app was closed.
+ *
+ * What he picks to be looked through himself ([open]) is only ever ready, wherever the library is tracked, and has those in
+ * it that aren't started. There is one scan at a time: whatever is asked for while one runs joins that.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -98,6 +104,7 @@ class LibraryScan(
     private val auto: AutoTracking,
     private val store: ScanStore,
     private val untracked: Untracked,
+    private val parents: CategoryParents,
     preferenceStore: PreferenceStore,
 ) {
     private val kept = Held(
@@ -131,13 +138,13 @@ class LibraryScan(
             .conflate().map { read(it) }.distinctUntilChanged()
 
     private suspend fun read(picks: Map<Long, List<AutoTracking.Pick>>): ScanState {
-        val all = store.standing()
+        val all = store.standing(kept.get().since)
         val done = all.count { it.result != null }
         if (done < all.size) return ScanState.Running(done, all.size)
         if (kept.get().since == 0L) return ScanState.None
         val shown = HiddenSeries.awaitNotifiable(all) { it.mangaId }
         return ScanState.Over(
-            tracked = shown.count { it.result == ScanResult.TRACKED },
+            tracked = shown.count { it.isTracked || picks[it.mangaId].orEmpty().any { pick -> pick.isComing } },
             ready = shown.count { it.isReady },
             toCheck = shown.count { it.result == ScanResult.CHECK && !isAnswered(picks[it.mangaId]) },
         )
@@ -188,10 +195,19 @@ class LibraryScan(
             !it.hasFailed
     }
 
+    /** He had it tracked from a list of the page, and it only waits for its turn. */
+    private val AutoTracking.Pick.isComing: Boolean get() = isKept && !hasFailed
+
     /** The [picks] are read before the links they become: a series is in one of them at any time. */
     private suspend fun results(turn: Turn?, picks: Map<Long, List<AutoTracking.Pick>>): ScanResults {
         val all = store.results(now())
-        val under = turn?.let { store.series(it.mangaId) }?.let { series ->
+        // Hundreds may have been picked at once
+        val series = store.series(
+            picks.filterValues { own ->
+                own.any { it.isKept }
+            }.keys + listOfNotNull(turn?.mangaId),
+        )
+        val under = turn?.let { series[it.mangaId] }?.let { series ->
             val on = all.tracked.find { it.series.id == series.id }?.trackers.orEmpty()
             val trackers = turn.trackers.associateWith { OnTracker.READY } + on
             ScanResults.Tracked(series, trackers, Instant.fromEpochMilliseconds(turn.since), isTracking = true)
@@ -199,21 +215,47 @@ class LibraryScan(
         val picked = picks.mapNotNull { (id, all) ->
             val kept = all.filter { it.isKept }.ifEmpty { return@mapNotNull null }
             // One that failed may be linked by himself since
-            val linked = getManga.await(id)?.let { finder.links(it) }.orEmpty().map { it.trackerId }
-            val left = kept.filterNot { it.hasFailed && it.trackerId in linked }.ifEmpty { return@mapNotNull null }
-            store.series(id)?.let { ScanResults.Picked(it, left) }
+            val left = if (kept.any { it.hasFailed }) {
+                val linked = getManga.await(id)?.let { finder.links(it) }.orEmpty().map { it.trackerId }
+                kept.filterNot { it.hasFailed && it.trackerId in linked }.ifEmpty { return@mapNotNull null }
+            } else {
+                kept
+            }
+            series[id]?.let { ScanResults.Picked(it, left) }
         }
+        val taken = picked.associate { (series, own) -> series.id to own.map { it.trackerId } }
+        val ready = all.ready.map { it.copy(trackerIds = it.trackerIds - taken[it.series.id].orEmpty().toSet()) }
+            .filter { it.trackerIds.isNotEmpty() }
         val tracked = listOfNotNull(under) + all.tracked.filter { it.series.id != under?.series?.id }
         return ScanResults(
             tracked = HiddenSeries.awaitNotifiable(tracked) { it.series.id },
-            ready = HiddenSeries.awaitNotifiable(all.ready) { it.series.id },
+            ready = HiddenSeries.awaitNotifiable(ready) { it.series.id },
             toCheck = HiddenSeries.awaitNotifiable(all.toCheck.filterNot { isAnswered(picks[it.series.id]) }) {
                 it.series.id
             },
             notTracked = HiddenSeries.awaitNotifiable(all.notTracked) { it.series.id },
             picked = HiddenSeries.awaitNotifiable(picked) { it.series.id },
+            doors = all.doors,
         )
     }
+
+    /**
+     * What the page that [door] opened is about, null as long as that hasn't begun. Without one, or once another scan took
+     * its place, it is the last scan.
+     */
+    fun view(door: TrackDoor?): Flow<TrackView?> = kept.changes().map { scan ->
+        val own = scan.doors.find { it.at == door?.at }
+        when {
+            own != null -> TrackView(listOf(own.scope), scan.since, own.at, own.hidden)
+
+            door != null && door.at > scan.since -> null
+
+            // A scan of the library never hints at those left out
+            scan.isLibrary -> TrackView(listOf(TrackScope.Library), scan.since)
+
+            else -> TrackView(scan.doors.map { it.scope }, scan.since, hidden = scan.doors.sumOf { it.hidden })
+        }
+    }.distinctUntilChanged()
 
     /** Takes back what was tracked of the series [mangaId], as [AutoTracking.undoTracked], also when nobody waits for it. */
     suspend fun undo(mangaId: Long): List<Long> = appScope.async { auto.undoTracked(mangaId) }.await()
@@ -223,6 +265,15 @@ class LibraryScan(
     /** The user wants the library scanned. He is told how it ended also when there was nothing to look for. */
     fun start() {
         appScope.launch { begin(isAsked = true) }
+    }
+
+    /** The user wants to track what he picks of [scope]. Returns what tells the page for it. */
+    fun open(scope: TrackScope): TrackDoor {
+        // No two are of the same moment
+        val last = kept.get().doors.maxOfOrNull { it.at } ?: 0
+        val door = TrackDoor(scope, now().coerceAtLeast(last + 1))
+        appScope.launch { begin(door) }
+        return door
     }
 
     /** The answer to whether the library is tracked on [trackers]. With yes it is scanned. */
@@ -238,33 +289,87 @@ class LibraryScan(
         if (isUsed && !said.openNow().isAny) appScope.launch { begin(isAsked = false) }
     }
 
-    /** One that runs takes in what the user [said] since, or that he has a [renewed][isRenewed] login. */
+    private fun saidNow(): Said {
+        val own = finder.own().values.mapTo(HashSet()) { it.id }
+        return Said(own, said.trackedOn().filterTo(HashSet()) { it in own }, finder.asksCatalog)
+    }
+
+    /**
+     * Has the library looked through. One that runs takes in what the user [said] since, or that he has a
+     * [renewed][isRenewed] login. What he asked for by a door goes on standing for him to pick from, unless he
+     * [asked][isAsked] for this one.
+     */
     private suspend fun begin(isAsked: Boolean, isRenewed: Boolean = false) = beginning.withLock {
         untracked.answered()
-        val own = finder.own().values.mapTo(HashSet()) { it.id }
-        val answers = Said(own, said.trackedOn().filterTo(HashSet()) { it in own }, finder.asksCatalog)
+        val answers = saidNow()
         val isRunning = store.hasOpen()
-        if (isRunning && !isRenewed && kept.get().said == answers) return@withLock
-        val series = series()
+        val last = kept.get()
+        if (isRunning && !isRenewed && last.isLibrary && last.said == answers) return@withLock
+        val keepsDoors = isRunning || !isAsked
+        val atDoors = if (keepsDoors) store.atDoors() else emptySet()
+        val series = series(atDoors) { it.hasStarted || it.id in atDoors }
         if (!isAsked && series.none { it.step != null }) return@withLock
-        store.begin(series, goesOn = isRunning)
-        change { if (isRunning) it.copy(said = answers, vain = 0, waitsFor = null) else Scan(now(), answers) }
+        store.begin(series, goesOn = isRunning, endsDoors = !keepsDoors)
+        val doors = if (keepsDoors) last.doors else emptyList()
+        change {
+            if (isRunning) {
+                it.copy(said = answers, vain = 0, waitsFor = null, isLibrary = true)
+            } else {
+                Scan(now(), answers, doors = doors)
+            }
+        }
         if (store.hasOpen()) ScanWorker.start(context)
     }
 
-    /** What there is to look at, those read last first, and where each begins. */
-    private suspend fun series(): List<ScanStore.Start> {
-        val library = finder.library()
+    /** Has what is behind [door] looked through, first of all where a scan runs. */
+    private suspend fun begin(door: TrackDoor) = beginning.withLock {
+        val scope = door.scope
+        val selected = (scope as? TrackScope.Selection)?.ids?.toSet()
+        val isIn: (LibraryManga) -> Boolean = when (scope) {
+            TrackScope.Library -> {
+                { it.hasStarted }
+            }
+
+            is TrackScope.Category -> {
+                val ids = LibraryViewUpdate.updateIds(scope.id, parents.get()) ?: setOf(scope.id);
+                { series -> series.categories.any(ids::contains) }
+            }
+
+            is TrackScope.Selection -> {
+                { it.id in selected!! }
+            }
+        }
+        val series = series(atDoors = null, isIn)
+        val hidden = selected?.let { finder.countHidden(it) } ?: 0
+        val isRunning = store.hasOpen()
+        store.join(series, door.at, goesOn = isRunning)
+        change {
+            val mine = door.copy(hidden = hidden)
+            if (isRunning) {
+                it.copy(vain = 0, waitsFor = null, doors = it.doors + mine)
+            } else {
+                Scan(now(), saidNow(), isLibrary = false, doors = listOf(mine))
+            }
+        }
+        if (store.hasOpen()) ScanWorker.start(context)
+    }
+
+    /**
+     * What there is to look at of the series [isIn] says, those read last first, and where each begins. Those [atDoors],
+     * null for all, are looked at though the user left them out: he may pick them again.
+     */
+    private suspend fun series(atDoors: Set<Long>?, isIn: (LibraryManga) -> Boolean): List<ScanStore.Start> {
+        val library = finder.library(isIn = isIn)
         val askable = sources.askable(library)
         return library.sortedByDescending { it.lastRead }.mapNotNull { one ->
             val step = when {
-                one.leftOut != null -> null
+                one.leftOut != null -> ScanStep.IDS.takeIf { atDoors == null || one.manga.id in atDoors }
                 one.open.isEmpty() -> return@mapNotNull null
                 one.manga.id in askable -> ScanStep.SOURCE
                 one.byIds.isNotEmpty() || !one.isLinked -> ScanStep.IDS
                 else -> return@mapNotNull null
             }
-            ScanStore.Start(one.manga.id, step, one.leftOut)
+            ScanStore.Start(one.manga.id, step, one.leftOut.takeIf { step == null })
         }
     }
 
@@ -286,7 +391,7 @@ class LibraryScan(
                 change { it.copy(isSeen = true, waitsFor = null) }
                 store.dropOpen()
                 ScanWorker.cancel(context)
-                if (!store.hasAny()) change { Scan() }
+                if (!store.hasAny()) change { Scan(isLibrary = it.isLibrary, doors = it.doors) }
             }
         }
     }
@@ -351,13 +456,15 @@ class LibraryScan(
             var asked: Tracker? = null
             try {
                 val manga = getManga.await(id) ?: return settle(id, ScanResult.NOTHING)
+                val isPicked = store.isAwaited(id)
+                if (isPicked && offer(manga)) return
                 val open = finder.open(manga)
                 if (open.isEmpty() || finder.leftOutAs(manga) != null) return settleClosed(manga)
                 val ready = finder.ready(manga)
                 // What he picks himself he doesn't have to be asked about
                 val byIds = ready.filterValues { it.id !in auto.pickedOn(id) }
                 if (byIds.isEmpty() && ready.isNotEmpty()) return settle(id, ScanResult.NOTHING)
-                val on = said.trackedOn()
+                val on = if (isPicked) emptySet() else said.trackedOn()
                 val (ticked, others) = byIds.entries.partition { it.value.id in on }
                 if (ticked.isNotEmpty()) turn.value = Turn(id, ticked.map { it.value.id }, now())
                 val followed = if (ticked.isEmpty()) null else auto.follow(manga) { asked = it }
@@ -377,6 +484,17 @@ class LibraryScan(
             } finally {
                 turn.value = null
             }
+        }
+
+        /** Has [manga] be ready again if the user left it out and its ids lead somewhere. Returns whether it is. */
+        private suspend fun offer(manga: Manga): Boolean {
+            val leftOut = finder.leftOutAs(manga) ?: return false
+            val again = finder.readyAgain(manga)
+            val ids = if (again.isEmpty()) emptyMap() else finder.ids(manga, again.keys)
+            val on = again.filterKeys { it in ids }.ifEmpty { return false }
+            store.found(manga.id, on.values.associate { it.id to OnTracker.READY }, now())
+            settle(manga.id, ScanResult.READY, leftOut)
+            return true
         }
 
         /** [manga] can't be put on any more: he left it out or tracked it himself, or it is locked by now. */
@@ -549,7 +667,8 @@ class LibraryScan(
 
     /**
      * The scan [since] then, 0 when there is none, with what the user [said]; the series are in [ScanStore]. [vain]: how
-     * often in a row nothing came of a [run]. [waitsFor]: who gave no answer, by its name. [isSeen]: how it ended.
+     * often in a row nothing came of a [run]. [waitsFor]: who gave no answer, by its name. [isSeen]: how it ended. It has
+     * all of the library, or not [isLibrary], and what is behind the [doors].
      */
     @Serializable
     private data class Scan(
@@ -558,6 +677,8 @@ class LibraryScan(
         val vain: Int = 0,
         val waitsFor: String? = null,
         val isSeen: Boolean = false,
+        val isLibrary: Boolean = true,
+        val doors: List<TrackDoor> = emptyList(),
     )
 
     /** The user's trackers, those the library is tracked [on], and whether MangaBaka may be asked. */

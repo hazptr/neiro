@@ -102,8 +102,8 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun mainButton(button: MainButton, modifier: Modifier) = LineButton(
         text = button.together,
-        color = button.container,
-        onColor = button.content,
+        color = button.ground,
+        onColor = button.ink,
         onClick = button.onClick,
         modifier = modifier,
         enabled = button.enabled,
@@ -113,8 +113,8 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun secondButton(button: MainButton, modifier: Modifier) = LineButton(
         text = button.label,
-        color = button.container,
-        onColor = button.content,
+        color = button.ground,
+        onColor = button.ink,
         onClick = button.onClick,
         modifier = modifier,
         enabled = button.enabled,
@@ -128,8 +128,8 @@ internal object AppLineParts : AppLookParts() {
         Box(contentAlignment = Alignment.CenterStart) {
             LineButton(
                 text = button.together,
-                color = button.container,
-                onColor = button.content,
+                color = button.ground,
+                onColor = button.ink,
                 onClick = button.onClick,
                 modifier = modifier,
                 startSide = 84.dp,
@@ -144,8 +144,8 @@ internal object AppLineParts : AppLookParts() {
     @Composable
     override fun rowButton(button: MainButton, modifier: Modifier) = LineButton(
         text = button.together,
-        color = button.container,
-        onColor = button.content,
+        color = button.ground,
+        onColor = button.ink,
         onClick = button.onClick,
         modifier = modifier,
         side = 20.dp,

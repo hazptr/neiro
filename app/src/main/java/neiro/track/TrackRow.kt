@@ -23,8 +23,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.track.Tracker
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.story.Quiet
 import neiro.story.Word
@@ -61,22 +63,8 @@ internal fun TrackRow(
             .padding(horizontal = appLook.margin, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.weight(1f).clearAndSetSemantics {},
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            appLook.cover(row.series.cover, row.series.title, Modifier.width(48.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = row.series.title,
-                    color = lookColors.ink,
-                    style = appLook.fitted(MaterialTheme.typography.titleMedium, row.series.title),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Facts(row.on.mapNotNull { (id, how) -> tracker(id)?.let { it to how } }, words)
-            }
+        SeriesOf(row, Modifier.weight(1f).clearAndSetSemantics {}) {
+            Facts(row.on.mapNotNull { (id, how) -> tracker(id)?.let { it to how } }, words)
         }
         if (act == null) return@Row
         Word(
@@ -89,9 +77,29 @@ internal fun TrackRow(
     }
 }
 
+/** The cover and the title of a [row]'s series, and [facts] under that. */
+@Composable
+internal fun SeriesOf(row: TrackItem.Row, modifier: Modifier, facts: @Composable () -> Unit) = Row(
+    modifier,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    appLook.cover(row.series.cover, row.series.title, Modifier.width(48.dp))
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = row.series.title,
+            color = lookColors.ink,
+            style = appLook.fitted(MaterialTheme.typography.titleMedium, row.series.title),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        facts()
+    }
+}
+
 /** The logos, dim where it isn't, and the words, under them where they don't fit beside them. */
 @Composable
-private fun Facts(on: List<Pair<Tracker, OnTracker>>, words: String?) = FlowRow(
+internal fun Facts(on: List<Pair<Tracker, OnTracker>>, words: String?) = FlowRow(
     horizontalArrangement = Arrangement.spacedBy(10.dp),
     itemVerticalAlignment = Alignment.CenterVertically,
 ) {
@@ -105,12 +113,22 @@ private fun Facts(on: List<Pair<Tracker, OnTracker>>, words: String?) = FlowRow(
 }
 
 @Composable
-private fun wordsOf(say: Say): String = when (say) {
+internal fun wordsOf(say: Say): String = when (say) {
     Say.Tracking -> stringResource(MR.strings.manga_tracking_tab)
 
     Say.Queued -> stringResource(MR.strings.neiro_queue_queued)
 
-    Say.Ready -> stringResource(MR.strings.neiro_scan_ready_one)
+    is Say.Will -> when (val read = say.read) {
+        ReadTo.Nothing -> stringResource(MR.strings.plan_to_read)
+
+        ReadTo.End -> stringResource(MR.strings.completed)
+
+        is ReadTo.Chapter -> listOfNotNull(
+            stringResource(MR.strings.reading),
+            read.number.takeIf { it > 0 }
+                ?.let { stringResource(MR.strings.neiro_track_chapter, formatChapterNumber(it)) },
+        ).dotted()
+    }
 
     is Say.Missing -> stringResource(MR.strings.neiro_not_tracked_missing, say.on)
 

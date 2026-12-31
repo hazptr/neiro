@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
@@ -65,6 +68,7 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.presentation.core.util.isTabletUi
+import neiro.library.ViewMenuGraph
 import neiro.look.ChoiceWords
 import neiro.look.LinearProgressIndicator
 import neiro.look.PlaceWord
@@ -80,13 +84,17 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
 import kotlin.time.Duration.Companion.seconds
 
-/** What the scan of the library tracked, and what it left. */
+/**
+ * What a scan tracked, and what it left: what is behind [door], or without one all of the last scan. [isAnswer]: the user
+ * picks series in place of an answer to whether his library is tracked.
+ */
 @Serializable
-data object TrackPageRoute : NavKey
+data class TrackPageRoute(val door: TrackDoor? = null, val isAnswer: Boolean = false) : NavKey
 
 /** MangaBaka's question, from the page. */
 @Serializable
@@ -102,8 +110,41 @@ internal fun MangaBakaQuestionScreen() {
     }
 }
 
+/** Has the user pick what to track of a scope, on the page for it. Null while no series could go on a tracker of his. */
 @Composable
-internal fun TrackPageScreen() {
+internal fun trackDoor(isAnswer: Boolean = false): ((TrackScope) -> Unit)? {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val graph = remember { context.metroGraph<AutoTrackingGraph>() }
+    val trackers = remember { context.appGraph.trackerManager }
+    val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
+    val hasOwn = remember(loggedIn) { graph.trackingAnswers.ownTrackers().isNotEmpty() }
+    return { scope: TrackScope -> navigator.push(TrackPageRoute(graph.libraryScan.open(scope), isAnswer)) }
+        .takeIf { hasOwn }
+}
+
+/** What a page covers. A category that is gone, or locked by now, isn't named. */
+@Composable
+private fun namesOf(scopes: List<TrackScope>): String {
+    val context = LocalContext.current
+    val graph = remember { context.metroGraph<ViewMenuGraph>() }
+    val categories by remember { graph.getCategories.subscribe() }.collectAsStateWithLifecycle(emptyList())
+    val locks by remember { graph.viewLocks.state }.collectAsStateWithLifecycle(graph.viewLocks.current)
+    return scopes.mapNotNull { scope ->
+        when (scope) {
+            TrackScope.Library -> stringResource(MR.strings.label_library)
+
+            is TrackScope.Category ->
+                categories.find { it.id == scope.id }?.takeUnless { locks.isLockable(it.id) }?.visualName
+
+            is TrackScope.Selection ->
+                pluralStringResource(MR.plurals.neiro_restore_series, scope.ids.size, scope.ids.size)
+        }
+    }.joinToString()
+}
+
+@Composable
+internal fun TrackPageScreen(route: TrackPageRoute) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val isTabletUi = isTabletUi()
@@ -115,6 +156,8 @@ internal fun TrackPageScreen() {
                 app = seriesTrackings,
                 zone = context.appGraph.timeZoneContext.currentTimeZone(),
                 sourceName = { sources.getOrStub(it).name },
+                opened = route.door,
+                isAnswer = route.isAnswer,
             )
         }
     }
@@ -136,6 +179,7 @@ internal fun TrackPageScreen() {
     Searching(model)
     TrackPage(
         state = state,
+        scope = namesOf(state?.view?.scopes ?: listOfNotNull(route.door?.scope)),
         tracker = model::tracker,
         onOpen = { navigator.push(MangaRoute(it.series.id)) },
         onAct = { row, act ->
@@ -153,9 +197,11 @@ internal fun TrackPageScreen() {
         onHold = model::hold,
         navigateUp = navigator::pop,
         snackbars = snackbars,
-        unticked = model.unticked.collectAsStateWithLifecycle().value,
+        turned = model.turned.collectAsStateWithLifecycle().value,
         onTick = model::tick,
         onAnswer = model::answer,
+        onTo = model::setTo,
+        onReady = model::trackReady,
     )
 }
 
@@ -181,12 +227,14 @@ private fun Searching(model: TrackPageModel) {
 }
 
 /**
- * The page in its [state], null until that is known. [onHold]: the user wants the rows to stay where they are, or not.
- * Those of Check are ticked but the [unticked], and [onAnswer] gets the ones he saw.
+ * The page in its [state], null until that is known, for what [scope] says. [onHold]: the user wants the rows to stay
+ * where they are, or not. He changed the ticks of those [turned]. [onAnswer] gets the ones of Check he saw, and [onReady]
+ * the ready ones that are ticked, which go where [onTo] was told last.
  */
 @Composable
 internal fun TrackPage(
     state: TrackPageState?,
+    scope: String,
     tracker: (Long) -> Tracker?,
     onOpen: (TrackItem.Row) -> Unit,
     onAct: (TrackItem.Row, Act) -> Unit,
@@ -196,9 +244,11 @@ internal fun TrackPage(
     onHold: (Boolean) -> Unit,
     navigateUp: () -> Unit,
     snackbars: SnackbarHostState,
-    unticked: Set<Long> = emptySet(),
-    onTick: (mangaId: Long, isTicked: Boolean) -> Unit = { _, _ -> },
+    turned: Set<Long> = emptySet(),
+    onTick: (TrackItem.Row, isTicked: Boolean) -> Unit = { _, _ -> },
     onAnswer: (Collection<Long>) -> Unit = {},
+    onTo: (TrackTo) -> Unit = {},
+    onReady: (Collection<Long>) -> Unit = {},
 ) {
     var picked by rememberSaveable { mutableStateOf<TrackTab?>(null) }
     val lists = state?.lists.orEmpty()
@@ -214,14 +264,21 @@ internal fun TrackPage(
                     title = stringResource(MR.strings.action_track),
                     navigateUp = navigateUp,
                     actions = {
-                        val end = Modifier.padding(end = appLook.margin - 4.dp)
-                        Quiet(stringResource(MR.strings.label_library), end, style = MaterialTheme.typography.bodyLarge)
+                        val end = Modifier.widthIn(max = 180.dp).padding(end = appLook.margin - 4.dp)
+                        Quiet(scope, end, style = MaterialTheme.typography.bodyLarge)
                     },
                     scrollBehavior = scrollBehavior,
                 )
                 val sides = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                 Column(Modifier.windowInsetsPadding(sides)) {
-                    state?.scan?.let { Head(it, onStart, onCancel) }
+                    state?.let { Head(it.scan, scope.takeIf { _ -> it.view.door != null }, onStart, onCancel) }
+                    val hidden = state?.view?.hidden ?: 0
+                    if (hidden > 0) {
+                        Quiet(
+                            stringResource(MR.strings.neiro_track_hidden, hidden),
+                            Modifier.padding(horizontal = appLook.margin).padding(bottom = 12.dp),
+                        )
+                    }
                     if (open != null) {
                         ChoiceWords(
                             words = lists.map { list ->
@@ -235,13 +292,28 @@ internal fun TrackPage(
             }
         },
         snackbarHost = { SnackbarHost(snackbars) },
-        bottomBar = { if (open?.tab == TrackTab.CHECK) CheckFoot(sight, unticked, tracker, onAnswer) },
+        bottomBar = {
+            when (open?.tab) {
+                TrackTab.CHECK -> CheckFoot(sight, turned, tracker, onAnswer)
+
+                TrackTab.READY -> ReadyFoot(
+                    rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
+                    turned = turned,
+                    readyOn = state?.readyOn.orEmpty().mapNotNull(tracker),
+                    to = state?.to ?: TrackTo(),
+                    onTo = onTo,
+                    onTrack = onReady,
+                )
+
+                else -> Unit
+            }
+        },
     ) { contentPadding ->
         if (state == null || open == null) return@Scaffold
         if (open.tab == TrackTab.CHECK) {
             CheckRows(
                 rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
-                unticked = unticked,
+                turned = turned,
                 sight = sight,
                 onOpen = onOpen,
                 onTick = onTick,
@@ -254,9 +326,13 @@ internal fun TrackPage(
                 list = open,
                 grid = grids.getValue(open.tab),
                 contentPadding = contentPadding,
-                tracker = tracker,
-                onOpen = onOpen,
-                onAct = onAct,
+                row = { row, place ->
+                    if (open.tab == TrackTab.READY) {
+                        ReadyRow(row, row.isTicked(turned), onOpen, onTick, place)
+                    } else {
+                        TrackRow(row, tracker, onOpen, onAct, place)
+                    }
+                },
                 onMangaBaka = onMangaBaka.takeIf { open.tab == TrackTab.NOT_TRACKED && state.isWithoutMangaBaka },
                 onHold = onHold,
             )
@@ -268,19 +344,21 @@ internal fun TrackPage(
 private fun nameOf(tab: TrackTab): String = stringResource(
     when (tab) {
         TrackTab.TRACKED -> MR.strings.action_filter_tracked
+        TrackTab.READY -> MR.strings.neiro_scan_ready_one
         TrackTab.CHECK -> MR.strings.neiro_check
         TrackTab.NOT_TRACKED -> MR.strings.neiro_not_tracked
     },
 )
 
-/** How the [scan] stands. How one ended before the page was opened is only said when nothing came of it. */
+/** How the [scan] stands, of the library or only a [scope]. How one ended before the page was opened is only said when nothing came of it. */
 @Composable
-private fun Head(scan: ScanState, onStart: () -> Unit, onCancel: () -> Unit) {
+private fun Head(scan: ScanState, scope: String?, onStart: () -> Unit, onCancel: () -> Unit) {
     var wasRunning by rememberSaveable { mutableStateOf(false) }
     val running = scan as? ScanState.Running
     if (running != null) SideEffect { wasRunning = true }
     if (scan is ScanState.Over && !wasRunning && scan != NOTHING_NEW) return
-    val words = if (scan == ScanState.None) stringResource(MR.strings.neiro_scan_library) else scanWords(scan)
+    val words =
+        if (scan == ScanState.None) scope ?: stringResource(MR.strings.neiro_scan_library) else scanWords(scan)
     Column(Modifier.fillMaxWidth().padding(horizontal = appLook.margin).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -321,9 +399,7 @@ private fun Rows(
     list: TrackList,
     grid: LazyGridState,
     contentPadding: PaddingValues,
-    tracker: (Long) -> Tracker?,
-    onOpen: (TrackItem.Row) -> Unit,
-    onAct: (TrackItem.Row, Act) -> Unit,
+    row: @Composable (TrackItem.Row, Modifier) -> Unit,
     onMangaBaka: (() -> Unit)?,
     onHold: (Boolean) -> Unit,
 ) {
@@ -372,7 +448,7 @@ private fun Rows(
         ) { item ->
             when (item) {
                 is TrackItem.Day -> SectionHeader(relativeDateText(item.day), Modifier.animateItem())
-                is TrackItem.Row -> TrackRow(item, tracker, onOpen, onAct, Modifier.animateItem())
+                is TrackItem.Row -> row(item, Modifier.animateItem())
             }
         }
     }

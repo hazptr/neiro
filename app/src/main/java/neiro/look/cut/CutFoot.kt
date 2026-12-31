@@ -49,8 +49,8 @@ internal fun CutFoot(foot: Foot, modifier: Modifier) {
             CutMainButton(
                 label = button.label,
                 number = button.number,
-                container = button.container,
-                content = button.content,
+                container = button.ground,
+                content = button.ink,
                 onClick = button.onClick,
                 modifier = Modifier.weight(1f),
                 enabled = button.enabled,

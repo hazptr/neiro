@@ -162,7 +162,7 @@ private fun ScanLibraryRow() {
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
     val scan = graph.libraryScan
     val navigator = LocalNavigator.current
-    val open = { navigator.push(TrackPageRoute) }
+    val open = { navigator.push(TrackPageRoute()) }
     val state by scan.state.collectAsState(null)
     val count by graph.untracked.count.collectAsState(null)
     ScanLibraryRow(

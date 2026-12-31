@@ -203,6 +203,7 @@ internal class BeadBefore(
 @Composable
 internal fun LineTrayButton(button: MainButton, modifier: Modifier) {
     val ink = lookColors.ink
+    val ground = button.ground
     Box(
         modifier = modifier
             .combinedClickable(
@@ -221,8 +222,8 @@ internal fun LineTrayButton(button: MainButton, modifier: Modifier) {
                     drawPath(
                         beadPath(0f, right, center.y, size.height, run, null, TrayLine.toPx() / 2, 2.dp.toPx()),
                         Brush.horizontalGradient(
-                            0f to button.container,
-                            0.3f to button.container,
+                            0f to ground,
+                            0.3f to ground,
                             1f to ink,
                             startX = right,
                             endX = size.width,
@@ -235,7 +236,7 @@ internal fun LineTrayButton(button: MainButton, modifier: Modifier) {
             .padding(start = 18.dp, end = 18.dp + TrayRun, top = 14.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BeadText(button.together, button.content)
+        BeadText(button.together, button.ink)
     }
 }
 
@@ -351,8 +352,8 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
         } else {
             LineButton(
                 text = button.together,
-                color = button.container,
-                onColor = button.content,
+                color = button.ground,
+                onColor = button.ink,
                 onClick = button.onClick,
                 // On a tablet the button is narrower than the screen, the line isn't
                 modifier = Modifier.onSizeChanged { high = it.height }.drawBehind {

@@ -15,6 +15,7 @@ import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -129,6 +130,19 @@ class TrackFinder(
     /** The trackers [manga] isn't on yet, may be put on and has or can get an id for, whichever the library is tracked on. */
     suspend fun ready(manga: Manga): Map<MangaTracker, Tracker> = reachable(manga, open(manga))
 
+    /** The trackers the ids of [manga] lead to though the user took it off or skipped it: none in incognito. */
+    suspend fun readyAgain(manga: Manga): Map<MangaTracker, Tracker> {
+        if (!manga.favorite || isHidden(manga)) return emptyMap()
+        val isPrivate = isPrivate(manga)
+        return reachable(
+            manga,
+            unlinked(manga).filterValues {
+                !isPrivate || it.supportsPrivateTracking
+            },
+            isByHand = true,
+        )
+    }
+
     /** Whether MangaBaka has what there is to know of [manga] by an id its source names, and needn't be asked by title. */
     fun isKnownById(manga: Manga): Boolean = asksCatalog && named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
 
@@ -164,7 +178,7 @@ class TrackFinder(
     }
 
     /**
-     * A started series of the library: it isn't on the trackers [open], and wasn't taken off those. Ids of it can lead to
+     * A series of the library: it isn't on the trackers [open], and wasn't taken off those. Ids of it can lead to
      * the ones [byIds]. [leftOut]: why it isn't to be tracked, as [TrackFinder.leftOutAs].
      */
     class InLibrary(
@@ -177,16 +191,17 @@ class TrackFinder(
     )
 
     /**
-     * The started series that aren't on all of [trackers]. Never those of a locked view or in incognito.
+     * The series [isIn] says, else the started ones, that aren't on all of [trackers]. Never those of a locked view or in
+     * incognito.
      */
-    suspend fun library(trackers: Map<MangaTracker, Tracker> = own()): List<InLibrary> {
+    suspend fun library(
+        trackers: Map<MangaTracker, Tracker> = own(),
+        isIn: (LibraryManga) -> Boolean = { it.hasStarted },
+    ): List<InLibrary> {
         if (trackers.isEmpty()) return emptyList()
         val links = tracks.getTracks().groupBy { it.mangaId }
-        val isIncognito = HashMap<Long, Boolean>()
-        val started = getLibrary.await().filter { it.hasStarted && !it.manga.isLocal() }
-        return HiddenSeries.awaitNotifiable(started) { it.id }.mapNotNull { series ->
+        return shown(getLibrary.await().filter { isIn(it) && !it.manga.isLocal() }).mapNotNull { series ->
             val manga = series.manga
-            if (isIncognito.getOrPut(manga.source) { incognito.await(manga.source) }) return@mapNotNull null
             val own = links[manga.id].orEmpty()
             val missing = trackers.without(own)
             if (missing.isEmpty()) return@mapNotNull null
@@ -201,6 +216,19 @@ class TrackFinder(
                 lastRead = series.lastRead,
             )
         }
+    }
+
+    /** Those of [series] that are neither locked nor in incognito. */
+    private suspend fun shown(series: List<LibraryManga>): List<LibraryManga> {
+        val isIncognito = HashMap<Long, Boolean>()
+        return HiddenSeries.awaitNotifiable(series) { it.id }
+            .filterNot { isIncognito.getOrPut(it.manga.source) { incognito.await(it.manga.source) } }
+    }
+
+    /** How many of the series with [ids] are locked or in incognito. */
+    suspend fun countHidden(ids: Set<Long>): Int {
+        val series = getLibrary.await().filter { it.id in ids && !it.manga.isLocal() }
+        return series.size - shown(series).size
     }
 
     /** Whether [manga] is on a tracker that doesn't link by itself. */
