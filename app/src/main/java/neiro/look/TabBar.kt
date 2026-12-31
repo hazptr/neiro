@@ -72,10 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.home.DownloadsRoute
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
-import neiro.home.HomeTabs
 import neiro.look.line.lineThings
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
@@ -87,6 +87,7 @@ internal data class TabMark(val count: Int = 0, val label: String? = null)
 /** The app's places, for the bar at the foot or the side. */
 internal class LookBar(
     val tabs: List<TopLevelRoute>,
+    val title: (TopLevelRoute) -> StringResource,
     val selectedIndex: Int,
     /** Where a swipe over the pages has got between the tabs, null when there is none; read while moving. */
     val swiped: () -> Float?,
@@ -178,6 +179,7 @@ internal fun TabBar(bar: LookBar, modifier: Modifier = Modifier) {
                     val hold = bar.hold(tab)
                     Tab(
                         tab = tab,
+                        title = stringResource(bar.title(tab)),
                         index = index,
                         isSelected = index == bar.selectedIndex,
                         mark = marks[index],
@@ -206,7 +208,7 @@ private fun barSizes(bar: LookBar, marks: List<TabMark?>, room: Dp, style: BarSt
     val density = LocalDensity.current
     val names = bar.tabs.mapIndexed { index, tab ->
         if (!bar.named) return@mapIndexed null
-        val title = stringResource(HomeTabs.title(tab))
+        val title = stringResource(bar.title(tab))
         val width = measurer.measure(title, labelStyle(bar.metrics, title), maxLines = 1).size.width
         with(density) { width.toDp() } + nameGap(marks[index] != null) + 1.dp
     }
@@ -267,6 +269,7 @@ private fun Modifier.slideAlong(
 @Composable
 private fun Tab(
     tab: TopLevelRoute,
+    title: String,
     index: Int,
     isSelected: Boolean,
     mark: TabMark?,
@@ -287,7 +290,6 @@ private fun Tab(
     isHeld: () -> Boolean,
     onClick: () -> Unit,
 ) {
-    val title = stringResource(HomeTabs.title(tab))
     val touches = remember { MutableInteractionSource() }
     val iconShare = { spots().run { content(index).let { covered(it, it + icon) } } }
     val fills by rememberUpdatedState { isNear() && iconShare() > 0.5f }

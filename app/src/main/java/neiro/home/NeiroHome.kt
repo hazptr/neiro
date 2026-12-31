@@ -431,7 +431,14 @@ internal fun HomeLayout(
         if (atSide) return@remember null
         TabsPlace(tabStyle, height = { barHeight.intValue - needLineHeight.intValue }, gone = { latestGone() })
     }
-    val bar = LookBar(tabs, tabs.indexOf(selectedTab), swiped, mark, metrics, named, onTab, holds, picking::value)
+    val bar =
+        LookBar(
+            tabs, HomeTabs::title,
+            tabs.indexOf(
+                selectedTab,
+            ),
+            swiped, mark, metrics, named, onTab, holds, picking::value,
+        )
     val categories by preferences.sideCategories.collectAsState()
     val inBar = atSide && categories != SideCategories.HEADER
     // Without categories there is only All, which Library is

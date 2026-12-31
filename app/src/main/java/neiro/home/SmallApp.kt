@@ -133,7 +133,9 @@ private fun Places(
     val size by preferences.tabBarSize.collectAsState()
     val named by preferences.tabBarLabels.collectAsState()
     val bar =
-        LookBar(tabs, tabs.indexOf(place).coerceAtLeast(0), { null }, { null }, barMetrics(size), named, {}, { null })
+        LookBar(tabs, HomeTabs::title, tabs.indexOf(place).coerceAtLeast(0), {
+            null
+        }, { null }, barMetrics(size), named, {}, { null })
     if (isWide && isAtSide) {
         val tree = rememberSideTree().takeIf { it.nodes.size != 1 }
         Row {
