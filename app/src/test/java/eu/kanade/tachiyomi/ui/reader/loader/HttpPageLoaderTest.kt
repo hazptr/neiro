@@ -203,4 +203,21 @@ class HttpPageLoaderTest {
         pages[0].load()
         asked shouldBe listOf(0, 0)
     }
+
+    @Test
+    fun `and at a new address when the source gives those one by one, as they expire`() = test.runTest {
+        coEvery { cache.getPageList(any()) } returns listOf(Page(url = ""))
+        coEvery { source.getImageUrl(any()) } returnsMany listOf("old", "new")
+        isBeingRead = false
+        val pages = open()
+        loadStart()
+        val _ = download(0).completeExceptionally(IOException())
+        test.runCurrent()
+
+        downloads.clear()
+        isBeingRead = true
+        select(pages[0])
+        pages[0].load()
+        pages[0].imageUrl shouldBe "new"
+    }
 }

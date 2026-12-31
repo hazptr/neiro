@@ -522,8 +522,16 @@ class ReaderViewModel(
                 restartReadTimer()
                 progressWrites.withLock {}
                 this@ReaderViewModel.chapterId = chapterId
-                val list = loadChapterList()
+                // Its first pages may be loading already
+                val next = state.value.viewerChapters?.nextChapter?.takeIf { it.state is ReaderChapter.State.Loaded }
+                val list = loadChapterList().map { new ->
+                    next?.takeIf { it.chapter.id == new.chapter.id }?.apply { update { new.chapter } } ?: new
+                }
                 val chapter = list.first { it.chapter.id == chapterId }
+                if (chapter !== next) {
+                    nextChapterPreloadJob?.cancel()
+                    (next?.pageLoader as? HttpPageLoader)?.stopStart()
+                }
                 chapter.ref()
                 loading = chapter
                 loader.loadChapter(chapter)
@@ -543,6 +551,7 @@ class ReaderViewModel(
             this.chapterId = previousId
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e)
+            state.value.viewerChapters?.let(::preloadNextChapterAfter)
             e
         } finally {
             loading?.unref()

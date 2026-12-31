@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -177,6 +179,49 @@ class ChapterAheadTest {
             all.take(3).map { it.first }.toSet() shouldBe setOf("1.1", "1.2", "1.3")
             all.drop(7).map { it.first }.toSet() shouldBe setOf("2.2", "2.3")
             all.count { (_, isMissing) -> isMissing } shouldBe 0
+        } finally {
+            reader.viewModelScope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `none is asked for twice when he opens that chapter from the list`() = runBlocking<Unit> {
+        firstChapter.complete(emptyList())
+        val held = CompletableDeferred<Unit>()
+        answers["2.1"] = held
+        val reader = reader()
+        try {
+            reader.onPageSelected(reader.isAt(1).currChapter.pages!![0])
+            asked.first { all -> all.any { it.first == "2.1" } }
+            reader.openChapter(2) { 0 } shouldBe null
+            val pages = reader.isAt(2).currChapter.pages!!
+            reader.onPageSelected(pages[0])
+            held.complete(Unit)
+            pages.forEach { page -> page.statusFlow.first { it == Page.State.Ready } }
+            asked.value.count { it.first == "2.1" } shouldBe 1
+        } finally {
+            reader.viewModelScope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `they stop when he opens another chapter from the list`() = runBlocking<Unit> {
+        firstChapter.complete(emptyList())
+        answers["2.1"] = CompletableDeferred<Unit>()
+        val list = CompletableDeferred<Unit>()
+        coEvery { site.getPageList(any()) } coAnswers {
+            if (firstArg<SChapter>().url == "/2") list.await()
+            List(3) { Page(url = "", imageUrl = "$it") }
+        }
+        val reader = reader()
+        try {
+            val chapters = reader.isAt(1)
+            reader.onPageSelected(chapters.currChapter.pages!![0])
+            asked.first { all -> all.any { it.first == "2.1" } }
+            val opening = scope.launch { reader.openChapter(3) { 0 } }
+            chapters.nextChapter!!.pages!![0].statusFlow.first { it == Page.State.Queue }
+            list.complete(Unit)
+            opening.join()
         } finally {
             reader.viewModelScope.coroutineContext.job.cancelAndJoin()
         }
