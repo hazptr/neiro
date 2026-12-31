@@ -198,11 +198,6 @@ class LibraryScan(
     /** Takes back what was tracked of the series [mangaId], as [AutoTracking.undoTracked], also when nobody waits for it. */
     suspend fun undo(mangaId: Long): List<Long> = appScope.async { auto.undoTracked(mangaId) }.await()
 
-    /** The user said that the series [mangaId] is nothing that was found for it. */
-    fun noneOf(mangaId: Long) {
-        appScope.launch { store.noneOf(mangaId) }
-    }
-
     // Starting and stopping it
 
     /** The user wants the library scanned. He is told how it ended also when there was nothing to look for. */
@@ -231,25 +226,25 @@ class LibraryScan(
         val isRunning = store.hasOpen()
         if (isRunning && !isRenewed && kept.get().said == answers) return@withLock
         val series = series()
-        if (!isAsked && series.none { (_, step) -> step != null }) return@withLock
+        if (!isAsked && series.none { it.step != null }) return@withLock
         store.begin(series, goesOn = isRunning)
         change { if (isRunning) it.copy(said = answers, vain = 0, waitsFor = null) else Scan(now(), answers) }
         if (store.hasOpen()) ScanWorker.start(context)
     }
 
     /** What there is to look at, those read last first, and where each begins. */
-    private suspend fun series(): List<Pair<Long, ScanStep?>> {
+    private suspend fun series(): List<ScanStore.Start> {
         val library = finder.library()
         val askable = sources.askable(library)
         return library.sortedByDescending { it.lastRead }.mapNotNull { one ->
             val step = when {
-                one.isRemoved -> if (one.isLinked) return@mapNotNull null else null
+                one.leftOut != null -> null
                 one.open.isEmpty() -> return@mapNotNull null
                 one.manga.id in askable -> ScanStep.SOURCE
                 one.byIds.isNotEmpty() || !one.isLinked -> ScanStep.IDS
                 else -> return@mapNotNull null
             }
-            one.manga.id to step
+            ScanStore.Start(one.manga.id, step, one.leftOut)
         }
     }
 
@@ -337,20 +332,26 @@ class LibraryScan(
             try {
                 val manga = getManga.await(id) ?: return settle(id, ScanResult.NOTHING)
                 val open = finder.open(manga)
-                if (open.isEmpty()) return settleClosed(manga)
-                val byIds = finder.ready(manga)
+                if (open.isEmpty() || finder.leftOutAs(manga) != null) return settleClosed(manga)
+                val ready = finder.ready(manga)
+                // What he picks himself he doesn't have to be asked about
+                val byIds = ready.filterValues { it.id !in auto.pickedOn(id) }
+                if (byIds.isEmpty() && ready.isNotEmpty()) return settle(id, ScanResult.NOTHING)
                 val on = said.trackedOn()
                 val (ticked, others) = byIds.entries.partition { it.value.id in on }
                 if (ticked.isNotEmpty()) turn.value = Turn(id, ticked.map { it.value.id }, now())
                 val followed = if (ticked.isEmpty()) null else auto.follow(manga) { asked = it }
                 asked = null
                 val ids = if (others.isEmpty()) emptyMap() else finder.ids(manga, others.mapTo(HashSet()) { it.key })
-                val ready = others.filter { it.key in ids }.associate { it.value.id to OnTracker.READY }
-                store.found(id, followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } + ready, now())
+                // Meanwhile he may have answered
+                val stillOpen = finder.open(manga) - auto.pickedOn(id).mapNotNull(TrackFinder::trackerOf)
+                val left = others.filter { it.key in ids && it.key in stillOpen }
+                    .associate { it.value.id to OnTracker.READY }
+                store.found(id, followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } + left, now())
                 val unreached = followed?.on?.entries?.find { it.value == OnTracker.UNREACHED }?.key
                 if (unreached != null) return failed(id, finder.tracker(unreached), isRefused = false)
                 unanswered = 0
-                settle(manga, followed, isReady = ready.isNotEmpty())
+                settle(manga, followed, isReady = left.isNotEmpty())
             } catch (e: Exception) {
                 failed(id, asked, e)
             } finally {
@@ -358,11 +359,14 @@ class LibraryScan(
             }
         }
 
-        /** [manga] can't be put on any more: he took it off or tracked it himself, or it is locked by now. */
-        private suspend fun settleClosed(manga: Manga) = if (finder.isRemoved(manga) && !finder.isTracked(manga)) {
-            settle(manga.id, ScanResult.NOT_TRACKED, NotTracked.REMOVED)
-        } else {
-            settle(manga.id, if (isTracked(manga.id)) ScanResult.TRACKED else ScanResult.NOTHING)
+        /** [manga] can't be put on any more: he left it out or tracked it himself, or it is locked by now. */
+        private suspend fun settleClosed(manga: Manga) {
+            val leftOut = finder.leftOutAs(manga)
+            when {
+                leftOut != null -> settle(manga.id, ScanResult.NOT_TRACKED, leftOut)
+                isTracked(manga.id) -> settle(manga.id, ScanResult.TRACKED)
+                else -> settle(manga.id, ScanResult.NOTHING)
+            }
         }
 
         private suspend fun isTracked(id: Long) = store.isTracked(id, kept.get().since)
@@ -426,7 +430,8 @@ class LibraryScan(
                 val manga = getManga.await(id) ?: return settle(id, ScanResult.NOTHING)
                 val open = finder.open(manga)
                 when {
-                    open.isEmpty() || finder.isTracked(manga) -> return settleClosed(manga)
+                    open.isEmpty() || finder.isTracked(manga) || finder.leftOutAs(manga) != null ->
+                        return settleClosed(manga)
 
                     // Its source named one meanwhile, or he said no to MangaBaka or to what it found
                     finder.ready(manga).isNotEmpty() || !finder.asksCatalog || titles.isGivenUp(manga) ->

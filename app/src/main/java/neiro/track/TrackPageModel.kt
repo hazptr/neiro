@@ -166,13 +166,10 @@ internal class TrackPageModel(
     /** As [SeriesTracking.track]. */
     fun track(match: Match, isPrivate: Boolean, onLeft: (List<String>) -> Unit) = closing { mangaId ->
         mutablePicked.update { it + mangaId }
-        app.of(mangaId, viewModelScope).track(match, isPrivate, onLeft)
+        app.of(mangaId, viewModelScope).track(match, isPrivate, onLeft = onLeft)
     }
 
-    fun noneOfThese() = closing { mangaId ->
-        app.of(mangaId, viewModelScope).noneOfThese()
-        scan.noneOf(mangaId)
-    }
+    fun noneOfThese() = closing { app.of(it, viewModelScope).noneOfThese() }
 
     private fun closing(act: (mangaId: Long) -> Unit) {
         val open = search.value ?: return

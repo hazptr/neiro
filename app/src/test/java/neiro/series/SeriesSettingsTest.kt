@@ -32,6 +32,7 @@ import neiro.series.SeriesSettings.Companion.CHAPTERS_LOCKED
 import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGES_HIDDEN
 import neiro.series.SeriesSettings.Companion.CHAPTER_LANGUAGE_DISPLAY
 import neiro.series.SeriesSettings.Companion.CHAPTER_THUMBNAILS
+import neiro.series.SeriesSettings.Companion.TRACKING_ASKED
 import neiro.series.SeriesSettings.Companion.UPLOADS_GROUP_ORDER
 import neiro.series.SeriesSettings.Companion.UPLOADS_MODE
 import neiro.series.SeriesSettings.Companion.UPLOADS_SEEDED
@@ -245,6 +246,7 @@ class SeriesSettingsTest {
         settings.set(a, UPLOADS_MODE, "ALL_UPLOADS")
         settings.set(a, UPLOADS_SEEDED, "[\"Delta\"]")
         settings.set(b, UPLOADS_MODE, "ALL_UPLOADS")
+        settings.set(b, TRACKING_ASKED, "[\"1\"]")
         settings.flush()
 
         // As Mihon's PreferenceRestorer writes a string preference: when absent or a string
@@ -253,6 +255,7 @@ class SeriesSettingsTest {
             mapOf(
                 Slot(a, UPLOADS_MODE) to "ONE_PER_CHAPTER",
                 Slot(a, UPLOADS_SEEDED) to "[\"Epsilon\"]",
+                Slot(b, TRACKING_ASKED) to "[\"2\"]",
                 // Its series comes later in the same restore
                 Slot(SeriesKey(1, "/m/3"), UPLOADS_MODE) to "ONE_PER_CHAPTER",
             ),
@@ -267,6 +270,7 @@ class SeriesSettingsTest {
             Slot(a, UPLOADS_SEEDED) to "[\"Delta\",\"Epsilon\"]",
             Slot(b, UPLOADS_MODE) to "ALL_UPLOADS",
             Slot(b, UPLOADS_GROUP_ORDER) to "[\"Old\"]",
+            Slot(b, TRACKING_ASKED) to "[\"1\",\"2\"]",
             Slot(SeriesKey(1, "/m/3"), UPLOADS_MODE) to "ONE_PER_CHAPTER",
         )
         settings.all() shouldBe restored
@@ -274,7 +278,7 @@ class SeriesSettingsTest {
         // Series 3 arrives once the settings are in, and keeps them past the next start's sweep
         t.manga(3)
         t.settings(preferences).all() shouldBe restored
-        t.table().size shouldBe 5
+        t.table().size shouldBe 6
     }
 
     @Test

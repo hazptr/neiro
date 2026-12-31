@@ -318,6 +318,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         changes = ListChanges(finder, getChapters),
         catalog = catalog,
         shown = SeriesTracks(trackerManager),
+        scans = scans,
         appScope = appScope,
     )
 

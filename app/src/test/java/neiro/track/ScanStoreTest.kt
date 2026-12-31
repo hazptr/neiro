@@ -28,6 +28,11 @@ class ScanStoreTest {
         ids.forEach { base.manga(it, favorite = true) }
     }
 
+    private suspend fun begin(series: List<Pair<Long, ScanStep?>>, goesOn: Boolean) = store.begin(
+        series.map { (id, step) -> ScanStore.Start(id, step, NotTracked.REMOVED.takeIf { step == null }) },
+        goesOn,
+    )
+
     private suspend fun link(id: Long, tracker: Long = 2, remoteId: Long = 5) = base.exec(
         """
         INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read, total_chapters,
@@ -46,7 +51,7 @@ class ScanStoreTest {
     @Test
     fun `a series goes from step to step in its order, and one put off comes last`() = runBlocking<Unit> {
         has(1L..4L)
-        store.begin(listOf(3L to IDS, 1L to IDS, 2L to SOURCE, 4L to null), goesOn = false)
+        begin(listOf(3L to IDS, 1L to IDS, 2L to SOURCE, 4L to null), goesOn = false)
         store.open(IDS) shouldContainExactly listOf(3, 1)
         store.openAtSource() shouldBe mapOf(1L to listOf(2L))
         store.later(3, NotTracked.TRACKER_UNREACHED, 1)
@@ -67,10 +72,10 @@ class ScanStoreTest {
         runBlocking<Unit> {
             has(1L..4L)
             val all = (1L..4L).map { it to SOURCE }
-            store.begin(all, goesOn = false)
+            begin(all, goesOn = false)
             store.sourceFailed(2, 20)
             store.sourceFailed(1, 30)
-            store.begin(all, goesOn = false)
+            begin(all, goesOn = false)
             store.openAtSource().values.single() shouldContainExactly listOf(3, 4, 2, 1)
             store.hasSourceFailed(1, since = 30) shouldBe true
             store.hasSourceFailed(2, since = 30) shouldBe false
@@ -79,12 +84,12 @@ class ScanStoreTest {
     @Test
     fun `one that goes on keeps what it tracked, a new one starts over`() = runBlocking<Unit> {
         has(1L..3L)
-        store.begin(listOf(1L to IDS, 2L to IDS, 3L to IDS), goesOn = false)
+        begin(listOf(1L to IDS, 2L to IDS, 3L to IDS), goesOn = false)
         store.settle(1, ScanResult.TRACKED)
         store.settle(2, ScanResult.READY)
-        store.begin(listOf(3L to IDS), goesOn = true)
+        begin(listOf(3L to IDS), goesOn = true)
         store.standing().associate { it.mangaId to it.result } shouldBe mapOf(1L to ScanResult.TRACKED, 3L to null)
-        store.begin(listOf(3L to IDS), goesOn = false)
+        begin(listOf(3L to IDS), goesOn = false)
         store.standing().map { it.mangaId } shouldContainExactly listOf(3L)
         // Stopped, nothing is left of it
         store.dropOpen()
@@ -94,7 +99,7 @@ class ScanStoreTest {
     @Test
     fun `a tracked series is shown while its link is that one, with where it isn't`() = runBlocking<Unit> {
         has(1L..3L)
-        store.begin(listOf(1L to IDS), goesOn = false)
+        begin(listOf(1L to IDS), goesOn = false)
         store.add(1, made(), NOW)
         store.found(1, mapOf(3L to MISSING, 1L to READY), NOW)
         // Not a series the scan isn't at
@@ -116,7 +121,7 @@ class ScanStoreTest {
     @Test
     fun `one the user tracked himself since is no more to do`() = runBlocking<Unit> {
         has(1L..3L)
-        store.begin(listOf(1L to TITLE, 2L to IDS, 3L to IDS), goesOn = false)
+        begin(listOf(1L to TITLE, 2L to IDS, 3L to IDS), goesOn = false)
         base.exec("INSERT INTO neiro_title_match(manga_id, name, matches, at) VALUES (1, 'n', '[$MATCH]', 1)")
         store.settle(1, ScanResult.CHECK)
         store.settle(2, ScanResult.NOT_TRACKED, NotTracked.REFUSED, trackerId = 2, words = "No")
@@ -163,7 +168,7 @@ class ScanStoreTest {
     @Test
     fun `another look begins where it failed, and only at what it didn't get tracked`() = runBlocking<Unit> {
         has(1L..3L)
-        store.begin((1L..3L).map { it to IDS }, goesOn = false)
+        begin((1L..3L).map { it to IDS }, goesOn = false)
         store.settle(1, ScanResult.NOT_TRACKED, NotTracked.SOURCE_UNREACHED)
         store.settle(2, ScanResult.NOT_TRACKED, NotTracked.REFUSED, trackerId = 2, words = "No")
         store.settle(3, ScanResult.TRACKED)
@@ -176,7 +181,7 @@ class ScanStoreTest {
     @Test
     fun `what a scan left to the user is his to track, on the trackers it named`() = runBlocking<Unit> {
         has(1L..3L)
-        store.begin(listOf(1L to IDS, 2L to IDS), goesOn = false)
+        begin(listOf(1L to IDS, 2L to IDS), goesOn = false)
         store.isLeftToUser(1, 1) shouldBe false
         store.found(1, mapOf(1L to READY), NOW)
         store.settle(1, ScanResult.TRACKED)
@@ -196,7 +201,7 @@ class ScanStoreTest {
     fun `a series tried too often keeps its own reason`() = runBlocking<Unit> {
         has(1L..3L)
         link(3)
-        store.begin((1L..3L).map { it to IDS }, goesOn = false)
+        begin((1L..3L).map { it to IDS }, goesOn = false)
         store.later(1, NotTracked.TRACKER_UNREACHED, 4)
         store.add(3, made(), NOW)
         store.giveUp(since = NOW, NotTracked.MANGABAKA_UNREACHED, null)
@@ -211,7 +216,7 @@ class ScanStoreTest {
     @Test
     fun `it goes with its series`() = runBlocking<Unit> {
         has(1L..1L)
-        store.begin(listOf(1L to IDS), goesOn = false)
+        begin(listOf(1L to IDS), goesOn = false)
         store.add(1, made(), NOW)
         base.exec("DELETE FROM manga WHERE id = 1")
         store.hasOpen() shouldBe false

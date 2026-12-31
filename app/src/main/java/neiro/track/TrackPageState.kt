@@ -178,7 +178,7 @@ internal class TrackLists(
 
             NotTracked.LOGGED_OUT -> Act.LOG_IN
 
-            NotTracked.REMOVED -> Act.TRACK
+            NotTracked.REMOVED, NotTracked.SKIPPED -> Act.TRACK
         }
     }
 }

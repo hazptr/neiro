@@ -132,6 +132,8 @@ private fun wordsOf(say: Say): String = when (say) {
         NotTracked.REFUSED -> say.words ?: stringResource(MR.strings.neiro_tracking_failed, say.of)
 
         NotTracked.REMOVED -> stringResource(MR.strings.neiro_not_tracked_removed)
+
+        NotTracked.SKIPPED -> stringResource(MR.strings.neiro_not_tracked_skipped)
     }
 }
 

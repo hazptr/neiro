@@ -1074,6 +1074,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   unlinking are Mihon's.
 - **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the
   library is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`).
+  Beside them stands `asksToTrack` (`pref_neiro_ask_to_track`): whether series ask by themselves on their page.
   `carryOld` makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`, where `deleteOld` clears
   what that kept) and in one line after `restorePreferences` in `PreferenceRestorer.restoreApp`. `TrackFinder` has the
   rule: any id the source names counts, its own for a tracker is the entry there, and `MangaBakaCatalog` has the others
@@ -1122,13 +1123,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `TakesAlong`. Marks come through `ReadMarks`.
   Series settings, so in backups: the trackers a series is kept off (`SeriesSettings.TRACKERS_UNLINKED`; "all" after Undo,
   Remove tracking or unlinking the last one; "public" after Track privately, for all without private entries, also those he
-  logs in to later), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
+  logs in to later), what was asked about it (`TRACKING_ASKED`: the ids
+  of the trackers, "none" after None of these, "shown" from 0.21.3.48 and 49, which counts for matches by name only), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
 - **Scan library:** `neiro.track.LibraryScan`, run by `ScanWorker`, after the user's tap or his yes to tracking the library
   or to MangaBaka. It goes through the started series that can go on a tracker they aren't on, in three steps: `ScanSources`
   has their sources name ids, `AutoTracking.follow` follows ids, and `TitleLookup` has MangaBaka look for the rest by title.
   Which series those are is settled when it begins, so its total never grows. A match by title is only to be checked,
   and without a tick an id only makes a series ready.
+  What the user skipped or took off (`TrackFinder.leftOutAs`) is only listed, never gone through. What he does on a series'
+  page is told to `ScanStore` at once (`keptOff`, `noneOf`), and an entry he picked is left to that
+  (`AutoTracking.pickedOn`), so that scan and popup never have the same thing. `asksToTrack` is only for the popup.
   - `ScanStore` has where each series is (`neiro_scan_series`) and what was linked by itself (`neiro_scan_tracker`, for 30
     days, 500 series), also outside a scan; not in backups. A scan goes on from there once the app is opened. The queries
     name columns of `manga` and `manga_track`: check them when a Mihon migration renames any (`ScanStoreTest`).
@@ -1150,7 +1155,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and
   its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two
-  answers and Scan library.
+  answers, Ask to track and Scan library.
   The questions are `TrackingQuestions.kt`, on setup's page. A scan and "Tracking, Set up" are `Need`s
   (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the
@@ -1158,7 +1163,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ListChanges`). `TitleLookup` has MangaBaka look for a series without an id by its title, `MatchList` is the list to
   pick from, whose answer to the series' title the row takes over. A new tracker's words for a status go into `ListStatus`. `PageTracking` is that and what is open,
   `UnderCover` the row under the cover, one line in every state (`RowParts` says what goes first when it is narrow),
-  `TrackPopups.kt` what unfolds from it, `MatchSheet.kt` the list, `HoldToTrack` the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
+  `TrackPopups.kt` what unfolds from it (`TrackPopup`; a `Question` may come by itself: `TrackState.asks` has which,
+  `SeriesTracking.unasked` for which trackers, `AskMoment` whether the page is still for it, and it counts for each
+  tracker once it was seen for a second or answered), `MatchSheet.kt` the list, `HoldToTrack` the menu with Track privately on what tracks (`Tracker.supportsPrivateTracking`). `TrackingOnPage` starts it once the
   page has opened, the only place that may: until then the page keeps the row's room and reads nothing. What unfolds
   goes through `ListUnfolds` (`neiro.look`), of which a tablet's pane has its own (`StoryView.across`): it has its room from the
   first frame, and each part of the page under it moves by its own layer until it is open. A page made anew with the popup

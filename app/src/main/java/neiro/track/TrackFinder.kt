@@ -162,14 +162,14 @@ class TrackFinder(
 
     /**
      * A started series of the library: it isn't on the trackers [open], and wasn't taken off those. Ids of it can lead to
-     * the ones [byIds]. [isRemoved]: the user doesn't want it tracked anywhere.
+     * the ones [byIds]. [leftOut]: why it isn't to be tracked, as [TrackFinder.leftOutAs].
      */
     class InLibrary(
         val manga: Manga,
         val open: Map<MangaTracker, Tracker>,
         val byIds: Map<MangaTracker, Tracker>,
         val isLinked: Boolean,
-        val isRemoved: Boolean,
+        val leftOut: NotTracked?,
         val lastRead: Instant?,
     )
 
@@ -188,12 +188,13 @@ class TrackFinder(
             val missing = trackers.without(own)
             if (missing.isEmpty()) return@mapNotNull null
             val open = missing.openTo(SeriesKey.of(manga), own.any { it.private })
+            val byIds = reachable(manga, open, own, isByHand = false)
             InLibrary(
                 manga = manga,
                 open = open,
-                byIds = reachable(manga, open, own, isByHand = false),
+                byIds = byIds,
                 isLinked = own.any { trackerOf(it.trackerId) != null },
-                isRemoved = isRemoved(manga),
+                leftOut = leftOutAs(manga, own, byIds, trackers),
                 lastRead = series.lastRead,
             )
         }
@@ -269,6 +270,22 @@ class TrackFinder(
         // The links of an entry there needn't have the id sources give
         named(manga).takeUnless { SameSeries.differ(it, linked - MangaTracker.Comick) }.orEmpty()
 
+    /** What is known of a series' [ids] without asking anyone; [isAll] when the catalog has no more to say. */
+    class Known(val ids: Map<MangaTracker, String>, val isAll: Boolean)
+
+    /**
+     * The ids of [manga] that its source names and those the catalog said, by the entries the user linked too. What was
+     * known [before] still counts, unless he linked another entry since.
+     */
+    suspend fun known(manga: Manga, before: Map<MangaTracker, String> = emptyMap()): Known {
+        val linked = linked(manga)
+        val named = named(manga, linked)
+        val said = if (asksCatalog) answerOf(manga, named + linked) else null
+        val isAsked = asksCatalog && (named + linked).keys.any { it in MangaBakaCatalog.ASKED_BY }
+        val old = before.takeUnless { SameSeries.differ(it, linked - MangaTracker.Comick) }.orEmpty()
+        return Known(old + said.orEmpty() + named, isAll = said != null || !isAsked)
+    }
+
     /** What the catalog has for the ids [asked], unless that speaks against those [known] of [manga]. */
     private suspend fun catalogIds(
         manga: Manga,
@@ -320,11 +337,27 @@ class TrackFinder(
     private fun leftOut(key: SeriesKey): Set<String> =
         seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
 
-    /** Whether the user took [manga] off any tracker, or wants it private. */
-    fun isLeftOut(manga: Manga): Boolean = leftOut(SeriesKey.of(manga)).isNotEmpty()
+    /**
+     * What the user did that keeps [manga] off all his trackers: he took it off, or skipped it where its ids lead. Null
+     * where it is on one, or may be put on one.
+     */
+    suspend fun leftOutAs(manga: Manga): NotTracked? =
+        leftOutAs(manga, tracks.getTracksByMangaId(manga.id), ready(manga), own())
 
-    /** Whether the user took [manga] off all trackers. */
-    fun isRemoved(manga: Manga): Boolean = EVERYWHERE in leftOut(SeriesKey.of(manga))
+    private fun leftOutAs(
+        manga: Manga,
+        links: List<Track>,
+        byIds: Map<MangaTracker, Tracker>,
+        trackers: Map<MangaTracker, Tracker>,
+    ): NotTracked? {
+        val leftOut = leftOut(SeriesKey.of(manga))
+        return when {
+            leftOut.isEmpty() || links.any { trackerOf(it.trackerId) != null } -> null
+            EVERYWHERE in leftOut -> NotTracked.REMOVED
+            byIds.isEmpty() && trackers.values.any { "${it.id}" in leftOut } -> NotTracked.SKIPPED
+            else -> null
+        }
+    }
 
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })

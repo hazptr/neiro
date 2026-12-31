@@ -22,6 +22,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.UPLOADS_SEEDED,
         SeriesSettings.TRACKERS_UNLINKED,
         SeriesSettings.TRACKERS_MATCHED,
+        SeriesSettings.TRACKING_ASKED,
     )
 
     /**

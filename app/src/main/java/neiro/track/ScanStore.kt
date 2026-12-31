@@ -21,7 +21,7 @@ enum class ScanStep { SOURCE, IDS, TITLE }
  */
 enum class ScanResult { TRACKED, READY, CHECK, NOT_TRACKED, NOTHING }
 
-/** Why a series isn't tracked. The user [REMOVED] it, or its tracker [REFUSED] the entry, in its own words if it gave any. */
+/** Why a series isn't tracked. The user [REMOVED] or [SKIPPED] it, or its tracker [REFUSED] the entry, in its own words if it gave any. */
 enum class NotTracked {
     SEVERAL_MATCHES,
     NO_MATCH,
@@ -32,6 +32,7 @@ enum class NotTracked {
     LOGGED_OUT,
     REFUSED,
     REMOVED,
+    SKIPPED,
 }
 
 /** How a series stands with a tracker: it could be put there ([READY]), or the tracker hasn't got it ([MISSING]). */
@@ -90,12 +91,14 @@ class ScanStore(private val db: NeiroDb) {
 
     // The scan
 
+    /** A series of a scan, from its [step] on; or for one without, why the user has it [leftOut]. */
+    data class Start(val mangaId: Long, val step: ScanStep?, val leftOut: NotTracked? = null)
+
     /**
-     * A scan goes through [series] in this order, each from its step on; those without one the user took off tracking.
-     * What was tracked by the one that still runs stays when it [goesOn].
+     * A scan goes through [series] in this order. What was tracked by the one that still runs stays when it [goesOn].
      */
-    suspend fun begin(series: List<Pair<Long, ScanStep?>>, goesOn: Boolean) = db.transaction {
-        val ids = Json.encodeToString(series.map { it.first })
+    suspend fun begin(series: List<Start>, goesOn: Boolean) = db.transaction {
+        val ids = Json.encodeToString(series.map { it.mangaId })
         // Until it is through again: when its source failed is still of use
         db.execute(
             "DELETE FROM $SERIES WHERE manga_id NOT IN (SELECT value FROM json_each(?)) AND NOT (? AND result IS ?)",
@@ -111,7 +114,8 @@ class ScanStore(private val db: NeiroDb) {
             OnTracker.READY.name,
             OnTracker.TRACKED.name,
         )
-        series.withIndex().groupBy { it.value.second }.forEach { (step, those) ->
+        series.withIndex().groupBy { (_, one) -> one.step to one.leftOut }.forEach { (begins, those) ->
+            val (step, leftOut) = begins
             db.execute(
                 """
                 INSERT INTO $SERIES(manga_id, turn, step, result, reason)
@@ -120,9 +124,9 @@ class ScanStore(private val db: NeiroDb) {
                     result = excluded.result, reason = excluded.reason, tracker_id = NULL, words = NULL
                 """,
                 step?.ordinal,
-                ScanResult.NOT_TRACKED.name.takeIf { step == null },
-                NotTracked.REMOVED.name.takeIf { step == null },
-                Json.encodeToString(those.map { (turn, one) -> listOf(one.first, turn.toLong()) }),
+                ScanResult.NOT_TRACKED.name.takeIf { leftOut != null },
+                leftOut?.name,
+                Json.encodeToString(those.map { (turn, one) -> listOf(one.mangaId, turn.toLong()) }),
             )
         }
         changed()
@@ -148,8 +152,7 @@ class ScanStore(private val db: NeiroDb) {
 
     /** Whether the scan has something to say, or still to do. */
     suspend fun hasAny(): Boolean = db.queryOne(
-        "SELECT 1 FROM $SERIES WHERE reason IS NOT ? LIMIT 1",
-        NotTracked.REMOVED.name,
+        "SELECT 1 FROM $SERIES WHERE $NOT_LEFT_OUT LIMIT 1",
     ) { } != null
 
     suspend fun toStep(mangaId: Long, step: ScanStep) =
@@ -229,11 +232,13 @@ class ScanStore(private val db: NeiroDb) {
     /** The user said that [mangaId] is nothing that was found for it. */
     suspend fun noneOf(mangaId: Long) = change(
         """
-        UPDATE $SERIES SET result = ?, reason = ?, tracker_id = NULL, words = NULL WHERE manga_id = ? AND result IN (?, ?)
+        UPDATE $SERIES SET step = NULL, result = ?, reason = ?, tracker_id = NULL, words = NULL
+        WHERE manga_id = ? AND (step = ? OR result IN (?, ?))
         """,
         ScanResult.NOT_TRACKED.name,
         NotTracked.NO_MATCH.name,
         mangaId,
+        ScanStep.TITLE.ordinal,
         ScanResult.CHECK.name,
         ScanResult.NOT_TRACKED.name,
     )
@@ -362,6 +367,29 @@ class ScanStore(private val db: NeiroDb) {
         changed()
     }
 
+    /**
+     * The user keeps [mangaId] off [trackers], which it isn't on, null for all. If that leaves none it is [leftOut] of a
+     * scan.
+     */
+    suspend fun keptOff(mangaId: Long, trackers: Set<Long>?, leftOut: NotTracked?) = db.transaction {
+        db.execute(
+            "DELETE FROM $TRACKER WHERE manga_id = ? AND state != ? AND (? OR tracker_id IN (SELECT value FROM json_each(?)))",
+            mangaId,
+            OnTracker.TRACKED.name,
+            trackers == null,
+            Json.encodeToString(trackers.orEmpty()),
+        )
+        if (leftOut != null) {
+            db.execute(
+                "UPDATE $SERIES SET step = NULL, result = ?, reason = ?, tracker_id = NULL, words = NULL WHERE manga_id = ?",
+                ScanResult.NOT_TRACKED.name,
+                leftOut.name,
+                mangaId,
+            )
+        }
+        changed()
+    }
+
     // What the app shows
 
     /** Emits at once and after each change of what [standing] and [results] give. */
@@ -370,15 +398,14 @@ class ScanStore(private val db: NeiroDb) {
     /** A series of the last scan: done with once it has a [result]. [isReady]: for some tracker. */
     class Standing(val mangaId: Long, val result: ScanResult?, val isReady: Boolean)
 
-    /** All but those the user took off. One that isn't in the library any more, or he tracked himself, came to nothing. */
+    /** All but those the user left out. One that isn't in the library any more, or he tracked himself, came to nothing. */
     suspend fun standing(): List<Standing> = db.query(
         """
         SELECT s.manga_id, s.result, m.user_favorite_at, $LINKED,
             EXISTS (SELECT 1 FROM $TRACKER r WHERE r.manga_id = s.manga_id AND r.state = ? AND $NOT_LINKED)
-        FROM $SERIES s JOIN manga m ON m.id = s.manga_id WHERE s.reason IS NOT ?
+        FROM $SERIES s JOIN manga m ON m.id = s.manga_id WHERE $NOT_LEFT_OUT
         """,
         OnTracker.READY.name,
-        NotTracked.REMOVED.name,
     ) {
         val result = getString(1)?.let(ScanResult::valueOf)
         val isInLibrary = getLong(2) != null
@@ -497,6 +524,7 @@ class ScanStore(private val db: NeiroDb) {
             "m.id, m.remote_title, m.source_id, m.remote_cover, m.state_cover_last_modified, m.user_favorite_at"
         const val SHOWN_COUNT = 6
         const val LINKED = "(SELECT group_concat(t.tracker_id) FROM manga_track t WHERE t.manga_id = s.manga_id)"
+        const val NOT_LEFT_OUT = "(reason IS NULL OR reason NOT IN ('REMOVED', 'SKIPPED'))"
         const val NOT_LINKED = "NOT EXISTS (SELECT 1 FROM manga_track t " +
             "WHERE t.manga_id = r.manga_id AND t.tracker_id = r.tracker_id)"
     }

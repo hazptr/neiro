@@ -245,6 +245,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-same" to { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(oneFound.match, listOf(2))) },
     "track-same-long" to
         { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(longFound, listOf(1, 2, 7))) },
+    "track-same-unasked" to { Same(oneFound.match, listOf(2, 1)) },
+    "track-same-long-unasked" to { Same(longFound, listOf(1, 2, 7)) },
+    "track-ask" to { Asked(listOf(2, 1, 3)) },
+    "track-ask-one" to { Asked(listOf(2)) },
+    "track-ask-looking" to { Asked(listOf(2), looking = listOf(1, 3)) },
+    "track-ask-many" to { Asked(listOf(1, 2, 3, 4, 5, 7), looking = listOf(10, 1001)) },
+    "track-ask-tracked" to { Asked(listOf(1)) { tracked(2, points = 8).copy(asks = it) } },
+    "track-ask-black" to { Black { Asked(listOf(2), looking = listOf(1, 3)) } },
     "track-status" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) },
     "track-score" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) },
     "track-score-new" to { Tracks(tracked(2, 1), TrackPopup.Score) },
@@ -805,7 +813,8 @@ private fun FactLineOf(
 internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.toSet()
 
 /** Those a phone on its side has little room for: what opens over a page, and the question with covers. */
-internal val turned = setOf("track-same", "track-same-long", "track-status", "track-score", "question-library")
+internal val turned =
+    setOf("track-ask", "track-same", "track-same-long", "track-status", "track-score", "question-library")
 
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
 private val homeReading =

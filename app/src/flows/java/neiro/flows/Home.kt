@@ -42,6 +42,9 @@ internal class Home(private val folder: File) {
         asksMangaBaka?.let { set("pref_neiro_match_mangabaka", it) }
     }
 
+    /** He turned off that series ask by themselves whether to be tracked. */
+    fun neverAsksToTrack() = set("pref_neiro_ask_to_track", false)
+
     private fun login(tracker: Long, token: String) {
         set(privateKey("pref_mangasync_username_$tracker"), "7")
         set(privateKey("pref_mangasync_password_$tracker"), "token")

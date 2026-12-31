@@ -76,6 +76,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Serializable
 data object TrackingQuestionsRoute : NavKey
 
+/** The question whether the library is tracked, asked again for the trackers it isn't tracked on. */
+@Serializable
+data object TrackAutomaticallyRoute : NavKey
+
 /** One of the two questions, and what its words need. */
 internal sealed interface TrackingQuestion {
 
@@ -93,13 +97,13 @@ internal sealed interface TrackingQuestion {
     }
 }
 
-/** Goes through what is open when it is made. Closed with the app, the rest stays open. */
+/** Goes through what is [asked], what is open when it is made. Closed with the app, the rest stays open. */
 internal class TrackingQuestionsModel(
     private val auto: AutoTracking,
     private val scan: LibraryScan,
     private val answers: TrackingAnswers,
+    private val asked: TrackingAnswers.Questions = answers.openNow(),
 ) : ViewModel() {
-    private val asked = answers.openNow()
     private var counting: Job? = null
     private var isOver = false
 
@@ -134,6 +138,8 @@ internal class TrackingQuestionsModel(
 
             is TrackingQuestion.Library -> {
                 scan.trackLibrary(asked.trackers, isYes)
+                // Ask first, whatever the switch said before
+                if (!isYes) answers.asksToTrack.set(true)
                 isOver = true
             }
 
@@ -172,13 +178,15 @@ internal class TrackingQuestionsModel(
     )
 }
 
+/** What is open, or [isAgain] as [TrackAutomaticallyRoute] says. */
 @Composable
-internal fun TrackingQuestionsScreen() {
+internal fun TrackingQuestionsScreen(isAgain: Boolean = false) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val model = viewModel {
         context.metroGraph<AutoTrackingGraph>().run {
-            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers)
+            val asked = trackingAnswers.run { if (isAgain) notTracked() else openNow() }
+            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers, asked)
         }
     }
     val question by model.question.collectAsStateWithLifecycle()
@@ -215,7 +223,11 @@ internal fun TrackingQuestionPage(question: TrackingQuestion, onAnswer: (isYes: 
         },
         foot = {
             StartButton(stringResource(MR.strings.neiro_tracking_yes)) { answer(true) }
-            SecondButton(stringResource(MR.strings.action_not_now)) { answer(false) }
+            val no = when (question) {
+                TrackingQuestion.MangaBaka -> MR.strings.action_not_now
+                is TrackingQuestion.Library -> MR.strings.neiro_tracking_ask_first
+            }
+            SecondButton(stringResource(no)) { answer(false) }
         },
     )
 }

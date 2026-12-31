@@ -228,7 +228,7 @@ class AutoTracking(
             if (finder.links(manga).any { it.trackerId != trackerId }) {
                 finder.leaveOut(manga, setOf(trackerId))
             } else {
-                finder.leaveOutEverywhere(manga)
+                leaveOutEverywhere(manga)
             }
         }
     }
@@ -272,6 +272,10 @@ class AutoTracking(
 
     /** What was picked for the series [mangaId], until it is linked. */
     fun picks(mangaId: Long): Flow<List<Pick>> = picked.changes().map { it[mangaId].orEmpty() }.distinctUntilChanged()
+
+    /** The trackers the user picked an entry on for the series [mangaId], until it is linked there. */
+    internal fun pickedOn(mangaId: Long): Set<Long> =
+        picked.get()[mangaId].orEmpty().filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
 
     /** What the series [mangaId] is about to be linked to: what was picked, and the entries its source names. */
     fun pending(mangaId: Long): Flow<List<Pick>> = combine(picks(mangaId), inLine(mangaId)) { picks, line ->
@@ -368,7 +372,8 @@ class AutoTracking(
     private suspend fun missing(manga: Manga, isByHand: Boolean = false): Map<MangaTracker, Tracker> {
         if (isByHand) return finder.missing(manga, isByHand = true)
         if (said.trackedOn().isEmpty() || getChapters.await(manga.id).none { it.read }) return emptyMap()
-        return finder.missing(manga)
+        val picked = pickedOn(manga.id)
+        return finder.missing(manga).filterValues { it.id !in picked }
     }
 
     // The work
@@ -499,8 +504,10 @@ class AutoTracking(
      */
     internal suspend fun follow(manga: Manga, asks: (Tracker?) -> Unit): Followed {
         val line = InLine(emptyList(), isInLibrary = true, on = loggedInOf(said.trackedOn()))
-        // Unless he takes it off meanwhile
-        val followed = follow(manga, line, isWanted = { it in finder.open(manga).values }, asks)
+        // Unless he takes it off or picks its entry there meanwhile
+        val isWanted: suspend (Tracker) -> Boolean =
+            { it in finder.open(manga).values && it.id !in pickedOn(manga.id) }
+        val followed = follow(manga, line, isWanted, asks)
         saveNowAndThen()
         return followed
     }
@@ -790,11 +797,22 @@ class AutoTracking(
         }
     }
 
+    private suspend fun leaveOutEverywhere(manga: Manga) {
+        finder.leaveOutEverywhere(manga)
+        store.keptOff(manga.id, trackers = null, NotTracked.REMOVED)
+    }
+
+    /** The user doesn't want [manga] on [trackers]: it is never put there by itself. */
+    suspend fun skip(manga: Manga, trackers: Set<Long>) {
+        finder.leaveOut(manga, trackers)
+        store.keptOff(manga.id, trackers, finder.leftOutAs(manga))
+    }
+
     /** Keeps [manga] off the trackers of its links that [are] undone, and those [pending]. Returns these links. */
     private suspend fun leaveOutThose(manga: Manga, pending: List<Long>, are: (Track) -> Boolean): List<Track> {
         val (gone, left) = finder.links(manga).partition(are)
         if (left.isEmpty()) {
-            finder.leaveOutEverywhere(manga)
+            leaveOutEverywhere(manga)
         } else {
             finder.leaveOut(manga, (gone.map { it.trackerId } + pending).toSet())
         }
@@ -841,7 +859,7 @@ class AutoTracking(
      * whose lists it is still on, by their ids: no answer, or they can't do that.
      */
     suspend fun stop(manga: Manga, isOffLists: Boolean): List<Long> = withoutLinking(manga.id) {
-        finder.leaveOutEverywhere(manga)
+        leaveOutEverywhere(manga)
         unlink(manga, finder.links(manga)) { !isOffLists || delete(it) }
     }
 
