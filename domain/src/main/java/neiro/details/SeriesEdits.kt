@@ -3,11 +3,16 @@ package neiro.details
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
@@ -120,27 +125,18 @@ data class SeriesEdits(
         followers = followers.unlessSame(given.stats.followers),
     )
 
-    /** These, and [other]'s where there are none. */
-    fun or(other: SeriesEdits) = SeriesEdits(
-        title = title ?: other.title,
-        author = author ?: other.author,
-        artist = artist ?: other.artist,
-        description = description ?: other.description,
-        status = status ?: other.status,
-        genre = genre.or(other.genre),
-        banner = banner ?: other.banner,
-        altTitles = altTitles.or(other.altTitles),
-        links = links.or(other.links),
-        info = info.or(other.info),
-        originalLanguage = originalLanguage ?: other.originalLanguage,
-        language = language ?: other.language,
-        contentRating = contentRating ?: other.contentRating,
-        score = score ?: other.score,
-        votes = votes ?: other.votes,
-        views = views ?: other.views,
-        likes = likes ?: other.likes,
-        followers = followers ?: other.followers,
-    )
+    /**
+     * What to store of these where [stored] is: fields that didn't change stay as they are, with all that this version
+     * doesn't know or can't read.
+     */
+    fun over(stored: JsonObject): JsonObject {
+        val before = of(stored).fields()
+        val after = fields()
+        val unchanged = stored.filterKeys { after[it] == before[it] }
+        return JsonObject(unchanged + after.filter { (key, value) -> value != before[key] })
+    }
+
+    private fun fields(): JsonObject = JSON.encodeToJsonElement(this).jsonObject
 
     fun encoded(): String = JSON.encodeToString(this)
 
@@ -151,8 +147,27 @@ data class SeriesEdits(
 
         private val JSON = Json { ignoreUnknownKeys = true }
 
-        /** Throws [IllegalArgumentException] for what isn't [encoded] edits. */
-        fun decoded(text: String): SeriesEdits = JSON.decodeFromString(text)
+        /** The edits in [text], as [of] reads them. Throws [IllegalArgumentException] for what isn't [encoded] edits. */
+        fun decoded(text: String): SeriesEdits = try {
+            JSON.decodeFromString(text)
+        } catch (_: SerializationException) {
+            of(fields(text))
+        }
+
+        /** The fields in [text], whatever they are. Throws [IllegalArgumentException] for what isn't [encoded] edits. */
+        fun fields(text: String): JsonObject = JSON.parseToJsonElement(text).jsonObject
+
+        /** The edits in [stored], without a field in a form this version can't read. */
+        fun of(stored: JsonObject): SeriesEdits = JSON.decodeFromJsonElement(
+            JsonObject(stored.filter { (key, value) -> isReadable(JsonObject(mapOf(key to value))) }),
+        )
+
+        private fun isReadable(field: JsonObject): Boolean = try {
+            val _ = JSON.decodeFromJsonElement<SeriesEdits>(field)
+            true
+        } catch (_: SerializationException) {
+            false
+        }
 
         private fun Edit<String>?.over(given: String?): String? =
             if (this == null) given else value.takeIf(String::isNotEmpty)
@@ -161,8 +176,6 @@ data class SeriesEdits(
 
         /** For what was typed or copied. A value that follows another source would have to stay. */
         private fun <T> Edit<T>?.unlessSame(given: T): Edit<T>? = this?.takeIf { it.value != given }
-
-        private fun <T> ListEdit<T>.or(other: ListEdit<T>) = if (this == ListEdit<T>()) other else this
     }
 }
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import tachiyomi.core.common.util.system.logcat
@@ -34,7 +35,7 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
 
     /** The details of [mangaId] as its source has them and the user's edits, now and whenever either changes. */
     fun observe(mangaId: Long): Flow<EditedSeries> = db.followed("manga")
-        .mapNotNull { db.transaction { given(mangaId)?.let { EditedSeries(it, stored(mangaId)) } } }
+        .mapNotNull { db.transaction { given(mangaId)?.let { EditedSeries(it, SeriesEdits.of(stored(mangaId))) } } }
         .distinctUntilChanged()
 
     /**
@@ -42,19 +43,24 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
      * returns what they were: `change(id) { before }` takes it back. A value the source has too isn't kept.
      */
     @IgnorableReturnValue
-    suspend fun change(mangaId: Long, change: (SeriesEdits) -> SeriesEdits): SeriesEdits = db.transaction {
+    suspend fun change(mangaId: Long, change: (SeriesEdits) -> SeriesEdits): SeriesEdits =
+        SeriesEdits.of(store(mangaId) { change(SeriesEdits.of(it)).over(it) })
+
+    /** Stores what [change] makes of the row of [mangaId], fields this version can't read included; returns what it was. */
+    @IgnorableReturnValue
+    private suspend fun store(mangaId: Long, change: (JsonObject) -> JsonObject): JsonObject = db.transaction {
         val before = stored(mangaId)
         val given = given(mangaId) ?: return@transaction before
-        val after = change(before).against(given)
+        val after = change(before).let { SeriesEdits.of(it).against(given).over(it) }
         if (after != before) {
-            if (after.isEmpty) {
+            if (after.isEmpty()) {
                 db.execute("DELETE FROM $TABLE WHERE manga_id = ?", mangaId)
             } else {
                 db.execute(
                     "INSERT INTO $TABLE(manga_id, edits) VALUES (?, ?) " +
                         "ON CONFLICT(manga_id) DO UPDATE SET edits = excluded.edits",
                     mangaId,
-                    after.encoded(),
+                    after.toString(),
                 )
             }
             // Whatever shows the series reads it again, as after a change of its columns
@@ -63,10 +69,19 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
         before
     }
 
-    /** Gives [to] the edits of [from], the same series at another source; with [keepsOwn] what [to] has of its own stays. */
-    suspend fun copy(from: Long, to: Long, keepsOwn: Boolean) {
+    /**
+     * Gives [to] the edits of [from], the same series at another source. Those [to] has are of an earlier stay and go,
+     * unless it [wasInLibrary]: then they fill in, or stay with [keepsOwn].
+     */
+    suspend fun copy(from: Long, to: Long, wasInLibrary: Boolean, keepsOwn: Boolean) {
         val edits = stored(from)
-        if (!edits.isEmpty) change(to) { own -> if (keepsOwn) own.or(edits) else edits.or(own) }
+        store(to) { own ->
+            when {
+                !wasInLibrary -> edits
+                keepsOwn -> JsonObject(edits + own)
+                else -> JsonObject(own + edits)
+            }
+        }
     }
 
     /** The stored edits of [mangaIds], in the library or not, for a backup; without those that have none. */
@@ -80,7 +95,7 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
         val id = db.queryOne("SELECT id FROM manga WHERE source_id = ? AND remote_url = ?", source, url) {
             getLong(0)!!
         }
-        if (id != null) change(id) { it.or(decoded(id, encoded)) }
+        if (id != null) store(id) { JsonObject(read(id, encoded) + it) }
     }
 
     /** [manga] with the user's edits. */
@@ -123,12 +138,12 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
 
     /** The titles the user gave, by series of the library. */
     suspend fun titles(): Map<Long, String> = db.query(
-        "SELECT e.manga_id, json_extract(e.edits, '$.title.value') AS title $OF_LIBRARY AND title IS NOT NULL",
+        "SELECT e.manga_id, ${value("title", "text")} AS title $OF_LIBRARY AND title IS NOT NULL",
     ) { getLong(0)!! to getString(1)!! }.toMap()
 
     /** The statuses the user gave, by series of the library. */
     suspend fun statuses(): Map<Long, MangaStatus> = db.query(
-        "SELECT e.manga_id, json_extract(e.edits, '$.status.value') AS status $OF_LIBRARY AND status IS NOT NULL",
+        "SELECT e.manga_id, ${value("status", "integer")} AS status $OF_LIBRARY AND status IS NOT NULL",
     ) { getLong(0)!! to MangaStatus.fromCode(getLong(1)!!.toInt()) }.toMap()
 
     /** The edits of the library's series. */
@@ -140,19 +155,24 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
                 withContext(Dispatchers.Default) { rows.associate { (id, text) -> id to decoded(id, text) } }
             }
 
-    private suspend fun stored(mangaId: Long): SeriesEdits =
+    private suspend fun stored(mangaId: Long): JsonObject =
         db.queryOne("SELECT edits FROM $TABLE WHERE manga_id = ?", mangaId) { getString(0)!! }
-            ?.let { decoded(mangaId, it) }
-            ?: SeriesEdits.NONE
+            ?.let { read(mangaId, it) }
+            ?: NOTHING
 
     private suspend fun given(mangaId: Long): SeriesDetails? =
         database.mangaQueries.getMangaById(mangaId, MangaMapper::mapManga).awaitAsOneOrNull()?.details
 
-    private fun decoded(mangaId: Long, text: String): SeriesEdits = try {
-        SeriesEdits.decoded(text)
+    private fun decoded(mangaId: Long, text: String): SeriesEdits =
+        readable(mangaId, SeriesEdits.NONE) { SeriesEdits.decoded(text) }
+
+    private fun read(mangaId: Long, text: String): JsonObject = readable(mangaId, NOTHING) { SeriesEdits.fields(text) }
+
+    private fun <T> readable(mangaId: Long, none: T, read: () -> T): T = try {
+        read()
     } catch (e: IllegalArgumentException) {
         logcat(LogPriority.ERROR, e) { "Unreadable edits of series $mangaId" }
-        SeriesEdits.NONE
+        none
     }
 
     /** Edits that can't be read never keep the library from showing. */
@@ -169,6 +189,12 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
         const val TABLE = "neiro_series_edit"
         const val OF_LIBRARY =
             "FROM $TABLE e JOIN manga m ON m.id = e.manga_id WHERE m.user_favorite_at IS NOT NULL"
+
+        val NOTHING = JsonObject(emptyMap())
+
+        /** The value of a [field], null for one that isn't of [type] or in a row that isn't JSON, which fails a query. */
+        fun value(field: String, type: String) = "CASE WHEN json_valid(e.edits) THEN " +
+            "CASE json_type(e.edits, '$.$field.value') WHEN '$type' THEN json_extract(e.edits, '$.$field.value') END END"
     }
 }
 
