@@ -148,11 +148,12 @@ private class Shown<T>(val rows: List<T>, val byKey: Map<String, T>) {
 @Composable
 private fun KeepPicked(picked: Set<String>, byKey: Map<String, *>?, busy: Set<String>, onKeep: (Set<String>) -> Unit) {
     val now by rememberUpdatedState(picked)
+    val keep by rememberUpdatedState(onKeep)
     LaunchedEffect(picked, byKey, busy) {
         // Not loaded yet: what a recreated screen had is kept
         if (byKey == null) return@LaunchedEffect
         val kept = withContext(Dispatchers.Default) { picked.filterTo(HashSet()) { it in byKey && it !in busy } }
-        if (kept.size < picked.size && now === picked) onKeep(kept)
+        if (kept.size < picked.size && now === picked) keep(kept)
     }
 }
 

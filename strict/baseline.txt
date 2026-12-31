@@ -2,7 +2,6 @@ app/src/main/java/neiro/app/EdgeToEdge.kt KotlinWarning EdgeToEdge$setDecorFitsS
 app/src/main/java/neiro/app/NewIntents.kt LambdaParameterInRestartableEffect take: (Intent) -> Unit
 app/src/main/java/neiro/bgm/MusicDataSource.kt ForbiddenMethodCall MusicDataSource$runBlocking { request() }
 app/src/main/java/neiro/bgm/ReaderBgmMuteButton.kt UnusedPrivateFunction @PreviewLightDark @Composable private fun ReaderBgmMuteButtonPreview
-app/src/main/java/neiro/browse/BrowseFound.kt LambdaParameterInRestartableEffect work: () -> T
 app/src/main/java/neiro/browse/BrowseHome.kt UnusedImport import tachiyomi.presentation.core.components.material.padding
 app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedImport import kotlinx.coroutines.flow.map
 app/src/main/java/neiro/browse/BrowseHomeViewModel.kt UnusedPrivateProperty BrowseHomeViewModel$val
@@ -66,7 +65,6 @@ app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExp
 app/src/main/java/neiro/explorer/DownloadsExplorer.kt KotlinWarning DownloadsExplorer$files.recover(origin, targetPlace)
 app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
 app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning ListItem
-app/src/main/java/neiro/explorer/ExplorerScreen.kt KotlinWarning list.orEmpty()
 app/src/main/java/neiro/filters/BrowseFilters.kt KotlinWarning BrowseFilters$filterSheet.tree?.let { tree.restore(it.saved()) }
 app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.pluralStringResource( MR.plurals.neiro_filters_not_found, event.count, event.count, event.savedSearch.name, ), )
 app/src/main/java/neiro/filters/BrowseFiltersUi.kt KotlinWarning showSnackbar( context.stringResource(MR.strings.neiro_filters_duplicated, event.name), )

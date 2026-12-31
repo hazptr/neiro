@@ -165,10 +165,7 @@ class DownloadCostTest {
 
     /** What stays in use after some rounds of the collector, in KB. */
     private fun used(): Long {
-        repeat(4) {
-            System.gc()
-            Thread.sleep(50)
-        }
+        repeat(4) { System.gc() }
         return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1024
     }
 
