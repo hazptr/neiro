@@ -40,7 +40,7 @@ class TrackingQuestionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackingQuestionsModel(world.auto, said).also { models += it }
+    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said).also { models += it }
 
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
@@ -63,9 +63,9 @@ class TrackingQuestionsTest {
         model.answer(false).shouldBeFalse()
         model.count() shouldBe 1
 
-        world.isWorkWaiting.shouldBeFalse()
+        world.isScanWaiting.shouldBeFalse()
         model.answer(true).shouldBeTrue()
-        world.isWorkWaiting.shouldBeTrue()
+        world.isScanWaiting.shouldBeTrue()
         said.trackedOn() shouldBe setOf(2L)
         // The same tap again, while the page goes
         model.answer(false).shouldBeFalse()

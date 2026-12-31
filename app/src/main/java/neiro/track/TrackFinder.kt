@@ -86,12 +86,9 @@ class TrackFinder(
         return own().without(links).openTo(SeriesKey.of(manga), links.any { it.private })
     }
 
-    /**
-     * Whether the series [key] may be put on one of [trackers] it isn't [linked] to yet, by their ids. [isPrivate]: an
-     * entry of it is.
-     */
-    fun isOpen(key: SeriesKey, trackers: Map<MangaTracker, Tracker>, linked: Set<Long>, isPrivate: Boolean): Boolean =
-        trackers.filterValues { it.id !in linked }.openTo(key, isPrivate).isNotEmpty()
+    /** Whether the series [key], which isn't on any of [trackers], may be put on one. */
+    fun isOpen(key: SeriesKey, trackers: Map<MangaTracker, Tracker>): Boolean =
+        trackers.openTo(key, isPrivate = false).isNotEmpty()
 
     /** What is added by itself to a private entry has to be private too. */
     private fun Map<MangaTracker, Tracker>.openTo(key: SeriesKey, isPrivate: Boolean): Map<MangaTracker, Tracker> =
@@ -126,6 +123,12 @@ class TrackFinder(
         return reachable(manga, open(manga).filterValues { it.id in trackedOn })
     }
 
+    /** The trackers [manga] isn't on yet, may be put on and has or can get an id for, whichever the library is tracked on. */
+    suspend fun ready(manga: Manga): Map<MangaTracker, Tracker> = reachable(manga, open(manga))
+
+    /** Whether MangaBaka has what there is to know of [manga] by an id its source names, and needn't be asked by title. */
+    fun isKnownById(manga: Manga): Boolean = asksCatalog && named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
+
     /** The trackers the ids of [manga] lead to, also where the user took it off before. */
     suspend fun byIds(manga: Manga): List<Tracker> = reachable(manga, unlinked(manga), isByHand = true).values.toList()
 
@@ -158,17 +161,22 @@ class TrackFinder(
     }
 
     /**
-     * A started series of the library that can be put on trackers: on [named] by the source's own ids; [isAsked]: on
-     * some only by the catalog.
+     * A started series of the library: it isn't on the trackers [open], and wasn't taken off those. Ids of it can lead to
+     * the ones [byIds]. [isRemoved]: the user doesn't want it tracked anywhere.
      */
-    class InLibrary(val manga: Manga, val named: List<Long>, val isAsked: Boolean, val lastRead: Instant?)
+    class InLibrary(
+        val manga: Manga,
+        val open: Map<MangaTracker, Tracker>,
+        val byIds: Map<MangaTracker, Tracker>,
+        val isLinked: Boolean,
+        val isRemoved: Boolean,
+        val lastRead: Instant?,
+    )
 
     /**
-     * The started series that can be put on one of the trackers [on]. Never those of a locked view, in incognito, or
-     * that the user took off.
+     * The started series that aren't on all of [trackers]. Never those of a locked view or in incognito.
      */
-    suspend fun library(on: Set<Long>): List<InLibrary> {
-        val trackers = own().filterValues { it.id in on }
+    suspend fun library(trackers: Map<MangaTracker, Tracker> = own()): List<InLibrary> {
         if (trackers.isEmpty()) return emptyList()
         val links = tracks.getTracks().groupBy { it.mangaId }
         val isIncognito = HashMap<Long, Boolean>()
@@ -177,11 +185,17 @@ class TrackFinder(
             val manga = series.manga
             if (isIncognito.getOrPut(manga.source) { incognito.await(manga.source) }) return@mapNotNull null
             val own = links[manga.id].orEmpty()
-            val open = trackers.without(own).openTo(SeriesKey.of(manga), own.any { it.private })
-            val missing = reachable(manga, open, own, isByHand = false)
+            val missing = trackers.without(own)
             if (missing.isEmpty()) return@mapNotNull null
-            val named = missing.filterKeys { it in named(manga, idsOf(own)) }.map { it.value.id }
-            InLibrary(manga, named, isAsked = named.size < missing.size, series.lastRead)
+            val open = missing.openTo(SeriesKey.of(manga), own.any { it.private })
+            InLibrary(
+                manga = manga,
+                open = open,
+                byIds = reachable(manga, open, own, isByHand = false),
+                isLinked = own.any { trackerOf(it.trackerId) != null },
+                isRemoved = isRemoved(manga),
+                lastRead = series.lastRead,
+            )
         }
     }
 
@@ -261,20 +275,23 @@ class TrackFinder(
         asked: Map<MangaTracker, String>,
         known: Map<MangaTracker, String>,
     ): Map<MangaTracker, String> {
-        val about = aboutOf(known)
         answerOf(manga, known)?.let { return it }
         val ids = asked.entries.sortedBy { it.key }.firstNotNullOfOrNull { (site, id) ->
             // The entry one was merged into has another id than the one asked for
             val others = if (site == MangaTracker.MangaBaka) known - site else known
             catalog.byId(site, id).ifEmpty { null }?.let { SameSeries.byId(others, it)?.ids.orEmpty() }
         }.orEmpty()
-        synchronized(answers) { answers.hold(answers.get() + (manga.id to Answer(Clock.System.now(), about, ids))) }
+        synchronized(answers) {
+            answers.hold(answers.get() + (manga.id to Answer(Clock.System.now(), aboutOf(known, ids), ids)))
+        }
         return ids
     }
 
     /** What the catalog said to [known] of [manga] and still holds. */
     private fun answerOf(manga: Manga, known: Map<MangaTracker, String>): Map<MangaTracker, String>? =
-        answers.get()[manga.id]?.takeIf { it.about == aboutOf(known) && Clock.System.now() - it.at < FRESH }?.ids
+        answers.get()[manga.id]?.takeIf {
+            known.isNotEmpty() && it.about == aboutOf(known, it.ids) && Clock.System.now() - it.at < FRESH
+        }?.ids
 
     /** [manga] is where it can be: what the catalog said of it is of no more use. */
     suspend fun forgetAnswer(manga: Manga) {
@@ -295,7 +312,9 @@ class TrackFinder(
         )
     }
 
-    private fun aboutOf(known: Map<MangaTracker, String>): Int = known.mapKeys { it.key.key }.hashCode()
+    /** What of [known] the answer [ids] doesn't say itself: one that is linked by it is no news. */
+    private fun aboutOf(known: Map<MangaTracker, String>, ids: Map<MangaTracker, String>): Int =
+        known.filter { (site, id) -> ids[site] != id }.mapKeys { it.key.key }.hashCode()
 
     /** The trackers the series [key] is kept off, by their ids. */
     private fun leftOut(key: SeriesKey): Set<String> =
@@ -303,6 +322,9 @@ class TrackFinder(
 
     /** Whether the user took [manga] off any tracker, or wants it private. */
     fun isLeftOut(manga: Manga): Boolean = leftOut(SeriesKey.of(manga)).isNotEmpty()
+
+    /** Whether the user took [manga] off all trackers. */
+    fun isRemoved(manga: Manga): Boolean = EVERYWHERE in leftOut(SeriesKey.of(manga))
 
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })

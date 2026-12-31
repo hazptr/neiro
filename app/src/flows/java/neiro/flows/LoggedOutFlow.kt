@@ -22,7 +22,7 @@ class LoggedOutFlow : Flow() {
         see("Tracking, MyAnimeList, Reading")
         back()
 
-        graph.autoTracking.trackLibrary(listOf(Home.MYANIMELIST, Home.ANILIST), isTracked = true)
+        graph.libraryScan.trackLibrary(listOf(Home.MYANIMELIST, Home.ANILIST), isTracked = true)
         clock.pass(10.minutes)
         assertEquals(12, sites.sent.count { it.isNew })
         tap("More")

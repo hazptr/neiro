@@ -94,8 +94,11 @@ internal sealed interface TrackingQuestion {
 }
 
 /** Goes through what is open when it is made. Closed with the app, the rest stays open. */
-internal class TrackingQuestionsModel(private val auto: AutoTracking, private val answers: TrackingAnswers) :
-    ViewModel() {
+internal class TrackingQuestionsModel(
+    private val auto: AutoTracking,
+    private val scan: LibraryScan,
+    private val answers: TrackingAnswers,
+) : ViewModel() {
     private val asked = answers.openNow()
     private var counting: Job? = null
     private var isOver = false
@@ -120,7 +123,7 @@ internal class TrackingQuestionsModel(private val auto: AutoTracking, private va
         if (isOver) return false
         when (question.value) {
             TrackingQuestion.MangaBaka -> {
-                auto.matchWithMangaBaka(isYes)
+                scan.matchWithMangaBaka(isYes)
                 if (asked.trackers.isEmpty()) {
                     isOver = true
                 } else {
@@ -130,7 +133,7 @@ internal class TrackingQuestionsModel(private val auto: AutoTracking, private va
             }
 
             is TrackingQuestion.Library -> {
-                auto.trackLibrary(asked.trackers, isYes)
+                scan.trackLibrary(asked.trackers, isYes)
                 isOver = true
             }
 
@@ -149,8 +152,8 @@ internal class TrackingQuestionsModel(private val auto: AutoTracking, private va
         }
         isOver = true
         val left = answers.openNow()
-        if (left.asksMangaBaka) auto.matchWithMangaBaka(false)
-        if (left.trackers.isNotEmpty()) auto.trackLibrary(left.trackers, false)
+        if (left.asksMangaBaka) scan.matchWithMangaBaka(false)
+        if (left.trackers.isNotEmpty()) scan.trackLibrary(left.trackers, false)
         return true
     }
 
@@ -174,7 +177,9 @@ internal fun TrackingQuestionsScreen() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val model = viewModel {
-        context.metroGraph<AutoTrackingGraph>().run { TrackingQuestionsModel(autoTracking, trackingAnswers) }
+        context.metroGraph<AutoTrackingGraph>().run {
+            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers)
+        }
     }
     val question by model.question.collectAsStateWithLifecycle()
     LaunchedEffect(question == null) { if (question == null) navigator.pop() }
@@ -311,6 +316,3 @@ internal fun MangaBakaFace(size: Dp, modifier: Modifier = Modifier) =
     Image(painterResource(R.drawable.brand_mangabaka), contentDescription = null, modifier.size(size))
 
 private val COVER_GAP = 8.dp
-
-/** Its name, whatever the language. */
-internal const val MANGABAKA = "MangaBaka"

@@ -20,10 +20,13 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.data.db.NeiroDb
+import neiro.data.db.NeiroTables
+import neiro.library.SeriesKey
 import neiro.names.SeriesName
 import neiro.network.Connection
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
+import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -31,7 +34,6 @@ import tachiyomi.domain.manga.model.MangaTracker
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /**
  * An entry that may be a series, from MangaBaka or, with [isFromCatalog] false, from one tracker's own search. [type]
@@ -79,16 +81,10 @@ class TitleLookup(
     private val catalog: MangaBakaCatalog,
     private val updateFromRemote: UpdateMangaFromRemote,
     private val sourceAsked: SourceAsked,
+    private val seriesSettings: SeriesSettings,
+    private val db: NeiroDb,
     @AppCoroutineScope private val appScope: CoroutineScope,
-    preferenceStore: PreferenceStore,
 ) {
-    private val kept = preferenceStore.getObjectFromString(
-        key = Preference.appStateKey("neiro_tracking_matches"),
-        defaultValue = emptyMap(),
-        serializer = { Json.encodeToString(it) },
-        deserializer = { Json.decodeFromString<Map<Long, Kept>>(it) },
-    )
-
     /** The lookups under way, by series id. */
     private val looking = HashMap<Long, Deferred<Answer>>()
 
@@ -102,8 +98,15 @@ class TitleLookup(
     private val tried = ConcurrentHashMap.newKeySet<Long>()
 
     /** What was found before for the name of [manga], null when that is nothing or too long ago. */
-    fun known(manga: Manga): List<Match>? =
-        fresh()[manga.id]?.takeIf { it.name == SeriesName.key(manga.title) }?.matches
+    suspend fun known(manga: Manga): List<Match>? = db.queryOne(
+        "SELECT matches FROM $KEPT WHERE manga_id = ? AND name = ? AND at >= ?",
+        manga.id,
+        SeriesName.key(manga.title),
+        oldest(),
+    ) { Json.decodeFromString<List<Match>>(getString(0)!!) }
+
+    /** Asks MangaBaka for the comics under the name of [manga], and keeps them. */
+    suspend fun search(manga: Manga): List<Match> = keep(manga, catalog.search(manga.title))
 
     /**
      * The comics MangaBaka has under the name of [manga]. It goes on when nobody waits for
@@ -114,9 +117,7 @@ class TitleLookup(
             appScope.async {
                 val connection = Connection(context)
                 val matches = try {
-                    known(manga) ?: withTimeoutOrNull(PATIENCE) {
-                        keep(manga, catalog.search(manga.title))
-                    }
+                    known(manga) ?: withTimeoutOrNull(PATIENCE) { search(manga) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -131,7 +132,7 @@ class TitleLookup(
     }
 
     /** What is known of the name of [manga], now and whenever that changes. */
-    fun answers(manga: Manga): Flow<List<Match>> = kept.changes().mapNotNull { known(manga) }.distinctUntilChanged()
+    fun answers(manga: Manga): Flow<List<Match>> = db.followed(KEPT).mapNotNull { known(manga) }.distinctUntilChanged()
 
     /** The user searched for the name of [manga] himself, and MangaBaka gave [found]: its page has that too. */
     suspend fun searched(manga: Manga, found: List<MangaBakaCatalog.Entry>) {
@@ -139,17 +140,23 @@ class TitleLookup(
         val _ = keep(manga, found)
     }
 
-    private fun keep(manga: Manga, found: List<MangaBakaCatalog.Entry>): List<Match> = synchronized(kept) {
+    private suspend fun keep(manga: Manga, found: List<MangaBakaCatalog.Entry>): List<Match> {
         val matches = SameSeries.named(manga.title, found).map(Match::of)
-        val all = fresh() + (manga.id to Kept(Clock.System.now(), SeriesName.key(manga.title), matches))
-        kept.set(all.entries.sortedByDescending { it.value.at }.take(MOST_KEPT).associate { it.toPair() })
-        matches
+        db.transaction {
+            db.execute("DELETE FROM $KEPT WHERE manga_id = ? OR at < ?", manga.id, oldest())
+            db.execute(
+                "INSERT INTO $KEPT(manga_id, name, matches, at) SELECT id, ?, ?, ? FROM manga WHERE id = ?",
+                SeriesName.key(manga.title),
+                Json.encodeToString(matches),
+                Clock.System.now().toEpochMilliseconds(),
+                manga.id,
+            )
+            db.changed(NeiroTables.TitleMatch)
+        }
+        return matches
     }
 
-    private fun fresh(): Map<Long, Kept> {
-        val now = Clock.System.now()
-        return kept.get().filterValues { now - it.at < TrackFinder.FRESH }
-    }
+    private fun oldest(): Long = (Clock.System.now() - TrackFinder.FRESH).toEpochMilliseconds()
 
     /**
      * Has the source name the ids of the series [mangaId], if it isn't known to have none ([SourceAsked]): one that was
@@ -186,13 +193,20 @@ class TitleLookup(
         }
     }
 
-    /** The comics called [name] [at] a time. */
-    @Serializable
-    private data class Kept(val at: Instant, val name: String, val matches: List<Match>)
+    /** What the user was asked or said about [manga] before. */
+    fun asked(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
+        ?.let(SeriesSettingsImport::decodeSet)
+        .orEmpty()
 
-    private companion object {
+    /** Whether the user said of what was found for [manga] that it is none of it. */
+    fun isGivenUp(manga: Manga): Boolean = NO_MATCH in asked(manga)
+
+    companion object {
+        /** Among what was [asked]: none of these. */
+        const val NO_MATCH = "none"
+
         /** It answers in half a second, and may want ten to itself first. */
-        val PATIENCE = 20.seconds
-        const val MOST_KEPT = 500
+        private val PATIENCE = 20.seconds
+        private val KEPT = NeiroTables.TitleMatch.name
     }
 }

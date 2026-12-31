@@ -17,7 +17,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -45,7 +44,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]:
+ * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers;
+ * [isHalfNamed]: only that of MyAnimeList. [listed]:
  * how far it is read on the user's lists from the start. [readAgo]: when the user last read it. [started] and [finished]:
  * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source.
  */
@@ -56,6 +56,7 @@ class Comic(
     val id: Long = anilist,
     val chapters: Int = 0,
     val isNamed: Boolean = false,
+    val isHalfNamed: Boolean = false,
     val listed: Int? = null,
     val readAgo: Duration? = null,
     val started: String? = null,
@@ -221,20 +222,25 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     }
 
     private fun mangaBaka(request: RecordedRequest): JsonElement? {
-        if (!request.url.encodedPath.endsWith("/series/search")) return null
+        val path = request.url.pathSegments
+        if ("my-anime-list" in path) {
+            val named = comics.filter { "${it.myanimelist}" == path.last() }.ifEmpty { return null }
+            return buildJsonObject { putJsonObject("data") { put("series", entries(named)) } }
+        }
+        if (path.last() != "search") return null
         val words = request.url.queryParameter("q").orEmpty()
-        return buildJsonObject {
-            putJsonArray("data") {
-                comics.filter { it.title.contains(words, ignoreCase = true) }.forEach { comic ->
-                    addJsonObject {
-                        put("id", comic.id)
-                        put("type", "manga")
-                        put("title", comic.title)
-                        putJsonObject("source") {
-                            putJsonObject("anilist") { put("id", comic.anilist) }
-                            putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
-                        }
-                    }
+        return buildJsonObject { put("data", entries(comics.filter { it.title.contains(words, ignoreCase = true) })) }
+    }
+
+    private fun entries(comics: List<Comic>) = buildJsonArray {
+        comics.forEach { comic ->
+            addJsonObject {
+                put("id", comic.id)
+                put("type", "manga")
+                put("title", comic.title)
+                putJsonObject("source") {
+                    putJsonObject("anilist") { put("id", comic.anilist) }
+                    putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
                 }
             }
         }

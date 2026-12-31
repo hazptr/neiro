@@ -7,7 +7,6 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
-import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.every
 import kotlinx.coroutines.Dispatchers
@@ -22,10 +21,7 @@ import tachiyomi.domain.manga.model.MangaTracker.Kitsu
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import java.io.IOException
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlin.time.measureTime
 
 /** Which series go on which trackers by themselves, how the library follows, and what takes it back. */
 class TrackingRulesTest {
@@ -155,8 +151,6 @@ class TrackingRulesTest {
 
     private fun count(vararg trackers: Long) = runBlocking { auto.countLibrary(trackers.toList()).count }
 
-    private fun run() = runBlocking { auto.libraryRun.first() }
-
     @Test
     fun `the count is of started series not there yet whose ids can lead there`() {
         library()
@@ -181,120 +175,6 @@ class TrackingRulesTest {
         found.first.map { it.id } shouldBe listOf(7L, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 6)
         world.unread += (2L..20L)
         auto.countLibrary(listOf(2)).first.map { it.id } shouldBe listOf(1L)
-    }
-
-    @Test
-    fun `after yes the library follows, and only series MangaBaka is asked about are counted`() = runBlocking<Unit> {
-        library()
-        auto.matchWithMangaBaka(true)
-        world.isWorkWaiting.shouldBeFalse()
-        auto.trackLibrary(listOf(2), true)
-        world.isWorkWaiting.shouldBeTrue()
-
-        // Until there is a connection it says nothing
-        run() shouldBe null
-        world.isRunning.value = true
-        run() shouldBe LibraryRun(total = 2)
-        world.work() shouldBe AutoTracking.Outcome.DONE
-        run() shouldBe LibraryRun(total = 2, done = 2, matched = 1)
-        world.links.value.map { it.mangaId to it.remoteId } shouldContainExactlyInAnyOrder
-            listOf(1L to 11L, 2L to 22L, 6L to 16L)
-
-        world.isRunning.value = false
-        run()!!.isOver.shouldBeTrue()
-        auto.forgetLibraryRun()
-        run() shouldBe null
-        // What is known to be nowhere isn't gone after again
-        count(2) shouldBe 0
-    }
-
-    @Test
-    fun `new ids bring only their series`() = runBlocking<Unit> {
-        library()
-        yes(2)
-        auto.lineUpLibrary(only = setOf(1))
-        world.work() shouldBe AutoTracking.Outcome.DONE
-        // 6 was there before
-        world.links.value.map { it.mangaId } shouldContainExactlyInAnyOrder listOf(1L, 6L)
-        world.linked(1) shouldBe mapOf(2L to 11L)
-    }
-
-    @Test
-    fun `without MangaBaka the library is linked with nothing to say`() = runBlocking<Unit> {
-        library()
-        auto.trackLibrary(listOf(2), true)
-        world.isRunning.value = true
-        run() shouldBe null
-        world.work()
-        run() shouldBe null
-        world.linked(1) shouldBe mapOf(2L to 11L)
-    }
-
-    @Test
-    fun `not now links nothing`() = runBlocking<Unit> {
-        library()
-        auto.matchWithMangaBaka(true)
-        auto.trackLibrary(listOf(2), false)
-        world.isWorkWaiting.shouldBeFalse()
-        read(1)
-        world.linked(1).shouldBeEmpty()
-    }
-
-    @Test
-    fun `a long run goes on where it was, one without an answer too`() = runBlocking<Unit> {
-        library()
-        world.said.setMangaBaka(true)
-        auto.trackLibrary(listOf(2), true)
-        world.isRunning.value = true
-        auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.MORE
-        world.linked(1) shouldBe mapOf(2L to 11L)
-
-        val answers = world.byId
-        world.byId = { _, _ -> throw IOException() }
-        world.isOnline = false
-        repeat(9) { world.work() shouldBe AutoTracking.Outcome.LATER }
-        run() shouldBe LibraryRun(total = 2)
-        world.isOnline = true
-        world.byId = answers
-        world.work() shouldBe AutoTracking.Outcome.DONE
-        run() shouldBe LibraryRun(total = 2, done = 2, matched = 1)
-    }
-
-    @Test
-    fun `one MangaBaka never answers comes to an end`() = runBlocking<Unit> {
-        library()
-        world.said.setMangaBaka(true)
-        world.byId = { _, _ -> throw IOException() }
-        auto.trackLibrary(listOf(2), true)
-        world.isRunning.value = true
-        // The first links the one that needs no answer
-        repeat(5) { world.work() shouldBe AutoTracking.Outcome.LATER }
-        world.work() shouldBe AutoTracking.Outcome.FAILED
-        run() shouldBe LibraryRun(total = 2, done = 2)
-    }
-
-    @Test
-    fun `a long run MangaBaka never answers comes to an end too`() = runBlocking<Unit> {
-        world.has(world.manga(1, MyAnimeList to "12"), world.manga(2, MyAnimeList to "13"))
-        world.byId = { _, _ -> throw IOException() }
-        yes(2)
-        auto.lineUpLibrary()
-        repeat(4) { auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.LATER }
-        auto.run(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.FAILED
-    }
-
-    @Test
-    fun `when MangaBaka wants to be left alone the run waits and isn't given up`() = runBlocking<Unit> {
-        world.has(world.manga(1, MyAnimeList to "12"))
-        world.byId = { _, _ -> throw HttpException(429) }
-        world.restsFor = 1.hours
-        yes(2)
-        auto.lineUpLibrary()
-        repeat(9) { world.work() shouldBe AutoTracking.Outcome.LATER }
-        auto.restsFor shouldBe 1.hours
-        world.byId = { _, _ -> listOf(world.entry(aniList = 22, mal = 12)) }
-        world.work() shouldBe AutoTracking.Outcome.DONE
-        world.linked() shouldBe mapOf(2L to 22L)
     }
 
     // Refused, and logged out
@@ -351,18 +231,18 @@ class TrackingRulesTest {
                 IOException("Log in")
             }
         }
-        auto.trackLibrary(listOf(2), true)
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scan.trackLibrary(listOf(2), true)
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.size shouldBe 1
         auto.awaitsLogin.first() shouldBe setOf(2L)
 
         world.refusing.clear()
-        world.isWorkWaiting.shouldBeFalse()
+        world.isScanWaiting.shouldBeFalse()
         world.loggedOut.clear()
         world.trackPreferences.setCredentials(world.aniList, "me", "two")
-        world.isWorkWaiting.shouldBeTrue()
+        world.isScanWaiting.shouldBeTrue()
         auto.awaitsLogin.first().shouldBeEmpty()
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.map { it.remoteId } shouldContainExactlyInAnyOrder listOf(11L, 12L, 13L)
     }
 
@@ -372,16 +252,16 @@ class TrackingRulesTest {
             world.has(world.manga(1, AniList to "11"), world.manga(2, AniList to "12"))
             world.trackPreferences.setCredentials(world.aniList, "me", "one")
             world.refusing[2] = { HttpException(401) }
-            auto.trackLibrary(listOf(2), true)
-            world.work() shouldBe AutoTracking.Outcome.DONE
+            world.scan.trackLibrary(listOf(2), true)
+            world.scanned() shouldBe AutoTracking.Outcome.DONE
             world.tries shouldBe listOf(2L)
             auto.awaitsLogin.first() shouldBe setOf(2L)
             // The same one again is no reason to
             world.trackPreferences.setCredentials(world.aniList, "me", "one")
-            world.isWorkWaiting.shouldBeFalse()
+            world.isScanWaiting.shouldBeFalse()
             world.refusing.clear()
             world.trackPreferences.trackToken(world.aniList).set("new")
-            world.work()
+            world.scanned()
             world.links.value.size shouldBe 2
         }
 
@@ -404,40 +284,14 @@ class TrackingRulesTest {
     fun `incognito turned on later stops what is in line`() = runBlocking<Unit> {
         library()
         yes(2)
-        auto.lineUpLibrary()
+        world.scan.start()
         world.incognito.value = true
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.asked.shouldBeEmpty()
         world.links.value.map { it.mangaId } shouldBe listOf(6L)
         // Nor has it failed
         auto.failed.get().shouldBeEmpty()
     }
-
-    @Test
-    fun `a thousand series are written now and then, and those MangaBaka lacks aren't asked about again`() =
-        runBlocking<Unit> {
-            val all = (1L..1000L).map { world.manga(it, MyAnimeList to "$it") }
-            world.has(*all.toTypedArray())
-            world.byId = { _, id ->
-                // Mocks keep every call with its stack, more than the heap holds
-                if (id.toInt() % 100 == 0) clearAllMocks(answers = false, childMocks = false)
-                if (id.toInt() % 2 == 0) emptyList() else listOf(world.entry(aniList = id.toInt() + 9000, id.toInt()))
-            }
-            yes(2)
-            auto.lineUpLibrary()
-            val edits = world.preferences.edits
-            val written = world.preferences.written
-            val took = measureTime { world.work() shouldBe AutoTracking.Outcome.DONE }
-            println(
-                "Tracking 1000 series: $took, ${world.preferences.edits - edits} writes, " +
-                    "${(world.preferences.written - written) / 1000} kB",
-            )
-            world.links.value.size shouldBe 500
-            // Every ten seconds, and at the end
-            (world.preferences.edits - edits < 34).shouldBeTrue()
-            count(2) shouldBe 0
-            world.asked.size shouldBe 1000
-        }
 
     @Test
     fun `what the user took off stays off the library run`() = runBlocking<Unit> {
@@ -707,8 +561,8 @@ class TrackingRulesTest {
         )
         world.onList(4, 8)
         world.broken += 2
-        auto.lineUpLibrary()
-        world.work() shouldBe AutoTracking.Outcome.LATER
+        world.scan.start()
+        world.scanned() shouldBe AutoTracking.Outcome.LATER
         // What is on a list already is no news to anyone
         world.linked(1) shouldBe mapOf(4L to 8L)
         world.linked(2).shouldBeEmpty()
@@ -716,7 +570,7 @@ class TrackingRulesTest {
 
         world.broken.clear()
         world.onList(2, 5) { private = true }
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.linked(1) shouldBe mapOf(4L to 8L, 2L to 5L)
         world.linked(2) shouldBe mapOf(1L to 16L, 2L to 15L)
     }
@@ -753,7 +607,7 @@ class TrackingRulesTest {
         world.linked(2) shouldBe mapOf(1L to 16L)
         world.loggedOut.clear()
         world.trackPreferences.setCredentials(world.aniList, "me", "two")
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.linked() shouldBe mapOf(1L to 6L, 2L to 5L)
         world.linked(2) shouldBe mapOf(1L to 16L, 2L to 15L)
     }
@@ -770,8 +624,8 @@ class TrackingRulesTest {
             world.reads += 2
             throw HttpException(401)
         }
-        auto.lineUpLibrary()
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scan.start()
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.map { it.trackerId to it.remoteId } shouldContainExactlyInAnyOrder listOf(1L to 6L, 1L to 16L)
         // Asked once for all
         world.reads.count { it == 2L } shouldBe 1
@@ -830,8 +684,8 @@ class TrackingRulesTest {
         world.has(*(1L..40L).map { world.manga(it, AniList to "$it") }.toTypedArray())
         world.byId = { _, id -> id.toInt().let { listOf(world.entry(aniList = it, mal = it, shikimori = it)) } }
         (1L..20L).forEach { world.onList(2, it) }
-        auto.lineUpLibrary()
-        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.scan.start()
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.size shouldBe 120
         world.reads.groupingBy { it }.eachCount() shouldBe mapOf(1L to 40, 2L to 40, 4L to 40)
     }

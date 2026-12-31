@@ -166,13 +166,13 @@ import neiro.story.seriesStart
 import neiro.story.text
 import neiro.track.Adding
 import neiro.track.AutoTracking
-import neiro.track.LibraryRun
 import neiro.track.ListStatus
 import neiro.track.Lookup
 import neiro.track.MatchList
 import neiro.track.MatchMangaBakaRow
-import neiro.track.RefreshMetadataRow
-import neiro.track.RefreshRun
+import neiro.track.ScanLibraryRow
+import neiro.track.ScanNews
+import neiro.track.ScanState
 import neiro.track.TrackInfoDialogHome
 import neiro.track.TrackLibraryRow
 import neiro.track.TrackPopup
@@ -348,15 +348,12 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
-    "history-matching" to { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } },
-    "history-matched" to { Tab(TopLevelRoute.History, Need.Matched(24, 38)) { History(message = null) } },
-    "history-matching-side" to {
-        AtSide { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } }
-    },
+    "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
+    "history-scan-waits" to { Tab(TopLevelRoute.History, scan(scanWaits)) { History(message = null) } },
+    "history-scanned" to { Tab(TopLevelRoute.History, scan(scanned)) { History(message = null) } },
+    "history-scanning-side" to { AtSide { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } } },
     "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
-    "history-refresh" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
-    "history-refreshing" to { Tab(TopLevelRoute.History, Need.Refreshing(12, 87)) { History(message = null) } },
-    "history-refreshed" to { Tab(TopLevelRoute.History, Need.Refreshed(31, 87)) { History(message = null) } },
+    "history-unlinked" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
     "queue" to { Queue(QueueStatus.Running) },
     "queue-waiting" to { Queue(QueueStatus.Waiting(QueueWait.WIFI)) },
     "queue-paused" to { Queue(QueueStatus.Paused, hasFailed = false) },
@@ -562,15 +559,19 @@ private fun Answered(content: Screen) = LoggedIn(listOf(1, 2)) {
     content()
 }
 
+private val scanning = ScanState.Running(31, 89)
+private val scanWaits = ScanState.Running(31, 89, ScanState.Wait.Connection)
+private val scanned = ScanState.Over(tracked = 24, ready = 0, toCheck = 12)
+
+private fun scan(state: ScanState) = Need.Scan(ScanNews(state, Shelf.library.first().libraryManga.manga.asMangaCover()))
+
 @Composable
 private fun TrackingRows() = Scaffold { padding ->
     Column(Modifier.padding(padding)) {
         TrackLibraryRow(mapOf(1L to "MyAnimeList", 2L to "AniList"), setOf(1, 2)) {}
-        RefreshMetadataRow(count = 87, run = null, {}, {})
-        RefreshMetadataRow(count = 87, RefreshRun(87, mapOf(1L to List(75) { it.toLong() })), {}, {})
-        MatchMangaBakaRow(isOn = true, LibraryRun(38, 12), matched = 8) {}
-        MatchMangaBakaRow(isOn = true, run = null, matched = 24) {}
-        MatchMangaBakaRow(isOn = false, run = null, matched = 24) {}
+        listOf(ScanState.None, scanning, scanWaits, scanned).forEach { ScanLibraryRow(it, untracked = 163, {}, {}) }
+        MatchMangaBakaRow(isOn = true, matched = 24) {}
+        MatchMangaBakaRow(isOn = false, matched = 24) {}
         TrackLibraryRow(mapOf(1L to "MyAnimeList"), emptySet()) {}
     }
 }

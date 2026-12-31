@@ -84,9 +84,10 @@ class TrackingAnswersTest {
     }
 
     @Test
-    fun `what the last version found and had in line is deleted, and nothing else`() {
+    fun `what the last version found and was at is deleted, and nothing else`() {
         fun kept(name: String) = store.getString(Preference.appStateKey(name), "")
-        val names = listOf("neiro_tracking_found", "neiro_auto_tracking_waiting", "neiro_tracking_waiting")
+        val names = listOf("neiro_tracking_matches", "neiro_tracking_library", "neiro_metadata_refresh") +
+            listOf("neiro_metadata_refresh_failed", "neiro_tracking_waiting")
         names.forEach { kept(it).set("{}") }
         TrackingAnswers.deleteOld(store)
         names.filter { kept(it).isSet() } shouldBe listOf("neiro_tracking_waiting")

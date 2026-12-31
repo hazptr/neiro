@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
@@ -46,6 +47,7 @@ import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
 import neiro.look.LinearProgressIndicator
 import neiro.look.Switch
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.SettingsPage
@@ -85,7 +87,7 @@ fun TrackingSettings(screen: SearchableSettings) {
     }
 }
 
-/** The two answers, first on the page once both are there, and what is to be fetched for the first. */
+/** The two answers, first on the page once both are there, and the scan of the library between them. */
 @Composable
 fun trackingPreferences(): Array<Preference> {
     val tracking = rememberTracking()
@@ -94,8 +96,8 @@ fun trackingPreferences(): Array<Preference> {
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_track_library)) {
             TrackLibraryRow(tracking.own)
         },
-        Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_refresh_metadata)) {
-            RefreshMetadataRow()
+        Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_scan_library)) {
+            ScanLibraryRow()
         },
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_match_mangabaka)) {
             MatchMangaBakaRow()
@@ -124,8 +126,8 @@ private fun TrackLibraryRow(own: List<Tracker>) {
     val trackedOn by graph.trackingAnswers.trackedOn.collectAsState(remember { graph.trackingAnswers.trackedOn() })
     TrackLibraryRow(own.associate { it.id to it.name }, trackedOn) { ticked ->
         val (on, off) = own.map { it.id }.filter { (it in ticked) != (it in trackedOn) }.partition { it in ticked }
-        if (off.isNotEmpty()) graph.autoTracking.trackLibrary(off, false)
-        if (on.isNotEmpty()) graph.autoTracking.trackLibrary(on, true)
+        if (off.isNotEmpty()) graph.libraryScan.trackLibrary(off, false)
+        if (on.isNotEmpty()) graph.libraryScan.trackLibrary(on, true)
     }
 }
 
@@ -150,38 +152,77 @@ internal fun TrackLibraryRow(names: Map<Long, String>, ticked: Set<Long>, onTick
 }
 
 @Composable
-private fun RefreshMetadataRow() {
+private fun ScanLibraryRow() {
     val context = LocalContext.current
-    val refresh = remember { context.metroGraph<AutoTrackingGraph>().metadataRefresh }
-    val run by refresh.run.collectAsState(null)
-    val count by refresh.count.collectAsState(0)
-    RefreshMetadataRow(count, run, refresh::start, refresh::cancel)
+    val graph = remember { context.metroGraph<AutoTrackingGraph>() }
+    val scan = graph.libraryScan
+    val state by scan.state.collectAsState(null)
+    val count by graph.untracked.count.collectAsState(null)
+    ScanLibraryRow(state, count, scan::start, scan::cancel)
 }
 
-/** Has the details of [count] series fetched, or says how far that is: the [run]. Nothing while there are none. */
+/**
+ * Has the library scanned, and says how that stands: the [state], or before the first that [untracked] series are on no
+ * tracker. Both are null until they are known.
+ */
 @Composable
-internal fun RefreshMetadataRow(count: Int, run: RefreshRun?, onStart: () -> Unit, onCancel: () -> Unit) {
-    if (run == null && count == 0) return
+internal fun ScanLibraryRow(state: ScanState?, untracked: Int?, onStart: () -> Unit, onCancel: () -> Unit) {
+    val running = state as? ScanState.Running
+    val words = when (state) {
+        is ScanState.Running -> {
+            val count = stringResource(MR.strings.neiro_track_progress, state.done, state.total)
+            if (state.waitsFor == null) count else listOf(scanWords(state), count).dotted()
+        }
+
+        is ScanState.Over -> scanWords(state, tracked = MR.strings.neiro_scan_tracked_count)
+
+        ScanState.None -> when (untracked) {
+            null -> " "
+            0 -> null
+            else -> stringResource(MR.strings.neiro_scan_untracked, untracked)
+        }
+
+        // Its room, for the moment until it is known
+        null -> " "
+    }
     BasePreferenceWidget(
-        title = stringResource(MR.strings.neiro_refresh_metadata),
-        subcomponent = {
-            if (run != null) {
-                Does(stringResource(MR.strings.neiro_track_progress, run.done, run.total), run.done, run.total)
-            } else {
-                Does(pluralStringResource(MR.plurals.neiro_tracking_unlinked, count, count))
-            }
+        title = stringResource(MR.strings.neiro_scan_library),
+        subcomponent = words?.let {
+            { Does(it, running?.done, running?.total ?: 0, isStill = running?.waitsFor != null) }
         },
-        onClick = onStart.takeIf { run == null },
-        widget = run?.let {
-            {
-                // Its words end where the other rows do
-                TextButton(onClick = onCancel, modifier = Modifier.offset(x = 12.dp)) {
-                    Text(stringResource(MR.strings.action_cancel))
-                }
+        onClick = onStart.takeIf { state != null && running == null },
+        widget = {
+            // Its words end where the other rows do
+            TextButton(
+                onClick = if (running == null) onStart else onCancel,
+                modifier = Modifier.offset(x = 12.dp),
+                enabled = state != null,
+            ) {
+                val answer = if (running == null) MR.strings.neiro_scan_start else MR.strings.action_cancel
+                Text(stringResource(answer))
             }
         },
     )
 }
+
+/** What a scan does, or what came of it with so many [tracked], without how far it is. */
+@Composable
+internal fun scanWords(state: ScanState, tracked: StringResource = MR.strings.neiro_scan_tracked): String =
+    when (state) {
+        ScanState.None -> ""
+
+        is ScanState.Running -> when (val wait = state.waitsFor) {
+            null -> stringResource(MR.strings.neiro_scan_running)
+            ScanState.Wait.Connection -> stringResource(MR.strings.neiro_scan_waits_connection)
+            is ScanState.Wait.Site -> stringResource(MR.strings.neiro_scan_waits, wait.name)
+        }
+
+        is ScanState.Over -> listOfNotNull(
+            state.tracked.takeIf { it > 0 }?.let { stringResource(tracked, it) },
+            state.ready.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_scan_ready, it) },
+            state.toCheck.takeIf { it > 0 }?.let { stringResource(MR.strings.neiro_scan_to_check, it) },
+        ).ifEmpty { listOf(stringResource(MR.strings.neiro_scan_nothing)) }.dotted()
+    }
 
 @Composable
 private fun MatchMangaBakaRow() {
@@ -189,18 +230,15 @@ private fun MatchMangaBakaRow() {
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
     val answers = graph.trackingAnswers
     val matches by answers.matches.collectAsState(remember { answers.matchesWithMangaBaka() })
-    val run by graph.autoTracking.libraryRun.collectAsState(null)
     val matched by graph.matchedLinks.count.collectAsState(null)
-    MatchMangaBakaRow(matches == true, run?.takeUnless { it.isOver }, matched, graph.autoTracking::matchWithMangaBaka)
+    MatchMangaBakaRow(matches == true, matched, graph.libraryScan::matchWithMangaBaka)
 }
 
-/** Whether MangaBaka may be asked, and under it what it does: the [run], else how many series it found ([matched]), if known. */
+/** Whether MangaBaka may be asked, and under it how many series it found ([matched]), if known. */
 @Composable
-internal fun MatchMangaBakaRow(isOn: Boolean, run: LibraryRun?, matched: Int?, onChange: (Boolean) -> Unit) {
+internal fun MatchMangaBakaRow(isOn: Boolean, matched: Int?, onChange: (Boolean) -> Unit) {
     val does = when {
-        !isOn || (matched == 0 && run == null) -> null
-
-        run != null -> stringResource(MR.strings.neiro_track_progress, run.done, run.total)
+        !isOn || matched == 0 -> null
 
         // Its room, for the moment until it is known
         matched == null -> " "
@@ -213,21 +251,22 @@ internal fun MatchMangaBakaRow(isOn: Boolean, run: LibraryRun?, matched: Int?, o
             toggleableState = ToggleableState(isOn)
         },
         title = stringResource(MR.strings.neiro_match_mangabaka),
-        subcomponent = does?.let { { Does(it, run?.done, run?.total ?: 0) } },
+        subcomponent = does?.let { { Does(it) } },
         icon = { MangaBakaFace(40.dp) },
         onClick = { onChange(!isOn) },
         widget = { Switch(isOn, onCheckedChange = null, Modifier.padding(start = TrailingWidgetBuffer)) },
     )
 }
 
-/** What a row does, under its title, with a line for how much is [done] of [total]. */
+/** What a row does, under its title, with a line for how much is [done] of [total], [isStill] while that waits. */
 @Composable
-private fun Does(text: String, done: Int? = null, total: Int = 0) {
+private fun Does(text: String, done: Int? = null, total: Int = 0, isStill: Boolean = false) {
     val sides = Modifier.padding(horizontal = PrefsHorizontalPadding)
     Text(text, sides.secondaryItemAlpha(), style = MaterialTheme.typography.bodySmall)
     if (done == null) return
     LinearProgressIndicator(
-        { done / total.toFloat() },
+        { done / total.coerceAtLeast(1).toFloat() },
         sides.padding(top = 8.dp).fillMaxWidth().clearAndSetSemantics {},
+        isStill = isStill,
     )
 }

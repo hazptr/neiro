@@ -123,6 +123,7 @@ class AutoTrackingTest {
                 true
             }
         },
+        store = mockk(relaxed = true),
         preferenceStore = store,
     )
 

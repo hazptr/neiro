@@ -205,9 +205,8 @@ class SeriesTracking internal constructor(
             return Basis.Named(byIds.map { it.id }, named.map { it.id })
         }
         val ids = trackers.mapValues { it.value.id }
-        val isAsked = app.finder.asksCatalog && app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
-        if (isAsked) return Basis.NotFound
-        if (app.finder.isQuiet(manga) || NO_MATCH in asked(manga)) return Basis.Plain
+        if (app.finder.isKnownById(manga)) return Basis.NotFound
+        if (app.finder.isQuiet(manga) || app.titles.isGivenUp(manga)) return Basis.Plain
         val mayOpen = !app.finder.isLeftOut(manga) && app.finder.open(manga).isNotEmpty()
         return Basis.Unnamed(manga.title, ids, mayOpen)
     }
@@ -304,7 +303,7 @@ class SeriesTracking internal constructor(
 
             // With another of its name it may not be this one
             1 -> {
-                val opens = basis.mayOpen && found.size == 1 && asked(manga).isEmpty()
+                val opens = basis.mayOpen && found.size == 1 && app.titles.asked(manga).isEmpty()
                 Lookup.One(on.keys.single(), on.values.single(), opens)
             }
 
@@ -412,7 +411,7 @@ class SeriesTracking internal constructor(
     }
 
     /** None of these: it is neither asked about nor looked for by itself again. */
-    fun noneOfThese() = act { setAsked(it, NO_MATCH) }
+    fun noneOfThese() = act { setAsked(it, TitleLookup.NO_MATCH) }
 
     fun undo() = act { app.auto.undo(it) }
 
@@ -469,19 +468,14 @@ class SeriesTracking internal constructor(
     }
 
     /** What the user was asked about [manga]: anything means that the popup, or the tray before it, was there. */
-    private fun asked(manga: Manga): Set<String> = app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-        ?.let(SeriesSettingsImport::decodeSet)
-        .orEmpty()
-
     private fun setAsked(manga: Manga, what: String = SHOWN_ONCE) = app.settings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKING_ASKED,
-        SeriesSettingsImport.encodeSet(asked(manga) + what),
+        SeriesSettingsImport.encodeSet(app.titles.asked(manga) + what),
     )
 
     private companion object {
         const val SHOWN_ONCE = "shown"
-        const val NO_MATCH = "none"
 
         /** What takes no longer isn't said to be searched, and what is said stands for at least as long as [SHOWN]. */
         val QUICK = 500.milliseconds

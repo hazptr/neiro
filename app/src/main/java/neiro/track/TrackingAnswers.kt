@@ -90,12 +90,22 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
         fun hasOld(preferences: PreferenceStore): Boolean =
             preferences.oldStart().isSet() || preferences.oldMatch().isSet()
 
-        /** Deletes what 0.21.3.47 found for the page and had in line, both kept differently now. */
-        fun deleteOld(preferences: PreferenceStore) =
-            listOf("neiro_tracking_found", "neiro_auto_tracking_waiting").forEach {
-                val old = preferences.getString(Preference.appStateKey(it), "")
-                if (old.isSet()) old.delete()
-            }
+        /** Deletes what earlier versions found for the page, had in line or were at, all kept differently now. */
+        fun deleteOld(preferences: PreferenceStore) = OLD.forEach {
+            val old = preferences.getString(Preference.appStateKey(it), "")
+            if (old.isSet()) old.delete()
+        }
+
+        private val OLD = listOf(
+            // Until 0.21.3.47
+            "neiro_tracking_found",
+            "neiro_auto_tracking_waiting",
+            // Until 0.21.3.49
+            "neiro_tracking_matches",
+            "neiro_tracking_library",
+            "neiro_metadata_refresh",
+            "neiro_metadata_refresh_failed",
+        )
 
         private fun PreferenceStore.oldStart() = getString("pref_neiro_start_tracking", "")
         private fun PreferenceStore.oldMatch() = getBoolean("pref_neiro_match_trackers", false)

@@ -11,8 +11,8 @@ import neiro.home.HomePreferences
 import neiro.look.Look
 import neiro.look.LookPreferences
 import neiro.series.FakeSharedPreferences
-import neiro.track.LibraryRun
-import neiro.track.RefreshRun
+import neiro.track.ScanNews
+import neiro.track.ScanState
 import neiro.updates.RunningUpdate
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -202,29 +202,15 @@ class SetupTest {
     }
 
     @Test
-    fun `MangaBaka's way through the library is said over the tabs, what is to be asked only on Home`() {
-        val facts = NeedFacts(matching = LibraryRun(total = 38, done = 12, matched = 8), asksTracking = true)
-        needs(facts) shouldBe listOf(Need.Matching(12, 38), Need.Tracking)
-        needs(facts).filter { it.isNow } shouldBe listOf(Need.Matching(12, 38))
-        val over = needs(NeedFacts(matching = LibraryRun(total = 38, done = 38, matched = 24)))
-        over shouldBe listOf(Need.Matched(24, 38))
-        over.single().isNow shouldBe true
-    }
-
-    @Test
-    fun `a refresh is recommended after all else, and what came of one is said before the library run`() {
-        val facts = NeedFacts(unlinked = 87, matching = LibraryRun(total = 38, done = 12))
-        needs(facts) shouldBe listOf(Need.Matching(12, 38), Need.Unlinked(87))
-        needs(facts).last().isNow shouldBe false
+    fun `a scan is said over the tabs until its end was seen, what is to be asked only on Home`() {
+        val runs = ScanNews(ScanState.Running(31, 89), cover = null)
+        needs(NeedFacts(scan = runs, asksTracking = true)) shouldBe listOf(Need.Scan(runs), Need.Tracking)
+        val over = ScanNews(ScanState.Over(tracked = 24, ready = 0, toCheck = 12), cover = null)
+        val facts = NeedFacts(scan = over, unlinked = 87)
+        needs(facts) shouldBe listOf(Need.Scan(over), Need.Unlinked(87))
+        needs(facts).map { it.isNow } shouldBe listOf(true, false)
         // One question at a time
         needs(NeedFacts(unlinked = 87, asksTracking = true)) shouldBe listOf(Need.Tracking)
-
-        val run = RefreshRun(total = 87, left = mapOf(1L to List(75) { it.toLong() }), found = 5)
-        needs(facts.copy(refreshing = run, unlinked = 0)) shouldBe
-            listOf(Need.Refreshing(12, 87), Need.Matching(12, 38))
-        val over = RefreshRun(total = 87, found = 31)
-        needs(facts.copy(refreshing = over, unlinked = 0)) shouldBe
-            listOf(Need.Refreshed(31, 87), Need.Matching(12, 38))
     }
 
     @Test

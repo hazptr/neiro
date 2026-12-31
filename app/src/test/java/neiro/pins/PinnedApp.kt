@@ -105,6 +105,7 @@ import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
 import neiro.track.MatchedLinks
+import neiro.track.ScanStore
 import neiro.track.TrackFinder
 import neiro.track.TrackingAnswers
 import neiro.undo.ReadMarks
@@ -357,6 +358,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
             said = said,
             matched = matched,
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
+            store = ScanStore(data.db),
             preferenceStore = store,
         )
 

@@ -19,14 +19,21 @@ import io.mockk.mockkStatic
 import io.mockk.runs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.data.db.NeiroDb
+import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
+import neiro.network.networkChanges
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -37,6 +44,7 @@ import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
@@ -44,16 +52,19 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.net.UnknownHostException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 
 /**
  * Everything around tracking, in memory: the library, the links, three trackers with the user's lists, and MangaBaka.
- * Nothing here reaches a site. The app's own work runs on [dispatcher]. Links are made when [work] is called.
+ * Nothing here reaches a site. The app's own work runs on [dispatcher]. Links are made when [work] or [scanned] is called.
+ * The app's tables have the series and links too, for what asks those.
  */
 class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     val appScope = CoroutineScope(dispatcher)
+    private val base = TestDatabase(Dispatchers.Unconfined)
 
     val series = MutableStateFlow<Map<Long, Manga>>(emptyMap())
     val links = MutableStateFlow<List<Track>>(emptyList())
@@ -198,12 +209,14 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
             val id = firstArg<Long>()
             links.map { all -> all.filter { it.mangaId == id } }
         }
-        coEvery { upsert(any()) } answers {
+        coEvery { upsert(any()) } coAnswers {
             val new = firstArg<Track>()
             links.value = links.value.filterNot { it.mangaId == new.mangaId && it.trackerId == new.trackerId } + new
+            storeLinks()
         }
-        coEvery { delete(any(), any()) } answers {
+        coEvery { delete(any(), any()) } coAnswers {
             links.value = links.value.filterNot { it.mangaId == firstArg<Long>() && it.trackerId == secondArg<Long>() }
+            storeLinks()
         }
     }
     val settings = mockk<SeriesSettings> {
@@ -240,8 +253,22 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
     private val context = mockk<Context>()
 
+    /** What sources say to a series, by its id: the ids they name, none, or an error. */
+    var bySource: suspend (Long) -> Map<MangaTracker, String> = { throw IOException() }
+    val sourcesAsked = ArrayList<Long>()
+
     private val updateFromRemote = mockk<UpdateMangaFromRemote> {
-        coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } returns Result.failure(IOException())
+        coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } coAnswers {
+            val manga = firstArg<Manga>()
+            sourcesAsked += manga.id
+            try {
+                val ids = bySource(manga.id)
+                if (ids.isEmpty()) SourceAsked(base.db).add(manga.id) else has(manga.copy(trackers = ids))
+                Result.success(RemoteMangaUpdate(manga, emptyList()))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
     }
 
     private val listEntry = ListEntry(repository, getChapters, mockk { coEvery { await(any()) } returns emptyList() })
@@ -249,6 +276,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val finder = TrackFinder(repository, trackerManager, settings, getIncognito, catalog, said, getLibrary, store)
     val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
     val trackPreferences = TrackPreferences(store)
+    val scans = ScanStore(base.db)
     val auto = AutoTracking(
         context = context,
         appScope = appScope,
@@ -259,13 +287,17 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         said = said,
         matched = matched,
         listEntry = listEntry,
+        store = scans,
         preferenceStore = store,
     )
     private val sourceAsked = mockk<SourceAsked> {
         coEvery { isAsked(any()) } returns false
         coEvery { isKnown(any()) } returns true
     }
-    val titles = TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, appScope, store)
+    val titles =
+        TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, settings, base.db, appScope)
+    private val sourceManager = mockk<SourceManager> { coEvery { this@mockk.get(any()) } returns mockk() }
+    val untracked = mockk<Untracked>(relaxed = true)
     val app = SeriesTrackings(
         context = context,
         getManga = getManga,
@@ -285,8 +317,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         appScope = appScope,
     )
 
-    /** Whether there is work for the worker, and whether it runs. */
+    /** Whether there is work for the worker, and whether it runs; and the same for a scan's. */
     var isWorkWaiting = false
+    var isScanWaiting = false
     val isRunning = MutableStateFlow(false)
 
     init {
@@ -294,12 +327,41 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         mockkObject(AutoTrackingWorker.Companion)
         every { AutoTrackingWorker.start(any()) } answers { isWorkWaiting = true }
         every { AutoTrackingWorker.isRunning(any()) } returns isRunning
-        mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
+        mockkObject(ScanWorker.Companion)
+        every { ScanWorker.start(any()) } answers { isScanWaiting = true }
+        every { ScanWorker.goOn(any()) } answers { isScanWaiting = true }
+        every { ScanWorker.cancel(any()) } answers { isScanWaiting = false }
+        mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt", "neiro.network.NetworkChangesKt")
+        every { context.networkChanges() } returns emptyFlow()
         every { context.isOnline() } answers { isOnline }
         every { context.connectivityManager } returns mockk { every { activeNetwork } answers { network } }
     }
 
+    /** Made last, as it looks at once whether one is to go on. */
+    var scan = scan()
+        private set
+
+    private fun scan() = LibraryScan(
+        context = context,
+        appScope = appScope,
+        getManga = getManga,
+        said = said,
+        finder = finder,
+        sources = ScanSources(base.db, sourceManager, getManga, finder, SourceAsked(base.db), updateFromRemote),
+        titles = titles,
+        auto = auto,
+        store = scans,
+        untracked = untracked,
+        preferenceStore = store,
+    )
+
+    /** The app was closed and is opened again. */
+    fun reopen() {
+        scan = scan()
+    }
+
     override fun close() {
+        base.close()
         HiddenSeries.reset()
     }
 
@@ -317,6 +379,37 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     fun has(vararg manga: Manga) {
         series.value += manga.associateBy { it.id }
+        runBlocking { base.db.transaction { manga.forEach { putInTable(it) } } }
+    }
+
+    private suspend fun putInTable(manga: Manga) {
+        base.exec("DELETE FROM manga WHERE id = ? AND source_id != ?", manga.id, manga.source)
+        if (base.column("SELECT id FROM manga WHERE id = ${manga.id}").isEmpty()) {
+            base.manga(manga.id, manga.url, manga.source)
+        }
+        base.exec(
+            "UPDATE manga SET remote_title = ?, remote_trackers = ?, user_favorite_at = ? WHERE id = ?",
+            manga.title,
+            Json.encodeToString(manga.trackers.mapKeys { it.key.key }),
+            manga.favoriteAt?.toEpochMilliseconds(),
+            manga.id,
+        )
+    }
+
+    /** Has the app's table say what [links] does, also where a test set those. */
+    suspend fun storeLinks() = base.db.transaction {
+        base.exec("DELETE FROM manga_track")
+        links.value.forEach {
+            base.exec(
+                """
+                INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
+                    total_chapters, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
+                """,
+                it.mangaId,
+                it.trackerId,
+                it.remoteId,
+            )
+        }
     }
 
     /** An entry of MangaBaka's. */
@@ -342,6 +435,18 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     suspend fun work(): AutoTracking.Outcome {
         isWorkWaiting = false
         return auto.run()
+    }
+
+    /** Goes on with the scan. */
+    suspend fun scanned(longest: Duration = 1.minutes): AutoTracking.Outcome {
+        isScanWaiting = false
+        return scan.run(longest, pace = Duration.ZERO)
+    }
+
+    /** Scans the library, from start to end. */
+    suspend fun scanAll(): AutoTracking.Outcome {
+        scan.start()
+        return scanned()
     }
 
     private companion object {

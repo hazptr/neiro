@@ -100,6 +100,9 @@ class NeiroSchemaTest {
             "neiro_update_result",
             "neiro_update_last",
             "neiro_source_asked",
+            "neiro_title_match",
+            "neiro_scan_series",
+            "neiro_scan_tracker",
             "neiro_home_page",
             "neiro_read_series",
             "neiro_read_sitting",
@@ -213,7 +216,7 @@ class NeiroSchemaTest {
                     .split("; ")
             }
         // Each trigger counts the change, then makes it
-        bodies.size shouldBe 44
+        bodies.size shouldBe 50
         bodies.forEach { body ->
             val plan = t.rows("EXPLAIN QUERY PLAN $body", 4).map { it[3] }
             plan.filter { it!!.startsWith("SCAN neiro_") } shouldBe emptyList()
@@ -299,12 +302,15 @@ class NeiroSchemaTest {
                 "neiro_read_sitting",
                 "neiro_related_section",
                 "neiro_related_title",
+                "neiro_scan_series",
+                "neiro_scan_tracker",
                 "neiro_series_setting",
                 "neiro_source_asked",
                 "neiro_source_migrator",
                 "neiro_t_child",
                 "neiro_t_keyed",
                 "neiro_t_series",
+                "neiro_title_match",
                 "neiro_update_last",
                 "neiro_update_result",
                 "neiro_update_run",
@@ -558,7 +564,10 @@ class NeiroSchemaTest {
         t.column("SELECT name FROM pragma_table_info('neiro_t_cache') ORDER BY cid") shouldBe listOf("manga_id", "w")
         migratedFrom shouldBe listOf(1)
         t.rows("SELECT manga_id, w FROM neiro_t_kept", 2) shouldBe listOf(listOf("1", "moved"))
-        t.rows("SELECT name, version FROM neiro_schema WHERE name LIKE 'neiro_t_%' ORDER BY name", 2) shouldBe
+        t.rows(
+            "SELECT name, version FROM neiro_schema WHERE name IN ('neiro_t_cache', 'neiro_t_kept') ORDER BY name",
+            2,
+        ) shouldBe
             listOf(listOf("neiro_t_cache", "2"), listOf("neiro_t_kept", "2"))
         t.exec("DELETE FROM manga WHERE id = 1")
         t.rows("SELECT * FROM neiro_t_kept").shouldBeEmpty()
@@ -743,12 +752,15 @@ class NeiroSchemaTest {
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",
+            "neiro_scan_series__ref0",
+            "neiro_scan_tracker__ref0",
             "neiro_source_asked__ref0",
             "neiro_source_migrator__ref0",
             "neiro_t_chapter__ref0",
             "neiro_t_child__ref0",
             "neiro_t_child__ref1",
             "neiro_t_series__ref0",
+            "neiro_title_match__ref0",
             "neiro_update_last__ref0",
             "neiro_update_result__ref0",
             "neiro_update_result__ref1",

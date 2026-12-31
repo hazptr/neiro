@@ -1079,7 +1079,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   rule: any id the source names counts, its own for a tracker is the entry there, and `MangaBakaCatalog` has the others
   by it (`SameSeries` turns down what speaks against the source). `TrackFinder` also drops the source's ids once the
   user linked another entry than one of them. `AutoTracking` links in `AutoTrackingWorker`: what was picked, what the
-  user had tracked by its ids, after a yes the started series of the library (`LibraryRun`), and later ones once read
+  user had tracked by its ids, and later ones of a library that is tracked, once read
   or once an update brings an id their source didn't name before (`PreviewSourceHooks`)
   (`failed` has those it couldn't). `MatchedLinks` marks the links MangaBaka gave the id of. It never goes through
   `Tracker.register`: Mihon's `bind` sets an entry on the user's list to Reading. `ListEntry` asks `Tracker.listed`
@@ -1124,26 +1124,28 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Remove tracking or unlinking the last one; "public" after Track privately, for all without private entries, also those he
   logs in to later), what was asked about it (`TRACKING_ASKED`), the score he picked (`TRACKING_SCORE`) and the matched links
   (`TRACKERS_MATCHED`, as "tracker:entry").
-- **Refresh metadata:** `neiro.track.MetadataRefresh`, run by `MetadataRefreshWorker`, only after the user's tap. It has
-  Mihon's `UpdateMangaFromRemote` fetch the details of each series Track automatically would follow but for an id, once for each,
-  with `updateDetails` as Mihon's own refresh, so titles and custom covers stay by Mihon's rules. `series()` is the
-  one rule for the line, the settings row and what is fetched: one query for the started series without ids whose source
-  named one for any series in the database, less those of `neiro_source_asked`. That table (`SourceAsked`, not in backups)
-  has the series whose details came without an id from a source that named one for another; `PreviewSourceHooks` writes it
-  after each fetch, so neither a library update, the series' page (`TitleLookup.askSource`) nor this has them asked again.
-  Those fetched before their source named its first id aren't in it, and are asked once more.
-  `MigratorStore.move` takes out a series that gets another source. A page asks a source that never named an id once
-  until the app is closed. How far it is, is a `RefreshRun` in a `Held`; one whose
-  work is gone starts again once the app is opened. A source that answers 429 or fails three times in a row is dropped from
-  the run; its series stay in the settings row, and those that failed are asked last the next time. What was found goes to
-  `AutoTracking.lineUpNew` before the work ends, as at the end of `UpdateRuns.track`. The line is
-  `Need.Unlinked` (Home and Library, `NeiroHome`), then `Refreshing` and `Refreshed`. The query names `manga`, `chapter`
-  and `manga_track` columns: check it when a Mihon migration renames any.
+- **Scan library:** `neiro.track.LibraryScan`, run by `ScanWorker`, after the user's tap or his yes to tracking the library
+  or to MangaBaka. It goes through the started series that can go on a tracker they aren't on, in three steps: `ScanSources`
+  has their sources name ids, `AutoTracking.follow` follows ids, and `TitleLookup` has MangaBaka look for the rest by title.
+  Which series those are is settled when it begins, so its total never grows. A match by title is only to be checked,
+  and without a tick an id only makes a series ready.
+  - `ScanStore` has where each series is (`neiro_scan_series`) and what was linked by itself (`neiro_scan_tracker`, for 30
+    days, 500 series), also outside a scan; not in backups. A scan goes on from there once the app is opened. The queries
+    name columns of `manga` and `manga_track`: check them when a Mihon migration renames any (`ScanStoreTest`).
+  - `AutoTracking.undoTracked` gives an entry the status and chapter it had, or takes a new one off the list again.
+  - `ScanSources` has Mihon's `UpdateMangaFromRemote` fetch the details, with `updateDetails` as Mihon's own refresh, so titles
+    and custom covers stay by Mihon's rules. A source that never named an id is asked for one series. A 429 or three failures
+    in a row leave the source alone. `neiro_source_asked` (`SourceAsked`, not in backups) has the series whose details came
+    without an id from a source that named one for another; `PreviewSourceHooks` writes it after each fetch, so neither a
+    library update, the series' page (`TitleLookup.askSource`) nor a scan has them asked again. `MigratorStore.move` takes out
+    a series that gets another source.
+  - What MangaBaka answered to a title is in `neiro_title_match` for 30 days, what it answered to an id in `TrackFinder`.
+  - The line over the tabs is `Need.Unlinked` (`Untracked`, until answered once), then `Need.Scan`.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in
   `SettingsTrackingScreen` (a copy of `SearchableSettings.Content`, to compare after a merge, with Continue at its foot and
   its own Back while something is to be asked), and one line first in its list, `trackingPreferences()`, the two
-  answers and Refresh metadata.
-  The questions are `TrackingQuestions.kt`, on setup's page. The library's run and "Tracking, Set up" are `Need`s
+  answers and Scan library.
+  The questions are `TrackingQuestions.kt`, on setup's page. A scan and "Tracking, Set up" are `Need`s
   (`neiro.setup.Needs`), said over the tabs.
 - **Tracking on the series page:** `neiro.track.SeriesTracking`, one for each page from `SeriesTrackings`, has all the
   page shows (`TrackState`) and does (Track, Undo, Remove tracking, one status or score for all trackers by
