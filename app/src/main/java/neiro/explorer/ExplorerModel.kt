@@ -69,6 +69,9 @@ data class ExplorerSeries(
     val status: ExplorerStatus,
     val chapters: List<ExplorerChapter>,
 ) {
+    /** What the list and its selection know it by: several series may have a row for one folder. */
+    val key: String get() = "${ref.source}/${ref.series}/${manga?.id ?: ""}"
+
     /** The known sizes added up. */
     val bytes: Long get() = chapters.sumOf { it.bytes.coerceAtLeast(0) }
 

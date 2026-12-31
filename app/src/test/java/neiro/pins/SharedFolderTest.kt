@@ -1,0 +1,154 @@
+package neiro.pins
+
+import io.kotest.matchers.shouldBe
+import neiro.explorer.ExplorerModel
+import neiro.explorer.ExplorerSelection
+import neiro.explorer.ExplorerSeries
+import neiro.explorer.ExplorerStatus
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+
+/** Series of one title at one source, whose downloads are in one folder: what Manage downloads shows and takes of each. */
+@ExtendWith(PinnedApp.Phone::class)
+class SharedFolderTest {
+
+    /** Two in the library with a download each. */
+    private suspend fun PinnedApp.prepare() {
+        source(OLD_SOURCE, "Northwind")
+        source(NEW_SOURCE, "Moonrise")
+        series(OLD, OLD_SOURCE)
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(22, NEW, 2)
+        now.download(11)
+        now.download(22)
+        now.index.rebuild()
+    }
+
+    private suspend fun PinnedApp.load(vararg hidden: Long): List<ExplorerSeries> {
+        now.explorer.scan() shouldBe true
+        return now.explorer.load(hidden.toSet())
+    }
+
+    private suspend fun PinnedApp.rows(vararg hidden: Long) =
+        load(*hidden).associate { row -> row.manga?.id to row.chapters.map { it.file } }
+
+    private suspend fun PinnedApp.browsed(id: Long) =
+        data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", id)
+
+    @Test
+    fun `each has its own row`() = pinned {
+        prepare()
+        rows() shouldBe mapOf(OLD to listOf("Chapter 1"), NEW to listOf("Chapter 2"))
+        val rows = load()
+        rows.map { it.key }.toSet().size shouldBe 2
+        rows.all { it.sizeKnown && it.status == ExplorerStatus.NONE } shouldBe true
+    }
+
+    @Test
+    fun `the row of a hidden one isn't shown, nor what may be its`() = pinned {
+        prepare()
+        rows(OLD) shouldBe mapOf(NEW to listOf("Chapter 2"))
+        rows(NEW) shouldBe mapOf(OLD to listOf("Chapter 1"))
+        rows(OLD, NEW) shouldBe emptyMap()
+        chapter(23, NEW, 7)
+        chapter(24, NEW, 7)
+        downloaded(OLD_FOLDER, "Notes", "Chapter 7")
+        now.index.rebuild()
+        rows(NEW) shouldBe mapOf(OLD to listOf("Chapter 1"))
+        rows() shouldBe mapOf(
+            OLD to listOf("Chapter 1"),
+            NEW to listOf("Chapter 2", "Chapter 7"),
+            null to listOf("Notes"),
+        )
+    }
+
+    @Test
+    fun `an unclear one is told whose chapters have a file, in either row`() = pinned {
+        prepare()
+        chapter(12, OLD, 7)
+        chapter(23, NEW, 7)
+        downloaded(OLD_FOLDER, "Chapter 7")
+        now.index.rebuild()
+        now.download(23)
+        val (series, file) = ExplorerModel.unclear(load()).single()
+        now.explorer.choices(series, file, emptySet()).map { it.chapter.id to it.isDownloaded }.toMap() shouldBe
+            mapOf(12L to false, 23L to true)
+        now.explorer.choices(series, file, setOf(NEW)).map { it.chapter.id } shouldBe listOf(12L)
+    }
+
+    @Test
+    fun `Delete takes its row's files`() = pinned {
+        prepare()
+        now.explorer.delete(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2")
+        now.downloaded(NEW) shouldBe setOf(22L)
+    }
+
+    @Test
+    fun `Delete of both takes the folder`() = pinned {
+        prepare()
+        now.explorer.delete(load().map { ExplorerSelection(it) })
+        storage.dir("/Northwind (EN)") shouldBe null
+    }
+
+    @Test
+    fun `Delete leaves a file that was another's by then`() = pinned {
+        prepare()
+        chapter(12, OLD, 7)
+        chapter(23, NEW, 7)
+        downloaded(OLD_FOLDER, "Chapter 7")
+        now.index.rebuild()
+        val old = load().single { it.manga?.id == OLD }
+        val (series, file) = ExplorerModel.unclear(load()).single()
+        now.explorer.give(series, file, now.explorer.choices(series, file, emptySet()).single { it.manga.id == NEW })
+        now.downloaded(NEW) shouldBe setOf(22L, 23L)
+        now.explorer.delete(listOf(ExplorerSelection(old)))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+    }
+
+    @Test
+    fun `Move to takes its row's files`() = pinned {
+        prepare()
+        series(3, NEW_SOURCE, title = "Lantern Bay")
+        chapter(31, 3, 1)
+        now.explorer.moveTo(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })), now.manga(3))
+        now.index.rebuild()
+        now.downloaded(3) shouldBe setOf(31L)
+        now.downloaded(NEW) shouldBe setOf(22L)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2")
+    }
+
+    @Test
+    fun `Move to works from one to the other`() = pinned {
+        prepare()
+        chapter(21, NEW, 1)
+        now.explorer.moveTo(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })), now.manga(NEW))
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe emptySet()
+        now.downloaded(NEW) shouldBe setOf(21L, 22L)
+    }
+
+    @Test
+    fun `Delete all on the series page spares what a browsed one may have from before`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(22, NEW, 2)
+        browsed(NEW)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
+        now.index.rebuild()
+        rows() shouldBe mapOf(OLD to listOf("Chapter 1"), null to listOf("Chapter 2"))
+        now.deleteAllFromSeries(OLD)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2")
+    }
+
+    @Test
+    fun `a browsed one's download has a row of its own`() = pinned {
+        prepare()
+        browsed(NEW)
+        load().associate { it.manga?.id to it.status } shouldBe
+            mapOf(OLD to ExplorerStatus.NONE, NEW to ExplorerStatus.NOT_IN_LIBRARY)
+    }
+}

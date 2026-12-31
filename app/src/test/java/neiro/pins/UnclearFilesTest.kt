@@ -120,13 +120,64 @@ class UnclearFilesTest {
     }
 
     @Test
-    fun `the last chapter it may be is asked about all the same, without any it is a plain file`() = pinned {
+    fun `the last chapter it may be is asked about all the same, without any all without a file are`() = pinned {
         prepare()
         now.refresh(OLD, listOf(now.chapter(11), now.chapter(13)))
         choices() shouldBe listOf(11L to false)
         now.refresh(OLD, listOf(now.chapter(11).copy(name = "Prologue"), now.chapter(13)))
+        choices() shouldBe listOf(11L to false)
+    }
+
+    @Test
+    fun `it can still be answered once its chapters have other names`() = pinned {
+        prepare()
+        now.refresh(
+            OLD,
+            listOf(11L, 12L).map { now.chapter(it).copy(name = "Chapter 1: Title $it") } + now.chapter(13),
+        )
+        choices() shouldBe listOf(11L to false, 12L to false)
+        val (series, file) = unclear().single()
+        now.explorer.give(series, file, now.explorer.choices(series, file, emptySet()).last())
+        now.downloaded(OLD) shouldBe setOf(12L, 13L)
         unclear() shouldBe emptyList()
-        load().single().chapters.single { it.file == "Chapter 1" }.unclear shouldBe null
+    }
+
+    /** Two called "Extra", 5 unread and 9 read, with one file, and a chapter 3. */
+    private suspend fun PinnedApp.extras() {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        chapter(11, OLD, 5) { copy(name = "Extra") }
+        chapter(12, OLD, 9) { copy(name = "Extra", read = true) }
+        chapter(13, OLD, 3)
+        downloaded(OLD_FOLDER, "Extra")
+        now.index.rebuild()
+    }
+
+    @Test
+    fun `chapters that share it keep their own marks when they get new addresses`() = pinned {
+        extras()
+        val list = now.chaptersOf(OLD).map { it.copy(id = -1, url = "/new${it.id}", read = false) }
+        now.refresh(OLD, list)
+        now.chaptersOf(OLD).filter { it.read }.map { it.url } shouldBe listOf("/new12")
+    }
+
+    @Test
+    fun `chapters that share it keep their own marks when the source leaves them out once`() = pinned {
+        extras()
+        val all = now.chaptersOf(OLD)
+        now.refresh(OLD, listOf(now.chapter(13)))
+        now.refresh(OLD, all)
+        now.chaptersOf(OLD).filter { it.read }.map { it.url } shouldBe listOf("/c12")
+    }
+
+    @Test
+    fun `chapters that share it keep their own marks while the downloads can't be listed`() = pinned {
+        extras()
+        storage.failList[""] = 1000
+        now.index.rebuild()
+        now.refresh(OLD, listOf(now.chapter(13)))
+        now.chaptersOf(OLD).map { it.id }.toSet() shouldBe setOf(11L, 12L, 13L)
+        now.chaptersOf(OLD).filter { it.read }.map { it.id } shouldBe listOf(12L)
     }
 
     @Test

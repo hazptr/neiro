@@ -59,7 +59,6 @@ import mihon.icons.materialsymbols.rounded.DriveFileMove
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.SelectAll
-import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
 import neiro.look.AlertDialog
@@ -119,9 +118,6 @@ private fun size(bytes: Long, known: Boolean): String {
     return if (known) Formatter.formatShortFileSize(context, bytes) else "…"
 }
 
-/** A folder as the list and its saved selection name it. */
-private val FolderRef.key: String get() = "$source/$series"
-
 /** The series list: sort, status filters, selection and the verbs. */
 @Composable
 fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
@@ -133,7 +129,7 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     var only by rememberSaveable { mutableStateOf(route.mangaId) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
-    val busy = deleting.mapTo(HashSet()) { it.ref.key }
+    val busy = deleting.mapTo(HashSet()) { it.ref }
     val list = all
     val shown = list?.let { series ->
         ExplorerModel.sorted(
@@ -143,15 +139,15 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
         )
     }
     val selections = shown.orEmpty().filter {
-        it.ref.key in selected && it.ref.key !in busy
+        it.key in selected && it.ref !in busy
     }.map { ExplorerSelection(it) }
     // The filter chip keeps the series' name once its downloads have gone
     var onlyTitle by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(list, deleting) {
         // Not loaded yet: what a recreated screen had is kept
         if (list == null) return@LaunchedEffect
-        val present = list.mapTo(HashSet()) { it.ref.key }
-        selected = selected.filterTo(HashSet()) { it in present && it !in busy }
+        val present = list.filter { it.ref !in busy }.mapTo(HashSet()) { it.key }
+        selected = selected.filterTo(HashSet()) { it in present }
         statuses = ExplorerModel.activeStatuses(statuses, list)
         list.firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
     }
@@ -189,7 +185,8 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = shown.orEmpty().map { it.ref.key }.filterTo(HashSet()) { it !in busy }
+                                    selected = shown.orEmpty().filter { it.ref !in busy }
+                                        .mapTo(HashSet()) { it.key }
                                 },
                             ),
                         )
@@ -226,10 +223,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                     )
                 }
             }
-            items(shown, key = { it.ref.key }) { series ->
-                val key = series.ref.key
+            items(shown, key = { it.key }) { series ->
+                val key = series.key
                 val isSelected = key in selected
-                val isBusy = key in busy
+                val isBusy = series.ref in busy
                 Row(
                     modifier = Modifier.selectable(
                         enabled = !isBusy,
@@ -276,7 +273,8 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
     val series = all?.firstOrNull {
-        it.ref.source.equals(route.source, ignoreCase = true) && it.ref.series.equals(route.series, ignoreCase = true)
+        it.ref.source.equals(route.source, ignoreCase = true) &&
+            it.ref.series.equals(route.series, ignoreCase = true) && it.manga?.id == route.mangaId
     }
     val chapters = series?.let { ExplorerModel.sortedChapters(it.chapters, sort) }
     val busy = series?.let { s -> deleting.filter { it.ref == s.ref }.mapTo(HashSet()) { it.key } }.orEmpty()
