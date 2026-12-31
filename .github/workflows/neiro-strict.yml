@@ -37,18 +37,12 @@ jobs:
       - name: Boundaries
         run: scripts/check-boundaries
 
-      - name: The exceptions are all still there, and no more than before
+      - name: The exceptions are all still there, and new ones have a reason
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           git diff --exit-code -- scripts/boundaries.txt
-          # The lists of writers may grow
-          count() { grep -vE '^(chapters|files) ' | wc -l; }
-          git cat-file -e "$BEFORE:scripts/boundaries.txt" 2>/dev/null || exit 0
-          before=$(git show "$BEFORE:scripts/boundaries.txt" | count)
-          now=$(count < scripts/boundaries.txt)
-          echo "$before before, $now now"
-          [ "$now" -le "$before" ]
+          scripts/check-boundaries "$BEFORE"
 
       - name: Set up JDK
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
