@@ -73,15 +73,53 @@ class ListFieldTest {
     }
 
     @Test
-    fun `a link goes by its address, a fact by both its parts`() {
+    fun `a link goes by its address`() {
         val links = listOf(ExternalLink("Shop", "https://a.example"))
         val renamed = ListField.Links.change(ListEdit(), links[0], ExternalLink("Store", "https://a.example", "en"))
         ListField.Links.shown(links, renamed) shouldBe listOf(ExternalLink("Store", "https://a.example", "en"))
         ListField.Links.add(links, ListEdit(), listOf(ExternalLink("Half", ""))) shouldBe ListEdit()
+    }
 
-        val facts = listOf(ExtraInfo("Year", "2019"))
-        val out = ListField.Info.takeOut(facts, ListEdit(), facts[0])
-        ListField.Info.shown(facts, out) shouldBe emptyList()
-        ListField.Info.shown(listOf(ExtraInfo("Year", "2020")), out) shouldBe listOf(ExtraInfo("Year", "2020"))
+    private val info = ListField.Info
+    private fun facts(vararg values: String) = values.map { ExtraInfo("Chapters", it) }
+    private fun shown(edit: ListEdit<ExtraInfo>, vararg given: String) =
+        info.shown(facts(*given), edit).map { it.value }
+
+    @Test
+    fun `a fact taken out stays out when the source counts on`() {
+        val out = info.takeOut(facts("120"), ListEdit(), facts("120").single())
+        shown(out, "120") shouldBe emptyList()
+        shown(out, "121") shouldBe emptyList()
+        info.shown(listOf(ExtraInfo("Year", "2019")), out).size shouldBe 1
+        info.against(facts("121"), out) shouldBe out
+        val later = facts("121")
+        info.bringBack(later, out, later.single()) shouldBe ListEdit()
+        info.add(later, out, later) shouldBe ListEdit()
+        // An own one beside it counts
+        shown(info.add(later, out, facts("9")), "122") shouldBe listOf("9")
+    }
+
+    @Test
+    fun `of several facts of one name only the one meant is taken out`() {
+        val given = facts("1", "2")
+        val out = info.takeOut(given, ListEdit(), given[0])
+        shown(out, "1", "2") shouldBe listOf("2")
+        shown(out, "3", "2") shouldBe listOf("3", "2")
+        // Taken out while it was the only one: all are, and come back one by one
+        val name = info.takeOut(facts("1"), ListEdit(), given[0])
+        shown(name, "1", "2") shouldBe emptyList()
+        shown(info.bringBack(given, name, given[0]), "1", "2") shouldBe listOf("1")
+    }
+
+    @Test
+    fun `a changed fact stays in the place of the source's until that says the same`() {
+        for (to in listOf(ExtraInfo("Chapters", "130"), ExtraInfo("CHAPTERS", "120"))) {
+            val edit = info.against(facts("120"), info.change(ListEdit(), facts("120").single(), to))
+            info.shown(facts("120"), edit) shouldBe listOf(to)
+            info.shown(facts("121"), edit) shouldBe listOf(to)
+            info.shown(listOf(to), edit) shouldBe listOf(to)
+            info.against(listOf(to), edit) shouldBe ListEdit()
+            info.shown(listOf(to), info.takeOut(listOf(to), edit, to)) shouldBe emptyList()
+        }
     }
 }
