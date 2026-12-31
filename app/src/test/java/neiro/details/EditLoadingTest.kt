@@ -61,7 +61,14 @@ class EditLoadingTest {
             },
             look = look,
             find = { MatchList.Results.NoMatch },
-            pictures = LatePictures({ session }, ::change, look, coverNow = { error("Closed") }, store = { _, _ -> }),
+            pictures = LatePictures(
+                { session },
+                ::change,
+                look,
+                coverNow = { error("Closed") },
+                bannerNow = { error("Closed") },
+                store = { _, _ -> },
+            ),
         )
 
         /** As the model does. */

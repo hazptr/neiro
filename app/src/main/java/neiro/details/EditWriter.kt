@@ -28,18 +28,23 @@ import kotlin.time.Duration.Companion.milliseconds
 @Inject
 @SingleIn(AppScope::class)
 class EditWriter(private val store: SeriesEditStore, @AppCoroutineScope scope: CoroutineScope) {
-    private val waiting = MutableStateFlow(emptyMap<Long, SeriesEdits>())
+    private val waiting = MutableStateFlow(emptyMap<Long, Edited>())
     private val due = Channel<Unit>(Channel.CONFLATED)
+
+    /** An editor had the edits [old] of a series and made them what they are [now]. */
+    private data class Edited(val old: SeriesEdits, val now: SeriesEdits)
 
     init {
         scope.launch(Dispatchers.IO) {
-            due.receiveAsFlow().collect { waiting.value.forEach { (id, edits) -> store(id, edits) } }
+            due.receiveAsFlow().collect { waiting.value.forEach { (id, edited) -> store(id, edited) } }
         }
         @OptIn(FlowPreview::class)
         waiting.debounce(PAUSE).onEach { flush() }.launchIn(scope)
     }
 
-    fun write(mangaId: Long, edits: SeriesEdits) = waiting.update { it + (mangaId to edits) }
+    /** An editor made the edits [old] of [mangaId] what they are [now]. */
+    fun write(mangaId: Long, old: SeriesEdits, now: SeriesEdits) =
+        waiting.update { it + (mangaId to Edited(it[mangaId]?.old ?: old, now)) }
 
     /** Stores what waits now. */
     fun flush() {
@@ -52,16 +57,20 @@ class EditWriter(private val store: SeriesEditStore, @AppCoroutineScope scope: C
         val _ = waiting.first { it.isEmpty() }
     }
 
-    private suspend fun store(mangaId: Long, edits: SeriesEdits) {
+    private suspend fun store(mangaId: Long, edited: Edited) {
         try {
-            store.change(mangaId) { edits }
+            store.change(mangaId) { stored ->
+                // One that came late, or from another editor, isn't in this one
+                val isBannerKept = edited.now.banner == edited.old.banner
+                if (isBannerKept) edited.now.copy(banner = stored.banner) else edited.now
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Couldn't store the edits of series $mangaId" }
         }
         // Unless more was typed meanwhile
-        waiting.update { if (it[mangaId] == edits) it - mangaId else it }
+        waiting.update { if (it[mangaId] == edited) it - mangaId else it }
     }
 
     private companion object {

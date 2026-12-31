@@ -64,6 +64,10 @@ class EditDetailsViewModel(
         change = { change(change = it) },
         look = pictures::picture,
         coverNow = pictures::coverNow,
+        bannerNow = { id ->
+            writer.settle()
+            store.observe(id).first().edits.banner
+        },
         store = { id, give ->
             draftOf(id)?.let { store(id, it, give(it)) }
             writer.flush()
@@ -210,7 +214,7 @@ class EditDetailsViewModel(
     }
 
     private fun store(id: Long, old: SeriesDraft, now: SeriesDraft) {
-        if (now.series.edits != old.series.edits) writer.write(id, now.series.edits)
+        if (now.series.edits != old.series.edits) writer.write(id, old.series.edits, now.series.edits)
         if (now.cover != old.cover) pictures.setCover(id, now.cover?.file)
     }
 

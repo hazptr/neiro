@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import neiro.details.EditSession.Companion.with
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaCover
 import java.io.File
@@ -26,6 +27,9 @@ class LatePicturesTest {
         /** The covers there are, by series, and those that came once the editor was closed. */
         val covers = mutableMapOf<Long, Any?>(1L to "own")
         val stored = ArrayList<Pair<Long, SeriesDraft>>()
+
+        /** The banner series 1 has, whichever editor gave it. */
+        var banner: Edit<String>? = null
         private val loads = HashMap<PictureFrom, CompletableDeferred<Picture?>>()
         val late = LatePictures(
             { session },
@@ -38,6 +42,7 @@ class LatePicturesTest {
                 }
             },
             coverNow = { CompletableDeferred(covers[it] ?: "none") },
+            bannerNow = { banner },
             store = { id, give -> stored += id to give(draft(id)) },
         )
 
@@ -75,6 +80,14 @@ class LatePicturesTest {
         fun pick(name: String) {
             val _ = test.launch(UnconfinedTestDispatcher(test.testScheduler)) {
                 late.pick(PictureKind.COVER, { OwnCover(load(from(name)).await()!!.file) }, SeriesDraft::with)
+            }
+        }
+
+        fun pickBanner(name: String) {
+            val _ = test.launch(UnconfinedTestDispatcher(test.testScheduler)) {
+                late.pick(PictureKind.BANNER, { load(from(name)).await()!!.file.path }) { draft, banner ->
+                    draft.with(OneField.Banner.set(draft.series, banner))
+                }
             }
         }
 
@@ -203,6 +216,40 @@ class LatePicturesTest {
                 covers[1] = "another"
                 loaded("late", 500)
                 stored.shouldBeEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `after Done a banner gets to its series too, unless that has another by then`() {
+        editor {
+            pickBanner("late")
+            close()
+            loaded("late", 500)
+            stored.map { (id, draft) -> id to draft.series.edits.banner?.value } shouldContainExactly
+                listOf(1L to "late")
+        }
+        editor {
+            pickBanner("late")
+            close()
+            banner = Edit("another")
+            loaded("late", 500)
+            stored.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `an editor closed before its series is there doesn't wait for its picture`() {
+        for (ask in listOf<Editor.() -> Unit>({ pick("late") }, { pickBanner("late") })) {
+            editor {
+                ask()
+                close()
+                late.opened(1)
+                session = EditSession(listOf(2, 1)).loaded(2, open(own).drafts.getValue(2))
+                late.opened(1)
+                session = null
+                loaded("late", 500)
+                stored.map { it.first } shouldContainExactly listOf(1L)
             }
         }
     }

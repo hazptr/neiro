@@ -22,6 +22,8 @@ class EditWriterTest {
         t.close()
     }
 
+    private fun write(id: Long, edits: SeriesEdits) = writer.write(id, SeriesEdits.NONE, edits)
+
     private suspend fun series(id: Long) {
         t.manga(id, favorite = true)
         t.exec("UPDATE manga SET remote_memo = CAST('{}' AS BLOB) WHERE id = ?", id)
@@ -34,24 +36,43 @@ class EditWriterTest {
             series(2)
             var reads = 0
             t.db.onMihonChange("manga") { reads++ }.use {
-                "Lamp Road".indices.forEach { writer.write(1, SeriesEdits(title = Edit("Lamp Road".take(it + 1)))) }
-                writer.write(2, SeriesEdits(author = Edit("Me")))
+                "Lamp Road".indices.forEach { write(1, SeriesEdits(title = Edit("Lamp Road".take(it + 1)))) }
+                write(2, SeriesEdits(author = Edit("Me")))
                 writer.settle()
             }
             t.edits.edits() shouldBe
                 mapOf(1L to SeriesEdits(title = Edit("Lamp Road")), 2L to SeriesEdits(author = Edit("Me")))
             reads shouldBe 2
 
-            writer.write(1, SeriesEdits(title = Edit("L")))
-            writer.write(1, SeriesEdits.NONE)
+            write(1, SeriesEdits(title = Edit("L")))
+            write(1, SeriesEdits.NONE)
             writer.settle()
             t.edits.edits().keys shouldBe setOf(2L)
         }
 
     @Test
+    fun `a banner stays that another editor stored, unless this one gives it another`() = runBlocking<Unit> {
+        series(1)
+        val typed = SeriesEdits(author = Edit("Me"))
+        write(1, typed)
+        writer.settle()
+        t.edits.change(1) { it.copy(banner = Edit("https://a.test/late")) }
+        writer.write(1, typed, typed.copy(title = Edit("Lamp Road")))
+        writer.settle()
+        t.edits.edits().getValue(1) shouldBe
+            SeriesEdits(title = Edit("Lamp Road"), author = Edit("Me"), banner = Edit("https://a.test/late"))
+        writer.write(1, typed, typed.copy(banner = Edit("https://a.test/new")))
+        // Before the first is stored
+        writer.write(1, typed.copy(banner = Edit("https://a.test/new")), typed)
+        writer.write(1, typed, typed.copy(banner = Edit("https://a.test/newest")))
+        writer.settle()
+        t.edits.edits().getValue(1).banner shouldBe Edit("https://a.test/newest")
+    }
+
+    @Test
     fun `a pause stores what is typed`() = runBlocking<Unit> {
         series(1)
-        writer.write(1, SeriesEdits(author = Edit("Me")))
+        write(1, SeriesEdits(author = Edit("Me")))
         val stored = t.edits.observe(1).first { !it.edits.isEmpty }
         stored.edits shouldBe SeriesEdits(author = Edit("Me"))
     }

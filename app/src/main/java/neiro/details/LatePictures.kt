@@ -1,11 +1,12 @@
 package neiro.details
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 
 /**
  * Brings series their pictures that have to load first: one the user picked, or a tracker's cover, which is part of a
  * filling or of Take all. It counts as long as the session [wants][EditSession.wanting] it. One that is still loading
- * when the editor closes gets to its series if that has the same cover then. All of it runs on one thread, [look] and
+ * when the editor closes gets to its series if that has the same cover or banner then. All of it runs on one thread, [look] and
  * the like go elsewhere.
  */
 internal class LatePictures(
@@ -14,11 +15,13 @@ internal class LatePictures(
     private val look: suspend (PictureFrom) -> Picture?,
     /** Tells one cover of the user's for a series from another, once all he gave before is stored. */
     private val coverNow: (id: Long) -> Deferred<Any>,
+    /** The banner the user gave a series, once all is stored that he did. */
+    private val bannerNow: suspend (id: Long) -> Any?,
     /** Gives it to a series that isn't in the editor. */
     private val store: suspend (id: Long, give: (SeriesDraft) -> SeriesDraft) -> Unit,
 ) {
-    /** Those the editor was closed on, and the cover there was. A banner only changes in the editor. */
-    private val late = HashMap<WantedPicture, Deferred<Any>?>()
+    /** Those the editor was closed on, and the cover or banner there was. */
+    private val late = HashMap<WantedPicture, Deferred<Any?>>()
 
     /** Gives the series shown the picture of [kind] the user picked: [give] puts into it what [load] gets. */
     suspend fun <T : Any> pick(kind: PictureKind, load: suspend () -> T, give: (SeriesDraft, T) -> SeriesDraft) {
@@ -69,20 +72,27 @@ internal class LatePictures(
 
     /** The editor closes on [session]. */
     fun closed(session: EditSession) = session.stillWanted().forEach { picture ->
-        late[picture] = if (picture.kind == PictureKind.COVER) coverNow(picture.id) else null
+        late[picture] = when (picture.kind) {
+            PictureKind.COVER -> coverNow(picture.id)
+            PictureKind.BANNER -> CompletableDeferred(session.drafts[picture.id]?.own(picture.kind))
+        }
     }
 
-    /** Drops those for series [id] that has got another cover since. */
+    /** Drops those for series [id] that has got another since. */
     suspend fun settle(id: Long) = late.keys.filter { it.id == id }.forEach { settle(it) }
 
     private suspend fun settle(picture: WantedPicture) {
         val then = late[picture] ?: return
-        if (coverNow(picture.id).await() != then.await()) late -= picture
+        val now = if (picture.kind == PictureKind.COVER) coverNow(picture.id).await() else bannerNow(picture.id)
+        if (now != then.await()) late -= picture
     }
 
-    /** The series [id] is in the editor again, and waits for its pictures there. */
-    fun opened(id: Long) = late.keys.filter { it.id == id }.forEach { picture ->
-        late -= picture
-        change { it.wanting(picture) }
+    /** The series [id] is in the editor again, and waits for its pictures there, unless that is closed by now. */
+    fun opened(id: Long) {
+        if (session()?.drafts?.containsKey(id) != true) return
+        late.keys.filter { it.id == id }.forEach { picture ->
+            late -= picture
+            change { it.wanting(picture) }
+        }
     }
 }
