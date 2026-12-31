@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +37,11 @@ internal class HttpPageLoader(
     private val canLoadAhead: () -> Boolean,
     /** Whether the viewer reads pages while they download. */
     private val streamsPages: () -> Boolean,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val planLock = Any()
     private var planJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
@@ -78,7 +80,7 @@ internal class HttpPageLoader(
      * Loads a page through the queue. Handles re-enqueueing pages if they were evicted from the cache.
      */
     override suspend fun loadPage(page: ReaderPage) {
-        withContext(Dispatchers.IO) {
+        withContext(dispatcher) {
             requeueIfNeeded(page)
             awaitOpenedPage()
             launchLoadOnce(page)
@@ -128,12 +130,16 @@ internal class HttpPageLoader(
             awaitOpenedPage()
             val running = downloadJobs.values.filterTo(mutableSetOf()) { !it.isCancelled }
             for (page in order) {
-                // Left for another chapter, which gets the bandwidth
-                if (!isBeingRead()) break
                 while (running.size >= PARALLEL_PAGES) {
                     select { running.forEach { job -> job.onJoin { running -= job } } }
                 }
-                launchLoadOnce(page)?.let { running += it }
+                // Left for another chapter, which gets the bandwidth
+                if (!isBeingRead()) break
+                synchronized(planLock) {
+                    // A newer plan may have cancelled this one just now, which a wait that is over doesn't notice
+                    ensureActive()
+                    launchLoadOnce(page)
+                }?.let { running += it }
             }
         }
     }
