@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -123,7 +124,12 @@ internal fun EditDetailsContent(
     val title = if (page == EditPage.SEARCH) stringResource(page.title, MANGABAKA) else stringResource(page.title)
     val languages = rememberLanguages(draft, isNear = page.behind == EditPage.MORE || page == EditPage.MORE)
     val isTablet = isTabletUi()
-    val most = if (isTablet) 720.dp else underClock()
+    // On a tablet the dialog around it leaves off at the screen's edges
+    val most = when {
+        !isTablet -> underClock()
+        page.isList -> 720.dp
+        else -> Dp.Unspecified
+    }
 
     BackHandler(enabled = page.behind != null) { page.behind?.let(form::open) }
     BackHandler(enabled = live != null || isWriting) { focus.clearFocus() }

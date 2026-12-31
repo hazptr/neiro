@@ -115,6 +115,13 @@ internal fun EditorInARow(page: String) =
 @Composable
 internal fun EditorLong() = Edited(session(Shelf.long), EditPage.MAIN)
 
+/** A name that needs all the width a field of half a [Shot.Size.UNEVEN] has in Material. */
+@Composable
+internal fun EditorNames() {
+    val name = "Charlotte Whitlock"
+    Edited(session(Shelf.reading.copy(author = name, artist = name)), EditPage.MAIN)
+}
+
 @Composable
 internal fun EditorBlank(page: String) = Edited(session(Shelf.found), EditPage.valueOf(page))
 

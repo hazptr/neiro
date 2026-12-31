@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,9 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -69,7 +67,6 @@ import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.lookLabelled
-import neiro.look.lookLabelledGap
 import neiro.look.wholeWindow
 import neiro.preview.appLocale
 import neiro.preview.percent
@@ -84,10 +81,7 @@ import java.text.NumberFormat
 
 /** What a series is to most: its cover, names, tags and summary; the rest is a tap further. */
 @Composable
-internal fun EditMainPage(form: EditForm) = Column(
-    Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(lookLabelledGap()),
-) {
+internal fun EditMainPage(form: EditForm) = FieldsPage(form) {
     CoverAndStatus(form)
     Typed(form, TypedField.TITLE, MR.strings.title, style = MaterialTheme.typography.titleLarge)
     Beside(form, listOf(TypedField.AUTHOR to MR.strings.author, TypedField.ARTIST to MR.strings.artist))
@@ -273,15 +267,28 @@ internal fun <T> MenuField(
 internal fun Beside(form: EditForm, fields: List<Pair<TypedField, StringResource>>) {
     if (!hasTwoColumns()) return fields.forEach { (field, name) -> Typed(form, field, name) }
     Revealed(fields.any { it.first == form.live }) {
-        Row(
-            Modifier.padding(horizontal = appLook.margin).height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            fields.forEach { (field, name) -> Input(form, field, name, Modifier.weight(1f).fillMaxHeight()) }
+        EvenColumns {
+            fields.forEach { (field, name) -> Input(form, field, name, Modifier) }
         }
         fields.forEach { (field) -> Offers(form, field) }
     }
 }
+
+/**
+ * [fields] beside each other, as wide and as high as one another. A Row asks how high they are for a width that it
+ * rounds up, and may give one a pixel less: then its last word goes on a line there is no room for.
+ */
+@Composable
+internal fun EvenColumns(fields: @Composable () -> Unit) =
+    Layout(fields, Modifier.padding(horizontal = appLook.margin)) { columns, constraints ->
+        val between = columns.size - 1
+        val width = (constraints.maxWidth - 16.dp.roundToPx() * between) / columns.size
+        val height = columns.maxOf { it.maxIntrinsicHeight(width) }
+        val each = columns.map { it.measure(Constraints.fixed(width, height)) }
+        layout(constraints.maxWidth, height) {
+            each.forEachIndexed { at, one -> one.placeRelative((constraints.maxWidth - width) * at / between, 0) }
+        }
+    }
 
 @Composable
 internal fun hasTwoColumns(): Boolean = minOf(wholeWindow().width, 460.dp) / LocalDensity.current.fontScale > 340.dp

@@ -406,6 +406,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "edit-edited" to { Sheet { Editor("MAIN", isEdited = true) } },
     "edit-row" to { Sheet { EditorInARow("MAIN") } },
     "edit-long" to { Sheet { EditorLong() } },
+    "edit-names" to { Sheet { EditorNames() } },
     "edit-blank" to { Sheet { EditorBlank("MAIN") } },
     "edit-more" to { Sheet { Editor("MORE") } },
     "edit-more-edited" to { Sheet { Editor("MORE", isEdited = true) } },
@@ -874,6 +875,9 @@ internal val turned =
         "unclear",
         "unclear-three",
     )
+
+/** Those with fields beside each other. */
+internal val uneven = setOf("edit", "edit-names", "edit-more-edited")
 
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
 private val homeReading =

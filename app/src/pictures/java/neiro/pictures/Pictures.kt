@@ -51,7 +51,13 @@ import kotlin.math.roundToInt
 data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: Float, val isRtl: Boolean) {
 
     /** With [bar] at the screen's foot. [isPage]: only for the [pages] that are made to fit, in fewer kinds. */
-    enum class Size(val width: Int, val height: Int, val bar: Int = 24, val isPage: Boolean = false) {
+    enum class Size(
+        val width: Int,
+        val height: Int,
+        val bar: Int = 24,
+        val isPage: Boolean = false,
+        val dpi: Int = 320,
+    ) {
         SMALL(360, 640),
         PHONE(411, 914),
         TABLET(800, 1280),
@@ -64,6 +70,9 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
 
         /** A phone on its side, only for those in [turned]. */
         TURNED(914, 411),
+
+        /** 1080 pixels at 450 dpi, where two fields beside each other don't come out even; only for those in [uneven]. */
+        UNEVEN(384, 811, dpi = 450),
     }
 
     val name = listOf(size, if (isRtl) "rtl" else "ltr", look, if (isDark) "dark" else "light", font)
@@ -75,12 +84,13 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
         "sw${minOf(size.width, size.height)}dp-w${size.width}dp-h${size.height}dp",
         if (size.width > size.height) "land" else "port",
         if (isDark) "night" else "notnight",
-        "xhdpi",
+        "${size.dpi}dpi",
     ).joinToString("-")
 
     /** Whether [screen] is drawn so. */
     fun isOf(screen: String): Boolean = when {
         size == Size.TURNED -> screen in turned
+        size == Size.UNEVEN -> screen in uneven
         size.isPage -> screen in pages && !isDark && font < 2f
         else -> true
     }

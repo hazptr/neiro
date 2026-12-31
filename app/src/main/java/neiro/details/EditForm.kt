@@ -1,13 +1,19 @@
 package neiro.details
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,6 +23,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +50,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.track.Tracker
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -56,6 +67,8 @@ import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookField
 import neiro.look.lookLabelled
+import neiro.look.lookLabelledGap
+import neiro.ui.fadingEnds
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -128,6 +141,62 @@ internal class EditForm(
     /** To the same place of the next series, or [orElse]. */
     fun goOn(orElse: () -> Unit = focus::clearFocus) = if (goesOn) actions.next() else orElse()
 }
+
+/** A page with [fields] under each other. What there is no room for fades, but not under the caret. */
+@Composable
+internal fun FieldsPage(form: EditForm, fields: @Composable ColumnScope.() -> Unit) {
+    val state = rememberScrollState()
+    val gap = lookLabelledGap()
+    val rows = remember(gap) { Rows(gap) }
+    val under = with(LocalDensity.current) { UNDER_ROWS.roundToPx() }
+    val hidden = remember(state, under) { RowsToScroll(state, under) }
+    Column(
+        (if (form.live == null) Modifier.endsInARow(rows).fadingEnds(hidden) else Modifier)
+            .verticalScroll(state)
+            .padding(top = ABOVE_ROWS, bottom = UNDER_ROWS),
+        rows,
+        content = fields,
+    )
+}
+
+/** Remembers where the rows of a column are. */
+private class Rows(gap: Dp, private val spaced: Arrangement.Vertical = Arrangement.spacedBy(gap)) :
+    Arrangement.Vertical by spaced {
+    private var places = emptyList<IntRange>()
+
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        with(spaced) { arrange(totalSize, sizes, outPositions) }
+        places = outPositions.zip(sizes) { from, size -> from..from + size }
+    }
+
+    /** The most of [room] that ends in a row, with enough of it to see and enough of it missing. */
+    fun Density.cut(room: Int): Int {
+        val above = ABOVE_ROWS.roundToPx()
+        if (places.isEmpty() || above + places.last().last <= room) return room
+        return places.asReversed().firstNotNullOfOrNull { row ->
+            minOf(room, above + row.last - 20.dp.roundToPx()).takeIf { it - above - row.first >= 36.dp.roundToPx() }
+        } ?: room
+    }
+}
+
+/** Leaves off in one of [rows] if there is no room for all: between two of them it looks like the end. */
+private fun Modifier.endsInARow(rows: Rows) = layout { page, constraints ->
+    var shown = page.measure(constraints)
+    if (constraints.hasBoundedHeight) {
+        // Known once measured. What is in the page is as high either way
+        val room = with(rows) { cut(constraints.maxHeight) }
+        if (room < shown.height) shown = page.measure(constraints.copy(minHeight = 0, maxHeight = room))
+    }
+    layout(shown.width, shown.height) { shown.place(0, 0) }
+}
+
+/** Has more to show only if it is more than the room [under] the last row. */
+private class RowsToScroll(private val state: ScrollState, private val under: Int) : ScrollableState by state {
+    override val canScrollForward: Boolean get() = state.maxValue - state.value > under
+}
+
+private val ABOVE_ROWS = 4.dp
+private val UNDER_ROWS = 12.dp
 
 /** Whose a value is, for the label of its field. */
 @Immutable

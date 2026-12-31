@@ -1,19 +1,13 @@
 package neiro.details
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -25,7 +19,6 @@ import neiro.look.LookLabelText
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
-import neiro.look.lookLabelledGap
 import neiro.preview.BannerPicture
 import neiro.preview.NO_SOURCE
 import neiro.preview.appLocale
@@ -39,20 +32,13 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** The details few series need changed. */
 @Composable
-internal fun EditMorePage(form: EditForm) = Column(
-    Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(lookLabelledGap()),
-) {
+internal fun EditMorePage(form: EditForm) = FieldsPage(form) {
     BannerField(form)
     ListField(form, ManyField.Titles, EditPage.TITLES)
     if (hasTwoColumns()) {
-        Row(
-            Modifier.padding(horizontal = appLook.margin).height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            val each = Modifier.weight(1f).fillMaxHeight()
-            LanguageField(form, OneField.OriginalLanguage, EditPage.ORIGINAL_LANGUAGE, each)
-            LanguageField(form, OneField.Language, EditPage.LANGUAGE, each)
+        EvenColumns {
+            LanguageField(form, OneField.OriginalLanguage, EditPage.ORIGINAL_LANGUAGE, Modifier)
+            LanguageField(form, OneField.Language, EditPage.LANGUAGE, Modifier)
         }
     } else {
         val each = Modifier.padding(horizontal = appLook.margin)

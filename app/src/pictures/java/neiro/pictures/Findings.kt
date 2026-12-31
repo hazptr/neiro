@@ -67,8 +67,17 @@ private fun texts(root: SemanticsNode, dp: Float): List<String> {
                 .map { "over\t${one.text} | ${it.text}" }
         }
     }
-    return cut + outside + over
+    return cut + outside + over + fields(root, dp)
 }
+
+/** Fields that are lower than what is typed in them, which then scrolls: the room round it is more than this. */
+private fun fields(root: SemanticsNode, dp: Float): List<String> = root.all().mapNotNull { node ->
+    val text = node.config.getOrNull(SemanticsProperties.EditableText)?.text ?: return@mapNotNull null
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+    val high = layouts.firstOrNull()?.size?.height ?: return@mapNotNull null
+    if (node.size.height - high < 20 * dp) "cut\t$text" else null
+}.toList()
 
 /**
  * Not `hasVisualOverflow`, which is also true of a text in more room than it needs. A line may be a bit taller than its

@@ -27,14 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +43,7 @@ import neiro.look.SideStyle
 import neiro.look.TabSeenEffect
 import neiro.look.appLook
 import neiro.look.grouped
+import neiro.ui.fadingEnds
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -219,29 +213,6 @@ internal fun SideName(name: String, style: TextStyle, color: Color, modifier: Mo
 }
 
 private fun TextStyle.smaller(by: Float) = if (by == 1f) this else copy(fontSize = fontSize * (by * 0.98f))
-
-/** Fades the list out at an end with more behind it. */
-private fun Modifier.fadingEnds(state: LazyListState): Modifier =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        val high = 28.dp.toPx()
-        if (state.canScrollBackward) {
-            drawRect(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, high),
-                size = Size(size.width, high),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-        if (state.canScrollForward) {
-            val from = size.height - high
-            drawRect(
-                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height),
-                topLeft = Offset(0f, from),
-                size = Size(size.width, high),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }
 
 /** Scrolls to item [index], centred, when it isn't fully in view. */
 @Composable
