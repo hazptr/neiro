@@ -16,13 +16,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
+import neiro.look.Quiet
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.grouped
-import neiro.preview.appLocale
 import neiro.preview.nextDay
 import neiro.preview.progress
-import neiro.story.Quiet
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource

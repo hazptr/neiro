@@ -77,14 +77,14 @@ import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
 import neiro.bgm.readerBgmBarAnchor
-import neiro.home.CoverColors
-import neiro.home.movingCoverColors
+import neiro.look.CoverColors
 import neiro.look.LookEasing
 import neiro.look.LookReaderBars
 import neiro.look.localDigits
 import neiro.look.lookColors
-import neiro.messages.messagesOverThis
+import neiro.look.movingCoverColors
 import neiro.reader.titleTouch
+import neiro.ui.messagesOverThis
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource

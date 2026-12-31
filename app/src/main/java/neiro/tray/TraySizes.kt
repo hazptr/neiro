@@ -10,6 +10,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import neiro.look.TRAY_BUTTON
 import neiro.look.appLook
 import neiro.place.SeriesStand
 
@@ -77,4 +78,3 @@ fun rememberTraySizes(): TraySizes {
 /** Between the parts of a tray without a picture. */
 internal val LOW_GAP = 6.dp
 internal val TRAY_PAD = 16.dp
-internal val TRAY_BUTTON = 56.dp

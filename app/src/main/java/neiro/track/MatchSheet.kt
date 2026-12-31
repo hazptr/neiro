@@ -5,14 +5,12 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,9 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,7 +59,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.components.AdaptiveSheet
@@ -78,16 +71,16 @@ import mihon.icons.materialsymbols.rounded.Search
 import mihon.presentation.core.util.isTabletUi
 import neiro.look.Hold
 import neiro.look.LocalCoversFly
-import neiro.look.LocalLook
-import neiro.look.Look
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookField
 import neiro.look.lookMotion
 import neiro.network.OnReturn
-import neiro.story.Quiet
-import neiro.story.Word
+import neiro.ui.MaterialHandle
+import neiro.ui.underClock
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -229,23 +222,6 @@ internal fun MatchResults(
             )
         }
     }
-}
-
-/** Material's handle of a phone's sheet. The other looks have theirs on every sheet. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MaterialHandle() {
-    if (LocalLook.current != Look.MATERIAL) return
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        BottomSheetDefaults.DragHandle(Modifier.clearAndSetSemantics {})
-    }
-}
-
-/** How high a sheet can be without going up under the clock, some of the page over it. */
-@Composable
-internal fun underClock(): Dp {
-    val clock = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    return with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } - clock - SHEET_OVER
 }
 
 @Composable
@@ -433,6 +409,3 @@ private fun Nothing(
 }
 
 private const val BLANK = 4
-
-/** Room for the top edge some looks give a sheet. */
-private val SHEET_OVER = 40.dp

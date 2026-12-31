@@ -72,13 +72,13 @@ import neiro.library.ViewMenuGraph
 import neiro.look.ChoiceWords
 import neiro.look.LinearProgressIndicator
 import neiro.look.PlaceWord
+import neiro.look.Quiet
 import neiro.look.SectionHeader
+import neiro.look.Word
 import neiro.look.WordKind
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
-import neiro.story.Quiet
-import neiro.story.Word
 import neiro.ui.SnackbarHost
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR

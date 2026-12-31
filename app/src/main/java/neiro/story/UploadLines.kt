@@ -37,10 +37,10 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
-import neiro.home.movingCoverColors
 import neiro.look.Rail
 import neiro.look.appLook
 import neiro.look.grouped
+import neiro.look.movingCoverColors
 import neiro.look.uncovered
 import neiro.preview.ChapterRow
 import neiro.uploads.ChapterUploads

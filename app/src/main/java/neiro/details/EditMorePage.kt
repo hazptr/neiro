@@ -16,12 +16,12 @@ import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.KeyboardArrowRight
 import neiro.look.LookLabelText
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.preview.BannerPicture
 import neiro.preview.NO_SOURCE
-import neiro.preview.appLocale
 import neiro.preview.contentRatingLabel
 import neiro.preview.isWebUrl
 import neiro.preview.languageName

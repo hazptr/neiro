@@ -125,7 +125,6 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.wholeWindow
 import neiro.look.windowWidth
-import neiro.messages.MessagesOver
 import neiro.selection.LocalTabsPlace
 import neiro.selection.TabsPlace
 import neiro.selection.rememberPicking
@@ -143,6 +142,7 @@ import neiro.setup.SetupWays
 import neiro.setup.currentNeeds
 import neiro.setup.needLineHeight
 import neiro.ui.LocalFloatingBarInsets
+import neiro.ui.MessagesOver
 import neiro.updates.NewChapters
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.i18n.MR

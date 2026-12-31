@@ -245,20 +245,20 @@ private fun UpdatesBottomBar(
         }.takeIf { selected.fastAll { it.update.bookmark } },
         onMarkAsReadClicked = {
             onMultiMarkAsReadClicked(selected, true)
-        }.takeIf { selected.fastAny { !it.update.read } } ?: neiro.updates.Unusable,
+        }.takeIf { selected.fastAny { !it.update.read } } ?: neiro.selection.Unusable,
         onMarkAsUnreadClicked = {
             onMultiMarkAsReadClicked(selected, false)
-        }.takeIf { selected.fastAny { it.update.read || it.update.lastPageRead > 0 } } ?: neiro.updates.Unusable,
+        }.takeIf { selected.fastAny { it.update.read || it.update.lastPageRead > 0 } } ?: neiro.selection.Unusable,
         onDownloadClicked = {
             onDownloadChapter(selected, ChapterDownloadAction.START)
         }.takeIf {
             selected.fastAny { it.downloadStateProvider() != Download.State.DOWNLOADED }
-        } ?: neiro.updates.Unusable,
+        } ?: neiro.selection.Unusable,
         onDeleteClicked = {
             onMultiDeleteClicked(selected)
         }.takeIf {
             selected.fastAny { it.downloadStateProvider() == Download.State.DOWNLOADED }
-        } ?: neiro.updates.Unusable,
+        } ?: neiro.selection.Unusable,
     )
 }
 

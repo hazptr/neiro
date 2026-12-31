@@ -33,7 +33,6 @@ import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import neiro.chapters.rememberNearbyChapters
-import neiro.home.movingCoverColors
 import neiro.look.Foot
 import neiro.look.FootSide
 import neiro.look.Hold
@@ -41,6 +40,7 @@ import neiro.look.MainButton
 import neiro.look.appLook
 import neiro.look.hasColumns
 import neiro.look.lookColors
+import neiro.look.movingCoverColors
 import neiro.place.SeriesStand
 import neiro.selection.rememberPicking
 import neiro.selection.untouched

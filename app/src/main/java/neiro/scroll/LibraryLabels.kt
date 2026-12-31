@@ -8,8 +8,8 @@ import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
+import neiro.look.appLocale
 import neiro.look.grouped
-import neiro.preview.appLocale
 import neiro.preview.percent
 import neiro.preview.shownRating
 import neiro.tray.Tray

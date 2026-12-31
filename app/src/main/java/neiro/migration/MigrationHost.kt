@@ -48,12 +48,12 @@ import neiro.look.LookChangeHost
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.match.MatchSheetHost
-import neiro.messages.messagesOverThis
 import neiro.oldmusic.OldMusicHost
 import neiro.setup.needLineHeight
 import neiro.ui.ComesAndGoes
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
+import neiro.ui.messagesOverThis
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat

@@ -5,17 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.IconButton
@@ -32,9 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,13 +46,15 @@ import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.Sync
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
-import neiro.home.ClockVeil
+import neiro.look.ClockVeil
 import neiro.look.LocalPaneWidth
 import neiro.look.PictureEdge
 import neiro.look.appLook
 import neiro.look.barsStay
+import neiro.look.clockHeight
 import neiro.look.lookColors
 import neiro.look.turns
+import neiro.look.underClock
 import neiro.look.windowWidth
 import neiro.related.RelatedTitlesSheetHost
 import neiro.related.neiroMangaOverflowActions
@@ -181,12 +175,6 @@ internal fun hasClock(): Boolean = LocalPaneWidth.current == null
 @Composable
 fun overPane(story: Story): Modifier = Modifier.underClock(clockHeight()).besideChapters(story.isAtEnd)
 
-/** The page knows it only as high as the [clock], so what is under it stays where it is when it comes. */
-internal fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->
-    val bar = measurable.measure(constraints)
-    layout(bar.width, minOf(bar.height, clock.roundToPx())) { bar.place(0, 0) }
-}
-
 /** "63 of 120" */
 @Composable
 internal fun readOf(story: Story): String =
@@ -266,10 +254,6 @@ private fun StorySheets(story: Story) {
     }
     RelatedTitlesSheetHost(story.manga, story.state.source, story.state.isRefreshingData, story.actions.onRefresh)
 }
-
-/** The height of the status bar, which the page's picture goes under. */
-@Composable
-fun clockHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
 /** The bar's height under the status bar, more where large text needs it. */
 @Composable

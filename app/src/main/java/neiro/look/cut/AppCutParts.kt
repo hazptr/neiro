@@ -67,6 +67,7 @@ import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.SideSpots
 import neiro.look.SideStyle
+import neiro.look.TRAY_BUTTON
 import neiro.look.TraySpots
 import neiro.look.WordKind
 import neiro.look.WordSpots
@@ -75,7 +76,6 @@ import neiro.look.coverageBar
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.onSpot
-import neiro.tray.TRAY_BUTTON
 import neiro.ui.SheetInset
 import kotlin.math.PI
 import kotlin.math.min

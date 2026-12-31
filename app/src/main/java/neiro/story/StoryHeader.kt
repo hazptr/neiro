@@ -88,16 +88,19 @@ import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.Person
 import neiro.covers.copyCover
 import neiro.gestures.Gesture
-import neiro.home.HomeMenu
-import neiro.home.HomeMenuItem
 import neiro.look.HeaderTitle
 import neiro.look.ListUnfolds
 import neiro.look.LocalCoversFly
+import neiro.look.LookMenu
+import neiro.look.LookMenuItem
+import neiro.look.Quiet
+import neiro.look.Word
+import neiro.look.appLocale
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.rememberStill
-import neiro.preview.appLocale
 import neiro.preview.compactCount
 import neiro.preview.contentRatingLabel
 import neiro.preview.firstOf
@@ -308,7 +311,7 @@ private fun HeaderText(story: Story, facts: HeaderFacts, isPane: Boolean, isIn: 
             },
             {
                 Box {
-                    HomeMenu(copyItems(story), isMenuOpen, title = MR.strings.copy) { isMenuOpen = false }
+                    LookMenu(copyItems(story), isMenuOpen, title = MR.strings.copy) { isMenuOpen = false }
                 }
             },
         ),
@@ -579,16 +582,16 @@ private fun Modifier.aboutActions(story: Story, onHold: () -> Unit): Modifier {
 }
 
 @Composable
-private fun copyItems(story: Story): List<HomeMenuItem> {
+private fun copyItems(story: Story): List<LookMenuItem> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     return remember(story.manga, story.actions) {
-        copied(story.manga).map { (label, icon, text) -> HomeMenuItem(label, icon) { story.actions.onCopy(text) } } +
+        copied(story.manga).map { (label, icon, text) -> LookMenuItem(label, icon) { story.actions.onCopy(text) } } +
             listOfNotNull(
                 story.actions.onCopyLink?.let {
-                    HomeMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
+                    LookMenuItem(MR.strings.neiro_copy_link, MaterialSymbols.Rounded.Link, it)
                 },
-                HomeMenuItem(MR.strings.neiro_copy_cover, MaterialSymbols.Rounded.Image) {
+                LookMenuItem(MR.strings.neiro_copy_cover, MaterialSymbols.Rounded.Image) {
                     scope.launch { context.copyCover(story.manga) }
                 },
             )

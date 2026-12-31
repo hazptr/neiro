@@ -51,11 +51,13 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import neiro.discover.TryNextSeries
+import neiro.look.CoverColors
 import neiro.look.Widths
 import neiro.look.appLook
 import neiro.look.asHighAs
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
+import neiro.look.movingCoverColors
 import neiro.preview.Banner
 import neiro.ui.keepOwnSwipes
 import tachiyomi.i18n.MR

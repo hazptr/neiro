@@ -35,9 +35,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.delay
+import neiro.look.Quiet
 import neiro.look.appLook
 import neiro.look.lookColors
-import neiro.story.Quiet
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

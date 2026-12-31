@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import neiro.home.HomePreferences
-import neiro.story.clockHeight
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.math.roundToInt
 

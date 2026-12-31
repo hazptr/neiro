@@ -41,6 +41,8 @@ import neiro.discover.TryNextSeries
 import neiro.discover.TryNextSeries.Reason
 import neiro.look.AppLookParts
 import neiro.look.LookIcon
+import neiro.look.LookMenuBox
+import neiro.look.LookMenuItem
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
@@ -176,7 +178,7 @@ private fun TryNextCover(
     val type = MaterialTheme.typography
     val reason = reasonText(series.reason)
     val label = stringResource(if (tray.toPage) MR.strings.neiro_live_series_page else MR.strings.neiro_tray_open)
-    HomeMenuBox(menuOf(series, actions), modifier) { openMenu ->
+    LookMenuBox(menuOf(series, actions), modifier) { openMenu ->
         Column(
             Modifier
                 .width(width)
@@ -220,18 +222,18 @@ private fun ShortName(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun menuOf(series: TryNextSeries, actions: TryNextActions): List<HomeMenuItem> {
+private fun menuOf(series: TryNextSeries, actions: TryNextActions): List<LookMenuItem> {
     val add = lookIcon(LookIcon.FAVOURITE, MaterialSymbols.Rounded.Favorite)
-    val open = HomeMenuItem(MR.strings.action_show_manga, MaterialSymbols.Rounded.Book) { actions.open(series) }
+    val open = LookMenuItem(MR.strings.action_show_manga, MaterialSymbols.Rounded.Book) { actions.open(series) }
     val hidden = MaterialSymbols.RoundedFilled.VisibilityOff
     return when (val reason = series.reason) {
         is Reason.Like -> listOf(
             open,
-            HomeMenuItem(MR.strings.action_add, add) { actions.add(reason.suggestion) },
-            HomeMenuItem(MR.strings.neiro_try_next_not_for_me, hidden) { actions.notForMe(reason.suggestion) },
+            LookMenuItem(MR.strings.action_add, add) { actions.add(reason.suggestion) },
+            LookMenuItem(MR.strings.neiro_try_next_not_for_me, hidden) { actions.notForMe(reason.suggestion) },
         )
 
-        else -> listOf(open, HomeMenuItem(MR.strings.neiro_home_hide, hidden) { actions.hide(series) })
+        else -> listOf(open, LookMenuItem(MR.strings.neiro_home_hide, hidden) { actions.hide(series) })
     }
 }
 

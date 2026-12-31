@@ -59,9 +59,9 @@ import neiro.home.WhileCurrentTab
 import neiro.look.LocalBarScroll
 import neiro.look.LocalTabSeen
 import neiro.look.ShowOn
+import neiro.look.clockHeight
 import neiro.look.goesUp
 import neiro.look.lookColors
-import neiro.story.clockHeight
 import neiro.ui.SnackbarHost
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource

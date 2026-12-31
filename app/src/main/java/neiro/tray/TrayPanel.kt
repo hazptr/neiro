@@ -56,7 +56,11 @@ import neiro.home.nextChapter
 import neiro.live.PlacePage
 import neiro.live.SeriesPlace
 import neiro.live.isSold
+import neiro.look.Quiet
+import neiro.look.TRAY_BUTTON
 import neiro.look.TraySpots
+import neiro.look.Word
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.grouped
@@ -66,14 +70,11 @@ import neiro.look.lookMotion
 import neiro.look.rememberStill
 import neiro.network.OnReturn
 import neiro.place.SeriesStand
-import neiro.preview.appLocale
 import neiro.preview.firstOf
 import neiro.preview.nextDay
 import neiro.preview.scoreText
 import neiro.preview.statusText
 import neiro.preview.translatedFrom
-import neiro.story.Quiet
-import neiro.story.Word
 import neiro.story.plainDescription
 import neiro.story.readButton
 import neiro.ui.RefreshLineIndicator

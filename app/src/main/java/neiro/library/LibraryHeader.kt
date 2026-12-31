@@ -48,6 +48,7 @@ import neiro.look.LookMotion
 import neiro.look.PlaceWord
 import neiro.look.PlaceWords
 import neiro.look.WordKind
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.grouped
@@ -55,7 +56,6 @@ import neiro.look.lookCoverShape
 import neiro.look.lookIcon
 import neiro.look.lookMotion
 import neiro.look.turns
-import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.ui.SearchField
 import tachiyomi.domain.category.model.Category

@@ -67,8 +67,6 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.Navigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
-import neiro.chapters.ScrollingChipRow
-import neiro.chapters.SheetChip
 import neiro.home.HomeLayout
 import neiro.home.HomePreferences
 import neiro.home.HomeTabs
@@ -81,6 +79,8 @@ import neiro.look.LookDraft
 import neiro.look.LookEasing
 import neiro.look.LookPreferences
 import neiro.look.MainButton
+import neiro.look.ScrollingChipRow
+import neiro.look.SheetChip
 import neiro.look.SmallLook
 import neiro.look.ThemeChoices
 import neiro.look.Widths

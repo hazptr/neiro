@@ -77,6 +77,8 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Photo
 import mihon.presentation.core.util.isTabletUi
 import neiro.look.AlertDialog
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.isLow
@@ -86,11 +88,9 @@ import neiro.look.lookCoverShape
 import neiro.look.lookMotion
 import neiro.look.wholeWindow
 import neiro.network.OnReturn
-import neiro.story.Quiet
-import neiro.story.Word
-import neiro.track.MaterialHandle
-import neiro.track.underClock
+import neiro.ui.MaterialHandle
 import neiro.ui.RefreshLine
+import neiro.ui.underClock
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.i18n.pluralStringResource

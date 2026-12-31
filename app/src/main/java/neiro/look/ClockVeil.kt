@@ -1,19 +1,19 @@
-package neiro.home
+package neiro.look
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,15 +64,12 @@ private fun DrawScope.drawVeil(edge: Float, top: Color, low: Color, foot: Color,
     ),
 )
 
-/**
- * The navigation bar's height while it's hidden: it comes back a moment after the reader closes. Home keeps its room,
- * so the picture is at once where it stays.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun hiddenNavigationBar(): Dp {
-    val density = LocalDensity.current
-    val hidden = WindowInsets.navigationBarsIgnoringVisibility.getBottom(density) -
-        WindowInsets.navigationBars.getBottom(density)
-    return with(density) { hidden.coerceAtLeast(0).toDp() }
+/** The page knows it only as high as the [clock], so what is under it stays where it is when it comes. */
+internal fun Modifier.underClock(clock: Dp): Modifier = layout { measurable, constraints ->
+    val bar = measurable.measure(constraints)
+    layout(bar.width, minOf(bar.height, clock.roundToPx())) { bar.place(0, 0) }
 }
+
+/** The height of the status bar, which the page's picture goes under. */
+@Composable
+fun clockHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

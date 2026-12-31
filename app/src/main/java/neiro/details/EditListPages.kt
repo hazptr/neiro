@@ -47,11 +47,11 @@ import dev.icerock.moko.resources.StringResource
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Close
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookLabelledGap
-import neiro.story.Quiet
-import neiro.story.Word
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

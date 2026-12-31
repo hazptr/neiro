@@ -16,12 +16,13 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import neiro.home.nextChapter
+import neiro.look.Word
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookListHeading
 import neiro.place.SeriesStand
-import neiro.preview.appLocale
 import neiro.preview.nextDay
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource

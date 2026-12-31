@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import neiro.look.KeepsLastTab
+import neiro.look.LookMenuBox
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.preview.Banner
@@ -91,7 +92,7 @@ internal fun TouchPicture(
     val label = stringResource(MR.strings.neiro_home_continue).takeUnless { series.isUpToDate || series.isMissing }
     val menu = menuOf(series, actions)
     val named = menu.map { stringResource(it.label) to it.onClick }
-    HomeMenuBox(menu, modifier) { openMenu ->
+    LookMenuBox(menu, modifier) { openMenu ->
         Box(
             Modifier
                 .fillMaxSize()

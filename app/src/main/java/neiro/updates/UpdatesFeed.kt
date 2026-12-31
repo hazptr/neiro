@@ -43,10 +43,10 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.LibraryBooks
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
-import neiro.chapters.ScrollingChipRow
-import neiro.chapters.SheetChip
 import neiro.chapters.ShowChip
 import neiro.look.CoverRow
+import neiro.look.ScrollingChipRow
+import neiro.look.SheetChip
 import neiro.look.UnderCoverRow
 import neiro.look.appLook
 import neiro.look.grouped

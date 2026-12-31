@@ -9,9 +9,6 @@ import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.icu.util.ULocale
 import android.text.format.DateFormat
 import android.text.format.DateUtils
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.daysUntil
@@ -26,10 +23,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-
-@Composable
-@ReadOnlyComposable
-internal fun appLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
 /** A [score] out of 100, e.g. `87%`, as [locale] writes it. */
 internal fun percent(score: Int, locale: Locale): String = NumberFormat.getPercentInstance(locale).format(score / 100.0)

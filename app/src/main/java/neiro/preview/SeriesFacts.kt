@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.icerock.moko.resources.StringResource
+import neiro.look.appLocale
 import neiro.look.grouped
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga

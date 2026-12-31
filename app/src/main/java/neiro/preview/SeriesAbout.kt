@@ -51,8 +51,9 @@ import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Search
 import neiro.look.SuggestionChip
+import neiro.look.Word
+import neiro.look.appLocale
 import neiro.look.lookColors
-import neiro.story.Word
 import neiro.ui.SheetInset
 import neiro.ui.TitledSheet
 import tachiyomi.domain.manga.model.ExternalLink

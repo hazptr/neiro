@@ -86,8 +86,9 @@ import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.PlaylistRemove
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Sync
-import neiro.home.HomeMenuBox
-import neiro.home.HomeMenuItem
+import neiro.look.LookMenuBox
+import neiro.look.LookMenuItem
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.localDigits
@@ -100,7 +101,6 @@ import neiro.story.HEADER_COVER
 import neiro.story.SeriesOpening
 import neiro.story.Story
 import neiro.story.StoryView
-import neiro.story.Word
 import neiro.tray.WorkLine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -212,11 +212,11 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context, auto
         emptyList()
     } else {
         listOfNotNull(
-            HomeMenuItem(MR.strings.neiro_track_library, MaterialSymbols.Rounded.Sync) {
+            LookMenuItem(MR.strings.neiro_track_library, MaterialSymbols.Rounded.Sync) {
                 story.shutPopup()
                 automatically()
             }.takeIf { story.tracking.tracking.canBeAutomatic },
-            HomeMenuItem(MR.strings.neiro_tracking_dont_ask, MaterialSymbols.Rounded.Block) {
+            LookMenuItem(MR.strings.neiro_tracking_dont_ask, MaterialSymbols.Rounded.Block) {
                 story.shutPopup()
                 story.tracking.tracking.askNoMore()
             },
@@ -552,7 +552,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
                     color = lookColors.accent,
                 )
             } else {
-                HomeMenuBox(menuOf(page, ids, each), Modifier.offset(x = 14.dp)) { open ->
+                LookMenuBox(menuOf(page, ids, each), Modifier.offset(x = 14.dp)) { open ->
                     IconButton(onClick = open, Modifier.size(48.dp)) {
                         Icon(
                             MaterialSymbols.Rounded.MoreVert,
@@ -618,10 +618,10 @@ internal fun ListLogo(tracker: Tracker, isListed: Boolean, size: Dp = LOGO) {
 }
 
 private fun menuOf(page: PageTracking, on: List<Long>, each: () -> Unit) = listOfNotNull(
-    HomeMenuItem(MR.strings.neiro_tracking_change, MaterialSymbols.Rounded.Search, page::openList)
+    LookMenuItem(MR.strings.neiro_tracking_change, MaterialSymbols.Rounded.Search, page::openList)
         .takeIf { page.isPicked(on) },
-    HomeMenuItem(MR.strings.manga_tracking_tab, MaterialSymbols.Rounded.FormatListNumbered, each),
-    HomeMenuItem(MR.strings.neiro_tracking_stop, MaterialSymbols.Rounded.PlaylistRemove) { page.isStopping = true }
+    LookMenuItem(MR.strings.manga_tracking_tab, MaterialSymbols.Rounded.FormatListNumbered, each),
+    LookMenuItem(MR.strings.neiro_tracking_stop, MaterialSymbols.Rounded.PlaylistRemove) { page.isStopping = true }
         .takeIf { page.isPicked(on) },
 )
 

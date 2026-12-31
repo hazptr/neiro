@@ -66,12 +66,12 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.MoreVert
-import neiro.home.HomeMenuBox
-import neiro.home.HomeMenuItem
-import neiro.home.movingCoverColors
 import neiro.look.AlertDialog
 import neiro.look.LocalCoversFly
+import neiro.look.LookMenuBox
+import neiro.look.LookMenuItem
 import neiro.look.MainButton
+import neiro.look.Quiet
 import neiro.look.TraySpots
 import neiro.look.appLook
 import neiro.look.dotted
@@ -79,7 +79,7 @@ import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
-import neiro.story.Quiet
+import neiro.look.movingCoverColors
 import neiro.tray.TRAY_PAD
 import neiro.tray.WorkLine
 import tachiyomi.core.common.i18n.stringResource
@@ -102,7 +102,7 @@ internal class PopupActions(
     /** Changes nothing. */
     val onClose: () -> Unit,
     /** What one that came by itself has in its menu. */
-    val more: List<HomeMenuItem> = emptyList(),
+    val more: List<LookMenuItem> = emptyList(),
 )
 
 /**
@@ -305,10 +305,10 @@ private fun LookingFor(trackers: List<Tracker>) {
 
 /** The menu of [items], none without any. It takes no more height than the logos beside it. */
 @Composable
-private fun More(items: List<HomeMenuItem>) {
+private fun More(items: List<LookMenuItem>) {
     if (items.isEmpty()) return
     Box(Modifier.size(34.dp, LOGO).wrapContentSize(Alignment.CenterStart, unbounded = true)) {
-        HomeMenuBox(items) { open ->
+        LookMenuBox(items) { open ->
             IconButton(onClick = open, Modifier.size(48.dp)) {
                 Icon(
                     MaterialSymbols.Rounded.MoreVert,

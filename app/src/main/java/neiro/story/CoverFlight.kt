@@ -62,6 +62,7 @@ import neiro.home.rememberIsBeside
 import neiro.look.CoverNode
 import neiro.look.Widths
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.hasColumns
 import neiro.look.lookColors
 import neiro.look.rememberStill
@@ -104,7 +105,11 @@ internal class CoverFlight private constructor(
     fun goesTo(cover: CoverNode?) {
         inList?.drawnBy = null
         inList = cover
-        if (cover != null) redraw() else if (!isOpening) end()
+        if (cover != null) {
+            redraw()
+        } else if (!isOpening) {
+            end()
+        }
     }
 
     /** The real one is under it, and it goes. */
@@ -178,10 +183,9 @@ internal class CoverFlight private constructor(
             .minByOrNull { cover -> cover.place()?.let { distance(it, at) } ?: Float.MAX_VALUE }
 
         /** The one a finger at [at] is on. */
-        fun coverAt(at: Offset): CoverNode? =
-            CoverNode.all.firstOrNull {
-                it.place()?.contains(at) == true && it.isSeen() && SeriesOpening.isIn(it.requireView())
-            }
+        fun coverAt(at: Offset): CoverNode? = CoverNode.all.firstOrNull {
+            it.place()?.contains(at) == true && it.isSeen() && SeriesOpening.isIn(it.requireView())
+        }
 
         fun headerOf(mangaId: Long): HeaderCover? = headers.firstOrNull { it.mangaId == mangaId && it.place() != null }
 

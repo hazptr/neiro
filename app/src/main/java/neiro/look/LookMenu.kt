@@ -1,6 +1,5 @@
-package neiro.home
+package neiro.look
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -12,39 +11,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.DropdownMenuItem
-import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** What a [HomeMenuBox] offers. */
-internal class HomeMenuItem(val label: StringResource, val icon: ImageVector, val onClick: () -> Unit)
+/** What a [LookMenuBox] offers. */
+internal class LookMenuItem(val label: StringResource, val icon: ImageVector, val onClick: () -> Unit)
 
 /** [content] with the menu of [items] on it, which it opens through the function it's given. */
 @Composable
-internal fun HomeMenuBox(
-    items: List<HomeMenuItem>,
+internal fun LookMenuBox(
+    items: List<LookMenuItem>,
     modifier: Modifier = Modifier,
     content: @Composable (openMenu: () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         content { expanded = true }
-        HomeMenu(items, expanded) { expanded = false }
+        LookMenu(items, expanded) { expanded = false }
     }
 }
 
 /** The menu of [items] by itself, under a [title], at what it is in. */
 @Composable
-internal fun HomeMenu(
-    items: List<HomeMenuItem>,
+internal fun LookMenu(
+    items: List<LookMenuItem>,
     expanded: Boolean,
     title: StringResource? = null,
     onDismissRequest: () -> Unit,
@@ -66,25 +59,4 @@ internal fun HomeMenu(
             icon = item.icon,
         )
     }
-}
-
-/** A tap on a series, read out as [description]; holding it opens its menu. */
-@Composable
-internal fun Modifier.seriesClick(
-    description: String,
-    label: String?,
-    openMenu: () -> Unit,
-    onClick: () -> Unit,
-): Modifier {
-    val haptic = LocalHapticFeedback.current
-    return semantics { contentDescription = description }.combinedClickable(
-        role = Role.Button,
-        onClickLabel = label,
-        onLongClickLabel = stringResource(MR.strings.action_menu_overflow_description),
-        onLongClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            openMenu()
-        },
-        onClick = onClick,
-    )
 }

@@ -67,12 +67,12 @@ import neiro.look.TabSeenEffect
 import neiro.look.WORDS_HEIGHT
 import neiro.look.WordKind
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.goesUp
 import neiro.look.lookColors
 import neiro.look.lookIcon
 import neiro.look.lookMotion
 import neiro.look.turns
-import neiro.story.clockHeight
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource

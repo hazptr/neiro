@@ -381,7 +381,7 @@ private fun MangaScreenSmallImpl(
             onRefresh = onRefresh,
             enabled = !isAnySelected,
             modifier = story.view.bars.list.then(story.view.touches.on),
-            behind = neiro.story.clockHeight(),
+            behind = neiro.look.clockHeight(),
         ) {
             neiro.story.StoryBanner(story)
             val layoutDirection = LocalLayoutDirection.current
@@ -572,7 +572,7 @@ fun MangaScreenLargeImpl(
                 start = insetPadding.calculateStartPadding(layoutDirection),
                 end = insetPadding.calculateEndPadding(layoutDirection),
             ),
-            behind = neiro.story.clockHeight(),
+            behind = neiro.look.clockHeight(),
             modifier = story.view.touches.on,
         ) {
             neiro.story.StoryBanner(story)

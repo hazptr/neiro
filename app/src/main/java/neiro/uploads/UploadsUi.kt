@@ -30,11 +30,11 @@ import kotlinx.coroutines.withContext
 import neiro.downloads.ChapterIdentity
 import neiro.look.Rail
 import neiro.look.RailMark
+import neiro.look.Word
+import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.dotted
-import neiro.preview.appLocale
 import neiro.preview.languageName
-import neiro.story.Word
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR

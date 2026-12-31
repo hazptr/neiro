@@ -24,6 +24,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Visibility
 import neiro.downloads.KeptRow
+import neiro.look.appLocale
 import neiro.look.localDigits
 import neiro.uploads.ChapterCopies
 import neiro.uploads.SeriesUploads

@@ -54,12 +54,15 @@ import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.MoreVert
 import neiro.chapters.rememberNearbyChapters
 import neiro.home.HomeFit.Companion.homeFit
+import neiro.look.CoverColors
+import neiro.look.LookMenuBox
 import neiro.look.MainButton
 import neiro.look.NewBadge
 import neiro.look.PictureEdge
 import neiro.look.TabMark
 import neiro.look.appLook
 import neiro.look.lookColors
+import neiro.look.movingCoverColors
 import neiro.setup.rememberGetSource
 import neiro.story.notDownloadedButton
 import neiro.ui.keepHorizontalSwipes
@@ -193,7 +196,7 @@ private fun HeroName(item: HomeSeries, actions: HomeActions) {
                 label = "homeSeries",
             ) { NameAndChapter(it) }
         }
-        HomeMenuBox(menuOf(item, actions)) { openMenu ->
+        LookMenuBox(menuOf(item, actions)) { openMenu ->
             IconButton(onClick = openMenu) {
                 Icon(
                     MaterialSymbols.Rounded.MoreVert,
@@ -240,7 +243,7 @@ private fun CoverStrip(series: List<HomeSeries>, pager: PagerState, actions: Hom
     ) {
         series.forEachIndexed { index, item ->
             key(item.mangaId) {
-                HomeMenuBox(menuOf(item, actions)) { openMenu ->
+                LookMenuBox(menuOf(item, actions)) { openMenu ->
                     val state = stateOf(item)
                     Box {
                         look.cover(

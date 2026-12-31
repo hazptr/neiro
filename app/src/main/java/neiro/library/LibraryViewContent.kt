@@ -57,9 +57,9 @@ import neiro.home.LocalBeside
 import neiro.look.BarScroll
 import neiro.look.LocalBarScroll
 import neiro.look.ShowOn
+import neiro.look.Word
 import neiro.look.goesUp
 import neiro.setup.emptyLibraryActions
-import neiro.story.Word
 import neiro.tray.TrayRows
 import neiro.tray.rememberLibraryTray
 import tachiyomi.domain.category.model.Category

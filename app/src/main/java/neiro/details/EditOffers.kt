@@ -19,11 +19,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import neiro.chapters.ChoiceRow
+import neiro.look.ChoiceRow
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
-import neiro.story.Word
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

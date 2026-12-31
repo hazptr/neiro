@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import neiro.look.PictureEdge
 import neiro.look.Rail
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.fromStart
 import neiro.look.hasColumns
 import neiro.look.rememberStill

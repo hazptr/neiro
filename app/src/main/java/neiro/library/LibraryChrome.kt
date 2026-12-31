@@ -7,8 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import neiro.look.TabSeenEffect
-import neiro.story.clockHeight
-import neiro.story.underClock
+import neiro.look.clockHeight
+import neiro.look.underClock
 
 /**
  * The library's top bar outside selection mode: it draws nothing and hands its search and filters to

@@ -11,7 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import mihon.app.di.appGraph
 import neiro.history.rememberMonth
-import neiro.preview.appLocale
+import neiro.look.appLocale
 import neiro.updates.UpdateDay
 import java.text.Collator
 import java.text.Normalizer

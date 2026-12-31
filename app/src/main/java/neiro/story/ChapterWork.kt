@@ -13,12 +13,12 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.hiddenDownloads
 import neiro.downloads.rememberNotOnSource
 import neiro.live.isSold
+import neiro.look.appLocale
 import neiro.match.unmatched
 import neiro.place.SeriesStand
 import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageFilter
 import neiro.preview.ChapterLanguages
-import neiro.preview.appLocale
 import neiro.preview.languageName
 import neiro.track.ListEntry
 import neiro.uploads.GroupFacts

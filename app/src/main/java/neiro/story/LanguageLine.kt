@@ -18,6 +18,7 @@ import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.only
+import neiro.look.Quiet
 import neiro.look.grouped
 import neiro.look.lookColors
 import tachiyomi.i18n.MR

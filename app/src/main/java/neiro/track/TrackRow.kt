@@ -25,11 +25,11 @@ import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.track.Tracker
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
-import neiro.story.Quiet
-import neiro.story.Word
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

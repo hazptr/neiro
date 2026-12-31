@@ -11,8 +11,8 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
+import neiro.look.appLocale
 import neiro.look.withLocalDigits
-import neiro.preview.appLocale
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.time.Clock

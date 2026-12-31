@@ -15,9 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import neiro.chapters.ChoiceRow
+import neiro.look.ChoiceRow
+import neiro.look.appLocale
 import neiro.look.appLook
-import neiro.preview.appLocale
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

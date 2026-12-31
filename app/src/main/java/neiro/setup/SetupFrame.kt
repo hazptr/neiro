@@ -26,10 +26,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import neiro.home.ClockVeil
 import neiro.home.HomePreferences
 import neiro.home.HomeTabs
 import neiro.home.OpensOn
+import neiro.look.ClockVeil
 import neiro.look.MainButton
 import neiro.look.PictureEdge
 import neiro.look.PlaceWord

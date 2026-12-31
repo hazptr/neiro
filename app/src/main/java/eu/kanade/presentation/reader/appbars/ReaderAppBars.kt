@@ -194,7 +194,7 @@ fun ReaderAppBars(
             exit = slideOutVertically(readerBarsSlideAnimationSpec) { it } + fadeOut(readerBarsFadeAnimationSpec),
         ) {
             Column(
-                modifier = neiro.messages.messagesOverThis(),
+                modifier = neiro.ui.messagesOverThis(),
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
                 if (showAutoScrollControls && chapterNavigatorType.isHorizontal()) {

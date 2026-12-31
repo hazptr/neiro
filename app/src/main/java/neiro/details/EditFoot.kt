@@ -35,12 +35,12 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import neiro.details.DetailsLoad.Outcome
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.WorkingRing
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.network.OnReturn
-import neiro.story.Quiet
-import neiro.story.Word
 import neiro.track.MANGABAKA
 import neiro.track.TrackerLogo
 import tachiyomi.i18n.MR

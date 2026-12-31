@@ -1,4 +1,4 @@
-package neiro.home
+package neiro.look
 
 import android.content.Context
 import android.util.LruCache
@@ -29,9 +29,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import neiro.look.KeepsLastTab
-import neiro.look.LookMotion
-import neiro.look.lookColors
 import tachiyomi.domain.manga.model.MangaCover
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max

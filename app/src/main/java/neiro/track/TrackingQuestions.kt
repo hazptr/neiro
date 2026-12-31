@@ -57,6 +57,7 @@ import kotlinx.serialization.Serializable
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalNavigator
 import neiro.look.LocalCoversFly
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.isLow
 import neiro.look.isWide
@@ -67,7 +68,6 @@ import neiro.look.titleSize
 import neiro.setup.SecondButton
 import neiro.setup.SetupFrame
 import neiro.setup.StartButton
-import neiro.story.Word
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR

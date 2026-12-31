@@ -24,11 +24,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
-import neiro.home.movingCoverColors
 import neiro.look.PictureEdge
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.hasColumns
 import neiro.look.lookColors
+import neiro.look.movingCoverColors
 import neiro.look.rememberStill
 import neiro.preview.BannerPicture
 import tachiyomi.domain.manga.model.asMangaCover

@@ -84,10 +84,10 @@ import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Photo
 import neiro.chapters.ChapterPicker
-import neiro.chapters.ChoiceRow
 import neiro.chapters.SCRIM_ALPHA
 import neiro.chapters.groupLabel
 import neiro.look.Checkbox
+import neiro.look.ChoiceRow
 import neiro.look.RadioButton
 import neiro.look.SheetWindow
 import neiro.look.grouped

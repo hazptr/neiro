@@ -51,6 +51,7 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import neiro.gestures.CoverAction
 import neiro.look.Hold
 import neiro.look.LookIcon
+import neiro.look.Quiet
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
@@ -61,7 +62,6 @@ import neiro.look.picked
 import neiro.look.pickedRow
 import neiro.look.unreadDot
 import neiro.look.wholeWords
-import neiro.story.Quiet
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover

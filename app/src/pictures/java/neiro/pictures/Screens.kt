@@ -139,6 +139,7 @@ import neiro.look.CoverNode
 import neiro.look.OpeningPlaces
 import neiro.look.TabMark
 import neiro.look.appLook
+import neiro.look.clockHeight
 import neiro.look.hasColumns
 import neiro.look.lookColors
 import neiro.look.lookSheetTop
@@ -163,7 +164,6 @@ import neiro.story.FactLine
 import neiro.story.GoToIcon
 import neiro.story.LineWord
 import neiro.story.SeriesFact
-import neiro.story.clockHeight
 import neiro.story.landing
 import neiro.story.seriesStart
 import neiro.story.text

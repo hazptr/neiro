@@ -43,15 +43,15 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.UpIcon
 import mihon.presentation.core.util.isTabletUi
+import neiro.look.Quiet
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.lookMotion
-import neiro.story.Quiet
-import neiro.story.Word
 import neiro.track.MANGABAKA
-import neiro.track.MaterialHandle
-import neiro.track.underClock
 import neiro.ui.BackHidesKeyboard
+import neiro.ui.MaterialHandle
+import neiro.ui.underClock
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 

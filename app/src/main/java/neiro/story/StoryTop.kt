@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,19 +18,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import neiro.downloads.rememberHiddenDownloads
-import neiro.home.movingCoverColors
+import neiro.look.Quiet
 import neiro.look.Rail
+import neiro.look.Word
 import neiro.look.appLook
 import neiro.look.asPart
-import neiro.look.lookColors
+import neiro.look.movingCoverColors
 import neiro.match.UnmatchedChips
 import neiro.related.SeriesRelatedRow
 import neiro.updates.SeriesUpdateNotice
@@ -212,51 +209,8 @@ private fun FilteredLine(story: Story) = Row(
     Word(stringResource(MR.strings.neiro_story_clear), story.sheet.second.onClearFilters)
 }
 
-/** A word that does something, without a button's frame. */
-@Composable
-internal fun Word(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = lookColors.ink,
-    enabled: Boolean = true,
-) = Box(
-    modifier
-        .clip(MaterialTheme.shapes.extraLarge)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 48.dp)
-        .padding(horizontal = 12.dp),
-    contentAlignment = Alignment.Center,
-) {
-    Text(
-        text,
-        color = color,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.MiddleEllipsis,
-    )
-}
-
 @Composable
 private fun LikeThis(story: Story) {
     if (story.related.isEmpty()) return
     SeriesRelatedRow(story.manga.id, story.related, Modifier.padding(vertical = 8.dp))
 }
-
-@Composable
-internal fun Quiet(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = lookColors.mid,
-    style: TextStyle = MaterialTheme.typography.bodyMedium,
-    maxLines: Int = 1,
-    autoSize: TextAutoSize? = null,
-) = Text(
-    text = text,
-    modifier = modifier,
-    color = color,
-    style = appLook.fitted(style, text),
-    autoSize = autoSize,
-    maxLines = maxLines,
-    overflow = TextOverflow.Ellipsis,
-)

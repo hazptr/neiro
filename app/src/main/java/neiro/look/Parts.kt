@@ -34,8 +34,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import neiro.story.Word
-import neiro.tray.TRAY_BUTTON
 import tachiyomi.domain.manga.model.MangaCover
 
 /**
@@ -476,3 +474,5 @@ internal data class BarStyle(
     /** The mark has the accent: what is new gets the colors of the tab shown there, or it wouldn't be seen. */
     val hasAccentMark: Boolean = false,
 )
+
+internal val TRAY_BUTTON = 56.dp

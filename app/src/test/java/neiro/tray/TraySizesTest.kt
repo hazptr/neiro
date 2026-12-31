@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import neiro.look.TRAY_BUTTON
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
+import neiro.look.Quiet
 import neiro.look.WorkingRing
 import neiro.look.appLook
 import neiro.look.lookColors
@@ -44,7 +45,6 @@ import neiro.look.lookCoverShape
 import neiro.preview.Banner
 import neiro.preview.BannerPicture
 import neiro.preview.NO_SOURCE
-import neiro.story.Quiet
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource

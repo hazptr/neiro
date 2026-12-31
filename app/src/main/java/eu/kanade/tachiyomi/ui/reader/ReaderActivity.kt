@@ -306,7 +306,7 @@ class ReaderActivity : BaseActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .then(neiro.messages.messagesOverThis()),
+                            .then(neiro.ui.messagesOverThis()),
                     )
                 }
 

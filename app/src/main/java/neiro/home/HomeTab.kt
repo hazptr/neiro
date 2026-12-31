@@ -78,8 +78,10 @@ import neiro.discover.TryNext
 import neiro.discover.TryNextSeries
 import neiro.library.AddSeriesDialogs
 import neiro.library.SeriesKey
+import neiro.look.ClockVeil
 import neiro.look.KeepsLastTab
 import neiro.look.LocalBarScroll
+import neiro.look.LookMenuItem
 import neiro.look.PictureEdge
 import neiro.look.WORDS_HEIGHT
 import neiro.look.Widths
@@ -387,11 +389,11 @@ internal fun BoxScope.BarGround(height: Dp, scroll: ScrollState) {
     )
 }
 
-internal fun menuOf(series: HomeSeries, actions: HomeActions): List<HomeMenuItem> = listOfNotNull(
-    HomeMenuItem(MR.strings.action_show_manga, MaterialSymbols.Rounded.Book) { actions.openSeries(series) },
-    HomeMenuItem(MR.strings.action_mark_as_read, MaterialSymbols.Rounded.DoneAll) { actions.markRead(series) }
+internal fun menuOf(series: HomeSeries, actions: HomeActions): List<LookMenuItem> = listOfNotNull(
+    LookMenuItem(MR.strings.action_show_manga, MaterialSymbols.Rounded.Book) { actions.openSeries(series) },
+    LookMenuItem(MR.strings.action_mark_as_read, MaterialSymbols.Rounded.DoneAll) { actions.markRead(series) }
         .takeUnless { series.isUpToDate },
-    HomeMenuItem(MR.strings.neiro_home_hide, MaterialSymbols.RoundedFilled.VisibilityOff) { actions.hide(series) },
+    LookMenuItem(MR.strings.neiro_home_hide, MaterialSymbols.RoundedFilled.VisibilityOff) { actions.hide(series) },
 )
 
 /** What Home's screen needs of the app. */

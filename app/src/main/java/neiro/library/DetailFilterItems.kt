@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import dev.icerock.moko.resources.StringResource
 import mihon.core.metro.metroGraph
-import neiro.preview.appLocale
+import neiro.look.appLocale
 import neiro.preview.contentRatingLabel
 import neiro.preview.languageName
 import tachiyomi.core.common.preference.TriState
