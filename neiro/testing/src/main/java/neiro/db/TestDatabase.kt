@@ -10,12 +10,14 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConcurrencyModel.MultipleReadersSingleWriter
+import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConcurrencyModel.SingleReaderWriter
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConfiguration
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteConnectionFactory
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDatabaseType
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDriver
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineDispatcher
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroSchema
@@ -32,6 +34,10 @@ import java.io.File
 class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
     constructor(file: File? = null, hooked: Boolean = true) : this(driver(file, hooked))
+
+    /** In memory; statements run on [dispatcher], with [kotlinx.coroutines.Dispatchers.Unconfined] on the caller's thread. */
+    constructor(dispatcher: CoroutineDispatcher) :
+        this(driver(null, hooked = true, inMemory = SingleReaderWriter { _, _ -> dispatcher }))
 
     val database: Database = DatabaseBindings.providesDatabase(driver)
     val db = NeiroDb(driver, database)
@@ -144,11 +150,14 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",
+            "neiro_scan_series__ref0",
+            "neiro_scan_tracker__ref0",
             "neiro_series_edit__ref0",
             "neiro_series_setting__ref0_delete",
             "neiro_series_setting__ref0_move",
             "neiro_source_asked__ref0",
             "neiro_source_migrator__ref0",
+            "neiro_title_match__ref0",
             "neiro_update_last__ref0",
             "neiro_update_result__ref0",
             "neiro_update_result__ref1",
@@ -166,10 +175,13 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             listOf("neiro_read_sitting", "1"),
             listOf("neiro_related_section", "2"),
             listOf("neiro_related_title", "2"),
+            listOf("neiro_scan_series", "1"),
+            listOf("neiro_scan_tracker", "1"),
             listOf("neiro_series_edit", "1"),
             listOf("neiro_series_setting", "1"),
             listOf("neiro_source_asked", "1"),
             listOf("neiro_source_migrator", "1"),
+            listOf("neiro_title_match", "1"),
             listOf("neiro_update_last", "1"),
             listOf("neiro_update_result", "1"),
             listOf("neiro_update_run", "1"),
@@ -184,6 +196,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             file: File?,
             hooked: Boolean,
             schema: SqlSchema<QueryResult.AsyncValue<Unit>> = Database.Schema,
+            inMemory: SingleReaderWriter = SingleReaderWriter(),
         ) = AndroidxSqliteDriver(
             connectionFactory = object : AndroidxSqliteConnectionFactory {
                 override val driver: SQLiteDriver = BundledSQLiteDriver()
@@ -200,7 +213,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
                     concurrencyModel = MultipleReadersSingleWriter(isWal = true, walCount = 4),
                 )
             } else {
-                AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true)
+                AndroidxSqliteConfiguration(isForeignKeyConstraintsEnabled = true, concurrencyModel = inMemory)
             },
             onOpen = { if (hooked) NeiroSchema.onOpen(this) },
         )

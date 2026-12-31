@@ -118,8 +118,10 @@ class TakesAlong(
         seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
             if (keepsOwn) both(own, its) else its ?: own
         }
-        for (name in listOf(SeriesSettings.TRACKING_ASKED, SeriesSettings.TRACKING_SCORE)) {
-            seriesSettings.copy(from, to, name) { own, its -> if (keepsOwn) own ?: its else its ?: own }
+        // Asked about a tracker for either, he isn't asked again
+        seriesSettings.copy(from, to, SeriesSettings.TRACKING_ASKED, ::both)
+        seriesSettings.copy(from, to, SeriesSettings.TRACKING_SCORE) { own, its ->
+            if (keepsOwn) own ?: its else its ?: own
         }
         val links = getTracks.await(new.id)
         val linked = links.mapTo(HashSet()) { it.trackerId }

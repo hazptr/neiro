@@ -7,6 +7,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -15,7 +16,6 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -23,11 +23,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -50,6 +51,8 @@ import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.model.Track
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -58,9 +61,9 @@ import kotlin.time.TimeSource
 /**
  * Links series to their entries on trackers without anyone waiting for it: what the user picked ([track]), series he
  * had tracked by the ids their source names ([trackByIds]), and, on the trackers he has the library tracked on
- * ([TrackingAnswers]), the started series of the library whose source names an id: all of them after his yes
- * ([LibraryRun]), later ones once read or once their source names another id. An entry already on the user's list
- * stays as it is ([ListEntry]). What he took off isn't put back.
+ * ([TrackingAnswers]), the started series of the library whose source names an id: those a scan is at ([LibraryScan]),
+ * and later ones once read or once their source names another id. An entry already on the user's list stays as it is
+ * ([ListEntry]). What he took off isn't put back, and what he didn't track himself is kept in [ScanStore].
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -74,6 +77,7 @@ class AutoTracking(
     private val said: TrackingAnswers,
     private val matched: MatchedLinks,
     private val listEntry: ListEntry,
+    private val store: ScanStore,
     preferenceStore: PreferenceStore,
 ) {
     /** The series still to be put on trackers by their ids. */
@@ -82,7 +86,7 @@ class AutoTracking(
             key = Preference.appStateKey("neiro_tracking_waiting"),
             defaultValue = emptyMap(),
             serializer = { Json.encodeToString(it) },
-            deserializer = { Json.decodeFromString<Map<Long, InLine>>(it) },
+            deserializer = { older.decodeFromString<Map<Long, InLine>>(it) },
         ),
     )
 
@@ -100,15 +104,6 @@ class AutoTracking(
         ),
     )
 
-    private val library = Held(
-        preferenceStore.getObjectFromString(
-            key = Preference.appStateKey("neiro_tracking_library"),
-            defaultValue = LibraryRun(),
-            serializer = { Json.encodeToString(it) },
-            deserializer = { Json.decodeFromString<LibraryRun>(it) },
-        ),
-    )
-
     /**
      * The trackers the library is tracked on that turned out to be logged out, by their ids, and what the login was: with
      * another one it goes on.
@@ -122,8 +117,8 @@ class AutoTracking(
         ),
     )
 
-    /** The trackers that turned out to be logged out in this [run], and the logins they didn't take. */
-    private val loggedOut = HashMap<Long, Int>()
+    /** The trackers that turned out to be logged out since [startsAnew], and the logins they didn't take. */
+    private val loggedOut = ConcurrentHashMap<Long, Int>()
 
     /** What a tracker refused and the user was told of, as series and tracker. */
     private val told = HashSet<Pair<Long, Long>>()
@@ -145,20 +140,19 @@ class AutoTracking(
     /** The series whose pages are open. */
     private val visits = MutableStateFlow<Map<Long, Visit>>(emptyMap())
 
-    init {
-        appScope.launch { goOnAfterLogin() }
-    }
+    @Volatile
+    private var saved = TimeSource.Monotonic.markNow()
 
+    /** Those of [awaitsLogin] the user logged in to again, each time. The library goes on there. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun goOnAfterLogin() = loginsLost.changes().flatMapLatest { lost ->
+    val renewed: Flow<Set<Long>> = loginsLost.changes().flatMapLatest { lost ->
         val logins = lost.keys.mapNotNull(finder::tracker).flatMap {
             listOf(trackPreferences.trackPassword(it).changes(), trackPreferences.trackToken(it).changes())
         }
         combine(logins) { lost.filter { (id, login) -> finder.loggedIn(id) != null && loginOf(id) != login }.keys }
-    }.collect { renewed ->
-        if (renewed.isEmpty()) return@collect
-        changeLost { it - renewed }
-        lineUpLibrary()
+    }.filter { it.isNotEmpty() }.onEach { trackers ->
+        waitsNoMore(trackers)
+        picked.get().keys.forEach { id -> retryPicks(id) { it.isKept && it.needsLogin && it.trackerId in trackers } }
     }
 
     /** Tells the login of the tracker with [id] from another, 0 without one. */
@@ -170,6 +164,9 @@ class AutoTracking(
     private fun changeLost(to: (Map<Long, Int>) -> Map<Long, Int>) =
         synchronized(loginsLost) { loginsLost.set(to(loginsLost.get())) }
 
+    /** The library doesn't wait for a login on [trackers]. */
+    internal fun waitsNoMore(trackers: Set<Long>) = changeLost { it - trackers }
+
     /** The trackers the library waits for a login on, by their ids. */
     val awaitsLogin: Flow<Set<Long>> get() = loginsLost.changes().map { it.keys }
 
@@ -180,60 +177,13 @@ class AutoTracking(
 
     /** The started series of the library that would go on [trackers], or more of them, with the other answer as it is. */
     suspend fun countLibrary(trackers: Collection<Long>): Found {
-        val found = finder.library(trackers.toSet())
+        val on = finder.own().filterValues { it.id in trackers }
+        val found = finder.library(on).filter { it.byIds.isNotEmpty() }
         return Found(found.size, found.sortedByDescending { it.lastRead }.take(SHOWN).map { it.manga })
     }
 
     /** Whether more series of the library follow as they are read. */
     val followsReading: Boolean get() = trackPreferences.autoUpdateTrack.get()
-
-    /** The answer to whether the library is tracked on [trackers]. With yes the series in it follow. */
-    fun trackLibrary(trackers: Collection<Long>, isTracked: Boolean) {
-        said.setLibrary(trackers, isTracked)
-        changeLost { it - trackers.toSet() }
-        if (isTracked) appScope.launch { lineUpLibrary() }
-    }
-
-    /** The answer to whether MangaBaka may be asked. With yes the series follow that wait for nothing else. */
-    fun matchWithMangaBaka(isUsed: Boolean) {
-        said.setMangaBaka(isUsed)
-        if (isUsed) appScope.launch { lineUpLibrary() }
-    }
-
-    /** Puts the library in line, or [only] those series of it. */
-    internal suspend fun lineUpLibrary(only: Set<Long>? = null) {
-        val on = said.trackedOn()
-        val series = finder.library(on).filter { only == null || it.manga.id in only }
-        val ids = loggedInOf(on)
-        synchronized(waiting) {
-            val now = waiting.get()
-            val new = series.filter { now[it.manga.id]?.let { line -> line.isCounted && line.on == ids } != true }
-            if (new.isEmpty()) return
-            waiting.set(
-                now + new.associate {
-                    val line = InLine(expected = it.named, isCounted = it.isAsked, isInLibrary = true, on = ids)
-                    it.manga.id to line.with(now[it.manga.id])
-                },
-            )
-            val asked = new.count { it.isAsked && now[it.manga.id]?.isCounted != true }
-            val run = library.get().takeUnless { it.isOver } ?: LibraryRun()
-            if (asked > 0) library.set(run.copy(total = run.total + asked))
-        }
-        AutoTrackingWorker.start(context)
-    }
-
-    /**
-     * How far MangaBaka is with the library, null when there is nothing to say: no run that needs it, or one that waits
-     * for a connection. Once over it stays until [forgetLibraryRun].
-     */
-    val libraryRun: Flow<LibraryRun?> by lazy {
-        combine(library.changes(), AutoTrackingWorker.isRunning(context).withoutGaps()) { run, isRunning ->
-            run.takeIf { it.total > 0 && (it.isOver || isRunning) }
-        }.distinctUntilChanged().flowOn(Dispatchers.Default)
-    }
-
-    /** The end of the run was seen. */
-    fun forgetLibraryRun() = synchronized(waiting) { if (library.get().isOver) library.set(LibraryRun()) }
 
     // What brings a series in line
 
@@ -255,8 +205,9 @@ class AutoTracking(
 
     /** Puts those of [onNewId] in line now: whoever found them is done, and the app may be closed. */
     suspend fun lineUpNew() {
-        val new = newIds.getAndUpdate { emptySet() }
-        if (new.isNotEmpty()) lineUpLibrary(only = new)
+        // Those of a scan have their turn there
+        val new = newIds.getAndUpdate { emptySet() }.filterNot { store.isOpen(it) }
+        lineUp(new.mapNotNull { id -> lineOf(id)?.let { id to it } }.toMap())
     }
 
     /** A chapter of the series [mangaId] was read, outside incognito mode. */
@@ -280,7 +231,7 @@ class AutoTracking(
             if (finder.links(manga).any { it.trackerId != trackerId }) {
                 finder.leaveOut(manga, setOf(trackerId))
             } else {
-                finder.leaveOutEverywhere(manga)
+                leaveOutEverywhere(manga)
             }
         }
     }
@@ -316,7 +267,7 @@ class AutoTracking(
             val expected = line.expected.filter {
                 TrackFinder.trackerOf(it) in named && it !in linked && !leftOut.has(it)
             }
-            lineUp(target.id, line.copy(expected = expected, isCounted = false))
+            lineUp(mapOf(target.id to line.copy(expected = expected)))
         } else if (picks.isNotEmpty()) {
             AutoTrackingWorker.start(context)
         }
@@ -324,6 +275,13 @@ class AutoTracking(
 
     /** What was picked for the series [mangaId], until it is linked. */
     fun picks(mangaId: Long): Flow<List<Pick>> = picked.changes().map { it[mangaId].orEmpty() }.distinctUntilChanged()
+
+    /** All that was picked, by series id, until it is linked. */
+    internal val allPicks: Flow<Map<Long, List<Pick>>> get() = picked.changes()
+
+    /** The trackers the user picked an entry on for the series [mangaId], until it is linked there. */
+    internal fun pickedOn(mangaId: Long): Set<Long> =
+        picked.get()[mangaId].orEmpty().filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
 
     /** What the series [mangaId] is about to be linked to: what was picked, and the entries its source names. */
     fun pending(mangaId: Long): Flow<List<Pick>> = combine(picks(mangaId), inLine(mangaId)) { picks, line ->
@@ -338,6 +296,11 @@ class AutoTracking(
 
     /** Whether the series [mangaId] is being put on trackers by its ids. */
     fun isInLine(mangaId: Long): Flow<Boolean> = inLine(mangaId).map { it != null }.distinctUntilChanged()
+
+    /** The series that are being put on trackers, or wait for it, by their ids. */
+    val atWork: Flow<Set<Long>> = combine(waiting.changes(), picked.changes()) { line, picks ->
+        line.keys + picks.filterValues { all -> all.any { !it.hasFailed } }.keys
+    }.distinctUntilChanged()
 
     private fun inLine(mangaId: Long): Flow<InLine?> = waiting.changes().map { it[mangaId] }.distinctUntilChanged()
 
@@ -371,7 +334,14 @@ class AutoTracking(
         if (isPrivate) finder.keepPrivate(manga)
         val expected = namedOf(manga, finder.missing(manga, isByHand = true))
         val line = InLine(expected, isByHand = true, isInLibrary = manga.favorite, isPrivate = isPrivate)
-        lineUp(manga.id, line)
+        lineUp(mapOf(manga.id to line))
+    }
+
+    /** Tries once more what couldn't be linked of what was picked for the series [mangaId], or [those] of it. */
+    internal fun retryPicks(mangaId: Long, those: (Pick) -> Boolean = { true }) {
+        if (picked.get()[mangaId].orEmpty().none { it.hasFailed && those(it) }) return
+        change(mangaId) { all -> all.map { if (it.hasFailed && those(it)) it.anew() else it } }
+        AutoTrackingWorker.start(context)
     }
 
     /** The user was told what of the series [mangaId] didn't get linked. */
@@ -385,16 +355,20 @@ class AutoTracking(
 
     /** Puts the series [mangaId] in line if there is a tracker it is to be on and isn't yet. */
     internal suspend fun consider(mangaId: Long) {
-        val manga = getManga.await(mangaId) ?: return
-        val missing = missing(manga)
-        if (missing.isEmpty()) return
-        lineUp(mangaId, InLine(namedOf(manga, missing), isInLibrary = true, on = loggedInOf(said.trackedOn())))
+        lineOf(mangaId)?.let { lineUp(mapOf(mangaId to it)) }
     }
 
-    private fun lineUp(mangaId: Long, line: InLine) {
+    private suspend fun lineOf(mangaId: Long): InLine? {
+        val manga = getManga.await(mangaId) ?: return null
+        val missing = missing(manga).ifEmpty { return null }
+        return InLine(namedOf(manga, missing), isInLibrary = true, on = loggedInOf(said.trackedOn()))
+    }
+
+    private fun lineUp(lines: Map<Long, InLine>) {
+        if (lines.isEmpty()) return
         synchronized(waiting) {
             val all = waiting.get()
-            waiting.set(all + (mangaId to line.with(all[mangaId])))
+            waiting.set(all + lines.mapValues { (id, line) -> line.with(all[id]) })
         }
         AutoTrackingWorker.start(context)
     }
@@ -411,7 +385,8 @@ class AutoTracking(
     private suspend fun missing(manga: Manga, isByHand: Boolean = false): Map<MangaTracker, Tracker> {
         if (isByHand) return finder.missing(manga, isByHand = true)
         if (said.trackedOn().isEmpty() || getChapters.await(manga.id).none { it.read }) return emptyMap()
-        return finder.missing(manga)
+        val picked = pickedOn(manga.id)
+        return finder.missing(manga).filterValues { it.id !in picked }
     }
 
     // The work
@@ -429,12 +404,14 @@ class AutoTracking(
         FAILED,
     }
 
-    /** Goes through what was picked and the series in line: first what the user is waiting for, the library last. */
+    /** Each tracker is asked again, also those that turned out to be logged out. */
+    internal fun startsAnew() = loggedOut.clear()
+
+    /** Goes through what was picked and the series in line: first what the user is waiting for. */
     suspend fun run(longest: Duration = LONGEST): Outcome = running.withLock {
         val began = TimeSource.Monotonic.markNow()
-        var saved = began
         val tried = HashSet<Any>()
-        loggedOut.clear()
+        startsAnew()
         var hasLinked = false
         var isLong = false
         var isRefused = false
@@ -448,17 +425,14 @@ class AutoTracking(
                 }
                 val open = picked.get().filterValues { picks -> picks.any { !it.hasFailed } }.keys
                 val (id, line) = waiting.get().entries.filter { it.key !in tried && it.key !in open }
-                    .minByOrNull { (_, line) -> line.turn } ?: break
+                    .minByOrNull { (_, line) -> !line.isByHand } ?: break
                 if (tried.isNotEmpty() && began.elapsedNow() > longest) {
                     isLong = true
                     break
                 }
                 tried += id
                 if (goOn(id, line)) hasLinked = true
-                if (saved.elapsedNow() > SAVED_EVERY) {
-                    save()
-                    saved = TimeSource.Monotonic.markNow()
-                }
+                saveNowAndThen()
             }
         } catch (e: HttpException) {
             // Too many requests: whatever is left would only add to them
@@ -490,12 +464,16 @@ class AutoTracking(
     /** How long the next run has to wait, as MangaBaka wants to be left alone. */
     val restsFor: Duration get() = finder.catalogRestsFor
 
-    /** Stores what [run] came to: until then it is only in memory, and would be gone through again. */
-    private fun save() = synchronized(waiting) {
+    /** Stores what [run] and [follow] came to: until then it is only in memory, and would be gone through again. */
+    internal fun save() = synchronized(waiting) {
         waiting.save()
-        library.save()
         failed.save()
         finder.saveAnswers()
+        saved = TimeSource.Monotonic.markNow()
+    }
+
+    private fun saveNowAndThen() {
+        if (saved.elapsedNow() > SAVED_EVERY) save()
     }
 
     /** What still isn't linked waits for the next chapter read; what was picked won't be tried again. */
@@ -503,25 +481,17 @@ class AutoTracking(
         vain.set(0)
         picked.get().keys.forEach { id -> change(id) { all -> all.map { it.copy(hasFailed = true) } } }
         synchronized(waiting) {
-            val left = waiting.get()
-            failed.set(failed.get() + left.keys.map { "$it" })
-            count(left.values.count { it.isCounted })
-            waiting.set(left.mapValues { it.value.copy(isCounted = false) })
+            failed.set(failed.get() + waiting.get().keys.map { "$it" })
             save()
         }
-    }
-
-    /** [of] so many series MangaBaka is through, and it matched so many of them. */
-    private fun count(of: Int, matched: Int = 0) {
-        val run = library.get()
-        if (of > 0 && run.total > 0) library.hold(run.copy(done = run.done + of, matched = run.matched + matched))
     }
 
     /** Returns whether the series [mangaId] is done with. */
     private suspend fun goOn(mangaId: Long, line: InLine): Boolean {
         val manga = getManga.await(mangaId)?.takeIf { it.favorite || !line.isInLibrary }
         try {
-            if (manga != null && !track(manga, line)) return false
+            val followed = manga?.let { follow(it, line, isWanted = { mangaId in waiting.get() }) }
+            if (followed?.isDone == false) return false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -529,56 +499,102 @@ class AutoTracking(
             logcat(LogPriority.WARN, e) { "Tracking a series put off" }
             return false
         }
-        val links = manga?.let { finder.links(it) }.orEmpty()
-        val isMatched = manga != null && matched.among(manga, links).isNotEmpty()
-        // One that isn't to be tracked any more, as in incognito, hasn't failed
-        val hasFailed = manga != null && !finder.isTracked(manga) && missing(manga, line.isByHand).isNotEmpty()
-        failed.hold(if (hasFailed) failed.get() + "$mangaId" else failed.get() - "$mangaId")
-        if (manga != null) finder.forgetAnswer(manga)
-        val lost = line.on.filter { it in loggedOut || finder.loggedIn(it) == null }
-        if (lost.isNotEmpty()) changeLost { now -> lost.associateWith { loggedOut[it] ?: 0 } + now }
-        leaveLine(mangaId, isMatched)
+        leaveLine(mangaId)
         return true
     }
 
-    private fun leaveLine(mangaId: Long, isMatched: Boolean = false) = synchronized(waiting) {
-        val all = waiting.get()
-        val line = all[mangaId] ?: return@synchronized
-        waiting.hold(all - mangaId)
-        if (line.isCounted) count(of = 1, matched = if (isMatched) 1 else 0)
+    /**
+     * How a series stands now with each tracker it was to be on, by their ids, and what those said that [refused] it. It
+     * [isDone] unless one has to be asked again.
+     */
+    class Followed(val on: Map<Long, OnTracker>, val refused: Map<Long, String?>) {
+        val isDone: Boolean get() = OnTracker.UNREACHED !in on.values
     }
 
     /**
-     * Returns false when something has to be tried again. An entry that is on one of his lists is linked as it is. Whether
+     * Puts [manga] on the trackers the library is tracked on, as its turn in a scan came. [asks] is told who is asked, null
+     * for MangaBaka. Throws when that one gives no answer, or anyone had too many requests.
+     */
+    internal suspend fun follow(manga: Manga, asks: (Tracker?) -> Unit): Followed {
+        val line = InLine(emptyList(), isInLibrary = true, on = loggedInOf(said.trackedOn()))
+        // Unless he takes it off or picks its entry there meanwhile
+        val isWanted: suspend (Tracker) -> Boolean =
+            { it in finder.open(manga).values && it.id !in pickedOn(manga.id) }
+        val followed = follow(manga, line, isWanted, asks)
+        saveNowAndThen()
+        return followed
+    }
+
+    private suspend fun follow(
+        manga: Manga,
+        line: InLine,
+        isWanted: suspend (Tracker) -> Boolean,
+        asks: (Tracker?) -> Unit = {},
+    ): Followed {
+        val followed = track(manga, line, isWanted, asks)
+        if (!followed.isDone) return followed
+        // One that isn't to be tracked any more, as in incognito, hasn't failed
+        val hasFailed = !finder.isTracked(manga) && missing(manga, line.isByHand).isNotEmpty()
+        synchronized(waiting) {
+            failed.hold(if (hasFailed) failed.get() + "${manga.id}" else failed.get() - "${manga.id}")
+        }
+        finder.forgetAnswer(manga)
+        val lost = line.on.filter { it in loggedOut.keys || finder.loggedIn(it) == null }
+        if (lost.isNotEmpty()) changeLost { now -> lost.associateWith { loggedOut[it] ?: 0 } + now }
+        return followed
+    }
+
+    private fun leaveLine(mangaId: Long) = synchronized(waiting) { waiting.hold(waiting.get() - mangaId) }
+
+    /**
+     * An entry that is on one of his lists is linked as it is. Whether
      * the new ones are private is decided once for all, when each list that may have a private one was read. Nothing waits
      * for a tracker that he is logged out of.
      */
-    private suspend fun track(manga: Manga, line: InLine): Boolean {
+    private suspend fun track(
+        manga: Manga,
+        line: InLine,
+        isWanted: suspend (Tracker) -> Boolean,
+        asks: (Tracker?) -> Unit,
+    ): Followed {
         val missing = missing(manga, line.isByHand)
         val named = finder.sourceIds(manga)
-        val isWanted = { manga.id in waiting.get() }
-        var isDone = true
+        val states = missing.values.associateTo(HashMap()) { it.id to OnTracker.MISSING }
+        val refused = HashMap<Long, String?>()
         val unread = missing.filterValues { it.supportsPrivateTracking }.keys.toMutableSet()
         val new = ArrayList<New>()
 
         suspend fun ask(tracker: Tracker, pick: Pick, block: suspend () -> Link): Link {
+            asks(tracker)
             val link = answerOf(tracker, block)
-            if (link == Link.Later) isDone = false
-            if (link is Link.Refused) tell(manga.id, pick, link.why, line.isByHand)
+            states[tracker.id] = when (link) {
+                Link.Made -> OnTracker.TRACKED
+                Link.None -> OnTracker.MISSING
+                Link.Later -> OnTracker.UNREACHED
+                Link.Refused(Refusal.LoggedOut) -> OnTracker.LOGGED_OUT
+                is Link.Refused -> OnTracker.REFUSED
+            }
+            if (link is Link.Refused) {
+                refused[tracker.id] = (link.why as? Refusal.No)?.words
+                tell(manga.id, pick, link.why, line.isByHand)
+            }
             return link
         }
 
         suspend fun read(site: MangaTracker, tracker: Tracker, id: String, isMatched: Boolean) {
             // Each of the library's would only be told the same
-            if (!line.isByHand && tracker.id in loggedOut) {
+            if (!line.isByHand && tracker.id in loggedOut.keys) {
                 unread -= site
+                states[tracker.id] = OnTracker.LOGGED_OUT
                 return
             }
             val pick = Pick(tracker.id, id, isPrivate = line.isPrivate, isMatched = isMatched)
             val link = ask(tracker, pick) {
                 val entry = finder.entry(tracker, id) ?: return@ask Link.None
                 if (ListEntry.readList(tracker, entry)) {
-                    return@ask link(tracker, pick, entry, manga.id, isWanted, isListed = true)
+                    return@ask link(tracker, pick, entry, manga.id, line.isByHand, {
+                        isWanted(tracker)
+                    }, isListed = true)
                 }
                 new += New(tracker, pick, entry)
                 Link.None
@@ -594,10 +610,15 @@ class AutoTracking(
                 val isPicked = line.isByHand && !line.isPrivate && !it.pick.isMatched
                 if (!isPicked && !isPrivate && unread.isNotEmpty()) continue
                 new -= it
-                if (!isPicked && isPrivate && !it.tracker.supportsPrivateTracking) continue
+                if (!isPicked && isPrivate && !it.tracker.supportsPrivateTracking) {
+                    states -= it.tracker.id
+                    continue
+                }
                 val pick = it.pick.copy(isPrivate = isPrivate && it.tracker.supportsPrivateTracking)
                 val _ = ask(it.tracker, pick) {
-                    link(it.tracker, pick, it.entry, manga.id, isWanted, isListed = false)
+                    link(it.tracker, pick, it.entry, manga.id, line.isByHand, {
+                        isWanted(it.tracker)
+                    }, isListed = false)
                 }
             }
         }
@@ -609,10 +630,14 @@ class AutoTracking(
         add()
         val others = missing - named.keys
         val unnamed = others.keys + unread - named.keys
-        if (unnamed.isEmpty()) return isDone
+
+        // What isn't added waits for a list that couldn't be read
+        fun followed() = Followed(states + new.associate { it.tracker.id to OnTracker.UNREACHED }, refused)
+        if (unnamed.isEmpty()) return followed()
         fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null
         try {
+            asks(null)
             val ids = finder.ids(manga, unnamed, byLinked = line.isByHand)
             unread.retainAll(ids.keys)
             for ((site, tracker) in others) {
@@ -620,13 +645,13 @@ class AutoTracking(
             }
             add()
             val linked = finder.links(manga).map { it.trackerId }
-            if (isDone) end = Fill(isAsking = false, others.values.map { it.id }.filter { it in linked })
+            if (followed().isDone) end = Fill(isAsking = false, others.values.map { it.id }.filter { it in linked })
         } finally {
             // What came of it matters only to an open page
-            val said = end?.takeIf { isWanted() && manga.id in visits.value }
+            val said = end?.takeIf { manga.id in visits.value }
             fills.update { if (said != null) it + (manga.id to said) else it - manga.id }
         }
-        return isDone
+        return followed()
     }
 
     /** An [entry] a tracker has for [pick] and that isn't on the user's list there. */
@@ -643,7 +668,7 @@ class AutoTracking(
 
             else -> answerOf(tracker) {
                 val entry = finder.entry(tracker, pick.id) ?: return@answerOf Link.None
-                link(tracker, pick, entry, mangaId, { pick in picked.get()[mangaId].orEmpty() })
+                link(tracker, pick, entry, mangaId, isByHand = true, { pick in picked.get()[mangaId].orEmpty() })
             }
         }
         val failed = when (link) {
@@ -651,6 +676,9 @@ class AutoTracking(
             Link.Made -> null
             Link.None -> pick.copy(hasFailed = true)
             is Link.Refused -> pick.refusedFor(link.why)
+        }
+        if (pick.isKept && failed?.needsLogin == true) {
+            changeLost { mapOf(pick.trackerId to (loggedOut[pick.trackerId] ?: 0)) + it }
         }
         change(mangaId) { all -> all.mapNotNull { if (it == pick) failed else it } }
         return true
@@ -678,25 +706,45 @@ class AutoTracking(
         data class Refused(val why: Refusal) : Link
     }
 
-    /** Links [entry], what [tracker] has for [pick], if it still [isWanted]. [isListed] as in [ListEntry.link]. */
+    /**
+     * Links [entry], what [tracker] has for [pick], if it still [isWanted]. What the user didn't do himself, or was left to
+     * him by a scan, can be undone later too ([undoTracked]). [isListed] as in [ListEntry.link].
+     */
     private suspend fun link(
         tracker: Tracker,
         pick: Pick,
         entry: TrackSearch,
         mangaId: Long,
-        isWanted: () -> Boolean,
+        isByHand: Boolean,
+        isWanted: suspend () -> Boolean,
         isListed: Boolean? = null,
     ): Link = linking.withLock {
         if (!isWanted()) return@withLock Link.None
         withContext(NonCancellable) {
             // One on the list stays as it is there
             if (isListed != true) entry.private = pick.isPrivate
+            val isKept = !isByHand || pick.isKept || store.isLeftToUser(mangaId, tracker.id)
+            val place = if (isKept) placeOf(mangaId) else 0.0
             val isNew = listEntry.link(tracker, entry, mangaId, pick.isChange, isListed) ?: return@withContext
             if (pick.isMatched) getManga.await(mangaId)?.let { matched.add(it, tracker.id, entry.remote_id) }
+            if (isKept) {
+                val made = ScanStore.Made(
+                    trackerId = tracker.id,
+                    remoteId = entry.remote_id,
+                    basis = if (pick.isMatched) Basis.MANGABAKA else Basis.SOURCE,
+                    isNew = isNew,
+                    oldStatus = entry.status.takeUnless { isNew },
+                    chapter = if (isNew) place else entry.last_chapter_read,
+                )
+                store.add(mangaId, made, Clock.System.now().toEpochMilliseconds())
+            }
             onVisit(mangaId) { it.copy(made = it.made?.plus(Made(tracker.id, entry.remote_id, isNew))) }
         }
         Link.Made
     }
+
+    /** How far the user has read the series [mangaId] here. */
+    private suspend fun placeOf(mangaId: Long): Double = ListEntry.placeOf(getChapters.await(mangaId))
 
     /** What came of [block], which asks [tracker]. */
     private suspend fun answerOf(tracker: Tracker, block: suspend () -> Link): Link {
@@ -759,15 +807,67 @@ class AutoTracking(
         withoutLinking(manga.id) {
             val undone = visits.value[manga.id]?.made.orEmpty()
             // Not one that was put there since
-            val (gone, left) = finder.links(manga).partition { link -> undone.any { it.isOf(link) } }
-            if (left.isEmpty()) {
-                finder.leaveOutEverywhere(manga)
-            } else {
-                finder.leaveOut(manga, (gone.map { it.trackerId } + pending).toSet())
-            }
-            val _ = unlink(manga, gone) { link -> undone.any { it.isNew && it.isOf(link) } }
+            val gone = leaveOutThose(manga, pending) { link -> undone.any { it.isOf(link) } }
+            val _ = unlink(manga, gone) { link -> undone.none { it.isNew && it.isOf(link) } || delete(link) }
             onVisit(manga.id) { it.copy(made = it.made?.let { emptyList() }) }
         }
+    }
+
+    private suspend fun leaveOutEverywhere(manga: Manga) {
+        finder.leaveOutEverywhere(manga)
+        store.keptOff(manga.id, trackers = null, NotTracked.REMOVED)
+    }
+
+    /** The user doesn't want [manga] on [trackers]: it is never put there by itself. */
+    suspend fun skip(manga: Manga, trackers: Set<Long>) {
+        finder.leaveOut(manga, trackers)
+        store.keptOff(manga.id, trackers, finder.leftOutAs(manga))
+    }
+
+    /** Keeps [manga] off the trackers of its links that [are] undone, and those [pending]. Returns these links. */
+    private suspend fun leaveOutThose(manga: Manga, pending: List<Long>, are: (Track) -> Boolean): List<Track> {
+        val (gone, left) = finder.links(manga).partition(are)
+        if (left.isEmpty()) {
+            leaveOutEverywhere(manga)
+        } else {
+            finder.leaveOut(manga, (gone.map { it.trackerId } + pending).toSet())
+        }
+        return gone
+    }
+
+    /**
+     * Takes back what the series [mangaId] was linked to without the user having tracked it, for as long as [ScanStore]
+     * has it: an entry that was new goes from his list, one that was there gets the status and chapter it had. One he has
+     * read on in since stays as it is, only its link goes. It isn't tracked there by itself again. Returns the trackers
+     * whose lists stay as they are, by their ids: for that, or as there was no answer.
+     */
+    suspend fun undoTracked(mangaId: Long): List<Long> {
+        val manga = getManga.await(mangaId) ?: return emptyList()
+        return withoutLinking(mangaId) {
+            val made = store.made(mangaId).associateBy { it.trackerId to it.remoteId }
+            // Not one that was put there since
+            val gone = leaveOutThose(manga, emptyList()) { (it.trackerId to it.remoteId) in made }
+            val left = unlink(manga, gone) { takeBack(it, made.getValue(it.trackerId to it.remoteId)) }
+            store.undone(mangaId)
+            left
+        }
+    }
+
+    /** Has the user's list as it was before [link] was [made], unless he has read on since. Returns whether it is. */
+    private suspend fun takeBack(link: Track, made: ScanStore.Made): Boolean = onList(link) { tracker ->
+        val entry = link.toDbTrack()
+        if (!ListEntry.readList(tracker, entry)) return@onList true
+        // What he read here may not have reached a new entry yet
+        val place = if (made.isNew) placeOf(link.mangaId) else 0.0
+        if (maxOf(entry.last_chapter_read, place) > made.chapter) return@onList false
+        if (made.isNew) {
+            (tracker as DeletableTracker).delete(link)
+        } else if (entry.status != made.oldStatus || entry.last_chapter_read != made.chapter) {
+            entry.status = made.oldStatus!!
+            entry.last_chapter_read = made.chapter
+            val _ = tracker.update(entry)
+        }
+        true
     }
 
     /**
@@ -775,13 +875,13 @@ class AutoTracking(
      * whose lists it is still on, by their ids: no answer, or they can't do that.
      */
     suspend fun stop(manga: Manga, isOffLists: Boolean): List<Long> = withoutLinking(manga.id) {
-        finder.leaveOutEverywhere(manga)
-        unlink(manga, finder.links(manga)) { isOffLists }
+        leaveOutEverywhere(manga)
+        unlink(manga, finder.links(manga)) { !isOffLists || delete(it) }
     }
 
     /** Unlinks [manga] from the trackers with [ids] and leaves the user's lists as they are. */
     internal suspend fun unlink(manga: Manga, ids: Set<Long>) = linking.withLock {
-        val _ = unlink(manga, finder.links(manga).filter { it.trackerId in ids }) { false }
+        val _ = unlink(manga, finder.links(manga).filter { it.trackerId in ids }) { true }
     }
 
     /** Runs [block] with nothing of the series [mangaId] on its way to a tracker. */
@@ -793,31 +893,37 @@ class AutoTracking(
         return linking.withLock { withContext(NonCancellable) { block() } }
     }
 
-    private suspend fun unlink(manga: Manga, links: List<Track>, isDeleted: (Track) -> Boolean): List<Long> {
+    /** Returns the trackers where what is [settled] on the user's list wasn't. */
+    private suspend fun unlink(manga: Manga, links: List<Track>, settled: suspend (Track) -> Boolean): List<Long> {
         val left = links.filter { link ->
             finder.unlink(manga, link.trackerId)
-            isDeleted(link) && !delete(link)
+            !settled(link)
         }
         matched.remove(manga, links.mapTo(HashSet()) { it.trackerId })
         return left.map { it.trackerId }
     }
 
-    private suspend fun delete(link: Track): Boolean = try {
-        val tracker = finder.loggedIn(link.trackerId) as? DeletableTracker
-        tracker?.delete(link)
-        tracker != null
+    private suspend fun delete(link: Track): Boolean = onList(link) {
+        (it as DeletableTracker).delete(link)
+        true
+    }
+
+    /** What [change] says with the tracker of [link], false without an answer. */
+    private suspend fun onList(link: Track, change: suspend (Tracker) -> Boolean): Boolean = try {
+        finder.loggedIn(link.trackerId)?.let { change(it) } == true
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        logcat(LogPriority.WARN, e) { "${finder.nameOf(link.trackerId)}: not taken off the list" }
+        logcat(LogPriority.WARN, e) { "${finder.nameOf(link.trackerId)}: the list stays as it is" }
         false
     }
 
     /**
      * The entry with [id] on a tracker, which is put on the user's list [isPrivate] when it is new there. [isChange]: the
      * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
-     * is dropped if that leaves it. One that [hasFailed] may have been refused: [said] is what the tracker said to it, and
-     * [needsLogin] that it wants the user to log in.
+     * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
+     * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
+     * log in.
      */
     @Serializable
     data class Pick(
@@ -830,36 +936,29 @@ class AutoTracking(
         val isInLibrary: Boolean = false,
         val said: String? = null,
         val needsLogin: Boolean = false,
+        val isKept: Boolean = false,
     ) {
+        internal fun anew() = copy(hasFailed = false, said = null, needsLogin = false)
+
         internal fun refusedFor(why: Refusal) =
             copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)
     }
 
     /**
      * A series in line: [expected] are the trackers its source names an entry on, by their ids, [isByHand] that the
-     * user had it tracked, [isCounted] that it is one of a [LibraryRun], [isInLibrary] that it is dropped if it leaves
-     * the library, [isPrivate] that its new entries are private. [on] are the trackers it is put on because the library is,
-     * by their ids.
+     * user had it tracked, [isInLibrary] that it is dropped if it leaves the library, [isPrivate] that its new entries are
+     * private. [on] are the trackers it is put on because the library is, by their ids.
      */
     @Serializable
     private data class InLine(
         val expected: List<Long>,
         val isByHand: Boolean = false,
-        val isCounted: Boolean = false,
         val isInLibrary: Boolean = false,
         val isPrivate: Boolean = false,
         val on: List<Long> = emptyList(),
     ) {
-        val turn: Int
-            get() = when {
-                isByHand -> 0
-                isCounted -> 2
-                else -> 1
-            }
-
         fun with(old: InLine?) = copy(
             isByHand = isByHand || old?.isByHand == true,
-            isCounted = isCounted || old?.isCounted == true,
             isPrivate = isPrivate || old?.isPrivate == true,
             on = on.ifEmpty { old?.on.orEmpty() },
         )
@@ -892,23 +991,18 @@ class AutoTracking(
         private val TOGETHER = 10.seconds
         private val SAVED_EVERY = 10.seconds
 
-        /** Reads picks of before 0.21.3.48 too, which had more in them. */
+        /** Reads what earlier versions kept too, which had more in it. */
         private val older = Json { ignoreUnknownKeys = true }
 
         val instance: AutoTracking by lazy { Injekt.get<Application>().metroGraph<AutoTrackingGraph>().autoTracking }
     }
 }
 
-/** How far MangaBaka is with the series of the library it is asked about: [done] of [total], and [matched] so many. */
-@Serializable
-data class LibraryRun(val total: Int = 0, val done: Int = 0, val matched: Int = 0) {
-    val isOver: Boolean get() = done >= total
-}
-
 @ContributesTo(AppScope::class)
 interface AutoTrackingGraph {
     val autoTracking: AutoTracking
-    val metadataRefresh: MetadataRefresh
+    val libraryScan: LibraryScan
+    val untracked: Untracked
     val trackingAnswers: TrackingAnswers
     val matchedLinks: MatchedLinks
     val seriesTrackings: SeriesTrackings

@@ -3,6 +3,7 @@ package neiro.track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -60,6 +61,19 @@ class TrackingAnswersTest {
     }
 
     @Test
+    fun `each series is asked about for the trackers he said no to, and by its name for those he ticked too`() {
+        said.setLibrary(listOf(2), true)
+        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
+        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L)
+        said.setLibrary(listOf(1), false)
+        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L)
+        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L, 1L)
+        said.notTracked() shouldBe TrackingAnswers.Questions(listOf(1), asksMangaBaka = false)
+        said.asksToTrack.set(false)
+        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
+    }
+
+    @Test
     fun `without a tracker to ask about nothing is asked`() {
         loggedIn = listOf(6)
         open().isAny.shouldBeFalse()
@@ -71,6 +85,8 @@ class TrackingAnswersTest {
         said.trackedOn() shouldBe setOf(2L, 1L)
         matches() shouldBe true
         open().isAny.shouldBeFalse()
+        said.asksToTrack.get().shouldBeTrue()
+        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
     }
 
     @Test
@@ -78,15 +94,20 @@ class TrackingAnswersTest {
         carry("ASK")
         said.trackedOn() shouldBe emptySet()
         open() shouldBe TrackingAnswers.Questions(emptyList(), asksMangaBaka = true)
+        said.askedAbout(isTrackedToo = false) shouldBe setOf(2L, 1L)
         carry("OFF", match = true)
+        // Off never asked, and doesn't now
+        said.asksToTrack.get().shouldBeFalse()
+        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
         matches() shouldBe false
         open().isAny.shouldBeFalse()
     }
 
     @Test
-    fun `what the last version found and had in line is deleted, and nothing else`() {
+    fun `what the last version found and was at is deleted, and nothing else`() {
         fun kept(name: String) = store.getString(Preference.appStateKey(name), "")
-        val names = listOf("neiro_tracking_found", "neiro_auto_tracking_waiting", "neiro_tracking_waiting")
+        val names = listOf("neiro_tracking_matches", "neiro_tracking_library", "neiro_metadata_refresh") +
+            listOf("neiro_metadata_refresh_failed", "neiro_tracking_waiting")
         names.forEach { kept(it).set("{}") }
         TrackingAnswers.deleteOld(store)
         names.filter { kept(it).isSet() } shouldBe listOf("neiro_tracking_waiting")
@@ -95,6 +116,7 @@ class TrackingAnswersTest {
     @Test
     fun `settings nobody touched leave both to be asked`() {
         carry()
+        said.asksToTrack.get().shouldBeTrue()
         open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = true)
         carry(match = true)
         open() shouldBe TrackingAnswers.Questions(listOf(2, 1), asksMangaBaka = false)

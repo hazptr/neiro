@@ -253,6 +253,72 @@ object NeiroTables {
     )
 
     /**
+     * What MangaBaka has under the title of a series (`neiro.track.TitleLookup`): the `name` it was asked for, its
+     * `matches` (JSON) and when.
+     */
+    val TitleMatch = NeiroTable(
+        name = "neiro_title_match",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_title_match(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                name TEXT NOT NULL,
+                matches TEXT NOT NULL,
+                at INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
+    /**
+     * The series of the last scan of the library (`neiro.track.ScanStore`), in their order (`turn`): the `step` one is
+     * at, or, once that is null, its `result` with the `reason`, the tracker that is about and that one's `words`.
+     * `source_failed_at`: when its source last gave no answer.
+     */
+    val ScanSeries = NeiroTable(
+        name = "neiro_scan_series",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_scan_series(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                turn INTEGER NOT NULL,
+                step INTEGER,
+                result TEXT,
+                reason TEXT,
+                tracker_id INTEGER,
+                words TEXT,
+                source_failed_at INTEGER
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
+    /**
+     * How a series tracked by itself, or that can be, stands with each tracker (`neiro.track.ScanStore`). For one it was
+     * linked to: the entry (`remote_id`), whose id that was (`basis`), whether it is new on the user's list, else its status
+     * there before, and how far he had read (`chapter`).
+     */
+    val ScanTracker = NeiroTable(
+        name = "neiro_scan_tracker",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_scan_tracker(
+                manga_id INTEGER NOT NULL,
+                tracker_id INTEGER NOT NULL,
+                state TEXT NOT NULL,
+                basis TEXT,
+                remote_id INTEGER,
+                is_new INTEGER NOT NULL,
+                old_status INTEGER,
+                chapter REAL,
+                at INTEGER NOT NULL,
+                PRIMARY KEY(manga_id, tracker_id)
+            ) WITHOUT ROWID
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
+    /**
      * The page a series was left on, for Home (`neiro.home.SavedPages`): the picture (`file`, empty for a long strip) in
      * the cache and its size (`bytes`), the chapter, how much of it was read (`share`, 0 to 1), the part of the picture
      * that is page (`crop`) and where the reader was: Mihon's last page (`page`) and, in a long strip, the topmost page
@@ -369,6 +435,9 @@ object NeiroTables {
         UpdateResult,
         UpdateLast,
         SourceAsked,
+        TitleMatch,
+        ScanSeries,
+        ScanTracker,
         HomePage,
         ReadSeries,
         ReadSitting,

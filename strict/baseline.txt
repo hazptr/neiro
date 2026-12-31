@@ -197,9 +197,6 @@ app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.f
 app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.consumeWindowInsets
 app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.ui.platform.LocalLayoutDirection
 app/src/main/java/neiro/story/StoryTop.kt UnusedImport import androidx.compose.material3.Button
-app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
-app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
-app/src/main/java/neiro/track/MetadataRefresh.kt UnusedPrivateProperty MetadataRefresh$val
 app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = withFrameNanos {}
 app/src/main/java/neiro/updates/UpdateSchedule.kt KotlinWarning item.subtitle?.toString()
 app/src/main/java/neiro/updates/UpdatesFeed.kt DoubleMutabilityForCollection var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
@@ -286,13 +283,6 @@ app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThum
 app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$withTimeout(5.seconds) { heard.await() }
 app/src/test/java/neiro/thumbnails/ChapterThumbnailsTest.kt RealWait ChapterThumbnailsTest$withTimeout(5.seconds) { shown.first { !it } }
 app/src/test/java/neiro/track/MangaBakaCatalogTest.kt RealWait MangaBakaCatalogTest$delay(1.seconds)
-app/src/test/java/neiro/track/MetadataRefreshTest.kt ForbiddenMethodCall/tests MetadataRefreshTest$sleep(1)
-app/src/test/java/neiro/track/MetadataRefreshTest.kt ForbiddenMethodCall/tests MetadataRefreshTest$sleep(1)
-app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$delay(1)
-app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$withTimeoutOrNull(100.milliseconds) { second.join() }
-app/src/test/java/neiro/track/MetadataRefreshTest.kt RealWait MetadataRefreshTest$withTimeoutOrNull(5.seconds) { while (failed() != "[]") delay(1) }
-app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
-app/src/test/java/neiro/track/MetadataRefreshTest.kt SleepInsteadOfDelay MetadataRefreshTest$sleep(1)
 app/src/test/java/neiro/track/TrackingQuestionsTest.kt RealWait TrackingQuestionsTest$withTimeout(5.seconds) { question.first { (it as TrackingQuestion.Library).found != null } }
 app/src/test/java/neiro/track/TrackingWorld.kt UnusedImport import io.mockk.runs
 data/src/main/java/neiro/data/db/NeiroDb.kt KotlinWarning NeiroDb$sql.queryOne("SELECT 1") { }

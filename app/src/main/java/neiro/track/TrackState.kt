@@ -7,6 +7,9 @@ import neiro.story.StoryTrack
 @Immutable
 sealed interface TrackState {
 
+    /** What he is asked by itself while the page is open, null for nothing. It doesn't change by his being asked. */
+    val asks: TrackPopup.Question? get() = null
+
     /** Nothing: the user is logged in to no tracker for it, or it isn't in the library. */
     data object Nothing : TrackState
 
@@ -25,6 +28,7 @@ sealed interface TrackState {
         val canUndo: Boolean = false,
         val isWaiting: Boolean = false,
         val isWorking: Boolean = false,
+        override val asks: TrackPopup.Question? = null,
     ) : TrackState
 
     /**
@@ -36,6 +40,7 @@ sealed interface TrackState {
         val byIds: List<Long> = emptyList(),
         val named: List<Long> = emptyList(),
         val lookup: Lookup = Lookup.None,
+        override val asks: TrackPopup.Question? = null,
     ) : TrackState {
         val isOneTap: Boolean get() = byIds.isNotEmpty()
     }
@@ -52,8 +57,8 @@ sealed interface Lookup {
     data object Offline : Lookup
     data object Searching : Lookup
 
-    /** One comic has its name: tapping Track would put it on [trackerIds]. The popup [opens] by itself, once. */
-    data class One(val match: Match, val trackerIds: List<Long>, val opens: Boolean) : Lookup
+    /** One comic has its name: tapping Track would put it on [trackerIds]. [isOnly]: no other has, on any tracker. */
+    data class One(val match: Match, val trackerIds: List<Long>, val isOnly: Boolean = true) : Lookup
 
     data class Several(val count: Int) : Lookup
     data object NoMatch : Lookup

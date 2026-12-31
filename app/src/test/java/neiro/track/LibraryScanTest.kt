@@ -1,0 +1,667 @@
+package neiro.track
+
+import eu.kanade.tachiyomi.network.HttpException
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.maps.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.mockk.clearAllMocks
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
+import neiro.network.Refused
+import neiro.series.SeriesSettings
+import neiro.series.SeriesSettingsImport
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.MangaTracker.AniList
+import tachiyomi.domain.manga.model.MangaTracker.Kitsu
+import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
+import tachiyomi.domain.manga.model.MangaTracker.Shikimori
+import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+import kotlin.time.measureTime
+
+/** A scan of the library: what it tracks, finds and gives up on, and what is said of it meanwhile. */
+class LibraryScanTest {
+
+    private val world = TrackingWorld(Dispatchers.Unconfined)
+    private val auto = world.auto
+
+    @AfterEach
+    fun tearDown() = world.close()
+
+    private fun yes(vararg trackers: Long, mangaBaka: Boolean = true) {
+        world.said.setMangaBaka(mangaBaka)
+        world.said.setLibrary(trackers.toList(), true)
+    }
+
+    private fun page(id: Long = 1) = world.series.value.getValue(id)
+
+    private suspend fun state() = world.scan.state.first()
+
+    private suspend fun news() = world.scan.news.first()?.state
+
+    private suspend fun results(): ScanResults {
+        world.storeLinks()
+        return world.scan.results.first()
+    }
+
+    private suspend fun reasons() = results().notTracked.associate { it.series.id to it.reason }
+
+    /** Seven, of which 5 isn't started and 6 is tracked; MangaBaka knows an AniList entry for 2 and none for 3. */
+    private fun library() {
+        world.has(
+            world.manga(1, AniList to "11"),
+            world.manga(2, MyAnimeList to "12"),
+            world.manga(3, Kitsu to "13"),
+            world.manga(4, called = "Minato"),
+            world.manga(5, AniList to "15"),
+            world.manga(6, AniList to "16"),
+            world.manga(7, Shikimori to "17", called = "Sakura"),
+        )
+        world.unread += 5
+        world.links.value = listOf(world.link(6, 2, 16))
+        world.byId =
+            { site, id -> if (site == Kitsu) emptyList() else listOf(world.entry(id.toInt() + 10, id.toInt())) }
+        world.byName = { name ->
+            if (name == "Minato") listOf(world.entry(aniList = 14, called = name)) else emptyList()
+        }
+        world.bySource = { emptyMap() }
+    }
+
+    // What comes of a series
+
+    @Test
+    fun `ids are tracked at once, a match by title is to be checked, and each of the others says why not`() =
+        runBlocking<Unit> {
+            library()
+            yes(2)
+            state() shouldBe ScanState.None
+            world.scan.start()
+            state() shouldBe ScanState.Running(0, 5)
+            world.scanned() shouldBe AutoTracking.Outcome.DONE
+            state() shouldBe ScanState.Over(tracked = 2, ready = 0, toCheck = 1)
+
+            world.links.value.map { it.mangaId to it.remoteId } shouldContainExactlyInAnyOrder
+                listOf(1L to 11L, 2L to 22L, 6L to 16L)
+            val results = results()
+            results.tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 2L)
+            results.toCheck.map { it.series.id to it.match.ids[AniList] } shouldContainExactly listOf(4L to "14")
+            reasons() shouldBe mapOf(3L to NotTracked.NO_MATCH, 7L to NotTracked.NO_MATCH)
+            world.scans.made(1).single().basis shouldBe Basis.SOURCE
+            world.scans.made(2).single().basis shouldBe Basis.MANGABAKA
+            // Never by its title alone
+            world.linked(4).shouldBeEmpty()
+            world.listed[2] shouldBe setOf(11L, 22L)
+        }
+
+    @Test
+    fun `without a tick nothing goes on a list, and what could is ready`() = runBlocking<Unit> {
+        library()
+        yes(mangaBaka = true)
+        world.scanAll()
+        state() shouldBe ScanState.Over(tracked = 0, ready = 2, toCheck = 1)
+        results().ready.map { it.series.id to it.trackerIds } shouldContainExactlyInAnyOrder
+            listOf(1L to listOf(2L), 2L to listOf(2L))
+        world.lists.shouldBeEmpty()
+        world.links.value.size shouldBe 1
+    }
+
+    @Test
+    fun `where one tracker is ticked and one isn't a series is tracked and ready`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        yes(2)
+        world.scanAll()
+        world.linked() shouldBe mapOf(2L to 11L)
+        state() shouldBe ScanState.Over(tracked = 1, ready = 1, toCheck = 0)
+        results().tracked.single().trackers shouldBe mapOf(2L to OnTracker.TRACKED)
+        results().ready.single().trackerIds shouldBe listOf(1L)
+    }
+
+    @Test
+    fun `a tracker without the entry is said beside those that have it`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11"))
+        world.byId = { _, _ -> listOf(world.entry(aniList = 11)) }
+        yes(2, 1)
+        world.scanAll()
+        results().tracked.single().trackers shouldBe mapOf(2L to OnTracker.TRACKED, 1L to OnTracker.MISSING)
+    }
+
+    @Test
+    fun `several of its name, a refusal and none of these are told apart`() = runBlocking<Unit> {
+        world.has(
+            world.manga(1),
+            world.manga(2, AniList to "12"),
+            world.manga(3, called = "Minato"),
+        )
+        world.byName = { name -> listOf(5, 6).map { world.entry(aniList = it, id = it + 0L, called = name) } }
+        world.refusing[2] = { Refused("Too many chapters") }
+        world.settings.set(
+            SeriesKey.of(page(3)),
+            SeriesSettings.TRACKING_ASKED,
+            SeriesSettingsImport.encodeSet(setOf(TitleLookup.NO_MATCH)),
+        )
+        yes(2)
+        world.scanAll()
+        reasons() shouldBe
+            mapOf(1L to NotTracked.SEVERAL_MATCHES, 2L to NotTracked.REFUSED, 3L to NotTracked.NO_MATCH)
+        results().notTracked.first { it.series.id == 2L }.run { trackerId to words } shouldBe
+            (2L to "Too many chapters")
+        world.asked shouldContainExactly listOf("Harbour")
+    }
+
+    @Test
+    fun `without MangaBaka it isn't asked, and those without links say so`() = runBlocking<Unit> {
+        library()
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        world.asked.shouldBeEmpty()
+        world.linked(1) shouldBe mapOf(2L to 11L)
+        reasons().values.toSet() shouldBe setOf(NotTracked.NO_LINKS)
+        reasons().keys shouldBe setOf(2L, 3L, 4L, 7L)
+    }
+
+    @Test
+    fun `sources name what they weren't asked for, and it is followed`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2, called = "Minato"), world.manga(3, AniList to "13"))
+        world.bySource = { id -> if (id == 1L) mapOf(AniList to "11") else emptyMap() }
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        world.sourcesAsked shouldContainExactlyInAnyOrder listOf(1L, 2L)
+        world.linked(1) shouldBe mapOf(2L to 11L)
+        reasons() shouldBe mapOf(2L to NotTracked.NO_LINKS)
+        // Once for all
+        world.scanAll()
+        world.sourcesAsked.size shouldBe 2
+    }
+
+    @Test
+    fun `what the user took off, locked or keeps in incognito isn't scanned`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        auto.stop(page(1), isOffLists = false).shouldBeEmpty()
+        HiddenSeries.publish(hidden = emptySet(), locked = setOf(2))
+        world.scanAll()
+        // Neither counts, and only the first is named
+        state() shouldBe ScanState.Over(tracked = 0, ready = 0, toCheck = 1)
+        reasons()[1] shouldBe NotTracked.REMOVED
+        (2L in reasons()).shouldBeFalse()
+        world.linked(1).shouldBeEmpty()
+        world.linked(2).shouldBeEmpty()
+
+        world.incognito.value = true
+        world.scanAll()
+        state() shouldBe ScanState.Over(tracked = 0, ready = 0, toCheck = 0)
+    }
+
+    @Test
+    fun `incognito or a lock that comes meanwhile stops it for the series, without a word`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        world.incognito.value = true
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.asked.shouldBeEmpty()
+        world.links.value.map { it.mangaId } shouldBe listOf(6L)
+        reasons().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a series locked after the scan is gone from its lists`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scanAll()
+        HiddenSeries.publish(hidden = emptySet(), locked = (1L..7L).toSet())
+        results().run { tracked + ready + toCheck + notTracked }.shouldBeEmpty()
+        news() shouldBe ScanState.Over(tracked = 0, ready = 0, toCheck = 0)
+        world.scan.news.first()!!.cover shouldBe null
+    }
+
+    // Again
+
+    @Test
+    fun `a second scan asks nobody what is known`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        library()
+        yes(2)
+        world.scanAll()
+        val asked = world.asked.size
+        val sources = world.sourcesAsked.size
+        world.reopen()
+        world.scanAll()
+        world.asked.size shouldBe asked
+        world.sourcesAsked.size shouldBe sources
+        state() shouldBe ScanState.Over(tracked = 0, ready = 1, toCheck = 1)
+        // What was tracked before can still be undone
+        results().tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 2L)
+    }
+
+    @Test
+    fun `it says when there is nothing new, but not to an answer that finds nothing`() = runBlocking<Unit> {
+        world.said.setMangaBaka(false)
+        world.scan.trackLibrary(listOf(2), true)
+        world.isScanWaiting.shouldBeFalse()
+        news() shouldBe null
+        world.scan.start()
+        news() shouldBe ScanState.Over(0, 0, 0)
+        world.scan.seen()
+        news() shouldBe null
+    }
+
+    @Test
+    fun `a yes starts it, not now doesn't, nor one of two answers`() = runBlocking<Unit> {
+        library()
+        world.scan.matchWithMangaBaka(true)
+        world.isScanWaiting.shouldBeFalse()
+        world.scan.trackLibrary(listOf(2), false)
+        world.isScanWaiting.shouldBeFalse()
+        world.scan.trackLibrary(listOf(2), true)
+        world.isScanWaiting.shouldBeTrue()
+        world.scanned()
+        world.scan.matchWithMangaBaka(false)
+        world.isScanWaiting.shouldBeFalse()
+        world.scan.matchWithMangaBaka(true)
+        world.isScanWaiting.shouldBeTrue()
+    }
+
+    @Test
+    fun `a new tick joins the scan that runs, and the same start changes nothing`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(*(1L..3L).map { world.manga(it, AniList to "1$it", MyAnimeList to "2$it") }.toTypedArray())
+        yes(2, mangaBaka = false)
+        world.scan.start()
+        world.scanned(longest = -Duration.INFINITE) shouldBe AutoTracking.Outcome.LATER
+        world.scan.start()
+        state() shouldBe ScanState.Running(0, 3)
+        world.scan.trackLibrary(listOf(1), true)
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.size shouldBe 6
+        state() shouldBe ScanState.Over(tracked = 3, ready = 0, toCheck = 0)
+    }
+
+    // Going on
+
+    @Test
+    fun `it goes on where it was after a time limit, a lost connection and a closed app`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        val answers = world.byId
+        world.byId = { _, _ ->
+            world.isOnline = false
+            throw IOException()
+        }
+        world.scanned() shouldBe AutoTracking.Outcome.LATER
+        world.linked(1) shouldBe mapOf(2L to 11L)
+        // Waiting is said, for as long as it takes, and never gives up
+        repeat(9) { world.scanned() shouldBe AutoTracking.Outcome.LATER }
+        val waits = ScanState.Running(1, 5, ScanState.Wait.Connection)
+        state() shouldBe waits
+        news() shouldBe waits
+
+        world.reopen()
+        world.isScanWaiting.shouldBeTrue()
+        state() shouldBe waits
+        world.isOnline = true
+        world.byId = answers
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        state() shouldBe ScanState.Over(tracked = 2, ready = 0, toCheck = 1)
+        world.asked.count { it == "Minato" } shouldBe 1
+    }
+
+    @Test
+    fun `the total never grows, whatever step it is at`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        val seen = ArrayList<ScanState>()
+        val byId = world.byId
+        val byName = world.byName
+        world.byId = { site, id -> byId(site, id).also { seen += state() } }
+        world.byName = { name -> byName(name).also { seen += state() } }
+        world.bySource = {
+            seen += state()
+            emptyMap()
+        }
+        world.scanned()
+        seen.map { (it as ScanState.Running).total }.toSet() shouldBe setOf(5)
+        seen.map { (it as ScanState.Running).done }.let { it shouldBe it.sorted() }
+    }
+
+    @Test
+    fun `when MangaBaka wants to be left alone it says so and isn't given up`() = runBlocking<Unit> {
+        world.has(world.manga(1, MyAnimeList to "12"), world.manga(2, AniList to "5"))
+        world.byId = { _, _ -> throw HttpException(429) }
+        world.restsFor = 1.hours
+        yes(2)
+        world.scan.start()
+        repeat(9) { world.scanned() shouldBe AutoTracking.Outcome.LATER }
+        world.scan.restsFor shouldBe 1.hours
+        world.linked(2) shouldBe mapOf(2L to 5L)
+        state() shouldBe ScanState.Running(1, 2, ScanState.Wait.Site(MANGABAKA))
+        world.byId = { _, _ -> listOf(world.entry(aniList = 22, mal = 12)) }
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.linked(1) shouldBe mapOf(2L to 22L)
+    }
+
+    @Test
+    fun `a tracker that never answers is named, and given up while the rest is done`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(
+            world.manga(1, MyAnimeList to "12"),
+            world.manga(2, AniList to "5"),
+            world.manga(3, called = "Minato"),
+        )
+        world.bySource = { emptyMap() }
+        world.byName = { listOf(world.entry(aniList = 14, called = it)) }
+        world.broken += 1
+        yes(2, 1, mangaBaka = true)
+        world.byId = { _, _ -> emptyList() }
+        world.scan.start()
+        world.scanned() shouldBe AutoTracking.Outcome.LATER
+        state() shouldBe ScanState.Running(2, 3, ScanState.Wait.Site("MyAnimeList"))
+        repeat(4) { world.scanned() shouldBe AutoTracking.Outcome.LATER }
+        world.scanned() shouldBe AutoTracking.Outcome.FAILED
+        state() shouldBe ScanState.Over(tracked = 1, ready = 0, toCheck = 1)
+        results().notTracked.single().run { Triple(series.id, reason, trackerId) } shouldBe
+            Triple(1, NotTracked.TRACKER_UNREACHED, 1)
+        // Another scan tries it again
+        world.broken.clear()
+        world.scanAll()
+        world.linked(1) shouldBe mapOf(1L to 12L)
+    }
+
+    @Test
+    fun `a pass ends after five without an answer`() = runBlocking<Unit> {
+        world.has(*(1L..20L).map { world.manga(it, MyAnimeList to "$it") }.toTypedArray())
+        world.byId = { _, _ -> throw IOException() }
+        yes(2)
+        world.scanAll() shouldBe AutoTracking.Outcome.LATER
+        world.asked.size shouldBe 5
+        // Others the next time
+        world.scanned()
+        world.asked.toSet().size shouldBe 10
+    }
+
+    @Test
+    fun `a tracker logged out is named, holds nothing up, and goes on after a new login`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.mal, world.aniList)
+        world.has(world.manga(1, AniList to "11"), world.manga(2, AniList to "12", MyAnimeList to "22"))
+        world.trackPreferences.setCredentials(world.aniList, "me", "one")
+        world.refusing[2] = { HttpException(401) }
+        yes(2, 1, mangaBaka = false)
+        world.scanAll() shouldBe AutoTracking.Outcome.DONE
+        world.tries.count { it == 2L } shouldBe 1
+        results().notTracked.single().run { reason to trackerId } shouldBe (NotTracked.LOGGED_OUT to 2L)
+        results().tracked.single().trackers shouldBe mapOf(1L to OnTracker.TRACKED, 2L to OnTracker.LOGGED_OUT)
+
+        world.isScanWaiting.shouldBeFalse()
+        world.refusing.clear()
+        world.trackPreferences.trackToken(world.aniList).set("new")
+        world.isScanWaiting.shouldBeTrue()
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.links.value.size shouldBe 3
+        reasons().shouldBeEmpty()
+    }
+
+    // Stopping it
+
+    @Test
+    fun `cancelled it keeps what is done, says nothing more, and starts anew`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        val isAsked = CompletableDeferred<Unit>()
+        val byId = world.byId
+        world.byId = { _, _ ->
+            isAsked.complete(Unit)
+            awaitCancellation()
+        }
+        val work = CoroutineScope(Dispatchers.IO).launch { val _ = world.scanned() }
+        isAsked.await()
+        world.scan.cancel()
+        work.cancelAndJoin()
+        news() shouldBe null
+        state() shouldBe ScanState.Over(tracked = 1, ready = 0, toCheck = 0)
+        world.reopen()
+        world.isScanWaiting.shouldBeFalse()
+
+        world.byId = byId
+        world.scan.start()
+        state() shouldBe ScanState.Running(0, 4)
+        world.scanned()
+        state() shouldBe ScanState.Over(tracked = 1, ready = 0, toCheck = 1)
+    }
+
+    @Test
+    fun `cancelled before anything came of it, it is as if there was none`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        world.scan.cancel()
+        state() shouldBe ScanState.None
+        news() shouldBe null
+    }
+
+    // What is found outside a scan
+
+    @Test
+    fun `later finds are kept and undone like the others, and no line says a word of them`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        // MangaBaka is asked for this one
+        auto.onNewId(2)
+        auto.lineUpNew()
+        world.isWorkWaiting.shouldBeTrue()
+        news() shouldBe null
+        world.work()
+        news() shouldBe null
+        state() shouldBe ScanState.None
+        world.linked(2) shouldBe mapOf(2L to 22L)
+        results().tracked.map { it.series.id } shouldContainExactly listOf(2L)
+        world.scan.undo(2).shouldBeEmpty()
+        world.linked(2).shouldBeEmpty()
+    }
+
+    @Test
+    fun `an id that comes while the scan has the series is left to the scan`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scan.start()
+        auto.onNewId(2)
+        auto.lineUpNew()
+        world.isWorkWaiting.shouldBeFalse()
+    }
+
+    @Test
+    fun `what he tracks himself isn't named`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11"), world.manga(2))
+        auto.trackByIds(page(1))
+        auto.track(2, listOf(AutoTracking.Pick(2, "12")))
+        world.work()
+        world.links.value.size shouldBe 2
+        results().tracked.shouldBeEmpty()
+    }
+
+    // Undo
+
+    @Test
+    fun `undo takes a new entry off the list and gives an old one back how it stood`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        world.onList(1, 12) {
+            status = 2
+            last_chapter_read = 40.0
+        }
+        yes(2, 1, mangaBaka = false)
+        world.scanAll()
+        world.linked() shouldBe mapOf(2L to 11L, 1L to 12L)
+        // Taken up again, but not read on since
+        world.onList(1, 12) { status = 1 }
+        world.scan.undo(1).shouldBeEmpty()
+        world.linked().shouldBeEmpty()
+        world.listed[2] shouldBe emptySet<Long>()
+        world.lists[1]!!.getValue(12).run { status to last_chapter_read } shouldBe (2L to 40.0)
+        reasons() shouldBe mapOf(1L to NotTracked.REMOVED)
+        state() shouldBe ScanState.Over(tracked = 0, ready = 0, toCheck = 0)
+
+        // Nor by a later scan
+        world.scanAll()
+        auto.onRead(1)
+        world.work()
+        world.linked().shouldBeEmpty()
+    }
+
+    @Test
+    fun `undo leaves a list alone where he has read on since`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        world.readTo[1] = 40.0
+        world.onList(1, 12) {
+            status = 2
+            last_chapter_read = 38.0
+        }
+        yes(2, 1, mangaBaka = false)
+        world.scanAll()
+        world.scans.made(1).associate { it.trackerId to it.chapter } shouldBe mapOf(2L to 40.0, 1L to 38.0)
+        world.onList(1, 12) {
+            status = 1
+            last_chapter_read = 41.0
+        }
+        // Not on the other list yet
+        world.readTo[1] = 41.0
+        world.scan.undo(1) shouldContainExactlyInAnyOrder listOf(1L, 2L)
+        world.linked().shouldBeEmpty()
+        world.listed[2] shouldBe setOf(11L)
+        world.lists[1]!!.getValue(12).run { status to last_chapter_read } shouldBe (1L to 41.0)
+        reasons() shouldBe mapOf(1L to NotTracked.REMOVED)
+    }
+
+    @Test
+    fun `an old entry isn't read on by what was read here before`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11"))
+        world.readTo[1] = 50.0
+        world.onList(2, 11) { last_chapter_read = 38.0 }
+        yes(2)
+        world.scanAll()
+        world.scan.undo(1).shouldBeEmpty()
+        world.lists[2]!!.getValue(11).last_chapter_read shouldBe 38.0
+    }
+
+    @Test
+    fun `a series that gave no answer is looked at once more, and only that one`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2))
+        world.bySource = { throw IOException() }
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        reasons().values.toSet() shouldBe setOf(NotTracked.SOURCE_UNREACHED)
+        world.bySource = { mapOf(AniList to "1$it") }
+        world.sourcesAsked.clear()
+        world.scan.retry(1)
+        world.isScanWaiting.shouldBeTrue()
+        state() shouldBe ScanState.Running(1, 2)
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.sourcesAsked shouldContainExactly listOf(1L)
+        world.linked(1) shouldBe mapOf(2L to 11L)
+        reasons().keys shouldBe setOf(2L)
+    }
+
+    @Test
+    fun `what he tracks of what a scan left to him can be undone like the rest`() = runBlocking<Unit> {
+        library()
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        world.said.setMangaBaka(true)
+        auto.track(4, listOf(AutoTracking.Pick(2, "14", isMatched = true)))
+        world.work()
+        results().tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 4L)
+        world.scan.undo(4).shouldBeEmpty()
+        reasons()[4] shouldBe NotTracked.REMOVED
+        world.listed[2] shouldBe setOf(11L)
+    }
+
+    @Test
+    fun `undo leaves what he linked himself, and says which list stays as it is`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        world.links.value += world.link(1, 1, 12)
+        world.broken += 2
+        world.scan.undo(1) shouldBe listOf(2L)
+        world.linked() shouldBe mapOf(1L to 12L)
+        world.broken.clear()
+        auto.onRead(1)
+        world.work()
+        world.linked() shouldBe mapOf(1L to 12L)
+    }
+
+    @Test
+    fun `undone after a restart it is the same`() = runBlocking<Unit> {
+        library()
+        yes(2)
+        world.scanAll()
+        world.reopen()
+        world.scan.undo(2)
+        world.linked(2).shouldBeEmpty()
+        world.listed[2] shouldBe setOf(11L)
+    }
+
+    // What the page shows
+
+    @Test
+    fun `the series whose turn it is stands on top, its trackers lit as they answer`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11"), world.manga(2, AniList to "12"))
+        world.lastRead[1] = Instant.fromEpochSeconds(2)
+        world.lastRead[2] = Instant.fromEpochSeconds(1)
+        var first: ScanResults? = null
+        world.byId = { _, id ->
+            if (id == "12") first = results()
+            listOf(world.entry(aniList = id.toInt(), mal = id.toInt() + 10))
+        }
+        yes(2, 1)
+        world.scanAll()
+        first!!.tracked.map { Triple(it.series.id, it.isTracking, it.trackers) } shouldContainExactly listOf(
+            Triple(2L, true, mapOf(2L to OnTracker.TRACKED, 1L to OnTracker.READY)),
+            Triple(1L, false, mapOf(2L to OnTracker.TRACKED, 1L to OnTracker.TRACKED)),
+        )
+        results().tracked.none { it.isTracking }.shouldBeTrue()
+        world.scan.news.first()!!.cover!!.mangaId shouldBe 2L
+    }
+
+    @Test
+    fun `a thousand series take a few writes of the settings, and MangaBaka is asked once for each`() =
+        runBlocking<Unit> {
+            world.has(*(1L..1000L).map { world.manga(it, MyAnimeList to "$it") }.toTypedArray())
+            world.byId = { _, id ->
+                // Mocks keep every call with its stack, more than the heap holds
+                if (id.toInt() % 100 == 0) clearAllMocks(answers = false, childMocks = false)
+                if (id.toInt() % 2 == 0) emptyList() else listOf(world.entry(aniList = id.toInt() + 9000, id.toInt()))
+            }
+            yes(2)
+            world.scan.start()
+            val edits = world.preferences.edits
+            val took = measureTime { world.scanned() shouldBe AutoTracking.Outcome.DONE }
+            println("Scanning 1000 series: $took, ${world.preferences.edits - edits} writes")
+            world.links.value.size shouldBe 500
+            (world.preferences.edits - edits < 34).shouldBeTrue()
+            state() shouldBe ScanState.Over(tracked = 500, ready = 0, toCheck = 0)
+            world.asked.size shouldBe 1000
+        }
+}

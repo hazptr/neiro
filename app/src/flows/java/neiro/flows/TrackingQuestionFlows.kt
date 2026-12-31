@@ -40,7 +40,7 @@ class NoSeriesQuestionFlow : Flow() {
     })
 }
 
-/** One series: the app is closed over the question, which comes again; what Not now says holds. */
+/** One series: the app is closed over the question, which comes again; what Ask first says holds. */
 class OneSeriesQuestionFlow : Flow() {
     override val comics = named(1)
 
@@ -61,7 +61,7 @@ class OneSeriesQuestionFlow : Flow() {
         see("$TITLE AniList?")
         see("1 series with tracker links")
         assertTrue("$this", !says("more as you read"))
-        tap("Not now")
+        tap("Ask first")
         seeNo(TITLE)
         clock.pass(10.minutes)
     }, {

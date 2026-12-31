@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +64,7 @@ import neiro.downloads.DownloadLocation
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.AlertDialog
 import neiro.look.LinearProgressIndicator
+import neiro.look.LocalCoversFly
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.lookColors
@@ -71,10 +74,12 @@ import neiro.oldmusic.action
 import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
 import neiro.track.AutoTrackingGraph
-import neiro.track.MANGABAKA
-import neiro.track.MangaBakaFace
+import neiro.track.ScanState
+import neiro.track.TrackPageRoute
 import neiro.track.TrackingQuestionsRoute
+import neiro.track.scanWords
 import neiro.updates.LibraryUpdatesRoute
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -149,22 +154,18 @@ private fun settling(need: Need?): () -> Unit {
 
             is Need.OldMusic -> context.metroGraph<OldMusicGraph>().oldMusic.settle(need.line)
 
-            is Need.LoggedOut, is Need.Matching -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+            is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
 
-            is Need.Matched -> {
-                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
-                tracking.autoTracking.forgetLibraryRun()
+            is Need.Scan -> {
+                navigator.push(TrackPageRoute)
+                if (need.news.state is ScanState.Over) tracking.libraryScan.seen()
             }
 
             Need.Tracking -> navigator.push(TrackingQuestionsRoute)
 
-            is Need.Unlinked -> tracking.metadataRefresh.start()
-
-            is Need.Refreshing -> tracking.metadataRefresh.cancel()
-
-            is Need.Refreshed -> {
-                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
-                tracking.metadataRefresh.forget()
+            is Need.Unlinked -> {
+                tracking.libraryScan.start()
+                navigator.push(TrackPageRoute)
             }
         }
     }
@@ -198,7 +199,7 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         }
 
         need is Need.Unlinked -> {
-            { context.metroGraph<AutoTrackingGraph>().metadataRefresh.notNow() }
+            { context.metroGraph<AutoTrackingGraph>().untracked.answered() }
         }
 
         else -> null
@@ -214,8 +215,8 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         )
         return
     }
-    if (need is Need.Matched || need is Need.Refreshed) ForgetsOnceSeen(need)
-    val isMatching = need is Need.Matching || need is Need.Matched
+    val scan = (need as? Need.Scan)?.news
+    if (scan?.state is ScanState.Over) SeenOnceRead(need)
     ActionLine(
         text = needText(need),
         action = stringResource(need.action),
@@ -224,24 +225,25 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         // TalkBack says that it began, not each number
         running = when {
             oldMusic != null -> stringResource(MR.strings.neiro_old_music_running)
-            need is Need.Matching -> stringResource(MR.strings.neiro_tracking_searching, MANGABAKA)
-            need is Need.Refreshing -> stringResource(MR.strings.neiro_refreshing_metadata)
-            need is Need.Matched || need is Need.Refreshed -> needText(need)
+            scan != null -> scanWords(scan.state)
             else -> null
         },
         share = need.share,
+        isStill = (scan?.state as? ScanState.Running)?.waitsFor != null,
         isSaid = isSaid,
-        leading = if (isMatching) {
-            { MangaBakaFace(24.dp) }
-        } else {
-            null
-        },
+        leading = scan?.cover?.let { cover -> { SmallCover(cover) } },
     )
+}
+
+/** Of the series that was tracked last: the words beside it say no more of it. */
+@Composable
+private fun SmallCover(cover: MangaCover) = CompositionLocalProvider(LocalCoversFly provides false) {
+    appLook.cover(cover, "", Modifier.size(24.dp, 36.dp).clearAndSetSemantics {})
 }
 
 /** The line about [need] was on screen long enough to be read: it goes. Else it is there again another time. */
 @Composable
-private fun ForgetsOnceSeen(need: Need) {
+private fun SeenOnceRead(need: Need) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val accessibility = LocalAccessibilityManager.current
@@ -251,8 +253,7 @@ private fun ForgetsOnceSeen(need: Need) {
                 accessibility?.calculateRecommendedTimeoutMillis(SEEN_MS, containsText = true, containsControls = true)
                     ?: SEEN_MS,
             )
-            val tracking = context.metroGraph<AutoTrackingGraph>()
-            if (need is Need.Refreshed) tracking.metadataRefresh.forget() else tracking.autoTracking.forgetLibraryRun()
+            context.metroGraph<AutoTrackingGraph>().libraryScan.seen()
         }
     }
 }
@@ -261,7 +262,8 @@ private const val SEEN_MS = 6_000L
 
 /**
  * One line of [text] and what a tap does, if anything; the [action] goes under a text it doesn't fit beside. [running] is
- * what TalkBack says in its place, [share] how much of it is done. With [isSaid] TalkBack says the line as it changes.
+ * what TalkBack says in its place, [share] how much of it is done, and [isStill] that it waits. With [isSaid] TalkBack
+ * says the line as it changes.
  */
 @Composable
 internal fun ActionLine(
@@ -271,6 +273,7 @@ internal fun ActionLine(
     modifier: Modifier = Modifier,
     running: String? = null,
     share: Float? = null,
+    isStill: Boolean = false,
     isSaid: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
 ) {
@@ -317,7 +320,11 @@ internal fun ActionLine(
         }
         if (share != null) {
             Box(if (isSaid) Modifier.clearAndSetSemantics {} else Modifier) {
-                LinearProgressIndicator({ share }, Modifier.fillMaxWidth().padding(horizontal = appLook.margin))
+                LinearProgressIndicator(
+                    { share },
+                    Modifier.fillMaxWidth().padding(horizontal = appLook.margin),
+                    isStill = isStill,
+                )
             }
         }
     }
@@ -472,23 +479,16 @@ internal fun needText(need: Need): String = when (need) {
     is Need.LoggedOut ->
         pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
 
-    is Need.Matching -> listOf(
-        stringResource(MR.strings.neiro_tracking_searching, MANGABAKA),
-        stringResource(MR.strings.neiro_track_progress, need.done, need.total),
-    ).dotted()
+    is Need.Scan -> when (val state = need.news.state) {
+        is ScanState.Running ->
+            listOf(scanWords(state), stringResource(MR.strings.neiro_track_progress, state.done, state.total)).dotted()
 
-    is Need.Matched -> stringResource(MR.strings.neiro_matched_mangabaka, need.count, need.total)
+        else -> scanWords(state)
+    }
 
     Need.Tracking -> stringResource(MR.strings.pref_category_tracking)
 
     is Need.Unlinked -> pluralStringResource(MR.plurals.neiro_tracking_unlinked, need.count, need.count)
-
-    is Need.Refreshing -> listOf(
-        stringResource(MR.strings.neiro_refreshing_metadata),
-        stringResource(MR.strings.neiro_track_progress, need.done, need.total),
-    ).dotted()
-
-    is Need.Refreshed -> stringResource(MR.strings.neiro_tracking_refreshed, need.found, need.total)
 }
 
 @Composable
@@ -497,7 +497,7 @@ private fun missing(sources: List<Long>): String =
 
 private val Need.action: StringResource
     get() = when (this) {
-        is Need.Getting, is Need.Moving, is Need.Refreshing -> MR.strings.action_cancel
+        is Need.Getting, is Need.Moving -> MR.strings.action_cancel
 
         is Need.BadFile -> MR.strings.neiro_browse_details
 
@@ -508,7 +508,7 @@ private val Need.action: StringResource
         is Need.NoStore -> MR.strings.neiro_browse_add_store
 
         is Need.Elsewhere, is Need.NotRestored, is Need.Updating, is Need.NotMoved,
-        is Need.Matching, is Need.Matched, is Need.Refreshed,
+        is Need.Scan,
         -> MR.strings.neiro_setup_show
 
         Need.FolderGone -> MR.strings.neiro_setup_choose
@@ -521,7 +521,7 @@ private val Need.action: StringResource
 
         Need.Tracking -> MR.strings.neiro_tracking_set_up
 
-        is Need.Unlinked -> MR.strings.action_webview_refresh
+        is Need.Unlinked -> MR.strings.neiro_scan_start
     }
 
 private val Need.share: Float?
@@ -529,8 +529,7 @@ private val Need.share: Float?
         is Need.Moving -> share
         is Need.Getting -> done / total.coerceAtLeast(1).toFloat()
         is Need.Updating -> done / total.coerceAtLeast(1).toFloat()
-        is Need.Matching -> done / total.coerceAtLeast(1).toFloat()
-        is Need.Refreshing -> done / total.coerceAtLeast(1).toFloat()
+        is Need.Scan -> (news.state as? ScanState.Running)?.run { done / total.coerceAtLeast(1).toFloat() }
         is Need.OldMusic -> (line as? OldMusicLine.Running)?.share
         else -> null
     }

@@ -26,6 +26,21 @@ internal class Finger(private val clock: AppClock) {
     /** Taps what says [words], once it is there and holds still. */
     fun tap(words: String) = touch(place(words, SemanticsActions.OnClick), FRAME)
 
+    /** Taps the button at the end of the row that says [words], which TalkBack has among the row's actions. */
+    fun tapEnd(words: String) {
+        val (view, _) = place(words, SemanticsActions.OnClick)
+        val row = nodes().first { (_, node) -> words in node.words }.second.boundsInWindow
+        touch(view to Offset(row.right - row.height / 2, row.center.y), FRAME)
+    }
+
+    /** Does what TalkBack offers as [label] on what says [words]. */
+    fun act(words: String, label: String) {
+        val _ = place(words, SemanticsActions.OnClick)
+        val row = nodes().first { (_, node) -> words in node.words }.second
+        val _ = row.config[SemanticsActions.CustomActions].first { it.label == label }.action()
+        clock.pass(FRAME)
+    }
+
     /** As long as it takes for more than a tap. */
     fun hold(words: String) = touch(place(words, SemanticsActions.OnLongClick), HELD)
 
@@ -67,8 +82,10 @@ internal class Finger(private val clock: AppClock) {
     /** Where what says [words] and takes [action] is, once it holds still. */
     private fun place(words: String, action: SemanticsPropertyKey<*>): Pair<View, Offset> {
         // One that TalkBack reads with what is round it still takes a touch by itself
+        // What says just that comes before what says more
         fun find() = (nodes(isMerged = false) + nodes())
-            .firstOrNull { (_, node) -> words in node.words && action in node.config }
+            .filter { (_, node) -> words in node.words && action in node.config }
+            .minByOrNull { (_, node) -> if (node.words == words) 0 else 1 }
         clock.until(what = { "\"$words\" to touch. The screen says:\n${screen()}" }) {
             val at = find()?.second?.boundsInWindow ?: return@until false
             clock.pass(STILL)

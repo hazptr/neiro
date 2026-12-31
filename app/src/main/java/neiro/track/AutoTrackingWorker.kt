@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
@@ -30,26 +31,7 @@ class AutoTrackingWorker(private val context: Context, params: WorkerParameters)
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val auto = context.metroGraph<AutoTrackingGraph>().autoTracking
-        when (auto.run()) {
-            AutoTracking.Outcome.DONE -> Result.success()
-
-            AutoTracking.Outcome.LATER -> {
-                val rest = auto.restsFor
-                if (rest > SOONEST) {
-                    WORK.start(context, ExistingWorkPolicy.APPEND_OR_REPLACE, rest)
-                    Result.success()
-                } else {
-                    Result.retry()
-                }
-            }
-
-            AutoTracking.Outcome.MORE -> {
-                WORK.start(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
-                Result.success()
-            }
-
-            AutoTracking.Outcome.FAILED -> Result.failure()
-        }
+        WORK.resultOf(context, auto.run(), auto.restsFor)
     }
 
     companion object {
@@ -63,25 +45,16 @@ class AutoTrackingWorker(private val context: Context, params: WorkerParameters)
     }
 }
 
-/** Runs [MetadataRefresh] while there is a connection. */
-class MetadataRefreshWorker(private val context: Context, params: WorkerParameters) :
-    CoroutineWorker(context, params) {
+/** Runs [LibraryScan] while there is a connection. */
+class ScanWorker(private val context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        when (context.metroGraph<AutoTrackingGraph>().metadataRefresh.run()) {
-            AutoTracking.Outcome.MORE -> {
-                WORK.start(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
-                Result.success()
-            }
-
-            AutoTracking.Outcome.LATER -> Result.retry()
-
-            AutoTracking.Outcome.DONE, AutoTracking.Outcome.FAILED -> Result.success()
-        }
+        val scan = context.metroGraph<AutoTrackingGraph>().libraryScan
+        WORK.resultOf(context, scan.run(), scan.restsFor)
     }
 
     companion object {
-        private val WORK = OnlineWork("MetadataRefresh", MetadataRefreshWorker::class.java)
+        private val WORK = OnlineWork("LibraryScan", ScanWorker::class.java)
 
         fun start(context: Context) = WORK.start(context, ExistingWorkPolicy.REPLACE)
 
@@ -89,8 +62,6 @@ class MetadataRefreshWorker(private val context: Context, params: WorkerParamete
         fun goOn(context: Context) = WORK.start(context, ExistingWorkPolicy.KEEP)
 
         fun cancel(context: Context) = WORK.cancel(context)
-
-        fun isRunning(context: Context): Flow<Boolean> = WORK.isRunning(context)
     }
 }
 
@@ -110,6 +81,20 @@ private class OnlineWork(private val name: String, private val worker: Class<out
             .addTag(name)
             .build()
         context.workManager.enqueueUniqueWork(name, policy, request)
+    }
+
+    /** What a run that came to [outcome] tells Android, once it goes on by itself where it has to: after it [rests]. */
+    fun resultOf(context: Context, outcome: AutoTracking.Outcome, rests: Duration): ListenableWorker.Result = when {
+        outcome == AutoTracking.Outcome.MORE || (outcome == AutoTracking.Outcome.LATER && rests > SOONEST) -> {
+            start(context, ExistingWorkPolicy.APPEND_OR_REPLACE, rests)
+            ListenableWorker.Result.success()
+        }
+
+        outcome == AutoTracking.Outcome.LATER -> ListenableWorker.Result.retry()
+
+        outcome == AutoTracking.Outcome.DONE -> ListenableWorker.Result.success()
+
+        else -> ListenableWorker.Result.failure()
     }
 
     fun cancel(context: Context) {

@@ -49,7 +49,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers. [listed]:
+ * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers;
+ * [isHalfNamed]: only that of MyAnimeList. [listed]:
  * how far it is read on the user's lists from the start. [readAgo]: when the user last read it. [started] and [finished]:
  * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source. [told]: what a
  * site says of it besides, by the site.
@@ -61,6 +62,7 @@ class Comic(
     val id: Long = anilist,
     val chapters: Int = 0,
     val isNamed: Boolean = false,
+    val isHalfNamed: Boolean = false,
     val listed: Int? = null,
     val readAgo: Duration? = null,
     val started: String? = null,
@@ -243,9 +245,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     private fun mangaBaka(request: RecordedRequest): JsonElement? {
         val path = request.url.pathSegments
         if ("source" in path) {
-            val comic = comics.find { "${it.anilist}" == path.last() && "anilist" in path } ?: return null
+            val idOf: (Comic) -> Long = if ("anilist" in path) Comic::anilist else Comic::myanimelist
+            val named = comics.filter { "${idOf(it)}" == path.last() }.ifEmpty { return null }
             return buildJsonObject {
-                putJsonObject("data") { putJsonArray("series") { val _ = addJsonObject { entry(comic) } } }
+                putJsonObject("data") {
+                    putJsonArray("series") { named.forEach { comic -> addJsonObject { entry(comic) } } }
+                }
             }
         }
         if (path.last() == "search") return found(request)

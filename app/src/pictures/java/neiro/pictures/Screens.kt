@@ -169,13 +169,13 @@ import neiro.story.seriesStart
 import neiro.story.text
 import neiro.track.Adding
 import neiro.track.AutoTracking
-import neiro.track.LibraryRun
 import neiro.track.ListStatus
 import neiro.track.Lookup
 import neiro.track.MatchList
 import neiro.track.MatchMangaBakaRow
-import neiro.track.RefreshMetadataRow
-import neiro.track.RefreshRun
+import neiro.track.ScanLibraryRow
+import neiro.track.ScanNews
+import neiro.track.ScanState
 import neiro.track.TrackInfoDialogHome
 import neiro.track.TrackLibraryRow
 import neiro.track.TrackPopup
@@ -248,6 +248,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "track-same" to { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(oneFound.match, listOf(2))) },
     "track-same-long" to
         { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(longFound, listOf(1, 2, 7))) },
+    "track-same-unasked" to { Same(oneFound.match, listOf(2, 1)) },
+    "track-same-long-unasked" to { Same(longFound, listOf(1, 2, 7)) },
+    "track-ask" to { Asked(listOf(2, 1, 3)) },
+    "track-ask-one" to { Asked(listOf(2)) },
+    "track-ask-looking" to { Asked(listOf(2), looking = listOf(1, 3)) },
+    "track-ask-many" to { Asked(listOf(1, 2, 3, 4, 5, 7), looking = listOf(10, 1001)) },
+    "track-ask-tracked" to { Asked(listOf(1)) { tracked(2, points = 8).copy(asks = it) } },
+    "track-ask-black" to { Black { Asked(listOf(2), looking = listOf(1, 3)) } },
     "track-status" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) },
     "track-score" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) },
     "track-score-new" to { Tracks(tracked(2, 1), TrackPopup.Score) },
@@ -351,15 +359,12 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
-    "history-matching" to { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } },
-    "history-matched" to { Tab(TopLevelRoute.History, Need.Matched(24, 38)) { History(message = null) } },
-    "history-matching-side" to {
-        AtSide { Tab(TopLevelRoute.History, Need.Matching(12, 38)) { History(message = null) } }
-    },
+    "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
+    "history-scan-waits" to { Tab(TopLevelRoute.History, scan(scanWaits)) { History(message = null) } },
+    "history-scanned" to { Tab(TopLevelRoute.History, scan(scanned)) { History(message = null) } },
+    "history-scanning-side" to { AtSide { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } } },
     "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
-    "history-refresh" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
-    "history-refreshing" to { Tab(TopLevelRoute.History, Need.Refreshing(12, 87)) { History(message = null) } },
-    "history-refreshed" to { Tab(TopLevelRoute.History, Need.Refreshed(31, 87)) { History(message = null) } },
+    "history-unlinked" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
     "queue" to { Queue(QueueStatus.Running) },
     "queue-waiting" to { Queue(QueueStatus.Waiting(QueueWait.WIFI)) },
     "queue-paused" to { Queue(QueueStatus.Paused, hasFailed = false) },
@@ -433,6 +438,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "edit-covers" to { Sheet { EditorPictures(PictureKind.COVER) } },
     "edit-covers-loading" to { Sheet { EditorPictures(PictureKind.COVER, isLoading = true) } },
     "edit-banners" to { Sheet { EditorPictures(PictureKind.BANNER) } },
+    *trackPages,
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
@@ -611,15 +617,19 @@ private fun Answered(content: Screen) = LoggedIn(listOf(1, 2)) {
     content()
 }
 
+private val scanning = ScanState.Running(31, 89)
+private val scanWaits = ScanState.Running(31, 89, ScanState.Wait.Connection)
+private val scanned = ScanState.Over(tracked = 24, ready = 0, toCheck = 12)
+
+private fun scan(state: ScanState) = Need.Scan(ScanNews(state, Shelf.library.first().libraryManga.manga.asMangaCover()))
+
 @Composable
 private fun TrackingRows() = Scaffold { padding ->
     Column(Modifier.padding(padding)) {
         TrackLibraryRow(mapOf(1L to "MyAnimeList", 2L to "AniList"), setOf(1, 2)) {}
-        RefreshMetadataRow(count = 87, run = null, {}, {})
-        RefreshMetadataRow(count = 87, RefreshRun(87, mapOf(1L to List(75) { it.toLong() })), {}, {})
-        MatchMangaBakaRow(isOn = true, LibraryRun(38, 12), matched = 8) {}
-        MatchMangaBakaRow(isOn = true, run = null, matched = 24) {}
-        MatchMangaBakaRow(isOn = false, run = null, matched = 24) {}
+        listOf(ScanState.None, scanning, scanWaits, scanned).forEach { ScanLibraryRow(it, untracked = 163, {}, {}, {}) }
+        MatchMangaBakaRow(isOn = true, matched = 24) {}
+        MatchMangaBakaRow(isOn = false, matched = 24) {}
         TrackLibraryRow(mapOf(1L to "MyAnimeList"), emptySet()) {}
     }
 }
@@ -855,6 +865,7 @@ internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.
 /** Those a phone on its side has little room for: what opens over a page, and the question with covers. */
 internal val turned =
     setOf(
+        "track-ask",
         "track-same",
         "track-same-long",
         "track-status",

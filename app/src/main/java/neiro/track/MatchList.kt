@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import neiro.details.sourceTitle
 import neiro.names.SearchByName
 import neiro.network.Connection
 import neiro.network.NetworkErrors
@@ -104,11 +105,14 @@ class MatchList internal constructor(
     /** What can be tracked, the comics of that name first and novels last. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
         val own = app.finder.own().keys
-        val all = app.catalog.search(words)
-        if (words == manga.title) app.titles.searched(manga, all)
+        val isByTitle = words == manga.title
+        val all = if (isByTitle) app.titles.entries(manga) else app.catalog.search(words)
+        if (isByTitle) app.titles.searched(manga, all)
         val found = all
             .filter { entry -> entry.mergedWith == null && entry.ids.keys.any { it in own } }
-        return ordered(words, found)
+        // It may be there under its source's title only
+        val isBySource = isByTitle && SameSeries.named(words, all).isEmpty()
+        return ordered(if (isBySource) manga.sourceTitle else words, found)
     }
 
     private suspend fun on(manga: Manga, trackerId: Long, words: String): List<Match> {

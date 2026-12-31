@@ -42,6 +42,9 @@ internal class Home(private val folder: File) {
         asksMangaBaka?.let { set("pref_neiro_match_mangabaka", it) }
     }
 
+    /** He turned off that series ask by themselves whether to be tracked. */
+    fun neverAsksToTrack() = set("pref_neiro_ask_to_track", false)
+
     private fun login(tracker: Long, token: String) {
         set(privateKey("pref_mangasync_username_$tracker"), "7")
         set(privateKey("pref_mangasync_password_$tracker"), "token")
@@ -72,7 +75,11 @@ internal class Home(private val folder: File) {
         db.database.transaction {
             comics.forEachIndexed { at, comic ->
                 val id = at + 1L
-                val ids = """{"anilist":"${comic.anilist}","myanimelist":"${comic.myanimelist}"}"""
+                val ids = when {
+                    comic.isNamed -> """{"anilist":"${comic.anilist}","myanimelist":"${comic.myanimelist}"}"""
+                    comic.isHalfNamed -> """{"myanimelist":"${comic.myanimelist}"}"""
+                    else -> "{}"
+                }
                 db.manga(id, "/$id", ShelfSource.ID, favorite = true)
                 db.exec(
                     """
@@ -81,7 +88,7 @@ internal class Home(private val folder: File) {
                     WHERE id = ?
                     """,
                     comic.title,
-                    if (comic.isNamed) ids else "{}",
+                    ids,
                     id,
                 )
                 if (comic.banner != null) db.exec("UPDATE manga SET remote_banner = ? WHERE id = ?", comic.banner, id)

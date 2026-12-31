@@ -209,3 +209,6 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         private const val USER_AGENT = "Neiro/${BuildConfig.VERSION_NAME} (https://github.com/hazptr/neiro)"
     }
 }
+
+/** Its name, whatever the language. */
+internal const val MANGABAKA = "MangaBaka"

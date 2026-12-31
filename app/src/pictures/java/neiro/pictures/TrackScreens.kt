@@ -64,7 +64,7 @@ private fun match(title: String, type: String, year: Int?, cover: String) =
     Match(title, type, year, cover, mapOf(MangaTracker.AniList to "2"))
 
 internal val oneFound =
-    Lookup.One(match(Shelf.reading.title, "manhwa", 2023, "https://neiro.invalid/cover/0"), listOf(2), opens = false)
+    Lookup.One(match(Shelf.reading.title, "manhwa", 2023, "https://neiro.invalid/cover/0"), listOf(2))
 
 /** A long name and no cover. */
 internal val longFound = match(Shelf.long.title, "manga", 1870, "")
@@ -136,3 +136,16 @@ internal fun Matches(results: MatchList.Results, on: Long? = null) {
         onNone = {},
     )
 }
+
+/** The popup that comes by itself for a series whose ids lead to [on], over [state]. */
+@Composable
+internal fun Asked(
+    on: List<Long>,
+    looking: List<Long> = emptyList(),
+    state: (TrackPopup.Named) -> TrackState = { TrackState.Untracked(on, named = on, asks = it) },
+) = TrackPopup.Named(on, looking).let { Tracks(state(it), it, isUnasked = true) }
+
+/** The one that comes by itself for the [match] with its name. */
+@Composable
+internal fun Same(match: Match, on: List<Long>) =
+    Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(match, on), isUnasked = true)

@@ -40,7 +40,7 @@ class TrackingQuestionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackingQuestionsModel(world.auto, said).also { models += it }
+    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said).also { models += it }
 
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
@@ -63,9 +63,9 @@ class TrackingQuestionsTest {
         model.answer(false).shouldBeFalse()
         model.count() shouldBe 1
 
-        world.isWorkWaiting.shouldBeFalse()
+        world.isScanWaiting.shouldBeFalse()
         model.answer(true).shouldBeTrue()
-        world.isWorkWaiting.shouldBeTrue()
+        world.isScanWaiting.shouldBeTrue()
         said.trackedOn() shouldBe setOf(2L)
         // The same tap again, while the page goes
         model.answer(false).shouldBeFalse()
@@ -108,6 +108,32 @@ class TrackingQuestionsTest {
         model().back().shouldBeTrue()
         said.matchesWithMangaBaka().shouldBeFalse()
         said.openNow().isAny.shouldBeFalse()
+    }
+
+    @Test
+    fun `Ask first has him asked about each series, whatever the switch said`() {
+        said.setMangaBaka(false)
+        said.asksToTrack.set(false)
+        model().back().shouldBeTrue()
+        said.asksToTrack.get().shouldBeFalse()
+
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        model().answer(false).shouldBeTrue()
+        said.asksToTrack.get().shouldBeTrue()
+        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L, 2L)
+    }
+
+    @Test
+    fun `Track automatically asks again for the trackers it isn't tracked on`() {
+        said.setMangaBaka(false)
+        said.setLibrary(listOf(2), false)
+        fun again() = TrackingQuestionsModel(world.auto, world.scan, said, said.notTracked()).also { models += it }
+        again().library().names shouldBe listOf("AniList")
+        again().back().shouldBeTrue()
+        said.trackedOn() shouldBe emptySet()
+        again().answer(true).shouldBeTrue()
+        said.trackedOn() shouldBe setOf(2L)
+        again().question.value shouldBe null
     }
 
     @Test
