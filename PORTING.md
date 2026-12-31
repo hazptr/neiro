@@ -346,7 +346,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `Downloader`: `chapterFiles`; `queueChapters` asks `chapterFiles.stored(...)` what is downloaded, `downloadChapter` takes the folder's
     name from `chapterFiles.expect(download)`.
   - `DownloadManager`: `renameChapter` is `seriesFiles.rename(...)` in the series' folder lock, `renameManga` passes the manga to
-    `DownloadFolders.renamingSeries`.
+    `DownloadFolders.renamingSeries`. `UpdateMangaFromRemote` calls `DownloadFolders.beforeRenaming` before it saves a new title, as
+    after that the rows can't tell whose the files in the folder of the new title were.
 - **Downloads the source dropped, and migrated ones:** a downloaded chapter the source no longer lists keeps its row,
   marked "Not on source", and a migration brings the downloads that aren't exactly one of the new series' chapters as
   such rows, marked "From <old source>" (`neiro.downloads`; the rules are in the KDoc of `NotOnSource.refresh`,

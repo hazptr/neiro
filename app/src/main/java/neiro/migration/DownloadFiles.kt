@@ -250,6 +250,19 @@ class DownloadFiles(
     }
 
     /**
+     * Before [manga] is saved with the new [title]: looks whose the files in its folder and in the one it comes to are.
+     * After that the rows say that its chapters are in the new one, and a file there of a name both have is unclear.
+     */
+    internal suspend fun beforeRenaming(manga: Manga, title: String) {
+        val source = sourceManager.getOrStub(manga.source)
+        val refs = listOf(ref(source, manga.sourceTitle), ref(source, title))
+        if (refs[0].series.equals(refs[1].series, ignoreCase = true)) return
+        refs.mapNotNull(::place).forEach { (ref, uri) ->
+            chapterFiles.look(DownloadIndex.folderKey(ref.source, ref.series), listedNames(uri).orEmpty())
+        }
+    }
+
+    /**
      * Mihon's rename of the folder of [manga], by its old title, to the one for [title], run as [block]: under both
      * folders' locks, after recovering the old one, so only a move nothing can finish travels with it; the open journals'
      * index and the [DownloadIndex] follow the rename. Where either is another series' too, its files move instead.

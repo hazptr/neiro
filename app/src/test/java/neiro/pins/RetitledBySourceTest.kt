@@ -1,6 +1,7 @@
 package neiro.pins
 
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import io.kotest.matchers.shouldBe
@@ -28,7 +29,7 @@ class RetitledBySourceTest {
     }
 
     /** The source calls [OLD] [title] now, and lists the chapters [ids]. */
-    private suspend fun PinnedApp.update(title: String, vararg ids: Long) {
+    private suspend fun PinnedApp.update(title: String, vararg ids: Long, downloads: DownloadManager = now.downloads) {
         val manga = now.manga(OLD)
         val site = sites.getValue(OLD_SOURCE)
         val listed = ids.map { now.chapter(it).toSChapter() }
@@ -45,7 +46,7 @@ class RetitledBySourceTest {
             syncChaptersWithSource = now.sync,
             coverCache = now.covers,
             libraryPreferences = now.library,
-            downloadManager = now.downloads,
+            downloadManager = downloads,
             previewHooks = mockk(relaxed = true),
         )
         val _ = update(site, manga, updateDetails = true, updateChapters = true).getOrThrow()
@@ -69,5 +70,35 @@ class RetitledBySourceTest {
         update("Tideway", 11, 12, 13)
         now.downloads.downloadChapters(before, listOf(now.chapter(13)), autoStart = false)
         now.downloads.queueState.value.single().manga.sourceTitle shouldBe "Tideway"
+    }
+
+    /** [OLD] gets the title of another series, whose folder nothing has looked at yet, by [update]. */
+    private fun ontoAnothers(update: suspend PinnedApp.() -> Unit) = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Tideway")
+        chapter(21, NEW, 1)
+        downloaded("/Northwind (EN)/Tideway", "Chapter 1")
+        update()
+        now.downloaded(NEW) shouldBe setOf(21L)
+        now.downloaded(OLD) shouldBe setOf(11L, 12L)
+        storage.names("/Northwind (EN)/Tideway").toSet() shouldBe
+            setOf("Chapter 1", "Chapter 1_${hashOf("/c11")}", "Chapter 2")
+    }
+
+    @Test
+    fun `another series of its new title keeps its files`() {
+        ontoAnothers { update("Tideway", 11, 12, 13) }
+        ontoAnothers { now.sourceMigrates(listOf(OLD), OLD_SOURCE, "/new", title = "Tideway") }
+        // A look in the background comes between the title and the files
+        ontoAnothers {
+            val downloads = mockk<DownloadManager> {
+                coEvery { renameManga(any(), any()) } coAnswers {
+                    now.index.rebuild()
+                    val _ = now.chapterFiles.lookAtAll()
+                    now.downloads.renameManga(firstArg(), secondArg())
+                }
+            }
+            update("Tideway", 11, 12, 13, downloads = downloads)
+        }
     }
 }

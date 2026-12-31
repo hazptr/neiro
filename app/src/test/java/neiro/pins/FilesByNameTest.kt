@@ -282,6 +282,7 @@ class FilesByNameTest {
     /** Renames the series [id], as when its source calls it [title] now. */
     private suspend fun PinnedApp.renameSeries(id: Long, title: String) {
         val manga = now.manga(id)
+        now.files.beforeRenaming(manga, title)
         data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
         now.downloads.renameManga(manga, title)
     }
@@ -317,8 +318,6 @@ class FilesByNameTest {
         chapter(23, NEW, 3)
         downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
         now.index.awaitIndex()
-        // The one in the background may still go on, and see the new title before the rename
-        val _ = now.chapterFiles.lookAtAll()
         renameSeries(OLD, "Lantern Bay")
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
         storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")

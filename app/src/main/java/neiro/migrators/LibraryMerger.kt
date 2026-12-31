@@ -20,6 +20,7 @@ import neiro.downloads.MigrationEnd
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
+import neiro.migration.DownloadFolders
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
 import neiro.migration.TakesAlong
@@ -161,6 +162,7 @@ class LibraryMerger(
                 Clock.System.now()
             }
         }
+        if (title != null) DownloadFolders.beforeRenaming(local, title)
         val updated = mangaRepository.updateRemote(
             MangaRemoteUpdate(
                 id = local.id,
