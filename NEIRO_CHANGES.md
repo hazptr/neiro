@@ -26,6 +26,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 
 ### Fixed
 - Tracking: the bar over the tabs came and went with each series MangaBaka was asked about. It stays for the whole scan, and only for one.
+- Tracking: Undo no longer deletes an entry you read on in or changed since.
 - Downloads: a chapter downloaded right after another could stay queued.
 - Downloads: chapters or series with the same name no longer show, replace or delete each other's files.
 - Downloads: a chapter the source renames keeps its download, also when another one has its old name.

@@ -40,7 +40,6 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.category.CategoryParents
 import neiro.details.sourceTitle
-import neiro.library.HiddenSeries
 import neiro.library.LibraryViewUpdate
 import neiro.network.networkChanges
 import tachiyomi.core.common.preference.Preference
@@ -134,7 +133,7 @@ class LibraryScan(
     // What the app shows
 
     private val progress: Flow<ScanState> =
-        combine(store.changes(), kept.changes(), HiddenSeries.locked, auto.allPicks) { _, _, _, picks -> picks }
+        combine(store.changes(), kept.changes(), finder.hides, auto.allPicks) { _, _, _, picks -> picks }
             .conflate().map { read(it) }.distinctUntilChanged()
 
     private suspend fun read(picks: Map<Long, List<AutoTracking.Pick>>): ScanState {
@@ -142,7 +141,7 @@ class LibraryScan(
         val done = all.count { it.result != null }
         if (done < all.size) return ScanState.Running(done, all.size)
         if (kept.get().since == 0L) return ScanState.None
-        val shown = HiddenSeries.awaitNotifiable(all) { it.mangaId }
+        val shown = finder.shown(all, { it.mangaId }, { it.sourceId })
         return ScanState.Over(
             tracked = shown.count { it.isTracked || picks[it.mangaId].orEmpty().any { pick -> pick.isComing } },
             ready = shown.count { it.isReady },
@@ -176,9 +175,10 @@ class LibraryScan(
     }
 
     /** What to say of it wherever the user is: null once he saw how it ended ([seen]). */
-    val news: Flow<ScanNews?> = combine(state, kept.changes(), HiddenSeries.locked) { state, scan, locked ->
+    val news: Flow<ScanNews?> = combine(state, kept.changes(), finder.hides) { state, scan, _ ->
         val isNews = state is ScanState.Running || (state is ScanState.Over && !scan.isSeen)
-        if (isNews) ScanNews(state, store.lastTracked(scan.since, locked)) else null
+        if (!isNews) return@combine null
+        ScanNews(state, finder.shown(store.lastTracked(scan.since), { it.mangaId }, { it.sourceId }).firstOrNull())
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** The user saw how it ended. */
@@ -186,7 +186,7 @@ class LibraryScan(
 
     /** All there is to show of the last scan, and of what was tracked by itself. */
     val results: Flow<ScanResults> =
-        combine(store.changes(), turn, HiddenSeries.locked, auto.allPicks) { _, turn, _, picks -> turn to picks }
+        combine(store.changes(), turn, finder.hides, auto.allPicks) { _, turn, _, picks -> turn to picks }
             .conflate().map { (turn, picks) -> results(turn, picks) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** Whether what the user [picked] for a series leaves nothing to check. One refused on its own page is told there. */
@@ -228,16 +228,17 @@ class LibraryScan(
             .filter { it.trackerIds.isNotEmpty() }
         val tracked = listOfNotNull(under) + all.tracked.filter { it.series.id != under?.series?.id }
         return ScanResults(
-            tracked = HiddenSeries.awaitNotifiable(tracked) { it.series.id },
-            ready = HiddenSeries.awaitNotifiable(ready) { it.series.id },
-            toCheck = HiddenSeries.awaitNotifiable(all.toCheck.filterNot { isAnswered(picks[it.series.id]) }) {
-                it.series.id
-            },
-            notTracked = HiddenSeries.awaitNotifiable(all.notTracked) { it.series.id },
-            picked = HiddenSeries.awaitNotifiable(picked) { it.series.id },
+            tracked = shown(tracked) { it.series },
+            ready = shown(ready) { it.series },
+            toCheck = shown(all.toCheck.filterNot { isAnswered(picks[it.series.id]) }) { it.series },
+            notTracked = shown(all.notTracked) { it.series },
+            picked = shown(picked) { it.series },
             doors = all.doors,
         )
     }
+
+    private suspend fun <T> shown(rows: List<T>, series: (T) -> ScannedSeries): List<T> =
+        finder.shown(rows, { series(it).id }, { series(it).cover.sourceId })
 
     /**
      * What the page that [door] opened is about, null as long as that hasn't begun. Without one, or once another scan took
@@ -468,6 +469,8 @@ class LibraryScan(
                 val (ticked, others) = byIds.entries.partition { it.value.id in on }
                 if (ticked.isNotEmpty()) turn.value = Turn(id, ticked.map { it.value.id }, now())
                 val followed = if (ticked.isEmpty()) null else auto.follow(manga) { asked = it }
+                // Meanwhile he asked for it by a door: what is left is his to pick, in its turn there
+                if (!isPicked && store.isAwaited(id)) return
                 asked = null
                 val ids = if (others.isEmpty()) emptyMap() else finder.ids(manga, others.mapTo(HashSet()) { it.key })
                 // Meanwhile he may have answered
@@ -523,7 +526,9 @@ class LibraryScan(
                 refused != null ->
                     settle(manga.id, ScanResult.NOT_TRACKED, NotTracked.REFUSED, refused, followed!!.refused[refused])
 
-                finder.links(manga).isNotEmpty() -> settle(manga.id, ScanResult.NOTHING)
+                // On none it was to go on he wants it any more
+                finder.links(manga).isNotEmpty() || (followed != null && on.isEmpty()) ->
+                    settle(manga.id, ScanResult.NOTHING)
 
                 // What it knows by the id it would only find again
                 on.isNotEmpty() || finder.isKnownById(manga) || titles.isGivenUp(manga) ->

@@ -52,8 +52,8 @@ internal class TrackPageModel(
     private val isHeld = MutableStateFlow(false)
     private val sources = HashMap<Long, String>()
 
-    /** The series he had tracked by their ids from here, with the names of those trackers. */
-    private val tried = MutableStateFlow(emptyMap<Long, String>())
+    /** The series he had tracked by their ids from here, and on which trackers, by their ids. */
+    private val tried = MutableStateFlow(emptyMap<Long, Set<Long>>())
 
     /** What he settled in Ready or Check until the scan has it so, by whether it is to be tracked. */
     private val answered = MutableStateFlow(emptyMap<Long, Boolean>())
@@ -82,7 +82,15 @@ internal class TrackPageModel(
         app.auto.atWork,
         AutoTrackingWorker.isRunning(app.context).withoutGaps(),
         combine(app.auto.failed.changes(), tried) { failed, tried ->
-            tried.mapValues { (id, on) -> on.takeIf { "$id" in failed } }
+            tried.mapValues { (id, on) ->
+                if ("$id" in
+                    failed
+                ) {
+                    on.joinToString(transform = app.finder::nameOf)
+                } else {
+                    null
+                }
+            }
         },
         combine(app.said.trackedOn, app.said.matches) { _, _ -> },
     ) { atWork, isWorking, tried, _ -> Triple(atWork, isWorking, tried) }
@@ -233,11 +241,10 @@ internal class TrackPageModel(
 
     /** Has the ready ones with [mangaIds] tracked, those the button counted. */
     fun trackReady(mangaIds: Collection<Long>) {
-        val on = open(TrackTab.READY, mangaIds).associate {
-            it.series.id to it.on.keys
-        }.filterValues { it.isNotEmpty() }
+        val (off, isPrivate) = to.value
+        val on = open(TrackTab.READY, mangaIds).associate { it.series.id to it.on.keys - off }
+            .filterValues { it.isNotEmpty() }
         if (on.isEmpty()) return
-        val isPrivate = to.value.isPrivate
         settle(on.mapValues { true })
         answer {
             // Ready again
@@ -268,17 +275,18 @@ internal class TrackPageModel(
         answer {
             open.forEach { row ->
                 val manga = app.getManga.await(row.series.id) ?: return@forEach
-                if (answers.getValue(manga.id)) track(manga, row.match!!) else app.noneOfThese(manga)
+                if (answers.getValue(manga.id)) track(manga, row) else app.noneOfThese(manga)
             }
         }
     }
 
-    private suspend fun track(manga: Manga, match: Match) {
+    /** Has [manga] tracked on those of the trackers its [row] named that it may still go on by itself. */
+    private suspend fun track(manga: Manga, row: TrackItem.Row) {
         // Where he said no he is left alone, and what he did on its own page since holds
-        val only = app.finder.wanted(manga).values.map { it.id } - app.auto.pickedOn(manga.id)
+        val only = app.finder.open(manga).values.map { it.id }.filter { it in row.on } - app.auto.pickedOn(manga.id)
         val isTracked = !app.finder.isTracked(manga) && app.track(
             manga = manga,
-            match = match,
+            match = row.match!!,
             isPrivate = app.finder.isPrivate(manga),
             only = only,
             isKept = true,
@@ -314,13 +322,22 @@ internal class TrackPageModel(
         mutableSearch.value = null
     }
 
-    /** Has the series [mangaId] tracked wherever its ids lead; without any he has to look for it. */
+    /**
+     * Has the series [mangaId], which he left out, tracked where he did and its ids lead, privately if he keeps it so;
+     * without any he has to look for it.
+     */
     fun track(mangaId: Long) {
         val _ = viewModelScope.launch(dispatcher) {
-            val manga = app.getManga.await(mangaId) ?: return@launch
-            val on = app.finder.byIds(manga).ifEmpty { return@launch search(manga, isKnownEmpty = false) }
-            app.auto.trackByIds(manga)
-            tried.update { all -> all + (mangaId to on.joinToString { it.name }) }
+            val manga = app.getManga.await(mangaId)?.takeUnless { app.finder.isHidden(it) } ?: return@launch
+            // Once more, or tapped before the app was closed: he lets it in by now
+            val before = tried.value[mangaId]
+            val on = app.finder.readyAgain(manga).filterValues { before?.contains(it.id) == true }
+                .ifEmpty { app.finder.leftOutOf(manga) }
+                .ifEmpty { app.finder.ready(manga) }
+                .ifEmpty { return@launch search(manga, isKnownEmpty = false) }
+                .values.mapTo(LinkedHashSet()) { it.id }
+            app.auto.trackByIds(manga, isPrivate = app.finder.isPrivate(manga), only = on)
+            tried.update { it + (mangaId to on) }
         }
     }
 

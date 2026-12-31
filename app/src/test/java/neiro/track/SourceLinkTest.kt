@@ -31,6 +31,7 @@ class SourceLinkTest {
         trackerManager = mockk(),
         seriesSettings = mockk(),
         incognito = mockk(),
+        sourcePreferences = mockk(),
         catalog = mockk(),
         said = mockk(),
         getLibrary = mockk(),

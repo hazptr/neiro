@@ -364,6 +364,7 @@ internal class PinnedApp(
             trackerManager,
             settings,
             mockk { coEvery { await(any()) } returns false },
+            mockk(),
             mockk(relaxed = true),
             said,
             GetLibraryManga(mangas),

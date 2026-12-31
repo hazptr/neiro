@@ -3,6 +3,7 @@ package neiro.track
 import android.content.Context
 import android.net.Network
 import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.BaseTracker
@@ -113,6 +114,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     /** The trackers whose login is gone. */
     val loggedOut = HashSet<Long>()
+
+    /** The user logged in to [tracker] as [name]. */
+    fun logIn(tracker: BaseTracker, name: String) = trackPreferences.setCredentials(tracker, name, "password of $name")
 
     /** What a tracker finds for words. */
     val searches = HashMap<Long, List<TrackSearch>>()
@@ -305,7 +309,17 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     private val listEntry = ListEntry(repository, getChapters, mockk { coEvery { await(any()) } returns emptyList() })
     val said = TrackingAnswers(store, trackerManager)
-    val finder = TrackFinder(repository, trackerManager, settings, getIncognito, catalog, said, getLibrary, store)
+    val finder = TrackFinder(
+        tracks = repository,
+        trackerManager = trackerManager,
+        seriesSettings = settings,
+        incognito = getIncognito,
+        sourcePreferences = SourcePreferences(store),
+        catalog = catalog,
+        said = said,
+        getLibrary = getLibrary,
+        preferenceStore = store,
+    )
     val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
     val trackPreferences = TrackPreferences(store)
     val scans = ScanStore(base.db, base.edits)
@@ -461,6 +475,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     private suspend fun dropLink(mangaId: Long, trackerId: Long) =
         base.exec("DELETE FROM manga_track WHERE manga_id = ? AND tracker_id = ?", mangaId, trackerId)
+
+    /** Runs [command] on the app's database, as if time had passed. */
+    suspend fun sql(command: String, vararg args: Any?) = base.db.transaction { base.exec(command, *args) }
 
     /** An entry of MangaBaka's. */
     fun entry(

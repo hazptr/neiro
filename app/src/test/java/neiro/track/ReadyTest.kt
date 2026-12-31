@@ -159,6 +159,61 @@ class ReadyTest {
     }
 
     @Test
+    fun `one in incognito since isn't tracked by a tap on its way, and is ready again after`() = runBlocking<Unit> {
+        has(1)
+        val model = scanned(picked(1))
+        world.incognito.value = true
+        world.app.trackReady(mapOf(1L to setOf(1L, 2L)), isPrivate = false) shouldBe setOf(1L)
+        model.until("gone") { it.lists.isEmpty() }
+        world.work()
+        listed() shouldBe emptyMap()
+        world.incognito.value = false
+        model.until("back") { it.ids(TrackTab.READY) == listOf(1L) }
+    }
+
+    @Test
+    fun `it goes where its row says, and stays private`() = runBlocking<Unit> {
+        has(2)
+        world.auto.skip(world.series.value.getValue(1), setOf(2))
+        world.finder.keepPrivate(world.series.value.getValue(2))
+        world.scanAll()
+        val model = model()
+        val page = model.until("ready") { it.ids(TrackTab.READY).size == 2 }
+        page.rows(TrackTab.READY).associate { it.series.id to it.on.keys } shouldBe
+            mapOf(1L to setOf(1L), 2L to setOf(2L))
+        model.trackReady(setOf(1, 2))
+        world.work()
+        world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+            listOf(Triple(1L, 1L, false), Triple(2L, 2L, true))
+    }
+
+    @Test
+    fun `with another account it is ready again`() = runBlocking<Unit> {
+        world.logIn(world.aniList, "one")
+        has(1)
+        val model = scanned(picked(1))
+        world.broken += 2
+        model.trackReady(setOf(1))
+        world.work()
+        world.broken.clear()
+        world.logIn(world.aniList, "two")
+        world.work()
+        val page = model.until("ready again") { it.ids(TrackTab.READY) == listOf(1L) }
+        page.rows(TrackTab.READY).single().on.keys shouldBe setOf(2L)
+        listed() shouldBe mapOf(1L to setOf(11L))
+    }
+
+    @Test
+    fun `reading one or opening its page is no tap either`() = runBlocking<Unit> {
+        has(1)
+        world.said.setLibrary(listOf(2), true)
+        scanned(picked(1))
+        world.auto.onRead(1)
+        world.work()
+        world.tries.shouldBeEmpty()
+    }
+
+    @Test
     fun `what is on all his trackers isn't shown`() = runBlocking<Unit> {
         has(2)
         world.links.value = listOf(world.link(1, 1, 11), world.link(1, 2, 11), world.link(2, 2, 12))
@@ -341,6 +396,28 @@ class ReadyTest {
         val all = model().until("all") { it.tracked().size == 3 && it.ids(TrackTab.READY) == listOf(4L) }
         all.view.scopes shouldContainExactly listOf(TrackScope.Library)
         all.scan shouldBe ScanState.Over(3, 1, 0)
+    }
+
+    @Test
+    fun `one asked for while it is being tracked only gets where it was on its way to`() = runBlocking<Unit> {
+        has(1)
+        world.said.setLibrary(listOf(2, 1), true)
+        val isAsked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        world.refusing[1] = {
+            if (isAsked.complete(Unit)) runBlocking { answer.await() }
+            null
+        }
+        val work = async(Dispatchers.IO) { world.scanAll() }
+        isAsked.await()
+        val model = model(world.begun { world.scan.open(picked(1)) })
+        answer.complete(Unit)
+        work.await()
+        world.scanned()
+        val page = model.until("ready") { it.scan is ScanState.Over && it.ids(TrackTab.READY) == listOf(1L) }
+        page.rows(TrackTab.READY).single().on.keys shouldBe setOf(2L)
+        page.tracked().keys shouldBe setOf(1L)
+        listed() shouldBe mapOf(1L to setOf(11L))
     }
 
     @Test

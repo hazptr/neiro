@@ -225,6 +225,8 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context, auto
 
 private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_private, names)
 
+private fun Context.sayNotChanged(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_changed, names)
+
 private fun Context.sayLeft(what: StringResource, names: List<String>) {
     val _ = toast(stringResource(what, names.joinToString()), Toast.LENGTH_LONG)
 }
@@ -518,6 +520,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
     val status = TrackedWord(stringResource(label), state.isWaiting, state.isWorking)
     val score = stringResource(MR.strings.score)
     val each = story.actions.onTracking
+    val context = LocalContext.current.applicationContext
     RowParts(
         logos = { state.on.forEach { on -> page.tracker(on.trackerId)?.let { ListLogo(it, on.place != null) } } },
         status = {
@@ -544,7 +547,7 @@ private fun TrackedRow(story: Story, state: TrackState.Tracked) {
             if (state.canUndo) {
                 Word(
                     stringResource(MR.strings.neiro_action_undo),
-                    onClick = page.tracking::undo,
+                    onClick = { page.tracking.undo(context::sayNotChanged) },
                     Modifier.offset(x = 12.dp),
                     color = lookColors.accent,
                 )

@@ -214,6 +214,20 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         Json.encodeToString(mangaIds),
     )
 
+    /** What he had tracked of [mangaId] didn't get on [trackerId]: where that was ready, it is again. */
+    suspend fun offer(mangaId: Long, trackerId: Long, now: Long) = change(
+        """
+        INSERT OR IGNORE INTO $TRACKER(manga_id, tracker_id, state, at)
+        SELECT manga_id, ?, ?, ? FROM $SERIES WHERE manga_id = ? AND result IN (?, ?)
+        """,
+        trackerId,
+        OnTracker.READY.name,
+        now,
+        mangaId,
+        ScanResult.READY.name,
+        ScanResult.TRACKED.name,
+    )
+
     /** The series still to go through at [step], in their order. */
     suspend fun open(step: ScanStep): List<Long> =
         db.query("SELECT manga_id FROM $SERIES WHERE step = ? ORDER BY turn", step.ordinal) { getLong(0)!! }
@@ -351,7 +365,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         db.execute("DELETE FROM $TRACKER WHERE manga_id = ? AND state != ?", mangaId, OnTracker.TRACKED.name)
         trackers.forEach { (tracker, state) ->
             db.execute(
-                "INSERT OR IGNORE INTO $TRACKER(manga_id, tracker_id, state, is_new, at) VALUES (?, ?, ?, 0, ?)",
+                "INSERT OR IGNORE INTO $TRACKER(manga_id, tracker_id, state, at) VALUES (?, ?, ?, ?)",
                 mangaId,
                 tracker,
                 state.name,
@@ -362,36 +376,26 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     }
 
     /**
-     * An entry a series was linked to by itself, as [remoteId] on the tracker. One that wasn't new on the user's list
-     * stood there with [oldStatus], in the tracker's numbers. He had read up to [chapter] by that list, or for a new entry
-     * here.
+     * An entry a series was linked to, as [remoteId] on the tracker, whose [account] the user had. [added]: how it was put
+     * on his list, null for one that was there.
      */
-    data class Made(
-        val trackerId: Long,
-        val remoteId: Long,
-        val basis: Basis,
-        val isNew: Boolean,
-        val oldStatus: Long?,
-        val chapter: Double,
-    )
+    data class Made(val trackerId: Long, val remoteId: Long, val basis: Basis, val account: Int?, val added: Added?)
 
     suspend fun add(mangaId: Long, made: Made, now: Long) = db.transaction {
         db.execute(
             """
-            INSERT INTO $TRACKER(manga_id, tracker_id, state, basis, remote_id, is_new, old_status, chapter, at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO $TRACKER(manga_id, tracker_id, state, basis, remote_id, account, added, at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(manga_id, tracker_id) DO UPDATE SET state = excluded.state, basis = excluded.basis,
-                remote_id = excluded.remote_id, is_new = excluded.is_new, old_status = excluded.old_status,
-                chapter = excluded.chapter, at = excluded.at
+                remote_id = excluded.remote_id, account = excluded.account, added = excluded.added, at = excluded.at
             """,
             mangaId,
             made.trackerId,
             OnTracker.TRACKED.name,
             made.basis.name,
             made.remoteId,
-            made.isNew,
-            made.oldStatus,
-            made.chapter,
+            made.account,
+            made.added?.let { Json.encodeToString(it) },
             now,
         )
         db.execute(
@@ -410,8 +414,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     /** What [mangaId] was linked to by itself, and can be undone. */
     suspend fun made(mangaId: Long): List<Made> = db.query(
         """
-        SELECT tracker_id, remote_id, basis, is_new, old_status, chapter FROM $TRACKER
-        WHERE manga_id = ? AND state = ?
+        SELECT tracker_id, remote_id, basis, account, added FROM $TRACKER WHERE manga_id = ? AND state = ?
         """,
         mangaId,
         OnTracker.TRACKED.name,
@@ -420,11 +423,18 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             trackerId = getLong(0)!!,
             remoteId = getLong(1)!!,
             basis = Basis.valueOf(getString(2)!!),
-            isNew = getLong(3) == 1L,
-            oldStatus = getLong(4),
-            chapter = getDouble(5)!!,
+            account = getLong(3)?.toInt(),
+            added = getString(4)?.let { Json.decodeFromString<Added>(it) },
         )
     }
+
+    /** The links of [mangaId] on [trackers] are gone or the user's own: nothing is known of those any more. */
+    suspend fun forget(mangaId: Long, trackers: Set<Long>) = change(
+        "DELETE FROM $TRACKER WHERE manga_id = ? AND state = ? AND tracker_id IN (SELECT value FROM json_each(?))",
+        mangaId,
+        OnTracker.TRACKED.name,
+        Json.encodeToString(trackers),
+    )
 
     suspend fun isTracked(mangaId: Long, since: Long): Boolean = db.queryOne(
         "SELECT 1 FROM $TRACKER WHERE manga_id = ? AND state = ? AND at >= ? LIMIT 1",
@@ -478,10 +488,16 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     fun changes(): Flow<Unit> = db.followed(SERIES, TRACKER, NeiroTables.TitleMatch.name, "manga", "manga_track")
 
     /**
-     * A series of the last scan: done with once it has a [result]. [isReady]: for some tracker. [isTracked]: by itself, or
+     * A series of the last scan, of the source [sourceId]: done with once it has a [result]. [isReady]: for some tracker. [isTracked]: by itself, or
      * as the scan left it to the user, [since][standing] then.
      */
-    class Standing(val mangaId: Long, val result: ScanResult?, val isReady: Boolean, val isTracked: Boolean)
+    class Standing(
+        val mangaId: Long,
+        val sourceId: Long,
+        val result: ScanResult?,
+        val isReady: Boolean,
+        val isTracked: Boolean,
+    )
 
     /**
      * All but those the user left out. One that isn't in the library any more, or he tracked himself, came to nothing, and
@@ -492,7 +508,8 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         SELECT s.manga_id, s.result, m.user_favorite_at, $LINKED,
             EXISTS (SELECT 1 FROM $TRACKER r WHERE r.manga_id = s.manga_id AND r.state = ? AND $NOT_LINKED),
             json_array_length(x.matches),
-            EXISTS (SELECT 1 FROM $TRACKER t WHERE t.manga_id = s.manga_id AND t.state = ? AND t.at >= ?)
+            EXISTS (SELECT 1 FROM $TRACKER t WHERE t.manga_id = s.manga_id AND t.state = ? AND t.at >= ?),
+            m.source_id
         FROM $SERIES s JOIN manga m ON m.id = s.manga_id $MATCHES WHERE $NOT_LEFT_OUT
         """,
         OnTracker.READY.name,
@@ -504,21 +521,21 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         val holds = isInLibrary && (result != ScanResult.CHECK || (linked(3).isEmpty() && getLong(5) == 1L))
         Standing(
             mangaId = getLong(0)!!,
+            sourceId = getLong(7)!!,
             result = result?.let { if (holds) it else ScanResult.NOTHING },
             isReady = isInLibrary && getLong(4) == 1L,
             isTracked = isInLibrary && (result == ScanResult.TRACKED || getLong(6) == 1L),
         )
     }
 
-    /** The cover of the series tracked last [since] then. */
-    suspend fun lastTracked(since: Long, without: Set<Long>): MangaCover? = db.queryOne(
+    /** The covers of the series tracked [since] then, the latest first. */
+    suspend fun lastTracked(since: Long): List<MangaCover> = db.query(
         """
         SELECT $SHOWN FROM $TRACKER t JOIN manga m ON m.id = t.manga_id
-        WHERE t.state = ? AND t.at >= ? AND m.id NOT IN (SELECT value FROM json_each(?)) ORDER BY t.at DESC LIMIT 1
+        WHERE t.state = ? AND t.at >= ? ORDER BY t.at DESC
         """,
         OnTracker.TRACKED.name,
         since,
-        Json.encodeToString(without),
     ) { series().cover }
 
     /** The series with [mangaIds], by those. */

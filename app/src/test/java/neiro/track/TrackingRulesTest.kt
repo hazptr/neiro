@@ -323,6 +323,46 @@ class TrackingRulesTest {
     }
 
     @Test
+    fun `undo leaves an entry he has read on in, or changed, and says so`() = runBlocking<Unit> {
+        world.has(*(1L..3).map { world.manga(it, AniList to "1$it") }.toTypedArray())
+        (1L..3).forEach {
+            auto.open(it)
+            pick(it, AutoTracking.Pick(2, "1$it"))
+        }
+        world.readTo[1] = 12.0
+        world.onList(2, 11) { last_chapter_read = 12.0 }
+        world.onList(2, 12) { status = 2 }
+        (1L..3).map { auto.undo(page(it)) } shouldBe listOf(listOf(2L), listOf(2L), emptyList())
+        world.links.value.shouldBeEmpty()
+        world.listed[2] shouldBe setOf(11L, 12L)
+    }
+
+    @Test
+    fun `undo leaves the list of another account alone`() = runBlocking<Unit> {
+        world.logIn(world.aniList, "one")
+        world.has(world.manga(1))
+        auto.open(1)
+        pick(1, AutoTracking.Pick(2, "11"))
+        world.logIn(world.aniList, "two")
+        auto.undo(page()) shouldBe listOf(2L)
+        world.linked().shouldBeEmpty()
+        world.listed[2] shouldBe setOf(11L)
+    }
+
+    @Test
+    fun `what waits for one account isn't put on another's list`() = runBlocking<Unit> {
+        world.logIn(world.aniList, "one")
+        world.has(world.manga(1))
+        world.broken += 2
+        pick(1, AutoTracking.Pick(2, "11"))
+        world.broken.clear()
+        world.logIn(world.aniList, "two")
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.tries.shouldBeEmpty()
+        auto.picks(1).first().shouldBeEmpty()
+    }
+
+    @Test
     fun `undo leaves what was linked before, and nothing can be undone on the next visit`() = runBlocking<Unit> {
         yes(2, 1)
         world.loggedIn.value = listOf(world.aniList, world.mal)

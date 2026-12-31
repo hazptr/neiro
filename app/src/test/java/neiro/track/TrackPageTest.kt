@@ -275,6 +275,42 @@ class TrackPageTest {
         model.until("undone again") { it.missed()[1] == (why(NotTracked.REMOVED) to Act.TRACK) }
     }
 
+    @Test
+    fun `tracked again it only goes where he left it out, not where he logged in since`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "21"))
+        world.said.setLibrary(listOf(2), false)
+        world.auto.skip(world.series.value.getValue(1), setOf(2))
+        world.scanAll()
+        val model = model()
+        model.until("skipped") { it.missed()[1] == (why(NotTracked.SKIPPED) to Act.TRACK) }
+        world.loggedIn.value += world.mal
+        world.refusing[2] = { Refused("No") }
+        model.track(1)
+        world.work()
+        model.until("refused") { it.missed()[1] == (why(NotTracked.REFUSED, "AniList") to Act.TRACK) }
+        world.refusing.clear()
+        model.track(1)
+        world.work()
+        world.linked() shouldBe mapOf(2L to 11L)
+    }
+
+    @Test
+    fun `tracked again it stays private`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "21"))
+        world.said.setLibrary(listOf(1, 2), false)
+        val manga = world.series.value.getValue(1)
+        val _ = world.app.track(manga, Match.of(world.entry(aniList = 11)), isPrivate = true)
+        world.work()
+        world.auto.stop(manga, isOffLists = true)
+        world.scanAll()
+        val model = model()
+        model.until("removed") { it.missed().keys == setOf(1L) }
+        model.track(1)
+        world.work()
+        world.links.value.map { it.trackerId to it.private } shouldContainExactly listOf(2L to true)
+    }
+
     // Choosing
 
     @Test

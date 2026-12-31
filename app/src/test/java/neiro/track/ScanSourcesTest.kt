@@ -144,16 +144,26 @@ class ScanSourcesTest {
         coEvery { follow(any(), any()) } returns AutoTracking.Followed(emptyMap(), emptyMap())
     }
     private val said = TrackingAnswers(store, trackerManager)
-    private val finder =
-        TrackFinder(tracks, trackerManager, settings, incognito, mockk(relaxed = true), said, getLibrary, store)
+    private val sourcePreferences = mockk<SourcePreferences> {
+        every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
+    }
+    private val finder = TrackFinder(
+        tracks = tracks,
+        trackerManager = trackerManager,
+        seriesSettings = settings,
+        incognito = incognito,
+        sourcePreferences = sourcePreferences,
+        catalog = mockk(relaxed = true),
+        said = said,
+        getLibrary = getLibrary,
+        preferenceStore = store,
+    )
     private val untracked = Untracked(
         context = context,
         db = base.db,
         trackerManager = trackerManager,
         seriesSettings = settings,
-        sourcePreferences = mockk<SourcePreferences> {
-            every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
-        },
+        sourcePreferences = sourcePreferences,
         incognito = incognito,
         said = said,
         finder = finder,

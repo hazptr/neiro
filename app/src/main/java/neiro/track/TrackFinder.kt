@@ -4,9 +4,12 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.GetIncognitoState
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import neiro.library.HiddenSeries
@@ -40,6 +43,7 @@ class TrackFinder(
     private val trackerManager: TrackerManager,
     private val seriesSettings: SeriesSettings,
     private val incognito: GetIncognitoState,
+    private val sourcePreferences: SourcePreferences,
     private val catalog: MangaBakaCatalog,
     private val said: TrackingAnswers,
     private val getLibrary: GetLibraryManga,
@@ -76,9 +80,23 @@ class TrackFinder(
     /** Whether nothing is looked up for [manga] by itself. */
     suspend fun isQuiet(manga: Manga): Boolean = !asksCatalog || isHidden(manga)
 
-    // Lists are often public
-    private suspend fun isHidden(manga: Manga): Boolean = manga.isLocal() || incognito.await(manga.source) ||
-        HiddenSeries.awaitNotifiable(listOf(manga)) { it.id }.isEmpty()
+    /** Whether [manga] is Local, locked or in incognito: lists are often public. */
+    suspend fun isHidden(manga: Manga): Boolean =
+        manga.isLocal() || shown(listOf(manga), { it.id }, { it.source }).isEmpty()
+
+    /** Emits at once and whenever [shown] may leave out others. */
+    val hides: Flow<Unit> get() = combine(
+        HiddenSeries.locked,
+        incognito.subscribe(null),
+        sourcePreferences.incognitoExtensions.changes(),
+    ) { _, _, _ -> }
+
+    /** Those of [items] whose series, by its id and source, is neither locked nor in incognito. */
+    suspend fun <T> shown(items: List<T>, mangaId: (T) -> Long, sourceId: (T) -> Long): List<T> {
+        val isIncognito = HashMap<Long, Boolean>()
+        return HiddenSeries.awaitNotifiable(items, mangaId)
+            .filterNot { item -> sourceId(item).let { isIncognito.getOrPut(it) { incognito.await(it) } } }
+    }
 
     /** Those of [unlinked] that [manga] may be put on without the user having picked them, none in incognito. */
     suspend fun open(manga: Manga): Map<MangaTracker, Tracker> {
@@ -141,6 +159,12 @@ class TrackFinder(
             },
             isByHand = true,
         )
+    }
+
+    /** Those of [readyAgain] that the user left [manga] out of. */
+    suspend fun leftOutOf(manga: Manga): Map<MangaTracker, Tracker> {
+        val leftOut = LeftOut(leftOut(SeriesKey.of(manga)))
+        return readyAgain(manga).filterValues { it in leftOut }
     }
 
     /** Whether MangaBaka has what there is to know of [manga] by an id its source names, and needn't be asked by title. */
@@ -218,12 +242,7 @@ class TrackFinder(
         }
     }
 
-    /** Those of [series] that are neither locked nor in incognito. */
-    private suspend fun shown(series: List<LibraryManga>): List<LibraryManga> {
-        val isIncognito = HashMap<Long, Boolean>()
-        return HiddenSeries.awaitNotifiable(series) { it.id }
-            .filterNot { isIncognito.getOrPut(it.manga.source) { incognito.await(it.manga.source) } }
-    }
+    private suspend fun shown(series: List<LibraryManga>) = shown(series, { it.id }, { it.manga.source })
 
     /** How many of the series with [ids] are locked or in incognito. */
     suspend fun countHidden(ids: Set<Long>): Int {

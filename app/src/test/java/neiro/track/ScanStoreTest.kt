@@ -45,7 +45,7 @@ class ScanStoreTest {
     )
 
     private fun made(remoteId: Long = 5, tracker: Long = 2, isNew: Boolean = true) =
-        ScanStore.Made(tracker, remoteId, Basis.SOURCE, isNew, 3L.takeUnless { isNew }, chapter = 7.5)
+        ScanStore.Made(tracker, remoteId, Basis.SOURCE, account = 77, added = ADDED.takeIf { isNew })
 
     private suspend fun tracked(now: Long = NOW) = store.results(now).tracked.map { it.series.id }
 
@@ -151,11 +151,13 @@ class ScanStoreTest {
     }
 
     @Test
-    fun `undone it is taken off, and what there was before is known until then`() = runBlocking<Unit> {
+    fun `undone it is taken off, and how it was put there is known until then`() = runBlocking<Unit> {
         has(1L..1L)
         link(1)
         store.add(1, made(isNew = false), NOW)
         store.made(1) shouldContainExactly listOf(made(isNew = false))
+        store.add(1, made(), NOW)
+        store.made(1) shouldContainExactly listOf(made())
         store.isTracked(1, since = NOW) shouldBe true
         store.isTracked(1, since = NOW + 1) shouldBe false
         store.undone(1)
@@ -253,6 +255,7 @@ class ScanStoreTest {
 
     private companion object {
         val NOW = 100.days.inWholeMilliseconds
+        val ADDED = Added(7.5, status = 1, chapter = 7, score = 0.0, isPrivate = true, started = 1, finished = 2)
         const val MATCH = """{"title":"Harbour","type":"manga","year":2019,"cover":"","ids":{}}"""
     }
 }

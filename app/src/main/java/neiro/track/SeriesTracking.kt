@@ -103,9 +103,9 @@ class SeriesTrackings(
             site in match.ids && (only == null || tracker.id in only)
         }
         val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
-        // Taking the old ones off would be all that is left to do
-        if (trackers.isEmpty() && matching.isNotEmpty()) {
-            onLeft(matching.values.map { it.name })
+        // Taking the old ones off, or letting it in again, would be all that is left to do
+        if (trackers.isEmpty()) {
+            if (matching.isNotEmpty()) onLeft(matching.values.map { it.name })
             return false
         }
         val picks = trackers.map { (site, tracker) ->
@@ -132,12 +132,13 @@ class SeriesTrackings(
         if (!match.isFromCatalog && finder.asksCatalog) {
             auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivateElsewhere)
         }
-        return picks.isNotEmpty()
+        return true
     }
 
     /**
      * Has series that a scan left [ready] tracked by their ids, each on those of the trackers it has here. With [isPrivate]
-     * only where entries can be private, and as such. One MangaBaka has to be asked about anew, without an answer, stays.
+     * only where entries can be private, and as such. Returns those that stay ready: locked or in incognito by now, or
+     * MangaBaka had to be asked anew and gave no answer.
      */
     internal suspend fun trackReady(ready: Map<Long, Set<Long>>, isPrivate: Boolean): Set<Long> =
         ready.entries.chunked(AT_ONCE).flatMapTo(HashSet()) { some ->
@@ -150,6 +151,7 @@ class SeriesTrackings(
         }
 
     private suspend fun picksOf(manga: Manga, on: Set<Long>, isPrivate: Boolean): List<AutoTracking.Pick>? {
+        if (finder.isHidden(manga)) return null
         val isKeptPrivate = isPrivate || finder.isPrivate(manga)
         val trackers = finder.unlinked(manga).filterValues {
             it.id in on && it.id !in auto.pickedOn(manga.id) && (!isKeptPrivate || it.supportsPrivateTracking)
@@ -173,6 +175,7 @@ class SeriesTrackings(
                 isKept = true,
             )
         }
+        if (picks.isEmpty()) return picks
         val to = picks.mapTo(HashSet()) { it.trackerId }
         finder.letIn(manga, to)
         if (isPrivate) finder.keepPrivate(manga)
@@ -622,7 +625,11 @@ class SeriesTracking internal constructor(
     /** None of these: it is neither asked about nor looked for by itself again. */
     fun noneOfThese() = act { app.noneOfThese(it) }
 
-    fun undo() = act { app.auto.undo(it) }
+    /** [onLeft] gets the names of the trackers whose lists stay as they are, though it was put there. */
+    fun undo(onLeft: (List<String>) -> Unit = {}) = act { manga ->
+        val left = app.auto.undo(manga)
+        if (left.isNotEmpty()) onLeft(left.map(app.finder::nameOf))
+    }
 
     /**
      * Takes it off all trackers, with [isOffLists] also off the lists; [onLeft] gets the names of those it is still on.

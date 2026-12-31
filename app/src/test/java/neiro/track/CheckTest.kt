@@ -139,6 +139,40 @@ class CheckTest {
     }
 
     @Test
+    fun `what is in incognito since is gone, and isn't tracked by a tap on its way`() = runBlocking<Unit> {
+        val model = found(1, 1, 2)
+        world.incognito.value = true
+        model.answer(setOf(1))
+        world.work()
+        model.until("gone") { it.lists.isEmpty() }.scan shouldBe ScanState.Over(0, 0, 0)
+        world.tries.shouldBeEmpty()
+        world.incognito.value = false
+        model.until("back") { it.toCheck() == listOf(1L) }
+    }
+
+    @Test
+    fun `it only goes on the trackers its row names`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList)
+        val model = found(1)
+        model.row(TrackTab.CHECK, 1).on.keys shouldBe setOf(2L)
+        world.loggedIn.value += world.mal
+        model.answer(setOf(1))
+        world.work()
+        world.linked() shouldBe mapOf(2L to 11L)
+    }
+
+    @Test
+    fun `one he took off everywhere stays off, also where he logs in later`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        val manga = world.series.value.getValue(1)
+        world.finder.leaveOutEverywhere(manga)
+        val match = Match.of(world.entry(aniList = 11))
+        world.app.track(manga, match, isPrivate = false, only = emptyList(), isKept = true) shouldBe false
+        world.loggedIn.value += world.shikimori
+        world.finder.wanted(manga) shouldBe emptyMap()
+    }
+
+    @Test
     fun `new ones come in after those he looks at`() = runBlocking<Unit> {
         val model = found(3)
         model.answer(setOf(1))
@@ -248,6 +282,23 @@ class CheckTest {
         model.until("in line") { it.tracked() == mapOf(1L to Say.Queued) }
         world.work()
         model.until("tracked") { it.tracked() == mapOf(1L to null) }
+    }
+
+    @Test
+    fun `with the login of another account he is asked again`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList)
+        world.logIn(world.aniList, "one")
+        val model = found(1)
+        model.answer(setOf(1))
+        world.loggedOut += 2
+        world.work()
+        model.until("logged out") { it.missed().keys == setOf(1L) }
+        world.loggedOut -= 2
+        world.begun { world.logIn(world.aniList, "two") }
+        world.work()
+        world.scanned()
+        model.until("to check") { it.toCheck() == listOf(1L) && it.missed().isEmpty() }
+        world.tries.shouldBeEmpty()
     }
 
     @Test

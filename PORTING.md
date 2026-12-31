@@ -1196,9 +1196,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `ScanStore` has where each series is (`neiro_scan_series`) and what was linked by itself (`neiro_scan_tracker`, for 30
     days, 500 series), also outside a scan; not in backups. A scan goes on from there once the app is opened. The queries
     name columns of `manga` and `manga_track`: check them when a Mihon migration renames any (`ScanStoreTest`).
-  - `AutoTracking.undoTracked` gives an entry the status and chapter it had, or takes a new one off the list again. Where he
-    has read on since, on the list or for a new entry here, only the link goes. What he tracks of a series the last scan left
-    to him (`ScanStore.isLeftToUser`) can be undone too.
+  - Undo is `AutoTracking.takeBack`, on a series' page (`undo`) as on the Track page (`undoTracked`): it only takes an entry
+    off the list that it was put on then, on the same account, and that he neither read on in nor changed since (`Added`). Else
+    only the link goes, and nothing is ever written to an entry. What he tracks of a series the last scan left to him
+    (`ScanStore.isLeftToUser`) can be undone too. What he picked (`Pick.account`) isn't put on another account's list either:
+    from Ready or Check it is offered again.
   - What was found by title waits in Check. `TrackPageModel.answer` has the ticked ones tracked as an entry he picked
     (`Pick.isKept`, so it can be undone and is seen on the page until it is linked) and settles the others as none of these.
     `CheckRows` only shows as many as fit, and `CheckSight` says which of those the button takes: those he had a second to
@@ -1219,7 +1221,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     call); or the library, from the question after a login. `trackDoor()` gives what opens one. It has what isn't started, and
     what he left out before (`TrackFinder.readyAgain`). Those series (`neiro_scan_series.door`) are never tracked by
     themselves, ticked or not, also by what else finds their ids (`ScanStore.isAwaited`): they are Ready until
-    `TrackPageModel.trackReady`. There is one scan: a door opened while one runs has its series go first in that.
+    `TrackPageModel.trackReady`. What the page tracks goes only on the trackers its row names, and nothing that is locked or in
+    incognito by then (`TrackFinder.isHidden`), which the lists leave out too (`TrackFinder.shown`). There is one scan: a door opened while one runs has its series go first in that.
     `ReadyTab.kt` draws the list and what the trackers are picked in.
   - The line over the tabs is `Need.Unlinked` (`Untracked`, until answered once), then `Need.Scan`.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in

@@ -108,6 +108,7 @@ class AutoTrackingTest {
             trackerManager = trackerManager,
             seriesSettings = seriesSettings,
             incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
+            sourcePreferences = mockk(),
             catalog = catalog,
             said = said,
             getLibrary = mockk(),
