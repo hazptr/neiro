@@ -183,4 +183,22 @@ class CheckRequestsFlow {
         assertEquals("c.example asks too", listOf("a.example", "c.example"), queue.challenges.value.map { it.host })
         val _ = first
     }
+
+    @Test
+    fun `a check that is passed goes at once, however long the site then takes`() {
+        val asked = Asked("a.example", AsksUser(), client())
+        until("shown") { queue.challenges.value.isNotEmpty() }
+        val page = queue.challenges.value.single().webView
+        CheckPages.say(page, "complete")
+        main.idle()
+        assertEquals("Nothing to tap any more", 0, queue.challenges.value.size)
+        assertEquals("Still waits for the site", 1, queue.running.value.size)
+
+        CookieManager.getInstance().setCookie("https://a.example/api", "cf_clearance=1")
+        // Its pictures may never come, so it isn't told that the page finished
+        shadowOf(page).webViewClient.onPageStarted(page, "https://a.example/api", null)
+        until("over") { asked.result != null && CheckPages.open.isEmpty() }
+        assertEquals(Result.success(200), asked.result)
+        assertEquals(0, queue.running.value.size)
+    }
 }

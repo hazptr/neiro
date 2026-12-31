@@ -152,4 +152,38 @@ class AsksUserTest {
         queue.canAsk(search) shouldBe true
         screen.cancel()
     }
+
+    @Test
+    fun `a site turned down for what goes on by itself rests there, and no other`() = runBlocking<Unit> {
+        val screen = launch(Dispatchers.Unconfined) { queue.challenges.collect {} }
+        AsksUser.inBackground { call("cover").await().close() }
+        val background = asked.single().second
+        val first = check("a", background)
+        queue.add(first) shouldBe true
+        queue.add(check("b", background)) shouldBe true
+        // It has a line of its own to tap, and never tries again for that
+        queue.canAsk(background) shouldBe false
+        queue.turnDown(first)
+        cancelled shouldBe listOf("a")
+        queue.add(check("a", background)) shouldBe false
+        queue.add(check("c", background)) shouldBe true
+        queue.add(check("a", AsksUser())) shouldBe true
+        screen.cancel()
+    }
+
+    @Test
+    fun `one that is passed goes on without him`() = runBlocking<Unit> {
+        val screen = launch(Dispatchers.Unconfined) { queue.challenges.collect {} }
+        val check = check("a", AsksUser())
+        queue.start(check)
+        queue.add(check) shouldBe true
+        queue.verify(check)
+        queue.answered(check)
+        queue.challenges.value shouldBe emptyList()
+        queue.verifying.value shouldBe null
+        queue.running.value shouldBe listOf(check)
+        queue.remove(check)
+        queue.running.value shouldBe emptyList()
+        screen.cancel()
+    }
 }

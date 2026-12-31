@@ -70,12 +70,20 @@ internal fun LineSheetTop() {
     Spacer(Modifier.fillMaxWidth().height(24.dp).reveal(line))
 }
 
+/** How far down the page the line of an empty or loading one is. */
+internal const val LINE_STATE_AT = 0.36f
+
 /** The line hanging slack, with what is missing under it. */
 @Composable
-internal fun LineEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier) {
+internal fun LineEmpty(
+    message: String,
+    actions: List<EmptyScreenAction>?,
+    modifier: Modifier,
+    content: (@Composable () -> Unit)?,
+) {
     val colors = lookColors
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val above = maxHeight * 0.36f
+        val above = maxHeight * LINE_STATE_AT
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(above))
             Canvas(Modifier.fillMaxWidth().height(32.dp)) {
@@ -93,6 +101,7 @@ internal fun LineEmpty(message: String, actions: List<EmptyScreenAction>?, modif
                 color = colors.ink,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            content?.let { Box(Modifier.padding(start = LineMargin, end = LineMargin, top = 16.dp)) { it() } }
             if (!actions.isNullOrEmpty()) {
                 FlowRow(Modifier.padding(start = LineMargin - 12.dp, end = LineMargin, top = 4.dp, bottom = 32.dp)) {
                     actions.forEach { action ->
@@ -117,7 +126,7 @@ internal fun LineLoading(modifier: Modifier) {
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (!shown) return@BoxWithConstraints
-        LoadingSign(Modifier.offset(y = maxHeight * 0.36f - 2.dp))
+        LoadingSign(Modifier.offset(y = maxHeight * LINE_STATE_AT - 2.dp))
     }
 }
 

@@ -290,6 +290,7 @@ class ReaderActivity : BaseActivity() {
                 }
 
                 neiro.reader.ChapterLoading(isLoadingViewer, hasFailedToOpen())
+                neiro.network.ReaderCheck(state, isLoadingViewer, ::openChapterInWebView)
                 if (isLoadingViewer) {
                     return@Box
                 }

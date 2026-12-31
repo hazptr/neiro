@@ -456,9 +456,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `CloudflareChallengeQueue`, `CloudflareChallengeDialog`, the switch in `SettingsAdvancedScreen`, the `cloudflare_challenge_*`
   strings) and put back only ours, which is:
   - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
-    unused. Shows nothing while the app is locked or not in front; the queue then refuses.
+    unused. Shows nothing while the app is locked or not in front; the queue then refuses. It leaves out what a page
+    shows itself (`inPages`), and has only a line at the foot with Verify (`CheckMessage`) for the background and for
+    what a page has no place for.
+  - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
+    `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
+    `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
+    first, `EmptyScreen` takes a `content`, which each look's `empty` draws.
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
-    check that wasn't passed. Unmarked requests (updates, downloads, scans, covers) fail as before. `followAsker()` in
+    check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
+    `AsksUser.inBackground` marks `Downloader.launchDownloadJob`, `LibraryUpdateWorker` and
+    `MangaCoverFetcher.executeNetworkRequest`: they ask by the line only, and a site turned down there rests for 15 minutes. `followAsker()` in
     `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
     `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
     `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
@@ -470,6 +478,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     and `turnDown` when what was shown wasn't passed or the site still refuses the request after it. Three that his version
     needs too: a passed check counts though the address answers the WebView with an error (`onReceivedHttpError`), a
     place for the box that can't be is left out, and one that failed while it waited doesn't count as turned down.
+    Also there: `running` in the queue has a check from its start, for the pages to say so; it leaves the queue on
+    Cloudflare's `complete`; it ends when the site's page starts (`onPageStarted`), not when it has loaded; and the script
+    minds `visualViewport`.
     A check he was shown gets no toast about an outdated WebView (`isUnseen`): what he did says that it failed.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused

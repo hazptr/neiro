@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -72,7 +73,10 @@ class CloudflareInterceptor(
                 const widget = document.querySelector("input[name=cf-turnstile-response]")?.parentElement;
                 if (!widget) return;
                 widget.scrollIntoView({block: "center"});
-                const {left, top, width, height} = widget.getBoundingClientRect();
+                const {x, y, width, height} = widget.getBoundingClientRect();
+                // The WebView can show the page shifted within its layout
+                const left = x - visualViewport.offsetLeft;
+                const top = y - visualViewport.offsetTop;
                 const rect = [left, top, left + Math.min(width, 300), top + height];
                 mihon.postMessage(rect.map(edge => Math.round(edge * devicePixelRatio)).join());
             }, 200);
@@ -116,7 +120,7 @@ class CloudflareInterceptor(
 
         return chain.proceed(request).also {
             // Passing it doesn't help, so the next ones don't ask for that
-            if (shouldIntercept(it)) AsksUser.of(chain.call())?.turnDown()
+            if (shouldIntercept(it)) challengeQueue.turnDown(AsksUser.of(chain.call()), request.url.host)
         }
     }
 
@@ -161,6 +165,7 @@ class CloudflareInterceptor(
 
         var webview: WebView? = null
         var challenge: CloudflareChallenge? = null
+        var isShown = false
         var listenerScriptHandler: ScriptHandler? = null
         val useIsolatedWorld = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
 
@@ -182,24 +187,33 @@ class CloudflareInterceptor(
 
         executor.execute {
             webview = createWebView(originalRequest)
+            val host = originalRequest.url.host
+            val running = CloudflareChallenge(
+                host = host,
+                webView = webview,
+                asker = AsksUser.of(call),
+                show = {
+                    // Without a world of its own the check isn't found on the page, and would only fail
+                    val canShow = useIsolatedWorld && latch.count > 0 && !call.isCanceled()
+                    if (canShow && challengeQueue.add(it)) isShown = true
+                },
+                cancel = {
+                    hostCancels.merge(host, 1, Int::plus)
+                    latch.countDown()
+                },
+            )
+            challenge = running
+            challengeQueue.start(running)
 
             fun onChallengeEvent(event: String) {
                 when (event) {
                     // The challenge cannot be solved non-interactively, leave it to the user or abort.
                     "interactiveBegin" -> {
-                        if (challenge != null) return
-                        val host = originalRequest.url.host
-                        val interactive = CloudflareChallenge(host, webview, AsksUser.of(call)) {
-                            hostCancels.merge(host, 1, Int::plus)
-                            latch.countDown()
-                        }
-                        // Without a world of its own the check isn't found on the page, and would only fail
-                        if (useIsolatedWorld && !call.isCanceled() && challengeQueue.add(interactive)) {
-                            challenge = interactive
-                        } else {
-                            latch.countDown()
-                        }
+                        running.show()
+                        if (!isShown) latch.countDown()
                     }
+                    // Nothing left for the user to do, but the site still has to answer
+                    "complete" -> challengeQueue.answered(running)
                     "fail" -> {
                         challengeFailed = true
                         latch.countDown()
@@ -207,7 +221,7 @@ class CloudflareInterceptor(
                     else -> {
                         val edges = event.split(',').mapNotNull { it.toIntOrNull() }
                         if (edges.size == 4 && edges[0] < edges[2] && edges[1] < edges[3]) {
-                            challenge?.widget?.value = Rect(edges[0], edges[1], edges[2], edges[3])
+                            running.widget.value = Rect(edges[0], edges[1], edges[2], edges[3])
                         }
                     }
                 }
@@ -239,11 +253,18 @@ class CloudflareInterceptor(
             }
 
             webview.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
+                private fun finishIfCleared() {
                     if (!challengeFailed && isCleared(originalRequest.url, originalClearance)) {
                         cloudflareBypassed = true
                         latch.countDown()
                     }
+                }
+
+                // The site shows in place of the challenge from here, and may take long to finish
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = finishIfCleared()
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    finishIfCleared()
 
                     if (url == challengeUrl) {
                         if (!challengeFound) {
@@ -289,12 +310,14 @@ class CloudflareInterceptor(
         }
 
         latch.awaitUser(call, within = 30.seconds)
-        challenge?.let {
+        challenge?.takeIf { isShown }?.let {
             latch.awaitUser(call)
             // Neither those that wait nor the next ones ask at once again, unless he only left
             if (!cloudflareBypassed && !call.isCanceled()) {
                 // Behind another it wasn't seen
-                if (challengeQueue.challenges.value.firstOrNull() === it) it.asker?.turnDown()
+                if (it.asker?.isInBackground == true || challengeQueue.challenges.value.firstOrNull() === it) {
+                    challengeQueue.turnDown(it.asker, it.host)
+                }
                 val _ = hostCancels.merge(it.host, 1, Int::plus)
             }
         }
@@ -303,8 +326,7 @@ class CloudflareInterceptor(
             challenge?.let(challengeQueue::remove)
 
             // Only destroy can be called on a WebView whose renderer is gone
-            val isUnseen = challenge == null
-            if (isUnseen && !cloudflareBypassed && !isRenderProcessGone && webview?.isOutdated() == true) {
+            if (!isShown && !cloudflareBypassed && !isRenderProcessGone && webview?.isOutdated() == true) {
                 // Prompt user to update WebView if it seems too outdated
                 context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG)
             }

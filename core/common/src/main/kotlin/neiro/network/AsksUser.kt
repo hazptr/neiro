@@ -16,9 +16,10 @@ import kotlin.time.TimeSource
 /**
  * Something the user does and looks at, like a page he opened. Only requests made in its [context] may ask him to pass a
  * site's check: any other one fails there. Once a check wasn't passed, nothing of the same asks him again. Nor does what
- * he hasn't [seen] yet, like a chapter loaded ahead.
+ * he hasn't [seen] yet, like a chapter loaded ahead. One [isInBackground] only gets a line he may tap, and the queue
+ * keeps which sites he turned down there.
  */
-class AsksUser(@Volatile private var isSeen: Boolean = true) {
+class AsksUser(@Volatile private var isSeen: Boolean = true, val isInBackground: Boolean = false) {
 
     @Volatile
     var isTurnedDown = false
@@ -29,6 +30,7 @@ class AsksUser(@Volatile private var isSeen: Boolean = true) {
     val context: CoroutineContext get() = here.asContextElement(this)
 
     fun turnDown() {
+        if (isInBackground) return
         // Not before he could
         isTurnedDown = isSeen
     }
@@ -46,6 +48,11 @@ class AsksUser(@Volatile private var isSeen: Boolean = true) {
 
     companion object {
         internal val here = ThreadLocal<AsksUser?>()
+
+        private val background = AsksUser(isInBackground = true)
+
+        /** Runs [block] as what goes on by itself: a library update, a download, a cover. */
+        suspend fun <T> inBackground(block: suspend () -> T): T = withContext(background.context) { block() }
 
         /** What the code that runs now belongs to, null for anything in the background. */
         fun here(): AsksUser? = here.get()

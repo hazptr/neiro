@@ -1,0 +1,131 @@
+package neiro.network
+
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import eu.kanade.tachiyomi.network.interceptor.CloudflareChallenge
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import mihon.app.di.appGraph
+import neiro.network.CloudflareChecks.of
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.time.Duration.Companion.seconds
+
+/** The checks of a page's sites: those that wait for the user, and all that run. */
+internal class PageChecks(val asked: List<CloudflareChallenge>, val running: List<CloudflareChallenge>)
+
+/** What a page does about the checks of [sites]: shows them itself, or has a line at its foot say so ([isInMessage]). */
+internal class InPage(val sites: Set<String>, val isInMessage: Boolean)
+
+/** Of the pages on screen, for [checkDialog]. */
+internal val inPages = MutableStateFlow(emptyList<InPage>())
+
+/**
+ * The page shows the checks of the sites it has [shown] itself, and those of its other [sites] get no dialog. Once it is
+ * left, those of all of them end: nothing waits for them any more.
+ */
+@Composable
+internal fun pageChecks(shown: Set<String>, sites: Set<String> = shown): PageChecks {
+    val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
+    val activity = LocalActivity.current
+    val latestSites by rememberUpdatedState(sites)
+    DisposableEffect(shown, sites) {
+        val here = listOf(InPage(shown, isInMessage = false), InPage(sites - shown, isInMessage = true))
+        inPages.update { it + here }
+        onDispose { inPages.update { it - here.toSet() } }
+    }
+    DisposableEffect(queue, sites) {
+        queue.running.value.of(sites).forEach { it.isLeft = false }
+        onDispose { }
+    }
+    // Last, so it ends the checks before the page lets go of them
+    DisposableEffect(queue) {
+        onDispose {
+            // When the screen turns, the page goes on with its check
+            if (activity?.isChangingConfigurations != true) {
+                queue.running.value.of(latestSites).filter { it.asker?.isInBackground != true }.forEach {
+                    it.isLeft = true
+                    if (it in queue.challenges.value) {
+                        it.cancel()
+                        // The request is slower to end it, and it would show elsewhere meanwhile
+                        queue.remove(it)
+                    }
+                }
+            }
+        }
+    }
+    // Only in front: the queue takes who collects them as somebody to show them to
+    val asked by queue.challenges.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+    val running by queue.running.collectAsState()
+    return PageChecks(asked.of(shown), running.of(shown))
+}
+
+/** Cloudflare's checkbox. */
+@Composable
+internal fun Checkbox(check: CloudflareChallenge) {
+    val widget by check.widget.collectAsState()
+    CheckBox(check.webView, widget, isLate(widget), LocalWindowInfo.current.containerSize)
+}
+
+/**
+ * Under a loading sign that is [at] a share of the page's height: most checks pass by themselves, so only a slow one
+ * can be looked at.
+ */
+@Composable
+internal fun SilentCheck(check: CloudflareChallenge, at: Float) {
+    val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
+    var isSlow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SLOW)
+        isSlow = true
+    }
+    val isCentred = at == 0.5f
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .align(if (isCentred) Alignment.TopCenter else Alignment.TopStart)
+                .offset(y = maxHeight * at + 48.dp)
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = if (isCentred) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Text(
+                text = stringResource(MR.strings.neiro_check_running),
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (isSlow) {
+                Row(Modifier.offset(x = if (isCentred) 0.dp else (-12).dp).padding(top = 4.dp)) {
+                    TextButton(onClick = check::show) { Text(stringResource(MR.strings.neiro_check_show)) }
+                    TextButton(onClick = { queue.turnDown(check) }) { Text(stringResource(MR.strings.action_cancel)) }
+                }
+            }
+        }
+    }
+}
+
+private val SLOW = 5.seconds

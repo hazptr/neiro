@@ -46,14 +46,16 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Fullscreen
 import neiro.look.AlertDialog
+import neiro.network.CloudflareChecks.of
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Shows the first of the checks of Cloudflare's that wait for the user, while the app is in front and unlocked: else the
- * queue has nobody to show them to, and refuses them. Always true: it stands in for Mihon's own.
+ * Shows the first of the checks of Cloudflare's that wait for the user and that no page shows itself, while the app is in
+ * front and unlocked: else the queue has nobody to show them to, and refuses them. One of the background is only a line
+ * at first. Always true: it stands in for Mihon's own.
  */
 @Composable
 fun checkDialog(): Boolean {
@@ -68,7 +70,14 @@ fun checkDialog(): Boolean {
     }
     if (!isSeen) return true
     val queue = context.appGraph.cloudflareChallengeQueue
-    val check = queue.challenges.collectAsState().value.firstOrNull()
+    val asked by queue.challenges.collectAsState()
+    val verifying by queue.verifying.collectAsState()
+    val pages by inPages.collectAsState()
+    val left = asked - asked.of(pages.filterNot { it.isInMessage }.flatMap { it.sites }).toSet()
+    val inMessage = left.of(pages.filter { it.isInMessage }.flatMap { it.sites }) +
+        left.filter { it.asker?.isInBackground == true }
+    val check = verifying?.takeIf { it in asked } ?: (left - inMessage.toSet()).firstOrNull()
+    CheckMessage(inMessage.firstOrNull().takeIf { check == null }, onVerify = queue::verify, onClose = queue::turnDown)
     if (check?.host != full) full = null
     if (check == null) return true
     key(check) {
@@ -103,11 +112,7 @@ internal fun CheckDialog(
 ) {
     // Outside the dialog, whose window is smaller
     val window = LocalWindowInfo.current.containerSize
-    var isLate by remember { mutableStateOf(false) }
-    LaunchedEffect(widget == null) {
-        delay(FINDS_IT_WITHIN)
-        isLate = true
-    }
+    val isLate = isLate(widget)
     if (isFull) {
         Dialog(
             onDismissRequest = { onFull(false) },
@@ -143,9 +148,25 @@ internal fun CheckText(host: String, page: View, widget: Rect?, isLate: Boolean,
     verticalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     Text(stringResource(MR.strings.neiro_check_message, host))
-    // Room for the box from the start. The top of the page if it isn't found on it
+    CheckBox(page, widget, isLate, window, Modifier.align(Alignment.CenterHorizontally))
+}
+
+/** Whether the [widget] should have been found on its page by now. */
+@Composable
+internal fun isLate(widget: Rect?): Boolean {
+    var isLate by remember { mutableStateOf(false) }
+    LaunchedEffect(widget == null) {
+        delay(FINDS_IT_WITHIN)
+        isLate = true
+    }
+    return isLate
+}
+
+/** The [widget] of the [page]: room for it from the start, the top of the page if it isn't found on it. */
+@Composable
+internal fun CheckBox(page: View, widget: Rect?, isLate: Boolean, window: IntSize, modifier: Modifier = Modifier) {
     Box(
-        Modifier.align(Alignment.CenterHorizontally).clipToBounds().layout { measurable, constraints ->
+        modifier.clipToBounds().layout { measurable, constraints ->
             val whole = measurable.measure(Constraints.fixed(window.width, window.height))
             val size = when {
                 widget != null -> IntSize(widget.width(), widget.height())

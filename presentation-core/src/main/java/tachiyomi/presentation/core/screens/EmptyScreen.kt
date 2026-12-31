@@ -1,6 +1,7 @@
 package tachiyomi.presentation.core.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,8 +53,9 @@ fun EmptyScreen(
     message: String,
     modifier: Modifier = Modifier,
     actions: List<EmptyScreenAction>? = null,
+    content: (@Composable () -> Unit)? = null,
 ) {
-    if (neiro.look.lookEmpty(message, actions, modifier)) return
+    if (neiro.look.lookEmpty(message, actions, modifier, content)) return
     val face = remember { getRandomErrorFace() }
     Column(
         modifier = modifier
@@ -79,6 +81,8 @@ fun EmptyScreen(
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
+
+        content?.let { Box(Modifier.padding(top = 24.dp)) { it() } }
 
         if (!actions.isNullOrEmpty()) {
             Row(
