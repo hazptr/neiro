@@ -1,0 +1,42 @@
+query NeiroShikimoriDetails(
+  $id: String!,
+) {
+  mangas(
+    ids: $id,
+    limit: 1,
+  ) {
+    name
+    russian
+    english
+    japanese
+    synonyms
+    kind
+    score
+    status
+    airedOn {
+      year
+    }
+    poster {
+      originalUrl
+    }
+    licensors
+    publishers {
+      name
+    }
+    genres {
+      name
+      russian
+    }
+    personRoles {
+      rolesEn
+      person {
+        name
+      }
+    }
+    externalLinks {
+      kind
+      url
+    }
+    description
+  }
+}

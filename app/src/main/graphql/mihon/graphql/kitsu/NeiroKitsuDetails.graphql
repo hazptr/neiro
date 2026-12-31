@@ -1,0 +1,47 @@
+query NeiroKitsuDetails(
+  $id: ID!,
+) {
+  findMangaById(
+    id: $id,
+  ) {
+    titles {
+      preferred
+      romanized
+      romanizedLocale
+      original
+      originalLocale
+      localized
+      alternatives
+    }
+    originLanguages
+    subtype
+    status
+    ageRating
+    startDate
+    averageRating
+    description(locales: "en")
+    posterImage {
+      original {
+        url
+      }
+    }
+    bannerImage {
+      original {
+        url
+      }
+    }
+    staff(first: 20) {
+      nodes {
+        role
+        person {
+          name
+        }
+      }
+    }
+    categories(first: 60) {
+      nodes {
+        title
+      }
+    }
+  }
+}

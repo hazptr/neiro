@@ -16,6 +16,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import okhttp3.Headers.Companion.headersOf
@@ -71,6 +72,10 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
 
     private suspend fun single(id: String): Entry? =
         get(url("series").addPathSegment(id).build(), Single.serializer())?.data
+
+    /** All it says of the series [id], null when it doesn't know it. */
+    internal suspend fun details(id: String): JsonObject? =
+        get(url("series").addPathSegment(id).build(), JsonObject.serializer())?.get("data") as? JsonObject
 
     private fun url(path: String): HttpUrl.Builder = "https://api.mangabaka.org/v1/$path".toHttpUrl().newBuilder()
 

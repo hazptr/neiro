@@ -38,7 +38,7 @@ class Kavita(
 
     var authentications: OAuth? = null
 
-    private val interceptor by lazy { KavitaInterceptor(this) }
+    internal val interceptor by lazy { KavitaInterceptor(this) }
     val api by lazy { KavitaApi(id, client, interceptor, json) }
 
     override fun getLogo(): Int = R.drawable.brand_kavita

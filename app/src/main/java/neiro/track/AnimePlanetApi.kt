@@ -5,6 +5,7 @@ import android.webkit.CookieManager
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -95,6 +96,13 @@ class AnimePlanetApi(
         // An exact title match goes straight to the series' page
         document.seriesResult()?.let { return listOf(it) }
         return document.select("li.card[data-type=manga][data-id]").mapNotNull { it.cardResult() }
+    }
+
+    /** The page of the series at [url], which needs no login; null when there is none. */
+    suspend fun page(url: String): Document? = try {
+        document(GET(url)).takeIf { it.selectFirst("h1[itemprop=name]") != null }
+    } catch (e: HttpException) {
+        if (e.code == NOT_FOUND) null else throw e
     }
 
     /**
@@ -281,6 +289,7 @@ class AnimePlanetApi(
         const val BASE_URL = "https://www.anime-planet.com"
 
         private const val FORBIDDEN = "Forbidden"
+        private const val NOT_FOUND = 404
 
         // The site's and its forum's: a forum session left behind keeps the login page from showing its form
         private val SESSION_COOKIES = listOf("ap", "REMEMBERME", "patreon", "xf_session", "xf_user")

@@ -1,0 +1,23 @@
+query NeiroSuwayomiDetails(
+  $id: Int!,
+) {
+  mangas(
+    condition: {
+      id: $id,
+    },
+  ) {
+    nodes {
+      title
+      author
+      artist
+      description
+      genre
+      status
+      thumbnailUrl
+      realUrl
+      source {
+        displayName
+      }
+    }
+  }
+}

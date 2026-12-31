@@ -1090,6 +1090,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   after a merge. Like Mihon's, ours animates its size only once `LocalSheetOpened`; `TabbedDialog` has `TabHeights` in place of
   Mihon's `animateContentSize`, which holds no sheet back. One of their menus is used and so internal: `TrackInfoItemMenu`. The dialogs for a status, number, date and
   unlinking are Mihon's.
+- **Details from trackers:** `neiro.trackers.TrackerDetails` asks a tracker's site what it says about a series, only when
+  called. `canAnswer` says offline whether one can be asked now; `of` gives null for one that wants a login after all, which is
+  left out. Each site has a `DetailsSite` of its own beside Mihon's API classes, with own queries (`Neiro*Details.graphql`
+  in Mihon's folders, as Apollo has one for each schema). A new tracker needs one in `sites`. The hooks: `interceptor` is `internal`
+  instead of `private` in `Bangumi`, `Comick` and `Kavita`, as a second one would renew the token behind the first one's back.
 - **Tracking by itself:** `neiro.track.TrackingAnswers` has two answers, each also not asked yet: the trackers the
   library is tracked on (`pref_neiro_track_library`) and whether MangaBaka may be asked (`pref_neiro_match_mangabaka`).
   `carryOld` makes them of the two settings before 0.21.3.48, at the start (`NeiroStartup`, where `deleteOld` clears

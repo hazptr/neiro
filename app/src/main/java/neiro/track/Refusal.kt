@@ -19,8 +19,12 @@ internal sealed interface Refusal {
         private const val UNAUTHORIZED = 401
 
         /** What [e] from [tracker] means, null when it may do it another time. */
-        fun of(tracker: Tracker, e: Throwable): Refusal? = when {
-            !tracker.isLoggedIn || e is MALTokenExpired || (e is HttpException && e.code == UNAUTHORIZED) -> LoggedOut
+        fun of(tracker: Tracker, e: Throwable): Refusal? = if (tracker.isLoggedIn) of(e) else LoggedOut
+
+        /** The same for what may need no login. */
+        fun of(e: Throwable): Refusal? = when {
+            e is MALTokenExpired || e is AnimePlanetApi.SignedOut -> LoggedOut
+            e is HttpException && e.code == UNAUTHORIZED -> LoggedOut
             e is Refused -> No(e.words)
             e is MALTitleNotApproved || (e is HttpException && e.code in Refused.FINAL) -> No(e.message)
             else -> null

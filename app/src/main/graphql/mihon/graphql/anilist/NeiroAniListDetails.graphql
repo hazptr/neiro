@@ -1,0 +1,53 @@
+query NeiroAniListDetails(
+  $id: Int!,
+) {
+  Page (perPage: 1) {
+    media(
+      id: $id,
+      type: MANGA,
+    ) {
+      title {
+        romaji
+        english
+        native
+        userPreferred
+      }
+      synonyms
+      status(version: 2)
+      description(asHtml: false)
+      startDate {
+        year
+      }
+      countryOfOrigin
+      coverImage {
+        extraLarge
+      }
+      bannerImage
+      genres
+      tags {
+        name
+        rank
+        isGeneralSpoiler
+        isMediaSpoiler
+      }
+      averageScore
+      isAdult
+      staff(sort: RELEVANCE, perPage: 25) {
+        edges {
+          role
+          node {
+            name {
+              userPreferred
+            }
+          }
+        }
+      }
+      externalLinks {
+        site
+        url
+        language
+        isDisabled
+      }
+    }
+  }
+}
