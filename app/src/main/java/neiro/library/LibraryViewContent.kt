@@ -159,7 +159,11 @@ fun libraryViewContent(
         LaunchedEffect(tray, items) { tray.keepTo(items) }
         tray.Closing(selecting, searchQuery, hasActiveFilters) { tray.close(rows, items) }
         // Beside the list a series opens as its page
-        if (LocalBeside.current == null) tray.OpensFirst(rows, items, LibraryGrid.of(displayMode).after)
+        if (LocalBeside.current == null) {
+            val home = HomePreferences.instance
+            val gap = LibraryGrid.of(displayMode).after
+            tray.OpensFirst(rows, items, gap, isKnown = home.libraryOpened, opensPage = home.libraryCoverToPage)
+        }
         var isRefreshing by remember(view.id) { mutableStateOf(false) }
         // As high as it was, until it is measured again
         var headerHeight by rememberSaveable { mutableIntStateOf(0) }

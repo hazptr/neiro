@@ -25,10 +25,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import neiro.home.HomePreferences
 import neiro.live.SeriesPlace
 import neiro.look.lookMotion
 import neiro.look.uncovered
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.source.local.isLocal
 
@@ -136,13 +136,21 @@ class LibraryTray(
         LaunchedEffect(Unit) { snapshotFlow { shown.value }.drop(1).collect { close.value() } }
     }
 
-    /** The first time there is anything, the series read last is open, if its cover is in sight. */
+    /**
+     * The first time there is anything, the series read last is open, if its cover is in sight: once, by [isKnown], and
+     * not where a tap [opensPage].
+     */
     @Composable
-    fun OpensFirst(rows: TrayRows, items: List<LibraryItem>, gap: Dp) {
-        val isKnown = remember { HomePreferences.instance.libraryOpened }
+    fun OpensFirst(
+        rows: TrayRows,
+        items: List<LibraryItem>,
+        gap: Dp,
+        isKnown: Preference<Boolean>,
+        opensPage: Preference<Boolean>,
+    ) {
         if (items.isEmpty()) return
         LaunchedEffect(Unit) {
-            if (isKnown.get() || HomePreferences.instance.libraryCoverToPage.get()) return@LaunchedEffect
+            if (isKnown.get() || opensPage.get()) return@LaunchedEffect
             val _ = snapshotFlow { rows.span }.first { it > 0 }
             isKnown.set(true)
             val last = items.maxBy { it.libraryManga.lastRead?.toEpochMilliseconds() ?: 0L }.libraryManga
