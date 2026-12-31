@@ -37,6 +37,8 @@ tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", libraryPath)
     // Processes, not threads: tests change the app's objects and statics. More than four aren't faster
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    // The default half gigabyte is too little for a process that runs half of the tests, as on GitHub
+    maxHeapSize = "1g"
     // They end before the slower compiler pays off
     jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC")
     // -Pneiro.proof=1: long random runs and times, with how many runs and the first or only seed
