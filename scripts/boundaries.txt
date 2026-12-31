@@ -30,7 +30,7 @@ areas series uploads
 areas setup track
 areas story uploads
 circle neiro/series/SeriesSettings.kt 11
-circle neiro/track/AutoTracking.kt 59
+circle neiro/track/AutoTracking.kt 60  # a fix for renamed series in Next 23 joined it; step 1c splits it
 draws neiro/chapters/ChapterSheetModel.kt neiro.story.ChapterWork
 draws neiro/discover/DiscoverFetch.kt neiro.updates.UpdateSchedule
 draws neiro/downloads/NotOnSource.kt neiro.migration.migrationGraph
@@ -150,13 +150,13 @@ fetches neiro/match/MatchDownloads.kt NotOnSource
 fetches neiro/match/MatchEntryPoints.kt matchGraph()
 fetches neiro/migration/DownloadFiles.kt DownloadLocation
 fetches neiro/migration/DownloadFiles.kt NotOnSource
+fetches neiro/migration/DownloadFolders.kt NotOnSource  # the same fix; step 9a hands it in
 fetches neiro/migration/DownloadFolders.kt migrationGraph()
 fetches neiro/migration/MigrateDownloadsOption.kt NeiroMigrationGraph
 fetches neiro/migration/MigrateDownloadsOption.kt migrationGraph()
 fetches neiro/migration/MigrationHost.kt migrationGraph()
 fetches neiro/migration/MoveDownloadsToTarget.kt NotOnSource
 fetches neiro/migration/MoveDownloadsToTarget.kt matchGraph()
-fetches neiro/network/CheckDialog.kt appGraph.cloudflareChallengeQueue
 fetches neiro/oldmusic/OldMusic.kt DownloadLocation
 fetches neiro/oldmusic/OldMusic.kt Restore.instance
 fetches neiro/oldmusic/OldMusicUi.kt OldMusicGraph
