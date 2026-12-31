@@ -9,6 +9,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.File
+import java.io.IOException
 
 /** All on the test's own thread: [runCurrent] returns once nothing goes on before a download ends. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,6 +44,8 @@ class HttpPageLoaderTest {
         coEvery { putImage(any(), any(), any()) } returns File("page")
     }
     private var streamsPages = false
+    private var isOnWifi = true
+    private var isBeingRead = true
 
     /** What happens while the loader is about to start another page. */
     private var meanwhile: () -> Unit = {}
@@ -53,12 +57,12 @@ class HttpPageLoaderTest {
         cache,
         mockk(relaxed = true),
         test.backgroundScope,
-        canLoadAhead = { true },
+        canLoadAhead = { isOnWifi },
         streamsPages = { streamsPages },
         dispatcher = StandardTestDispatcher(test.testScheduler),
     ) {
         meanwhile()
-        true
+        isBeingRead
     }
 
     private fun download(index: Int) = downloads.getOrPut(index) { CompletableDeferred() }
@@ -71,6 +75,11 @@ class HttpPageLoaderTest {
 
     private fun select(page: ReaderPage) {
         loader.onPageSelected(page)
+        test.runCurrent()
+    }
+
+    private fun loadStart() {
+        loader.loadStart()
         test.runCurrent()
     }
 
@@ -150,5 +159,48 @@ class HttpPageLoaderTest {
         }
         pages[1].load()
         asked.drop(6).sorted() shouldBe (19..23).toList()
+    }
+
+    @Test
+    fun `the next chapter's first ten load in order, and none twice once he comes`() = test.runTest {
+        isBeingRead = false
+        val pages = open()
+        loadStart()
+        asked shouldBe listOf(0)
+        (0..7).forEach { pages[it].load() }
+        asked shouldBe (0..9).toList()
+
+        isBeingRead = true
+        select(pages[0])
+        asked shouldBe (0..12).toList()
+    }
+
+    @Test
+    fun `no more of them once Wi-Fi is gone`() = test.runTest {
+        isBeingRead = false
+        val pages = open()
+        loadStart()
+        pages[0].load()
+        isOnWifi = false
+        (1..5).forEach { pages[it].load() }
+        asked shouldBe (0..5).toList()
+    }
+
+    @Test
+    fun `one of them that fails is asked for again when he comes to it, and no other before`() = test.runTest {
+        isBeingRead = false
+        val pages = open()
+        loadStart()
+        val _ = download(0).completeExceptionally(IOException())
+        test.runCurrent()
+        loadStart()
+        asked shouldBe listOf(0)
+
+        // As a viewer does near it
+        downloads.clear()
+        test.backgroundScope.launch { loader.loadPage(pages[0]) }
+        test.runCurrent()
+        pages[0].load()
+        asked shouldBe listOf(0, 0)
     }
 }
