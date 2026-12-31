@@ -102,7 +102,7 @@ class TrackerDetailsTest {
         sites.set("/v1/series/5", 401, "")
         ask(7) shouldBe null
         sites.set("/v1/series/5", 400, """{"message":"Not that one"}""")
-        ask(7) shouldBe Answer.No("Not that one")
+        ask(7) shouldBe Answer.None
         listOf(500 to "", 429 to "", 200 to "<html>").forEach { (code, body) ->
             sites.set("/v1/series/5", code, body)
             ask(7) shouldBe Answer.Failed(isUnreached = false)

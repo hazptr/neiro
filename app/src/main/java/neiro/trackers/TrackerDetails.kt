@@ -39,11 +39,8 @@ class TrackerDetails(
     internal sealed interface Answer {
         data class Found(val details: Details) : Answer
 
-        /** The site has no such series, or its source is gone. */
+        /** The site has no such series or won't tell, or its source is gone. */
         data object None : Answer
-
-        /** The site won't, in its own [words] if it gave any. */
-        data class No(val words: String?) : Answer
 
         /** It may work another time. [isUnreached]: it couldn't be reached. */
         data class Failed(val isUnreached: Boolean) : Answer
@@ -133,9 +130,9 @@ class TrackerDetails(
 
     private fun failed(e: Exception): Answer? {
         logcat(LogPriority.WARN, e) { "No details from a tracker" }
-        return when (val refusal = Refusal.of(e)) {
+        return when (Refusal.of(e)) {
             Refusal.LoggedOut -> null
-            is Refusal.No -> Answer.No(refusal.words)
+            is Refusal.No -> Answer.None
             null -> Answer.Failed(NetworkErrors.isUnreached(e))
         }
     }

@@ -88,7 +88,6 @@ class DetailsAsker(
             null -> null
             is Answer.Found -> told(who, answer.details, manga.source)
             Answer.None -> Reply.NotFound
-            is Answer.No -> Reply.Failed(isOffline = false)
             is Answer.Failed -> Reply.Failed(isOffline = answer.isUnreached && isLost())
         }
     }
