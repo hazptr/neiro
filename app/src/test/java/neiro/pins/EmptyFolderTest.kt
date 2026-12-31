@@ -16,6 +16,8 @@ class EmptyFolderTest {
         (1..3).forEach { chapter(10L + it, OLD, it) }
         downloaded(OLD_FOLDER, "Chapter 1")
         now.index.rebuild()
+        // Else the next one can come before the files were looked at, and nothing is known of them
+        val _ = now.chapterFiles.lookAtAll()
     }
 
     private suspend fun PinnedApp.empty(vararg left: String) {
