@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
@@ -113,6 +114,7 @@ import neiro.chapters.GroupsSummary
 import neiro.discover.TryNextSeries
 import neiro.downloads.QueueStatus
 import neiro.downloads.QueueWait
+import neiro.explorer.unclearWidth
 import neiro.home.Away
 import neiro.home.HomeActions
 import neiro.home.HomeContent
@@ -383,12 +385,22 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "question-library-still" to { Library(count = 52, goesOn = false) },
     "question-library-none" to { Library(count = 0) },
     "question-library-uncounted" to { Library(count = null) },
+    "unclear" to { Sheet(maxWidth = unclearWidth()) { UnclearAsked() } },
+    "unclear-three" to { Sheet(maxWidth = unclearWidth()) { UnclearThree() } },
+    "unclear-dates" to { Sheet(maxWidth = unclearWidth()) { UnclearDates() } },
+    "unclear-loading" to { Sheet(maxWidth = unclearWidth()) { UnclearLoading() } },
+    "unclear-offline" to { Sheet(maxWidth = unclearWidth()) { UnclearOffline() } },
+    "unclear-unread" to { Sheet(maxWidth = unclearWidth()) { UnclearUnread() } },
+    "unclear-long" to { Sheet(maxWidth = unclearWidth()) { UnclearLong() } },
+    "unclear-one" to { Sheet(maxWidth = unclearWidth()) { UnclearOne() } },
+    "unclear-row" to { UnclearRows(isBusy = false) },
+    "unclear-row-selecting" to { UnclearRows(isBusy = true) },
     "reader" to { Reader() },
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
 @Composable
-private fun Sheet(behind: Screen = { Reading() }, content: @Composable ColumnScope.() -> Unit) {
+private fun Sheet(behind: Screen = { Reading() }, maxWidth: Dp = 460.dp, content: @Composable ColumnScope.() -> Unit) {
     val isTablet = isTabletUi()
     val shape = MaterialTheme.shapes.extraLarge
     behind()
@@ -397,7 +409,7 @@ private fun Sheet(behind: Screen = { Reading() }, content: @Composable ColumnSco
         contentAlignment = if (isTablet) Alignment.Center else Alignment.BottomCenter,
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 460.dp).padding(vertical = if (isTablet) 16.dp else 0.dp),
+            modifier = Modifier.widthIn(max = maxWidth).padding(vertical = if (isTablet) 16.dp else 0.dp),
             shape = if (isTablet) shape else shape.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -803,7 +815,16 @@ private fun FactLineOf(
 internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.toSet()
 
 /** Those a phone on its side has little room for: what opens over a page, and the question with covers. */
-internal val turned = setOf("track-same", "track-same-long", "track-status", "track-score", "question-library")
+internal val turned =
+    setOf(
+        "track-same",
+        "track-same-long",
+        "track-status",
+        "track-score",
+        "question-library",
+        "unclear",
+        "unclear-three",
+    )
 
 /** Series being read, the first left on a page, then one with a break, one with nothing left. */
 private val homeReading =

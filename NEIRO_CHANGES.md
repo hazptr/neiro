@@ -6,6 +6,9 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 22
+### Added
+- Manage downloads: a file that could be several chapters is under Unclear, which shows its pages beside theirs. Tap the right one, leave it or delete it.
+
 ### Changed
 - Downloads: the app remembers which chapter each file is, and no longer goes by its name alone. A file that could be several chapters shows for none.
 

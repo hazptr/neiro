@@ -381,6 +381,18 @@
         <item quantity="one">%1$s not deleted</item>
         <item quantity="other">%1$s not deleted</item>
     </plurals>
+    <plurals name="neiro_unclear_files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <plurals name="neiro_unclear_left">
+        <item quantity="one">%1$s unclear</item>
+        <item quantity="other">%1$s unclear</item>
+    </plurals>
+    <plurals name="neiro_unclear_deleted">
+        <item quantity="one">%1$s deleted</item>
+        <item quantity="other">%1$s deleted</item>
+    </plurals>
     <plurals name="neiro_story_votes">
         <item quantity="one">%1$s vote</item>
         <item quantity="other">%1$s votes</item>

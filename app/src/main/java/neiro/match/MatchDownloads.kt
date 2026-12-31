@@ -2,16 +2,13 @@ package neiro.match
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.archive.archiveReader
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.downloads.FilePages
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptRow
 import neiro.downloads.MatchedFile
@@ -45,8 +42,6 @@ import neiro.migration.MoveKind
 import neiro.migration.MoveProgress
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.storage.extension
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -57,10 +52,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
-import java.io.InputStream
-import kotlin.math.min
 import kotlin.time.TimeSource
-import ca.mpreg.imagedecoder.ImageDecoder as NativeImageDecoder
 
 /**
  * What the Match sheet of series [mangaId] shows: its [title] ("Match downloads from X", the series' title when its rows
@@ -380,38 +372,9 @@ class MatchDownloads(
         if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
     }
 
-    /** [file]'s first page, as the reader orders them; null when it can't be read. */
-    private fun firstPage(file: UniFile): FirstPage? = try {
-        if (file.isDirectory) {
-            val images = file.listFiles().orEmpty()
-                .filter { it.isFile && ImageUtil.isImage(it.name) }
-                .sortedWith { a, b -> a.name.orEmpty().compareToCaseInsensitiveNaturalOrder(b.name.orEmpty()) }
-            FirstPage(images.firstOrNull()?.openInputStream()?.use(::decodeThumb))
-        } else if (file.extension.equals("cbz", ignoreCase = true)) {
-            file.archiveReader(context).use { reader ->
-                val names = reader.useEntries { entries ->
-                    entries.filter { it.isFile && ImageUtil.isImage(it.name) }.map { it.name }.toList()
-                }.sortedWith { a, b -> a.compareToCaseInsensitiveNaturalOrder(b) }
-                FirstPage(names.firstOrNull()?.let { reader.getInputStream(it)?.use(::decodeThumb) })
-            }
-        } else {
-            null
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logcat(LogPriority.WARN, e) { "Couldn't read the first page of ${file.name}" }
-        null
-    }
-
-    /** The top of a page as tall as a 3:4 cover (a long strip's first screen), at least [THUMB_WIDTH] wide. */
-    private fun decodeThumb(stream: InputStream): ImageBitmap? = NativeImageDecoder.open(stream).use { decoder ->
-        val width = decoder.width
-        val height = decoder.height
-        if (width <= 0 || height <= 0) return null
-        var sample = 1
-        while (width / (sample * 2) >= THUMB_WIDTH) sample *= 2
-        decoder.decodeToBitmap(Rect(0, 0, width, min(height, width * 4 / 3)), sample).asImageBitmap()
+    /** [file]'s first page; null when it can't be read. */
+    private fun firstPage(file: UniFile): FirstPage? = reading("the first page of ${file.name}") {
+        FirstPage(FilePages(context, file).page(0, THUMB_WIDTH))
     }
 
     private companion object {

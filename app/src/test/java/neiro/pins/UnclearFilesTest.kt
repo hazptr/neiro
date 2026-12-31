@@ -161,4 +161,48 @@ class UnclearFilesTest {
         now.manga(OLD).favorite shouldBe false
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
     }
+
+    @Test
+    fun `an answer that couldn't be stored says so, and the file stays unclear`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        val choice = now.explorer.choices(series, file, emptySet()).first()
+        listOf("INSERT", "UPDATE").forEach {
+            data.exec("CREATE TRIGGER full_$it BEFORE $it ON neiro_download BEGIN SELECT RAISE(ABORT, 'full'); END")
+        }
+        now.explorer.give(series, file, choice) shouldBe false
+        now.explorer.leave(series, file) shouldBe false
+        unclear().size shouldBe 1
+        listOf("INSERT", "UPDATE").forEach { data.exec("DROP TRIGGER full_$it") }
+        now.explorer.give(series, file, choice) shouldBe true
+        unclear() shouldBe emptyList()
+        now.explorer.askAgain(series, file) shouldBe true
+        unclear().size shouldBe 1
+    }
+
+    @Test
+    fun `a quiet Delete says only to its caller that it is done`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        val _ = now.messages()
+        now.explorer.delete(listOf(ExplorerSelection(series, listOf(file))), isQuiet = true) shouldBe true
+        now.messages() shouldBe 0
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 3")
+    }
+
+    @Test
+    fun `a chapter it may be comes with the one before it`() = pinned {
+        prepare()
+        now.refresh(
+            OLD,
+            listOf(
+                now.chapter(13),
+                now.chapter(12).copy(number = null),
+                now.chapter(11).copy(url = "/two", name = "Two", number = "2"),
+                now.chapter(11).copy(number = null),
+            ),
+        )
+        val (series, file) = unclear().single()
+        now.explorer.choices(series, file, emptySet()).map { it.before?.name } shouldBe listOf("Two", null)
+    }
 }

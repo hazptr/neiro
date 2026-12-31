@@ -1,8 +1,10 @@
 package neiro.flows
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import coil3.decode.DecodeResult
 import eu.kanade.tachiyomi.data.coil.ImageDecoder
+import neiro.downloads.PageThumb
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import tachiyomi.core.common.util.system.ImageUtil
@@ -26,4 +28,12 @@ class PageKind {
     @Implementation
     @Suppress("UnusedParameter")
     fun findImageType(stream: InputStream): ImageUtil.ImageType? = ImageUtil.ImageType.PNG
+}
+
+/** The small pictures of pages too. */
+@Implements(PageThumb::class, isInAndroidSdk = false)
+internal class PageTops {
+    @Implementation
+    @Suppress("UnusedParameter")
+    fun of(page: InputStream, width: Int): ImageBitmap? = ImageBitmap(1, 1)
 }

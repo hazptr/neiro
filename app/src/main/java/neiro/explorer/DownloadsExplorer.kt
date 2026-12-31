@@ -302,6 +302,7 @@ class DownloadsExplorer(
      * Move to…: each selection's downloads onto [target] as a migration onto it moves them ([MoveDownloadsToTarget.moveDownloads]):
      * exact matches merge onto listed chapters, the rest become rows labelled with the old source. No library change.
      */
+    @IgnorableReturnValue
     suspend fun moveTo(selections: List<ExplorerSelection>, target: Manga) = verb {
         val targetSource = sourceManager.getOrStub(target.source)
         val counts = DownloadCounts(copy = false)
@@ -383,6 +384,7 @@ class DownloadsExplorer(
      * batch whose end makes the Local entry, puts it in the library and hands its chapters the downloads' states
      * ([LocalEnds]).
      */
+    @IgnorableReturnValue
     suspend fun toLocal(selections: List<ExplorerSelection>) = verb {
         var placed = 0
         var failed = 0
@@ -508,24 +510,29 @@ class DownloadsExplorer(
      * unmatched rows with their files, never a listed chapter's row), without Mihon's bookmark and category hold-back:
      * the user picked them. Files no chapter finds, and folders without a database series, are deleted by name. A whole
      * series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
-     * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed.
+     * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed, unless it
+     * [isQuiet]. Whether all of it is gone.
      */
-    suspend fun delete(selections: List<ExplorerSelection>) {
+    @IgnorableReturnValue
+    suspend fun delete(selections: List<ExplorerSelection>, isQuiet: Boolean = false): Boolean {
         val tally = DeleteTally(selections)
+        fun showProgress() {
+            if (!isQuiet) messages.progress(tally.progress())
+        }
         val entries = entriesOf(selections).keys
         _deleting.update { it + entries }
-        if (messages.progress.value == null) messages.progress(tally.progress())
+        if (messages.progress.value == null) showProgress()
         verb {
             val began = TimeSource.Monotonic.markNow()
             try {
-                messages.progress(tally.progress())
+                showProgress()
                 // The pill redraws on each change, which slows a fast run of deletes: a few times a second is enough
                 var shown = TimeSource.Monotonic.markNow()
                 val mark = { entry: ExplorerEntry, gone: Boolean ->
                     tally.marked(entry, gone)
                     synchronized(tally) {
                         if (shown.elapsedNow() >= PROGRESS_EVERY) {
-                            messages.progress(tally.progress())
+                            showProgress()
                             shown = TimeSource.Monotonic.markNow()
                         }
                     }
@@ -534,18 +541,19 @@ class DownloadsExplorer(
                     selections.forEach { selection ->
                         deleteSelection(selection, mark)
                         tally.settle(selection.series.ref)
-                        messages.progress(tally.progress())
+                        showProgress()
                     }
                 } finally {
                     refreshSizes(selections.map { it.series.ref })
                 }
             } finally {
                 logcat(LogPriority.INFO) { "Deleted ${tally.deleted} of ${tally.total} in ${began.elapsedNow()}" }
-                messages.progress(null)
+                if (!isQuiet) messages.progress(null)
                 _deleting.update { it - entries }
-                say(deletedMessage(tally))
+                if (!isQuiet) say(deletedMessage(tally))
             }
         }
+        return tally.failed == 0
     }
 
     /** One selection's delete ([delete]), each entry [mark]ed gone or not as it goes. */
@@ -620,24 +628,29 @@ class DownloadsExplorer(
                 val owner = mangaRepository.getMangaByUrlAndSourceId(key.url, key.source)?.takeIf { it.id !in hidden }
                     ?: return@flatMap emptyList()
                 val filesOf = NotOnSource.graph().chapterFiles.filesOf(owner, names)
-                chapterRepository.getChapterByMangaId(owner.id).filter { it.url in urls }.sortedBy { it.sourceOrder }
-                    .map { UnclearChoice(owner, it, filesOf(it).isNotEmpty()) }
+                val chapters = chapterRepository.getChapterByMangaId(owner.id).sortedBy { it.sourceOrder }
+                chapters.withIndex().filter { it.value.url in urls }.map { (at, chapter) ->
+                    UnclearChoice(owner, chapter, filesOf(chapter).isNotEmpty(), ExplorerModel.before(chapters, at))
+                }
             }
         }
 
-    /** The unclear [file] of [series] is [chapter]'s, one of its [choices] without a file. */
-    suspend fun give(series: ExplorerSeries, file: ExplorerChapter, chapter: UnclearChoice) =
+    /** The unclear [file] of [series] is [chapter]'s, one of its [choices] without a file. As with the next two, whether that worked. */
+    @IgnorableReturnValue
+    suspend fun give(series: ExplorerSeries, file: ExplorerChapter, chapter: UnclearChoice): Boolean =
         answer(series, FileEntry(file.file, chapter.manga.address(chapter.chapter)))
 
     /** The unclear [file] of [series] stays so, and isn't asked about any more. */
-    suspend fun leave(series: ExplorerSeries, file: ExplorerChapter) =
+    @IgnorableReturnValue
+    suspend fun leave(series: ExplorerSeries, file: ExplorerChapter): Boolean =
         answer(series, FileEntry(file.file, null, Known.LEFT))
 
     /** Takes back what was said of [file] of [series]: it is unclear again. */
-    suspend fun askAgain(series: ExplorerSeries, file: ExplorerChapter) =
+    @IgnorableReturnValue
+    suspend fun askAgain(series: ExplorerSeries, file: ExplorerChapter): Boolean =
         answer(series, FileEntry(file.file, null, Known.NAME))
 
-    private suspend fun answer(series: ExplorerSeries, entry: FileEntry) = verb {
+    private suspend fun answer(series: ExplorerSeries, entry: FileEntry): Boolean = verb {
         files.withFolders(listOf(series.ref)) {
             provider.neiroIndex.change(DownloadIndex.folderKey(series.ref.source, series.ref.series), listOf(entry))
             // Has the lists look again
@@ -695,14 +708,17 @@ class DownloadsExplorer(
         }
     }
 
-    /** Runs a verb after the sweep, one at a time, then says the list changed. */
-    private suspend fun verb(block: suspend () -> Unit) = withContext(Dispatchers.IO) {
+    /** Runs a verb after the sweep, one at a time, then says the list changed; whether it came to its end. */
+    @IgnorableReturnValue
+    private suspend fun verb(block: suspend () -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
             files.awaitSweep()
             working.withLock { block() }
+            true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Downloads explorer verb failed" }
+            false
         } finally {
             changed()
         }
