@@ -79,19 +79,22 @@ internal suspend fun PinnedApp.chapter(
     group: String? = null,
     change: Chapter.() -> Chapter = { this },
 ): Chapter {
-    val new = Chapter.create().copy(
-        mangaId = mangaId,
-        url = "/c$id",
-        name = "Chapter $number",
-        number = "$number",
-        scanlators = listOfNotNull(group),
-        sourceOrder = 100L - number,
-        dateFetch = Instant.fromEpochMilliseconds(id),
-    ).change()
+    val new = newChapter(id, mangaId, number, group).change()
     val made = now.chapters.updateFromRemote(emptyList(), listOf(new), emptyList()).single()
     data.exec("UPDATE chapter SET id = ? WHERE id = ?", id, made.id)
     return now.chapter(id)
 }
+
+/** A chapter as [chapter] adds it, its row's id aside. */
+internal fun newChapter(id: Long, mangaId: Long, number: Int, group: String? = null) = Chapter.create().copy(
+    mangaId = mangaId,
+    url = "/c$id",
+    name = "Chapter $number",
+    number = "$number",
+    scanlators = listOfNotNull(group),
+    sourceOrder = 100L - number,
+    dateFetch = Instant.fromEpochMilliseconds(id),
+)
 
 /** Two series of one title at two sources, the first in the library with five of everything there is. */
 internal suspend fun PinnedApp.twoSources() {

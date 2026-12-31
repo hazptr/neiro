@@ -143,6 +143,7 @@ class UpdateMangaFromRemote(
 
         val thumbnailUrl = remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() }
 
+        if (title != null) neiro.migration.DownloadFolders.beforeRenaming(localManga, title)
         val success = mangaRepository.updateRemote(
             MangaRemoteUpdate(
                 id = localManga.id,

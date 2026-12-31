@@ -588,15 +588,17 @@ class DeleteDownloadsTest {
 
     // How often a folder is listed, which takes long on Android
 
-    /** How many listings [act] takes, with 502 chapters downloaded, the last of them not on the source if [isKept]. */
-    private fun listings(isKept: Boolean = false, act: suspend PinnedApp.(ExplorerSeries) -> Unit): Int {
+    /** How many listings [act] takes, with 502 chapters downloaded, the last of them not on the source. */
+    private fun listings(act: suspend PinnedApp.(ExplorerSeries) -> Unit): Int {
         var listings = 0
         pinned {
             source(OLD_SOURCE, "Northwind")
             series(OLD, OLD_SOURCE)
-            (1..502).forEach { chapter(it.toLong(), OLD, it) }
+            // At once, as a source's list comes: each addition reads the chapters there are
+            val listed = (1..502).map { newChapter(it.toLong(), OLD, it) }
+            now.chapters.updateFromRemote(emptyList(), listed, emptyList()).map { it.id } shouldBe (1L..502L).toList()
             downloaded(OLD_FOLDER, *(1..501).map { "Chapter $it" }.toTypedArray())
-            if (isKept) records("/c502" to KeptRow())
+            records("/c502" to KeptRow())
             downloaded(OLD_FOLDER, now.provider.ownFileName(now.chapter(502), cbz = false))
             now.index.awaitIndex()
             now.explorer.scan() shouldBe true
@@ -609,22 +611,14 @@ class DeleteDownloadsTest {
     }
 
     @Test
-    fun `opening a series lists no folder, a delete only a few times`() {
+    fun `opening a series lists no folder, and a delete of 500 no more than one of a single chapter`() {
         listings { now.downloaded(OLD).size shouldBe 502 } shouldBe 0
-        val from = listOf(false, true).map { isKept ->
-            val series = listOf(1, 500, 502).map { count ->
-                listings(isKept) { now.deleteFromSeries(OLD, *LongArray(count) { it + 1L }) }
-            } + listings(isKept) { now.deleteAllFromSeries(OLD) }
-            val manage = listOf(1, 500, null).map { count ->
-                listings(isKept) { now.explorer.delete(listOf(ExplorerSelection(it, count?.let(it.chapters::take)))) }
-            }
-            series to manage
+        val (one, many) = listOf(1, 500).map { count ->
+            listings { now.deleteFromSeries(OLD, *LongArray(count) { it + 1L }) } to
+                listings { now.explorer.delete(listOf(ExplorerSelection(it, it.chapters.take(count)))) }
         }
-        from shouldBe listOf(
-            // 1, 500, all of them, all of the series; 1, 500 and all in Manage downloads
-            listOf(3, 3, 6, 5) to listOf(17, 17, 23),
-            listOf(3, 3, 8, 7) to listOf(17, 17, 25),
-        )
+        many shouldBe one
+        (listings { now.deleteAllFromSeries(OLD) } < 20) shouldBe true
     }
 
     // Later

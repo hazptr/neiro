@@ -282,6 +282,7 @@ class FilesByNameTest {
     /** Renames the series [id], as when its source calls it [title] now. */
     private suspend fun PinnedApp.renameSeries(id: Long, title: String) {
         val manga = now.manga(id)
+        now.files.beforeRenaming(manga, title)
         data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
         now.downloads.renameManga(manga, title)
     }
@@ -308,6 +309,22 @@ class FilesByNameTest {
     }
 
     @Test
+    fun `a renamed series keeps its files when another of its old title was only looked at, as it was itself`() =
+        pinned {
+            oneSeries()
+            data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+            series(NEW, OLD_SOURCE, isInLibrary = false)
+            chapter(11, OLD, 1)
+            chapter(21, NEW, 1)
+            // Without the file, so that the look that comes with it has none to look at
+            now.index.awaitIndex()
+            downloaded(OLD_FOLDER, "Chapter 1")
+            renameSeries(OLD, "Lantern Bay")
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L)
+        }
+
+    @Test
     fun `a series renamed out of a folder it shares takes only its own files`() = pinned {
         oneSeries()
         series(NEW, OLD_SOURCE)
@@ -317,8 +334,6 @@ class FilesByNameTest {
         chapter(23, NEW, 3)
         downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
         now.index.awaitIndex()
-        // The one in the background may still go on, and see the new title before the rename
-        val _ = now.chapterFiles.lookAtAll()
         renameSeries(OLD, "Lantern Bay")
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
         storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")

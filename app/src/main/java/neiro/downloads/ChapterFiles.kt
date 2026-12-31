@@ -200,6 +200,17 @@ class ChapterFiles(
     }
 
     /**
+     * As [of], [names] being the files of the folder [key] and the chapters those of the series there now, as [lookAtAll]
+     * has them; [isLibrary]: only of the library's.
+     */
+    suspend fun look(key: String, names: Set<String>, isLibrary: Boolean) {
+        index.load()
+        val open = names.filter(index.folder(key)::isOpen)
+        val owners = ownersOf(setOf(key), isLibrary = isLibrary).getValue(key)
+        if (open.isNotEmpty()) look(open, folder(key, 0, 0, owners))
+    }
+
+    /**
      * Whether the download cache says which files [manga] has: not while the downloads folder couldn't be listed. Where
      * files of it are known but its folder isn't there, only a listing that surely is one says that they are gone.
      *

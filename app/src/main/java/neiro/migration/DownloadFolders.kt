@@ -5,8 +5,10 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import neiro.details.sourceTitle
 import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
+import neiro.downloads.NotOnSource
 import tachiyomi.domain.manga.model.Manga
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -31,6 +33,12 @@ object DownloadFolders {
         context: CoroutineContext = EmptyCoroutineContext,
         block: suspend CoroutineScope.() -> T,
     ): T = locks.withFolders(listOf(key(provider, source, title))) { withContext(context, block) }
+
+    /** Before [manga] is saved with [newTitle], which [renamingSeries] follows. One that fails doesn't hold that up. */
+    suspend fun beforeRenaming(manga: Manga, newTitle: String) {
+        if (newTitle == manga.sourceTitle) return
+        NotOnSource.guarded(Unit) { migrationGraph().downloadFiles.beforeRenaming(manga, newTitle) }
+    }
 
     /**
      * Mihon's rename of [source]'s folder for [manga], by its old title, to the one for [newTitle], as [block]. It
