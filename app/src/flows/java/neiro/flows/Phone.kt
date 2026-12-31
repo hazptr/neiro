@@ -151,7 +151,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
 
     fun hold(words: String) = finger.hold(words)
     fun swipe(by: Float) = finger.swipe(by)
-    fun write(text: String) = finger.write(text)
+    fun write(text: String, into: String = "") = finger.write(text, into)
     fun says(words: String) = finger.says(words)
     fun height(words: String) = finger.height(words)
     fun drag(by: Float, meanwhile: () -> Unit) = finger.drag(by, meanwhile)

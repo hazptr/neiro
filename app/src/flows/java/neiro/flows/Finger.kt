@@ -78,10 +78,10 @@ internal class Finger(private val clock: AppClock) {
         return (root as View).rootView to node.boundsInWindow.center
     }
 
-    /** Writes [text] in the one field there is. */
-    fun write(text: String) {
-        fun find() = nodes().firstOrNull { (_, node) -> SemanticsActions.SetText in node.config }
-        clock.until(what = { "a field. The screen says:\n${screen()}" }) { find() != null }
+    /** Writes [text] in the field that says [into], or the one there is. */
+    fun write(text: String, into: String) {
+        fun find() = nodes().firstOrNull { (_, node) -> SemanticsActions.SetText in node.config && into in node.words }
+        clock.until(what = { "a field \"$into\". The screen says:\n${screen()}" }) { find() != null }
         find()!!.second.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
         clock.pass(FRAME)
     }
