@@ -1,6 +1,7 @@
 package neiro.pins
 
 import io.kotest.matchers.shouldBe
+import neiro.downloads.validNames
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ExplorerSelection
 import neiro.explorer.ExplorerSeries
@@ -171,5 +172,26 @@ class SharedFolderTest {
         browsed(NEW)
         load().associate { it.manga?.id to it.status } shouldBe
             mapOf(OLD to ExplorerStatus.NONE, NEW to ExplorerStatus.NOT_IN_LIBRARY)
+    }
+
+    @Test
+    fun `either file of a chapter that has two moves as that chapter`() = listOf(0, 1).forEach { at ->
+        pinned {
+            source(OLD_SOURCE, "Northwind")
+            source(NEW_SOURCE, "Moonrise")
+            series(OLD, OLD_SOURCE)
+            series(NEW, NEW_SOURCE)
+            chapter(11, OLD, 5) { copy(name = "Extra", read = true) }
+            val names = now.provider.validNames(now.chapter(11)).filterNot { it.endsWith(".cbz") }.distinct().take(2)
+            downloaded(OLD_FOLDER, *names.toTypedArray())
+            now.index.rebuild()
+            val row = load().single()
+            row.chapters.map { it.chapter?.id } shouldBe listOf(11L, 11L)
+            val picked = row.chapters.filter { it.file == names[at] }
+            now.explorer.moveTo(listOf(ExplorerSelection(row, picked)), now.manga(NEW))
+            now.chaptersOf(NEW).map { it.chapterNumber to it.read } shouldBe listOf(5.0 to true)
+            storage.names(OLD_FOLDER) shouldBe listOf(names[1 - at])
+            now.downloaded(OLD) shouldBe setOf(11L)
+        }
     }
 }

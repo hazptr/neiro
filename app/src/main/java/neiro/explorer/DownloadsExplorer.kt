@@ -387,15 +387,19 @@ class DownloadsExplorer(
                         val manga = selection.series.manga
                         val source = manga?.let { sourceManager.getOrStub(it.source) }
                         val entries = chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
-                        val dbDownloads = manga?.let {
-                            migrate.downloads(it, chapterRepository.getChapterByMangaId(it.id), entries)
+                        val going = taken(selection, entries)
+                        // Of a chapter's files the one that goes
+                        val dbDownloads = manga?.let { m ->
+                            NotOnSource.graph().chapterFiles
+                                .chapterOf(m, chapterRepository.getChapterByMangaId(m.id), entries)
+                                .filterKeys { it in going }.entries.associate { (file, chapter) -> chapter to file }
                         }.orEmpty()
                         val from = ExplorerOrigins.of(
                             place = origin,
                             title = selection.series.title,
                             entries = entries,
                             dbDownloads = dbDownloads,
-                            selected = taken(selection, entries),
+                            selected = going,
                             // Two sources of one name are told apart by their language, as a migration does
                             sourceName = source?.let { if (it.name == targetSource.name) it.toString() else it.name },
                             sourceId = source?.id,
