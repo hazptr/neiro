@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.49
+### Fixed
+- Reader: the status bar stayed over the page on Android 17 until you opened and closed the menu.
+
 ## 0.21.3.48
 ### Added
 - Track automatically: after you log in to a tracker, Neiro asks once if it should track your library there. Also in Settings > Tracking.
