@@ -40,7 +40,7 @@ jobs:
         run: scripts/check-boundaries "$BEFORE"
 
       - name: The exceptions are all still there
-        run: git diff --exit-code -- scripts/boundaries.txt
+        run: git diff --exit-code -- scripts/boundaries.txt scripts/boundaries-owners.txt
 
       - name: Set up JDK
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
