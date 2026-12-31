@@ -88,13 +88,15 @@ class LoadedDetailsTest {
         TypedField.AUTHOR.shown(emptied.now) shouldBe ""
         ManyField.Tags.shown(emptied.now).shouldBeEmpty()
 
-        val typing = session(SeriesDetails(title = "Lanterns")).typed { TypedField.AUTHOR.set(it, "Me") }
+        val typing = session(SeriesDetails(title = "Lanterns")).typed(TypedField.AUTHOR) {
+            TypedField.AUTHOR.set(it, "Me")
+        }
             .filled(1, listOf(anilist))
         TypedField.AUTHOR.shown(typing.now) shouldBe "Me"
         TypedField.ARTIST.shown(typing.now) shouldBe "B. Drawer"
         typing.isTyping shouldBe true
         // The next letter doesn't take the filling back
-        val typed = typing.typed { TypedField.AUTHOR.set(it, "Me too") }.left()
+        val typed = typing.typed(TypedField.AUTHOR) { TypedField.AUTHOR.set(it, "Me too") }.left()
         TypedField.ARTIST.shown(typed.now) shouldBe "B. Drawer"
         TypedField.AUTHOR.shown(typed.undone().now) shouldBe ""
         TypedField.ARTIST.shown(typed.undone().now) shouldBe "B. Drawer"
@@ -153,20 +155,15 @@ class LoadedDetailsTest {
 
     @Test
     fun `a cover joins the step it belongs to`() {
-        val before = session(SeriesDetails(title = "Lanterns"))
-        val filled = before.filled(1, listOf(anilist))
-        val step = filled.lastStep!!
+        val filled = session(SeriesDetails(title = "Lanterns")).filled(1, listOf(anilist))
+        val picture = filled.want(1, PictureKind.COVER, isPicked = false, filled.lastStep)
         val cover = OwnCover(File("theirs"), anilist.origin)
-        val give = { draft: SeriesDraft -> draft.copy(cover = cover, hadCover = true) }
 
-        val joined = filled.done { TypedField.AUTHOR.set(it, "Me") }.joined(step, give)
+        val joined = filled.wanting(picture).done { TypedField.AUTHOR.set(it, "Me") }.came(picture) { it.with(cover) }
         joined.draft!!.cover shouldBe cover
         joined.undone().draft!!.cover shouldBe cover
         joined.undone().undone().draft!!.cover shouldBe null
-
-        filled.undone().joined(step, give).draft!!.cover shouldBe null
-        val own = OwnCover(File("own"))
-        filled.stepped(1) { it.copy(cover = own) }.joined(step, give).draft!!.cover shouldBe own
+        joined.undone().undone().canUndo shouldBe false
     }
 
     @Test

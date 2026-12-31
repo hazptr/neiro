@@ -29,7 +29,7 @@ class EditSessionTest {
         ids.fold(EditSession(ids.toList())) { session, id -> session.loaded(id, draft(id)) }
 
     private fun EditSession.type(field: TypedField, vararg letters: String) =
-        letters.fold(this) { session, text -> session.typed { field.set(it, text) } }
+        letters.fold(this) { session, text -> session.typed(field) { field.set(it, text) } }
 
     private val EditSession.now get() = draft!!.series
 
@@ -44,6 +44,28 @@ class EditSessionTest {
         TypedField.AUTHOR.shown(once.now) shouldBe "B. Other"
         once.undone().now.edits shouldBe SeriesEdits.NONE
         once.undone().canUndo shouldBe false
+    }
+
+    @Test
+    fun `a field written in without a visit leaves the one before`() {
+        val both = session(1).type(TypedField.AUTHOR, "Me").type(TypedField.TITLE, "Lamp", "Lamp Road")
+        TypedField.AUTHOR.shown(both.now) shouldBe "Me"
+        TypedField.TITLE.shown(both.now) shouldBe "Lamp Road"
+        val once = both.undone()
+        TypedField.AUTHOR.shown(once.now) shouldBe "Me"
+        once.undone().now.edits shouldBe SeriesEdits.NONE
+    }
+
+    @Test
+    fun `a letter after Next, Undo or Reset all, before they are drawn, is left out`() {
+        val typing = session(1, 2).type(TypedField.AUTHOR, "Me")
+        fun EditSession.late() = typed(TypedField.AUTHOR, typing.revision) { TypedField.AUTHOR.set(it, "Mex") }
+        for (after in listOf(typing.next(), typing.undone(), typing.reset())) {
+            after.late() shouldBe after
+            TypedField.AUTHOR.shown(after.type(TypedField.AUTHOR, "You").now) shouldBe "You"
+        }
+        // Another field was only left
+        TypedField.AUTHOR.shown(typing.left().late().now) shouldBe "Mex"
     }
 
     @Test
@@ -144,8 +166,8 @@ class EditSessionTest {
             listOf("s", "Sea", "Classic", "Mystery")
         tagsLike("sea", listOf("Classic", "Sea", "Research"), on = emptyList()) shouldBe listOf("Sea", "Research")
 
-        val typed = session(1).typed { ManyField.Tags.add(it, listOf("Se")) }
-            .typed { ManyField.Tags.add(it, listOf("Sea")) }
+        val typed = session(1).typed(ManyField.Tags) { ManyField.Tags.add(it, listOf("Se")) }
+            .typed(ManyField.Tags) { ManyField.Tags.add(it, listOf("Sea")) }
         ManyField.Tags.shown(typed.now) shouldBe listOf("Sea", "Drama", "Slow")
         ManyField.Tags.shown(typed.settled!!) shouldBe listOf("Drama", "Slow")
     }
@@ -161,9 +183,9 @@ class EditSessionTest {
         links.bad(listOf("", "")) shouldBe null
         links.bad(listOf("Mine", "b.test/x")) shouldBe null
 
-        val added = session(1).typed { links.write(it, null, listOf("Mine", "b.test/x")) }
+        val added = session(1).typed(links) { links.write(it, null, listOf("Mine", "b.test/x")) }
         links.shown(added.now) shouldBe listOf(ExternalLink("Mine", "https://b.test/x"), site)
-        val changed = session(1).typed { links.write(it, site, listOf("Site", "https://a.test/2")) }
+        val changed = session(1).typed(links) { links.write(it, site, listOf("Site", "https://a.test/2")) }
         links.shown(changed.now) shouldBe listOf(site.copy(url = "https://a.test/2"))
         links.lines(changed.now).map { it.isOn } shouldBe listOf(true, false)
         links.shown(series.copy(edits = links.write(series, site, listOf(" ", "")))) shouldBe emptyList()

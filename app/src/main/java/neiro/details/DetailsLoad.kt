@@ -22,8 +22,8 @@ internal sealed interface Reply {
 /** A picture as it was loaded, its size null when that can't be told. */
 @Immutable
 internal data class Picture(val file: File, val width: Int?, val height: Int?) {
+    val area: Long get() = (width ?: 0).toLong() * (height ?: 0)
     fun isLargerThan(other: Picture?): Boolean = area > (other?.area ?: 0)
-    private val area: Long get() = (width ?: 0).toLong() * (height ?: 0)
 }
 
 /** What the trackers say of a series that the user had asked, until the editor is closed. */

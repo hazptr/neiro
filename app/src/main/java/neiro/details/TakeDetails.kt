@@ -13,7 +13,6 @@ private val ONES = with(OneField) {
         Status,
         Banner,
         OriginalLanguage,
-        Language,
         ContentRating,
     )
 }
@@ -59,12 +58,15 @@ internal fun SeriesDraft.hasMore(told: Reply.Told): Boolean =
     takes(series, listOf(told), isAll = true).isNotEmpty() || isLarger(told.cover)
 
 private fun SeriesDraft.isLarger(theirs: PictureFrom?): Boolean {
-    val pictures = load?.pictures.orEmpty()
-    val picture = pictures[theirs] ?: return false
-    if (cover == null && source.url.isNullOrBlank()) return true
-    // One that was taken is one of them under another name
-    val shown = pictures[shownCover] ?: pictures.values.find { it != null && it.file == cover?.file }
+    val picture = theirs?.let(::looked) ?: return false
+    val shown = looked(shownCover ?: return true)
     return shown != null && picture.isLargerThan(shown)
+}
+
+/** The picture [from] somewhere if it was looked at. One that was taken is one of them under another name. */
+internal fun SeriesDraft.looked(from: PictureFrom): Picture? {
+    val pictures = load?.pictures.orEmpty()
+    return pictures[from] ?: pictures.values.find { from is PictureFrom.Kept && it?.file == from.file }
 }
 
 /** Where the cover that shows is, null without one. */

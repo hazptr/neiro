@@ -38,6 +38,14 @@ class EditLoadingTest {
         }
         val asked = ArrayList<Question>()
         val looked = ArrayList<PictureFrom>()
+
+        /** What pictures wait for. */
+        var pictures = CompletableDeferred(Unit)
+        private val look: suspend (PictureFrom) -> Picture? = { from ->
+            looked += from
+            pictures.await()
+            Picture(File("$from"), 10, 15)
+        }
         val loading: EditLoading = EditLoading(
             test.backgroundScope,
             session = { session },
@@ -51,11 +59,9 @@ class EditLoadingTest {
                     throw e
                 }
             },
-            look = { from ->
-                looked += from
-                Picture(File("$from"), 10, 15)
-            },
+            look = look,
             find = { MatchList.Results.NoMatch },
+            pictures = LatePictures({ session }, ::change, look, coverNow = { error("Closed") }, store = { _, _ -> }),
         )
 
         /** As the model does. */
@@ -244,6 +250,46 @@ class EditLoadingTest {
         editor.change { it.undone() }
         editor.session!!.draft!!.cover shouldBe null
         editor.session!!.canUndo shouldBe false
+    }
+
+    /** One for whose cover the picture of [ANILIST] is on its way, after five seconds that [KITSU] has taken. */
+    private fun TestScope.waiting(author: String = ""): Editor {
+        val editor = Editor(this, 1, cover = null)
+        editor.pictures = CompletableDeferred()
+        editor.loading.load()
+        runCurrent()
+        editor.asked[0].answer.complete(told(ANILIST, author, cover = PictureFrom.Kept(File("theirs"))))
+        advanceTimeBy(5.1.seconds)
+        editor.looked.size shouldBe 1
+        return editor
+    }
+
+    @Test
+    fun `a cover on its way still comes when the last one answers`() = runTest {
+        val editor = waiting()
+        editor.asked[1].answer.complete(Reply.NotFound)
+        runCurrent()
+        editor.pictures.complete(Unit)
+        runCurrent()
+        editor.session!!.draft!!.cover?.from shouldBe Origin.tracker(ANILIST)
+    }
+
+    @Test
+    fun `one the user picked meanwhile stays, and so does what he reset`() = runTest {
+        val own = OwnCover(File("own"))
+        // With a step of the filling's for it, and without
+        for (author in listOf("A", "")) {
+            for ((cover, change) in listOf<Pair<OwnCover?, (EditSession) -> EditSession>>(
+                own to { session -> session.stepped(1) { it.with(own) } },
+                null to EditSession::reset,
+            )) {
+                val editor = waiting(author)
+                editor.change(change)
+                editor.pictures.complete(Unit)
+                runCurrent()
+                editor.session!!.draft!!.cover shouldBe cover
+            }
+        }
     }
 
     @Test

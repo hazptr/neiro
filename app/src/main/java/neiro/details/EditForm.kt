@@ -26,12 +26,12 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -61,8 +61,11 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** What the editor's pages do with the series shown. */
 interface EditActions {
-    /** For each letter: [change] is laid over what the field had when the visit to it began. */
-    fun typed(change: (EditedSeries) -> SeriesEdits)
+    /**
+     * For each letter: [change] is laid over what the [field] had when the visit to it began. [drawn]: the session's
+     * revision that field was drawn with.
+     */
+    fun typed(field: Any, drawn: Int, change: (EditedSeries) -> SeriesEdits)
 
     /** One value taken in the place of what was being typed. */
     fun picked(change: (EditedSeries) -> SeriesEdits)
@@ -111,6 +114,8 @@ internal class EditForm(
 ) {
     val series: EditedSeries get() = draft.series
     private val goesOn: Boolean get() = session.isRun && !session.isLast
+
+    fun typed(field: Any, change: (EditedSeries) -> SeriesEdits) = actions.typed(field, session.revision, change)
 
     fun open(page: EditPage) {
         focus.clearFocus()
@@ -200,9 +205,9 @@ internal fun TypeField(
     canClear: Boolean = true,
     caret: Int = text.length,
 ) {
-    val latest by rememberUpdatedState(onText)
-    val typed = remember { TypedText(text, caret) { latest(it) } }
-    LaunchedEffect(key) { typed.follow(text) }
+    val typed = remember { TypedText(text, caret, key, onText) }
+    SideEffect { typed.drawn(key, onText) }
+    LaunchedEffect(key) { typed.follow(text, key, onText) }
     LaunchedEffect(typed) { snapshotFlow { typed.state.text.toString() }.collect { typed.tell() } }
     val isBlank by remember { derivedStateOf { typed.state.text.isEmpty() } }
     val fitted = appLook.fitted(style, if (isBlank) placeholder else text)
@@ -247,9 +252,9 @@ internal fun TypeField(
     )
 }
 
-/** What stands in a field while it is typed in, which [onText] is told of. */
+/** What stands in a field while it is typed in, which [onText] of the same [key] is told of. */
 @Stable
-private class TypedText(text: String, caret: Int, private val onText: (String) -> Unit) {
+private class TypedText(text: String, caret: Int, private var key: Any, private var onText: (String) -> Unit) {
     val state = TextFieldState(text, TextRange(caret))
     private var told = text
 
@@ -261,7 +266,14 @@ private class TypedText(text: String, caret: Int, private val onText: (String) -
         onText(now)
     }
 
-    fun follow(text: String) {
+    /** With another [key] what stands here is still the old one's, until [follow]. */
+    fun drawn(key: Any, onText: (String) -> Unit) {
+        if (key == this.key) this.onText = onText
+    }
+
+    fun follow(text: String, key: Any, onText: (String) -> Unit) {
+        this.key = key
+        this.onText = onText
         if (state.text.toString() == text) return
         told = text
         state.setTextAndPlaceCursorAtEnd(text)

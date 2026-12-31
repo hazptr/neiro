@@ -298,6 +298,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Load details: `DetailsAsker` says whom to ask and asks, `EditLoading` runs that for the series shown and drops it with the series or the sheet,
     `takes` (`TakeDetails.kt`) is what a filling or Take all puts into the edits. Its search is `MatchResults`, the lower part of `MatchContent`.
     A picture from Komga or Suwayomi is only ever kept as a file: its address may hold that of a home server, or a key.
+  - Every picture that has to load goes through `LatePictures`, a tracker's or the user's own. `EditSession.wanting` decides whether it still counts once
+    it is there; after Done it is stored if the series has the same cover as then.
   - Pictures (`SeriesPictures`): a cover is Mihon's custom cover. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
     value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names.
 - **Series settings:** a series' own Neiro settings are rows of `neiro_series_setting`

@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.IOException
 
@@ -14,9 +15,13 @@ suspend fun Call.Factory.coverAt(
     headers: Headers = refererOf(link),
     isImage: (ByteArray) -> Boolean = { bytes -> ImageUtil.findImageType { bytes.inputStream() } != null },
 ): ByteArray = newCall(GET(link, headers)).awaitSuccess().use { response ->
-    val source = response.body.source()
-    if (source.request(MOST_BYTES + 1)) throw IOException("Too large")
-    source.readByteArray().also { if (!isImage(it)) throw IOException("Not an image") }
+    response.body.source().readPicture().also { if (!isImage(it)) throw IOException("Not an image") }
+}
+
+/** All of it, which has to fit into memory. Throws when it is more than a picture has. */
+internal fun BufferedSource.readPicture(): ByteArray {
+    if (request(MOST_BYTES + 1)) throw IOException("Too large")
+    return readByteArray()
 }
 
 /** Many sites give their pictures only to pages of their own. */

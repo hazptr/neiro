@@ -325,7 +325,7 @@ private fun Input(
         text = text,
         // What is typed goes by itself, all else that changes the field from here
         key = Triple(form.session.id, form.session.revision, text.takeIf { !isLive }),
-        onText = { text -> form.actions.typed { field.set(it, text) } },
+        onText = { text -> form.typed(field) { field.set(it, text) } },
         onFocus = { isFocused ->
             form.onFocus(field, isFocused)
             if (!isFocused) caret = null

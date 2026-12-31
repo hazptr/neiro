@@ -6,13 +6,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import neiro.track.MatchList
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What trackers say of the series shown in the editor: asks them, fills in the blanks and looks at their pictures. All
+ * What trackers say of the series shown in the editor: asks them, fills in the blanks and looks at their [pictures]. All
  * of it is dropped once that series is left ([left]). [change] stores what it makes of the session; all here runs on the
  * thread of [scope], those it asks elsewhere.
  */
@@ -24,6 +23,7 @@ internal class EditLoading(
     private val ask: suspend (mangaId: Long, who: Long, entry: Long?) -> Reply?,
     private val look: suspend (PictureFrom) -> Picture?,
     private val find: suspend (words: String) -> MatchList.Results,
+    private val pictures: LatePictures,
 ) {
     /** What is asked for the series shown. */
     private var asking = scopeOfNow()
@@ -83,18 +83,18 @@ internal class EditLoading(
         change { session -> session.about(id) { it.copy(load = DetailsLoad(who.associateWith { Reply.Waiting })) } }
         asking.launch {
             var isLate = false
-            val patience = launch {
+            // Goes on when all have answered: it may be at the cover
+            launch {
                 delay(PATIENCE)
                 isLate = true
                 fill(id, isLate = true)
             }
-            who.map { one ->
+            who.forEach { one ->
                 launch {
                     answered(id, one, ask(id, one, entry))
                     fill(id, isLate)
                 }
-            }.joinAll()
-            patience.cancel()
+            }
         }
     }
 
@@ -119,13 +119,7 @@ internal class EditLoading(
         if (load.isFilled || load.told.isEmpty() || (load.isWaiting && !isLate)) return
         loaded(id) { it.copy(isFilled = true) }
         val step = take(id, load.told)
-        val draft = session()?.drafts?.get(id) ?: return
-        if (draft.cover != null || !draft.source.url.isNullOrBlank()) return
-        val (cover, origin) = load.told.firstNotNullOfOrNull { told ->
-            told.cover?.let { look(it) }?.let { it to told.origin }
-        } ?: return
-        val give = { its: SeriesDraft -> its.copy(cover = OwnCover(cover.file, origin), hadCover = true) }
-        change { session -> if (step == null) session.stepped(id, give) else session.joined(step, give) }
+        if (session()?.drafts?.get(id)?.shownCover == null) pictures.take(id, load.told, step)
     }
 
     /** Puts what [told] have into series [id]; gives the step, null when there was nothing to take. */

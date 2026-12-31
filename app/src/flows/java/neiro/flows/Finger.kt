@@ -80,11 +80,36 @@ internal class Finger(private val clock: AppClock) {
 
     /** Writes [text] in the field that says [into], or the one there is. */
     fun write(text: String, into: String) {
-        fun find() = nodes().firstOrNull { (_, node) -> SemanticsActions.SetText in node.config && into in node.words }
-        clock.until(what = { "a field \"$into\". The screen says:\n${screen()}" }) { find() != null }
-        find()!!.second.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        clock.until(what = { "a field \"$into\". The screen says:\n${screen()}" }) { field(into) != null }
+        val _ = put(text, field(into)!!)
         clock.pass(FRAME)
     }
+
+    /** Taps what says [words] and has [text] in the field that says [into] before that is drawn, as on a slow phone. */
+    fun tapAndWrite(words: String, text: String, into: String) {
+        val (view, place) = place(words, SemanticsActions.OnClick)
+        val field = field(into)!!
+        val since = SystemClock.uptimeMillis()
+        send(view, MotionEvent.ACTION_DOWN, place, since)
+        clock.pass(FRAME)
+        send(view, MotionEvent.ACTION_UP, place, since)
+        val _ = put(text, field)
+        clock.pass(FRAME)
+    }
+
+    /** As a keyboard that corrects a word to [text] with its own key. */
+    fun writeAndGoOn(text: String, into: String) {
+        val field = field(into)!!
+        val _ = put(text, field)
+        val _ = field.config[SemanticsActions.OnImeAction].action!!()
+        clock.pass(FRAME)
+    }
+
+    private fun field(into: String): SemanticsNode? =
+        nodes().map { it.second }.firstOrNull { SemanticsActions.SetText in it.config && into in it.words }
+
+    private fun put(text: String, into: SemanticsNode) =
+        into.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
 
     /** Whether the screen says [words] now. */
     fun says(words: String): Boolean = find(words).any()

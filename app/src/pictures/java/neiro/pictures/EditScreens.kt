@@ -44,7 +44,7 @@ import java.io.File
 // The editor of a series' details, and the pages behind it
 
 private object Still : EditActions {
-    override fun typed(change: (EditedSeries) -> SeriesEdits) = Unit
+    override fun typed(field: Any, drawn: Int, change: (EditedSeries) -> SeriesEdits) = Unit
     override fun picked(change: (EditedSeries) -> SeriesEdits) = Unit
     override fun done(change: (EditedSeries) -> SeriesEdits) = Unit
     override fun left() = Unit

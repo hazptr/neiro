@@ -15,7 +15,9 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,8 +25,11 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.covers.coverAt
+import neiro.covers.readPicture
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.buffer
+import okio.source
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -66,6 +71,11 @@ class SeriesPictures(
     /** The cover the user gave [mangaId], as a file that stays when it gets another. */
     internal suspend fun coverOf(mangaId: Long): File? = inTurn {
         coverCache.getCustomCoverFile(mangaId).takeIf { it.exists() }?.copyTo(newFile(replaced))
+    }
+
+    /** Tells one cover the user gave [mangaId] from another, as it is once all given till now is stored. */
+    internal fun coverNow(mangaId: Long): Deferred<Any> = scope.async(start = CoroutineStart.UNDISPATCHED) {
+        inTurn { coverCache.getCustomCoverFile(mangaId).run { lastModified() to length() } }
     }
 
     /** Gives [mangaId] the [cover], or the source's again. */
@@ -125,7 +135,9 @@ class SeriesPictures(
         newFile(folder).apply { writeBytes(bytes) }
     }
 
-    private fun read(uri: Uri): ByteArray? = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    private fun read(uri: Uri): ByteArray? = context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use {
+        it.readPicture()
+    }
 
     private suspend fun ofSource(from: PictureFrom.Source): ByteArray? {
         coverCache.getCoverFile(from.address)?.takeIf { it.exists() }?.let { return it.readBytes() }

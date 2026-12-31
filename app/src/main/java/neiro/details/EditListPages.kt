@@ -69,7 +69,7 @@ internal fun EditTagsPage(form: EditForm, library: List<String>, onWriting: (Boo
         placeholder = stringResource(MR.strings.action_add),
         onText = { words ->
             text = words
-            form.actions.typed { tags.add(it, tagsIn(words, known)) }
+            form.typed(tags) { tags.add(it, tagsIn(words, known)) }
         },
         keyAction = if (text.isBlank()) form.keyAction else ImeAction.Done,
         onKey = { if (text.isBlank()) form.goOn() else form.actions.left() },
@@ -91,7 +91,6 @@ internal fun EditTagsPage(form: EditForm, library: List<String>, onWriting: (Boo
             Counted(form, tags, settled)
             FlowRow(
                 Modifier.padding(horizontal = appLook.margin - WORD_EDGE / 2),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 tags.lines(settled).forEach { line ->
                     Box(
@@ -212,17 +211,21 @@ internal fun <T> EditLinesPage(
     }
 
     @Composable
-    fun Fields(now: Writing<T>) = LineFields(
+    fun Fields(drawn: Writing<T>, line: Int) = LineFields(
         names = names,
-        writing = now,
-        key = begun,
+        writing = drawn,
+        key = line,
         turn = turn,
         onText = { part, text ->
-            val next = now.with(part, text)
-            writing = next
-            form.actions.typed { field.write(it, next.line, next.parts) }
+            // Not that of a line another has been begun after
+            writing?.takeIf { line == begun }?.with(part, text)?.let { next ->
+                writing = next
+                form.typed(field) { field.write(it, next.line, next.parts) }
+            }
         },
+        // Before what was typed last is drawn, too
         onNext = { part ->
+            val now = writing ?: drawn
             if (part < names.lastIndex) {
                 writing = Writing(now.line, now.parts, part + 1, isTyped = now.isTyped)
                 turn++
@@ -238,20 +241,20 @@ internal fun <T> EditLinesPage(
         onFocus = { isFocused ->
             onWriting(isFocused)
             // Not one that has been begun since
-            if (!isFocused && writing === now) {
+            if (!isFocused && line == begun) {
                 val _ = finish()
             }
         },
     )
 
     val adding = writing?.takeIf { it.line == null }
-    if (adding != null) Fields(adding) else AddLine { if (finish()) begin(null) }
+    if (adding != null) Fields(adding, begun) else AddLine { if (finish()) begin(null) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         Counted(form, field, settled)
         field.lines(settled).forEach { line ->
             val changed = writing?.takeIf { it.line == line.value && line.isOn }
             if (changed != null) {
-                Fields(changed)
+                Fields(changed, begun)
             } else {
                 Line(
                     parts = field.parts(line.value),

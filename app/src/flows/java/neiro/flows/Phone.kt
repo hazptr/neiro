@@ -43,6 +43,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
+import javax.imageio.ImageIO
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -152,6 +153,8 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     fun hold(words: String) = finger.hold(words)
     fun swipe(by: Float) = finger.swipe(by)
     fun write(text: String, into: String = "") = finger.write(text, into)
+    fun tapAndWrite(words: String, text: String, into: String) = finger.tapAndWrite(words, text, into)
+    fun writeAndGoOn(text: String, into: String) = finger.writeAndGoOn(text, into)
     fun says(words: String) = finger.says(words)
     fun height(words: String) = finger.height(words)
     fun drag(by: Float, meanwhile: () -> Unit) = finger.drag(by, meanwhile)
@@ -201,6 +204,10 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         button.send()
         until("no notification") { notice(url) == null }
     }
+
+    /** How wide the only cover is that the user gave a series, null without one. */
+    fun coverWidth(): Int? =
+        app.getExternalFilesDir("covers/custom")!!.listFiles().orEmpty().singleOrNull()?.let { ImageIO.read(it)?.width }
 
     /** The folders of the downloaded chapters, without what tells two of one name apart. */
     fun downloads(): List<String> = app.getExternalFilesDir(null)!!.walk()

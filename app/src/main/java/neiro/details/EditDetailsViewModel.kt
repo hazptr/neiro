@@ -59,6 +59,17 @@ class EditDetailsViewModel(
 
     private var opening: Job? = null
 
+    private val late = LatePictures(
+        session = { state.value.session },
+        change = { change(change = it) },
+        look = pictures::picture,
+        coverNow = pictures::coverNow,
+        store = { id, give ->
+            draftOf(id)?.let { store(id, it, give(it)) }
+            writer.flush()
+        },
+    )
+
     private val loading = EditLoading(
         viewModelScope,
         session = { state.value.session },
@@ -66,6 +77,7 @@ class EditDetailsViewModel(
         ask = asker::ask,
         look = pictures::picture,
         find = asker::search,
+        pictures = late,
     )
 
     init {
@@ -82,6 +94,7 @@ class EditDetailsViewModel(
         opening = viewModelScope.launch {
             val first = draftOf(ids.first()) ?: return@launch
             mutableState.update { it.copy(session = EditSession(ids).loaded(ids.first(), first)) }
+            late.opened(ids.first())
             launch { mutableState.update { it.copy(tags = tagsOfLibrary()) } }
             loadNext()
         }
@@ -89,7 +102,7 @@ class EditDetailsViewModel(
 
     override fun close() {
         val _ = opening?.cancel()
-        if (state.value.session == null) return
+        late.closed(state.value.session ?: return)
         loading.close()
         mutableState.update { it.copy(session = null) }
         writer.flush()
@@ -102,7 +115,8 @@ class EditDetailsViewModel(
     fun stopped() = writer.flush()
 
     /** Stored after a pause, or with the next step. */
-    override fun typed(change: (EditedSeries) -> SeriesEdits) = change(isTyping = true) { it.typed(change) }
+    override fun typed(field: Any, drawn: Int, change: (EditedSeries) -> SeriesEdits) =
+        change(isTyping = true) { it.typed(field, drawn, change) }
     override fun picked(change: (EditedSeries) -> SeriesEdits) = change { it.picked(change) }
     override fun done(change: (EditedSeries) -> SeriesEdits) = change { it.done(change) }
     override fun left() = change { it.left() }
@@ -123,17 +137,20 @@ class EditDetailsViewModel(
         }
     }
 
-    override fun setCover(from: PictureFrom) = take({ OwnCover(pictures.cover(from)) }, { draft, cover ->
-        draft.copy(cover = cover, hadCover = true)
-    })
+    override fun setCover(from: PictureFrom) = bring {
+        late.pick(PictureKind.COVER, { OwnCover(pictures.cover(from)) }, SeriesDraft::with)
+    }
 
-    override fun setBanner(from: PictureFrom) = take({ pictures.banner(from) }, { draft, banner ->
-        draft.with(OneField.Banner.set(draft.series, banner))
-    })
+    override fun setBanner(from: PictureFrom) = bring {
+        late.pick(PictureKind.BANNER, { pictures.banner(from) }) { draft, banner ->
+            draft.with(OneField.Banner.set(draft.series, banner))
+        }
+    }
 
     override fun choose(kind: PictureKind, choice: PictureChoice) {
-        if (choice.isShown) return
-        if (kind == PictureKind.BANNER) {
+        if (choice.isShown) {
+            change { it.keeping(kind) }
+        } else if (kind == PictureKind.BANNER) {
             val address = (choice.from as? PictureFrom.Web)?.link?.toString()
             done { OneField.Banner.set(it, address ?: OneField.Banner.given(it.given), choice.origin) }
         } else if (choice.isSource) {
@@ -141,7 +158,7 @@ class EditDetailsViewModel(
         } else {
             val file = state.value.session?.draft?.load?.pictures?.get(choice.from)?.file ?: return
             val cover = OwnCover(file, choice.origin)
-            change { session -> session.left().stepped(session.id) { it.copy(cover = cover, hadCover = true) } }
+            change { session -> session.left().stepped(session.id) { it.with(cover) } }
         }
     }
 
@@ -157,38 +174,15 @@ class EditDetailsViewModel(
         val session = state.value.session ?: return
         val told = session.draft?.load?.told?.find { it.who == who } ?: return
         val step = loading.take(session.id, listOf(told), isAll = true)
-        val from = told.cover ?: return
-        val shown = session.draft?.shownCover
-        take({
-            pictures.picture(from)?.takeIf { shown == null || it.isLargerThan(pictures.picture(shown)) }
-                ?.let { OwnCover(it.file, told.origin) }
-        }, { draft, cover ->
-            if (cover == null) draft else draft.copy(cover = cover, hadCover = true)
-        }, step)
+        bring { late.take(session.id, listOf(told), step) }
     }
 
-    /**
-     * Gives the series that is shown now what [get] brings, also when it takes until another is or the editor is closed;
-     * as a step of its own, or its cover as part of [step].
-     */
-    private fun <T> take(get: suspend () -> T, give: (SeriesDraft, T) -> SeriesDraft, step: EditSession.Step? = null) {
-        val id = state.value.session?.id ?: return
-        val _ = viewModelScope.launch {
+    /** Has [late] get a picture, also when that takes until another series is shown or the editor is closed. */
+    private fun bring(get: suspend () -> Unit) {
+        val _ = viewModelScope.launch(Dispatchers.Main.immediate) {
             withContext(NonCancellable) {
                 try {
-                    val picture = get()
-                    if (state.value.session?.drafts?.containsKey(id) == true) {
-                        change { session ->
-                            if (step == null) {
-                                session.stepped(id) { give(it, picture) }
-                            } else {
-                                session.joined(step) { give(it, picture) }
-                            }
-                        }
-                    } else {
-                        draftOf(id)?.let { store(id, it, give(it, picture)) }
-                        writer.flush()
-                    }
+                    get()
                 } catch (e: Exception) {
                     logcat(LogPriority.WARN, e) { "A picture for a series didn't load" }
                     context.toast(MR.strings.neiro_live_failed)
@@ -224,6 +218,7 @@ class EditDetailsViewModel(
         if (HiddenSeries.awaitIsHidden(id)) return null
         writer.settle()
         val manga = getManga.await(id) ?: return null
+        late.settle(id)
         val cover = pictures.coverOf(id)?.let(::OwnCover)
         return SeriesDraft(
             store.observe(id).first(),
@@ -241,8 +236,11 @@ class EditDetailsViewModel(
         draftOf(next)?.let { keep(next, it) }
     }
 
-    private fun keep(id: Long, draft: SeriesDraft) = mutableState.update { state ->
-        state.copy(session = state.session?.let { if (id in it.drafts) it else it.loaded(id, draft) })
+    private fun keep(id: Long, draft: SeriesDraft) {
+        mutableState.update { state ->
+            state.copy(session = state.session?.let { if (id in it.drafts) it else it.loaded(id, draft) })
+        }
+        late.opened(id)
     }
 
     /** What the source of the series shown says from now on. */
