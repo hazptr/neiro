@@ -10,6 +10,7 @@ import neiro.downloads.KeptChapterBackup
 import neiro.downloads.validNames
 import neiro.downloads.withoutCbz
 import neiro.explorer.ExplorerChapter
+import neiro.explorer.ExplorerModel
 import neiro.explorer.ExplorerSelection
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
@@ -80,6 +81,12 @@ class DownloadIndexWalkTest {
         /** The app was killed or the storage gone since the last quiet step. */
         private var isRough = false
 
+        /** The series each file whose chapter isn't known ever had a name of. */
+        private val fitted = HashMap<String, MutableSet<Long>>()
+
+        /** The files this step must leave in their folders. */
+        private var staying = emptyMap<String, String>()
+
         /** The files this step may take away. */
         private var may = emptySet<String>()
 
@@ -145,19 +152,25 @@ class DownloadIndexWalkTest {
             listOf(null, null, "Harbour").random(random),
         )
 
-        private suspend fun refresh(id: Long) = app.now.refresh(
-            id,
-            lists.getValue(id).mapIndexed { i, it ->
-                Chapter.create().copy(
-                    mangaId = id,
-                    url = it.url,
-                    name = it.name,
-                    number = "${it.number}",
-                    scanlators = listOfNotNull(it.group),
-                    sourceOrder = i.toLong(),
-                )
-            },
-        )
+        /** The series whose last refresh was cut short: a file may have its new address before the list has it. */
+        private val behind = HashSet<Long>()
+
+        private suspend fun refresh(id: Long) {
+            behind += id
+            app.now.refresh(id, rows(id))
+            behind -= id
+        }
+
+        private fun rows(id: Long) = lists.getValue(id).mapIndexed { i, it ->
+            Chapter.create().copy(
+                mangaId = id,
+                url = it.url,
+                name = it.name,
+                number = "${it.number}",
+                scanlators = listOfNotNull(it.group),
+                sourceOrder = i.toLong(),
+            )
+        }
 
         private suspend fun folder(id: Long): String = app.now.run {
             val manga = manga(id)
@@ -187,6 +200,7 @@ class DownloadIndexWalkTest {
             val before = stored.map { it.content }.toSet()
             isRough = false
             may = emptySet()
+            staying = emptyMap()
             moving = null
             markedByMove = null
             var must = emptySet<String>()
@@ -213,7 +227,7 @@ class DownloadIndexWalkTest {
             val how = listOf("killed ", "away ").getOrElse(mode) { "" }
             try {
                 withTimeout(20.seconds) {
-                    when (random.nextInt(17)) {
+                    when (random.nextInt(19)) {
                         0, 1, 2 -> {
                             val chapter = app.now.chaptersOf(id).filter { it.id !in app.now.downloaded(id) }
                                 .filter { row -> lists.getValue(id).any { it.url == row.url } }.randomOrNull(random)
@@ -241,7 +255,7 @@ class DownloadIndexWalkTest {
                             if (rows.isNotEmpty()) app.now.deleteFromSeries(id, *rows.map { it.id }.toLongArray())
                         }
 
-                        7 -> if (random.nextInt(3) == 0) {
+                        7 -> {
                             log("${how}delete all $id")
                             val folder = folder(id)
                             must = truths.filterValues { it.series == id }.keys intersect
@@ -250,8 +264,10 @@ class DownloadIndexWalkTest {
                                 must +
                                 files().filter { it.folder == folder && it.content !in truths }.map { it.content }
                             app.now.deleteAllFromSeries(id)
-                        } else {
-                            must = files().randomOrNull(random)?.let { manage(it, stored, how) }.orEmpty()
+                        }
+
+                        16, 17, 18 -> {
+                            must = files().randomOrNull(random)?.let { manage(it, how) }.orEmpty()
                         }
 
                         8 -> {
@@ -295,7 +311,7 @@ class DownloadIndexWalkTest {
 
                         15 -> {
                             log("${how}answer")
-                            answer()
+                            answer(isQuiet = mode > 1)
                         }
 
                         else -> {
@@ -329,7 +345,12 @@ class DownloadIndexWalkTest {
                 app.storage.failList.clear()
             }
             app.now.index.rebuild()
-            val now = files().map { it.content }.toSet()
+            val left = files()
+            val now = left.map { it.content }.toSet()
+            withClue("Taken along") {
+                left.filter { staying.getOrDefault(it.content, it.folder) != it.folder }.map { it.name } shouldBe
+                    emptyList()
+            }
             withClue("Gone") { (before - now - may).filterNot { it.startsWith("half") } shouldBe emptyList() }
             if (!isRough) withClue("Still there") { (must intersect now) shouldBe emptySet() }
             (truths.keys - now).forEach { truths.remove(it) }
@@ -376,45 +397,76 @@ class DownloadIndexWalkTest {
         }
 
         /** Deletes or moves [file], or all of its row, in Manage downloads; what must be gone then. */
-        private suspend fun manage(file: OnDisk, stored: List<OnDisk>, how: String): Set<String> {
+        private suspend fun manage(file: OnDisk, how: String): Set<String> {
             app.now.explorer.scan()
             val hidden = if (random.nextInt(4) == 0) setOf(all.random(random)) else emptySet()
             val rows = app.now.explorer.load(hidden).filter { "/${it.ref.source}/${it.ref.series}" == file.folder }
 
             // An archive beside a folder is one with it
-            fun List<OnDisk>.of(chapters: List<ExplorerChapter>) = filter { one ->
+            fun of(chapters: List<ExplorerChapter>) = files().filter { one ->
                 one.folder == file.folder && chapters.any { it.file.withoutCbz == one.name.withoutCbz }
             }
+
+            // What a series left behind when it went from the folder can't be told from the others' any more
+            suspend fun mayBe(content: String) = fitted[content].orEmpty().filter { folder(it) == file.folder }
             withClue("Hidden $hidden") {
-                rows.flatMap { stored.of(it.chapters) }.count { truths[it.content]?.series in hidden } shouldBe 0
+                rows.flatMap { of(it.chapters) }.filter { one ->
+                    val of = truths[one.content]
+                    if (of != null) of.series in hidden else mayBe(one.content).any(hidden::contains)
+                }.map { it.name } shouldBe emptyList()
             }
             // It lists what the cache has
-            val series = rows.singleOrNull { stored.of(it.chapters).any { one -> one.content == file.content } }
+            val series = rows.singleOrNull { of(it.chapters).any { one -> one.content == file.content } }
                 ?: return emptySet()
             val picked = series.chapters.filter { it.file.withoutCbz == file.name.withoutCbz }
-            val isWhole = random.nextBoolean()
+            val isWhole = random.nextInt(3) > 0
             val selection = ExplorerSelection(series, picked.takeUnless { isWhole })
-            val taken = stored.of(selection.items)
             val owner = series.manga?.id
-            withClue("In the row of $owner: ${taken.map { it.name to truths[it.content] }}") {
-                taken.all {
+            withClue("In the row of $owner: ${of(selection.items).map { it.name to truths[it.content] }}") {
+                of(selection.items).all {
                     truths[it.content]?.series.let { of -> of == null || owner == null || of == owner }
                 } shouldBe
                     true
             }
-            val contents = taken.map { it.content }.toSet()
+            // The row is as it was then
+            val isStale = random.nextInt(4) == 0
+            if (isStale) {
+                val id = all.random(random)
+                change(id)
+                log("  refresh $id ${lists[id]}")
+                refresh(id)
+                app.now.index.rebuild()
+                check()
+            }
+            val here = all.filter { folder(it) == file.folder }
+            val asked = of(selection.items).map { it.content }.toSet()
+            val (going, others) = asked.partition { content ->
+                val of = truths[content]?.series
+                when {
+                    owner == null -> if (of != null) of !in here else mayBe(content).isEmpty()
+                    of != null -> of == owner
+                    else -> !isWhole || mayBe(content).all { it == owner }
+                }
+            }
+            staying = others.associateWith { file.folder }
             if (random.nextInt(3) > 0) {
-                log("${how}Manage deletes ${file.folder} $owner ${selection.items.map { it.file }}")
-                may = contents
+                log("${how}Manage deletes ${file.folder} $owner ${selection.items.map { it.file }}, whole: $isWhole")
+                may = going.toSet()
                 app.now.explorer.delete(listOf(selection))
-                return contents
+                // In a folder of several what is nobody's for sure may stay
+                return may.filterTo(HashSet()) { owner == null || !isWhole || truths[it] != null }
+                    .takeUnless { isStale }.orEmpty()
             }
             val target = (library - setOfNotNull(owner)).random(random)
-            log("${how}Manage moves ${file.folder} $owner ${selection.items.map { it.file }} to $target")
+            log(
+                "${how}Manage moves ${file.folder} $owner ${selection.items.map {
+                    it.file
+                }} to $target, whole: $isWhole",
+            )
             moving = owner?.let { it to target }
             // Of two files of a chapter one goes by its name there
-            val twice = contents.mapNotNull { truths[it] }.groupBy { it.series to it.url }.filterValues { it.size > 1 }
-            contents.filter { content -> owner == null || truths[content]?.let { it.series to it.url } in twice }
+            val twice = going.mapNotNull { truths[it] }.groupBy { it.series to it.url }.filterValues { it.size > 1 }
+            going.filter { content -> owner == null || truths[content]?.let { it.series to it.url } in twice }
                 .forEach { truths.remove(it) }
             markedByMove = target
             app.now.explorer.moveTo(listOf(selection), app.now.manga(target))
@@ -485,11 +537,14 @@ class DownloadIndexWalkTest {
             }
         }
 
-        /** Says of an unclear file whose it is, that it stays so, or that it is to be asked about again. */
-        private suspend fun answer() {
+        /**
+         * Says of an unclear file whose it is, that it stays so, or that it is to be asked about again; when [isQuiet] also
+         * after the chapters asked about have changed.
+         */
+        private suspend fun answer(isQuiet: Boolean) {
             app.now.explorer.scan()
-            val (series, file) = neiro.explorer.ExplorerModel.unclear(app.now.explorer.load(emptySet()))
-                .randomOrNull(random) ?: return
+            val unclear = ExplorerModel.unclear(app.now.explorer.load(emptySet()))
+            val (series, file) = unclear.randomOrNull(random) ?: return
             val choice = app.now.explorer.choices(series, file, emptySet()).filter {
                 !it.isDownloaded
             }.randomOrNull(random)
@@ -497,14 +552,38 @@ class DownloadIndexWalkTest {
                 log("  ${file.file} is left")
                 app.now.explorer.leave(series, file)
                 if (random.nextBoolean()) app.now.explorer.askAgain(series, file)
-            } else {
-                log("  ${file.file} is ${choice.manga.id} ${choice.chapter.url}")
-                app.now.explorer.give(series, file, choice)
-                val id = choice.manga.id
-                files().filter { "/${series.ref.source}/${series.ref.series}" == it.folder }
-                    .filter { it.name.withoutCbz == file.file.withoutCbz }.forEach {
-                        if (!isRough) truths[it.content] = Truth(id, choice.chapter.url, listed(id, choice.chapter.url))
+                return
+            }
+            val id = choice.manga.id
+            if (isQuiet) {
+                when (random.nextInt(4)) {
+                    0 -> {
+                        change(id)
+                        log("  refresh $id ${lists[id]}")
+                        refresh(id)
                     }
+
+                    1 -> {
+                        log("  download $id ${choice.chapter.url}")
+                        download(id, choice.chapter, isAway = false)
+                    }
+                }
+                app.now.index.rebuild()
+                check()
+            }
+            val row = app.now.chaptersOf(id).find { it.id == choice.chapter.id && it.url == choice.chapter.url }
+            val isFree = row != null && row.id !in app.now.downloaded(id)
+            log("  ${file.file} is $id ${choice.chapter.url}, free: $isFree")
+            if (!app.now.explorer.give(series, file, choice)) return
+            withClue("The answer was for a chapter that isn't there, or has a file") { isFree shouldBe true }
+            files().filter { "/${series.ref.source}/${series.ref.series}" == it.folder }
+                .filter { it.name.withoutCbz == file.file.withoutCbz }.forEach {
+                    truths[it.content] = Truth(id, choice.chapter.url, listed(id, choice.chapter.url))
+                }
+            // A second tap on the same row
+            val next = unclear.find { it.first.ref == series.ref && it.second.file != file.file } ?: return
+            withClue("Two files by one answer") {
+                app.now.explorer.give(next.first, next.second, choice) shouldBe false
             }
         }
 
@@ -582,17 +661,31 @@ class DownloadIndexWalkTest {
                         truth != null && !isSame(truth, told, row) -> error("Another's")
 
                         truth != null && row == null && told?.url == truth.url && file.content in shownOnce &&
-                            file.folder == folder(truth.series) -> error("No chapter")
+                            file.folder == folder(truth.series) && truth.series !in behind -> error("No chapter")
 
                         truth != null -> truths[file.content] =
                             Truth(told!!.series, told.url, listed(told.series, told.url) ?: truth.last)
                     }
                 }
                 if (row != null) shownOnce += file.content
+                if (truths[file.content] == null) {
+                    fitted.getOrPut(file.content, ::HashSet) += all.filter { id ->
+                        folder(id) == file.folder &&
+                            rows.getValue(id).any { file.name.withoutCbz in names(it) }
+                    }
+                }
                 if (row != null && file.folder == folder(told.series)) found.getValue(told.series) += row.id
             }
             withClue("Shown as downloaded") { shown shouldBe found }
         }
+
+        private val named = HashMap<Triple<String, String, List<String>>, Set<String>>()
+
+        /** What a file of [chapter] may be called. */
+        private fun names(chapter: Chapter): Set<String> =
+            named.getOrPut(Triple(chapter.url, chapter.name, chapter.scanlators)) {
+                app.now.provider.validNames(chapter).mapTo(HashSet()) { it.withoutCbz }
+            }
 
         private fun checkMarks(rows: Map<Long, List<Chapter>>) {
             rows.forEach { (id, chapters) ->

@@ -1,6 +1,8 @@
 package neiro.pins
 
 import io.kotest.matchers.shouldBe
+import neiro.downloads.FileEntry
+import neiro.downloads.address
 import neiro.downloads.validNames
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ExplorerSelection
@@ -127,6 +129,103 @@ class SharedFolderTest {
         now.downloaded(NEW) shouldBe setOf(22L, 23L)
         now.explorer.delete(listOf(ExplorerSelection(old)))
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+    }
+
+    /** 7 is a chapter of the second twice, with one file. Then its source has other names. */
+    private suspend fun PinnedApp.renamed() {
+        prepare()
+        series(3, NEW_SOURCE, title = "Ember Peak")
+        chapter(23, NEW, 7)
+        chapter(24, NEW, 7)
+        downloaded(OLD_FOLDER, "Chapter 7")
+        now.index.rebuild()
+        rows() shouldBe mapOf(OLD to listOf("Chapter 1"), NEW to listOf("Chapter 2", "Chapter 7"))
+        now.refresh(
+            NEW,
+            now.chaptersOf(NEW).map { if (it.id == 22L) it else it.copy(name = "${it.name}: Title ${it.id}") },
+        )
+    }
+
+    @Test
+    fun `Delete of a row leaves another's unclear file once its chapters have new names`() = pinned {
+        renamed()
+        rows()[OLD] shouldBe listOf("Chapter 1", "Chapter 7")
+        now.explorer.delete(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+    }
+
+    @Test
+    fun `Move to of a row leaves it too`() = pinned {
+        renamed()
+        now.explorer.moveTo(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })), now.manga(3))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+        storage.names("/Moonrise (EN)/Ember Peak").size shouldBe 1
+    }
+
+    @Test
+    fun `Delete of a row leaves it also when it fits chapters of that series by now`() = pinned {
+        renamed()
+        chapter(12, OLD, 7)
+        chapter(13, OLD, 7)
+        now.explorer.delete(listOf(ExplorerSelection(load().single { it.manga?.id == OLD })))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+    }
+
+    @Test
+    fun `picked itself it goes`() = pinned {
+        renamed()
+        val row = load().single { it.manga?.id == OLD }
+        now.explorer.delete(listOf(ExplorerSelection(row, row.chapters.filter { it.unclear != null })))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2")
+    }
+
+    @Test
+    fun `once its chapters have new names it is offered those of both`() = pinned {
+        renamed()
+        val (series, file) = ExplorerModel.unclear(load()).single()
+        now.explorer.choices(series, file, emptySet()).map { it.chapter.id }.toSet() shouldBe setOf(23L, 24L)
+        chapter(12, OLD, 2)
+        now.explorer.choices(series, file, emptySet()).map { it.chapter.id }.toSet() shouldBe setOf(12L, 23L, 24L)
+        now.explorer.choices(series, file, setOf(NEW)).map { it.chapter.id } shouldBe listOf(12L)
+    }
+
+    @Test
+    fun `a file that may be a hidden one's is in no row, and stays`() = pinned {
+        prepare()
+        chapter(12, OLD, 7)
+        chapter(23, NEW, 7)
+        downloaded(OLD_FOLDER, "Chapter 7")
+        now.index.rebuild()
+        val row = load(NEW).single()
+        row.chapters.map { it.file } shouldBe listOf("Chapter 1")
+        now.explorer.delete(listOf(ExplorerSelection(row)))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+    }
+
+    @Test
+    fun `what a hidden one left behind when it went to another source isn't shown`() = pinned {
+        prepare()
+        series(3, NEW_SOURCE)
+        chapter(31, 3, 9)
+        downloaded(OLD_FOLDER, "Chapter 9")
+        val left = FileEntry("Chapter 9", now.manga(3).address(now.chapter(31)))
+        now.provider.neiroIndex.change(OLD_FOLDER.drop(1).lowercase(), listOf(left))
+        now.index.rebuild()
+        rows()[null] shouldBe listOf("Chapter 9")
+        rows(3) shouldBe mapOf(OLD to listOf("Chapter 1"), NEW to listOf("Chapter 2"))
+    }
+
+    @Test
+    fun `Delete of what is nobody's leaves a file that was a series' by then`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 7", "Notes")
+        now.index.rebuild()
+        val nobodys = load().single { it.manga == null }
+        chapter(12, OLD, 7)
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(11L, 12L)
+        now.explorer.delete(listOf(ExplorerSelection(nobodys)))
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 2", "Chapter 7")
     }
 
     @Test

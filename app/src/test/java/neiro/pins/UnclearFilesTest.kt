@@ -3,6 +3,7 @@ package neiro.pins
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.shouldBe
 import neiro.downloads.KeptChapterBackup
+import neiro.downloads.Known
 import neiro.explorer.ExplorerChapter
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ExplorerSelection
@@ -126,6 +127,64 @@ class UnclearFilesTest {
         choices() shouldBe listOf(11L to false)
         now.refresh(OLD, listOf(now.chapter(11).copy(name = "Prologue"), now.chapter(13)))
         choices() shouldBe listOf(11L to false)
+    }
+
+    @Test
+    fun `with all chapters downloaded and none it fits, it is asked about with all`() = pinned {
+        prepare()
+        now.refresh(OLD, now.chaptersOf(OLD).map { it.copy(name = "${it.name}: Title ${it.id}") })
+        now.download(11, 12)
+        choices().toSet() shouldBe setOf(11L to true, 12L to true, 13L to true)
+    }
+
+    @Test
+    fun `an answer for a chapter whose address has changed isn't taken`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        val choice = now.explorer.choices(series, file, emptySet()).first()
+        now.refresh(
+            OLD,
+            now.chaptersOf(OLD).map {
+                if (it.id == choice.chapter.id) it.copy(id = -1, url = "/new", name = "Prologue", number = "0") else it
+            },
+        )
+        now.explorer.give(series, file, choice) shouldBe false
+        now.index.rebuild()
+        unclear().size shouldBe 1
+    }
+
+    @Test
+    fun `an answer for a chapter that was downloaded by then isn't taken`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        val choice = now.explorer.choices(series, file, emptySet()).first()
+        now.download(choice.chapter.id)
+        now.explorer.give(series, file, choice) shouldBe false
+        now.deleteFromSeries(OLD, choice.chapter.id)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
+    }
+
+    @Test
+    fun `an answer taken back leaves one that wasn't to be asked about so`() = pinned {
+        prepare()
+        unclear().single().let { (series, file) -> now.explorer.leave(series, file) }
+        val series = load().single()
+        val left = series.chapters.single { it.unclear == Known.LEFT }
+        now.explorer.give(series, left, now.explorer.choices(series, left, emptySet()).first()) shouldBe true
+        now.explorer.askAgain(series, left) shouldBe true
+        load().single().chapters.mapNotNull { it.unclear } shouldBe listOf(Known.LEFT)
+    }
+
+    @Test
+    fun `nothing is said of a file that is gone`() = pinned {
+        prepare()
+        val (series, file) = unclear().single()
+        val choice = now.explorer.choices(series, file, emptySet()).first()
+        storage.dir(OLD_FOLDER)!!.children.remove("Chapter 1")
+        now.explorer.give(series, file, choice) shouldBe false
+        now.explorer.leave(series, file) shouldBe false
+        now.explorer.askAgain(series, file) shouldBe false
+        now.explorer.isUnclear(series, file) shouldBe false
     }
 
     @Test

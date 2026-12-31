@@ -121,9 +121,12 @@ class SeriesFiles(
             val folder = SeriesFolder.of(dir) ?: return@delete null
             val names = folder.names()
             val files = chapterFiles.look(manga, names)
-            val isShared = chapterFiles.isShared(manga, files) || chapterFiles.isBrowsed(manga)
+            val own = SeriesKey.of(manga)
+            val key = provider.folderKey(manga, source)
+            val owners = chapterFiles.seriesOf(setOf(key)).getValue(key)
+            val isShared = (owners + files.series).any { it != own }
             if (isShared) {
-                names.filter { files[it]?.chapter?.of == SeriesKey.of(manga) }.mapNotNull(folder::find)
+                names.filter { files.isSurely(it, own, owners) }.mapNotNull(folder::find)
                     .forEach { val _ = remove(it) }
             }
             // It says false of one that is gone, too

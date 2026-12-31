@@ -292,6 +292,21 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
     /** Whether a file with this entry is [key]'s, or nothing is known of it. */
     private fun FileEntry?.isOpenTo(key: SeriesKey) = this == null || (chapter?.let { it.of == key } ?: !isUnclear)
 
+    /**
+     * Whether the file [name] is surely [key]'s, so that what is done with all of a series may take it; [owners] are the
+     * series the folder may have files of. In a folder with another series only what is known counts: what a name fits
+     * changes with every refresh. With null, whether it is surely none of the [owners]'.
+     */
+    fun isSurely(name: String, key: SeriesKey?, owners: Set<SeriesKey>): Boolean {
+        val entry = this[name]
+        val of = entry?.chapter?.of
+        return when {
+            of != null -> if (key == null) of !in owners else of == key
+            key == null -> entry?.isUnclear != true || owners.isEmpty()
+            else -> (owners + series).all { it == key }
+        }
+    }
+
     private fun stored(names: Set<String>): Stored = stored.takeIf { it.names === names } ?: run {
         val byKey = names.groupBy { it.key }
         Stored(names, byKey, byKey.keys.filterTo(HashSet(), ::isOpen)).also { stored = it }

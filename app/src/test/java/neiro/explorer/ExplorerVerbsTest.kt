@@ -17,15 +17,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import neiro.downloads.ChapterAddress
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
+import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadMoves
 import neiro.downloads.FakeDownloads
 import neiro.downloads.FakeJournals
 import neiro.downloads.FakeStorage
+import neiro.downloads.FileEntry
 import neiro.downloads.FolderRef
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
+import neiro.downloads.Known
 import neiro.downloads.LocalEnd
 import neiro.downloads.LocalSink
 import neiro.downloads.MatchedRows
@@ -369,6 +373,27 @@ class ExplorerVerbsTest {
         historyOf(21) shouldBe (1_000L to 70L)
         val row = fake.db.single { it.mangaId == target.id && it.url == "old3#$OLD_SOURCE" }
         historyOf(row.id) shouldBe (2_000L to 30L)
+    }
+
+    @Test
+    fun `To Local of a row leaves what may be another's of its folder`() {
+        fake.db = fake.db + listed(31, "old1", 1, "Alpha", mangaId = old.id)
+        put(o, "Alpha_Chapter 1.cbz", "Extra.cbz", "Omake.cbz")
+        val series = orphanSeries(unknownFolder, listOf("Alpha_Chapter 1.cbz", "Extra.cbz"), ExplorerStatus.NONE, old)
+        runBlocking {
+            fake.provider.neiroIndex.change(
+                DownloadIndex.folderKey(unknownFolder.source, unknownFolder.series),
+                listOf(
+                    FileEntry("Alpha_Chapter 1", ChapterAddress(OLD_SOURCE, old.url, "old1")),
+                    FileEntry("Extra", null, Known.NAME),
+                    FileEntry("Omake", ChapterAddress(OLD_SOURCE, "/another", "omake")),
+                ),
+            )
+            explorer.toLocal(listOf(ExplorerSelection(series)))
+        }
+
+        raw.names(o) shouldBe listOf("Extra.cbz", "Omake.cbz")
+        raw.names("/.local/Ember Peak") shouldBe listOf("Alpha_Chapter 1.cbz")
     }
 
     @Test

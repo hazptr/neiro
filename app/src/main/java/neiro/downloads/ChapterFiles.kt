@@ -435,11 +435,12 @@ class ChapterFiles(
         return (files.series + folder(manga).chapters.keys).any { it != own }
     }
 
-    /** Whether a series that was only looked at has the folder of [manga] too: what nobody has there may be its. */
-    suspend fun isBrowsed(manga: Manga): Boolean {
-        val key = keyOf(manga)
-        return ownersOf(setOf(key), manga, isBrowsed = true).getValue(key).size > 1
-    }
+    /** The series whose titles name each of [folders], by its key; also those only looked at, for [FolderFiles.isSurely]. */
+    suspend fun seriesOf(folders: Set<String>): Map<String, Set<SeriesKey>> =
+        ownersOf(folders, isBrowsed = true).mapValues { (_, owners) -> owners.mapTo(HashSet()) { it.key } }
+
+    /** The series an unclear file of [manga]'s folder may be of: those of the library, where some are. */
+    suspend fun sharing(manga: Manga): Set<SeriesKey> = folder(manga).chapters.keys
 
     /** [manga] with the address it has now: what waited to be deleted while its series moved has the old one. */
     suspend fun current(manga: Manga): Manga =
