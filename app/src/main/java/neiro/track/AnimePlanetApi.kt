@@ -2,6 +2,7 @@ package neiro.track
 
 import android.content.Context
 import android.webkit.CookieManager
+import eu.kanade.domain.track.service.DelayedTrackingUpdateWorker
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.GET
@@ -218,7 +219,11 @@ class AnimePlanetApi(
     private fun read(response: Response): String {
         if (response.header("cf-mitigated") == "challenge") throw stopped()
         stoppedAt = null
-        if (tracker.isStopped.get()) tracker.isStopped.set(false)
+        if (tracker.isStopped.get()) {
+            tracker.isStopped.set(false)
+            // Its worker may have given up on the chapters read meanwhile
+            DelayedTrackingUpdateWorker.setupTask(context)
+        }
         if (!response.isSuccessful) throw HttpException(response.code)
         return response.body.string()
     }
@@ -330,6 +335,9 @@ class AnimePlanetApi(
 
     companion object {
         const val BASE_URL = "https://www.anime-planet.com"
+
+        /** Whether [html], as a WebView quotes it, is a page of the site itself for one who is signed in. */
+        internal fun isSignedInPage(html: String) = LOGGED_IN.containsMatchIn(html.replace("\\", ""))
 
         private const val FORBIDDEN = "Forbidden"
         private const val NOT_FOUND = 404

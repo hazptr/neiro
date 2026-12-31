@@ -608,17 +608,18 @@ class ListEntryTest {
     fun `the login's cookies are written out at once`() = runBlocking<Unit> {
         val cookies = mockk<CookieManager>(relaxed = true)
         mockkStatic(CookieManager::class)
-        mockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
+        mockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion, ScanWorker.Companion)
         try {
             every { DelayedTrackingUpdateWorker.setupTask(any()) } returns Unit
             every { AutoTrackingWorker.start(any()) } returns Unit
+            every { ScanWorker.start(any()) } returns Unit
             every { CookieManager.getInstance() } returns cookies
             answer = { 200 to """<script>"USER_NAME":"me","IS_USER_LOGGED_IN":true;var TOKEN = 'abc1'</script>""" }
             AnimePlanet(dependencies, json).signIn() shouldBe "me"
             verify(exactly = 1) { cookies.flush() }
         } finally {
             unmockkStatic(CookieManager::class)
-            unmockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
+            unmockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion, ScanWorker.Companion)
         }
     }
 

@@ -641,6 +641,8 @@ class LibraryScan(
                 waitsFor = by?.name ?: MANGABAKA
                 change { it.copy(waitsFor = waitsFor) }
                 if (isRefused) this.isRefused = true
+                // That one isn't asked meanwhile, so nobody has to wait for it
+                if ((by as? AnimePlanet)?.needsCheck == true) return
                 if (!isRefused && ++unanswered < MOST_UNANSWERED) return
             }
             unanswered = 0

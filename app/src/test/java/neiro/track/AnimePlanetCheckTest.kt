@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -28,6 +29,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import neiro.network.CheckNeeded
 import neiro.series.FakeSharedPreferences
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -146,15 +148,16 @@ class AnimePlanetCheckTest {
     fun setUp() {
         mockkStatic(CookieManager::class)
         every { CookieManager.getInstance() } returns cookies
-        mockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
+        mockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion, ScanWorker.Companion)
         every { DelayedTrackingUpdateWorker.setupTask(any()) } returns Unit
         every { AutoTrackingWorker.start(any()) } returns Unit
+        every { ScanWorker.start(any()) } returns Unit
     }
 
     @AfterEach
     fun tearDown() {
         unmockkStatic(CookieManager::class)
-        unmockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
+        unmockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion, ScanWorker.Companion)
     }
 
     @Test
@@ -167,8 +170,8 @@ class AnimePlanetCheckTest {
 
         isChecked = false
         tracker.signIn() shouldBe "me"
-        // For the chapter that failed first, the second one, and the check
-        verify(exactly = 3) { DelayedTrackingUpdateWorker.setupTask(context) }
+        // For the chapter that failed first, the second one, the site's answer, and his login
+        verify(exactly = 4) { DelayedTrackingUpdateWorker.setupTask(context) }
         sendQueue()
         progress shouldBe 5
         queue.getItems().shouldBeEmpty()
@@ -251,6 +254,56 @@ class AnimePlanetCheckTest {
         time += 16.minutes
         api.getEntry(7).chapters shouldBe 3
         tracker.needsCheck shouldBe false
+    }
+
+    @Test
+    fun `chapters that wait are sent when the check went away by itself`() = runBlocking<Unit> {
+        isChecked = true
+        read(4)
+        // The queue's worker has given up by now, and Cloudflare stopped asking
+        isChecked = false
+        val api = AnimePlanetApi(tracker, client, Json, context, TestTimeSource())
+        repeat(2) { api.getEntry(7).chapters shouldBe 3 }
+        tracker.needsCheck shouldBe false
+        // For the chapter that failed, and once now that the site answers
+        verify(exactly = 2) { DelayedTrackingUpdateWorker.setupTask(context) }
+    }
+
+    @Test
+    fun `he is told when the site lets him in and not the app, and not before`() = runBlocking<Unit> {
+        val told = ArrayList<Exception>()
+        val signIn = SignInCheck { val _ = tracker.signIn() }
+        isChecked = true
+        signIn.onPage { told += it } shouldBe false
+        signIn.onPage("<html>Just a moment...</html>") { told += it } shouldBe false
+        told.shouldBeEmpty()
+        // As a WebView hands it out
+        val html = Json.encodeToString("<html><script>${signedIn()}</script></html>")
+        signIn.onPage(html) { told += it } shouldBe false
+        told.single().shouldBeInstanceOf<CheckNeeded>()
+
+        isChecked = false
+        signIn.onPage(html) { told += it } shouldBe true
+        told.size shouldBe 1
+    }
+
+    @Test
+    fun `a page that opens while it is asked has it asked again, and only that counts`() = runBlocking<Unit> {
+        val told = ArrayList<Exception>()
+        val html = signedIn()
+        var asks = 0
+        var passes: suspend () -> Unit = {}
+        val signIn = SignInCheck {
+            // He passes the check while the first is out
+            if (++asks == 1) {
+                passes()
+                throw CheckNeeded("Check")
+            }
+        }
+        passes = { signIn.onPage(html) { told += it } shouldBe false }
+        signIn.onPage { told += it } shouldBe true
+        asks shouldBe 2
+        told.shouldBeEmpty()
     }
 
     @Test

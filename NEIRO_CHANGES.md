@@ -11,7 +11,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Backups: details and covers edited in Komikku or TachiyomiSY come along, and go back there.
 
 ### Fixed
-- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
+- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once it is passed or gone. Open it, or log out, from Settings > Tracking.
 
 ## Next 22
 ### Added

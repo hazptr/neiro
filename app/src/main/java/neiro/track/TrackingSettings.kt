@@ -42,10 +42,12 @@ import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
+import neiro.look.AlertDialog
 import neiro.look.LinearProgressIndicator
 import neiro.look.Switch
 import neiro.look.dotted
@@ -117,6 +119,41 @@ fun checkWords(tracker: Tracker): String? {
     if (tracker !is AnimePlanet) return null
     val needsCheck by remember(tracker) { tracker.needsCheckFlow }.collectAsState(tracker.needsCheck)
     return if (needsCheck) stringResource(MR.strings.neiro_tracking_check) else null
+}
+
+/**
+ * While the site of [tracker] has a check for the user, asks whether to open it or to log out, and returns true: in place
+ * of Mihon's question.
+ */
+@Composable
+fun checkDialog(tracker: Tracker, onDismissRequest: () -> Unit): Boolean {
+    // What he is asked stays, also when the check goes away meanwhile
+    val needsCheck = remember(tracker) { tracker is AnimePlanet && tracker.needsCheck }
+    if (!needsCheck) return false
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(tracker.name) },
+        text = { Text(stringResource(MR.strings.neiro_tracking_check)) },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    tracker.logout()
+                    onDismissRequest()
+                    context.toast(MR.strings.logout_success)
+                },
+            ) { Text(stringResource(MR.strings.logout)) }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismissRequest()
+                    context.startActivity(AnimePlanetLoginActivity.newIntent(context))
+                },
+            ) { Text(stringResource(MR.strings.neiro_explorer_open)) }
+        },
+    )
+    return true
 }
 
 /** Opens the site of [tracker] if that has a check for the user, and returns whether it has. */

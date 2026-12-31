@@ -9,6 +9,8 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
+import io.mockk.coEvery
+import io.mockk.every
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,11 +21,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
+import neiro.network.CheckNeeded
 import neiro.network.Refused
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.Kitsu
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
@@ -793,4 +797,21 @@ class LibraryScanTest {
             state() shouldBe ScanState.Over(tracked = 500, ready = 0, toCheck = 0)
             world.asked.size shouldBe 1000
         }
+
+    @Test
+    fun `a tracker with a check for him doesn't keep the library off the others`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.animePlanet)
+        every { world.animePlanet.needsCheck } returns true
+        coEvery { world.animePlanet.search(any()) } throws CheckNeeded("Check")
+        world.has(
+            *(1L..60L).map {
+                world.manga(it, AniList to "${100 + it}", MangaTracker.AnimePlanet to "series-$it")
+            }.toTypedArray(),
+        )
+        yes(2, AnimePlanet.ID)
+        world.scanAll()
+        world.listed[2].orEmpty().size shouldBe 60
+        // What isn't on that one yet is still to come
+        (state() as ScanState.Running).waitsFor shouldBe ScanState.Wait.Site("Anime-Planet")
+    }
 }

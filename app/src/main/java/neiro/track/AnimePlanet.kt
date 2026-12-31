@@ -159,6 +159,7 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
         isToTell.value = false
         DelayedTrackingUpdateWorker.setupTask(context)
         AutoTrackingWorker.start(context)
+        ScanWorker.start(context)
         return username
     }
 

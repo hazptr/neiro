@@ -188,11 +188,7 @@ data object SettingsTrackingScreen : SearchableSettings {
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.animePlanet,
                         login = { context.startActivity(neiro.track.AnimePlanetLoginActivity.newIntent(context)) },
-                        logout = {
-                            if (!neiro.track.openCheck(context, trackerManager.animePlanet)) {
-                                dialog = LogoutDialog(trackerManager.animePlanet)
-                            }
-                        },
+                        logout = { dialog = LogoutDialog(trackerManager.animePlanet) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.comick,
@@ -341,6 +337,7 @@ data object SettingsTrackingScreen : SearchableSettings {
         tracker: Tracker,
         onDismissRequest: () -> Unit,
     ) {
+        if (neiro.track.checkDialog(tracker, onDismissRequest)) return
         val context = LocalContext.current
         AlertDialog(
             onDismissRequest = onDismissRequest,

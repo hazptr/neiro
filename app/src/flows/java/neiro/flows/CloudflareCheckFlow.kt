@@ -49,6 +49,8 @@ class CloudflareCheckFlow : Flow() {
         tap("Tracking")
         swipe(-0.4f)
         tap("Cloudflare check needed")
+        see("Log out")
+        tap("Open")
         opensSite()
 
         sites.checked.clear()

@@ -60,6 +60,7 @@ import tachiyomi.domain.track.repository.TrackRepository
 import tachiyomi.i18n.MR
 import java.io.IOException
 import java.net.UnknownHostException
+import kotlin.reflect.KClass
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -125,7 +126,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val aniList = tracker(2, "AniList")
     val mal = tracker(1, "MyAnimeList")
     val shikimori = tracker(4, "Shikimori")
-    private val sites = listOf(aniList, mal, shikimori)
+    val animePlanet = mockedTracker<AnimePlanet>(AnimePlanet.ID, "Anime-Planet")
+    private val sites = listOf(aniList, mal, shikimori, animePlanet)
 
     /** Those the user is logged in to, in any order: the app has its own ([ORDER]). */
     val loggedIn = MutableStateFlow<List<BaseTracker>>(listOf(aniList))
@@ -140,44 +142,50 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
 
     private fun tracker(trackerId: Long, called: String) =
-        mockk<BaseTracker>(moreInterfaces = arrayOf(DeletableTracker::class)) {
-            every { id } returns trackerId
-            every { name } returns called
-            every { isLoggedIn } answers { trackerId !in loggedOut }
-            every { supportsPrivateTracking } returns (trackerId in PRIVATE)
-            every { getStatusList() } returns WORDS.keys.toList()
-            every { getStatus(any()) } answers { WORDS[firstArg()] }
-            every { getScoreList() } returns (0..10).map { "$it" }
-            every { indexToScore(any()) } answers { firstArg<Int>().toDouble() }
-            every { displayScore(any()) } answers { "${firstArg<Track>().score}" }
-            every { get10PointScore(any()) } answers { firstArg<Track>().score }
-            coEvery { search(any()) } coAnswers {
-                if (trackerId in broken) throw UnknownHostException()
-                val id = firstArg<String>().removePrefix("id:").toLongOrNull()
-                if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
-            }
-            coEvery { listed(any()) } answers {
-                reads += trackerId
-                if (trackerId in broken) throw UnknownHostException()
-                lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
-            }
-            coEvery { bind(any(), any()) } answers {
-                tries += trackerId
-                refusing[trackerId]?.invoke()?.let { throw it }
-                put(firstArg())
-            }
-            coEvery { update(any(), any()) } answers { put(firstArg()) }
-            coEvery { setRemoteStatus(any(), any()) } answers {
-                keep(put(firstArg<DbTrack>().apply { status = secondArg() }))
-            }
-            coEvery { setRemoteScore(any(), any()) } answers {
-                keep(put(firstArg<DbTrack>().apply { score = secondArg<String>().toDouble() }))
-            }
-            coEvery { (this@mockk as DeletableTracker).delete(any()) } answers {
-                if (trackerId in broken) throw UnknownHostException()
-                lists[trackerId]?.remove(firstArg<Track>().remoteId)
-            }
+        mockedTracker<BaseTracker>(trackerId, called, DeletableTracker::class)
+
+    private inline fun <reified T : BaseTracker> mockedTracker(
+        trackerId: Long,
+        called: String,
+        vararg more: KClass<*>,
+    ) = mockk<T>(moreInterfaces = more) {
+        every { id } returns trackerId
+        every { name } returns called
+        every { isLoggedIn } answers { trackerId !in loggedOut }
+        every { supportsPrivateTracking } returns (trackerId in PRIVATE)
+        every { getStatusList() } returns WORDS.keys.toList()
+        every { getStatus(any()) } answers { WORDS[firstArg()] }
+        every { getScoreList() } returns (0..10).map { "$it" }
+        every { indexToScore(any()) } answers { firstArg<Int>().toDouble() }
+        every { displayScore(any()) } answers { "${firstArg<Track>().score}" }
+        every { get10PointScore(any()) } answers { firstArg<Track>().score }
+        coEvery { search(any()) } coAnswers {
+            if (trackerId in broken) throw UnknownHostException()
+            val id = firstArg<String>().removePrefix("id:").toLongOrNull()
+            if (id == null) searches[trackerId].orEmpty() else listOf(found(trackerId, id))
         }
+        coEvery { listed(any()) } answers {
+            reads += trackerId
+            if (trackerId in broken) throw UnknownHostException()
+            lists[trackerId]?.get(firstArg<DbTrack>().remote_id)
+        }
+        coEvery { bind(any(), any()) } answers {
+            tries += trackerId
+            refusing[trackerId]?.invoke()?.let { throw it }
+            put(firstArg())
+        }
+        coEvery { update(any(), any()) } answers { put(firstArg()) }
+        coEvery { setRemoteStatus(any(), any()) } answers {
+            keep(put(firstArg<DbTrack>().apply { status = secondArg() }))
+        }
+        coEvery { setRemoteScore(any(), any()) } answers {
+            keep(put(firstArg<DbTrack>().apply { score = secondArg<String>().toDouble() }))
+        }
+        coEvery { (this@mockk as DeletableTracker).delete(any()) } answers {
+            if (trackerId in broken) throw UnknownHostException()
+            lists[trackerId]?.remove(firstArg<Track>().remoteId)
+        }
+    }
 
     /** All of an entry is sent at once. */
     private fun put(entry: DbTrack): DbTrack {
