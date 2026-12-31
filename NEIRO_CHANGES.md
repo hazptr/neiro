@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 23
 ### Fixed
 - Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
+- Downloads: a chapter queued just as the last one ends no longer waits forever.
 
 ## Next 22
 ### Added
