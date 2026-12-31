@@ -287,7 +287,7 @@ class DownloadFiles(
             val files = chapterFiles.look(manga, listed.orEmpty())
             val isComing = chapterFiles.coming(manga, files)
             val isWhole = !chapterFiles.isShared(manga, files) &&
-                (listed ?: files.all.map { it.name }).all { isComing(it) }
+                (listed ?: files.all.map { it.name }).all(isComing)
             if (fs.folder(to) != FolderAt.Missing || !isWhole) {
                 return@withFolders moveSeries(manga, source, title, place, files, isComing)
             }
@@ -315,7 +315,7 @@ class DownloadFiles(
         title: String,
         from: Place,
         files: FolderFiles,
-        isComing: suspend (String) -> Boolean,
+        isComing: (String) -> Boolean,
     ) {
         cancelQueued { it.manga.id == manga.id }
         val renamed = manga.asGiven().copy(title = title)
@@ -327,13 +327,18 @@ class DownloadFiles(
             if (!isComing(name)) return@mapNotNull null
             val file = files[name]
             val address = file?.chapter
-                ?: return@mapNotNull MoveFile(name, name, row = null, known = file?.known ?: Known.NOBODY)
+                ?: return@mapNotNull MoveFile(
+                    name,
+                    name,
+                    row = null,
+                    known = file?.known ?: Known.NOBODY,
+                    mayBe = file?.mayBe.orEmpty(),
+                )
             val chapter = chapters[address.chapter]
             val isOwn = chapter == null || provider.ownNames(chapter).any { it.withoutCbz == name.withoutCbz }
             val final = if (isOwn) name else nameOf(chapter, null).withCbz(name.isCbz)
             MoveFile(name, final, row = null, chapter = address.chapter, known = file.known)
         }
-        chapterFiles.leaving(manga, files, isComing)
         val target = Place(ref(source, title), dir.uri.toString())
         val _ = moves.move(
             from,

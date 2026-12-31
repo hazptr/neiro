@@ -389,7 +389,8 @@ object NotOnSource {
     private suspend fun dividing(manga: Manga, names: Set<String>, removed: List<Chapter>, graph: NotOnSourceGraph) {
         val files = graph.chapterFiles.look(manga, names)
         val stored = names.mapTo(HashSet()) { it.lowercase() }
-        files.all.filter { it.isOfOneSeries && it.name.lowercase() in stored }.forEach { file ->
+        val own = setOf(SeriesKey.of(manga))
+        files.all.filter { it.isUnclear && it.series == own && it.name.lowercase() in stored }.forEach { file ->
             val chapters = graph.chapterFiles.near(manga, file.name)
             val rows = removed.filter { manga.address(it) in chapters }
             if (rows.isEmpty() || rows.size < chapters.size) return@forEach

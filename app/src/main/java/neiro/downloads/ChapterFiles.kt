@@ -196,7 +196,23 @@ class ChapterFiles(
         val key = keyOf(manga)
         val open = names.filter(index.folder(key)::isOpen)
         if (open.isNotEmpty()) look(open, folder(manga))
+        findSeries(key, names, manga)
         return index.folder(key)
+    }
+
+    /**
+     * Finds out of which series those of [names] in the folder [key] may be that are unclear without it: an older version
+     * or a backup wrote them. All there that fit count, in the library or not, and with none all there are.
+     */
+    private suspend fun findSeries(key: String, names: Set<String>, manga: Manga? = null) {
+        val files = index.folder(key)
+        val unclear = names.mapNotNull { files[it] }.filter { it.isUnclear && it.mayBe.isEmpty() }
+        if (unclear.isEmpty()) return
+        val here = folder(key, 0, 0, ownersOf(setOf(key), manga, isBrowsed = true).getValue(key))
+        val found = unclear.map { file ->
+            file.copy(mayBe = match(file.name, here).mapTo(HashSet()) { it.of }.ifEmpty { here.chapters.keys.toSet() })
+        }
+        index.fill(key, found)
     }
 
     /**
@@ -205,6 +221,7 @@ class ChapterFiles(
      */
     suspend fun look(key: String, names: Set<String>) {
         index.load()
+        findSeries(key, names)
         val open = names.filter(index.folder(key)::isOpen)
         if (open.isEmpty()) return
         val (library, all) = listOf(
@@ -361,7 +378,7 @@ class ChapterFiles(
         return mangas.indices.map { i ->
             val series = SeriesKey.of(mangas[i])
             val files = index.folder(keys[i]).all
-                .filter { it.isUnclear || it.chapter?.of == series }
+                .filter { series in it.series || (it.isUnclear && it.mayBe.isEmpty()) }
             if (files.isEmpty()) return@map emptyList()
             val isShared = owners[keys[i]].orEmpty().any { it.key != series }
             val chapters = backups[i].chapters.map {
@@ -371,11 +388,14 @@ class ChapterFiles(
             val folder = Folder(keys[i], 0, 0, mapOf(series to chapters))
             val rows = backups[i].neiroKeptChapters.mapTo(HashSet()) { it.url }
             files.filter { file ->
-                isShared || file.known == Known.LEFT || file.known == Known.SEVERAL || file.chapter?.chapter in rows ||
+                isShared || file.known == Known.LEFT || file.series.size > 1 || file.chapter?.chapter in rows ||
                     match(file.name, folder).let {
                         if (file.chapter == null) it.size < 2 else it.singleOrNull() != file.chapter
                     }
-            }.map { BackupFile(it.name, it.chapter?.chapter, it.known == Known.LEFT) }
+            }.map { file ->
+                val others = (file.series - series).map { BackupSeries(it.source, it.url) }
+                BackupFile(file.name, file.chapter?.chapter, file.known == Known.LEFT, others)
+            }
         }
     }
 
@@ -384,7 +404,7 @@ class ChapterFiles(
         val library = db.query("SELECT source_id, remote_url FROM manga WHERE user_favorite_at IS NOT NULL") {
             SeriesKey(getLong(0)!!, getString(1)!!)
         }
-        index.lookAgain(library.toSet())
+        index.lookAgain(library.toSet(), ::seriesOf)
     }
 
     /** Says whose the [files] of [manga]'s folder are by a backup, unless that was said here. */
@@ -392,7 +412,10 @@ class ChapterFiles(
         keyOf(manga),
         files.map { file ->
             val chapter = file.chapter?.let { ChapterAddress(manga.source, manga.url, it) }
-            FileEntry(file.name, chapter, if (file.isLeft) Known.LEFT else Known.SAID)
+            val others = file.others.mapTo(HashSet()) { SeriesKey(it.source, it.url) }
+            // Without others it may be from a version that didn't say so
+            val mayBe = if (chapter == null && others.isNotEmpty()) others + SeriesKey.of(manga) else emptySet()
+            FileEntry(file.name, chapter, if (file.isLeft) Known.LEFT else Known.SAID, mayBe)
         },
     )
 
@@ -455,24 +478,11 @@ class ChapterFiles(
     }
 
     /** Whether a file of [manga]'s folder, whose entries are [files], comes along to another ([FolderFiles.isComing]). */
-    suspend fun coming(manga: Manga, files: FolderFiles): suspend (String) -> Boolean {
+    suspend fun coming(manga: Manga, files: FolderFiles): (String) -> Boolean {
         val own = SeriesKey.of(manga)
         val key = keyOf(manga)
         val others = files.series + seriesOf(setOf(key)).getValue(key) - own
-        return { name -> files.isComing(name, own, others) { near(manga, name.withoutCbz) } }
-    }
-
-    /**
-     * Before [manga] leaves its folder without those of its [files] that aren't [isComing]: one that may be its own or
-     * another's stays unclear there, where only the others are to be seen from now on.
-     */
-    suspend fun leaving(manga: Manga, files: FolderFiles, isComing: suspend (String) -> Boolean) {
-        val own = SeriesKey.of(manga)
-        val unclear = files.all.filter { file ->
-            file.isOfOneSeries && !isComing(file.name) &&
-                near(manga, file.name).let { fits -> fits.isEmpty() || fits.any { it.of == own } }
-        }
-        index.change(keyOf(manga), unclear.map { it.copy(known = Known.SEVERAL) })
+        return { name -> files.isComing(name, own, others) }
     }
 
     /** The series whose titles name each of [folders], by its key; also those only looked at, for [FolderFiles.isSurely]. */

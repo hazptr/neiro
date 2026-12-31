@@ -90,7 +90,13 @@ class BackupFile(
     @ProtoNumber(2) var chapter: String? = null,
     /** The user leaves it unclear. */
     @ProtoNumber(3) var isLeft: Boolean = false,
+    /** The other series an unclear one may be of. */
+    @ProtoNumber(4) var others: List<BackupSeries> = emptyList(),
 )
+
+/** A series a [BackupFile] names, by Mihon's key for it. */
+@Serializable
+class BackupSeries(@ProtoNumber(1) var source: Long = 0, @ProtoNumber(2) var url: String = "")
 
 /**
  * The kept rows in backups, and whose the downloads are ([BackupFile]): written with the chapters ([fill], from Mihon's manga backup), restored after the series and

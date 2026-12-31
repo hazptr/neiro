@@ -3,6 +3,7 @@ package neiro.downloads
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import neiro.data.db.NeiroSchema
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
@@ -62,38 +63,39 @@ class DownloadIndexTest {
     @Test
     fun `whose a file is, by whose chapters its name fits`() {
         fun whose(library: Set<ChapterAddress>, others: Set<ChapterAddress>) =
-            DownloadIndex.whose("One", library, others).let { it.chapter to it.known }
+            DownloadIndex.whose("One", library, others).let { Triple(it.chapter, it.known, it.series) }
         // One of the library has it, whoever else would
-        whose(mine, none) shouldBe (address(1) to Known.NAME)
-        whose(mine, theirs) shouldBe (address(1) to Known.NAME)
-        whose(mineTwice, theirs) shouldBe (null to Known.NAME)
-        whose(mine + theirs, none) shouldBe (null to Known.SEVERAL)
+        whose(mine, none) shouldBe Triple(address(1), Known.NAME, setOf(series))
+        whose(mine, theirs) shouldBe Triple(address(1), Known.NAME, setOf(series))
+        whose(mineTwice, theirs) shouldBe Triple(null, Known.NAME, setOf(series))
+        whose(mine + theirs, none) shouldBe Triple(null, Known.NAME, setOf(series, other))
         // None of the library does
-        whose(none, mine) shouldBe (address(1) to Known.NAME)
-        whose(none, mineTwice) shouldBe (null to Known.NAME)
-        whose(none, mine + theirs) shouldBe (null to Known.SEVERAL)
-        whose(none, none) shouldBe (null to Known.NOBODY)
+        whose(none, mine) shouldBe Triple(address(1), Known.NAME, setOf(series))
+        whose(none, mineTwice) shouldBe Triple(null, Known.NAME, setOf(series))
+        whose(none, mine + theirs) shouldBe Triple(null, Known.NAME, setOf(series, other))
+        whose(none, none) shouldBe Triple(null, Known.NOBODY, emptySet<SeriesKey>())
     }
 
     @Test
     fun `what a delete of all of a series takes, and what a new folder of it`() = index { index ->
-        /** Alone in its folder, then with another there: whether each takes the file, whose name fits [fits] now. */
-        suspend fun taken(entry: FileEntry, fits: Set<ChapterAddress> = mine): List<Boolean> {
+        /** Alone in its folder, then with another there: whether each takes the file. */
+        suspend fun taken(entry: FileEntry): List<Boolean> {
             index.change(folder, listOf(entry))
             val files = index.folder(folder)
             return listOf(emptySet(), setOf(other)).flatMap { others ->
-                listOf(files.isSurely("One", series, others + series), files.isComing("One", series, others) { fits })
+                listOf(files.isSurely("One", series, others + series), files.isComing("One", series, others))
             }
         }
-        fun unclear(known: Known) = FileEntry("One", null, known)
         taken(FileEntry("One", address(1))) shouldBe listOf(true, true, true, true)
         taken(FileEntry("One", address(1, "/m/2"))) shouldBe listOf(false, false, false, false)
-        taken(unclear(Known.NOBODY)) shouldBe listOf(true, true, false, false)
-        taken(unclear(Known.NAME), mineTwice) shouldBe listOf(true, true, false, true)
-        taken(unclear(Known.NAME), mine + theirs) shouldBe listOf(true, true, false, false)
-        taken(unclear(Known.NAME), none) shouldBe listOf(true, true, false, false)
-        listOf(Known.SEVERAL, Known.LEFT, Known.SAID).forEach {
-            taken(unclear(it)) shouldBe listOf(false, true, false, false)
+        taken(FileEntry("One", null, Known.NOBODY)) shouldBe listOf(true, true, false, false)
+        // However it is known
+        listOf(Known.NAME, Known.LEFT, Known.SAID).forEach { known ->
+            fun unclear(vararg mayBe: SeriesKey) = FileEntry("One", null, known, mayBe.toSet())
+            taken(unclear(series)) shouldBe listOf(true, true, true, true)
+            taken(unclear(series, other)) shouldBe listOf(false, true, false, false)
+            taken(unclear(other)) shouldBe listOf(false, false, false, false)
+            taken(unclear()) shouldBe listOf(true, true, false, false)
         }
     }
 
@@ -165,6 +167,7 @@ class DownloadIndexTest {
     fun `files follow their series and folders`() = index { index ->
         index.look("One", "Two", "Same")
         index.change(folder, put = said("Other", address(1, "/m/2")))
+        index.folder(folder)["Same"]!!.series shouldBe setOf(series)
         index.chaptersMoved(series, mapOf("/c/1" to "/d/1"))
         index.seriesMoved(mapOf(series to SeriesKey(2, "/n/1")))
         val after = mapOf(
@@ -174,6 +177,7 @@ class DownloadIndexTest {
             "Other" to address(1, "/m/2"),
         )
         all(index) shouldBe after
+        index.folder(folder)["Same"]!!.series shouldBe setOf(SeriesKey(2, "/n/1"))
         val to = DownloadIndex.folderKey("Source", "New title")
         index.renamingFolders({ if (it == folder) to else null }) { false }
         all(index) shouldBe after
@@ -212,13 +216,40 @@ class DownloadIndexTest {
     fun `a file whose name fitted no chapter is looked at again when asked to`() = index { index ->
         index.look("mine", "One")
         index.folder(folder).all.map { it.known } shouldBe listOf(Known.NOBODY, Known.NAME)
-        index.lookAgain(setOf(address(1).of))
+        val here: suspend (Set<String>) -> Map<String, Set<SeriesKey>> = { mapOf(folder to setOf(series)) }
+        index.lookAgain(setOf(address(1).of), here)
         index.folder(folder)["mine"] shouldBe null
         all(index) shouldBe mapOf("One" to address(1))
         // Nor is a guess kept for a series that was only looked at
         index.change(folder, said("Two", address(2)))
-        index.lookAgain(emptySet())
+        index.lookAgain(emptySet(), here)
         all(index) shouldBe mapOf("Two" to address(2))
+        // Unless that has another folder by now: another here would get it
+        listOf(setOf(series), setOf(series, other)).forEach { mayBe ->
+            index.change(folder, listOf(FileEntry("One", null, Known.NAME, mayBe)))
+            index.lookAgain(setOf(other)) { mapOf(folder to setOf(other)) }
+            all(index) shouldBe mapOf("Two" to address(2), "One" to null)
+        }
+        index.lookAgain(setOf(other)) { mapOf(folder to setOf(series, other)) }
+        all(index) shouldBe mapOf("Two" to address(2))
+    }
+
+    @Test
+    fun `an update keeps what was known, and finds out later whose an unclear file is`() = runTest {
+        TestDatabase().use { app ->
+            app.db.ready()
+            app.exec("ALTER TABLE neiro_download DROP COLUMN may_be")
+            app.exec("UPDATE neiro_schema SET version = 1 WHERE name = 'neiro_download'")
+            app.exec("INSERT INTO neiro_download VALUES ('$folder', 'one', 'One', 1, 1, '/m/1', '/c/1')")
+            app.exec("INSERT INTO neiro_download VALUES ('$folder', 'same', 'Same', 2, NULL, NULL, NULL)")
+            NeiroSchema.app.setup(app.driver)
+            val index = DownloadIndex(app.db)
+            index.load()
+            app.all(index) shouldBe mapOf("One" to address(1), "Same" to null)
+            index.fill(folder, listOf(FileEntry("Same", null, Known.LEFT, setOf(series))))
+            app.all(index) shouldBe mapOf("One" to address(1), "Same" to null)
+            index.folder(folder)["Same"] shouldBe FileEntry("Same", null, Known.LEFT, setOf(series))
+        }
     }
 
     @Test

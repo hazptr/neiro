@@ -410,6 +410,53 @@ class FilesByNameTest {
     }
 
     @Test
+    fun `the unclear file of a series that has another title by now isn't deleted with the one left in its folder`() =
+        listOf(false, true).forEach { isInLibrary ->
+            pinned {
+                oneSeries()
+                series(NEW, OLD_SOURCE)
+                chapter(12, OLD, 2)
+                chapter(13, OLD, 2)
+                chapter(21, NEW, 1)
+                downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
+                now.index.rebuild()
+                now.downloaded(NEW) shouldBe setOf(21L)
+                if (isInLibrary) {
+                    // The app ends before the files follow
+                    now.files.beforeRenaming(now.manga(OLD), "Lantern Bay")
+                } else {
+                    // Browse lists it so: no files follow
+                    data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+                }
+                data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", OLD)
+                restart()
+                now.index.rebuild()
+                now.deleteAllFromSeries(NEW)
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2")
+            }
+        }
+
+    @Test
+    fun `a file two series outside the library may have is the one's a backup brings there, while both are here`() =
+        listOf(false, true).forEach { isOtherGone ->
+            pinned {
+                oneSeries()
+                data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+                series(NEW, OLD_SOURCE, isInLibrary = false)
+                chapter(11, OLD, 1)
+                chapter(21, NEW, 1)
+                downloaded(OLD_FOLDER, "Chapter 1")
+                now.index.rebuild()
+                now.downloaded(OLD) shouldBe emptySet()
+                if (isOtherGone) data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", NEW)
+                data.exec("UPDATE manga SET user_favorite_at = 1 WHERE id = ?", OLD)
+                KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD)))).restore()
+                now.index.rebuild()
+                now.downloaded(OLD) shouldBe if (isOtherGone) emptySet() else setOf(11L)
+            }
+        }
+
+    @Test
     fun `chapters of one name get a file each, and each deletes its own`() = pinned {
         oneSeries()
         chapter(11, OLD, 1)

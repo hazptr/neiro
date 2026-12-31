@@ -167,7 +167,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
         val APP_VERSIONS = listOf(
             listOf("neiro_category_lock", "1"),
             listOf("neiro_category_parent", "1"),
-            listOf("neiro_download", "1"),
+            listOf("neiro_download", "2"),
             listOf("neiro_home_page", "1"),
             listOf("neiro_kept_chapter", "2"),
             listOf("neiro_open_journal", "1"),

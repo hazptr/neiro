@@ -233,7 +233,7 @@ class DownloadsExplorer(
                             ExplorerStatus.NONE
                         },
                         bytes = sized?.entries?.get(name) ?: -1,
-                        unclear = entries[name]?.takeIf { it.isUnclear && manga != null }?.known,
+                        unclear = entries[name]?.takeIf { it.isUnclear && manga != null },
                     )
                 }
                 ExplorerSeries(
@@ -766,12 +766,14 @@ class DownloadsExplorer(
     /** The unclear [file] of [series] stays so, and isn't asked about any more. */
     @IgnorableReturnValue
     suspend fun leave(series: ExplorerSeries, file: ExplorerChapter): Boolean =
-        answer(series, FileEntry(file.file, null, Known.LEFT)) { isStillUnclear(series, file) }
+        answer(series, unclear(file).copy(known = Known.LEFT)) { isStillUnclear(series, file) }
 
     /** Takes back what was said of [file] of [series]: it is as unclear as it was. */
     @IgnorableReturnValue
     suspend fun askAgain(series: ExplorerSeries, file: ExplorerChapter): Boolean =
-        answer(series, FileEntry(file.file, null, file.unclear ?: Known.NAME)) { true }
+        answer(series, unclear(file)) { true }
+
+    private fun unclear(file: ExplorerChapter) = file.unclear ?: FileEntry(file.file, null, Known.NAME)
 
     private fun isStillUnclear(series: ExplorerSeries, file: ExplorerChapter): Boolean =
         provider.neiroIndex.folder(series.ref.key)[file.file]?.isUnclear == true

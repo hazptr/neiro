@@ -399,12 +399,13 @@ object NeiroTables {
     /**
      * Which chapter a downloaded file is, `neiro.downloads.DownloadIndex`: `folder` is "source/series" in lower case,
      * `name` without `.cbz` and `key` that in lower case, `known` how it is known. The three address columns are null
-     * for a name that fits several chapters or none. No refs: files outlive the rows of their chapters, and an address
-     * brings them back.
+     * for a name that fits several chapters or none; with several, `may_be` has the series they are of (JSON, "source url"
+     * each), null when an older version wrote it. No refs: files outlive the rows of their chapters, and an address brings
+     * them back.
      */
     val Download = NeiroTable(
         name = "neiro_download",
-        version = 1,
+        version = 2,
         create = """
             CREATE TABLE IF NOT EXISTS neiro_download(
                 folder TEXT NOT NULL,
@@ -414,11 +415,14 @@ object NeiroTables {
                 source_id INTEGER,
                 url TEXT,
                 chapter_url TEXT,
+                may_be TEXT,
                 PRIMARY KEY(folder, key)
             ) WITHOUT ROWID
         """.trimIndent(),
         // What the names of files don't tell
-        onNewVersion = NewVersion.Migrate { },
+        onNewVersion = NewVersion.Migrate { from ->
+            if (from < 2) execute("ALTER TABLE neiro_download ADD COLUMN may_be TEXT")
+        },
     )
 
     /** In setup order: a table comes after the tables it has a [Ref.Parent] on. */
