@@ -3,6 +3,23 @@
 An Android manga reader in Kotlin and Compose, built on Mihon. Read [PORTING.md](PORTING.md) before changing code: it
 says where code goes and what to run.
 
+## Layout
+
+`eu.kanade.*`, `mihon.*` and `tachiyomi.*` are Mihon's packages, `neiro.*` are ours, one package for each feature.
+
+- `app/`: the app: screens, reader, downloads, trackers, backups. Ours in `app/src/main/java/neiro/`
+- `neiro/series/`: our rules for series, chapters and downloaded files, without Android
+- `neiro/testing/`: what our tests share
+- `domain/`: models and use cases
+- `data/`: the database, our tables in `neiro.data.db`
+- `core/`, `core-metadata/`: network, storage, preferences, archives, navigation, ComicInfo
+- `presentation-core/`, `presentation-widget/`: shared Compose parts, the home screen widgets
+- `source-api/`, `source-local/`: what extensions build on, and local series
+- `i18n/`, `icons/`: strings and icons
+- `gradle/`: versions, ours in `neiro.versions.toml`
+- `scripts/`, `strict/`: merging Mihon, and our checks
+- `site/`: the website and privacy policy
+
 ## Working
 
 - Read the code around a change first, and look for something to reuse before writing something new.
