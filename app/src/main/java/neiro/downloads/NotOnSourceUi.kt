@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import neiro.look.AlertDialog
 import neiro.preview.ChapterRow
+import neiro.story.ChapterWork
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -206,4 +207,17 @@ private fun NotOnSourceDeleteDialog(
             )
         },
     )
+}
+
+/**
+ * How many downloaded chapters of [manga] (kept ones the source no longer lists included) the active chapter
+ * filters and the series' excluded groups hide.
+ */
+@Composable
+internal fun rememberHiddenDownloads(manga: Manga, work: ChapterWork): Int {
+    // Excluded groups' chapters never reach the list
+    val excluded by produceState(0, manga.id, work.leftOut) {
+        value = withContext(Dispatchers.IO) { excludedDownloads(manga, work.leftOut) }
+    }
+    return work.hiddenDownloads + excluded
 }

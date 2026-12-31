@@ -6,11 +6,6 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
-import android.text.format.DateUtils
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.work.WorkInfo
@@ -18,8 +13,6 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.presentation.more.settings.Preference
-import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
@@ -29,14 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import mihon.core.navigation.LocalNavigator
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Refresh
-import neiro.look.LookIcon
-import neiro.look.lookIcon
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -178,45 +165,4 @@ class UpdateSchedule(private val context: Context, private val preferences: Libr
             else -> null
         }
     }
-}
-
-/** [next] in a few words. */
-@Composable
-internal fun nextUpdateText(next: NextUpdate): String = when (next) {
-    NextUpdate.Off -> stringResource(MR.strings.neiro_updates_auto_off)
-
-    NextUpdate.Running -> stringResource(MR.strings.neiro_updates_running)
-
-    NextUpdate.Due -> stringResource(MR.strings.neiro_updates_due)
-
-    is NextUpdate.At -> stringResource(
-        MR.strings.neiro_updates_next,
-        DateUtils.getRelativeTimeSpanString(next.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
-    )
-
-    is NextUpdate.Waiting -> stringResource(next.reason.label)
-}
-
-/** Library settings' row for the updates screen, with the next automatic update. */
-@Composable
-fun libraryUpdatesPreference(): Preference.PreferenceItem.TextPreference {
-    val navigator = LocalNavigator.current
-    val next by remember { updatesGraph().updateSchedule.next }.collectAsState(initial = null)
-    return Preference.PreferenceItem.TextPreference(
-        title = stringResource(MR.strings.neiro_updates_title),
-        subtitle = next?.let { nextUpdateText(it) },
-        onClick = { navigator.push(LibraryUpdatesRoute) },
-    )
-}
-
-/** More's row for the same. */
-@Composable
-fun LibraryUpdatesRow() {
-    val item = libraryUpdatesPreference()
-    TextPreferenceWidget(
-        title = item.title,
-        subtitle = item.subtitle?.toString(),
-        icon = lookIcon(LookIcon.UPDATES, MaterialSymbols.Rounded.Refresh),
-        onPreferenceClick = item.onClick,
-    )
 }

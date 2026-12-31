@@ -1,14 +1,12 @@
 package neiro.story
 
 import android.content.Context
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -37,20 +35,6 @@ import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
 import kotlin.time.Duration.Companion.milliseconds
-
-/**
- * A series on a tracker, or about to be, whose [site] sources may name too: how far it is there, and the score given it,
- * null without one.
- */
-@Immutable
-data class StoryTrack(
-    val trackerId: Long,
-    val site: MangaTracker?,
-    /** Null for one that isn't on the list yet, which gets that of the app. */
-    val status: StringResource?,
-    val place: Double?,
-    val score: String?,
-)
 
 /** Where one series stands and what tracks it, for its page. */
 @Inject

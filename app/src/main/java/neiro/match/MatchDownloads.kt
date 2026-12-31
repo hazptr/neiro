@@ -69,14 +69,6 @@ class MatchSheetData(
 /** What Match to chapter… offers for series [mangaId]'s unmatched [row]: the chapters it may go onto, likeliest first. */
 class RowChoices(val mangaId: Long, val row: Chapter, val chapters: List<Chapter>)
 
-/**
- * Whether [chapter] is an unmatched download: a row a migration brought ([KeptRow.origin], in the series' kept rows
- * [kept]) that has its download ([downloaded]). The one test the chip, the sheet, Match to chapter… and the explorer's
- * Unmatched status share.
- */
-fun isUnmatched(chapter: Chapter, kept: Map<String, KeptRow>, downloaded: Boolean): Boolean =
-    downloaded && kept[chapter.url]?.origin != null
-
 /** A row's first page, small; null [thumb] when it couldn't be read. */
 class FirstPage(val thumb: ImageBitmap?)
 

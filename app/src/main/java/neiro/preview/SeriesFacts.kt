@@ -6,7 +6,6 @@ import androidx.compose.runtime.remember
 import dev.icerock.moko.resources.StringResource
 import neiro.look.appLocale
 import neiro.look.grouped
-import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStats
 import tachiyomi.domain.manga.model.MangaStatus
@@ -45,13 +44,6 @@ internal fun translatedFrom(manga: Manga, sourceLanguage: String?): String? {
     val tag = original.substringBefore('-')
     val name = languageName(tag, appLocale())
     return if (name == tag) null else stringResource(MR.strings.neiro_from_language, name)
-}
-
-internal fun contentRatingLabel(rating: ContentRating): StringResource = when (rating) {
-    ContentRating.Everyone -> MR.strings.preview_content_everyone
-    ContentRating.Teen -> MR.strings.preview_content_teen
-    ContentRating.Mature -> MR.strings.preview_content_mature
-    ContentRating.Adults -> MR.strings.preview_content_adults
 }
 
 internal class StatItem(val count: Long, val label: StringResource)

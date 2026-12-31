@@ -27,9 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.DropdownMenuItem
-import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
-import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CheckBox
 import mihon.icons.materialsymbols.rounded.Close
@@ -40,10 +38,6 @@ import neiro.story.ChapterWork
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-
-/** Whether [item] is an unmatched download ([isUnmatched]), as the series page lists it. */
-internal fun unmatched(item: ChapterList.Item, kept: Map<String, KeptRow>): Boolean =
-    isUnmatched(item.chapter, kept, item.downloadState == Download.State.DOWNLOADED)
 
 /**
  * Under the chapter list header, while the series has unmatched downloads (the excluded groups' left out, as in the

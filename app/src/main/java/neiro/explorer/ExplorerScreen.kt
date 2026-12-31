@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.runtime.NavKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -55,7 +54,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -86,14 +84,6 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-
-/** The downloads explorer's series list; [mangaId]: only that library series' folder. */
-@Serializable
-data class DownloadsExplorerRoute(val mangaId: Long? = null) : NavKey
-
-/** The downloaded chapters of the series folder [series] in the source folder [source], of library series [mangaId]. */
-@Serializable
-data class ExplorerSeriesRoute(val source: String, val series: String, val mangaId: Long? = null) : NavKey
 
 /**
  * Every series folder with downloads but those of series locked views hide, loaded again after each change of either,

@@ -1,9 +1,7 @@
 package neiro.story
 
 import android.content.Context
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.sortGroupRows
@@ -11,9 +9,7 @@ import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow
 import neiro.downloads.NotOnSource
 import neiro.downloads.hiddenDownloads
-import neiro.downloads.rememberNotOnSource
 import neiro.live.isSold
-import neiro.look.appLocale
 import neiro.match.unmatched
 import neiro.place.SeriesStand
 import neiro.preview.ChapterLanguage
@@ -164,24 +160,4 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
             return ChapterWork(input, known)
         }
     }
-}
-
-/** The newest [ChapterWork] for [state], the last one while that is worked out; null until there is one. */
-@Composable
-fun rememberChapterWork(state: MangaViewModel.State): ChapterWork? {
-    if (state !is MangaViewModel.State.Success) return null
-    val model = storyOf(state.manga.id)
-    val input = rememberNotOnSource(state.manga)?.let { kept ->
-        ChapterInput(
-            state = state,
-            stand = model.stand,
-            kept = kept,
-            fromPlace = rememberFromPlace(state.manga),
-            locale = appLocale(),
-        )
-    }
-    // Without knowing where the series stands the chapters would be in another order at first
-    val isKnown = model.isKnown
-    SideEffect { if (isKnown && input != null) model.workOn(input) }
-    return model.work
 }
