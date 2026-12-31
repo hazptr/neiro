@@ -11,6 +11,9 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Backups keep the covers you picked
 - Backups keep edits from Komikku and TachiyomiSY
 
+### Changed
+- The next chapter's pages load sooner
+
 ### Fixed
 - Anime-Planet no longer logs you out
 - Downloads that got stuck or retried forever

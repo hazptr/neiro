@@ -48,7 +48,8 @@ After the merge:
 - **Use Neiro's own copies of whole files Mihon also has.** Neiro's README, CONTRIBUTING and CODE_OF_CONDUCT are in `.github/`
   (GitHub shows them ahead of the root ones; `.github/assets/logo.png` is still the root README's), and Neiro's
   release workflow is `neiro-release.yml` (`neiro-announce.yml` then posts the release to Discord); Mihon's own
-  workflows only run in Mihon's repository.
+  workflows only run in Mihon's repository. `AGENTS.md` only works in the root, so Neiro's stands in place of Mihon's: it is in
+  `scripts/keep-ours`, whose files stay ours when `sync-mihon.sh` or the drift workflow merges Mihon.
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
@@ -83,6 +84,7 @@ After the merge:
   move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
   table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
   Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+- **No source names.** Code, tests, strings and commits never name a source, a site or a series from one.
 - **Format:** the section at the end of `.editorconfig` holds `neiro` packages to ktlint's rules that Mihon leaves off, all but `comment-wrapping`
   (it takes no `/* name = */` before a Java argument). Gradle keeps the file as it was read first: `./gradlew --stop` after a change to it.
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` has blame skip the commit that formatted all of it; GitHub does so by itself.
@@ -342,7 +344,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   chapter, by source, series and chapter url; what exists is still for the storage and `DownloadCache` to say. The rules and the
   store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. Each entry says how it is
   known (`Known`): by the name, said by the app or the user, left unclear by the user, or fitting nobody. The last goes by Mihon's names, as
-  does a file without an entry. One that fits several chapters is unclear: shown for none, and only deleted when picked itself
+  does a file without an entry. One that fits several chapters is unclear: shown for none, and deleted when picked itself, or with all
+  of its series when it can only be that one's. Its entry has the series it may be of (`may_be`), wherever their folders are by now;
+  one from an older version gets all of its folder at the first start, and one from a backup only ever adds some. It can be asked about
   (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them, `UnclearSheet` asks about them from Manage downloads).
   What is done with all of a series takes from a folder it shares only what is known to be its (`FolderFiles.isSurely`). Files keep Mihon's
   names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What
@@ -1305,7 +1309,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.2, which wins over Mihon's 61 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.4, which wins over Mihon's 61 and loses to
   62. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
@@ -1385,6 +1389,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   further along (`HttpPageLoaderTest`). Only the page a chapter opens on (`openedIndex`) loads alone, until it is
   turned. On a merge that
   changes those two functions, compare what they fix and keep ours if it isn't the same thing.
+- **The next chapter's first pages:** once the chapter being read is in, `ReaderViewModel.preloadNextChapterAfter` calls
+  `neiro.reader.loadStartOf`, which has the next one's `HttpPageLoader` load its first ten (`loadStart`) through the same
+  `plan` as `loadAround`, and stop (`stopStart`) while a page of the one being read is missing. The first
+  page loads alone, and one that fails ends it, so a site's check is tried once, as for the page list (`hasFailedAhead`). It
+  goes back to the queue instead of showing an error, unless a viewer asked for it (`asked`).
 - **Crash logs:** `CrashScreen` and `SettingsAdvancedScreen` open `neiro.settings.crashLogExport` (Save or Share) instead
   of calling `CrashLogUtil.dumpLogs`, which gains `saveTo` and writes `neiro_crash_logs.txt` (`FILE_NAME`).
 - **Installed by a store:** `neiro.app.isFromStore`, asked where `updaterEnabled` is, in `MainActivity` and `AboutScreen`: with

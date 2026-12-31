@@ -8,6 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import neiro.library.SeriesKey
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
@@ -39,7 +40,7 @@ internal data class Place(val ref: FolderRef, val uri: String)
 
 /**
  * A download to move: [original] in the origin folder, [final] in the target one, becoming [row] (null: the download of
- * the listed [chapter], by its url; null too: whose isn't known, or it is unclear, as [known] says). [asRow]: what it
+ * the listed [chapter], by its url; null too: whose isn't known, or it is unclear, as [known] and [mayBe] say). [asRow]: what it
  * becomes instead when [final] is taken there. [copies]: names in the target that may hold this download already (an
  * earlier run's copy); one with the same bytes makes it done, in place.
  * [match]: a migrated row's download going onto its listed chapter, matched once placed.
@@ -53,6 +54,7 @@ internal class MoveFile(
     val match: MatchedRow? = null,
     val chapter: String? = null,
     val known: Known = Known.SAID,
+    val mayBe: Set<SeriesKey> = emptySet(),
 )
 
 /** Each entry's outcome, and the entries placed whose original is still to delete ([pending]). */
@@ -190,7 +192,7 @@ internal class DownloadMoves(
             entryOf[i]?.takeIf { it >= 0 }?.let(entries::get)?.takeUnless { it.copied } ?: return@mapNotNull null
         val chapter = entry.row?.url ?: entry.match?.chapter ?: files[i].chapter
         val address = chapter?.let { ChapterAddress(series.sourceId, series.url, it) }
-        FileEntry(entry.final, address, files[i].known).takeIf { address != null || it.isUnclear }
+        FileEntry(entry.final, address, files[i].known, files[i].mayBe).takeIf { address != null || it.isUnclear }
     }
 
     /**

@@ -1,6 +1,7 @@
 package neiro.explorer
 
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import neiro.downloads.FileEntry
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptRow
 import neiro.downloads.Known
@@ -49,8 +50,8 @@ data class ExplorerChapter(
     val status: ExplorerStatus,
     val bytes: Long,
     val leaves: Boolean = false,
-    /** Null unless it may be one of several chapters: then [Known.LEFT] once the user doesn't want to be asked. */
-    val unclear: Known? = null,
+    /** Null unless it may be one of several chapters: then [Known.LEFT] in it once the user doesn't want to be asked. */
+    val unclear: FileEntry? = null,
 ) {
     /** What the list shows: the chapter's name, else the file's without `.cbz`. */
     val title: String get() = chapter?.name ?: file.removeSuffix(".cbz")
@@ -168,7 +169,7 @@ object ExplorerModel {
         sorted(series, ExplorerSort.NAME).flatMap { one ->
             sortedChapters(
                 one.chapters.filter {
-                    it.unclear != null && it.unclear != Known.LEFT
+                    it.unclear != null && it.unclear.known != Known.LEFT
                 },
                 ExplorerSort.NAME,
             ).map {

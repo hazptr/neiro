@@ -522,8 +522,16 @@ class ReaderViewModel(
                 restartReadTimer()
                 progressWrites.withLock {}
                 this@ReaderViewModel.chapterId = chapterId
-                val list = loadChapterList()
+                // Its first pages may be loading already
+                val next = state.value.viewerChapters?.nextChapter?.takeIf { it.state is ReaderChapter.State.Loaded }
+                val list = loadChapterList().map { new ->
+                    next?.takeIf { it.chapter.id == new.chapter.id }?.apply { update { new.chapter } } ?: new
+                }
                 val chapter = list.first { it.chapter.id == chapterId }
+                if (chapter !== next) {
+                    nextChapterPreloadJob?.cancel()
+                    (next?.pageLoader as? HttpPageLoader)?.stopStart()
+                }
                 chapter.ref()
                 loading = chapter
                 loader.loadChapter(chapter)
@@ -543,6 +551,7 @@ class ReaderViewModel(
             this.chapterId = previousId
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e)
+            state.value.viewerChapters?.let(::preloadNextChapterAfter)
             e
         } finally {
             loading?.unref()
@@ -563,8 +572,8 @@ class ReaderViewModel(
      * pages being read. Skipped when loading ahead isn't allowed on this network.
      */
     private fun preloadNextChapterAfter(chapters: ViewerChapters) {
-        val nextChapter = chapters.nextChapter ?: return
         nextChapterPreloadJob?.cancel()
+        val nextChapter = chapters.nextChapter ?: return
         nextChapterPreloadJob = viewModelScope.launch(Dispatchers.IO) {
             if (!canLoadAhead()) return@launch
             val current = chapters.currChapter
@@ -575,6 +584,7 @@ class ReaderViewModel(
                 }
             }
             preload(nextChapter)
+            neiro.reader.loadStartOf(nextChapter, after = current)
         }
     }
 
