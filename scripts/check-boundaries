@@ -28,7 +28,7 @@ RULES = {
 # A call that names a series' download folder with the title that shows
 FOLDERS = re.compile(
     r"\b(?:findMangaDir|getMangaDir|getMangaDirName|findChapterDir|isChapterDownloaded(?:OnDisk)?|chapterDirNames|"
-    r"getDownloadedChapterIds|SeriesDownloads|DownloadFolders\.series|[fF]iles\.ref)"
+    r"getDownloadedChapterIds|SeriesDownloads|DownloadFolders\.series|ref)"
     r"\((?:[^()]|\([^()]*\))*?\.(?:title|mangaTitle)\b",
 )
 COMPOSE = re.compile(r"androidx\.compose\.(?!runtime\.(Immutable|Stable)$)")

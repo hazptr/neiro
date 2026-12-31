@@ -108,4 +108,42 @@ class EditsBackupTest {
         stored() shouldBe newer.dropLast(1) + ""","author":{"value":"Me"}}"""
         now.manga(OLD).run { title to author } shouldBe ("Lamp Road" to "Me")
     }
+
+    @Test
+    fun `whose the files are and the edits come back together`() {
+        lateinit var backup: BackupManga
+        suspend fun PinnedApp.prepare() {
+            source(OLD_SOURCE, "Northwind")
+            series(OLD, OLD_SOURCE)
+            data.exec("UPDATE manga SET remote_author = 'A. Writer'")
+            chapter(11, OLD, 1)
+            chapter(12, OLD, 1)
+            downloaded(OLD_FOLDER, "Chapter 1")
+            now.index.rebuild()
+        }
+        pinned {
+            prepare()
+            data.edits.change(OLD) { edits }
+            now.chapterFiles.give(now.manga(OLD), "Chapter 1", now.chapter(12))
+            now.downloaded(OLD) shouldBe setOf(12L)
+            backup = backup()
+            backup.neiroFiles.map { it.name to it.chapter } shouldBe listOf("Chapter 1" to "/c12")
+            backup.neiroEdits shouldBe edits.encoded()
+            backup.title shouldBe "Ember Peak"
+        }
+        // On another phone, where the file is unclear
+        pinned {
+            prepare()
+            now.downloaded(OLD) shouldBe emptySet()
+            data.exec("DELETE FROM manga")
+            restore(backup)
+            restart(clearsCache = true)
+            now.index.rebuild()
+            val manga = now.mangas.getFavorites().single()
+            manga.run { title to sourceTitle } shouldBe ("Lamp Road" to "Ember Peak")
+            val files = now.downloaded(manga.id)
+            now.chaptersOf(manga.id).filter { it.id in files }.map { it.url } shouldBe listOf("/c12")
+            now.downloads.getDownloadCount(manga) shouldBe 1
+        }
+    }
 }

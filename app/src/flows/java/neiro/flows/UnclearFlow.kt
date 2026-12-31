@@ -1,8 +1,13 @@
 package neiro.flows
 
+import neiro.details.Edit
+import neiro.details.SeriesEdits
 import org.junit.Assert.assertEquals
 
-/** Files that may be one of two chapters: an answer, taken back and given again, Delete, Leave, and Undo at the end. */
+/**
+ * Files that may be one of two chapters: an answer, taken back and given again, Delete, Leave, and Undo at the end. The
+ * user gave the series another title than the one its folder has.
+ */
 class UnclearFlow : Flow() {
     override val comics = listOf(Comic("Moby-Dick", 101, 201))
 
@@ -13,6 +18,7 @@ class UnclearFlow : Flow() {
             listOf("Epilogue" to 2, "Extra" to 4, "Notice" to 6).forEach { (name, first) ->
                 db.exec("UPDATE chapter SET remote_name = ? WHERE id IN (?, ?)", name, 100 + first, 101 + first)
             }
+            val _ = db.edits.change(1) { SeriesEdits(title = Edit("The Whale")) }
         }
     }
 
@@ -57,9 +63,9 @@ class UnclearFlow : Flow() {
         assertEquals(listOf("/1/3"), matched())
     }, {
         openManage()
-        see("Moby-Dick")
+        see("The Whale")
         seeNo("Unclear")
-        tap("Moby-Dick")
+        tap("The Whale")
         see("Epilogue")
         tap("Notice")
         tap("Chapter 7")
