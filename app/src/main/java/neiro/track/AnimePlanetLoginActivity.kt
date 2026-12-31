@@ -21,14 +21,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import neiro.network.CheckNeeded
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 
 /**
- * Anime-Planet's own login page, which carries a Cloudflare check the app can't answer itself. Its own activity, as
- * Mihon's WebView has, so turning the phone doesn't reload the page halfway through a login.
+ * Anime-Planet's own login page, which carries a Cloudflare check the app can't answer itself, or while only such a check
+ * is in the way its first page. Its own activity, as Mihon's WebView has, so turning the phone doesn't reload the page
+ * halfway through a login.
  */
 class AnimePlanetLoginActivity : BaseActivity() {
 
@@ -67,6 +69,8 @@ private fun AnimePlanetLoginScreen(onDone: () -> Unit) {
     val network = remember { graph.networkHelper }
     val siteUrl = remember { AnimePlanetApi.BASE_URL.toHttpUrl() }
     val signIn = remember { SignInCheck() }
+    // One who is logged in only has the check to pass, and that on the page the app asks for
+    val url = remember { if (tracker.needsCheck) AnimePlanetApi.BASE_URL else LOGIN_URL }
 
     fun hasSession() = network.cookieJar.get(siteUrl).any { it.name in LOGIN_COOKIES }
 
@@ -90,6 +94,8 @@ private fun AnimePlanetLoginScreen(onDone: () -> Unit) {
                         throw e
                     } catch (_: AnimePlanetApi.SignedOut) {
                         // Not signed in yet
+                    } catch (_: CheckNeeded) {
+                        // Not passed yet
                     } catch (e: Exception) {
                         logcat(LogPriority.WARN, e) { "Anime-Planet sign in check failed" }
                         context.toast(e.message)
@@ -109,7 +115,7 @@ private fun AnimePlanetLoginScreen(onDone: () -> Unit) {
     WebViewScreenContent(
         onNavigateUp = onDone,
         initialTitle = tracker.name,
-        url = LOGIN_URL,
+        url = url,
         defaultUserAgentProvider = network::defaultUserAgentProvider,
         onShare = { context.startActivity(it.toUri().toShareIntent(context, type = "text/plain")) },
         onOpenInBrowser = { context.openInBrowser(it, forceDefaultBrowser = true) },

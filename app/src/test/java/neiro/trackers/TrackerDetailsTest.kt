@@ -16,6 +16,7 @@ import io.mockk.mockkObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import neiro.network.CheckNeeded
 import neiro.track.AnimePlanet
 import neiro.track.AnimePlanetApi
 import neiro.track.MangaBakaCatalog
@@ -131,6 +132,8 @@ class TrackerDetailsTest {
         ask(5) shouldBe null
         coEvery { ofAnimePlanet.page(any()) } throws AnimePlanetApi.SignedOut("Out")
         ask(1001) shouldBe null
+        coEvery { ofAnimePlanet.page(any()) } throws CheckNeeded("Check")
+        ask(1001) shouldBe Answer.Failed(isUnreached = true)
     }
 
     @Test

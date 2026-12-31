@@ -131,6 +131,9 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
     /** Sites that don't take the user's login any more. */
     val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Sites that have a check of Cloudflare's for the user. */
+    val checked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** How long sites take to answer. */
     val slow = ConcurrentHashMap<String, Duration>()
 
@@ -210,6 +213,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             MANGABAKA -> mangaBaka(request)
             ANILIST -> aniList(request)
             SHELF -> return page(request)
+            ANIMEPLANET -> return animePlanet(request)
             else -> myAnimeList(request)
         }
         val code = when {
@@ -221,6 +225,32 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         asked += Asked(host, request.url.encodedPath, now, code)
         val headers = rest?.let { headersOf("Retry-After", "${it.inWholeSeconds}") } ?: headersOf()
         return MockResponse(code, headers, answer?.toString().orEmpty())
+    }
+
+    private fun animePlanet(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        val isStopped = ANIMEPLANET in checked
+        asked += Asked(ANIMEPLANET, path, now, if (isStopped) 403 else 200)
+        if (isStopped) {
+            return MockResponse(403, headersOf("Server", "cloudflare", "cf-mitigated", "challenge"), "Just a moment...")
+        }
+        if (path == "/") {
+            return MockResponse(200, headersOf(), """IS_USER_LOGGED_IN: true, USER_NAME: "7"; var TOKEN = 'abc1'""")
+        }
+        // /api/list/<op>/manga/<id>/<value>/<token>
+        val (op, _, id, value) = path.removePrefix("/api/list/").split("/")
+        val progress = sent.lastOrNull { it.site == ANIMEPLANET && it.id == id.toLong() }?.progress ?: 0
+        if (op == "update") {
+            send(Sent(ANIMEPLANET, id.toLong(), "2", value.toInt(), isNew = false))
+            return MockResponse(200, headersOf(), """{"success":true,"amountRead":$value}""")
+        }
+        return MockResponse(
+            200,
+            headersOf(),
+            """<form class="myListBar" data-id="$id"><select class="changeStatus"><option value="2" selected></option>
+                <option value="5"></option></select><select class="chapters" data-eps="90">
+                <option value="$progress" selected></option></select></form>""",
+        )
     }
 
     private fun page(request: RecordedRequest): MockResponse {
@@ -448,6 +478,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val last = sent.lastOrNull { it.site == site && it.id == id }
         if (last != null) return last.takeUnless { it.isGone }
         val isAniList = site == ANILIST
+        if (site == ANIMEPLANET) return null
         val comic = comics.find { (if (isAniList) it.anilist else it.myanimelist) == id } ?: return null
         return Sent(site, id, if (isAniList) "CURRENT" else "reading", comic.listed ?: return null, isNew = false)
             .also { it.dates = Dates(comic.started, comic.finished) }
@@ -478,11 +509,12 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         const val MANGABAKA = "api.mangabaka.org"
         const val ANILIST = "graphql.anilist.co"
         const val MYANIMELIST = "api.myanimelist.net"
+        const val ANIMEPLANET = "www.anime-planet.com"
         const val SHELF = "shelf.invalid"
 
         /** There is no such site, but it can be seen who asks for it. */
         const val STORE = "store.invalid"
-        private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, SHELF)
+        private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, ANIMEPLANET, SHELF)
 
         /** One dot. */
         private val PAGE = Base64.decode(

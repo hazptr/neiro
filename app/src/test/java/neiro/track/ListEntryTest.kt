@@ -2,6 +2,7 @@ package neiro.track
 
 import android.net.Uri
 import android.webkit.CookieManager
+import eu.kanade.domain.track.service.DelayedTrackingUpdateWorker
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
@@ -34,7 +35,9 @@ import io.kotest.matchers.string.shouldNotContain
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
@@ -605,13 +608,17 @@ class ListEntryTest {
     fun `the login's cookies are written out at once`() = runBlocking<Unit> {
         val cookies = mockk<CookieManager>(relaxed = true)
         mockkStatic(CookieManager::class)
+        mockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
         try {
+            every { DelayedTrackingUpdateWorker.setupTask(any()) } returns Unit
+            every { AutoTrackingWorker.start(any()) } returns Unit
             every { CookieManager.getInstance() } returns cookies
             answer = { 200 to """<script>"USER_NAME":"me","IS_USER_LOGGED_IN":true;var TOKEN = 'abc1'</script>""" }
             AnimePlanet(dependencies, json).signIn() shouldBe "me"
             verify(exactly = 1) { cookies.flush() }
         } finally {
             unmockkStatic(CookieManager::class)
+            unmockkObject(DelayedTrackingUpdateWorker.Companion, AutoTrackingWorker.Companion)
         }
     }
 

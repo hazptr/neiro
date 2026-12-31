@@ -5,6 +5,10 @@ workflow publishes the section for the tagged version as the release notes, whic
 in-app update screen shows. Group bullets under `### Added`, `### Changed` and `### Fixed`, each saying what a user notices in a few words.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 23
+### Fixed
+- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
+
 ## Next 22
 ### Added
 - Scan library, in Settings > Tracking: tracks your series on the trackers you said yes for. Leave the app, it goes on. Refresh metadata is part of it now.
