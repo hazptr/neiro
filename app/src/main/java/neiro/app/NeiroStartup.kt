@@ -16,8 +16,8 @@ import mihon.data.cache.ChapterCache
 import neiro.browse.BrowseGraph
 import neiro.covers.LinkedCoversWorker
 import neiro.details.SeriesPicturesGraph
-import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
+import neiro.downloads.guarded
 import neiro.home.HomePreferences
 import neiro.home.HomeReaderGraph
 import neiro.library.HiddenSeries
@@ -108,7 +108,7 @@ object NeiroStartup {
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
         scope.launch(Dispatchers.IO) {
-            NotOnSource.guarded(Unit) { app.metroGraph<NotOnSourceGraph>().chapterFiles.findSeries() }
+            guarded(Unit) { app.metroGraph<NotOnSourceGraph>().chapterFiles.findSeries() }
         }
         scope.launch(Dispatchers.IO) { app.metroGraph<SeriesPicturesGraph>().seriesPictures.sweepBanners() }
         scope.launch(Dispatchers.IO) { LinkedCoversWorker.goOn(app) }

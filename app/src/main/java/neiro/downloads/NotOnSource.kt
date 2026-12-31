@@ -12,7 +12,6 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -706,14 +705,5 @@ object NotOnSource {
             }
         }
         return deleting(items, { it in marked }) { it.downloadStateProvider() == Download.State.DOWNLOADED }
-    }
-
-    internal inline fun <T> guarded(fallback: T, block: () -> T): T = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logcat(LogPriority.ERROR, e)
-        fallback
     }
 }

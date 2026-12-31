@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import neiro.details.sourceTitle
 import neiro.downloads.FolderKey
 import neiro.downloads.FolderLocks
-import neiro.downloads.NotOnSource
+import neiro.downloads.guarded
 import tachiyomi.domain.manga.model.Manga
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -37,7 +37,7 @@ object DownloadFolders {
     /** Before [manga] is saved with [newTitle], which [renamingSeries] follows. One that fails doesn't hold that up. */
     suspend fun beforeRenaming(manga: Manga, newTitle: String) {
         if (newTitle == manga.sourceTitle) return
-        NotOnSource.guarded(Unit) { migrationGraph().downloadFiles.beforeRenaming(manga, newTitle) }
+        guarded(Unit) { migrationGraph().downloadFiles.beforeRenaming(manga, newTitle) }
     }
 
     /**

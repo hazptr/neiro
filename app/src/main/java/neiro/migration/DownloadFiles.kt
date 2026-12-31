@@ -38,13 +38,13 @@ import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.MoveFile
 import neiro.downloads.MoveFs
-import neiro.downloads.NotOnSource
 import neiro.downloads.OpenJournal
 import neiro.downloads.OpenJournals
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
 import neiro.downloads.SeriesRef
 import neiro.downloads.collisionKey
+import neiro.downloads.guarded
 import neiro.downloads.isCbz
 import neiro.downloads.listed
 import neiro.downloads.ownNames
@@ -393,7 +393,7 @@ class DownloadFiles(
             } finally {
                 sweepDone.complete(Unit)
             }
-            NotOnSource.guarded(Unit) { chapterFiles.goOnLooking() }
+            guarded(Unit) { chapterFiles.goOnLooking() }
         }
     }
 
